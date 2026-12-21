@@ -16,6 +16,7 @@ import { clearStage } from "../Stage";
 import { Card, Notice, PageTitle } from "../ui";
 import { useAction } from "../useAction";
 import { useViewing } from "../useViewing";
+import { Shelves } from "./Library";
 
 /** The part of YouTube's player API used here. */
 type Player = { getCurrentTime(): number; getDuration(): number; seekTo(seconds: number, allowAhead: boolean): void; playVideo(): void; pauseVideo(): void; destroy(): void };
@@ -117,30 +118,33 @@ export function Watch({ videoId, title, channel, language, tracked, startAt }: {
   );
 }
 
-export function WatchHome({ recent, words }: { recent: { video: string; title: string; series: string | null }[]; words: number }) {
+export function WatchHome({ recent, words, libraries, search }: { recent: { video: string; title: string; series: string | null }[]; words: number; libraries: number; search: string }) {
   const router = useRouter();
-  const [link, setLink] = useState("");
+  const [text, setText] = useState(search);
+  useEffect(() => setText(search), [search]);
   const { error, run } = useAction();
   useEffect(() => { clearStage(); putAway(); }, []);
   return (
     <>
-      <PageTitle note="Videos played here log themselves. Tap a word in the transcript to look it up." aside={words > 0 && <Link href="/words" className="button small">{plural(words, "word")}</Link>}>Watch</PageTitle>
+      <PageTitle note={search ? undefined : "Videos played here log themselves. Tap a word in the transcript to look it up."} back={search ? "/watch" : undefined} aside={words > 0 && <Link href="/words" className="button small">{plural(words, "word")}</Link>}>Watch</PageTitle>
       <div className="columns">
         <Card>
           <form style={{ display: "grid", gap: 10 }} onSubmit={(e) => { e.preventDefault(); void run(async () => {
-            const id = youtubeIds(/https?:\/\/\S+/.exec(link)?.[0] ?? "")?.video;
-            if (!id) throw new Error("Paste a link to a YouTube video.");
-            router.push(`/watch?v=${id}`);
+            const link = /https?:\/\/\S+/.exec(text)?.[0];
+            const id = youtubeIds(link ?? "")?.video;
+            if (!id && (link || !libraries)) throw new Error("Paste a link to a YouTube video.");
+            router.push(id ? `/watch?v=${id}` : `/watch?q=${encodeURIComponent(text.trim())}`);
           }); }}>
             <div style={{ display: "flex", gap: 8 }}>
-              <input className="field" inputMode="url" aria-label="YouTube link" placeholder="Paste a YouTube link" value={link} onChange={(e) => setLink(e.target.value)} required />
-              <button className="button primary">Watch</button>
+              <input className="field" type={libraries ? "search" : "url"} aria-label={libraries ? "Title or YouTube link" : "YouTube link"} placeholder={libraries ? "A title, or a YouTube link" : "Paste a YouTube link"} value={text} onChange={(e) => setText(e.target.value)} required />
+              <button className="button primary">{libraries ? "Find" : "Watch"}</button>
             </div>
             {error && <Notice tone="error">{error}</Notice>}
           </form>
         </Card>
-        {recent.length > 0 && (
-          <Card title="Watched recently">
+        {libraries > 0 && <Shelves search={search} several={libraries > 1} />}
+        {!search && recent.length > 0 && (
+          <Card title={libraries ? "From YouTube" : "Watched recently"}>
             <ul style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 16 }}>
               {recent.map((r) => (
                 <li key={r.video}>

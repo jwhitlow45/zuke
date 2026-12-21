@@ -53,7 +53,10 @@ export type RequestOptions = {
 
 export type Reply = { status: number; headers: http.IncomingHttpHeaders; text: string; url: string };
 
-export async function request(address: string, options: RequestOptions, redirects = 3): Promise<Reply> {
+type Opened = { status: number; headers: http.IncomingHttpHeaders; body: http.IncomingMessage; url: string };
+
+/** Answers as soon as the headers arrive and leaves the body to the caller, for video that is far too large to hold in memory. */
+export async function openStream(address: string, options: Omit<RequestOptions, "maxBytes"> & { signal?: AbortSignal }, redirects = 3): Promise<Opened> {
   let url: URL;
   try {
     url = new URL(address);
@@ -65,28 +68,16 @@ export async function request(address: string, options: RequestOptions, redirect
   // A literal IP address never goes through `lookup`, so it is checked here.
   if (!options.allowPrivate && isIP(host) && isPrivateAddress(host)) throw new Error(PRIVATE_MESSAGE);
 
-  const reply = await new Promise<Reply>((resolve, reject) => {
+  const reply = await new Promise<Opened>((resolve, reject) => {
     const req = (url.protocol === "https:" ? https : http).request(
       url,
       {
         method: options.method ?? "GET",
         headers: { "User-Agent": "Zuke", ...options.headers },
         lookup: options.allowPrivate ? undefined : publicOnly,
-        signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
+        signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(options.timeoutMs ?? 15_000)]) : AbortSignal.timeout(options.timeoutMs ?? 15_000),
       },
-      (res) => {
-        const chunks: Buffer[] = [];
-        let size = 0;
-        res.on("data", (chunk: Buffer) => {
-          size += chunk.length;
-          if (size > (options.maxBytes ?? 20 * 1024 * 1024)) return void req.destroy(new Error("The response was too large."));
-          chunks.push(chunk);
-        });
-        res.on("error", reject);
-        res.on("end", () =>
-          resolve({ status: res.statusCode ?? 0, headers: res.headers, text: Buffer.concat(chunks).toString("utf8"), url: url.href }),
-        );
-      },
+      (res) => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: res, url: url.href }),
     );
     req.on("error", reject);
     // Given whole, so Node states its length. AnkiConnect refuses a body sent in chunks.
@@ -94,17 +85,36 @@ export async function request(address: string, options: RequestOptions, redirect
   });
 
   if ([301, 302, 303, 307, 308].includes(reply.status) && reply.headers.location && redirects > 0 && !options.body) {
+    reply.body.resume();
     const next = new URL(reply.headers.location, url);
     // Credentials in headers belong to the host they were entered for.
     const headers = next.host === url.host ? options.headers : undefined;
-    return request(next.href, { ...options, headers }, redirects - 1);
+    return openStream(next.href, { ...options, headers }, redirects - 1);
   }
   return reply;
+}
+
+export async function requestBytes(address: string, options: RequestOptions): Promise<Omit<Reply, "text"> & { bytes: Buffer }> {
+  const { body, ...reply } = await openStream(address, options);
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of body as AsyncIterable<Buffer>) {
+    size += chunk.length;
+    if (size > (options.maxBytes ?? 20 * 1024 * 1024)) throw new Error("The response was too large.");
+    chunks.push(chunk);
+  }
+  return { ...reply, bytes: Buffer.concat(chunks) };
+}
+
+export async function request(address: string, options: RequestOptions): Promise<Reply> {
+  const { bytes, ...reply } = await requestBytes(address, options);
+  return { ...reply, text: bytes.toString("utf8") };
 }
 
 export async function requestJson<T>(address: string, options: RequestOptions): Promise<T> {
   const reply = await request(address, options);
   if (reply.status === 401 || reply.status === 403) throw new Error("The server refused the token or key.");
+  if (reply.status === 404) throw new Error("The server does not have that.");
   if (reply.status === 429) throw new Error("The server says too many requests. It will be tried again later.");
   if (reply.status < 200 || reply.status >= 300) throw new Error(`The server answered with status ${reply.status}.`);
   try {

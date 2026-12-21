@@ -1,12 +1,13 @@
 import { judge, type NewEntry, type Observed } from "../entries";
 import type { Playing } from "../live";
-import { guessOriginalLanguage, normalizeLanguage } from "../languages";
-import { requestJson } from "../net";
-import { join, str, type Connection, type Source } from "./types";
+import { guessOriginalLanguage, languageNamedIn, normalizeLanguage } from "../languages";
+import { requestBytes, requestJson } from "../net";
+import { decodeSubtitles, readSubtitles } from "../subtitles";
+import { join, str, type Connection, type Library, type LibraryItem, type Source } from "./types";
 
 /** Jellyfin and Emby. Emby is the older relative and answers the same questions. */
 
-type Stream = { Index: number; Type: string; Language?: string; Title?: string };
+type Stream = { Index: number; Type: string; Codec?: string; Language?: string; Title?: string; DisplayTitle?: string; IsForced?: boolean; IsTextSubtitleStream?: boolean };
 type Item = {
   Id: string;
   Name: string;
@@ -21,9 +22,10 @@ type Item = {
   ProductionLocations?: string[];
   Genres?: string[];
   MediaStreams?: Stream[];
-  MediaSources?: { DefaultAudioStreamIndex?: number }[];
+  SeasonName?: string;
+  MediaSources?: { Id: string; DefaultAudioStreamIndex?: number }[];
   RunTimeTicks?: number;
-  UserData?: { LastPlayedDate?: string };
+  UserData?: { LastPlayedDate?: string; PlaybackPositionTicks?: number; Played?: boolean };
 };
 type Session = {
   Id: string;
@@ -34,12 +36,12 @@ type Session = {
   PlayState?: { IsPaused?: boolean; AudioStreamIndex?: number | null; SubtitleStreamIndex?: number | null };
 };
 
-const get = <T>(c: Connection, path: string) =>
-  requestJson<T>(join(str(c.config, "url"), path), {
-    allowPrivate: c.allow_private,
-    // Emby reads the first header, Jellyfin the second.
-    headers: { Accept: "application/json", "X-Emby-Token": c.secret, Authorization: `MediaBrowser Token="${c.secret}"` },
-  });
+// Emby reads the first header, Jellyfin the second.
+const headers = (c: Connection) => ({ Accept: "application/json", "X-Emby-Token": c.secret, Authorization: `MediaBrowser Token="${c.secret}"` });
+const address = (c: Connection, path: string) => join(str(c.config, "url"), path);
+const get = <T>(c: Connection, path: string) => requestJson<T>(address(c, path), { allowPrivate: c.allow_private, headers: headers(c) });
+const send = (c: Connection, method: string, path: string, body?: object) =>
+  requestBytes(address(c, path), { allowPrivate: c.allow_private, method, headers: { ...headers(c), "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
 
 const details = new Map<string, { show?: Item; library: string | null }>();
 
@@ -76,10 +78,105 @@ function observed(c: Connection, item: Item, show: Item | undefined, library: st
   };
 }
 
+const users = new Map<string, string>();
+
+async function userId(c: Connection): Promise<string> {
+  const wanted = str(c.config, "account");
+  const key = `${c.id}:${wanted}`;
+  const known = users.get(key);
+  if (known) return known;
+  const user = (await get<{ Id: string; Name: string }[]>(c, "/Users")).find((u) => u.Name === wanted);
+  if (!user) throw new Error(`There is no person named ${wanted || "that"} on the server.`);
+  users.set(key, user.Id);
+  return user.Id;
+}
+
+const safe = (id: string) => {
+  if (!/^[\w-]+$/.test(id)) throw new Error("That is not in this library.");
+  return id;
+};
+/** A name per stream, because Emby stops everything a device is playing and not just the one asked for. */
+const deviceOf = (session: string) => `zuke-${session.slice(0, 16)}`;
+const TICKS = 1e7;
+const FIELDS = "MediaStreams,MediaSources,OriginalTitle,ProductionLocations,Genres";
+type Page = { Items: Item[] };
+
+const libraryItem = (i: Item): LibraryItem => ({
+  id: i.Id, kind: i.Type === "Series" ? "show" : "video", series: i.SeriesName ?? null, season: i.SeasonName ?? null, show: i.SeriesId ?? null,
+  title: i.Type === "Episode" && i.ParentIndexNumber != null && i.IndexNumber != null ? `S${pad(i.ParentIndexNumber)}E${pad(i.IndexNumber)} ${i.Name}` : i.Name,
+  seconds: i.RunTimeTicks ? i.RunTimeTicks / TICKS : null, position: (i.UserData?.PlaybackPositionTicks ?? 0) / TICKS, watched: i.UserData?.Played ?? false,
+});
+
+const library: Library = {
+  headers,
+  streamable: /^\/(emby\/)?videos\/[\w-]+\/(main\.m3u8|(hls\w*\/)?[\w-]+\/[\w-]+(\.\w+)+|hls\w*\/[\w-]+(\.\w+)+)$/i,
+  pictures: (id, kind) => (kind === "show" ? ["Backdrop", "Thumb", "Primary"] : ["Primary", "Thumb", "Backdrop"]).map((what) => `/Items/${safe(id)}/Images/${what}?maxWidth=480&quality=80`),
+
+  async shelf(c) {
+    const user = await userId(c);
+    const [resume, next] = await Promise.all([
+      get<Page>(c, `/Users/${user}/Items/Resume?Limit=12&MediaTypes=Video&Recursive=true`),
+      get<Page>(c, `/Shows/NextUp?UserId=${user}&Limit=12`).catch(() => ({ Items: [] })),
+    ]);
+    return [...new Map([...resume.Items, ...next.Items].map((i) => [i.Id, i])).values()].map(libraryItem);
+  },
+  async search(c, text) {
+    const query = new URLSearchParams({ SearchTerm: text, IncludeItemTypes: "Series,Movie,Episode", Recursive: "true", Limit: "15" });
+    return (await get<Page>(c, `/Users/${await userId(c)}/Items?${query}`)).Items.map(libraryItem).sort((a, b) => Number(b.kind === "show") - Number(a.kind === "show"));
+  },
+  async episodes(c, showId) {
+    return (await get<Page>(c, `/Shows/${safe(showId)}/Episodes?UserId=${await userId(c)}`)).Items.map(libraryItem);
+  },
+  async video(c, id) {
+    const user = await userId(c);
+    const item = await get<Item>(c, `/Users/${user}/Items/${safe(id)}`);
+    const [{ show, library: name }, siblings] = await Promise.all([
+      describe(c, user, item),
+      item.SeriesId ? get<Page>(c, `/Shows/${safe(item.SeriesId)}/Episodes?UserId=${user}&AdjacentTo=${id}`).then((r) => r.Items, () => []) : [],
+    ]);
+    const at = siblings.findIndex((i) => i.Id === id);
+    const sound = (item.MediaStreams ?? []).filter((x) => x.Type === "Audio");
+    const played = Date.parse(item.UserData?.LastPlayedDate ?? "");
+    return {
+      item: libraryItem(item), observed: observed(c, item, show, name, item.MediaSources?.[0]?.DefaultAudioStreamIndex ?? sound[0]?.Index ?? null), playedAt: Number.isNaN(played) ? null : played,
+      next: at >= 0 && siblings[at + 1] ? libraryItem(siblings[at + 1]!) : null, audio: sound.map((x) => ({ id: String(x.Index), label: x.DisplayTitle || x.Title || "Audio" })),
+    };
+  },
+  async play(c, id, { audio, session, hevc }) {
+    const item = await get<Item>(c, `/Users/${await userId(c)}/Items/${safe(id)}`);
+    // Everything else goes in the older container, which every browser plays without fuss.
+    const keep = hevc && (item.MediaStreams ?? []).some((x) => x.Type === "Video" && x.Codec === "hevc");
+    return `/Videos/${id}/master.m3u8?${new URLSearchParams({
+      MediaSourceId: item.MediaSources?.[0]?.Id ?? id, PlaySessionId: session, DeviceId: deviceOf(session), VideoCodec: keep ? "h264,hevc" : "h264", AudioCodec: "aac", ...(audio ? { AudioStreamIndex: audio } : {}),
+      SegmentContainer: keep ? "mp4" : "ts", TranscodingMaxAudioChannels: "2", VideoBitrate: "20000000", AudioBitrate: "192000", MinSegments: "1", BreakOnNonKeyFrames: "true",
+    })}`;
+  },
+  async report(c, id, { session, state, position, seconds }) {
+    const user = await userId(c);
+    const finished = seconds > 0 && position > seconds * 0.92;
+    // An API key belongs to nobody, so the usual progress calls would be lost. This writes to the person directly.
+    if (position > 0 && seconds > 0) await send(c, "POST", `/Users/${user}/Items/${safe(id)}/UserData`, { PlaybackPositionTicks: finished ? 0 : Math.round(position * TICKS), Played: finished, LastPlayedDate: new Date().toISOString() });
+    if (state === "stopped") await send(c, "DELETE", `/Videos/ActiveEncodings?deviceId=${deviceOf(session)}&playSessionId=${encodeURIComponent(session)}`);
+    else await send(c, "POST", `/Sessions/Playing/Ping?playSessionId=${encodeURIComponent(session)}`);
+  },
+  async subtitles(c, id, language) {
+    const item = await get<Item>(c, `/Users/${await userId(c)}/Items/${safe(id)}`);
+    const found = (item.MediaStreams ?? [])
+      .filter((x) => x.Type === "Subtitle" && x.IsTextSubtitleStream && (languageNamedIn(x.Title ?? null) ?? normalizeLanguage(x.Language)) === language)
+      .sort((a, b) => Number(a.IsForced || /sign|song/i.test(a.Title ?? "")) - Number(b.IsForced || /sign|song/i.test(b.Title ?? "")))[0];
+    if (!found) return null;
+    // The server takes it out of the video the first time, which can take a minute.
+    const reply = await requestBytes(address(c, `/Videos/${id}/${safe(item.MediaSources?.[0]?.Id ?? id)}/Subtitles/${found.Index}/Stream.srt`), { allowPrivate: c.allow_private, headers: headers(c), timeoutMs: 180_000 });
+    if (reply.status !== 200) throw new Error(`The server answered with status ${reply.status}.`);
+    return readSubtitles(decodeSubtitles(reply.bytes));
+  },
+};
+
 const HISTORY_PAGE = 50;
 
 export const jellyfin: Source = {
   intervalSeconds: 15,
+  library,
 
   async test(c) {
     const [users, folders] = await Promise.all([

@@ -1,8 +1,10 @@
 import { judge, type NewEntry } from "../entries";
 import type { Playing } from "../live";
-import { guessOriginalLanguage, normalizeLanguage } from "../languages";
-import { requestJson } from "../net";
-import { join, str, type Connection, type Source } from "./types";
+import { guessOriginalLanguage, languageNamedIn, normalizeLanguage } from "../languages";
+import { matroskaSubtitles, type RemoteFile } from "../matroska";
+import { openStream, requestBytes, requestJson } from "../net";
+import { decodeSubtitles, readSubtitles } from "../subtitles";
+import { join, str, type Connection, type Library, type LibraryItem, type Source } from "./types";
 
 /**
  * Plex, by asking the server what is playing.
@@ -12,7 +14,7 @@ import { join, str, type Connection, type Source } from "./types";
  */
 
 type Tag = { tag: string };
-type Stream = { streamType: number; languageCode?: string; languageTag?: string; title?: string; selected?: boolean; id?: string | number };
+type Stream = { streamType: number; codec?: string; key?: string; forced?: boolean; displayTitle?: string; languageCode?: string; languageTag?: string; title?: string; selected?: boolean; id?: string | number };
 type Metadata = {
   ratingKey: string;
   type: string;
@@ -20,6 +22,8 @@ type Metadata = {
   grandparentTitle?: string;
   grandparentRatingKey?: string;
   grandparentKey?: string;
+  parentRatingKey?: string;
+  parentTitle?: string;
   parentIndex?: number;
   index?: number;
   originalTitle?: string;
@@ -27,24 +31,27 @@ type Metadata = {
   sessionKey?: string;
   duration?: number;
   viewedAt?: number;
+  viewOffset?: number;
+  viewCount?: number;
+  lastViewedAt?: number;
   Genre?: Tag[];
   Country?: Tag[];
-  Media?: { selected?: boolean; Part?: { selected?: boolean; Stream?: Stream[] }[] }[];
+  Media?: { selected?: boolean; Part?: { id: number; key: string; container?: string; selected?: boolean; Stream?: Stream[] }[] }[];
   User?: { id?: string; title?: string };
   Player?: { state?: string; machineIdentifier?: string };
 };
-type Container = { MediaContainer: { Metadata?: Metadata[]; Account?: { id: number; name: string }[]; Directory?: { title: string; type: string }[] } };
+type Container = { MediaContainer: { generalDecisionCode?: number; generalDecisionText?: string; Metadata?: Metadata[]; Account?: { id: number; name: string }[]; Directory?: { title: string; type: string }[]; Hub?: { type: string; Metadata?: Metadata[] }[] } };
 
-const get = (c: Connection, path: string) =>
-  requestJson<Container>(join(str(c.config, "url"), path), {
-    allowPrivate: c.allow_private,
-    headers: { Accept: "application/json", "X-Plex-Token": c.secret, "X-Plex-Client-Identifier": "zuke", "X-Plex-Product": "Zuke" },
-  });
+const PLAYER = "zuke";
+const headers = (c: Connection) => ({ Accept: "application/json", "X-Plex-Token": c.secret, "X-Plex-Client-Identifier": PLAYER, "X-Plex-Product": "Zuke", "X-Plex-Device-Name": "Zuke", "X-Plex-Platform": "Safari" });
+const address = (c: Connection, path: string) => join(str(c.config, "url"), path);
+const get = (c: Connection, path: string) => requestJson<Container>(address(c, path), { allowPrivate: c.allow_private, headers: headers(c) });
 
-const streams = (m: Metadata | undefined): Stream[] => {
+const partOf = (m: Metadata | undefined) => {
   const media = m?.Media?.find((x) => x.selected) ?? m?.Media?.[0];
-  return (media?.Part?.find((x) => x.selected) ?? media?.Part?.[0])?.Stream ?? [];
+  return media?.Part?.find((x) => x.selected) ?? media?.Part?.[0];
 };
+const streams = (m: Metadata | undefined): Stream[] => partOf(m)?.Stream ?? [];
 
 // Titles, genres, and the list of tracks do not change while something plays.
 const details = new Map<string, { item?: Metadata; show?: Metadata }>();
@@ -96,8 +103,113 @@ const isAccount = (c: Connection, m: Metadata) => {
   return !wanted || !m.User?.title || m.User.title === wanted || String(m.User.id) === wanted;
 };
 
+const numeric = (id: string) => {
+  if (!/^\d+$/.test(id)) throw new Error("That is not in this Plex library.");
+  return id;
+};
+
+const libraryItem = (m: Metadata): LibraryItem => ({
+  id: String(m.ratingKey), kind: m.type === "show" ? "show" : "video", title: episodeTitle(m), series: m.grandparentTitle ?? null, season: m.parentTitle ?? null, show: m.grandparentRatingKey ? String(m.grandparentRatingKey) : null,
+  seconds: m.duration ? m.duration / 1000 : null, position: (m.viewOffset ?? 0) / 1000, watched: (m.viewCount ?? 0) > 0,
+});
+
+const observed = (item: Metadata, show: Metadata | undefined) => ({
+  category: "watching" as const, title: episodeTitle(item), series: item.grandparentTitle ?? null, library: item.librarySectionTitle ?? null, url: null,
+  tracks: streams(item).filter((x) => x.streamType === 2).map((x) => trackOf(x, x.selected === true)),
+  originalLanguage: originalLanguageOf(show ?? item, item), subtitleLanguage: null, mediaRef: { plex: String(item.ratingKey) },
+});
+
+/** A video file on the server, read in pieces. */
+const remoteFile = (c: Connection, path: string): RemoteFile => {
+  const options = (range: string) => ({ allowPrivate: c.allow_private, headers: { ...headers(c), Range: range } });
+  return {
+    async read(start, length) {
+      const reply = await requestBytes(address(c, path), { ...options(`bytes=${start}-${start + length - 1}`), maxBytes: length });
+      if (reply.status !== 206) throw new Error(`Plex answered with status ${reply.status}.`);
+      return reply.bytes;
+    },
+    async stream(start) {
+      const reply = await openStream(address(c, path), { ...options(`bytes=${start}-`), timeoutMs: 15 * 60_000 });
+      if (reply.status !== 206) throw new Error(`Plex answered with status ${reply.status}.`);
+      return reply.body as AsyncIterable<Buffer>;
+    },
+  };
+};
+
+/** Tracks for signs and songs hold a handful of lines, and would beat the real ones by coming first. */
+const partial = (name: string | null | undefined, forced: boolean | undefined) => forced || /sign|song|forced/i.test(name ?? "");
+
+const library: Library = {
+  headers,
+  streamable: /^\/video\/:\/transcode\/universal\/session\/[\w-]+\/[\w-]+\/[\w-]+(\.\w+)*$/,
+  pictures: (id, kind) => (kind === "show" ? ["art", "thumb"] : ["thumb", "art"]).map((what) => `/photo/:/transcode?${new URLSearchParams({ url: `/library/metadata/${numeric(id)}/${what}/1`, width: "480", height: "270", minSize: "1", upscale: "1" })}`),
+
+  async shelf(c) {
+    const items = (await get(c, "/library/onDeck")).MediaContainer.Metadata ?? [];
+    return items.slice(0, 20).map(libraryItem);
+  },
+  async search(c, text) {
+    const hubs = (await get(c, `/hubs/search?${new URLSearchParams({ query: text, limit: "10" })}`)).MediaContainer.Hub ?? [];
+    return hubs.filter((h) => ["show", "movie", "episode"].includes(h.type)).flatMap((h) => h.Metadata ?? []).map(libraryItem);
+  },
+  async episodes(c, showId) {
+    return ((await get(c, `/library/metadata/${numeric(showId)}/allLeaves`)).MediaContainer.Metadata ?? []).map(libraryItem);
+  },
+  async video(c, id) {
+    const item = (await get(c, `/library/metadata/${numeric(id)}`)).MediaContainer.Metadata?.[0];
+    if (!item) throw new Error("Plex does not have that anymore.");
+    const [show, siblings] = await Promise.all([
+      item.grandparentRatingKey ? get(c, `/library/metadata/${numeric(String(item.grandparentRatingKey))}`).then((r) => r.MediaContainer.Metadata?.[0], () => undefined) : undefined,
+      item.parentRatingKey ? get(c, `/library/metadata/${numeric(String(item.parentRatingKey))}/children`).then((r) => r.MediaContainer.Metadata ?? [], () => []) : [],
+    ]);
+    const next = siblings[siblings.findIndex((m) => String(m.ratingKey) === id) + 1];
+    return {
+      item: libraryItem(item), observed: observed(item, show), playedAt: item.lastViewedAt ? item.lastViewedAt * 1000 : null, next: next && siblings.some((m) => String(m.ratingKey) === id) ? libraryItem(next) : null,
+      audio: streams(item).filter((x) => x.streamType === 2).map((x) => ({ id: String(x.id), label: x.title || x.displayTitle || "Audio" })),
+    };
+  },
+  async play(c, id, { audio, session, hevc }) {
+    const item = (await get(c, `/library/metadata/${numeric(id)}`)).MediaContainer.Metadata?.[0];
+    const part = partOf(item);
+    // Plex has no way to ask for a track just once. It remembers the choice, as it does in its own apps.
+    if (audio && part && streams(item).some((x) => x.streamType === 2 && String(x.id) === audio && !x.selected))
+      await requestBytes(address(c, `/library/parts/${part.id}?audioStreamID=${numeric(audio)}&allParts=1`), { allowPrivate: c.allow_private, headers: headers(c), method: "PUT" });
+    // Everything else goes in the older container, which every browser plays without fuss.
+    const codecs = hevc && streams(item).some((x) => x.streamType === 1 && x.codec === "hevc") ? "container=mp4&videoCodec=h264,hevc" : "container=mpegts&videoCodec=h264";
+    const query = new URLSearchParams({
+      path: `/library/metadata/${id}`, mediaIndex: "0", partIndex: "0", protocol: "hls", fastSeek: "1", directPlay: "0", directStream: "1", directStreamAudio: "1", subtitles: "none", videoQuality: "100",
+      session, "X-Plex-Session-Identifier": session, "X-Plex-Client-Profile-Extra": `add-transcode-target(type=videoProfile&context=streaming&protocol=hls&${codecs}&audioCodec=aac&replace=true)`,
+    });
+    // Newer servers refuse a stream nobody asked about first. The answer also says why, when there can be none.
+    const { MediaContainer: decision } = await get(c, `/video/:/transcode/universal/decision?${query}`);
+    if ((decision.generalDecisionCode ?? 0) >= 2000) throw new Error(`Plex cannot play this: ${decision.generalDecisionText ?? "it gave no reason"}`);
+    return `/video/:/transcode/universal/start.m3u8?${query}`;
+  },
+  async report(c, id, { session, state, position, seconds }) {
+    const options = { allowPrivate: c.allow_private, headers: { ...headers(c), "X-Plex-Session-Identifier": session } };
+    const wanted = str(c.config, "account");
+    const owner = (await get(c, "/accounts")).MediaContainer.Account?.find((a) => a.id === 1)?.name;
+    // The token belongs to the server's owner, so for anybody else this would move the wrong person's place.
+    if (position > 0 && seconds > 0 && (!wanted || !owner || wanted === owner))
+      await requestBytes(address(c, `/:/timeline?${new URLSearchParams({ ratingKey: numeric(id), key: `/library/metadata/${id}`, state, time: String(Math.round(position * 1000)), duration: String(Math.round(seconds * 1000)), hasMDE: "1" })}`), options);
+    await requestBytes(address(c, `/video/:/transcode/universal/${state === "stopped" ? "stop" : "ping"}?session=${encodeURIComponent(session)}`), options);
+  },
+  async subtitles(c, id, language) {
+    const item = (await get(c, `/library/metadata/${numeric(id)}`)).MediaContainer.Metadata?.[0];
+    const spoken = (x: { title?: string | null; tag: string | null | undefined }) => (languageNamedIn(x.title ?? null) ?? normalizeLanguage(x.tag)) === language;
+    const beside = streams(item)
+      .filter((x) => x.streamType === 3 && x.key && spoken({ title: x.title, tag: x.languageTag ?? x.languageCode }) && !/pgs|vobsub|dvd|dvb/i.test(x.codec ?? ""))
+      .sort((a, b) => Number(partial(a.title, a.forced)) - Number(partial(b.title, b.forced)))[0];
+    if (beside) return readSubtitles(decodeSubtitles((await requestBytes(address(c, beside.key!), { allowPrivate: c.allow_private, headers: headers(c) })).bytes));
+    const part = partOf(item);
+    if (!part || !/mkv|matroska|webm/i.test(part.container ?? part.key)) return null;
+    return matroskaSubtitles(remoteFile(c, part.key), (tracks) => tracks.filter((t) => spoken({ title: t.name, tag: t.language })).sort((a, b) => Number(partial(a.name, a.forced)) - Number(partial(b.name, b.forced)))[0]);
+  },
+};
+
 export const plex: Source = {
   intervalSeconds: 15,
+  library,
 
   async test(c) {
     const [accounts, sections] = await Promise.all([get(c, "/accounts"), get(c, "/library/sections")]);
@@ -114,6 +226,8 @@ export const plex: Source = {
     const playing: Playing[] = [];
     for (const s of sessions) {
       if (!["episode", "movie", "track", "clip"].includes(s.type) || !isAccount(c, s)) continue;
+      // Zuke's own player reports its time itself.
+      if (s.Player?.machineIdentifier === PLAYER) continue;
       const { item, show } = await describe(c, s);
       const live = streams(s);
       const audio = live.find((x) => x.streamType === 2 && x.selected) ?? live.find((x) => x.streamType === 2);

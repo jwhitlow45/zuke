@@ -2,6 +2,7 @@ import type { User } from "./auth";
 import { transaction } from "./db";
 import { insertEntry, InvalidInput, languageContext } from "./entries";
 import { languageName, normalizeLanguage } from "./languages";
+import { recordPlayback, type Report } from "./media";
 import { lookupVideo, videoUrl } from "./youtube";
 
 /**
@@ -11,8 +12,6 @@ import { lookupVideo, videoUrl } from "./youtube";
  * nothing: the next one carries the full amount.
  */
 export async function recordWatching(user: User, input: Record<string, unknown>): Promise<{ tracked: boolean; reason?: string }> {
-  const video = await lookupVideo(String(input.video ?? ""));
-  if (!video) throw new InvalidInput("That video could not be read.");
   const session = String(input.session ?? "");
   if (!/^[a-z0-9-]{8,64}$/i.test(session)) throw new InvalidInput("Missing session.");
   const started = new Date(Number(input.started));
@@ -20,6 +19,13 @@ export async function recordWatching(user: User, input: Record<string, unknown>)
   if (!(elapsed >= -60 && elapsed < 86_400)) throw new InvalidInput("Bad start time.");
   // A page cannot have played for longer than it has been open.
   const seconds = Math.min(Math.max(0, Number(input.seconds) || 0), elapsed + 5);
+  const report = { session, started, seconds };
+  return input.connection ? recordPlayback(user, report, input) : recordYouTube(user, report, input);
+}
+
+async function recordYouTube(user: User, { session, started, seconds }: Report, input: Record<string, unknown>) {
+  const video = await lookupVideo(String(input.video ?? ""));
+  if (!video) throw new InvalidInput("That video could not be read.");
   if (seconds < 30) return { tracked: true };
 
   const { targets } = await languageContext(user.id, null);

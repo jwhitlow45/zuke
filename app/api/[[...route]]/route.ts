@@ -11,6 +11,7 @@ import { readNetflixCsv, readTakeout, readZukeCsv, toCsv } from "@/lib/imports";
 import { hasDictionary, normalizeLanguage } from "@/lib/languages";
 import { explainError } from "@/lib/net";
 import { lookupLink } from "@/lib/links";
+import { browse, mediaTranscript, picture, startStream, streamPart } from "@/lib/media";
 import { recordWatching } from "@/lib/player";
 import { resolve } from "@/lib/review";
 import { clearSessionCookie, clientInfo, currentUser, sessionToken, setSessionCookie } from "@/lib/session";
@@ -353,7 +354,18 @@ export async function GET(req: NextRequest, { params }: Context) {
       case "transcript": {
         const language = normalizeLanguage(search.get("language"));
         if (!language) throw new InvalidInput("Choose a language.");
-        return json({ transcript: await youtubeTranscript(search.get("video") ?? "", language) });
+        const connection = search.get("c");
+        return json({ transcript: connection ? await fromOutside(mediaTranscript(user, connection, search.get("id") ?? "", language)) : await youtubeTranscript(search.get("video") ?? "", language) });
+      }
+      case "library":
+        return json({ shelves: await browse(user.id, (search.get("q") ?? "").trim().slice(0, 100)) });
+      case "media": {
+        const [, connection = "", what, ...rest] = route;
+        if (what === "image") return picture(user, connection, rest[0] ?? "", rest[1] ?? "", req);
+        if (what === "play") return startStream(user, connection, rest[0] ?? "", search);
+        // Taken from the address itself, because `route` has been decoded, and what is checked must be what is sent on.
+        if (what === "hls") return streamPart(user, connection, req.nextUrl.pathname.slice(`/api/media/${connection}/hls`.length), req);
+        return notFound();
       }
       case "spotify": {
         // Comes from Spotify's site, so any failure has to be shown on a page.

@@ -19,6 +19,7 @@
     "db:demo": "tsx --env-file-if-exists=.env.local scripts/demo-data.ts"
   },
   "dependencies": {
+    "hls.js": "^1.7.5",
     "next": "16.5.3",
     "pg": "8.23.1",
     "qrcode": "1.5.4",

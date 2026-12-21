@@ -1,0 +1,213 @@
+import { Readable } from "node:stream";
+import type { User } from "./auth";
+import { open } from "./connections";
+import { one, query, transaction } from "./db";
+import { decideLanguage, pickRule, type AudioTrack } from "./decide";
+import { insertEntry, InvalidInput, judge, languageContext } from "./entries";
+import { languageNamedIn, normalizeLanguage } from "./languages";
+import { explainError, openStream, requestBytes } from "./net";
+import { SOURCES } from "./sources";
+import { join, str, type Connection, type Library, type LibraryItem, type LibraryVideo, type Playback } from "./sources/types";
+import type { Line, Transcript } from "./transcripts";
+
+/**
+ * Videos from a media server, played inside Zuke.
+ *
+ * The browser never talks to the media server. Its address may only be
+ * reachable from this one, and its token can do far more than play a video.
+ * So playlists, video, and pictures all pass through here.
+ */
+
+const TYPES = Object.entries(SOURCES).filter(([, s]) => s.library).map(([type]) => type);
+
+type Row = Parameters<typeof open>[0];
+type Opened = { connection: Connection; library: Library };
+
+export const listLibraries = (userId: string) =>
+  query<{ id: string; name: string }>("SELECT id, name FROM connections WHERE user_id = $1 AND enabled AND type = ANY($2) ORDER BY created_at", [userId, TYPES]);
+
+async function openLibrary(userId: string, id: string): Promise<Opened> {
+  const row = await one<Row>("SELECT * FROM connections WHERE id::text = $1 AND user_id = $2 AND type = ANY($3)", [id, userId, TYPES]);
+  if (!row) throw new InvalidInput("That media server is not connected.");
+  return { connection: open(row), library: SOURCES[row.type]!.library! };
+}
+
+export type Shelf = { id: string; name: string; items: LibraryItem[]; error: string | null };
+
+/** One slow or broken server must not hide the others, so each answers for itself. */
+export async function browse(userId: string, text: string): Promise<Shelf[]> {
+  const libraries = await listLibraries(userId);
+  return Promise.all(
+    libraries.map(async ({ id, name }) => {
+      try {
+        const { connection, library } = await openLibrary(userId, id);
+        return { id, name, items: await (text ? library.search(connection, text) : library.shelf(connection)), error: null };
+      } catch (err) {
+        return { id, name, items: [], error: explainError(err) };
+      }
+    }),
+  );
+}
+
+export async function episodes(userId: string, id: string, showId: string): Promise<LibraryItem[]> {
+  const { connection, library } = await openLibrary(userId, id);
+  return library.episodes(connection, showId);
+}
+
+const trackLanguage = (t: AudioTrack) => languageNamedIn(t.title) ?? normalizeLanguage(t.language);
+
+export type Track = { id: string; label: string; language: string; counted: boolean; reason: string };
+export type Viewing = Omit<LibraryVideo, "observed" | "audio"> & { audio: Track[]; chosen: number };
+
+/** Everything the page needs, with each audio track already judged so it can say up front whether the time will count. */
+export async function viewing(user: User, id: string, itemId: string): Promise<Viewing> {
+  const { connection, library } = await openLibrary(user.id, id);
+  const [{ observed, audio, ...rest }, { targets, rules }] = await Promise.all([library.video(connection, itemId), languageContext(user.id, id)]);
+  const rule = pickRule(rules, observed.series ?? observed.title, observed.library);
+  const judged = (audio.length ? audio : [{ id: "", label: "Audio" }]).map((a, chosen) => {
+    const tracks = observed.tracks.map((t, i) => ({ ...t, selected: i === chosen }));
+    const { language, status, reason } = decideLanguage({ tracks, originalLanguage: observed.originalLanguage, targets, rule });
+    // The transcript is for studying, so it is in a studied language even under a dub.
+    return { ...a, language: targets.find((t) => t === language) ?? targets[0]!, counted: status !== "skipped", reason };
+  });
+  const studied = observed.tracks.findIndex((t) => targets.includes(trackLanguage(t) ?? ""));
+  return { ...rest, audio: judged, chosen: studied >= 0 ? studied : Math.max(0, observed.tracks.findIndex((t) => t.selected)) };
+}
+
+// ------------------------------------------------------------------- passing through
+
+const PASSED_BACK = ["content-type", "content-length", "content-range", "accept-ranges"] as const;
+
+async function passThrough({ connection, library }: Opened, path: string, req: Request, extra: Record<string, string>): Promise<Response> {
+  const range = req.headers.get("range");
+  const reply = await openStream(join(str(connection.config, "url"), path), {
+    allowPrivate: connection.allow_private, headers: { ...library.headers(connection), ...(range ? { Range: range } : {}) }, signal: req.signal, timeoutMs: 180_000,
+  });
+  const headers = new Headers(extra);
+  for (const name of PASSED_BACK) {
+    const value = reply.headers[name];
+    if (value) headers.set(name, String(value));
+  }
+  return new Response(Readable.toWeb(reply.body) as ReadableStream, { status: reply.status, headers });
+}
+
+export async function picture(user: User, id: string, kind: string, itemId: string, req: Request): Promise<Response> {
+  const opened = await openLibrary(user.id, id);
+  for (const path of opened.library.pictures(itemId, kind === "show" ? "show" : "video")) {
+    const reply = await passThrough(opened, path, req, { "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff" });
+    if (reply.status === 200 && reply.headers.get("content-type")?.startsWith("image/")) return reply;
+    await reply.body?.cancel();
+  }
+  return new Response(null, { status: 404, headers: { "Cache-Control": "private, max-age=3600" } });
+}
+
+const PLAYLIST = "application/vnd.apple.mpegurl";
+const CREDENTIAL = /^(api_?key|x-plex-token|x-emby-token)$/i;
+
+/** Points every address in a playlist back at Zuke, and drops any token the server wrote into one. */
+export function rewritePlaylist(text: string, playlistUrl: string, base: string, prefix: string): string {
+  const root = new URL(base).pathname.replace(/\/$/, "");
+  const rewrite = (address: string) => {
+    const url = new URL(address, playlistUrl);
+    for (const key of [...url.searchParams.keys()]) if (CREDENTIAL.test(key)) url.searchParams.delete(key);
+    return prefix + (url.pathname.startsWith(`${root}/`) ? url.pathname.slice(root.length) : url.pathname) + url.search;
+  };
+  return text
+    .split(/\r?\n/)
+    .map((line) => (line.startsWith("#") ? line.replace(/URI="([^"]+)"/g, (_, uri: string) => `URI="${rewrite(uri)}"`) : line.trim() ? rewrite(line.trim()) : line))
+    .join("\n");
+}
+
+const isPlaylist = (path: string) => /\.m3u8(\?|$)/.test(path);
+
+async function playlist({ connection, library }: Opened, path: string): Promise<Response> {
+  const base = str(connection.config, "url");
+  const reply = await requestBytes(join(base, path), { allowPrivate: connection.allow_private, headers: { ...library.headers(connection), Accept: PLAYLIST }, timeoutMs: 60_000 });
+  if (reply.status !== 200) throw new InvalidInput(`The media server could not play that. It answered with status ${reply.status}.`);
+  return new Response(rewritePlaylist(reply.bytes.toString("utf8"), reply.url, base, `/api/media/${connection.id}/hls`), { headers: { "Content-Type": PLAYLIST, "Cache-Control": "no-store" } });
+}
+
+const SESSION = /^[a-z0-9-]{8,64}$/i;
+
+export async function startStream(user: User, id: string, itemId: string, search: URLSearchParams): Promise<Response> {
+  const opened = await openLibrary(user.id, id);
+  const session = search.get("stream") ?? "";
+  if (!SESSION.test(session)) throw new InvalidInput("Missing session.");
+  try {
+    return await playlist(opened, await opened.library.play(opened.connection, itemId, { audio: search.get("audio") || null, session, hevc: search.get("hevc") === "1" }));
+  } catch (err) {
+    throw err instanceof InvalidInput ? err : new InvalidInput(explainError(err));
+  }
+}
+
+export async function streamPart(user: User, id: string, path: string, req: Request): Promise<Response> {
+  const opened = await openLibrary(user.id, id);
+  const plain = path.replaceAll(/%3a/gi, ":");
+  if (!opened.library.streamable.test(plain)) return new Response(null, { status: 404 });
+  const search = new URL(req.url).search;
+  return isPlaylist(plain) ? playlist(opened, plain + search) : passThrough(opened, plain + search, req, { "Cache-Control": "private, max-age=600" });
+}
+
+// ------------------------------------------------------------------- transcripts
+
+const transcriptKey = (id: string, itemId: string, language: string) => `media:${id}:${itemId}:${language}`;
+const reading = new Map<string, Promise<Transcript | null>>();
+
+export async function mediaTranscript(user: User, id: string, itemId: string, language: string): Promise<Transcript | null> {
+  const { connection, library } = await openLibrary(user.id, id);
+  const key = transcriptKey(id, itemId, language);
+  const saved = await one<Transcript>("SELECT language, automatic, lines FROM transcripts WHERE media_key = $1", [key]);
+  if (saved) return saved;
+  // Reading a long film can take a while, and a page opened twice should not do it twice.
+  let work = reading.get(key);
+  if (!work) {
+    work = library.subtitles(connection, itemId, language).then(async (lines) => (lines?.length ? saveTranscript(key, language, lines) : null)).finally(() => reading.delete(key));
+    reading.set(key, work);
+  }
+  return work;
+}
+
+async function saveTranscript(key: string, language: string, lines: Line[]): Promise<Transcript> {
+  await query(
+    "INSERT INTO transcripts (media_key, language, automatic, lines) VALUES ($1, $2, false, $3) ON CONFLICT (media_key) DO UPDATE SET lines = EXCLUDED.lines, fetched_at = now()",
+    [key, language, JSON.stringify(lines)],
+  );
+  return { language, automatic: false, lines };
+}
+
+// ------------------------------------------------------------------- time and place
+
+const STATES = ["playing", "paused", "stopped"] as const;
+type State = Playback["state"];
+
+export type Report = { started: Date; seconds: number; session: string };
+
+/** Logs time watched and passes the place on to the server. Called every few seconds with running totals. */
+export async function recordPlayback(user: User, { started, seconds, session }: Report, input: Record<string, unknown>): Promise<{ tracked: boolean; reason?: string }> {
+  const id = String(input.connection ?? "");
+  const itemId = String(input.item ?? "");
+  const { connection, library } = await openLibrary(user.id, id);
+  const position = Math.max(0, Number(input.position) || 0);
+  const length = Math.max(0, Number(input.length) || 0);
+  const stream = String(input.stream ?? "");
+  const state = STATES.find((s) => s === input.state) ?? ("paused" satisfies State);
+  if (SESSION.test(stream)) {
+    // The log matters more than the bookmark, so a server that is busy does not lose the time.
+    await library.report(connection, itemId, { session: stream, state, position, seconds: length }).catch((err: unknown) => console.warn(`Could not report progress to ${connection.type}: ${explainError(err)}`));
+  }
+  if (seconds < 30) return { tracked: true };
+
+  const [{ observed, audio }, context] = await Promise.all([library.video(connection, itemId), languageContext(user.id, id)]);
+  const chosen = audio.findIndex((a) => a.id === String(input.audio ?? ""));
+  if (chosen >= 0) observed.tracks = observed.tracks.map((t, i) => ({ ...t, selected: i === chosen }));
+  const verdict = judge({ ...observed, subtitleLanguage: input.subtitles === "none" ? "none" : normalizeLanguage(String(input.subtitles ?? "")) }, context);
+  if (verdict.status === "skipped") return { tracked: false, reason: `${verdict.language_reason} Not counted.` };
+  await transaction((db) =>
+    insertEntry(
+      db, user.id,
+      { ...verdict, category: observed.category, title: observed.title, source: "player", occurred_at: started, seconds, connection_id: id, external_id: `player:${id}:${itemId}:${chosen}:${session}` },
+      "set",
+    ),
+  );
+  return verdict.status === "review" ? { tracked: true, reason: "Logged. Check it in\u00a0History." } : { tracked: true };
+}

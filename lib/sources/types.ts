@@ -1,7 +1,8 @@
 import type { Playing } from "../live";
 import type { Rule } from "../decide";
-import type { NewEntry, OnDuplicate } from "../entries";
+import type { NewEntry, Observed, OnDuplicate } from "../entries";
 import type { SavedWord } from "../cards";
+import type { Line } from "../transcripts";
 
 /** What every trackable source looks like to the worker and to the Sources page. */
 
@@ -49,8 +50,55 @@ export type Discovery = {
 
 export type PollContext = { targets: string[]; rules: Rule[]; timezone: string; dayStartHour: number };
 
+/** One thing in a media server's library. */
+export type LibraryItem = {
+  id: string;
+  kind: "show" | "video";
+  title: string;
+  series: string | null;
+  /** The series it belongs to, when it has a page of its own. */
+  show: string | null;
+  season: string | null;
+  seconds: number | null;
+  /** Where the server says it was left, in seconds. */
+  position: number;
+  watched: boolean;
+};
+
+export type LibraryVideo = {
+  item: LibraryItem;
+  observed: Observed;
+  /** In the same order as `observed.tracks`. */
+  audio: { id: string; label: string }[];
+  /** When the server last saw it played. */
+  playedAt: number | null;
+  next: LibraryItem | null;
+};
+
+export type Playback = { session: string; state: "playing" | "paused" | "stopped"; position: number; seconds: number };
+
+/** A media server whose videos can be played inside Zuke. Paths are on that server, which only Zuke itself talks to. */
+export type Library = {
+  /** What the person is in the middle of. */
+  shelf(connection: Connection): Promise<LibraryItem[]>;
+  search(connection: Connection, text: string): Promise<LibraryItem[]>;
+  episodes(connection: Connection, showId: string): Promise<LibraryItem[]>;
+  video(connection: Connection, id: string): Promise<LibraryVideo>;
+  /** Pictures to try, best first. */
+  pictures(id: string, kind: LibraryItem["kind"]): string[];
+  /** The path of an HLS playlist. `hevc` says the browser can play it, which spares the server from converting. */
+  play(connection: Connection, id: string, options: { audio: string | null; session: string; hevc: boolean }): Promise<string>;
+  /** The paths a playlist may lead to. Nothing else is ever passed through. */
+  streamable: RegExp;
+  headers(connection: Connection): Record<string, string>;
+  /** Tells the server how far along it is, so other apps resume from there. */
+  report(connection: Connection, id: string, playback: Playback): Promise<void>;
+  subtitles(connection: Connection, id: string, language: string): Promise<Line[] | null>;
+};
+
 export type Source = {
   intervalSeconds: number;
+  library?: Library;
   /** Trades something short lived, such as a pairing code, for what should be stored. */
   prepare?(connection: Connection): Promise<{ config: Record<string, unknown>; secret: string }>;
   test(connection: Connection): Promise<Discovery>;

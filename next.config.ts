@@ -14,6 +14,9 @@ const policy = [
   "img-src 'self' data: https://i.ytimg.com",
   "font-src 'self'",
   `connect-src 'self'${isDev ? " ws:" : ""}`,
+  // Browsers other than Safari play a stream by building it up in memory.
+  "media-src 'self' blob:",
+  "worker-src 'self' blob:",
   "frame-src https://www.youtube.com https://www.youtube-nocookie.com",
   "object-src 'none'",
   "base-uri 'none'",

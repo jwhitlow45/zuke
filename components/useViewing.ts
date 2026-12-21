@@ -46,7 +46,8 @@ export function useViewing(options: Options) {
     const left = placeIn(id);
     const again = left && isSameViewing(left);
     const { startAt, elsewhere, href } = latest.current;
-    const known = left && !(elsewhere && elsewhere.at > left.at) ? left.position : (elsewhere?.position ?? 0);
+    // A minute of slack, because the server hears about the same viewing a little later and a little less exactly.
+    const known = left && !(elsewhere && elsewhere.at > left.at + 60_000) ? left.position : (elsewhere?.position ?? 0);
     viewing.current = { session: again ? left.session : newSession(), started: again ? left.started : Date.now(), position: startAt || known, played: again ? left.played : 0, at: Date.now() };
     setPosition(viewing.current.position);
     // Kept from the moment it opens, so leaving before pressing play comes back here too.
@@ -67,6 +68,9 @@ export function useViewing(options: Options) {
     showPlaying(now);
   }, []);
 
+  /** Counts from here as something new, such as after changing the audio. */
+  const restart = useCallback(() => { viewing.current = { ...viewing.current, session: newSession(), started: Date.now(), played: 0 }; }, []);
+
   const move = useCallback((to: number) => { viewing.current.position = to; setPosition(to); }, []);
 
   useEffect(() => {
@@ -75,7 +79,6 @@ export function useViewing(options: Options) {
     let quiet = 0;
     const report = (how: "normal" | "leaving", state = live.current ? "playing" : "paused") => {
       const { session, started, played } = viewing.current;
-      if (played < reported) reported = 0;
       if (!tracked && !keepsPlace) return;
       if (played - reported < 1 && !keepsPlace) return;
       reported = played;
@@ -91,6 +94,7 @@ export function useViewing(options: Options) {
       last = now;
       // Capped, so a laptop waking from sleep does not count the night.
       if (live.current) viewing.current.played += Math.min(3, gone);
+      if (viewing.current.played < reported) reported = 0;
       setSeconds(Math.floor(viewing.current.played));
       quiet += gone;
       if (viewing.current.played - reported >= REPORT_EVERY || (keepsPlace && shown && quiet >= REPORT_EVERY)) report("normal");
@@ -139,5 +143,5 @@ export function useViewing(options: Options) {
 
   /** Read when the player loads, not while drawing. */
   const place = useCallback(() => viewing.current.position, []);
-  return { playing, setPlaying, seconds, position, move, untracked, place };
+  return { playing, setPlaying, seconds, position, move, untracked, place, restart };
 }

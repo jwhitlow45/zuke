@@ -240,6 +240,7 @@ export async function updateConnection(actor: Actor, id: string, input: Connecti
 export async function deleteConnection(actor: Actor, id: string): Promise<void> {
   await load(actor, id);
   await query("DELETE FROM connections WHERE id = $1", [id]);
+  await query("DELETE FROM transcripts WHERE starts_with(media_key, $1)", [`media:${id}:`]);
 }
 
 export async function pollContext(userId: string, connectionId: string | null) {

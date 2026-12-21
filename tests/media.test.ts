@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { rewritePlaylist } from "../lib/media";
+import { jellyfin } from "../lib/sources/jellyfin";
+import { plex } from "../lib/sources/plex";
+import { decodeSubtitles, readSubtitles } from "../lib/subtitles";
+
+test("srt: tags, two rows, and windows line endings", () => {
+  assert.deepEqual(readSubtitles("\uFEFF1\r\n00:00:01,500 --> 00:00:03,000\r\n<i>今日は</i>\r\n暑い\r\n\r\n2\r\n00:01:02,000 --> 00:01:04,250\r\nはい&amp;うん\r\n"), [
+    { start: 1.5, end: 3, text: "今日は 暑い" }, { start: 62, end: 64.25, text: "はい&うん" },
+  ]);
+});
+
+test("vtt: header, settings, and short clocks", () => {
+  assert.deepEqual(readSubtitles("WEBVTT\n\nNOTE hello\n\nintro\n00:01.000 --> 00:02.000 align:start\n<v Aki>やあ\n"), [{ start: 1, end: 2, text: "やあ" }]);
+});
+
+test("ass: commas in the text, drawings, and stacked copies", () => {
+  const event = (start: string, text: string) => `Dialogue: 0,${start},0:00:05.00,Default,,0,0,0,,${text}`;
+  const file = `[Script Info]\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n${[event("0:00:01.00", "{\\an8}ええ, そう\\Nだよ"), event("0:00:01.00", "{\\blur3}ええ, そう\\Nだよ"), event("0:00:02.00", "{\\p1}m 0 0 l 10 10{\\p0}")].join("\n")}`;
+  assert.deepEqual(readSubtitles(file), [{ start: 1, end: 5, text: "ええ, そう だよ" }]);
+});
+
+test("subtitles in shift jis and utf-16", () => {
+  assert.equal(decodeSubtitles(Buffer.from([0x82, 0xa0])), "あ");
+  assert.equal(decodeSubtitles(Buffer.from([0xff, 0xfe, 0x42, 0x30])), "あ");
+});
+
+test("playlists lead back here and lose their tokens", () => {
+  const text = '#EXTM3U\n#EXT-X-MAP:URI="hls1/main/-1.mp4?ApiKey=secret&a=1"\n#EXTINF:6,\nhls1/main/0.ts?api_key=secret\n/media/Videos/1/hls1/main/1.ts\n';
+  assert.equal(
+    rewritePlaylist(text, "http://server:8096/media/Videos/1/main.m3u8?x=1", "http://server:8096/media/", "/api/media/c/hls"),
+    '#EXTM3U\n#EXT-X-MAP:URI="/api/media/c/hls/Videos/1/hls1/main/-1.mp4?a=1"\n#EXTINF:6,\n/api/media/c/hls/Videos/1/hls1/main/0.ts\n/api/media/c/hls/Videos/1/hls1/main/1.ts\n',
+  );
+});
+
+test("only streams pass through", () => {
+  const allowed = (source: typeof plex, path: string) => source.library!.streamable.test(path);
+  for (const path of ["/video/:/transcode/universal/session/ab12/base/index.m3u8", "/video/:/transcode/universal/session/ab12/base/00012.ts", "/video/:/transcode/universal/session/ab12/base/header"]) assert.ok(allowed(plex, path), path);
+  for (const path of ["/library/sections", "/:/prefs", "/video/:/transcode/universal/session/../../x", "/video/:/transcode/universal/session/a/b/c/d", "/video/:/transcode/universal/start.m3u8"]) assert.ok(!allowed(plex, path), path);
+  for (const path of ["/Videos/ab12/main.m3u8", "/Videos/ab12/hls1/main/-1.mp4", "/Videos/18/hls1/main/21.ts", "/emby/Videos/18/main.m3u8"]) assert.ok(allowed(jellyfin, path), path);
+  for (const path of ["/Users", "/System/Info", "/Videos/1/stream", "/Videos/1/../../Users/x.json", "/Items/1/Download"]) assert.ok(!allowed(jellyfin, path), path);
+});
