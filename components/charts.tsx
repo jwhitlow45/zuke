@@ -62,7 +62,10 @@ function buckets(days: Day[]): Bucket[] {
   return out;
 }
 
-export function TimeChart({ days, goalSeconds }: { days: Day[]; goalSeconds: number }) {
+const BARS = "M5 20v-7M12 20V5M19 20v-10";
+const ROWS = "M4 6h16M4 12h16M4 18h16M10 6v12";
+
+export function TimeChart({ title, days, goalSeconds }: { title: string; days: Day[]; goalSeconds: number }) {
   const [active, setActive] = useState<number | null>(null);
   const [table, setTable] = useState(false);
   const data = buckets(days);
@@ -74,6 +77,8 @@ export function TimeChart({ days, goalSeconds }: { days: Day[]; goalSeconds: num
   const labelEvery = data.length <= 7 ? 1 : Math.ceil(data.length / 4.5);
   const picked = active === null ? null : data[active];
   const HEIGHT = 190;
+  const LABELS = 24;
+  const READOUT = 44;
 
   // Worked out from the position, because a finger keeps talking to the bar it first landed on, however far it moves.
   const follow = (e: PointerEvent<HTMLElement>) => {
@@ -92,89 +97,102 @@ export function TimeChart({ days, goalSeconds }: { days: Day[]; goalSeconds: num
 
   return (
     <figure ref={figure}>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, minHeight: 44, marginBottom: 12 }}>
-        {picked ? (
-          <div role="status" style={{ fontSize: 14 }}>
-            <strong>{duration(totalOf(picked))}</strong> <span style={{ color: C.muted }}>{picked.label}</span>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "2px 12px", color: C.muted, fontSize: 13 }}>
-              {shown.filter((c) => picked[c] > 0).map((c) => (
-                <span key={c} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                  <Swatch category={c} />
-                  <span style={{ color: C.text }}>{duration(picked[c])}</span> {CATEGORY_LABELS[c]}
-                </span>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <Legend shown={shown.length ? shown : ["watching"]} goal={goal} />
-        )}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 2 }}>
+        <h2 style={{ fontSize: 17 }}>{title}</h2>
+        <button type="button" className="round" aria-label="Show as a table" aria-pressed={table} title={table ? "Show as a graph" : "Show as a table"} onClick={() => setTable(!table)} style={{ margin: "-6px -10px -6px 0", color: C.muted }}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={table ? BARS : ROWS} /></svg>
+        </button>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", columnGap: 8 }} onPointerLeave={(e) => { if (e.pointerType === "mouse") setActive(null); }}>
-        <div style={{ position: "relative", width: 32, height: HEIGHT, fontSize: 12, color: C.muted, fontVariantNumeric: "tabular-nums" }}>
-          {/* The lines between hours need no label once there is an hour to read them against. */}
-          {ticks.filter((t) => top < 3600 || t % 3600 === 0).map((t) => (
-            <span key={t} style={{ position: "absolute", right: 0, bottom: (t / top) * HEIGHT - 8, lineHeight: "16px", whiteSpace: "nowrap" }}>{t === 0 ? "0" : duration(t)}</span>
-          ))}
-        </div>
-        <div style={{ position: "relative", height: HEIGHT }}>
-          {ticks.map((t) => (
-            <div key={t} style={{ position: "absolute", inset: `auto 0 ${(t / top) * 100}%`, borderTop: `1px solid ${t === 0 ? C.lineStrong : C.line}` }} />
-          ))}
-          {/* Up and down still scrolls the page. Sideways belongs to the bars. */}
-          <div style={{ position: "absolute", inset: 0, display: "flex", touchAction: "pan-y" }} onPointerDown={follow} onPointerMove={follow}>
-            {data.map((d, i) => (
-              <button
-                key={d.key}
-                type="button"
-                aria-label={`${d.label}: ${duration(totalOf(d))}`}
-                onFocus={() => setActive(i)}
-                onClick={() => setActive(i)}
-                style={{ flex: 1, minWidth: 0, border: 0, padding: 0, background: active === i ? C.sunken : "none", display: "flex", flexDirection: "column", justifyContent: "flex-end", alignItems: "center" }}
-              >
-                <span className="grow-up" style={{ animationDelay: `${Math.round((i / data.length) * 260)}ms`, display: "flex", flexDirection: "column", width: "calc(100% - 2px)", maxWidth: 24, height: `${(totalOf(d) / top) * 100}%`, gap: 2, borderRadius: "4px 4px 0 0", overflow: "hidden", opacity: isPicked && active !== i ? 0.4 : 1, transition: "opacity .12s" }}>
-                  {[...shown].reverse().filter((c) => d[c] > 0).map((c) => (
-                    <span key={c} style={{ flex: `${d[c]} 0 0`, minHeight: 1, background: CATEGORY_COLOR[c] }} />
-                  ))}
-                </span>
-              </button>
-            ))}
-          </div>
-          {goal > 0 && (
-            <div aria-hidden style={{ position: "absolute", inset: `auto 0 ${(goal / top) * 100}%`, pointerEvents: "none" }}>
-              <svg width="100%" height="2" style={{ display: "block" }}><line x1="0" x2="100%" y1="1" y2="1" stroke={C.muted} strokeWidth="1.5" strokeDasharray="6 4" /></svg>
-            </div>
-          )}
-        </div>
-        <div />
-        <div style={{ display: "flex", marginTop: 6, fontSize: 12, color: C.muted, height: 18 }}>
-          {data.map((d, i) => (
-            <span key={d.key} style={{ flex: 1, minWidth: 0, display: "flex", justifyContent: "center", whiteSpace: "nowrap" }}>
-              {/* Counted from the end, so the most recent bar is always labeled. */}
-              {(data.length - 1 - i) % labelEvery === 0 && (i > 0 || data.length <= 7) ? <span style={{ width: 0, display: "flex", justifyContent: i === data.length - 1 && data.length > 7 ? "flex-end" : "center" }}>{d.short}</span> : null}
-            </span>
-          ))}
-        </div>
-      </div>
-      <button type="button" aria-expanded={table} onClick={() => setTable(!table)} style={{ border: 0, background: "none", padding: "8px 0", marginTop: 4, fontSize: 14, color: C.muted }}>
-        {table ? "Hide the table" : "Show as a table"}
-      </button>
-      {table && (
-        <div className="scroll-x" style={{ maxHeight: 280, overflowY: "auto" }}>
-          <table style={{ fontVariantNumeric: "tabular-nums" }}>
-            <thead>
-              <tr>{["", ...shown.map((c) => CATEGORY_LABELS[c]), "Total"].map((h, i) => <th key={i} scope="col" style={{ textAlign: i ? "right" : "left", padding: "4px 8px", fontWeight: 600 }}>{h}</th>)}</tr>
+      {table ? (
+        // Exactly as tall as the graph it stands in for, so nothing below it moves.
+        <div className="scroll-x" tabIndex={0} aria-label={title} style={{ height: READOUT + 12 + HEIGHT + LABELS, overflowY: "auto" }}>
+          <table style={{ fontVariantNumeric: "tabular-nums", fontSize: 14 }}>
+            <thead style={{ position: "sticky", top: 0, background: C.surface }}>
+              <tr>
+                {["", "Total", ...shown].map((h, i) => (
+                  <th key={i} scope="col" style={{ textAlign: i ? "right" : "left", padding: "4px 0 4px 10px", fontWeight: 600, fontSize: 13, color: C.muted, whiteSpace: "nowrap" }}>
+                    {CATEGORIES.includes(h as Category) ? <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Swatch category={h as Category} />{CATEGORY_LABELS[h as Category]}</span> : h}
+                  </th>
+                ))}
+              </tr>
             </thead>
             <tbody>
               {[...data].reverse().map((d) => (
                 <tr key={d.key} style={{ borderTop: `1px solid ${C.line}` }}>
-                  <th scope="row" style={{ textAlign: "left", fontWeight: 400, padding: "4px 8px", whiteSpace: "nowrap" }}>{d.label}</th>
-                  {shown.map((c) => <td key={c} style={{ textAlign: "right", padding: "4px 8px" }}>{d[c] ? duration(d[c]) : "0"}</td>)}
-                  <td style={{ textAlign: "right", padding: "4px 8px", fontWeight: 600 }}>{totalOf(d) ? duration(totalOf(d)) : "0"}</td>
+                  <th scope="row" style={{ textAlign: "left", fontWeight: 400, padding: "4px 0", whiteSpace: "nowrap" }}>{d.label}</th>
+                  <td style={{ textAlign: "right", padding: "4px 0 4px 10px", fontWeight: 600 }}>{totalOf(d) ? duration(totalOf(d)) : "0"}</td>
+                  {shown.map((c) => <td key={c} style={{ textAlign: "right", padding: "4px 0 4px 10px", color: d[c] ? undefined : C.muted }}>{d[c] ? duration(d[c]) : "0"}</td>)}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+      ) : (
+        <>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 12, minHeight: READOUT, marginBottom: 12 }}>
+          {picked ? (
+            <div role="status" style={{ fontSize: 14 }}>
+              <strong>{duration(totalOf(picked))}</strong> <span style={{ color: C.muted }}>{picked.label}</span>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "2px 12px", color: C.muted, fontSize: 13 }}>
+                {shown.filter((c) => picked[c] > 0).map((c) => (
+                  <span key={c} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                    <Swatch category={c} />
+                    <span style={{ color: C.text }}>{duration(picked[c])}</span> {CATEGORY_LABELS[c]}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <Legend shown={shown.length ? shown : ["watching"]} goal={goal} />
+          )}
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", columnGap: 8 }} onPointerLeave={(e) => { if (e.pointerType === "mouse") setActive(null); }}>
+          <div style={{ position: "relative", width: 32, height: HEIGHT, fontSize: 12, color: C.muted, fontVariantNumeric: "tabular-nums" }}>
+            {/* The lines between hours need no label once there is an hour to read them against. */}
+            {ticks.filter((t) => top < 3600 || t % 3600 === 0).map((t) => (
+              <span key={t} style={{ position: "absolute", right: 0, bottom: (t / top) * HEIGHT - 8, lineHeight: "16px", whiteSpace: "nowrap" }}>{t === 0 ? "0" : duration(t)}</span>
+            ))}
+          </div>
+          <div style={{ position: "relative", height: HEIGHT }}>
+            {ticks.map((t) => (
+              <div key={t} style={{ position: "absolute", inset: `auto 0 ${(t / top) * 100}%`, borderTop: `1px solid ${t === 0 ? C.lineStrong : C.line}` }} />
+            ))}
+            {/* Up and down still scrolls the page. Sideways belongs to the bars. */}
+            <div style={{ position: "absolute", inset: 0, display: "flex", touchAction: "pan-y" }} onPointerDown={follow} onPointerMove={follow}>
+              {data.map((d, i) => (
+                <button
+                  key={d.key}
+                  type="button"
+                  aria-label={`${d.label}: ${duration(totalOf(d))}`}
+                  onFocus={() => setActive(i)}
+                  onClick={() => setActive(i)}
+                  style={{ flex: 1, minWidth: 0, border: 0, padding: 0, background: active === i ? C.sunken : "none", display: "flex", flexDirection: "column", justifyContent: "flex-end", alignItems: "center" }}
+                >
+                  <span className="grow-up" style={{ animationDelay: `${Math.round((i / data.length) * 260)}ms`, display: "flex", flexDirection: "column", width: "calc(100% - 2px)", maxWidth: 24, height: `${(totalOf(d) / top) * 100}%`, gap: 2, borderRadius: "4px 4px 0 0", overflow: "hidden", opacity: isPicked && active !== i ? 0.4 : 1, transition: "opacity .12s" }}>
+                    {[...shown].reverse().filter((c) => d[c] > 0).map((c) => (
+                      <span key={c} style={{ flex: `${d[c]} 0 0`, minHeight: 1, background: CATEGORY_COLOR[c] }} />
+                    ))}
+                  </span>
+                </button>
+              ))}
+            </div>
+            {goal > 0 && (
+              <div aria-hidden style={{ position: "absolute", inset: `auto 0 ${(goal / top) * 100}%`, pointerEvents: "none" }}>
+                <svg width="100%" height="2" style={{ display: "block" }}><line x1="0" x2="100%" y1="1" y2="1" stroke={C.muted} strokeWidth="1.5" strokeDasharray="6 4" /></svg>
+              </div>
+            )}
+          </div>
+          <div />
+          <div style={{ display: "flex", height: LABELS, paddingTop: 6, fontSize: 12, color: C.muted }}>
+            {data.map((d, i) => (
+              <span key={d.key} style={{ flex: 1, minWidth: 0, display: "flex", justifyContent: "center", whiteSpace: "nowrap" }}>
+                {/* Counted from the end, so the most recent bar is always labeled. */}
+                {(data.length - 1 - i) % labelEvery === 0 && (i > 0 || data.length <= 7) ? <span style={{ width: 0, display: "flex", justifyContent: i === data.length - 1 && data.length > 7 ? "flex-end" : "center" }}>{d.short}</span> : null}
+              </span>
+            ))}
+          </div>
+        </div>
+        </>
       )}
     </figure>
   );

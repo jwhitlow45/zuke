@@ -121,8 +121,7 @@ export function Dashboard({ data, languages, language, range, isNew, vessel }: {
                 <Stat label="Streak" value={plural(data.streak, "day")} note={`Longest: ${plural(data.longestStreak, "day")}`} />
                 <Stat label="All time" value={duration(data.allTimeSeconds)} />
               </dl>
-              <h2 style={{ fontSize: 17, marginBottom: 8 }}>{range <= 30 ? "Time per day" : "Time per week"}</h2>
-              <TimeChart days={data.days} goalSeconds={data.goalSeconds} />
+              <TimeChart title={range <= 30 ? "Time per day" : "Time per week"} days={data.days} goalSeconds={data.goalSeconds} />
             </Card>
           )}
           {!isNew && (
