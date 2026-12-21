@@ -1,5 +1,4 @@
-import { ImageResponse } from "next/og";
-import { iconSvg } from "@/components/vesselIcon";
+import { iconPng, iconSvg } from "@/components/vesselIcon";
 import { isVessel } from "@/lib/vessels";
 
 /**
@@ -38,7 +37,5 @@ export async function GET(_: Request, { params }: { params: Promise<{ vessel: st
   if (file === "icon.svg") return new Response(await iconSvg(vessel, "tab"), { headers: { ...headers, "Content-Type": "image/svg+xml" } });
   const size = Number(/^(\d+)\.png$/.exec(file)?.[1]);
   if (!SIZES.includes(size)) return new Response("Not found", { status: 404 });
-  const svg = await iconSvg(vessel, "phone");
-  // iPhones and Android take only PNG for the home screen.
-  return new ImageResponse(<img alt="" width={size} height={size} src={`data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`} />, { width: size, height: size, headers });
+  return iconPng(vessel, "phone", size, headers);
 }

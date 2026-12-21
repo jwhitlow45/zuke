@@ -1,4 +1,4 @@
-import { inflateRawSync } from "node:zlib";
+import { crc32, inflateRawSync } from "node:zlib";
 
 /** Reads a zip file already in memory, one file at a time. Enough for dictionary downloads. */
 export function* readZip(zip: Buffer): Generator<{ name: string; data: () => Buffer }> {
@@ -20,4 +20,35 @@ export function* readZip(zip: Buffer): Generator<{ name: string; data: () => Buf
     const body = zip.subarray(start, start + size);
     yield { name, data: () => (method === 0 ? body : inflateRawSync(body)) };
   }
+}
+
+/** Packs a few small files, without compressing them. */
+export function writeZip(files: { name: string; data: Buffer }[]): Buffer {
+  const parts: Buffer[] = [], index: Buffer[] = [];
+  let at = 0;
+  for (const { name, data } of files) {
+    const label = Buffer.from(name);
+    // Shared by both headers: version, names in UTF-8, not compressed, midnight on 1 January 1980, checksum, sizes, name length.
+    const facts = Buffer.alloc(26);
+    facts.writeUInt16LE(20, 0);
+    facts.writeUInt16LE(0x0800, 2);
+    facts.writeUInt16LE(0x21, 8);
+    facts.writeUInt32LE(crc32(data), 10);
+    facts.writeUInt32LE(data.length, 14);
+    facts.writeUInt32LE(data.length, 18);
+    facts.writeUInt16LE(label.length, 22);
+    const offset = Buffer.alloc(14);
+    offset.writeUInt32LE(at, 10);
+    index.push(Buffer.from([0x50, 0x4b, 1, 2, 20, 0]), facts, offset, label);
+    parts.push(Buffer.from([0x50, 0x4b, 3, 4]), facts, label, data);
+    at += 30 + label.length + data.length;
+  }
+  const directory = Buffer.concat(index);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(files.length, 8);
+  end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(at, 16);
+  return Buffer.concat([...parts, directory, end]);
 }

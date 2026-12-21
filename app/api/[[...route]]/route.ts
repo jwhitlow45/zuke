@@ -1,11 +1,14 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 import * as auth from "@/lib/auth";
+import { iconPng } from "@/components/vesselIcon";
+import { recordBrowsing } from "@/lib/browser";
 import { ankiFile } from "@/lib/cards";
 import { beginSignIn, createConnection, deleteConnection, finishSignIn, listConnections, open, testConnection, updateConnection } from "@/lib/connections";
 import { hashToken, newToken } from "@/lib/crypto";
 import { DatabaseUnavailable, one, query, ready, transaction } from "@/lib/db";
 import { dictionaryReady, lookup } from "@/lib/dictionary";
 import { insertEntry, InvalidInput, parseEntry } from "@/lib/entries";
+import { EXTENSION_TOKEN, packExtension } from "@/lib/extension";
 import { duration } from "@/lib/format";
 import { readNetflixCsv, readTakeout, readZukeCsv, toCsv } from "@/lib/imports";
 import { hasDictionary, normalizeLanguage } from "@/lib/languages";
@@ -82,6 +85,12 @@ function sameOrigin(req: NextRequest): boolean {
   const hosts = [req.headers.get("host"), req.headers.get("x-forwarded-host")];
   if (process.env.APP_URL && URL.canParse(process.env.APP_URL)) hosts.push(new URL(process.env.APP_URL).host);
   return hosts.includes(new URL(origin).host);
+}
+
+async function newApiToken(userId: string, name: string): Promise<string> {
+  const token = newToken("zuke_");
+  await query("INSERT INTO api_tokens (user_id, name, token_hash) VALUES ($1, $2, $3)", [userId, name, hashToken(token)]);
+  return token;
 }
 
 async function handle(work: () => Promise<Response>): Promise<Response> {
@@ -263,12 +272,15 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
         return ok();
       }
       return notFound();
+    case "extension": {
+      const token = await newApiToken(user.id, EXTENSION_TOKEN);
+      const zip = await packExtension({ origin: req.headers.get("origin")!, token, icon: async (size) => Buffer.from(await (await iconPng(isVessel(user.vessel) ? user.vessel : "jar", "tab", size)).arrayBuffer()) });
+      return new Response(new Uint8Array(zip), { headers: { "Content-Type": "application/zip", "Cache-Control": "no-store" } });
+    }
     case "tokens": {
       const name = String(body.name ?? "").trim().slice(0, 80);
       if (!name) throw new InvalidInput("Give the token a name.");
-      const value = newToken("zuke_");
-      await query("INSERT INTO api_tokens (user_id, name, token_hash) VALUES ($1, $2, $3)", [user.id, name, hashToken(value)]);
-      return json({ token: value }, 201);
+      return json({ token: await newApiToken(user.id, name) }, 201);
     }
     case "invites":
       requireAdmin(user);
@@ -314,12 +326,13 @@ export async function POST(req: NextRequest, { params }: Context) {
     await ready();
 
     // Scripts and phone shortcuts sign in with a token and have no cookie to steal.
-    if (route.join("/") === "ingest") {
+    if (route[0] === "ingest" && (route.length === 1 || route.join("/") === "ingest/playback")) {
       const bearer = /^Bearer (zuke_\S+)$/.exec(req.headers.get("authorization") ?? "")?.[1];
       const user = bearer ? await auth.userForApiToken(bearer) : null;
       if (!user) return json({ error: "Missing or unknown API token.", message: "Not logged. Zuke does not know this shortcut's token. Make a new one in Settings." }, 401);
       try {
-        return await ingest(await readBody(req), user);
+        const body = await readBody(req);
+        return route[1] ? json(await recordBrowsing(user, body)) : await ingest(body, user);
       } catch (err) {
         if (!(err instanceof InvalidInput)) throw err;
         // A phone shortcut shows `message` whatever happened, since it cannot easily tell a failure from a success.

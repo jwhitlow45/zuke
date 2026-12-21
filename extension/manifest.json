@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Zuke",
+  "version": "1.0",
+  "description": "Counts what you watch in this browser toward your goal.",
+  "minimum_chrome_version": "116",
+  "icons": { "48": "icon48.png", "128": "icon128.png" },
+  "action": { "default_popup": "popup.html", "default_icon": { "48": "icon48.png", "128": "icon128.png" } },
+  "background": { "service_worker": "background.js" },
+  "permissions": ["storage", "scripting", "activeTab"],
+  "host_permissions": ["https://*.crunchyroll.com/*"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "content_scripts": [
+    { "matches": ["https://www.youtube.com/*", "https://m.youtube.com/*", "https://music.youtube.com/*", "https://www.netflix.com/*"], "js": ["page.js"], "world": "MAIN" },
+    { "matches": ["https://www.youtube.com/*", "https://m.youtube.com/*", "https://music.youtube.com/*"], "js": ["track.js"] },
+    {
+      "matches": [
+        "https://www.netflix.com/*", "https://*.crunchyroll.com/*", "https://www.disneyplus.com/*", "https://www.primevideo.com/*", "https://www.hidive.com/*", "https://www.viki.com/*",
+        "https://tver.jp/*", "https://*.nicovideo.jp/*", "https://abema.tv/*", "https://video.unext.jp/*"
+      ],
+      "js": ["track.js"],
+      "all_frames": true
+    }
+  ]
+}

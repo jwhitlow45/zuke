@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+import { available, finish } from "./helpers.mts";
+
+const { pool, query, ready } = await import("../lib/db");
+const auth = await import("../lib/auth");
+const { recordBrowsing, siteOf, withoutSite } = await import("../lib/browser");
+const { packExtension } = await import("../lib/extension");
+const { resolve } = await import("../lib/review");
+const { readZip } = await import("../lib/zip");
+
+describe("the browser extension", () => {
+  it("is packed with everything it needs", async () => {
+    const zip = await packExtension({ origin: "https://zuke.example:8443", token: "zuke_x", icon: async (size) => Buffer.from(`png ${size}`) });
+    const files = new Map([...readZip(zip)].map((f) => [f.name.replace("zuke-extension/", ""), f.data().toString()]));
+    assert.deepEqual(JSON.parse(files.get("connection.json")!), { origin: "https://zuke.example:8443", token: "zuke_x" });
+    const manifest = JSON.parse(files.get("manifest.json")!) as { icons: Record<string, string>; host_permissions: string[]; content_scripts: { js: string[] }[]; background: { service_worker: string }; action: { default_popup: string } };
+    assert.ok(manifest.host_permissions.includes("https://zuke.example/*"));
+    for (const needed of [...Object.values(manifest.icons), ...manifest.content_scripts.flatMap((s) => s.js), manifest.background.service_worker, manifest.action.default_popup]) assert.ok(files.has(needed), `${needed} is missing`);
+  });
+
+  it("takes the name of the site off a title", () => {
+    const titles: [string, string, string][] = [
+      ["ねこの一日 第4話 | TVer", "TVer", "ねこの一日 第4話"], ["Frieren - Episode 3 - Crunchyroll", "Crunchyroll", "Frieren - Episode 3"],
+      ["Frieren The Journey's End - Watch on Crunchyroll", "Crunchyroll", "Frieren The Journey's End"], ["Watch Midnight Diner | Netflix", "Netflix", "Midnight Diner"],
+      ["Episode 2 – Natural Japanese", "nijapanese.com", "Episode 2 – Natural Japanese"], ["Netflix", "Netflix", "Netflix"], ["Watch", "example.com", "Watch"],
+    ];
+    for (const [page, site, title] of titles) assert.equal(withoutSite(page, site), title);
+    assert.deepEqual(["https://www.netflix.com/watch/1", "https://live.nicovideo.jp/x", "https://notnetflix.com/", "https://www.example.org/"].map((u) => siteOf(u).name), ["Netflix", "Niconico", "notnetflix.com", "example.org"]);
+  });
+});
+
+describe("time watched in a browser", { skip: !available && "no Postgres on localhost:5433" }, () => {
+  let user: import("../lib/auth").User;
+  let count = 0;
+  const report = (over: Record<string, unknown>) => ({ session: `session-${count++}`, started: Date.now() - 600_000, seconds: 120, kind: "video", ...over });
+  before(async () => {
+    await ready();
+    const id = await auth.createAccount({ username: "Viewer", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
+    user = { id, username: "Viewer" } as typeof user;
+  });
+  after(() => finish(() => pool().end()));
+
+  it("counts the original and not the dub", async () => {
+    const netflix = (language: string, subtitles: string) => recordBrowsing(user, report({ url: "https://www.netflix.com/watch/80113037", page: "Netflix", playing: { title: "S1E4 Omelette Rice", series: "Midnight Diner", audio: { language, name: null }, subtitles } }));
+    assert.deepEqual(await netflix("en-US", "none"), { tracked: false, title: "S1E4 Omelette Rice", reason: "The audio track is English." });
+    assert.equal((await netflix("ja-JP", "en")).tracked, true);
+    assert.deepEqual(await query("SELECT status, series, library, source, subtitle_language, seconds FROM entries WHERE user_id = $1", [user.id]), [{ status: "logged", series: "Midnight Diner", library: "Netflix", source: "browser", subtitle_language: "en", seconds: 120 }]);
+  });
+
+  it("asks once about a site that says nothing", async () => {
+    const show = (title: string) => recordBrowsing(user, report({ url: "https://www.crunchyroll.com/watch/G1/x", page: `${title} - Watch on Crunchyroll`, heading: "E1 - The Cafe", show: "Polar Bear Cafe" }));
+    assert.match((await show("Polar Bear Cafe The Cafe")).reason ?? "", /History/);
+    await resolve(user.id, { status: "review", source: "browser", name: "Polar Bear Cafe", library: "Crunchyroll", action: "count", language: "ja", remember: "library" });
+    assert.equal((await show("Polar Bear Cafe The Cafe")).reason, undefined);
+    assert.equal((await recordBrowsing(user, report({ url: "https://tver.jp/episodes/ep1", page: "Drama | TVer" }))).reason, undefined);
+  });
+
+  it("keeps running totals, and refuses nonsense", async () => {
+    const watching = report({ url: "https://example.org/a", page: "Cats", playing: { audio: { language: "ja" } }, seconds: 10 });
+    await recordBrowsing(user, watching);
+    const saved = () => query<{ seconds: number }>("SELECT seconds FROM entries WHERE external_id = $1", [`browser:${watching.session}`]);
+    assert.equal((await saved()).length, 0);
+    await recordBrowsing(user, { ...watching, seconds: 45 });
+    await recordBrowsing(user, { ...watching, seconds: 90_000 });
+    // Nobody watches for longer than the clock ran.
+    const [entry] = await saved();
+    assert.ok(entry!.seconds > 595 && entry!.seconds < 610, `${entry!.seconds}`);
+    await assert.rejects(recordBrowsing(user, report({ url: "javascript:alert(1)" })), /http/);
+    await assert.rejects(recordBrowsing(user, report({ url: "https://a.org", started: "yesterday" })), /start time/);
+  });
+});

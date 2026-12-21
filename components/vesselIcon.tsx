@@ -1,3 +1,4 @@
+import { ImageResponse } from "next/og";
 import { C, CATEGORY_COLOR } from "@/lib/theme";
 import type { VesselId } from "@/lib/vessels";
 import { DRAWINGS, line } from "./Vessel";
@@ -35,4 +36,10 @@ export async function iconSvg(id: VesselId, place: "tab" | "phone"): Promise<str
     // Every thin line gets thicker by the same amount, to survive being 16 pixels wide.
     .replace(/stroke-width="([\d.]+)"/g, (whole, width: string) => (Number(width) < 6 ? `stroke-width="${Number(width) * 1.7}"` : whole))
     .replace(/var\(--([a-z-]+)\)/g, (_, name: string) => ICON_COLORS[name] ?? "#ffffff");
+}
+
+/** For the places that take no SVG: home screens and browser extensions. */
+export async function iconPng(id: VesselId, place: "tab" | "phone", size: number, headers?: HeadersInit): Promise<Response> {
+  const svg = await iconSvg(id, place);
+  return new ImageResponse(<img alt="" width={size} height={size} src={`data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`} />, { width: size, height: size, headers });
 }

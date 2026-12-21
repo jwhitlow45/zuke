@@ -1,0 +1,82 @@
+/** Counts the time something plays in this page, and reports the running total. */
+(() => {
+  // A site somebody added is injected at once and again on the next load.
+  if (globalThis.zukeTracks) return;
+  globalThis.zukeTracks = true;
+
+  const REPORT_EVERY = 15;
+  /** Shorter ones are adverts, previews, and sound effects. */
+  const SHORTEST = 60;
+
+  let known = null;
+  document.addEventListener("zuke-playing", (e) => { known = JSON.parse(e.detail); });
+
+  /** Some players hide inside components that an ordinary search does not enter. */
+  function search(root, found = []) {
+    for (const el of root.querySelectorAll("*")) {
+      if (el instanceof HTMLMediaElement) found.push(el);
+      if (el.shadowRoot) search(el.shadowRoot, found);
+    }
+    return found;
+  }
+
+  const isPlaying = (m) => !m.paused && !m.ended && !m.muted && m.volume > 0 && m.readyState > 2 && (m.duration >= SHORTEST || m.duration === Infinity);
+  const size = (m) => m.clientWidth * m.clientHeight;
+  let hidden = [], ticks = 0;
+  function playingNow() {
+    if (document.querySelector("#movie_player.ad-showing")) return null;
+    let media = [...document.querySelectorAll("video, audio")];
+    if (media.length === 0) {
+      if (ticks % 5 === 0) hidden = search(document);
+      media = hidden;
+    }
+    return media.filter(isPlaying).sort((a, b) => size(b) - size(a))[0] ?? null;
+  }
+
+  const text = (selector) => document.querySelector(selector)?.innerText?.trim().slice(0, 300) || null;
+  let now = null, last = null;
+
+  /** One video in one language. Changing to the dub starts another, so only the right part counts. */
+  const identity = (media) => `${location.pathname}?${new URLSearchParams(location.search).get("v") ?? ""} ${known?.audio?.language ?? ""} ${media.tagName}`;
+
+  function report() {
+    if (!now || now.seconds < 1) return;
+    now.sent = now.seconds;
+    const session = navigator.mediaSession?.metadata;
+    // Titles arrive late on some sites, so they are read again for every report.
+    chrome.runtime.sendMessage({
+      report: {
+        session: now.session, started: now.started, seconds: Math.round(now.seconds), length: Number.isFinite(now.media.duration) ? Math.round(now.media.duration) : null, kind: now.media.tagName.toLowerCase(),
+        url: now.url, top: window === window.top, page: document.title, heading: text("h1"), show: text('a[href*="/series/"]'), playing: known,
+        session_title: session?.title || null, session_artist: session?.artist || null, session_album: session?.album || null,
+      },
+    }).catch(() => {});
+  }
+
+  const timer = setInterval(() => {
+    // The extension was updated or removed while this page stayed open.
+    if (!chrome.runtime?.id) return clearInterval(timer);
+    ticks++;
+    const media = playingNow();
+    if (!media) {
+      if (now && now.sent !== now.seconds) report();
+      last = null;
+      return;
+    }
+    const key = identity(media);
+    if (now?.key !== key) {
+      report();
+      now = { key, media, url: location.href, session: crypto.randomUUID(), started: Date.now(), seconds: 0, sent: 0 };
+      last = null;
+    }
+    now.media = media;
+    const at = { clock: performance.now() / 1000, place: media.currentTime };
+    if (last) {
+      // The smaller of the two: skipping ahead adds no time, and neither does a stalled video.
+      now.seconds += Math.max(0, Math.min(at.clock - last.clock, (at.place - last.place) / media.playbackRate));
+    }
+    last = at;
+    if (now.seconds - now.sent >= REPORT_EVERY) report();
+  }, 1000);
+  addEventListener("pagehide", report);
+})();
