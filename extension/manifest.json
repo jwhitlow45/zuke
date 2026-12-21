@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Zuke",
-  "version": "1.1",
+  "version": "1.2",
   "description": "Counts what you watch in this browser toward your goal.",
   "minimum_chrome_version": "116",
   "icons": { "48": "icon48.png", "128": "icon128.png" },

@@ -28,7 +28,8 @@ async function showConnecting() {
 }
 
 async function show() {
-  const [{ now, problem }, added, zuke] = await Promise.all([chrome.storage.local.get(["now", "problem"]), match && chrome.scripting.getRegisteredContentScripts({ ids: [idFor(match.origins[0])] }).then((found) => found.length > 0), connection()]);
+  const [{ now, problem, worn }, added, zuke] = await Promise.all([chrome.storage.local.get(["now", "problem", "worn"]), match && chrome.scripting.getRegisteredContentScripts({ ids: [idFor(match.origins[0])] }).then((found) => found.length > 0), connection()]);
+  if (worn) $("icon").src = worn.picture;
   $("problem").hidden = !problem;
   $("problem").textContent = problem ?? "";
   $("open").hidden = !zuke;

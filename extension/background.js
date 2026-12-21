@@ -19,6 +19,26 @@ async function send(report, { origin, token }) {
   return res.json();
 }
 
+const putOn = async (picture) => {
+  const drawn = await createImageBitmap(await (await fetch(picture)).blob());
+  const paper = new OffscreenCanvas(drawn.width, drawn.height).getContext("2d");
+  paper.drawImage(drawn, 0, 0);
+  await chrome.action.setIcon({ imageData: paper.getImageData(0, 0, drawn.width, drawn.height) });
+};
+
+/** The icon follows what the person fills up in Zuke, as it does on their home screen. */
+async function wear(vessel, origin) {
+  if (!vessel || (await get("worn", null))?.vessel === vessel) return;
+  const res = await fetch(`${origin}/icons/${vessel}/tab.png`);
+  if (!res.ok) return;
+  const picture = `data:image/png;base64,${btoa(String.fromCharCode(...new Uint8Array(await res.arrayBuffer())))}`;
+  await putOn(picture);
+  await chrome.storage.local.set({ worn: { vessel, picture } });
+}
+
+// Browsers forget a changed icon when they close.
+void get("worn", null).then((worn) => worn && putOn(worn.picture)).catch(() => {});
+
 async function flush(current, tabId) {
   // Each report carries the full total so far, so only the newest of each viewing is worth keeping.
   const unsent = await get("unsent", {});
@@ -29,6 +49,7 @@ async function flush(current, tabId) {
     try {
       const answer = await send(report, to);
       delete unsent[session];
+      await wear(answer.vessel, to.origin).catch(() => {});
       if (report !== current) continue;
       if (report.over) await chrome.storage.local.remove("now");
       else await chrome.storage.local.set({ now: { ...answer, seconds: report.seconds, at: Date.now() } });
@@ -55,6 +76,7 @@ async function connect() {
   }
   await chrome.storage.local.set({ connection: { origin: result.origin, token: result.token } });
   await chrome.storage.local.remove("offer");
+  await wear(result.vessel, result.origin).catch(() => {});
   await chrome.action.setBadgeText({ tabId: offer.tab, text: "✓" }).catch(() => {});
   await flush(null);
 }

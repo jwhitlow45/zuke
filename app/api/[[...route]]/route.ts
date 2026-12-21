@@ -314,9 +314,11 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       if (id && id !== "firefox" && id !== "token") return notFound();
       // Firefox asks for its token later, from this very page.
       const token = id === "firefox" ? null : await newApiToken(user.id, EXTENSION_TOKEN);
-      if (id === "token") return json({ token }, 201);
+      if (id === "token") return json({ token, vessel: user.vessel }, 201);
       const recipient: Recipient = token ? { browser: "chrome", origin: req.headers.get("origin")!, token } : { browser: "firefox", userId: user.id };
-      const zip = await packExtension(recipient, async (size) => Buffer.from(await (await iconPng(isVessel(user.vessel) ? user.vessel : "jar", "tab", size)).arrayBuffer()));
+      // One signed file serves everybody, so the one for Firefox carries the icon everybody starts with.
+      const vessel = token && isVessel(user.vessel) ? user.vessel : "jar";
+      const zip = await packExtension(recipient, async (size) => Buffer.from(await (await iconPng(vessel, "tab", size)).arrayBuffer()));
       return new Response(new Uint8Array(zip), { headers: { "Content-Type": "application/zip", "Cache-Control": "no-store" } });
     }
     case "tokens": {
@@ -376,7 +378,7 @@ export async function POST(req: NextRequest, { params }: Context) {
       if (!user) return json({ error: "Missing or unknown API token.", message: "Not logged. Zuke does not know this shortcut's token. Make a new one in Settings." }, 401);
       try {
         const body = await readBody(req);
-        return route[1] ? json(await recordBrowsing(user, body)) : await ingest(body, user);
+        return route[1] ? json({ ...(await recordBrowsing(user, body)), vessel: user.vessel }) : await ingest(body, user);
       } catch (err) {
         if (!(err instanceof InvalidInput)) throw err;
         // A phone shortcut shows `message` whatever happened, since it cannot easily tell a failure from a success.
