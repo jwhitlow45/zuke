@@ -13,6 +13,7 @@ import { TimezoneSelect } from "../TimezoneSelect";
 import { Card, Empty, Field, Notice } from "../ui";
 import { clearStage } from "../Stage";
 import { useAction } from "../useAction";
+import { useSaver } from "../useSaver";
 import { VesselPicker } from "../Vessel";
 
 export type Token = { id: string; name: string; last_used: string | null };
@@ -48,22 +49,20 @@ const SAVE_AFTER = 600;
 
 /** Saves by itself a moment after the last change, so a slider can move freely without a request for every step. */
 export function Learning({ user }: { user: User }) {
-  const router = useRouter();
   const [languages, setLanguages] = useState(user.languages);
   const [removing, setRemoving] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const { error, run } = useAction();
-  const change = (next: typeof languages) => {
-    setLanguages(next);
-    setSaved(false);
-    clearTimeout(timer.current);
-    // Not cancelled when leaving the page, so the last change is never lost.
-    timer.current = setTimeout(() => void run(async () => {
-      await api("settings", { body: { languages: next.map((l) => ({ language: l.language, goal_minutes: l.goal_minutes })) } });
-      setSaved(true);
-      router.refresh();
-    }), SAVE_AFTER);
+  // Only what changed is sent, so this page cannot undo what another one did meanwhile. Null removes a language.
+  const unsent = useRef(new Map<string, number | null>());
+  const { save, saved, error } = useSaver(async () => {
+    const changes = [...unsent.current];
+    if (changes.length === 0) return;
+    await api("settings", { body: { changes: changes.map(([language, goal_minutes]) => ({ language, goal_minutes })) } });
+    for (const [language, goal] of changes) if (unsent.current.get(language) === goal) unsent.current.delete(language);
+  }, SAVE_AFTER);
+  const change = (language: string, goal: number | null) => {
+    setLanguages((old) => (goal === null ? old.filter((l) => l.language !== language) : old.some((l) => l.language === language) ? old.map((l) => (l.language === language ? { ...l, goal_minutes: goal } : l)) : [...old, { language, goal_minutes: goal }]));
+    unsent.current.set(language, goal);
+    save(undefined);
   };
   return (
     <Card title="Each day" aside={<span role="status" style={{ fontSize: 13, color: C.good }}>{saved && "Saved"}</span>}>
@@ -71,15 +70,15 @@ export function Learning({ user }: { user: User }) {
         {languages.map((l) => (
           <GoalSlider
             key={l.language} label={languageName(l.language)} minutes={l.goal_minutes}
-            onChange={(minutes) => change(languages.map((x) => (x.language === l.language ? { ...x, goal_minutes: minutes } : x)))}
+            onChange={(minutes) => change(l.language, minutes)}
             aside={languages.length > 1 && (
-              <button type="button" className="link" aria-label={removing === l.language ? `Stop tracking? ${languageName(l.language)}` : `Remove ${languageName(l.language)}`} style={{ fontSize: 14, color: C.danger, minHeight: 32 }} onClick={() => { if (removing !== l.language) return setRemoving(l.language); setRemoving(null); change(languages.filter((x) => x !== l)); }}>
+              <button type="button" className="link" aria-label={removing === l.language ? `Stop tracking? ${languageName(l.language)}` : `Remove ${languageName(l.language)}`} style={{ fontSize: 14, color: C.danger, minHeight: 32 }} onClick={() => { if (removing !== l.language) return setRemoving(l.language); setRemoving(null); change(l.language, null); }}>
                 {removing === l.language ? "Stop tracking?" : "Remove"}
               </button>
             )}
           />
         ))}
-        <LanguageSelect aria-label="Add a language" extra={[{ value: "", label: "Add a language" }]} value="" onChange={(e) => { const v = e.target.value; if (v && !languages.some((l) => l.language === v)) change([...languages, { language: v, goal_minutes: 30 }]); }} />
+        <LanguageSelect aria-label="Add a language" extra={[{ value: "", label: "Add a language" }]} value="" onChange={(e) => { const v = e.target.value; if (v && !languages.some((l) => l.language === v)) change(v, 30); }} />
         {error && <Notice tone="error">{error}</Notice>}
       </div>
     </Card>
@@ -87,14 +86,12 @@ export function Learning({ user }: { user: User }) {
 }
 
 export function Time({ user, timezones }: { user: User; timezones: string[] }) {
-  const router = useRouter();
   const [timezone, setTimezone] = useState(user.timezone);
   const [hour, setHour] = useState(user.day_start_hour);
-  const [saved, setSaved] = useState(false);
-  const { error, run } = useAction();
+  const { save: send, saved, error } = useSaver((body: { timezone: string; day_start_hour: number }) => api("settings", { body }));
   const save = (zone: string, start: number) => {
-    setTimezone(zone); setHour(start); setSaved(false);
-    void run(async () => { await api("settings", { body: { timezone: zone, day_start_hour: start } }); setSaved(true); router.refresh(); });
+    setTimezone(zone); setHour(start);
+    send({ timezone: zone, day_start_hour: start });
   };
   return (
     <Card>
@@ -336,12 +333,11 @@ export function People({ members, me }: { members: Member[]; me: string }) {
 }
 
 export function Filling({ user }: { user: User }) {
-  const router = useRouter();
   const [vessel, setVessel] = useState(user.vessel);
-  const { error, run } = useAction();
+  const { save, error } = useSaver((id: string) => api("vessel", { body: { vessel: id } }));
   return (
     <Card title="What you fill">
-      <VesselPicker row languages={user.languages.map((l) => l.language)} value={vessel} onChange={(id) => { setVessel(id); void run(async () => { await api("vessel", { body: { vessel: id } }); router.refresh(); }); }} />
+      <VesselPicker row languages={user.languages.map((l) => l.language)} value={vessel} onChange={(id) => { setVessel(id); save(id); }} />
       {error && <Notice tone="error">{error}</Notice>}
     </Card>
   );

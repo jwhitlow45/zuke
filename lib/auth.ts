@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import { decrypt, encrypt, hashPassword, hashToken, newToken, verifyPassword } from "./crypto";
-import { one, query, transaction } from "./db";
+import { one, query, transaction, type Queryable } from "./db";
 import { InvalidInput } from "./entries";
 import { normalizeLanguage } from "./languages";
 import { isTimezone } from "./time";
@@ -63,12 +63,14 @@ export function parsePassword(value: unknown): string {
   return value;
 }
 
+const MOST_LANGUAGES = 12;
 export type LanguageGoal = { language: string; goal_minutes: number };
 
 export function parseLanguages(value: unknown): LanguageGoal[] {
   if (!Array.isArray(value) || value.length === 0) throw new InvalidInput("Choose at least one language.");
   const seen = new Map<string, LanguageGoal>();
-  for (const item of value.slice(0, 12) as Record<string, unknown>[]) {
+  if (value.length > MOST_LANGUAGES) throw new InvalidInput(`You can track up to ${MOST_LANGUAGES} languages.`);
+  for (const item of value as Record<string, unknown>[]) {
     const language = normalizeLanguage(String(item?.language ?? ""));
     const goal = Number(item?.goal_minutes ?? 60);
     if (!language) throw new InvalidInput("One of those languages is not recognized.");
@@ -78,8 +80,38 @@ export function parseLanguages(value: unknown): LanguageGoal[] {
   return [...seen.values()];
 }
 
+/** Changes that arrive together have to take turns, or they would collide or undo each other. */
+const lockUser = (db: Queryable, userId: string) => db.query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE", [userId]);
+
+/**
+ * Applies only what changed: a new goal, a language to add, or null for one to
+ * remove. A page that has been open for a while then cannot undo what another did.
+ */
+export async function changeLanguages(userId: string, changes: unknown) {
+  if (!Array.isArray(changes) || changes.length === 0) throw new InvalidInput("Nothing to change.");
+  const removed = changes.filter((c) => c?.goal_minutes === null).map((c) => normalizeLanguage(String(c.language)));
+  const kept = changes.filter((c) => c?.goal_minutes !== null);
+  const goals = kept.length ? parseLanguages(kept) : [];
+  await transaction(async (db) => {
+    await lockUser(db, userId);
+    for (const l of goals) {
+      await db.query(
+        `INSERT INTO user_languages (user_id, language, goal_minutes, position)
+         VALUES ($1, $2, $3, (SELECT COALESCE(max(position), -1) + 1 FROM user_languages WHERE user_id = $1))
+         ON CONFLICT (user_id, language) DO UPDATE SET goal_minutes = EXCLUDED.goal_minutes`,
+        [userId, l.language, l.goal_minutes],
+      );
+    }
+    await db.query("DELETE FROM user_languages WHERE user_id = $1 AND language = ANY($2::text[])", [userId, removed]);
+    const left = (await db.query("SELECT 1 FROM user_languages WHERE user_id = $1", [userId])).rowCount ?? 0;
+    if (left === 0) throw new InvalidInput("Keep at least one language.");
+    if (left > MOST_LANGUAGES) throw new InvalidInput(`You can track up to ${MOST_LANGUAGES} languages.`);
+  });
+}
+
 export async function setLanguages(userId: string, languages: LanguageGoal[]) {
   await transaction(async (db) => {
+    await lockUser(db, userId);
     await db.query("DELETE FROM user_languages WHERE user_id = $1", [userId]);
     for (const [position, l] of languages.entries()) {
       await db.query("INSERT INTO user_languages (user_id, language, goal_minutes, position) VALUES ($1, $2, $3, $4)", [userId, l.language, l.goal_minutes, position]);
@@ -144,6 +176,8 @@ export async function resetPassword(token: string, password: string): Promise<vo
     if (!userId) throw new InvalidInput("This link has expired or was already used.");
     await db.query("UPDATE users SET password_hash = $2 WHERE id = $1", [userId, hash]);
     await db.query("DELETE FROM sessions WHERE user_id = $1", [userId]);
+    // Whoever forgot a password has usually used up their attempts already.
+    await db.query("DELETE FROM login_failures f USING users u WHERE u.id = $1 AND (f.subject = 'user:' || lower(u.username) OR starts_with(f.subject, 'user:' || lower(u.username) || '@'))", [userId]);
   });
 }
 
@@ -164,15 +198,15 @@ async function startSession(userId: string, verified: boolean, userAgent: string
 let decoy: Promise<string> | undefined;
 
 export async function signIn(username: string, password: string, client: { ip: string | null; userAgent: string }) {
-  const name = username.trim().toLowerCase().slice(0, 40);
+  const name = username.trim().slice(0, 40).toLowerCase();
   // Behind a proxy the limit is per address, so a stranger guessing passwords
   // does not lock the real owner out. A looser limit still covers the account.
   const subjects: [string, number][] = client.ip ? [[`user:${name}@${client.ip}`, 8], [`user:${name}`, 100], [`ip:${client.ip}`, 40]] : [[`user:${name}`, 8]];
   for (const [subject, limit] of subjects) await assertNotThrottled(subject, limit);
 
   const user = await one<{ id: string; password_hash: string; mfa: boolean }>(
-    "SELECT id, password_hash, totp_enabled_at IS NOT NULL AS mfa FROM users WHERE lower(username) = $1",
-    [name],
+    "SELECT id, password_hash, totp_enabled_at IS NOT NULL AS mfa FROM users WHERE lower(username) = lower($1)",
+    [username.trim()],
   );
   decoy ??= hashPassword("decoy password");
   const ok = await verifyPassword(password.slice(0, 200), user?.password_hash ?? (await decoy));
