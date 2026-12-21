@@ -21,8 +21,13 @@ test("ass: commas in the text, drawings, and stacked copies", () => {
   assert.deepEqual(readSubtitles(file), [{ start: 1, end: 5, text: "ええ, そう だよ" }]);
 });
 
-test("subtitles in shift jis and utf-16", () => {
+test("srt: no blank lines between cues, and written out characters", () => {
+  assert.deepEqual(readSubtitles("1\n00:00:01,000 --> 00:00:02,000\nit&#39;s &apos;a&#x27;\n2\n00:00:03,000 --> 00:00:04,000\n42\n\n3\n00:00:05,000 --> 00:00:06,000\n\0b&#0;\n").map((l) => l.text), ["it's 'a'", "42", "b&#0;"]);
+});
+
+test("subtitles in shift jis, euc-jp, and utf-16", () => {
   assert.equal(decodeSubtitles(Buffer.from([0x82, 0xa0])), "あ");
+  assert.equal(decodeSubtitles(Buffer.from([0xa4, 0xb3, 0xa4, 0xf3, 0xa4, 0xcb, 0xa4, 0xc1, 0xa4, 0xcf])), "こんにちは");
   assert.equal(decodeSubtitles(Buffer.from([0xff, 0xfe, 0x42, 0x30])), "あ");
 });
 

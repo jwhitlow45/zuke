@@ -7,14 +7,22 @@ const clock = (text: string): number => {
   return s === undefined ? Number.NaN : Number(h ?? 0) * 3600 + Number(m) * 60 + Number(s) + Number(`0.${part ?? 0}`);
 };
 
-const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", nbsp: " ", quot: '"', lrm: "", rlm: "" };
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", nbsp: " ", quot: '"', apos: "'", lrm: "", rlm: "" };
+
+function entity(whole: string, name: string): string {
+  if (!name.startsWith("#")) return ENTITIES[name] ?? whole;
+  const code = /^#x/i.test(name) ? Number.parseInt(name.slice(2), 16) : Number(name.slice(1));
+  return code > 0 && code < 0xd800 || code > 0xdfff && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+}
 
 export function plainText(text: string): string {
   return text
     // Shapes drawn with text commands, such as the box behind a sign.
     .replace(/\{[^}]*\\p[1-9][^}]*\}.*?(?=\{[^}]*\\p0[^}]*\}|$)/gs, "")
     .replace(/\{[^}]*\}|<[^>]*>/g, "")
-    .replace(/&(\w+);/g, (whole, name: string) => ENTITIES[name] ?? whole)
+    .replace(/&(#?\w+);/g, entity)
+    // Postgres cannot store this one.
+    .replace(/\0/g, "")
     .replace(/\\h/g, " ")
     .replace(/(?:\s|\\[Nn])+/g, " ")
     .trim();
@@ -48,12 +56,21 @@ function readAss(text: string): Line[] {
 
 /** SubRip and WebVTT, which differ only in what surrounds the cues. */
 function readCues(text: string): Line[] {
-  return text.split(/\n[ \t]*\n+/).flatMap((block) => {
-    const rows = block.split("\n");
-    const at = rows.findIndex((r) => r.includes("-->"));
-    if (at < 0) return [];
-    const [from, to] = rows[at]!.split("-->");
-    return [{ start: clock(from!), end: clock(to!), text: plainText(rows.slice(at + 1).join("\n")) }];
+  const cues: { times: string; rows: string[]; open: boolean }[] = [];
+  for (const row of text.split("\n")) {
+    const last = cues.at(-1);
+    if (row.includes("-->")) {
+      // Some files leave no blank line between cues, so the number of this one was taken for text of the last.
+      if (last?.open && /^\s*\d+\s*$/.test(last.rows.at(-1) ?? "")) last.rows.pop();
+      cues.push({ times: row, rows: [], open: true });
+    } else if (last?.open) {
+      if (row.trim()) last.rows.push(row);
+      else last.open = false;
+    }
+  }
+  return cues.map(({ times, rows }) => {
+    const [from, to] = times.split("-->");
+    return { start: clock(from!), end: clock(to!), text: plainText(rows.join("\n")) };
   });
 }
 
@@ -62,16 +79,21 @@ export function readSubtitles(file: string): Line[] {
   return tidy(/^\[Events\]/m.test(text) ? readAss(text) : readCues(text));
 }
 
-/** Older Japanese subtitle files are often in Shift JIS, and nothing in the file says so. */
+/** Older Japanese subtitle files are often in Shift JIS or EUC-JP, and nothing in the file says so. */
 export function decodeSubtitles(bytes: Uint8Array): string {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be").decode(bytes);
-  for (const encoding of ["utf-8", "shift_jis"]) {
+  const read = (encoding: string) => {
     try {
       return new TextDecoder(encoding, { fatal: true }).decode(bytes);
     } catch {
-      // Not that one.
+      return null;
     }
-  }
-  return new TextDecoder("windows-1252").decode(bytes);
+  };
+  const utf8 = read("utf-8");
+  if (utf8 !== null) return utf8;
+  // Each can often be read as the other, as nonsense. Only the right one has hiragana in it.
+  const hiragana = (text: string) => text.match(/\p{Script=Hiragana}/gu)?.length ?? 0;
+  const japanese = ["shift_jis", "euc-jp"].map(read).filter((t) => t !== null).sort((a, b) => hiragana(b) - hiragana(a))[0];
+  return japanese ?? new TextDecoder("windows-1252").decode(bytes);
 }
