@@ -8,7 +8,7 @@ import { Card, PageTitle } from "@/components/ui";
 import { mfaRequired, type User } from "@/lib/auth";
 import { listConnections } from "@/lib/connections";
 import { one, query } from "@/lib/db";
-import { languageName } from "@/lib/languages";
+import { hasWiktionary, LANGUAGE_CODES, languageName } from "@/lib/languages";
 import { requireUser } from "@/lib/session";
 import { choices } from "@/lib/stats";
 import { WITH_DECKS } from "@/lib/sources/catalog";
@@ -59,7 +59,7 @@ const SECTIONS: Record<string, Section> = {
           <div style={{ display: "grid", gap: 10, fontSize: 15 }}>
             {loaded.length > 0 && <ul>{loaded.map((d) => <li key={d.language}>{languageName(d.language)}, version {d.version}</li>)}</ul>}
             <p>Japanese uses <a href="https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project">JMdict</a>, property of the Electronic Dictionary Research and Development Group, under its <a href="https://www.edrdg.org/edrdg/licence.html">license</a>.</p>
-            <p>Every other language uses <a href="https://en.wiktionary.org">Wiktionary</a> by way of <a href="https://github.com/yomidevs/wiktionary-to-yomitan">wty</a>, under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>
+            <p>The other {LANGUAGE_CODES.filter(hasWiktionary).length}{"\u00a0"}languages use <a href="https://en.wiktionary.org">Wiktionary</a> by way of <a href="https://github.com/yomidevs/wiktionary-to-yomitan">wty</a>, under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. Each one downloads when somebody here starts learning that language.</p>
           </div>
         </Card>
       );
