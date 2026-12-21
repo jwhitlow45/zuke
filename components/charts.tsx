@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { CATEGORIES, CATEGORY_LABELS, type Category } from "@/lib/categories";
 import { dayLabel, duration, plural } from "@/lib/format";
 import { WAYS, type PlaceTotals, type Totals as Sum } from "@/lib/places";
@@ -294,38 +294,73 @@ export function BarList({ items }: { items: ({ name: string } & Sum)[] }) {
 const colorOf = (w: PlaceTotals["ways"][number]) => (w.seconds ? WAYS[w.way].color : muted(WAYS[w.way].color));
 
 /**
- * Time per place. One that was used in several ways, such as YouTube on a TV and
- * in a browser, shows its share of each along the foot of its bar, where the
- * colors stay clear of the text, with a key right below.
+ * Time per place, each on one line however it got there. What came which way,
+ * such as YouTube on a TV and in a browser, and how many entries, is in a small
+ * card that opens on hover, or on a tap where nothing can hover.
  */
 export function PlaceList({ places }: { places: PlaceTotals[] }) {
   const max = Math.max(...places.map(wholeOf), 1);
+  const [open, setOpen] = useState<string | null>(null);
+  const pointer = useRef("mouse");
+  const list = useRef<HTMLOListElement>(null);
+  // A tap anywhere else closes it, as moving the mouse away would.
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: globalThis.PointerEvent) => { if (!list.current?.querySelector("[data-open]")?.contains(e.target as Node)) setOpen(null); };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
+  const id = useId();
   return (
-    <ol style={{ display: "grid", gap: 4, gridTemplateColumns: "minmax(0,1fr)" }}>
-      {places.map((p) => {
-        const split = p.ways.length > 1;
+    <ol ref={list} style={{ display: "grid", gap: 4, gridTemplateColumns: "minmax(0,1fr)" }}>
+      {places.map((p, i) => {
         const only = p.ways.length === 1 && p.ways[0]!.way !== "app" ? p.ways[0]!.way : null;
+        const mine = (e: PointerEvent) => e.pointerType === "mouse";
         return (
-          <li key={p.name} title={plural(p.count, "entry", "entries")}>
-            <div style={{ position: "relative", display: "flex", justifyContent: "space-between", gap: 12, padding: split ? "5px 10px 9px" : "5px 10px", fontSize: 15 }}>
-              <Bar of={p} max={max}>{split && p.ways.map((w) => <span key={w.way} style={{ flex: `${wholeOf(w)} 0 0`, minWidth: 3, height: 5, background: colorOf(w) }} />)}</Bar>
+          <li
+            key={p.name} data-open={open === p.name || undefined} style={{ position: "relative" }}
+            onPointerEnter={(e) => { if (mine(e)) setOpen(p.name); }}
+            onPointerLeave={(e) => { if (mine(e)) setOpen((was) => (was === p.name ? null : was)); }}
+          >
+            <button
+              type="button" className="place-row" aria-expanded={open === p.name} aria-controls={`${id}-${i}`}
+              onPointerDown={(e) => { pointer.current = e.pointerType; }}
+              // A mouse has it open already by hovering, so a click would only close it again.
+              onClick={() => { if (pointer.current !== "mouse") setOpen((was) => (was === p.name ? null : p.name)); pointer.current = ""; }}
+            >
+              <Bar of={p} max={max} />
               <span className="one-line" style={{ position: "relative", color: p.seconds ? undefined : C.muted }}>{p.name}{only && <span style={{ color: C.muted }}> ({WAYS[only].label})</span>}</span>
               <Time of={p} />
-            </div>
-            {split && (
-              <ul style={{ display: "flex", flexWrap: "wrap", gap: "0 12px", padding: "3px 10px 5px", fontSize: 13, color: C.muted }}>
-                {p.ways.map((w) => (
-                  <li key={w.way} style={{ display: "flex", alignItems: "center", gap: 5, whiteSpace: "nowrap" }}>
-                    <span aria-hidden style={{ width: 8, height: 8, borderRadius: 3, background: colorOf(w) }} />
-                    {WAYS[w.way].label} <span style={{ fontVariantNumeric: "tabular-nums", color: w.seconds ? C.text : undefined }}>{duration(wholeOf(w))}</span>{!w.seconds && <span className="sr-only"> not counted</span>}
-                  </li>
-                ))}
-              </ul>
-            )}
+            </button>
+            {open === p.name && <PlaceCard place={p} id={`${id}-${i}`} />}
           </li>
         );
       })}
     </ol>
+  );
+}
+
+function PlaceCard({ place, id }: { place: PlaceTotals; id: string }) {
+  const split = place.ways.length > 1;
+  return (
+    <div id={id} className="place-card">
+      {split && (
+        <>
+          <span aria-hidden className="place-card-bar">{place.ways.map((w) => <span key={w.way} style={{ flex: `${wholeOf(w)} 0 0`, background: colorOf(w) }} />)}</span>
+          <ul style={{ display: "grid", gap: 2 }}>
+            {place.ways.map((w) => (
+              <li key={w.way} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <span aria-hidden style={{ width: 8, height: 8, borderRadius: 3, background: colorOf(w) }} />
+                <span style={{ flex: 1 }}>{WAYS[w.way].label}</span>
+                <span style={{ fontVariantNumeric: "tabular-nums", ...(w.seconds ? { fontWeight: 600 } : { color: C.muted }) }}>{duration(wholeOf(w))}</span>
+                {!w.seconds && <span style={{ color: C.muted }}>not{"\u00a0"}counted</span>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p style={{ color: C.muted }}>{plural(place.count, "entry", "entries")}</p>
+    </div>
   );
 }
 

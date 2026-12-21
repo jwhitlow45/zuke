@@ -582,6 +582,13 @@ html:has(.screen[data-full="window"]) { overflow: hidden; }
 @keyframes sway { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
 @keyframes pop { 30% { transform: scale(1.16); } 60% { transform: scale(.95); } }
 @keyframes pop-in { from { transform: scale(.92); opacity: 0; } }
+/* A place's row, whole as a button so a tap or a key opens what is behind its number. */
+.place-row { position: relative; display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 5px 10px; border: 0; background: none; color: inherit; font-size: 15px; text-align: left; cursor: default; }
+.place-row:focus-visible { outline-offset: 2px; }
+/* Over the rows below, just under the bar it is about, like any hover card. */
+.place-card { position: absolute; z-index: 5; top: calc(100% + 2px); left: 10px; display: grid; gap: 6px; min-width: 190px; max-width: calc(100% - 20px); padding: 9px 12px 8px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / .16); font-size: 14px; transform-origin: 24px 0; animation: pop-in .22s var(--spring); pointer-events: none; }
+.place-card-bar { display: flex; gap: 2px; height: 6px; }
+.place-card-bar > span { min-width: 3px; border-radius: 2px; }
 @keyframes arrive { from { transform: translateY(10px); opacity: 0; } }
 .wobble, .vessel:has(:checked) svg { animation: wobble .6s ease-out; transform-origin: 50% 100%; }
 .hop { animation: hop .6s ease-out; transform-origin: 50% 100%; }
