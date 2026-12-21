@@ -14,7 +14,7 @@ It watches what you play on Plex, Jellyfin, Emby, Spotify, the YouTube app on yo
 - **Wrong audio tags handled.** Anime is often tagged English when the audio is Japanese. Zuke notices, asks once, and remembers the answer for the show or the whole library. Real dubs are still skipped.
 - **Subtitles recorded.** Japanese audio with English subtitles counts in full, and the dashboard shows the split.
 - **Watch inside Zuke.** Play YouTube, or your own Plex, Jellyfin, and Emby library, beside a transcript that follows along. Tap a word to look it up. Your place is kept when you leave the page.
-- **Save words with their sentence**, and send them to Anki, jpdb, or Mochi.
+- **Save words with their sentence**, send them to Anki, jpdb, or Mochi, and manage the decks there.
 - **Several people**, with two-factor codes for servers open to the internet.
 
 ## Start

@@ -4,6 +4,7 @@ import { InvalidInput, languageContext } from "./entries";
 import { normalizeLanguage } from "./languages";
 import { explainError } from "./net";
 import { SOURCES } from "./sources";
+import { deckMap } from "./sources/anki";
 import { CATALOG } from "./sources/catalog";
 import { finishSpotify, spotifyAuthorizeUrl } from "./sources/spotify";
 import type { Connection, Discovery } from "./sources/types";
@@ -126,14 +127,14 @@ async function draft(actor: Actor, input: ConnectionInput, existing?: Connection
   };
 }
 
-async function load(actor: Actor, id: string): Promise<Connection> {
+export async function loadConnection(actor: Actor, id: string): Promise<Connection> {
   const row = await one<Row>("SELECT * FROM connections WHERE id::text = $1 AND (user_id = $2 OR created_by = $2)", [id, actor.id]);
   if (!row) throw new InvalidInput("That connection does not exist.");
   return open(row);
 }
 
 export async function testConnection(actor: Actor, input: ConnectionInput & { id?: unknown }): Promise<Discovery> {
-  const existing = typeof input.id === "string" ? await load(actor, input.id) : undefined;
+  const existing = typeof input.id === "string" ? await loadConnection(actor, input.id) : undefined;
   const connection = await draft(actor, input, existing);
   try {
     return await SOURCES[connection.type]!.test(connection);
@@ -194,7 +195,7 @@ type SignIn = { user: string; until: number; redirect: string; connection: Conne
  * this person started, and not to one somebody sent them a link to.
  */
 export async function beginSignIn(actor: Actor, input: ConnectionInput & { id?: unknown }, origin: string): Promise<{ url: string }> {
-  const existing = typeof input.id === "string" ? await load(actor, input.id) : undefined;
+  const existing = typeof input.id === "string" ? await loadConnection(actor, input.id) : undefined;
   let secret = input.secret;
   if (existing && !secret) secret = (JSON.parse(existing.secret) as { clientSecret: string }).clientSecret;
   const connection = await draft(actor, { ...input, secret }, existing);
@@ -216,12 +217,12 @@ export async function finishSignIn(actor: Actor, state: string, code: string): P
   const { secret, account } = await finishSpotify(String(connection.config.clientId), connection.secret, code, saved.redirect);
   const next = { ...connection, secret, config: { ...connection.config, account } };
   if (!saved.existing) return void (await store(actor, next, null));
-  await load(actor, connection.id);
+  await loadConnection(actor, connection.id);
   await query("UPDATE connections SET config = $2, secret = $3, last_polled_at = NULL, last_error = NULL WHERE id = $1", [connection.id, JSON.stringify(next.config), encrypt(secret)]);
 }
 
 export async function updateConnection(actor: Actor, id: string, input: ConnectionInput & { enabled?: unknown }): Promise<void> {
-  const existing = await load(actor, id);
+  const existing = await loadConnection(actor, id);
   if (typeof input.enabled === "boolean") {
     await query("UPDATE connections SET enabled = $2, last_error = NULL WHERE id = $1", [id, input.enabled]);
   }
@@ -233,12 +234,17 @@ export async function updateConnection(actor: Actor, id: string, input: Connecti
          state = CASE WHEN COALESCE(config->>'history', '') IS DISTINCT FROM COALESCE($3::jsonb->>'history', '') THEN state - 'history' ELSE state END WHERE id = $1`,
       [id, next.name, JSON.stringify(next.config), next.secret ? encrypt(next.secret) : null, next.allow_private],
     );
+    // A deck first set to the wrong language takes its past along to the right one.
+    const before = existing.type === "anki" ? deckMap(existing.config) : {};
+    for (const [deck, language] of Object.entries(deckMap(next.config))) {
+      if (before[deck] && before[deck] !== language) await query("UPDATE entries SET language = $4 WHERE connection_id = $1 AND source = 'anki' AND series = $2 AND language = $3", [id, deck, before[deck], language]);
+    }
   }
   await saveLibraryRules(existing, input.libraries);
 }
 
 export async function deleteConnection(actor: Actor, id: string): Promise<void> {
-  await load(actor, id);
+  await loadConnection(actor, id);
   await query("DELETE FROM connections WHERE id = $1", [id]);
   await query("DELETE FROM transcripts WHERE starts_with(media_key, $1)", [`media:${id}:`]);
 }

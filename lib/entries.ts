@@ -50,7 +50,7 @@ const clip = (value: string | null | undefined, max: number) => value?.replace(/
  *
  *   ignore  the first one stands
  *   set     the source reports running totals, so take the newer total
- *   grow    the same, from a player that may be open twice. A smaller total is an older one.
+ *   grow    the same, but never less, for a player that may be open twice or a deck that lost cards
  *   add     the source reports only what is new, so accumulate
  *
  * Only the amounts ever change. A language or title the user corrected stays
@@ -83,11 +83,11 @@ export async function insertEntry(db: Queryable, userId: string, entry: NewEntry
     external_id: entry.external_id ?? null,
   };
   const known = "COALESCE(entries.reported, entries.seconds)";
-  const running = (total: string) => `DO UPDATE SET seconds = LEAST(${LIMITS.maxSeconds}, GREATEST(0, entries.seconds + ${total} - ${known})), reported = ${total}, units = EXCLUDED.units`;
+  const running = (total: string, units = "EXCLUDED.units") => `DO UPDATE SET seconds = LEAST(${LIMITS.maxSeconds}, GREATEST(0, entries.seconds + ${total} - ${known})), reported = ${total}, units = ${units}`;
   const conflict = {
     ignore: "DO NOTHING",
     set: running("EXCLUDED.seconds"),
-    grow: running(`GREATEST(EXCLUDED.seconds, ${known})`),
+    grow: running(`GREATEST(EXCLUDED.seconds, ${known})`, "GREATEST(EXCLUDED.units, entries.units)"),
     add: `DO UPDATE SET seconds = LEAST(${LIMITS.maxSeconds}, entries.seconds + EXCLUDED.seconds), units = entries.units + EXCLUDED.units`,
   }[onDuplicate];
   const result = await db.query<{ id: string }>(

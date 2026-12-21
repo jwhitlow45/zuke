@@ -6,6 +6,7 @@ import { ankiFile } from "@/lib/cards";
 import { beginSignIn, createConnection, deleteConnection, finishSignIn, listConnections, open, testConnection, updateConnection } from "@/lib/connections";
 import { hashToken, newToken } from "@/lib/crypto";
 import { DatabaseUnavailable, one, query, ready, transaction } from "@/lib/db";
+import { createDeck, listDecks, removeDeck, renameDeck } from "@/lib/decks";
 import { dictionaryReady, lookup } from "@/lib/dictionary";
 import { deleteEntry, insertEntry, InvalidInput, languageContext, parseEntry, type NewEntry } from "@/lib/entries";
 import { EXTENSION_TOKEN, packExtension } from "@/lib/extension";
@@ -21,7 +22,7 @@ import { clearSessionCookie, clientInfo, currentUser, rememberVessel, sessionTok
 import { isVessel } from "@/lib/vessels";
 import { isTimezone } from "@/lib/time";
 import { youtubeTranscript } from "@/lib/transcripts";
-import { deliverWords, knownWords, listWords, saveWord } from "@/lib/words";
+import { deliverWords, knownWords, listWords, removeWord, saveWord } from "@/lib/words";
 import { lookupPlaylist, videoUrl } from "@/lib/youtube";
 
 /** Every API route. Each handler validates through lib/, so pages and scripts meet the same rules. */
@@ -226,9 +227,9 @@ function publicOrigin(req: NextRequest): string {
   return origin.origin;
 }
 
-/** Tries at once, so a card is there when the person looks. The worker sends whatever could not go now, and reports why. */
+/** Tries at once, so a card is there, or gone, when the person looks. The worker does whatever could not be done now, and reports why. */
 async function sendWordsNow(userId: string) {
-  const rows = await query<Parameters<typeof open>[0]>("SELECT * FROM connections WHERE user_id = $1 AND enabled AND COALESCE(config->>'wordDeck', '') <> ''", [userId]);
+  const rows = await query<Parameters<typeof open>[0]>("SELECT * FROM connections c WHERE user_id = $1 AND enabled AND (COALESCE(config->>'wordDeck', '') <> '' OR EXISTS (SELECT 1 FROM card_removals r WHERE r.connection_id = c.id))", [userId]);
   await Promise.allSettled(rows.map((r) => deliverWords(open(r))));
 }
 
@@ -265,6 +266,12 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       const saved = await saveWord(user.id, body);
       after(() => sendWordsNow(user.id));
       return json({ id: saved }, 201);
+    }
+    case "decks": {
+      const work = { create: createDeck, rename: renameDeck, remove: removeDeck }[action ?? ""];
+      if (!id || !work) return notFound();
+      await fromOutside(work(user, id, body));
+      return ok();
     }
     case "connections":
       if (id === "test") return json(await testConnection(user, body));
@@ -417,6 +424,8 @@ export async function GET(req: NextRequest, { params }: Context) {
     switch (route[0]) {
       case "connections":
         return json(await listConnections(user.id));
+      case "decks":
+        return json({ decks: await fromOutside(listDecks(user, route[1] ?? "")) });
       case "lookup": {
         const language = normalizeLanguage(search.get("language"));
         if (!language || !hasDictionary(language)) throw new InvalidInput("There is no dictionary for that language.");
@@ -526,7 +535,9 @@ export async function DELETE(req: NextRequest, context: Context) {
       case "rules":
         return (await query("DELETE FROM language_rules WHERE id::text = $1 AND user_id = $2 RETURNING id", [id, user.id])).length ? ok() : notFound();
       case "words":
-        return (await query("DELETE FROM saved_words WHERE id::text = $1 AND user_id = $2 RETURNING id", [id, user.id])).length ? ok() : notFound();
+        if (!(await removeWord(user.id, id ?? ""))) return notFound();
+        after(() => sendWordsNow(user.id));
+        return ok();
       case "tokens":
         return (await query("DELETE FROM api_tokens WHERE id::text = $1 AND user_id = $2 RETURNING id", [id, user.id])).length ? ok() : notFound();
       case "users":

@@ -14,7 +14,7 @@ export type SavedWord = {
   created_at: Date;
 };
 
-const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+export const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /** The sentence as HTML, with the word made bold where it appears. */
 export function sentenceHtml(w: Pick<SavedWord, "sentence" | "matched">): string {

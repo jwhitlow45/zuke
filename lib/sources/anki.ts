@@ -3,8 +3,8 @@ import { plural } from "../format";
 import { languageName, normalizeLanguage } from "../languages";
 import { requestJson } from "../net";
 import { dayStart, localDay } from "../time";
-import { cardFields, type CardField, type SavedWord } from "../cards";
-import { AUTOMATIC, str, WordRefused, type Connection, type PollResult, type Source } from "./types";
+import { cardFields, escapeHtml, type CardField, type SavedWord } from "../cards";
+import { AUTOMATIC, join, str, WordRefused, type Connection, type DeckShelf, type PollResult, type Source } from "./types";
 
 /**
  * Anki, through the AnkiConnect add-on.
@@ -26,11 +26,47 @@ async function call<T>(c: Connection, action: string, params: Record<string, unk
   return reply.result;
 }
 
+/** Only newer versions of the add-on can rename a deck, through a second, stricter way of asking. */
+async function renameDeck(c: Connection, from: string, to: string): Promise<void> {
+  const reply = await requestJson<{ jsonrpc?: string; error?: { message: string } | null }>(join(str(c.config, "url"), "/api/v1"), {
+    allowPrivate: c.allow_private,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(c.secret ? { Authorization: `Bearer ${c.secret}` } : {}) },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "decks.update", params: { deck: { name: from }, name: to } }),
+  });
+  // An older one ignores the address and answers in its usual way.
+  if (!reply.jsonrpc) throw new Error("This version of AnkiConnect cannot rename decks. Update the add-on, or rename it in Anki.");
+  if (reply.error) throw new Error(`Anki: ${reply.error.message}`);
+}
+
+type Stats = { deck_id: number; total_in_deck?: number; new_count: number; learn_count: number; review_count: number };
+
+const shelf: DeckShelf = {
+  async list(c) {
+    const ids = await call<Record<string, number>>(c, "deckNamesAndIds");
+    const stats = await call<Record<string, Stats>>(c, "getDeckStats", { decks: Object.keys(ids) });
+    return Object.entries(ids).map(([name, id]) => {
+      const s = stats[id];
+      // The deck every collection starts with has no numbers while it is empty, and Anki brings it back when it is deleted.
+      return { id: name, name, cards: s ? (s.total_in_deck ?? null) : 0, due: s && s.new_count + s.learn_count + s.review_count, builtIn: id === 1 };
+    });
+  },
+  create: (c, name) => call(c, "createDeck", { deck: name }),
+  rename: renameDeck,
+  remove: (c, name) => call(c, "deleteDecks", { decks: [name], cardsToo: true }),
+};
+
 /** reviewTime, cardID, usn, buttonPressed, newInterval, previousInterval, newFactor, reviewDuration, reviewType */
 type Review = [number, number, number, number, number, number, number, number, number];
 
 /** How far back to recount. Reviews made on a phone can arrive days late. */
 const RECOUNT_DAYS = 14;
+
+/** Decks whose whole past has been read. Kept as `true` before single decks could be added later. */
+const readBefore = (c: Connection, chosen: string[]) => (Array.isArray(c.state.synced) ? (c.state.synced as string[]) : c.state.synced ? chosen : []);
+
+/** Anki names a deck inside another one "Parent::Child". */
+export const isInside = (deck: string, parent: string) => deck.startsWith(`${parent}::`);
 
 export const deckMap = (config: Record<string, unknown>): Record<string, string> => {
   const decks: Record<string, string> = {};
@@ -83,8 +119,18 @@ export function fillFields(names: string[], word: SavedWord): Record<string, str
   return filled;
 }
 
+/** Notes Zuke made for a word. Its tag keeps apart the ones somebody made on their own. */
+async function notesFor(c: Connection, noteType: string, word: string): Promise<number[]> {
+  // A note type that was deleted took its notes along.
+  if (!(await call<string[]>(c, "modelNames")).includes(noteType)) return [];
+  const [first] = await call<string[]>(c, "modelFieldNames", { modelName: noteType });
+  const exactly = (text: string) => text.replace(/([\\"*_:])/g, "\\$1");
+  return call<number[]>(c, "findNotes", { query: `tag:zuke "note:${exactly(noteType)}" "${exactly(first ?? "")}:${exactly(word)}"` });
+}
+
 export const anki: Source = {
   intervalSeconds: 300,
+  decks: shelf,
 
   async test(c) {
     const [decks, noteTypes] = await Promise.all([call<string[]>(c, "deckNames"), call<string[]>(c, "modelNames")]);
@@ -98,25 +144,34 @@ export const anki: Source = {
 
   async poll(c, { timezone, dayStartHour }) {
     const chosen = deckMap(c.config);
-    if (Object.keys(chosen).length === 0) return {};
+    if (Object.keys(chosen).length === 0) return { state: { synced: [] } };
     const all = await call<string[]>(c, "deckNames");
-    const since = c.state.synced ? dayStart(new Date(Date.now() - RECOUNT_DAYS * 86400_000), timezone, dayStartHour).getTime() : 0;
+    const present = Object.keys(chosen).filter((d) => all.includes(d));
+    const known = readBefore(c, present);
+    const changed = [...present.filter((d) => !known.includes(d)), ...known.filter((d) => !chosen[d])];
+    // Reviews in a deck count for the nearest chosen one around it, so a change in there moves them in or out.
+    const isWhole = (deck: string) => !known.includes(deck) || changed.some((d) => isInside(d, deck));
+    const recent = dayStart(new Date(Date.now() - RECOUNT_DAYS * 86400_000), timezone, dayStartHour).getTime();
+    const removed = Date.parse(str(c.state, "removed")) || 0;
     const totals = new Map<string, { deck: string; language: string; first: number; ms: number; reviews: number }>();
+    /** Where the same reviews may have counted before the change. */
+    const elsewhere = new Set<string>();
 
     for (const deck of all) {
       // AnkiConnect reports a deck without its subdecks, so each is asked for
       // separately and credited to the nearest parent the user chose.
-      const parent = Object.keys(chosen)
-        .filter((d) => deck === d || deck.startsWith(`${d}::`))
-        .sort((a, b) => b.length - a.length)[0];
+      const parent = present.filter((d) => deck === d || isInside(deck, d)).sort((a, b) => b.length - a.length)[0];
       if (!parent) continue;
-      for (const review of await call<Review[]>(c, "cardReviews", { deck, startID: Math.max(0, since - 1) })) {
-        const key = `${parent}:${localDay(new Date(review[0]), timezone, dayStartHour)}`;
+      const others = changed.length ? [...known, ...all].filter((d) => d !== parent && (d === deck || isInside(deck, d))) : [];
+      for (const review of await call<Review[]>(c, "cardReviews", { deck, startID: Math.max(0, (isWhole(parent) ? 0 : recent) - 1) })) {
+        const day = localDay(new Date(review[0]), timezone, dayStartHour);
+        const key = `${parent}:${day}`;
         const total = totals.get(key) ?? { deck: parent, language: chosen[parent]!, first: review[0], ms: 0, reviews: 0 };
         total.first = Math.min(total.first, review[0]);
         total.ms += review[7];
         total.reviews += 1;
         totals.set(key, total);
+        for (const other of others) elsewhere.add(`${other}:${day}`);
       }
     }
 
@@ -136,9 +191,10 @@ export const anki: Source = {
         connection_id: c.id,
         external_id: `anki:${c.id}:${key}`,
       };
-      return { entry, onDuplicate: "set" };
+      // Anki forgets the reviews of a deleted card. The time was still spent.
+      return { entry, onDuplicate: t.first < removed && !isWhole(t.deck) ? "grow" : "set" };
     });
-    return { entries, state: { synced: true } };
+    return { entries, gone: [...elsewhere].filter((key) => !totals.has(key)).map((key) => `anki:${c.id}:${key}`), state: { synced: present } };
   },
 
   async send(c, word) {
@@ -151,10 +207,16 @@ export const anki: Source = {
     const fields = fillFields(await call<string[]>(c, "modelFieldNames", { modelName: noteType }), word);
     if (!fields) throw new WordRefused(`The first field of "${noteType}" is not one Zuke recognizes. Choose another note type.`);
     try {
-      await call(c, "addNote", { note: { deckName: deck, modelName: noteType, fields, tags: ["zuke"], options: { allowDuplicate: false, duplicateScope: "deck" } } });
+      return String(await call<number>(c, "addNote", { note: { deckName: deck, modelName: noteType, fields, tags: ["zuke"], options: { allowDuplicate: false, duplicateScope: "deck" } } }));
     } catch (err) {
       // Already having the card is as good as adding it.
       if (!/duplicate/i.test((err as Error).message)) throw err;
+      return (await notesFor(c, noteType, escapeHtml(word.word)))[0]?.toString() ?? null;
     }
+  },
+
+  async unsend(c, { card, word }) {
+    const notes = card ? [Number(card)] : await notesFor(c, str(c.config, "noteType") || NOTE_TYPE, escapeHtml(word));
+    if (notes.length) await call(c, "deleteNotes", { notes });
   },
 };

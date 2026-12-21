@@ -292,3 +292,16 @@ CREATE TABLE IF NOT EXISTS word_deliveries (
   sent_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (word_id, connection_id)
 );
+-- What the app calls the card, to find it again. Null when it was not Zuke that made it, and for cards from before this was kept.
+ALTER TABLE word_deliveries ADD COLUMN IF NOT EXISTS card TEXT;
+
+-- Cards of removed words that the app still has. Kept until it can be reached.
+CREATE TABLE IF NOT EXISTS card_removals (
+  id            BIGSERIAL PRIMARY KEY,
+  connection_id UUID        NOT NULL REFERENCES connections(id) ON DELETE CASCADE,
+  card          TEXT,
+  word          TEXT        NOT NULL,
+  reading       TEXT,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS card_removals_connection_idx ON card_removals (connection_id, id);

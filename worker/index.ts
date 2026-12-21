@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { appSecret, encrypt } from "../lib/crypto";
 import { open, pollContext } from "../lib/connections";
 import { pool, query, ready, transaction } from "../lib/db";
@@ -38,12 +39,22 @@ async function poll(row: Due) {
     if (result.playing) await observe(connection, result.playing);
     // Entries and the cursor that says they were read are saved together, so a
     // crash between the two can neither lose nor double count anything.
-    await transaction(async (db) => {
+    const saved = await transaction(async (db) => {
+      const secret = result.secret ? encrypt(result.secret) : null;
+      const now = (await db.query<{ config: unknown; removed: unknown }>("SELECT config, state->'removed' AS removed FROM connections WHERE id = $1 FOR UPDATE", [connection.id])).rows[0];
+      // Changed while the answer was on its way, so what it says about decks or libraries may be wrong by now. The next round is soon.
+      if (now && !isDeepStrictEqual([now.config, now.removed ?? null], [connection.config, connection.state.removed ?? null])) {
+        if (secret) await db.query("UPDATE connections SET secret = $2 WHERE id = $1", [connection.id, secret]);
+        return false;
+      }
       for (const { entry, onDuplicate } of result.entries ?? []) await insertEntry(db, connection.user_id, entry, onDuplicate);
-      await db.query("UPDATE connections SET last_polled_at = now(), last_ok_at = now(), last_error = NULL, state = COALESCE($2, state), secret = COALESCE($3, secret) WHERE id = $1", [
-        connection.id, result.state ? JSON.stringify(result.state) : null, result.secret ? encrypt(result.secret) : null,
+      if (result.gone?.length) await db.query("DELETE FROM entries WHERE user_id = $1 AND external_id = ANY($2::text[])", [connection.user_id, result.gone]);
+      await db.query("UPDATE connections SET last_polled_at = now(), last_ok_at = now(), last_error = NULL, state = state || COALESCE($2::jsonb, '{}'), secret = COALESCE($3, secret) WHERE id = $1", [
+        connection.id, result.state ? JSON.stringify(result.state) : null, secret,
       ]);
+      return true;
     });
+    if (!saved) return;
     await deliverWords(connection);
     await readHistory(row, connection, context);
     if (failures.delete(row.id)) log(`${row.type} "${row.name}" is working again`);

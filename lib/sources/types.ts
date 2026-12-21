@@ -24,6 +24,9 @@ export type PollResult = {
   playing?: Playing[];
   /** For logs: finished activity to record. */
   entries?: { entry: NewEntry; onDuplicate: OnDuplicate }[];
+  /** External ids of entries whose time is now part of another one. */
+  gone?: string[];
+  /** Only what changed. The rest stays as it is. */
   state?: Record<string, unknown>;
   /** A replacement credential, for services that hand out a new one as they go. */
   secret?: string;
@@ -99,17 +102,43 @@ export type Library = {
   subtitles(connection: Connection, id: string, language: string | null): Promise<Line[] | null>;
 };
 
+/** One deck in a flash card app. */
+export type Deck = {
+  id: string;
+  name: string;
+  /** Without what is in decks inside it. Null when the app does not say. */
+  cards: number | null;
+  /** To study today, including decks inside it. */
+  due?: number;
+  /** Belongs to the app itself, so it cannot be changed. */
+  builtIn?: boolean;
+};
+
+/** `card` is null for cards from before their names were kept. */
+export type SentCard = { card: string | null; word: string; reading: string | null };
+
+/** Decks that can be looked after from inside Zuke. */
+export type DeckShelf = {
+  list(connection: Connection): Promise<Deck[]>;
+  create(connection: Connection, name: string): Promise<void>;
+  rename(connection: Connection, id: string, name: string): Promise<void>;
+  remove(connection: Connection, id: string): Promise<void>;
+};
+
 export type Source = {
   intervalSeconds: number;
   library?: Library;
+  decks?: DeckShelf;
   /** Trades something short lived, such as a pairing code, for what should be stored. */
   prepare?(connection: Connection): Promise<{ config: Record<string, unknown>; secret: string }>;
   test(connection: Connection): Promise<Discovery>;
   poll(connection: Connection, context: PollContext): Promise<PollResult>;
   /** Reads what was played before the connection was made, newest first, a page at a time. */
   history?(connection: Connection, context: PollContext, request: HistoryRequest): Promise<HistoryPage>;
-  /** Adds one saved word as a flashcard. */
-  send?(connection: Connection, word: SavedWord): Promise<void>;
+  /** Adds one saved word as a flashcard, and says what the app calls it. Null when somebody else's card was there already. */
+  send?(connection: Connection, word: SavedWord): Promise<string | null>;
+  /** Removes that card again. Does nothing when it is gone. */
+  unsend?(connection: Connection, card: SentCard): Promise<void>;
   /** Called once a connection is removed or paused, for sources that hold something open. */
   stop?(connectionId: string): void;
   /** Connections currently held open. */

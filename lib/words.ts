@@ -6,7 +6,7 @@ import { normalizeLanguage } from "./languages";
 import { CATALOG } from "./sources/catalog";
 import { SOURCES } from "./sources";
 import { lookupKey } from "./spelling";
-import { str, WordRefused, type Connection } from "./sources/types";
+import { str, WordRefused, type Connection, type SentCard } from "./sources/types";
 
 /** Words saved from transcripts, and getting them into flashcard apps. */
 
@@ -71,10 +71,55 @@ export const receivesWords = (c: Pick<Connection, "type" | "config">) => Boolean
 
 const PER_ROUND = 20;
 
-/** Sends what this connection does not have yet, oldest first. Throws when the app cannot be reached, leaving the rest for next time. */
+/** Takes a word off the list, and its cards out of every app that has them. */
+export async function removeWord(userId: string, id: string): Promise<boolean> {
+  return transaction(async (db) => {
+    // One at a time. Two copies of a word removed together would each leave the card to the other.
+    await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`remove words:${userId}`]);
+    // Waits for one that is being sent right now, so that its card is known below.
+    if (!(await db.query("SELECT 1 FROM saved_words WHERE id::text = $1 AND user_id = $2 FOR UPDATE", [id, userId])).rowCount) return false;
+    await db.query(
+      `INSERT INTO card_removals (connection_id, card, word, reading)
+       SELECT d.connection_id, d.card, w.word, w.reading FROM word_deliveries d JOIN saved_words w ON w.id = d.word_id
+       WHERE w.id = $1 AND d.error IS NULL
+         -- The same word saved from another sentence can share the card.
+         AND NOT EXISTS (
+           SELECT 1 FROM word_deliveries o JOIN saved_words s ON s.id = o.word_id
+           WHERE o.connection_id = d.connection_id AND o.word_id <> d.word_id AND o.error IS NULL
+             AND (o.card = d.card OR ((o.card IS NULL OR d.card IS NULL) AND s.language = w.language AND s.word = w.word)))`,
+      [id],
+    );
+    await db.query("DELETE FROM saved_words WHERE id = $1", [id]);
+    return true;
+  });
+}
+
+async function removeCards(connection: Connection): Promise<void> {
+  const { unsend } = SOURCES[connection.type]!;
+  if (!unsend) return;
+  const waiting = await query<{ id: string }>("SELECT id FROM card_removals WHERE connection_id = $1 ORDER BY id", [connection.id]);
+  if (waiting.length === 0) return;
+  await noteRemoval(connection.id);
+  for (const { id } of waiting) {
+    await transaction(async (db) => {
+      // Whoever comes second waits here, or it could send the same word again before its old card is gone.
+      const row = (await db.query<SentCard>("SELECT card, word, reading FROM card_removals WHERE id = $1 FOR UPDATE", [id])).rows[0];
+      if (!row) return;
+      await unsend(connection, row);
+      await db.query("DELETE FROM card_removals WHERE id = $1", [id]);
+    });
+  }
+}
+
+/** Kept before cards are deleted, because their reviews vanish with them and the time already logged should stay. */
+export const noteRemoval = (connectionId: string) => query("UPDATE connections SET state = state || jsonb_build_object('removed', $2::text) WHERE id = $1", [connectionId, new Date().toISOString()]);
+
+/** Removes the cards of removed words, then sends what this connection does not have yet, oldest first. Throws when the app cannot be reached, leaving the rest for next time. */
 export async function deliverWords(connection: Connection): Promise<number> {
   const source = SOURCES[connection.type];
-  if (!source?.send || !receivesWords(connection)) return 0;
+  if (!source?.send) return 0;
+  await removeCards(connection);
+  if (!receivesWords(connection)) return 0;
   const only = CATALOG.find((c) => c.type === connection.type)?.language ?? null;
   const waiting = await query<SavedWord>(
     `SELECT ${COLUMNS} FROM saved_words w
@@ -88,14 +133,16 @@ export async function deliverWords(connection: Connection): Promise<number> {
     await transaction(async (db) => {
       await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`${connection.id}:${word.id}`]);
       if ((await db.query("SELECT 1 FROM word_deliveries WHERE word_id = $1 AND connection_id = $2", [word.id, connection.id])).rowCount) return;
-      let refused: string | null = null;
+      let refused: string | null = null, card: string | null = null;
       try {
-        await source.send!(connection, word);
+        card = await source.send!(connection, word);
       } catch (err) {
         if (!(err instanceof WordRefused)) throw err;
         refused = err.message;
       }
-      await db.query("INSERT INTO word_deliveries (word_id, connection_id, error) VALUES ($1, $2, $3)", [word.id, connection.id, refused]);
+      const kept = await db.query("INSERT INTO word_deliveries (word_id, connection_id, error, card) SELECT id, $2, $3, $4 FROM saved_words WHERE id = $1 FOR KEY SHARE", [word.id, connection.id, refused, card]);
+      // Removed while it was on its way.
+      if (!kept.rowCount && !refused) await db.query("INSERT INTO card_removals (connection_id, card, word, reading) VALUES ($1, $2, $3, $4)", [connection.id, card, word.word, word.reading]);
     });
   }
   return waiting.length;

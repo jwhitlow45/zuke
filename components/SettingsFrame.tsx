@@ -2,12 +2,13 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { User } from "@/lib/auth";
 import { one } from "@/lib/db";
+import { WITH_DECKS } from "@/lib/sources/catalog";
 import { C } from "@/lib/theme";
 import { Reload, SignOut } from "./pages/Settings";
 import { SaveFile } from "./SaveFile";
 import { Chevron, PageTitle } from "./ui";
 
-type Summary = { broken: string | null; choices: number; shortcuts: string | null; people: number };
+type Summary = { broken: string | null; choices: number; shortcuts: string | null; decks: string | null; people: number };
 
 const Row = ({ href, label, value, current }: { href: string; label: string; value?: ReactNode; current: boolean }) => (
   <li>
@@ -36,8 +37,9 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
     `SELECT (SELECT name FROM connections WHERE user_id = $1 AND enabled AND last_error IS NOT NULL ORDER BY created_at LIMIT 1) AS broken,
             (SELECT count(*)::int FROM language_rules WHERE user_id = $1) AS choices,
             (SELECT string_agg(name, ', ' ORDER BY created_at) FROM api_tokens WHERE user_id = $1) AS shortcuts,
+            (SELECT string_agg(name, ', ' ORDER BY created_at) FROM connections WHERE user_id = $1 AND type = ANY($2::text[])) AS decks,
             (SELECT count(*)::int FROM users) AS people`,
-    [user.id],
+    [user.id, WITH_DECKS],
   ))!;
   const row = (href: string, label: string, value?: ReactNode) => <Row href={href} label={label} value={value} current={href === current} />;
   const main = (href: string, label: ReactNode, inFront = false) => <Link href={href} className={inFront || href === current ? "button primary" : "button"} aria-current={href === current ? "page" : undefined}>{label}</Link>;
@@ -55,6 +57,7 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
       <nav className="settings-list" aria-label="More settings">
         <Group title="Tracking">
           {row("/settings/choices", "Language choices", s.choices ? `${s.choices} remembered` : "None yet")}
+          {row("/settings/decks", "Flash card decks", s.decks ?? "None yet")}
           {row("/settings/shortcuts", "Phone shortcuts", s.shortcuts ?? "None yet")}
           {row("/settings/time", "Time zone", user.timezone.split("/").at(-1)!.replaceAll("_", " "))}
         </Group>

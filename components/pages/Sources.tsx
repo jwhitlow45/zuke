@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { ConnectionView } from "@/lib/connections";
@@ -204,6 +205,7 @@ function ConnectionCard({ connection: c, ...rest }: { connection: ConnectionView
       ) : (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
           {entry.type !== "youtube-tv" && <button type="button" className="button small" onClick={() => setEditing(true)}>Change</button>}
+          {entry.words && <Link href="/settings/decks" className="button small">Decks</Link>}
           <button type="button" className="button small" disabled={busy} onClick={() => run(async () => { await api(`connections/${c.id}`, { method: "PATCH", body: { enabled: !c.enabled } }); refresh(); })}>{c.enabled ? "Pause" : "Resume"}</button>
           <button type="button" className="button small danger" disabled={busy} onClick={() => (confirming ? run(async () => { await api(`connections/${c.id}`, { method: "DELETE" }); refresh(); }) : setConfirming(true))}>
             {confirming ? "Really?" : "Remove"}

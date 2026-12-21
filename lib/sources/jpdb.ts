@@ -13,9 +13,27 @@ const call = <T>(c: Connection, path: string, body: unknown = {}) =>
 
 type Vocabulary = [vid: number, sid: number, spelling: string, reading: string];
 
+/** Asks for the word by itself, and takes the entry with the same spelling and reading. */
+async function find(c: Connection, { word, reading }: { word: string; reading: string | null }): Promise<Vocabulary | undefined> {
+  const { vocabulary } = await call<{ vocabulary: Vocabulary[] }>(c, "parse", {
+    text: word, token_fields: ["vocabulary_index"], position_length_encoding: "utf16", vocabulary_fields: ["vid", "sid", "spelling", "reading"],
+  });
+  return vocabulary.find((v) => v[2] === word && reading?.split("、").includes(v[3])) ?? vocabulary.find((v) => v[2] === word || v[3] === word);
+}
+
 export const jpdb: Source = {
   // Only confirms that the key still works. Words are sent as they are saved.
   intervalSeconds: 900,
+
+  decks: {
+    async list(c) {
+      const { decks } = await call<{ decks: [number, string, number, boolean][] }>(c, "list-user-decks", { fields: ["id", "name", "vocabulary_count", "is_built_in"] });
+      return decks.map(([id, name, cards, builtIn]) => ({ id: String(id), name, cards, builtIn }));
+    },
+    create: (c, name) => call(c, "deck/create-empty", { name }),
+    rename: (c, id, name) => call(c, "deck/rename", { id: Number(id), name }),
+    remove: (c, id) => call(c, "deck/delete", { id: Number(id) }),
+  },
 
   async test(c) {
     const { decks } = await call<{ decks: [number, string][] }>(c, "list-user-decks", { fields: ["id", "name"] });
@@ -29,13 +47,21 @@ export const jpdb: Source = {
   },
 
   async send(c, word) {
-    const { vocabulary } = await call<{ vocabulary: Vocabulary[] }>(c, "parse", {
-      text: word.word, token_fields: ["vocabulary_index"], position_length_encoding: "utf16", vocabulary_fields: ["vid", "sid", "spelling", "reading"],
-    });
-    const found = vocabulary.find((v) => v[2] === word.word && word.reading?.split("、").includes(v[3])) ?? vocabulary.find((v) => v[2] === word.word || v[3] === word.word);
+    const found = await find(c, word);
     if (!found) throw new WordRefused("jpdb does not have this word.");
+    const deck = Number(str(c.config, "wordDeck"));
     const [vid, sid] = found;
-    await call(c, "deck/add-vocabulary", { id: Number(str(c.config, "wordDeck")), vocabulary: [[vid, sid]] });
+    await call(c, "deck/add-vocabulary", { id: deck, vocabulary: [[vid, sid]] });
     if (word.sentence) await call(c, "set-card-sentence", { vid, sid, sentence: word.sentence });
+    return [deck, vid, sid].join(":");
+  },
+
+  async unsend(c, sent) {
+    let [deck, vid, sid] = sent.card?.split(":").map(Number) ?? [];
+    if (deck === undefined) {
+      deck = Number(str(c.config, "wordDeck"));
+      [vid, sid] = (await find(c, sent)) ?? [];
+    }
+    if (deck && vid !== undefined) await call(c, "deck/remove-vocabulary", { id: deck, vocabulary: [[vid, sid]] });
   },
 };

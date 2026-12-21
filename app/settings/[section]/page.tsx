@@ -1,19 +1,26 @@
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
+import { Decks } from "@/components/pages/Decks";
 import { Password, People, Rules, SignOut, Time, Tokens, TwoFactor, type Member, type Rule, type Token } from "@/components/pages/Settings";
 import { SettingsFrame } from "@/components/SettingsFrame";
 import { Shell } from "@/components/Shell";
 import { Card, PageTitle } from "@/components/ui";
 import { mfaRequired, type User } from "@/lib/auth";
+import { listConnections } from "@/lib/connections";
 import { query } from "@/lib/db";
 import { languageName } from "@/lib/languages";
 import { requireUser } from "@/lib/session";
+import { WITH_DECKS } from "@/lib/sources/catalog";
 
 type Section = { title: string; note?: string; show: (user: User) => ReactNode | Promise<ReactNode> };
 
 const SECTIONS: Record<string, Section> = {
   time: { title: "Time zone", note: "Decides which day something counts for.", show: (user) => <Time user={user} timezones={Intl.supportedValuesOf("timeZone")} /> },
   security: { title: "Signing in", show: (user) => <div className="columns"><TwoFactor user={user} required={mfaRequired()} must={false} /><Password /></div> },
+  decks: {
+    title: "Flash card decks",
+    show: async (user) => <Decks connections={(await listConnections(user.id)).filter((c) => WITH_DECKS.includes(c.type))} languages={user.languages.map((l) => l.language)} />,
+  },
   shortcuts: {
     title: "Phone shortcuts", note: "Open or log something from another app.",
     show: async (user) => <Tokens tokens={await query<Token>("SELECT id, name, to_char(last_used_at AT TIME ZONE $2, 'Mon FMDD') AS last_used FROM api_tokens WHERE user_id = $1 ORDER BY created_at", [user.id, user.timezone])} />,
