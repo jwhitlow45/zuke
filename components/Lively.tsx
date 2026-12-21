@@ -79,15 +79,17 @@ export function LivelyVessel({ day, ...props }: Omit<Parameters<typeof Vessel>[0
     const wait = setTimeout(() => { localStorage.setItem(CELEBRATED, day); setBursts((n) => n + 1); }, 750);
     return () => clearTimeout(wait);
   }, [full, day]);
-  // Restarted by hand, since a second poke during the first wobble should start over.
   const poke = () => {
-    for (const a of box.current?.getAnimations() ?? []) { a.cancel(); a.play(); }
+    // Reading the width between the two makes the browser notice the class was gone, so every poke starts the wobble over.
+    box.current?.classList.remove("wobble");
+    void box.current?.offsetWidth;
+    box.current?.classList.add("wobble");
     setPokes((n) => n + 1);
     if (full) setBursts((n) => n + 1);
   };
   return (
     <span className="poke" onClick={poke}>
-      <span ref={box} className={pokes ? "wobble" : undefined} style={{ display: "block" }}><Vessel {...props} lively={pokes + 1} /></span>
+      <span ref={box} style={{ display: "block" }}><Vessel {...props} lively={pokes + 1} /></span>
       {bursts > 0 && <Burst key={bursts} />}
     </span>
   );
