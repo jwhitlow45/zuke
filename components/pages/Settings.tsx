@@ -197,9 +197,10 @@ export function Tokens({ tokens }: { tokens: Token[] }) {
   return (
     <Card>
       <div style={stack}>
-        <p style={{ color: C.muted, fontSize: 15 }}>
-          Android: install Zuke from the browser menu, then share videos to it. iPhone: make a Shortcut that sends shared links here with a token.
-        </p>
+        <div style={{ display: "grid", gap: 6, color: C.muted, fontSize: 15 }}>
+          <p><strong style={{ color: C.text }}>iPhone</strong>: make a Shortcut that sends shared links here with a token.</p>
+          <p><strong style={{ color: C.text }}>Android</strong>: install Zuke from the browser menu, then share videos to it.</p>
+        </div>
         <details>
         <summary style={{ color: C.accent, fontWeight: 600 }}>What to send</summary>
         <pre className="scroll-x" style={{ padding: 14, borderRadius: 12, background: C.sunken, fontSize: 13, margin: "8px 0" }}>{`POST ${origin}/api/ingest
