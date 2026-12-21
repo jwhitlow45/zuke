@@ -10,6 +10,7 @@ import type { Discovery } from "@/lib/sources/types";
 import { C } from "@/lib/theme";
 import { api } from "../api";
 import { LanguageSelect } from "../LanguageSelect";
+import { SaveFile } from "../SaveFile";
 import { Card, Field, Notice } from "../ui";
 import { useAction } from "../useAction";
 
@@ -202,7 +203,7 @@ function ConnectionCard({ connection: c, ...rest }: { connection: ConnectionView
   );
 }
 
-export function Sources({ problem, ...props }: Props & { problem?: string }) {
+export function Sources({ problem, browser, ...props }: Props & { problem?: string; browser?: string | null }) {
   const router = useRouter();
   const [adding, setAdding] = useState<string | null>(null);
   const { connections, ...rest } = props;
@@ -225,8 +226,32 @@ export function Sources({ problem, ...props }: Props & { problem?: string }) {
               {adding === entry.type && <ConnectionForm entry={entry} {...rest} onDone={() => { setAdding(null); router.refresh(); }} />}
             </li>
           ))}
+          <li style={{ borderTop: `1px solid ${C.line}`, padding: "9px 0" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <strong>Browser extension</strong>
+                <p style={{ color: C.muted, fontSize: 14, lineHeight: 1.4 }}>{browser ? `Installed. Last used ${browser.replace(" ", "\u00a0")}.` : "Counts YouTube, Netflix, Crunchyroll, and any site you add, on a\u00a0computer."}</p>
+              </div>
+              {adding !== "browser" && <button type="button" className="button small" onClick={() => setAdding("browser")} aria-label="Get the browser extension">Get</button>}
+            </div>
+            {adding === "browser" && <GetExtension />}
+          </li>
         </ul>
       </Card>
     </div>
+  );
+}
+
+/** Not in a store, so the browser needs a folder to load it from. */
+function GetExtension() {
+  return (
+    <ol className="steps" style={{ marginTop: 10 }}>
+      <li>
+        <p>On a computer with Chrome, Edge, or{"\u00a0"}Brave, download{"\u00a0"}it. The file works only for{"\u00a0"}you.</p>
+        <SaveFile path="/api/extension" method="POST" name="zuke-extension.zip" className="button small primary">Download</SaveFile>
+      </li>
+      <li>Unzip it, and keep the folder somewhere it can{"\u00a0"}stay.</li>
+      <li>Open <code>chrome://extensions</code>, turn on Developer{"\u00a0"}mode, click Load{"\u00a0"}unpacked, and choose the{"\u00a0"}folder.</li>
+    </ol>
   );
 }

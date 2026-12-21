@@ -76,6 +76,10 @@ body {
 
 h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
+.steps { list-style: decimal; padding-left: 20px; display: grid; gap: 10px; font-size: 15px; color: var(--muted); }
+.steps li::marker { color: var(--text); font-weight: 600; }
+.steps code { color: var(--text); overflow-wrap: anywhere; }
+.steps .button { margin-top: 8px; }
 h1, h2, h3 { text-wrap: balance; line-height: 1.2; letter-spacing: -0.015em; }
 a { color: var(--accent); text-underline-offset: 3px; }
 button, input, select, textarea { font: inherit; color: inherit; }

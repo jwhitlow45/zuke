@@ -9,13 +9,13 @@ import { useAction } from "./useAction";
  * but an iPhone opens it on top of Zuke with no way back. So phones get the
  * share sheet, which can save it, send it, or open it in another app.
  */
-export function SaveFile({ path, name, className, children }: { path: string; name: string; className?: string; children: ReactNode }) {
+export function SaveFile({ path, method, name, className, children }: { path: string; method?: "POST"; name: string; className?: string; children: ReactNode }) {
   const [ready, setReady] = useState<File | null>(null);
   const { busy, error, run } = useAction();
   const save = async () => {
     let file = ready;
     if (!file) {
-      const res = await fetch(path);
+      const res = await fetch(path, { method });
       if (!res.ok) throw new Error("The file could not be made. Try again.");
       const type = (res.headers.get("content-type") ?? "").split(";")[0]!;
       const [base, ending] = name.split(".");
