@@ -89,8 +89,8 @@ export async function request(address: string, options: RequestOptions, redirect
       },
     );
     req.on("error", reject);
-    if (options.body !== undefined) req.write(options.body);
-    req.end();
+    // Given whole, so Node states its length. AnkiConnect refuses a body sent in chunks.
+    req.end(options.body);
   });
 
   if ([301, 302, 303, 307, 308].includes(reply.status) && reply.headers.location && redirects > 0 && !options.body) {
