@@ -343,8 +343,9 @@ export function Filling({ user }: { user: User }) {
   const [onHomeScreen, setOnHomeScreen] = useState(false);
   useEffect(() => setOnHomeScreen((navigator as { standalone?: boolean }).standalone === true), []);
   return (
-    <Card title="What you fill" aside={saved && onHomeScreen && <span role="status" style={{ fontSize: 13, color: C.muted, textAlign: "right" }}>New Home Screen icon: remove Zuke, then{"\u00a0"}add it{"\u00a0"}again</span>}>
+    <Card title="What you fill">
       <VesselPicker row languages={user.languages.map((l) => l.language)} value={vessel} onChange={(id) => { setVessel(id); save(id); }} />
+      {saved && onHomeScreen && <p role="status" style={{ fontSize: 13, color: C.muted, marginTop: 6 }}>For a new icon on your Home{"\u00a0"}Screen, remove Zuke and add it{"\u00a0"}again.</p>}
       {error && <Notice tone="error">{error}</Notice>}
     </Card>
   );
