@@ -64,6 +64,7 @@ function buckets(days: Day[]): Bucket[] {
 
 export function TimeChart({ days, goalSeconds }: { days: Day[]; goalSeconds: number }) {
   const [active, setActive] = useState<number | null>(null);
+  const [table, setTable] = useState(false);
   const data = buckets(days);
   const daily = days.length <= 31;
   const goal = daily && goalSeconds > 0 ? goalSeconds : 0;
@@ -95,7 +96,8 @@ export function TimeChart({ days, goalSeconds }: { days: Day[]; goalSeconds: num
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", columnGap: 8 }} onPointerLeave={() => setActive(null)}>
         <div style={{ position: "relative", width: 32, height: HEIGHT, fontSize: 12, color: C.muted, fontVariantNumeric: "tabular-nums" }}>
-          {ticks.map((t) => (
+          {/* The lines between hours need no label once there is an hour to read them against. */}
+          {ticks.filter((t) => top < 3600 || t % 3600 === 0).map((t) => (
             <span key={t} style={{ position: "absolute", right: 0, bottom: (t / top) * HEIGHT - 8, lineHeight: "16px", whiteSpace: "nowrap" }}>{t === 0 ? "0" : duration(t)}</span>
           ))}
         </div>
@@ -138,9 +140,11 @@ export function TimeChart({ days, goalSeconds }: { days: Day[]; goalSeconds: num
           ))}
         </div>
       </div>
-      <details style={{ marginTop: 12, fontSize: 14 }}>
-        <summary style={{ color: C.muted }}>Show as a table</summary>
-        <div className="scroll-x" style={{ marginTop: 8, maxHeight: 280, overflowY: "auto" }}>
+      <button type="button" aria-expanded={table} onClick={() => setTable(!table)} style={{ border: 0, background: "none", padding: "8px 0", marginTop: 4, fontSize: 14, color: C.muted }}>
+        {table ? "Hide the table" : "Show as a table"}
+      </button>
+      {table && (
+        <div className="scroll-x" style={{ maxHeight: 280, overflowY: "auto" }}>
           <table style={{ fontVariantNumeric: "tabular-nums" }}>
             <thead>
               <tr>{["", ...shown.map((c) => CATEGORY_LABELS[c]), "Total"].map((h, i) => <th key={i} scope="col" style={{ textAlign: i ? "right" : "left", padding: "4px 8px", fontWeight: 600 }}>{h}</th>)}</tr>
@@ -156,7 +160,7 @@ export function TimeChart({ days, goalSeconds }: { days: Day[]; goalSeconds: num
             </tbody>
           </table>
         </div>
-      </details>
+      )}
     </figure>
   );
 }
