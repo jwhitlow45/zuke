@@ -1,0 +1,61 @@
+import { one, query } from "./db";
+import { InvalidInput } from "./entries";
+import { normalizeLanguage } from "./languages";
+import { videoUrl, ytDlp } from "./youtube";
+
+/** Timed subtitles for a video, fetched once and kept. */
+
+export type Line = { start: number; end: number; text: string };
+export type Transcript = { language: string; automatic: boolean; lines: Line[] };
+
+type Json3 = { events?: { tStartMs?: number; dDurationMs?: number; aAppend?: number; segs?: { utf8?: string }[] }[] };
+
+export function readJson3(data: Json3): Line[] {
+  const lines: Line[] = [];
+  for (const event of data.events ?? []) {
+    // Append events only carry the line break of a rolling caption.
+    if (!event.segs || event.aAppend) continue;
+    const text = event.segs.map((s) => s.utf8 ?? "").join("").replace(/\s*\n\s*/g, " ").trim();
+    if (!text) continue;
+    const start = (event.tStartMs ?? 0) / 1000;
+    lines.push({ start, end: start + (event.dDurationMs ?? 0) / 1000, text });
+  }
+  // Rolling captions stay on screen past the next line. For following along,
+  // each line should end where the next one begins.
+  return lines.map((line, i) => ({ ...line, end: Math.min(line.end, lines[i + 1]?.start ?? line.end) }));
+}
+
+type Tracks = Record<string, { ext: string; url: string }[]>;
+
+/**
+ * Captions somebody wrote beat automatic ones. An automatic track counts only
+ * if it is in the language that was spoken: YouTube also offers machine
+ * translations of it into everything else, which would be wrong to study from.
+ */
+export function chooseTrack(written: Tracks, automatic: Tracks, language: string) {
+  const pick = (tracks: Tracks, accept: (key: string) => boolean) => {
+    const key = Object.keys(tracks).find(accept);
+    return key ? tracks[key]!.find((t) => t.ext === "json3")?.url : undefined;
+  };
+  const byHand = pick(written, (k) => k !== "live_chat" && normalizeLanguage(k) === language);
+  if (byHand) return { url: byHand, automatic: false };
+  const spoken = pick(automatic, (k) => k.endsWith("-orig") && normalizeLanguage(k.slice(0, -5)) === language);
+  return spoken ? { url: spoken, automatic: true } : null;
+}
+
+export async function youtubeTranscript(videoId: string, language: string): Promise<Transcript | null> {
+  if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) throw new InvalidInput("That is not a YouTube video.");
+  const key = `youtube:${videoId}:${language}`;
+  const saved = await one<Transcript>("SELECT language, automatic, lines FROM transcripts WHERE media_key = $1", [key]);
+  if (saved) return saved;
+
+  const info = JSON.parse(await ytDlp(["-J", "--no-playlist", "--skip-download", "--", videoUrl(videoId)])) as { subtitles?: Tracks; automatic_captions?: Tracks };
+  const track = chooseTrack(info.subtitles ?? {}, info.automatic_captions ?? {}, language);
+  if (!track) return null;
+  const res = await fetch(track.url, { signal: AbortSignal.timeout(20_000) });
+  if (!res.ok) throw new InvalidInput("YouTube did not send the transcript. Try again in a few minutes.");
+  const lines = readJson3((await res.json()) as Json3);
+  if (lines.length === 0) return null;
+  await query("INSERT INTO transcripts (media_key, language, automatic, lines) VALUES ($1, $2, $3, $4) ON CONFLICT (media_key) DO NOTHING", [key, language, track.automatic, JSON.stringify(lines)]);
+  return { language, automatic: track.automatic, lines };
+}
