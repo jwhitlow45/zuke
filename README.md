@@ -1,0 +1,127 @@
+# Zuke 漬け
+
+A self-hosted immersion tracker for language learners. Zuke means "pickled", as in 日本語漬け (*nihongo-zuke*): steeped in Japanese.
+
+It watches what you play on Plex, Jellyfin, or the YouTube app on your TV, works out which language you heard, and counts only the languages you are learning. Anything it cannot see for itself takes a link or a few taps.
+
+<p>
+  <img src="docs/dashboard.png" width="260" alt="The dashboard on a phone, with an onigiri filling up toward the daily goal">
+  <img src="docs/log.png" width="260" alt="Logging something by hand on a phone">
+  <img src="docs/fill.png" width="260" alt="Choosing what fills up each day, from onigiri to matryoshka">
+</p>
+
+- **Any language**, and several at once, each with its own daily goal.
+- **Wrong audio tags handled.** Anime is often tagged English when the audio is Japanese. Zuke notices, asks once, and remembers the answer for the show or the whole library. Real dubs are still skipped.
+- **Subtitles recorded.** Japanese audio with English subtitles counts in full, and the dashboard shows the split.
+- **Watch inside Zuke.** Play a YouTube video beside its transcript and tap any Japanese word to look it up.
+- **Several people**, with two-factor codes for servers open to the internet.
+
+## Start
+
+You need Docker with Compose.
+
+```sh
+cp .env.example .env
+echo "APP_SECRET=$(openssl rand -hex 32)" >> .env
+docker compose up -d --build
+```
+
+Open <http://localhost:3939>. The first account becomes the admin, and a few questions set up your languages, goal, and sources.
+
+Create that account before opening the server to anyone else, since whoever arrives first is the admin. Keep a copy of `APP_SECRET`: without it, saved connections and two-factor codes cannot be read.
+
+### From your phone
+
+Zuke listens only on the machine it runs on until you choose one of these.
+
+**Tailscale**, which also gives you HTTPS:
+
+```sh
+tailscale serve --bg 3939
+```
+
+Set `APP_URL` in `.env` to the `https://` address it prints, then run `docker compose up -d`.
+
+**Home network**: set `APP_BIND=0.0.0.0` in `.env`, then run `docker compose up -d`.
+
+**The internet**: put a reverse proxy with HTTPS in front, and set `APP_URL`, `REQUIRE_MFA=true`, and `TRUST_PROXY=true`.
+
+## What it tracks
+
+| How | Sources |
+| --- | --- |
+| On its own | Plex, Jellyfin, Emby, YouTube on a TV or console, a YouTube playlist, Audiobookshelf, Anki, WaniKani |
+| From a link | YouTube videos and playlists, podcasts, AniList, MyAnimeList, TMDB, Niconico, Twitch, TVer, and most video pages |
+| From a file | YouTube history (Google Takeout), Netflix history, any CSV |
+| By hand | A timer, one tap for Bunpro, Duolingo, and other study apps, or anything you type |
+| From a script | `POST /api/ingest` with a token from Settings |
+
+Some of these have limits worth knowing:
+
+- **Plex and Jellyfin** are checked every few seconds while something plays. Pauses do not count.
+- **YouTube on a TV** uses the same unofficial connection as casting from a phone. YouTube could change it at any time. The TV may show that a device connected.
+- **YouTube on a phone** cannot be watched by anyone but YouTube. Share videos to Zuke, or save them to a playlist it follows. Both count the full length of the video.
+- **Anki** needs the [AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on, and answers only while Anki is open on a computer. Reviews done on a phone arrive after syncing.
+- **WaniKani** reports answers but not time, so time is estimated.
+
+### Share from a phone
+
+- **Android**: open Zuke over HTTPS, install it from the browser menu, and it appears when you share a video.
+- **iPhone**: create a token in Settings. In Shortcuts, make one that accepts URLs from the share sheet, with a "Get Contents of URL" action: a `POST` to `https://your-zuke/api/ingest`, the header `Authorization` set to `Bearer <token>`, and a JSON body with `url` set to the shortcut input.
+
+## Looking after it
+
+Update:
+
+```sh
+git pull
+docker compose up -d --build
+```
+
+Links and transcripts from many sites rely on [yt-dlp](https://github.com/yt-dlp/yt-dlp), which is inside the image. When they stop working, a fresh copy usually fixes it:
+
+```sh
+docker compose build --no-cache
+docker compose up -d
+```
+
+Back up, along with `.env`:
+
+```sh
+docker compose exec -T postgres pg_dump -U zuke zuke | gzip > zuke-backup.sql.gz
+```
+
+Someone locked out:
+
+```sh
+docker compose exec worker node dist/cli.cjs reset-password <username>
+docker compose exec worker node dist/cli.cjs disable-mfa <username>
+```
+
+## Development
+
+Node 24, pnpm, and Docker for Postgres.
+
+```sh
+pnpm install
+echo "APP_SECRET=$(openssl rand -hex 32)" > .env.local
+pnpm dev:db        # Postgres and the site on :3939
+pnpm dev:worker    # in a second terminal: polling, imports, dictionary
+pnpm db:demo       # half a year of made-up data in an account named "demo"
+```
+
+`pnpm test` runs against a temporary database when Postgres is up, and skips those tests when it is not. `pnpm typecheck` checks types.
+
+| Where | What |
+| --- | --- |
+| `lib/decide.ts` | Which language something was in, and whether to ask |
+| `lib/live.ts` | Turning "now playing" checks into watched time |
+| `lib/sources/` | One file per service. Add new ones in `index.ts` and `catalog.ts` |
+| `lib/japanese.ts`, `lib/dictionary.ts` | Undoing verb endings, and looking words up |
+| `components/Vessel.tsx`, `lib/vessels.ts` | The things that fill up |
+| `worker/` | The background process |
+| `db/schema.sql` | Applied on every start, so every statement must be safe to repeat |
+
+## Credits
+
+Word lookup uses [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project), the property of the [Electronic Dictionary Research and Development Group](https://www.edrdg.org/), used under its [licence](https://www.edrdg.org/edrdg/licence.html), in the [jmdict-simplified](https://github.com/scriptin/jmdict-simplified) format.
