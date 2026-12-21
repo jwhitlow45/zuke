@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useTransition } from "react";
 import { CATEGORIES, CATEGORY_LABELS, RANGES, type Range } from "@/lib/categories";
 import { clock, dayLabel, duration, plural, together } from "@/lib/format";
+import { historyHref, type HistoryFilter } from "@/lib/historyFilter";
 import { languageName } from "@/lib/languages";
 import type { Dashboard as Data } from "@/lib/stats";
 import { C, CATEGORY_COLOR, R } from "@/lib/theme";
@@ -15,11 +16,11 @@ import { Card, Chevron, Empty } from "../ui";
 
 const RANGE_LABELS: Record<Range, string> = { 7: "7 days", 30: "30 days", 90: "90 days", 365: "Year" };
 
-function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
+function Stat({ label, value, note, href }: { label: string; value: string; note?: string; href?: string }) {
   return (
     <div>
       <dt style={{ fontSize: 14, color: C.muted }}>{label}</dt>
-      <dd style={{ fontSize: 24, fontWeight: 650, letterSpacing: "-0.02em", lineHeight: 1.25 }}>{value}</dd>
+      <dd style={{ fontSize: 24, fontWeight: 650, letterSpacing: "-0.02em", lineHeight: 1.25 }}>{href ? <Link href={href} className="row-link" style={{ display: "inline" }}>{value}</Link> : value}</dd>
       {note && <dd style={{ fontSize: 13, color: C.muted }}>{note}</dd>}
     </div>
   );
@@ -53,6 +54,11 @@ export function Dashboard({ data, languages, language, range, isNew, vessel }: {
   const subtitleColor = (name: string) =>
     name === "none" ? "var(--kyuri)" : name === "unknown" ? C.lineStrong : languages.includes(name) ? "var(--nasu)" : (["var(--takuan)", "var(--ume)", "var(--shiba)"][otherSubtitles.indexOf(name)] ?? C.muted);
   const subtitleName = (name: string) => (name === "none" ? "No subtitles" : name === "unknown" ? "Not known" : `${languageName(name)} subtitles`);
+  // Everything here leads to the entries behind it, for the language picked above and the days the numbers cover.
+  const today = data.days.at(-1)?.day ?? "";
+  const mine: HistoryFilter = language ? { language } : {};
+  const inRange: HistoryFilter = { ...mine, from: data.since ?? data.days[0]?.day, to: today };
+  const days = (from: string, to = from) => historyHref({ ...mine, from, to });
 
   return (
     <div className="columns">
@@ -77,15 +83,19 @@ export function Dashboard({ data, languages, language, range, isNew, vessel }: {
             <div style={{ display: "grid", gridTemplateColumns: "minmax(104px, min(39%, 168px)) minmax(0, 1fr)", gap: 18, alignItems: "center" }}>
               <LivelyVessel id={vessel} today={data.today} goalSeconds={data.goalSeconds} day={data.days.at(-1)?.day ?? ""} />
               <div style={{ minWidth: 0 }}>
-                <p style={{ fontSize: 14, color: C.muted }}>Today</p>
-                <p style={{ fontSize: 48, fontWeight: 700, letterSpacing: "-0.04em", lineHeight: 1.05 }}>{duration(total)}</p>
+                <Link href={days(today)} className="row-link">
+                  <p style={{ fontSize: 14, color: C.muted }}>Today</p>
+                  <p style={{ fontSize: 48, fontWeight: 700, letterSpacing: "-0.04em", lineHeight: 1.05 }}>{duration(total)}</p>
+                </Link>
                 {data.goalSeconds > 0 && <p style={{ color: left > 0 ? C.muted : C.good, fontSize: 15, marginTop: 4 }}>{left > 0 ? `${duration(left)} to ${vesselInfo(vessel).toward}` : vesselInfo(vessel).done}</p>}
                 <ul style={{ marginTop: 12, display: "grid", gap: 4, fontSize: 14 }}>
                   {CATEGORIES.filter((c) => data.today[c] > 0).map((c) => (
-                    <li key={c} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      <span aria-hidden style={{ width: 10, height: 10, borderRadius: 3, background: CATEGORY_COLOR[c] }} />
-                      <span style={{ flex: 1 }}>{CATEGORY_LABELS[c]}</span>
-                      <span style={{ fontVariantNumeric: "tabular-nums" }}>{duration(data.today[c])}</span>
+                    <li key={c}>
+                      <Link href={historyHref({ ...mine, from: today, to: today, kind: c })} className="row-link tap-row" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <span aria-hidden style={{ width: 10, height: 10, borderRadius: 3, background: CATEGORY_COLOR[c] }} />
+                        <span style={{ flex: 1 }}>{CATEGORY_LABELS[c]}</span>
+                        <span style={{ fontVariantNumeric: "tabular-nums" }}>{duration(data.today[c])}</span>
+                      </Link>
                     </li>
                   ))}
                 </ul>
@@ -116,17 +126,17 @@ export function Dashboard({ data, languages, language, range, isNew, vessel }: {
                 {RANGES.map((r) => <button type="button" key={r} className="chip" aria-pressed={range === r} onClick={() => go({ range: r })}>{RANGE_LABELS[r]}</button>)}
               </div>
               <dl className="figures" style={{ marginBottom: 16 }}>
-                <Stat label={data.since ? together(`Since ${dayLabel(data.since)}`) : range === 365 ? "Past year" : `Past ${range} days`} value={duration(data.rangeSeconds)} note={change === null ? undefined : `${change >= 0 ? "Up" : "Down"} ${Math.abs(change)}% from before`} />
+                <Stat label={data.since ? together(`Since ${dayLabel(data.since)}`) : range === 365 ? "Past year" : `Past ${range} days`} value={duration(data.rangeSeconds)} href={historyHref(inRange)} note={change === null ? undefined : `${change >= 0 ? "Up" : "Down"} ${Math.abs(change)}% from before`} />
                 <Stat label="Average per day" value={duration(data.rangeSeconds / counted)} />
                 <Stat label="Streak" value={plural(data.streak, "day")} note={`Longest: ${plural(data.longestStreak, "day")}`} />
-                <Stat label="All time" value={duration(data.allTimeSeconds)} />
+                <Stat label="All time" value={duration(data.allTimeSeconds)} href={historyHref(mine)} />
               </dl>
-              <TimeChart title={range <= 30 ? "Time per day" : "Time per week"} days={data.days} goalSeconds={data.goalSeconds} />
+              <TimeChart title={range <= 30 ? "Time per day" : "Time per week"} days={data.days} goalSeconds={data.goalSeconds} hrefFor={days} />
             </Card>
           )}
           {!isNew && (
             <Card title="Subtitles while watching">
-              {data.subtitles.length ? <ShareBar parts={data.subtitles.map((s) => ({ name: subtitleName(s.name), seconds: s.seconds, color: subtitleColor(s.name) }))} /> : <Empty>Nothing watched in this period.</Empty>}
+              {data.subtitles.length ? <ShareBar parts={data.subtitles.map((s) => ({ name: subtitleName(s.name), seconds: s.seconds, color: subtitleColor(s.name), href: historyHref({ ...inRange, subs: s.name }) }))} /> : <Empty>Nothing watched in this period.</Empty>}
             </Card>
           )}
         </div>
@@ -134,10 +144,10 @@ export function Dashboard({ data, languages, language, range, isNew, vessel }: {
         {!isNew && (
           <>
             <div className="columns two">
-              <Card title="Most time with">{data.titles.length ? <BarList items={data.titles} /> : <Empty>Nothing in this period.</Empty>}</Card>
-              <Card title="Where it came from" aside={<Link href="/settings/counting" className="link" style={{ fontSize: 14 }}>What counts</Link>}>{data.places.length ? <PlaceList places={data.places} /> : <Empty>Nothing in this period.</Empty>}</Card>
+              <Card title="Most time with">{data.titles.length ? <BarList items={data.titles.map((t) => ({ ...t, href: historyHref({ ...inRange, title: t.name }) }))} /> : <Empty>Nothing in this period.</Empty>}</Card>
+              <Card title="Where it came from" aside={<Link href="/settings/counting" className="link" style={{ fontSize: 14 }}>What counts</Link>}>{data.places.length ? <PlaceList places={data.places} hrefFor={(place, way) => historyHref({ ...inRange, place, way })} /> : <Empty>Nothing in this period.</Empty>}</Card>
             </div>
-            <Card title="Past year"><YearMap year={data.year} /></Card>
+            <Card title="Past year"><YearMap year={data.year} hrefFor={days} /></Card>
           </>
         )}
       </div>

@@ -1,10 +1,13 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { CATEGORIES, CATEGORY_LABELS, type Category } from "@/lib/categories";
 import { dayLabel, duration, plural } from "@/lib/format";
-import { WAYS, type PlaceTotals, type Totals as Sum } from "@/lib/places";
+import { WAYS, type PlaceTotals, type Totals as Sum, type Way } from "@/lib/places";
 import { C, CATEGORY_COLOR, muted } from "@/lib/theme";
+import { Chevron } from "./ui";
 
 type Totals = Record<Category, number>;
 /** `uncounted` is drawn on top in muted colors, and is part of no number but its own. */
@@ -46,13 +49,14 @@ function scale(max: number) {
   return { top: step * count, ticks: Array.from({ length: count + 1 }, (_, i) => i * step) };
 }
 
-type Bucket = { key: string; label: string; short: string } & Totals & Uncounted;
+/** `key` is the first day in the bar and `last` the final one. */
+type Bucket = { key: string; last: string; label: string; short: string } & Totals & Uncounted;
 
 /** Daily bars up to a month. Beyond that a bar per day would be thinner than a finger, so weeks. */
 function buckets(days: Day[]): Bucket[] {
   if (days.length <= 31) {
     return days.map((d) => ({
-      ...d, key: d.day, label: dayLabel(d.day, { weekday: "short", month: "short", day: "numeric" }),
+      ...d, key: d.day, last: d.day, label: dayLabel(d.day, { weekday: "short", month: "short", day: "numeric" }),
       short: days.length <= 7 ? dayLabel(d.day, { weekday: "short" }) : dayLabel(d.day),
     }));
   }
@@ -62,7 +66,7 @@ function buckets(days: Day[]): Bucket[] {
     const week = days.slice(Math.max(0, end - 7), end);
     const sum = Object.fromEntries(CATEGORIES.map((c) => [c, week.reduce((s, d) => s + d[c], 0)])) as Totals;
     const uncounted = Object.fromEntries(CATEGORIES.map((c) => [c, week.reduce((s, d) => s + (d.uncounted?.[c] ?? 0), 0)]));
-    out.unshift({ ...sum, uncounted, key: week[0]!.day, label: `Week of ${dayLabel(week[0]!.day)}`, short: dayLabel(week[0]!.day) });
+    out.unshift({ ...sum, uncounted, key: week[0]!.day, last: week.at(-1)!.day, label: `Week of ${dayLabel(week[0]!.day)}`, short: dayLabel(week[0]!.day) });
   }
   return out;
 }
@@ -70,8 +74,15 @@ function buckets(days: Day[]): Bucket[] {
 const BARS = "M5 20v-7M12 20V5M19 20v-10";
 const ROWS = "M4 6h16M4 12h16M4 18h16M10 6v12";
 
-export function TimeChart({ title, days, goalSeconds }: { title: string; days: Day[]; goalSeconds: number }) {
+/**
+ * `hrefFor` is where a bar leads. A mouse goes there with a click, since
+ * hovering already shows the numbers. A finger first picks a bar to read, and
+ * then goes there with a second tap on it, or on the numbers. A drag never goes.
+ */
+export function TimeChart({ title, days, goalSeconds, hrefFor }: { title: string; days: Day[]; goalSeconds: number; hrefFor?: (from: string, to: string) => string }) {
+  const router = useRouter();
   const [active, setActive] = useState<number | null>(null);
+  const press = useRef<{ x: number; was: number | null; moved: boolean; type: string } | null>(null);
   const [table, setTable] = useState(false);
   const data = buckets(days);
   const daily = days.length <= 31;
@@ -106,7 +117,11 @@ export function TimeChart({ title, days, goalSeconds }: { title: string; days: D
     <figure ref={figure} className="time-chart" data-crowded={shown.length + Number(left.length > 0) + Number(goal > 0) > 6 || undefined}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 2 }}>
         <h2 style={{ fontSize: 17, whiteSpace: "nowrap" }}>{title}</h2>
-        <span role="status" className="one-line" style={{ marginLeft: "auto", fontSize: 14 }}>{picked && !table && <><strong>{duration(totalOf(picked))}</strong> <span style={{ color: C.muted }}>{picked.label}</span></>}</span>
+        <span role="status" className="one-line" style={{ marginLeft: "auto", fontSize: 14 }}>
+          {picked && !table && (hrefFor ? (
+            <Link href={hrefFor(picked.key, picked.last)} className="row-link readout"><strong>{duration(totalOf(picked))}</strong> <span style={{ color: C.muted }}>{picked.label}</span><Chevron /></Link>
+          ) : <><strong>{duration(totalOf(picked))}</strong> <span style={{ color: C.muted }}>{picked.label}</span></>)}
+        </span>
         <button type="button" className="round" aria-label="Show as a table" aria-pressed={table} title={table ? "Show as a graph" : "Show as a table"} onClick={() => setTable(!table)} style={{ margin: "-6px -10px -6px 0", color: C.muted }}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={table ? BARS : ROWS} /></svg>
         </button>
@@ -127,7 +142,7 @@ export function TimeChart({ title, days, goalSeconds }: { title: string; days: D
             <tbody>
               {[...data].reverse().map((d) => (
                 <tr key={d.key} style={{ borderTop: `1px solid ${C.line}` }}>
-                  <th scope="row" style={{ textAlign: "left", fontWeight: 400, padding: "4px 0", whiteSpace: "nowrap" }}>{d.label}</th>
+                  <th scope="row" style={{ textAlign: "left", fontWeight: 400, padding: "4px 0", whiteSpace: "nowrap" }}>{hrefFor ? <Link href={hrefFor(d.key, d.last)}>{d.label}</Link> : d.label}</th>
                   <td style={{ textAlign: "right", padding: "4px 0 4px 10px", fontWeight: 600 }}>{totalOf(d) ? duration(totalOf(d)) : "0"}</td>
                   {shown.map((c) => <td key={c} style={{ textAlign: "right", padding: "4px 0 4px 10px", color: d[c] ? undefined : C.muted }}>{d[c] ? duration(d[c]) : "0"}</td>)}
                   {left.length > 0 && <td style={{ textAlign: "right", padding: "4px 0 4px 10px", color: C.muted }}>{totalOf(d.uncounted) ? duration(totalOf(d.uncounted)) : "0"}</td>}
@@ -167,14 +182,25 @@ export function TimeChart({ title, days, goalSeconds }: { title: string; days: D
               <div key={t} style={{ position: "absolute", inset: `auto 0 ${(t / top) * 100}%`, borderTop: `1px solid ${t === 0 ? C.lineStrong : C.line}` }} />
             ))}
             {/* Up and down still scrolls the page. Sideways belongs to the bars. */}
-            <div style={{ position: "absolute", inset: 0, display: "flex", touchAction: "pan-y" }} onPointerDown={follow} onPointerMove={follow}>
+            <div
+              style={{ position: "absolute", inset: 0, display: "flex", touchAction: "pan-y" }}
+              onPointerDown={(e) => { press.current = { x: e.clientX, was: active, moved: false, type: e.pointerType }; follow(e); }}
+              onPointerMove={(e) => { if (press.current && Math.abs(e.clientX - press.current.x) > 8) press.current.moved = true; follow(e); }}
+            >
               {data.map((d, i) => (
                 <button
                   key={d.key}
                   type="button"
                   aria-label={`${d.label}: ${duration(totalOf(d))}${totalOf(d.uncounted) ? `, and ${duration(totalOf(d.uncounted))} not counted` : ""}`}
                   onFocus={() => setActive(i)}
-                  onClick={() => setActive(i)}
+                  onClick={(e) => {
+                    const p = press.current;
+                    press.current = null;
+                    setActive(i);
+                    // A key press has no pointer, and a click from one has a detail of 0.
+                    const go = e.detail === 0 || (p && !p.moved && (p.type === "mouse" || p.was === i));
+                    if (go && hrefFor) router.push(hrefFor(d.key, d.last));
+                  }}
                   style={{ flex: 1, minWidth: 0, border: 0, padding: 0, background: active === i ? C.sunken : "none", display: "flex", flexDirection: "column", justifyContent: "flex-end", alignItems: "center" }}
                 >
                   <span className="grow-up" style={{ animationDelay: `${Math.round((i / data.length) * 260)}ms`, display: "flex", flexDirection: "column", width: "calc(100% - 2px)", maxWidth: 24, height: `${((totalOf(d) + totalOf(d.uncounted)) / top) * 100}%`, gap: 2, borderRadius: "4px 4px 0 0", overflow: "hidden", opacity: isPicked && active !== i ? 0.4 : 1, transition: "opacity .12s" }}>
@@ -216,9 +242,12 @@ export function TimeChart({ title, days, goalSeconds }: { title: string; days: D
 const HEAT = [{ from: 1, label: "under 30m" }, { from: 1800, label: "30m" }, { from: 3600, label: "1h" }, { from: 7200, label: "2h or more" }];
 const heatLevel = (seconds: number) => HEAT.filter((h) => seconds >= h.from).length;
 
-export function YearMap({ year }: { year: { day: string; seconds: number }[] }) {
+/** Days lead where `hrefFor` says, as the bars of TimeChart do: a click with a mouse, or a second tap with a finger. */
+export function YearMap({ year, hrefFor }: { year: { day: string; seconds: number }[]; hrefFor?: (day: string) => string }) {
+  const router = useRouter();
   const scroller = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<number | null>(null);
+  const press = useRef<{ type: string; was: boolean } | null>(null);
   // Today is what matters, and on a phone it starts off screen to the right. Turning the screen would put it there again.
   useEffect(() => {
     const el = scroller.current!;
@@ -234,12 +263,22 @@ export function YearMap({ year }: { year: { day: string; seconds: number }[] }) 
   const months = year.flatMap((d, i) => (d.day.endsWith("-01") ? [{ label: dayLabel(d.day, { month: "short" }), week: Math.floor((i + offset) / 7) }] : []));
   return (
     <figure>
-      <div ref={scroller} className="scroll-x" tabIndex={0} aria-label="Past year, day by day" onPointerLeave={() => setActive(null)}>
+      <div ref={scroller} className="scroll-x" tabIndex={0} aria-label="Past year, day by day" onPointerLeave={(e) => { if (e.pointerType === "mouse") setActive(null); }}>
         {/* Never smaller than a finger can point at. A wide card stretches it to its edges. */}
         <svg viewBox={`0 0 ${weeks * STEP - (STEP - CELL)} ${7 * STEP + 18}`} role="img" aria-label={`${plural(activeDays, "day")} with immersion in the past year.`} style={{ display: "block", width: "100%", minWidth: weeks * STEP - (STEP - CELL) }}>
           {months.map((m) => <text key={m.week} x={m.week * STEP} y={11} fontSize="12" fill={C.muted}>{m.label}</text>)}
           {year.map((d, i) => (
-            <g key={d.day} onPointerEnter={() => setActive(i)} onClick={() => setActive(i)}>
+            <g
+              key={d.day} style={hrefFor ? { cursor: "pointer" } : undefined}
+              onPointerEnter={(e) => { if (e.pointerType === "mouse") setActive(i); }}
+              onPointerDown={(e) => { press.current = { type: e.pointerType, was: active === i }; }}
+              onClick={() => {
+                const p = press.current;
+                press.current = null;
+                setActive(i);
+                if (hrefFor && p && (p.type === "mouse" || p.was)) router.push(hrefFor(d.day));
+              }}
+            >
               <rect x={Math.floor((i + offset) / 7) * STEP} y={((i + offset) % 7) * STEP + 18} width={STEP} height={STEP} fill="transparent" />
               <rect
                 x={Math.floor((i + offset) / 7) * STEP} y={((i + offset) % 7) * STEP + 18} width={CELL} height={CELL} rx="3"
@@ -250,7 +289,13 @@ export function YearMap({ year }: { year: { day: string; seconds: number }[] }) 
         </svg>
       </div>
       <figcaption style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "6px 16px", marginTop: 10, fontSize: 13, color: C.muted, minHeight: 20 }}>
-        <span role="status">{picked ? <><strong style={{ color: C.text }}>{picked.seconds ? duration(picked.seconds) : "Nothing"}</strong> on {dayLabel(picked.day, { weekday: "short", month: "short", day: "numeric" })}</> : plural(activeDays, "active day")}</span>
+        <span role="status">
+          {picked ? (
+            hrefFor ? (
+              <Link href={hrefFor(picked.day)} className="row-link readout"><strong style={{ color: C.text }}>{picked.seconds ? duration(picked.seconds) : "Nothing"}</strong> on {dayLabel(picked.day, { weekday: "short", month: "short", day: "numeric" })}<Chevron /></Link>
+            ) : <><strong style={{ color: C.text }}>{picked.seconds ? duration(picked.seconds) : "Nothing"}</strong> on {dayLabel(picked.day, { weekday: "short", month: "short", day: "numeric" })}</>
+          ) : plural(activeDays, "active day")}
+        </span>
         <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
           Less
           {[0, 1, 2, 3, 4].map((l) => <span key={l} title={l ? HEAT[l - 1]!.label : "nothing"} style={{ width: 12, height: 12, borderRadius: 3, background: `var(--heat-${l})` }} />)}
@@ -275,18 +320,25 @@ const Time = ({ of }: { of: Sum }) => (
   <span style={{ position: "relative", fontVariantNumeric: "tabular-nums", ...(of.seconds ? { fontWeight: 600 } : { color: C.muted }) }}>{duration(of.seconds || of.uncounted)}{!of.seconds && <span className="sr-only"> not counted</span>}</span>
 );
 
-export function BarList({ items }: { items: ({ name: string } & Sum)[] }) {
+export function BarList({ items }: { items: ({ name: string; href?: string } & Sum)[] }) {
   const max = Math.max(...items.map(wholeOf), 1);
   return (
     // Without a least width of 0, one long name makes the whole card wider than the phone.
     <ol style={{ display: "grid", gap: 4, gridTemplateColumns: "minmax(0,1fr)" }}>
-      {items.map((i) => (
-        <li key={i.name} title={plural(i.count, "entry", "entries")} style={{ position: "relative", display: "flex", justifyContent: "space-between", gap: 12, padding: "5px 10px", fontSize: 15 }}>
-          <Bar of={i} max={max} />
-          <span className="one-line" style={{ position: "relative", color: i.seconds ? undefined : C.muted }}>{i.name}</span>
-          <Time of={i} />
-        </li>
-      ))}
+      {items.map((i) => {
+        const row = (
+          <>
+            <Bar of={i} max={max} />
+            <span className="one-line" style={{ position: "relative", color: i.seconds ? undefined : C.muted }}>{i.name}</span>
+            <Time of={i} />
+          </>
+        );
+        return (
+          <li key={i.name} title={plural(i.count, "entry", "entries")}>
+            {i.href ? <Link href={i.href} className="place-row">{row}</Link> : <div className="place-row">{row}</div>}
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -298,7 +350,8 @@ const colorOf = (w: PlaceTotals["ways"][number]) => (w.seconds ? WAYS[w.way].col
  * such as YouTube on a TV and in a browser, and how many entries, is in a small
  * card that opens on hover, or on a tap where nothing can hover.
  */
-export function PlaceList({ places }: { places: PlaceTotals[] }) {
+export function PlaceList({ places, hrefFor }: { places: PlaceTotals[]; hrefFor?: (place: string, way?: Way) => string }) {
+  const router = useRouter();
   const max = Math.max(...places.map(wholeOf), 1);
   const [open, setOpen] = useState<string | null>(null);
   const pointer = useRef("mouse");
@@ -325,14 +378,18 @@ export function PlaceList({ places }: { places: PlaceTotals[] }) {
             <button
               type="button" className="place-row" aria-expanded={open === p.name} aria-controls={`${id}-${i}`}
               onPointerDown={(e) => { pointer.current = e.pointerType; }}
-              // A mouse has it open already by hovering, so a click would only close it again.
-              onClick={() => { if (pointer.current !== "mouse") setOpen((was) => (was === p.name ? null : p.name)); pointer.current = ""; }}
+              // A mouse has it open already by hovering, so a click goes where the card leads instead.
+              onClick={() => {
+                if (pointer.current !== "mouse") setOpen((was) => (was === p.name ? null : p.name));
+                else if (hrefFor && !p.others) router.push(hrefFor(p.name));
+                pointer.current = "";
+              }}
             >
               <Bar of={p} max={max} />
               <span className="one-line" style={{ position: "relative", color: p.seconds ? undefined : C.muted }}>{p.name}{only && <span style={{ color: C.muted }}> ({WAYS[only].label})</span>}</span>
               <Time of={p} />
             </button>
-            {open === p.name && <PlaceCard place={p} id={`${id}-${i}`} />}
+            {open === p.name && <PlaceCard place={p} id={`${id}-${i}`} hrefFor={p.others ? undefined : hrefFor} />}
           </li>
         );
       })}
@@ -340,7 +397,7 @@ export function PlaceList({ places }: { places: PlaceTotals[] }) {
   );
 }
 
-function PlaceCard({ place, id }: { place: PlaceTotals; id: string }) {
+function PlaceCard({ place, id, hrefFor }: { place: PlaceTotals; id: string; hrefFor?: (place: string, way?: Way) => string }) {
   const split = place.ways.length > 1;
   return (
     <div id={id} className="place-card">
@@ -348,24 +405,27 @@ function PlaceCard({ place, id }: { place: PlaceTotals; id: string }) {
         <>
           <span aria-hidden className="place-card-bar">{place.ways.map((w) => <span key={w.way} style={{ flex: `${wholeOf(w)} 0 0`, background: colorOf(w) }} />)}</span>
           <ul style={{ display: "grid", gap: 2 }}>
-            {place.ways.map((w) => (
-              <li key={w.way} style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <span aria-hidden style={{ width: 8, height: 8, borderRadius: 3, background: colorOf(w) }} />
-                <span style={{ flex: 1 }}>{WAYS[w.way].label}</span>
-                <span style={{ fontVariantNumeric: "tabular-nums", ...(w.seconds ? { fontWeight: 600 } : { color: C.muted }) }}>{duration(wholeOf(w))}</span>
-                {!w.seconds && <span style={{ color: C.muted }}>not{"\u00a0"}counted</span>}
-              </li>
-            ))}
+            {place.ways.map((w) => {
+              const row = (
+                <>
+                  <span aria-hidden style={{ width: 8, height: 8, borderRadius: 3, background: colorOf(w) }} />
+                  <span style={{ flex: 1 }}>{WAYS[w.way].label}</span>
+                  <span style={{ fontVariantNumeric: "tabular-nums", ...(w.seconds ? { fontWeight: 600 } : { color: C.muted }) }}>{duration(wholeOf(w))}</span>
+                  {!w.seconds && <span style={{ color: C.muted }}>not{"\u00a0"}counted</span>}
+                </>
+              );
+              return <li key={w.way}>{hrefFor ? <Link href={hrefFor(place.name, w.way)} className="way-row">{row}</Link> : <span className="way-row">{row}</span>}</li>;
+            })}
           </ul>
         </>
       )}
-      <p style={{ color: C.muted }}>{plural(place.count, "entry", "entries")}</p>
+      {hrefFor ? <Link href={hrefFor(place.name)} className="readout" style={{ fontWeight: 600, textDecoration: "none" }}>{plural(place.count, "entry", "entries")}<Chevron /></Link> : <p style={{ color: C.muted }}>{plural(place.count, "entry", "entries")}</p>}
     </div>
   );
 }
 
 /** One whole split into parts. Shares are printed in the legend because narrow parts have no room. */
-export function ShareBar({ parts }: { parts: { name: string; seconds: number; color: string }[] }) {
+export function ShareBar({ parts }: { parts: { name: string; seconds: number; color: string; href?: string }[] }) {
   const total = parts.reduce((s, p) => s + p.seconds, 0);
   if (total === 0) return null;
   return (
@@ -374,14 +434,18 @@ export function ShareBar({ parts }: { parts: { name: string; seconds: number; co
         {parts.map((p) => <span key={p.name} style={{ flex: `${p.seconds} 0 0`, minWidth: 3, borderRadius: 3, background: p.color }} />)}
       </div>
       <ul style={{ display: "grid", gap: 4, marginTop: 10 }}>
-        {parts.map((p) => (
-          <li key={p.name} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 15 }}>
-            <span aria-hidden style={{ width: 10, height: 10, borderRadius: 3, background: p.color }} />
-            <span style={{ flex: 1 }}>{p.name}</span>
-            <span style={{ color: C.muted, fontVariantNumeric: "tabular-nums" }}>{Math.round((p.seconds / total) * 100)}%</span>
-            <strong style={{ fontVariantNumeric: "tabular-nums", minWidth: 58, textAlign: "right" }}>{duration(p.seconds)}</strong>
-          </li>
-        ))}
+        {parts.map((p) => {
+          const row = (
+            <>
+              <span aria-hidden style={{ width: 10, height: 10, borderRadius: 3, background: p.color }} />
+              <span style={{ flex: 1 }}>{p.name}</span>
+              <span style={{ color: C.muted, fontVariantNumeric: "tabular-nums" }}>{Math.round((p.seconds / total) * 100)}%</span>
+              <strong style={{ fontVariantNumeric: "tabular-nums", minWidth: 58, textAlign: "right" }}>{duration(p.seconds)}</strong>
+            </>
+          );
+          const style = { display: "flex", alignItems: "center", gap: 8, fontSize: 15 } as const;
+          return <li key={p.name}>{p.href ? <Link href={p.href} className="row-link tap-row" style={style}>{row}</Link> : <div style={style}>{row}</div>}</li>;
+        })}
       </ul>
     </figure>
   );

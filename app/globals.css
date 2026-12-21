@@ -586,9 +586,20 @@ html:has(.screen[data-full="window"]) { overflow: hidden; }
 .place-row { position: relative; display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 5px 10px; border: 0; background: none; color: inherit; font-size: 15px; text-align: left; cursor: default; }
 .place-row:focus-visible { outline-offset: 2px; }
 /* Over the rows below, just under the bar it is about, like any hover card. */
-.place-card { position: absolute; z-index: 5; top: calc(100% + 2px); left: 10px; display: grid; gap: 6px; min-width: 190px; max-width: calc(100% - 20px); padding: 9px 12px 8px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / .16); font-size: 14px; transform-origin: 24px 0; animation: pop-in .22s var(--spring); pointer-events: none; }
+.place-card { position: absolute; z-index: 5; top: calc(100% + 2px); left: 10px; display: grid; gap: 6px; min-width: 190px; max-width: calc(100% - 20px); padding: 9px 12px 8px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / .16); font-size: 14px; transform-origin: 24px 0; animation: pop-in .22s var(--spring); }
+/* Fills the gap above it, so a mouse on its way down to a link never leaves the row and closes it. */
+.place-card::before { content: ""; position: absolute; inset: -8px 0 100%; }
 .place-card-bar { display: flex; gap: 2px; height: 6px; }
 .place-card-bar > span { min-width: 3px; border-radius: 2px; }
+/* Rows and numbers on the dashboard that open the entries behind them. */
+a.place-row { cursor: pointer; text-decoration: none; border-radius: 6px; transition: transform .22s var(--spring); }
+a.place-row:active { transform: scale(.98); }
+.way-row { display: flex; align-items: center; gap: 6px; margin: 0 -6px; padding: 1px 6px; border-radius: 6px; color: inherit; text-decoration: none; }
+.readout { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+.readout > svg { flex: none; margin-left: -2px; }
+@media (hover: hover) {
+  a.place-row:hover, a.way-row:hover { background: var(--sunken); }
+}
 /* History's filters: a button beside the search, and what is on as chips that take it off again. */
 .search-field { position: relative; flex: 1; min-width: 0; }
 .search-field .field { padding-left: 42px; }

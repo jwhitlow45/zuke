@@ -58,6 +58,6 @@ describe("places", () => {
     const sites = (count: number) => Array.from({ length: count }, (_, i) => ({ source: "browser", library: `${i}.example`, ...totals(100 - i) }));
     assert.equal(addUpPlaces(sites(10)).at(-1)!.name, "9.example");
     const folded = addUpPlaces(sites(12));
-    assert.deepEqual([folded.length, folded.at(-1)], [10, { name: "3 others", seconds: 91 + 90 + 89, uncounted: 0, count: 3, ways: [] }]);
+    assert.deepEqual([folded.length, folded.at(-1)], [10, { name: "3 others", seconds: 91 + 90 + 89, uncounted: 0, count: 3, ways: [], others: true }]);
   });
 });

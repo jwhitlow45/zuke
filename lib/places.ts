@@ -170,7 +170,8 @@ export const samePart = (a: Part, b: Part) => a.place === b.place && a.way === b
 
 /** `uncounted` is time somebody chose to leave out. It is never part of `seconds`. */
 export type Totals = { seconds: number; uncounted: number; count: number };
-export type PlaceTotals = Totals & { name: string; ways: (Totals & { way: Way })[] };
+/** `others` marks the smallest places told as one, which no single place stands for. */
+export type PlaceTotals = Totals & { name: string; ways: (Totals & { way: Way })[]; others?: true };
 
 /** Adds up what was watched in one place, whichever way it got here. The longest come first. What has no place has no ways either. */
 export function addUpPlaces(rows: (Origin & Totals)[], most = 10): PlaceTotals[] {
@@ -192,7 +193,7 @@ export function addUpPlaces(rows: (Origin & Totals)[], most = 10): PlaceTotals[]
   if (sorted.length <= most) return sorted;
   // Any site can be added, so the smallest are told as one to keep the list short and still adding up.
   const rest = sorted.slice(most - 1);
-  const others: PlaceTotals = { name: `${rest.length} others`, seconds: 0, uncounted: 0, count: 0, ways: [] };
+  const others: PlaceTotals = { name: `${rest.length} others`, seconds: 0, uncounted: 0, count: 0, ways: [], others: true };
   for (const place of rest) add(others, place);
   return [...sorted.slice(0, most - 1), others];
 }
