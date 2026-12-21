@@ -30,14 +30,16 @@ function read(): Record<string, Place> {
 }
 
 export const placeIn = (video: string): Place | null => read()[video] ?? null;
-export const isSameViewing = (p: Place) => Date.now() - p.at < SAME_VIEWING;
+export const isSameViewing = (p: Pick<Place, "at">) => Date.now() - p.at < SAME_VIEWING;
 
 export function keepPlace(video: string, place: Omit<Place, "at">): void {
   const all = { ...read(), [video]: { ...place, at: Date.now() } };
   const kept = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, MOST);
   localStorage.setItem(PLACES, JSON.stringify(Object.fromEntries(kept)));
-  localStorage.setItem(OPEN, video);
 }
+
+/** Kept apart from the place, which is also written on the way out, after the video was put away. */
+export const markOpen = (video: string) => localStorage.setItem(OPEN, video);
 
 /** The video the Watch tab returns to. */
 export function openVideo(): string | null {

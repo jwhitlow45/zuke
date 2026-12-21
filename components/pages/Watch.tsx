@@ -10,10 +10,12 @@ import type { Line, Transcript } from "@/lib/transcripts";
 import { youtubeIds } from "@/lib/youtubeIds";
 import { api } from "../api";
 import { Back } from "../Back";
-import { isSameViewing, keepPlace, placeIn, putAway } from "../places";
+import { putAway } from "../places";
 import { Reader } from "../Reader";
+import { clearStage } from "../Stage";
 import { Card, Notice, PageTitle } from "../ui";
 import { useAction } from "../useAction";
+import { useViewing } from "../useViewing";
 
 /** The part of YouTube's player API used here. */
 type Player = { getCurrentTime(): number; getDuration(): number; seekTo(seconds: number, allowAhead: boolean): void; playVideo(): void; pauseVideo(): void; destroy(): void };
@@ -37,31 +39,27 @@ const loadYouTube = () =>
   }));
 
 const PLAYING = 1;
-const REPORT_EVERY = 15;
 
 export function Watch({ videoId, title, channel, language, tracked, startAt }: { videoId: string; title: string; channel: string; language: string; tracked: boolean; startAt: number }) {
   const holder = useRef<HTMLDivElement>(null);
   const player = useRef<Player | null>(null);
-  const played = useRef(0);
-  const live = useRef(false);
-  const [playing, setPlaying] = useState(false);
-  const [seconds, setSeconds] = useState(0);
-  const [position, setPosition] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
-  const [untracked, setUntracked] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<Transcript | null | undefined>(undefined);
   const [transcriptError, setTranscriptError] = useState<string | null>(null);
 
-  const place = useRef({ session: "", started: 0, position: 0 });
-  useEffect(() => {
-    const left = placeIn(videoId);
-    const again = left && isSameViewing(left);
-    // randomUUID needs https, and this often runs on plain http at home.
-    const session = again ? left.session : Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
-    place.current = { session, started: again ? left.started : Date.now(), position: startAt || left?.position || 0 };
-    played.current = again ? left.played : 0;
-    setPosition(place.current.position);
-  }, [videoId, startAt]);
+  const jump = useRef<(to: number) => void>(() => {});
+  const controls = useMemo(() => ({
+    seek: (to: number) => { player.current?.seekTo(to, true); player.current?.playVideo(); jump.current(to); },
+    play: () => player.current?.playVideo(),
+    pause: () => player.current?.pauseVideo(),
+  }), []);
+  const { playing, setPlaying, seconds, position, move, untracked, place } = useViewing({
+    id: videoId, href: `/watch?v=${videoId}`, startAt, tracked, controls,
+    // The player exists before its methods do.
+    clock: () => (player.current?.getCurrentTime ? { position: player.current.getCurrentTime() ?? 0, length: player.current.getDuration() ?? 0 } : null),
+    describe: () => ({ video: videoId, language }),
+  });
+  jump.current = move;
 
   useEffect(() => {
     let gone = false;
@@ -73,9 +71,9 @@ export function Watch({ videoId, title, channel, language, tracked, startAt }: {
         if (gone) return;
         player.current = new YT.Player(target, {
           videoId, width: "100%", height: "100%", host: "https://www.youtube-nocookie.com",
-          playerVars: { playsinline: 1, rel: 0, cc_load_policy: 0, origin: location.origin, start: Math.floor(place.current.position) || undefined },
+          playerVars: { playsinline: 1, rel: 0, cc_load_policy: 0, origin: location.origin, start: Math.floor(place()) || undefined },
           events: {
-            onStateChange: (e: { data: number }) => { live.current = e.data === PLAYING; setPlaying(live.current); },
+            onStateChange: (e: { data: number }) => setPlaying(e.data === PLAYING),
             onError: (e: { data: number }) => setProblem(e.data === 101 || e.data === 150 ? "The owner of this video does not allow it to play on other sites. Watch it on YouTube and log the link instead." : "YouTube could not play this video."),
           },
         });
@@ -83,52 +81,7 @@ export function Watch({ videoId, title, channel, language, tracked, startAt }: {
       (err: Error) => setProblem(err.message),
     );
     return () => { gone = true; player.current?.destroy(); player.current = null; };
-  }, [videoId, startAt]);
-
-  // Counts only while the video is really playing, and reports the running total.
-  useEffect(() => {
-    if (!tracked) return;
-    const { session, started } = place.current;
-    let last = performance.now();
-    let reported = played.current;
-    const report = (leaving: boolean) => {
-      if (played.current - reported < 1) return;
-      reported = played.current;
-      const body = { video: videoId, session, started, seconds: played.current, language };
-      if (leaving) navigator.sendBeacon("/api/watch", new Blob([JSON.stringify(body)], { type: "application/json" }));
-      else api<{ tracked: boolean; reason?: string }>("watch", { body }).then((r) => setUntracked(r.tracked ? null : (r.reason ?? null)), () => { reported = 0; });
-    };
-    const tick = setInterval(() => {
-      const now = performance.now();
-      // Capped, so a laptop waking from sleep does not count the night.
-      if (live.current) played.current += Math.min(3, (now - last) / 1000);
-      last = now;
-      setSeconds(Math.floor(played.current));
-      if (played.current - reported >= REPORT_EVERY) report(false);
-    }, 1000);
-    const hide = () => document.visibilityState === "hidden" && report(true);
-    document.addEventListener("visibilitychange", hide);
-    return () => { clearInterval(tick); document.removeEventListener("visibilitychange", hide); report(true); };
-  }, [videoId, language, tracked]);
-
-  useEffect(() => {
-    const keep = () => {
-      const { session, started, position } = place.current;
-      if (position > 0) keepPlace(videoId, { href: `/watch?v=${videoId}`, position, session, started, played: played.current });
-    };
-    let ticks = 0;
-    const timer = setInterval(() => {
-      const now = player.current?.getCurrentTime?.();
-      // Zero until the video has loaded, which must not erase the place it is about to continue from.
-      if (!now) return;
-      // Within the last few seconds it is finished, and starts over next time.
-      place.current.position = now > player.current!.getDuration() - 5 ? 0.1 : now;
-      setPosition(now);
-      if (live.current && ++ticks % 8 === 0) keep();
-    }, 250);
-    document.addEventListener("visibilitychange", keep);
-    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", keep); keep(); };
-  }, [videoId]);
+  }, [videoId, place, setPlaying]);
 
   useEffect(() => {
     setTranscript(undefined);
@@ -136,11 +89,6 @@ export function Watch({ videoId, title, channel, language, tracked, startAt }: {
     api<{ transcript: Transcript | null }>(`transcript?video=${videoId}&language=${language}`).then((r) => setTranscript(r.transcript), (err: Error) => { setTranscript(null); setTranscriptError(err.message); });
   }, [videoId, language]);
 
-  const controls = useMemo(() => ({
-    seek: (to: number) => { player.current?.seekTo(to, true); player.current?.playVideo(); setPosition(to); },
-    play: () => player.current?.playVideo(),
-    pause: () => player.current?.pauseVideo(),
-  }), []);
   const cite = useCallback((line: Line) => ({ title, url: `https://www.youtube.com/watch?v=${videoId}&t=${Math.floor(line.start)}s`, image_url: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg` }), [title, videoId]);
 
   return (
@@ -173,7 +121,7 @@ export function WatchHome({ recent, words }: { recent: { video: string; title: s
   const router = useRouter();
   const [link, setLink] = useState("");
   const { error, run } = useAction();
-  useEffect(putAway, []);
+  useEffect(() => { clearStage(); putAway(); }, []);
   return (
     <>
       <PageTitle note="Videos played here log themselves. Tap a word in the transcript to look it up." aside={words > 0 && <Link href="/words" className="button small">{plural(words, "word")}</Link>}>Watch</PageTitle>

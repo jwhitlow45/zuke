@@ -195,6 +195,8 @@ select.field {
 
 /* Phones first. The bottom bar becomes a top bar once there is room for one. */
 .shell { max-width: 1080px; margin: 0 auto; padding: 14px 14px calc(84px + env(safe-area-inset-bottom)); }
+.before-stage { padding-bottom: 0; }
+.stage { padding-top: 0; }
 .topbar { display: none; }
 .tabbar {
   position: fixed;
@@ -274,6 +276,8 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
 
 @media (min-width: 820px) {
   .shell { padding: 24px 32px 64px; }
+  .before-stage { padding-bottom: 0; }
+  .stage { padding-top: 0; }
   .columns { gap: 16px; }
   .topbar { display: flex; }
   .tabbar { display: none; }

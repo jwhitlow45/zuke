@@ -11,6 +11,7 @@ import { GoalSlider } from "../GoalSlider";
 import { LanguageSelect } from "../LanguageSelect";
 import { TimezoneSelect } from "../TimezoneSelect";
 import { Card, Empty, Field, Notice } from "../ui";
+import { clearStage } from "../Stage";
 import { useAction } from "../useAction";
 import { VesselPicker } from "../Vessel";
 
@@ -339,5 +340,5 @@ export function Reload({ className }: { className?: string }) {
 export function SignOut({ username, className }: { username: string; className?: string }) {
   const router = useRouter();
   const { busy, run } = useAction();
-  return <button type="button" className={className} disabled={busy} onClick={() => void run(async () => { await api("logout", { body: {} }); router.replace("/login"); router.refresh(); })}>Sign out of {username}</button>;
+  return <button type="button" className={className} disabled={busy} onClick={() => void run(async () => { await api("logout", { body: {} }); clearStage(); router.replace("/login"); router.refresh(); })}>Sign out of {username}</button>;
 }

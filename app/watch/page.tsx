@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { Watch, WatchHome } from "@/components/pages/Watch";
 import { Shell } from "@/components/Shell";
+import { OnStage } from "@/components/Stage";
 import { Card, Empty } from "@/components/ui";
 import { one, query } from "@/lib/db";
 import { requireUser } from "@/lib/session";
@@ -27,13 +28,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ v
   const video = await lookupVideo(id).catch(() => null);
   const languages = user.languages.map((l) => l.language);
   const language = video?.language ?? video?.likelyLanguage ?? languages[0]!;
+  if (!video) return <Shell user={user}><Card><Empty>YouTube has no details for that video. It may be private or removed.</Empty></Card></Shell>;
   return (
-    <Shell user={user} wide>
-      {video ? (
+    <Shell user={user} stage>
+      <OnStage id={video.id}>
         <Watch videoId={video.id} title={video.title} channel={video.channel} language={language} tracked={languages.includes(language)} startAt={startSeconds(t)} />
-      ) : (
-        <Card><Empty>YouTube has no details for that video. It may be private or removed.</Empty></Card>
-      )}
+      </OnStage>
     </Shell>
   );
 }

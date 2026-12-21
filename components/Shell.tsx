@@ -4,14 +4,14 @@ import { one } from "@/lib/db";
 import { VesselProvider } from "./Lively";
 import { Nav } from "./Nav";
 
-/** The frame around every signed in page. */
-export async function Shell({ user, wide, children }: { user: User; wide?: boolean; children: ReactNode }) {
+/** The frame around every signed in page. With `stage`, the page itself is empty and its video follows from the stage. */
+export async function Shell({ user, stage, children }: { user: User; stage?: boolean; children: ReactNode }) {
   const waiting = await one<{ n: number }>("SELECT count(*)::int AS n FROM entries WHERE user_id = $1 AND status = 'review'", [user.id]);
   return (
     <VesselProvider value={user.vessel}>
-      <div className={wide ? "shell wide" : "shell"}>
+      <div className={stage ? "shell wide before-stage" : "shell"}>
         <Nav reviewCount={waiting?.n ?? 0} />
-        <main>{children}</main>
+        {stage ? children : <main>{children}</main>}
       </div>
     </VesselProvider>
   );

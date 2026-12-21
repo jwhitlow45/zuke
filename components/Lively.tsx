@@ -14,6 +14,8 @@ export function VesselProvider({ value, children }: { value: string; children: R
   return <Chosen value={value}>{children}</Chosen>;
 }
 
+export const useVessel = () => useContext(Chosen);
+
 const FULL = { watching: 26, listening: 14, reading: 0, study: 10, speaking: 0 };
 const NOTHING = { watching: 0, listening: 0, reading: 0, study: 0, speaking: 0 };
 
