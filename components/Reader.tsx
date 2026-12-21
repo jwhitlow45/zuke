@@ -3,13 +3,15 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import type { LookupResult } from "@/lib/dictionary";
 import { clock } from "@/lib/format";
+import { cut, matchedRange } from "@/lib/matched";
 import { markerFor, sameWord, writtenInKana, type KnownWord, type Marker, type Part } from "@/lib/known";
-import { hasDictionary, usesLatinScript } from "@/lib/languages";
+import { hasDictionary, languageName, usesLatinScript } from "@/lib/languages";
 import { C } from "@/lib/theme";
 import type { Line } from "@/lib/transcripts";
 import { api, type ApiError } from "./api";
 import { BottomSheet } from "./BottomSheet";
 import { Filling, Quiet, Soon } from "./Lively";
+import { FullScreenIcon, ScreenContext, SubtitlesIcon, typing, useFullScreen, useSubtitlePrefs, type ScreenState } from "./Screen";
 import { useShown } from "./Stage";
 import { Card, Empty, Notice } from "./ui";
 
@@ -27,9 +29,16 @@ function words(text: string, language: string, segmenter: Intl.Segmenter | null)
 }
 
 type Picked = { line: number; index: number };
+/** `from` is the word a key opened it from, where focus goes back to after. */
+type Pick = (index: number, from?: HTMLElement) => void;
+type PickInLine = (line: number, index: number, from?: HTMLElement) => void;
 
-/** A finger often lands beside a short word, so anywhere on a line counts as the word closest to it. */
-function nearestWord(e: MouseEvent<HTMLElement>): HTMLElement | null {
+/**
+ * A finger often lands beside a short word, so anywhere on a line counts as the
+ * word closest to it. `turned` is for a video turned on its side, where rows of
+ * text run up and down the screen.
+ */
+function nearestWord(e: MouseEvent<HTMLElement>, turned = false): HTMLElement | null {
   const hit = (e.target as HTMLElement).closest<HTMLElement>(".word");
   if (hit) return hit;
   let best: { word: HTMLElement; far: number } | null = null;
@@ -38,16 +47,34 @@ function nearestWord(e: MouseEvent<HTMLElement>): HTMLElement | null {
       const dx = Math.max(r.left - e.clientX, 0, e.clientX - r.right);
       const dy = Math.max(r.top - e.clientY, 0, e.clientY - r.bottom);
       // Another row of text is further away than another word on the same one.
-      const far = dx + dy * 3;
+      const far = turned ? dx * 3 + dy : dx + dy * 3;
       if (!best || far < best.far) best = { word, far };
     }
   }
   return best && best.far < 40 ? best.word : null;
 }
 
-const TranscriptLine = memo(function TranscriptLine({ line, number, current, picked, segmenter, marker, onSeek, onPick, lookup, language }: {
-  line: Line; number: number; current: boolean; picked: Picked | null; segmenter: Intl.Segmenter | null; marker: Marker | null; lookup: boolean; language: string;
-  onSeek: (seconds: number, line: number) => void; onPick: (line: number, index: number) => void;
+/**
+ * The words of a line, each one a button where it can be looked up. `matched` is
+ * the part of the line the dictionary matched from the word picked, which is
+ * often more or less than the browser takes for one word: どうしたの against どうし.
+ */
+function Words({ parts, picked, matched, onPick }: { parts: ReturnType<Marker>; picked: number | null; matched: [number, number] | null; onPick: Pick }) {
+  const active = (p: Part) => picked !== null && (matched ? p.index >= matched[0] && p.index < matched[1] : p.index === picked);
+  return (picked !== null && matched ? cut(parts, ...matched) : parts).map((p) =>
+    p.isWord ? (
+      <span key={p.index} role="button" tabIndex={0} className="word" data-saved={p.saved || undefined} data-index={p.index} data-active={active(p)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(p.index, e.currentTarget); } }}>
+        {p.text}
+      </span>
+    ) : (
+      <span key={p.index} data-saved={p.saved || undefined} data-active={active(p) || undefined}>{p.text}</span>
+    ),
+  );
+}
+
+const TranscriptLine = memo(function TranscriptLine({ line, number, current, picked, matched, segmenter, marker, onSeek, onPick, lookup, language }: {
+  line: Line; number: number; current: boolean; picked: Picked | null; matched: [number, number] | null; segmenter: Intl.Segmenter | null; marker: Marker | null; lookup: boolean; language: string;
+  onSeek: (seconds: number, line: number) => void; onPick: PickInLine;
 }) {
   const split = useMemo(() => words(line.text, language, segmenter), [line.text, language, segmenter]);
   const parts = useMemo(() => (marker ? marker(line.text, split) : split) as ReturnType<Marker>, [line.text, split, marker]);
@@ -55,21 +82,59 @@ const TranscriptLine = memo(function TranscriptLine({ line, number, current, pic
     <li data-line={number} data-current={current || undefined} className="line">
       <button type="button" onClick={() => onSeek(line.start, number)} aria-label={`Play from ${clock(line.start)}`}>{clock(line.start)}</button>
       <p lang={language} onClick={lookup ? (e) => { const word = nearestWord(e); if (word) onPick(number, Number(word.dataset.index)); } : undefined}>
-        {lookup
-          ? parts.map((p) =>
-              p.isWord ? (
-                <span key={p.index} role="button" tabIndex={0} className="word" data-saved={p.saved || undefined} data-index={p.index} data-active={picked?.index === p.index} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(number, p.index); } }}>
-                  {p.text}
-                </span>
-              ) : (
-                <span key={p.index} data-saved={p.saved || undefined}>{p.text}</span>
-              ),
-            )
-          : line.text}
+        {lookup ? <Words parts={parts} picked={picked?.index ?? null} matched={matched} onPick={(index, from) => onPick(number, index, from)} /> : line.text}
       </p>
     </li>
   );
 });
+
+/** The line being spoken, over the video or under it, full screen. */
+const Subtitle = memo(function Subtitle({ line, number, picked, matched, segmenter, marker, lookup, language, onPick, turned, ref }: {
+  line: Line; number: number; picked: number | null; matched: [number, number] | null; segmenter: Intl.Segmenter | null; marker: Marker | null; lookup: boolean; language: string;
+  onPick: PickInLine; turned: () => boolean; ref?: React.Ref<HTMLParagraphElement>;
+}) {
+  const split = useMemo(() => words(line.text, language, segmenter), [line.text, language, segmenter]);
+  const parts = useMemo(() => (marker ? marker(line.text, split) : split) as ReturnType<Marker>, [line.text, split, marker]);
+  return (
+    <p ref={ref} lang={language} className="subtitle" onClick={lookup ? (e) => { e.stopPropagation(); const word = nearestWord(e, turned()); if (word) onPick(number, Number(word.dataset.index)); } : undefined}>
+      {lookup ? <Words parts={parts} picked={picked} matched={matched} onPick={(index, from) => onPick(number, index, from)} /> : line.text}
+    </p>
+  );
+});
+
+/** How long a line stays up after its time is over, so a short one can still be read. */
+const LINGER = 1;
+/** Pixels under a subtitle that a word can open into, rather than over the picture above it. */
+const ROOM_BELOW = 200;
+
+/**
+ * The line to show as a subtitle. Read from the player every frame while it
+ * plays, because the position the page keeps moves only four times a second,
+ * which is late enough to see.
+ */
+function useLineNow(lines: Line[] | null | undefined, controls: Controls, position: number, active: boolean, running: boolean) {
+  const [line, setLine] = useState(-1);
+  useEffect(() => {
+    if (!active || !lines?.length) return setLine(-1);
+    const find = () => {
+      const now = controls.time?.() ?? position;
+      const i = lines.findLastIndex((l) => l.start <= now + 0.15);
+      setLine(i >= 0 && now < Math.max(lines[i]!.end, lines[i]!.start) + LINGER ? i : -1);
+    };
+    find();
+    if (!running) return;
+    let frame = requestAnimationFrame(function tick() { find(); frame = requestAnimationFrame(tick); });
+    return () => cancelAnimationFrame(frame);
+  }, [lines, controls, position, active, running]);
+  return line;
+}
+
+/** Where an element is inside a positioned one, unaffected by turning the whole thing on its side. */
+function offsetIn(el: HTMLElement, within: HTMLElement) {
+  let left = 0, top = 0;
+  for (let at: HTMLElement | null = el; at && at !== within; at = at.offsetParent as HTMLElement | null) { left += at.offsetLeft; top += at.offsetTop; }
+  return { left, top };
+}
 
 const POS: Record<string, string> = {
   // JMdict, for Japanese.
@@ -82,7 +147,11 @@ const posName = (p: string) => POS[p] ?? (p.startsWith("v1") ? "ichidan verb" : 
 const NOTES: Record<string, string> = { uk: "usually written in kana", col: "colloquial", sl: "slang", arch: "archaic", hon: "honorific", hum: "humble", pol: "polite", vulg: "vulgar", derog: "derogatory", abbr: "abbreviation", fam: "familiar", fem: "feminine", male: "masculine", dated: "dated", form: "formal", obs: "obsolete", rare: "rare", "on-mim": "onomatopoeia", id: "idiom", net: "internet slang", chn: "children's language" };
 
 /** The best match comes first in full view. Everything else is a scroll away. */
-function Definition({ results, ready, error, language, known, onSave }: { results: LookupResult[] | null; ready: boolean; error?: string; language: string; known: KnownWord[]; onSave: (result: LookupResult) => void }) {
+function Definition({ results, ready, error, language, known, onSave, room = 0 }: {
+  results: LookupResult[] | null; ready: boolean; error?: string; language: string; known: KnownWord[]; onSave: (result: LookupResult) => void;
+  /** Space kept clear at the top right, for a close button. */
+  room?: number;
+}) {
   // Removing also forgets the sentences it was saved from earlier, so that takes a second tap.
   const [removing, setRemoving] = useState<number | null>(null);
   if (error) return <div style={{ paddingRight: 48 }}><Notice tone="error">{error}</Notice></div>;
@@ -93,7 +162,7 @@ function Definition({ results, ready, error, language, known, onSave }: { result
     <ol style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
       {results.map((r, first) => { const saved = known.some((k) => sameWord(k, r)); return (
         <li key={r.id} style={first ? { borderTop: `1px solid ${C.line}`, paddingTop: 8 } : undefined}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40, paddingRight: first ? 0 : 48 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40, paddingRight: first ? room : 48 }}>
             <strong lang={language} style={{ fontSize: 24, lineHeight: 1.25, letterSpacing: 0, flex: "none", maxWidth: "60%", overflowWrap: "anywhere" }}>{r.word}</strong>
             {r.reading && <span lang={language} className="one-line" style={{ fontSize: 16, color: C.muted }}>{r.reading}</span>}
             <button type="button" className="button small" aria-pressed={saved} onClick={() => { const ask = saved && removing !== r.id; setRemoving(ask ? r.id : null); if (!ask) onSave(r); }} style={{ marginLeft: "auto", flex: "none", minWidth: 74, ...(saved ? { color: removing === r.id ? C.danger : C.good } : null) }}>{!saved ? "Save" : removing === r.id ? "Remove?" : "Saved"}</button>
@@ -148,10 +217,19 @@ function useKnownWords(language: string) {
 const HOLD_AFTER_SCROLL = 5000;
 
 /** `line` is the number of the line that was tapped, when that is what moved the video. */
-export type Controls = { seek(seconds: number, line?: number): void; play(): void; pause(): void };
+export type Controls = {
+  seek(seconds: number, line?: number): void; play(): void; pause(): void;
+  /** Where the video is this moment, when the player can say. */
+  time?(): number | null;
+};
 
-export function Reader({ video, about, tools, panel, lines, missing, note, language, position, playing, controls, cite }: {
-  video: ReactNode; about: ReactNode;
+export function Reader({ video, overlay, drawOver = true, about, tools, panel, lines, missing, note, language, position, playing, controls, cite }: {
+  video: ReactNode;
+  /** The player's own buttons, drawn over the video. */
+  overlay?: ReactNode;
+  /** Whether subtitles and words may go over the video. YouTube's terms forbid covering its player, so there they go beside it. */
+  drawOver?: boolean;
+  about: ReactNode;
   /** Extra buttons beside the transcript's title. */
   tools?: ReactNode;
   /** A sheet of the player's own. An open word goes in front of it. */
@@ -205,10 +283,13 @@ export function Reader({ video, about, tools, panel, lines, missing, note, langu
   /** Whether looking something up is what stopped the video, so closing starts it again. */
   const interrupted = useRef(false);
   const isOpen = useRef(false);
-  const pick = useCallback((line: number, index: number) => {
+  /** The word a key opened, so focus can go into what opened and come back to it after. */
+  const keyedFrom = useRef<{ word: HTMLElement; line: Element | null; index: number } | null>(null);
+  const pick = useCallback<PickInLine>((line, index, from) => {
     // Still true when a word was closed a moment ago and the video has not started again yet.
     if (!isOpen.current) interrupted.current ||= isPlaying.current;
     isOpen.current = true;
+    keyedFrom.current = from ? { word: from, line: from.closest("[data-line], .subtitle"), index } : null;
     controls.pause();
     setPicked({ line, index });
     setDefinition({ ready: true, results: null });
@@ -222,7 +303,71 @@ export function Reader({ video, about, tools, panel, lines, missing, note, langu
     isOpen.current = false;
     setPicked(null);
     if (interrupted.current) controls.play();
+    const from = keyedFrom.current;
+    keyedFrom.current = null;
+    // Back to the word, unless focus has gone somewhere else on purpose meanwhile.
+    if (from) requestAnimationFrame(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      const word = from.word.isConnected ? from.word : from.line?.querySelector<HTMLElement>(`[data-index="${from.index}"]`);
+      word?.focus({ preventScroll: true });
+    });
   }, [controls]);
+
+  const screenFrame = useRef<HTMLDivElement>(null);
+  const { full, toggle: toggleFull, exit: exitFull } = useFullScreen(screenFrame, drawOver);
+  const showing = useShown();
+  useEffect(() => { if (!showing) exitFull(); }, [showing, exitFull]);
+  const subtitles = useSubtitlePrefs();
+  const available = Boolean(lines?.length);
+  // Said for a moment where the subtitles go, since a button that does nothing explains nothing on a phone.
+  const [explaining, setExplaining] = useState(false);
+  useEffect(() => { if (!explaining) return; const timer = setTimeout(() => setExplaining(false), 3500); return () => clearTimeout(timer); }, [explaining]);
+  const toggleSubtitles = useCallback(() => { if (available) subtitles.toggle(); else setExplaining(true); }, [available, subtitles.toggle]);
+  // Between lines there is nothing to see get bigger, so the new size says its name for a moment.
+  const [sizing, setSizing] = useState(0);
+  useEffect(() => { if (!sizing) return; const timer = setTimeout(() => setSizing(0), 1500); return () => clearTimeout(timer); }, [sizing]);
+  const cycleSize = useCallback(() => { subtitles.cycleSize(); setSizing(Date.now()); }, [subtitles.cycleSize]);
+  const subtitlesUp = Boolean(full && subtitles.on && available);
+  const spoken = useLineNow(lines, controls, position, subtitlesUp, playing);
+  const lookingUp = Boolean(full && picked);
+  const shownLine = lookingUp ? picked!.line : spoken;
+  const turned = useCallback(() => full === "window" && matchMedia("(orientation: portrait)").matches, [full]);
+
+  // The word opens above its line, as near the word as the edges allow. Measured by
+  // layout rather than on screen, which is turned on its side in a phone held upright.
+  const subtitle = useRef<HTMLParagraphElement>(null);
+  const [spot, setSpot] = useState<{ x: number; above: number; under: number; below: boolean } | null>(null);
+  const place = useCallback(() => {
+    const box = screenFrame.current, line = subtitle.current;
+    if (!box || !line) return setSpot(null);
+    const word = line.querySelector<HTMLElement>('[data-active="true"]') ?? line;
+    const top = offsetIn(line, box).top;
+    const under = top + line.offsetHeight;
+    setSpot({ x: offsetIn(word, box).left + word.offsetWidth / 2, above: box.clientHeight - top, under, below: box.clientHeight - under >= ROOM_BELOW });
+  }, []);
+  useLayoutEffect(() => {
+    const box = screenFrame.current;
+    if (!lookingUp || !drawOver || !box) return;
+    place();
+    const resized = new ResizeObserver(place);
+    resized.observe(box);
+    return () => resized.disconnect();
+  }, [lookingUp, drawOver, picked, subtitles.size, place]);
+
+  useEffect(() => {
+    if (!showing) return;
+    const key = (e: KeyboardEvent) => {
+      if (typing(e)) return;
+      const k = e.key.toLowerCase();
+      if (k === "escape" && full) { e.preventDefault(); if (picked) close(); else exitFull(); }
+      else if (k === "f") { e.preventDefault(); toggleFull(); }
+      else if (k === "c" && full) { e.preventDefault(); toggleSubtitles(); }
+    };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [showing, full, picked, close, exitFull, toggleFull, toggleSubtitles]);
+
+  const screenState: ScreenState = { full, toggle: toggleFull, lookingUp, subtitles: { ...subtitles, toggle: toggleSubtitles, cycleSize, available } };
 
   const frame = useRef<HTMLDivElement>(null);
   const followSheet = useCallback((pulled: number | "away") => {
@@ -287,18 +432,65 @@ export function Reader({ video, about, tools, panel, lines, missing, note, langu
     }
   };
 
+  useEffect(() => {
+    if (!picked || !keyedFrom.current) return;
+    const target = frame.current?.querySelector<HTMLElement>(full ? ".screen-lookup-close" : ".sheet-close");
+    target?.focus({ preventScroll: true });
+  }, [picked, full]);
+
+  const best = definition.results?.[0];
+  const matched = useMemo(() => (picked && best && lines?.[picked.line] ? matchedRange(lines[picked.line]!.text, picked.index, best.matched) : null), [picked, best, lines]);
+  // A new element for each word, so it always starts at the top.
+  const word = picked && (
+    <div key={`${picked.line}/${picked.index}`}>
+      {saveError && <Notice tone="error">{saveError}</Notice>}
+      <Definition {...definition} language={language} known={known} onSave={(r) => void toggleSaved(r)} room={full ? 48 : 0} />
+    </div>
+  );
+  const subtitleText = explaining
+    ? <p className="subtitle">{lines === undefined ? "Still getting the subtitles" : `No ${languageName(language)} subtitles for this video yet`}</p>
+    : subtitlesUp && shownLine >= 0
+      ? <Subtitle ref={subtitle} line={lines![shownLine]!} number={shownLine} picked={picked?.line === shownLine ? picked.index : null} matched={matched} segmenter={segmenter} marker={marker} lookup={canLookUp} language={language} onPick={pick} turned={turned} />
+      : sizing && subtitlesUp
+        ? <p className="subtitle">{subtitles.sizeName[0]!.toUpperCase() + subtitles.sizeName.slice(1)}</p>
+        : null;
+
   return (
-    <div ref={frame} className="watch" data-lookup={picked || panel ? true : undefined}>
+    <ScreenContext.Provider value={screenState}>
+    <div ref={frame} className="watch" data-lookup={(picked && !full) || panel ? true : undefined}>
       <div className="watch-main">
-        {video}
-        <div className="about">{about}</div>
-        {picked && (
-          <BottomSheet label="Dictionary" about={`${picked.line}/${picked.index}`} onSlide={followSheet} onClose={close}>
-            {/* A new element for each word, so it always starts at the top. */}
-            <div key={`${picked.line}/${picked.index}`}>
-              {saveError && <Notice tone="error">{saveError}</Notice>}
-              <Definition {...definition} language={language} known={known} onSave={(r) => void toggleSaved(r)} />
+        <div
+          ref={screenFrame} className="screen" data-full={full ?? undefined} data-over={drawOver || undefined}
+          style={{ "--subtitle": `${subtitles.size}cqmin`, ...(spot ? { "--x": `${spot.x}px`, "--above": `${spot.above}px`, "--under": `${spot.under}px` } : null) } as React.CSSProperties}
+        >
+          {video}
+          {overlay}
+          {drawOver ? (
+            <>
+              {lookingUp && <div className="screen-dismiss" onClick={close} />}
+              {full && subtitleText && <div className="subtitles">{subtitleText}</div>}
+            </>
+          ) : full && (
+            <div className="screen-strip">
+              <button type="button" className="round" aria-label="Subtitles" title="Subtitles" aria-pressed={subtitles.on && available} onClick={toggleSubtitles}><SubtitlesIcon on={subtitles.on && available} /></button>
+              <div className="subtitles">{subtitleText}</div>
+              {subtitles.on && available && <button type="button" className="round" aria-label={`Subtitle size: ${subtitles.sizeName}`} title="Subtitle size" onClick={cycleSize} style={{ fontSize: 15 }}>Aa</button>}
+              <button type="button" className="round" aria-label="Leave full screen" title="Leave full screen" onClick={exitFull}><FullScreenIcon full /></button>
             </div>
+          )}
+          {lookingUp && (
+            <div className="screen-lookup" role="dialog" aria-label="Dictionary" data-below={(drawOver && spot?.below) || undefined}>
+              <button type="button" className="round screen-lookup-close" aria-label="Close" title="Close" onClick={close}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg>
+              </button>
+              {word}
+            </div>
+          )}
+        </div>
+        <div className="about">{about}</div>
+        {picked && !full && (
+          <BottomSheet label="Dictionary" about={`${picked.line}/${picked.index}`} onSlide={followSheet} onClose={close}>
+            {word}
           </BottomSheet>
         )}
         {!picked && panel && <BottomSheet label={panel.label} onSlide={followSheet} onClose={panel.onClose}>{panel.content}</BottomSheet>}
@@ -320,10 +512,11 @@ export function Reader({ video, about, tools, panel, lines, missing, note, langu
         </div>
         {lines === undefined ? <Filling label="Getting the transcript" /> : lines === null ? <div style={{ padding: "4px 8px 8px" }}><Quiet>{missing}</Quiet></div> : (
           <ul ref={list} className="transcript" style={{ position: "relative", "--size": `${text.size}px`, "--time": (lines.at(-1)?.start ?? 0) < 3600 ? "40px" : "52px" } as React.CSSProperties} onTouchMove={hold} onWheel={hold}>
-            {lines.map((l, i) => <TranscriptLine key={i} line={l} number={i} current={i === current} picked={picked?.line === i ? picked : null} segmenter={segmenter} marker={marker} lookup={canLookUp} language={language} onSeek={controls.seek} onPick={pick} />)}
+            {lines.map((l, i) => <TranscriptLine key={i} line={l} number={i} current={i === current} picked={picked?.line === i ? picked : null} matched={picked?.line === i ? matched : null} segmenter={segmenter} marker={marker} lookup={canLookUp} language={language} onSeek={controls.seek} onPick={pick} />)}
           </ul>
         )}
       </Card>
     </div>
+    </ScreenContext.Provider>
   );
 }

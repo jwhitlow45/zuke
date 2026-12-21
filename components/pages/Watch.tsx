@@ -12,6 +12,7 @@ import { api } from "../api";
 import { Back } from "../Back";
 import { putAway } from "../places";
 import { Reader } from "../Reader";
+import { FullScreenButton } from "../Screen";
 import { clearStage } from "../Stage";
 import { Card, Notice, PageTitle } from "../ui";
 import { useAction } from "../useAction";
@@ -58,6 +59,10 @@ export function Watch({ videoId, title, channel, language, tracked, startAt }: {
       seek: (to: number) => { player.current?.seekTo?.(to, true); jump.current(to); play(); },
       play,
       pause: () => { starting.current = false; player.current?.pauseVideo?.(); },
+      time: () => {
+        const now = player.current?.getPlayerState?.();
+        return now === undefined || now === UNSTARTED || now === CUED ? null : (player.current?.getCurrentTime?.() ?? null);
+      },
     };
   }, []);
   const state = () => player.current?.getPlayerState?.() ?? UNSTARTED;
@@ -81,7 +86,7 @@ export function Watch({ videoId, title, channel, language, tracked, startAt }: {
         if (gone) return;
         player.current = new YT.Player(target, {
           videoId, width: "100%", height: "100%", host: "https://www.youtube-nocookie.com",
-          playerVars: { playsinline: 1, rel: 0, cc_load_policy: 0, origin: location.origin, start: Math.floor(place()) || undefined },
+          playerVars: { playsinline: 1, rel: 0, cc_load_policy: 0, fs: 0, origin: location.origin, start: Math.floor(place()) || undefined },
           events: {
             // A line tapped while the player was loading.
             onReady: () => { if (starting.current) controls.seek(place()); },
@@ -108,13 +113,15 @@ export function Watch({ videoId, title, channel, language, tracked, startAt }: {
 
   return (
     <Reader
-      video={<div style={{ aspectRatio: "16 / 9", borderRadius: 18, overflow: "hidden", background: "#000" }} ref={holder} />}
+      video={<div className="screen-video" ref={holder} />}
+      drawOver={false}
       about={
         <>
           {problem && <div style={{ marginBottom: 10 }}><Notice tone="error">{problem} <Link href={`/log?url=${encodeURIComponent(`https://youtu.be/${videoId}`)}`}>Log it</Link></Notice></div>}
           <div style={{ display: "flex", alignItems: "center" }}>
             <Back href="/watch" always />
-            <h1 className="clamp" title={title} style={{ fontSize: 17, overflowWrap: "anywhere" }}>{title}</h1>
+            <h1 className="clamp" title={title} style={{ fontSize: 17, overflowWrap: "anywhere", flex: 1 }}>{title}</h1>
+            <FullScreenButton />
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 14, color: C.muted }}>
             <span className="one-line">{channel}</span>

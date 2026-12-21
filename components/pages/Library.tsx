@@ -13,6 +13,7 @@ import { api, beacon, type ApiError } from "../api";
 import { Back } from "../Back";
 import { Filling, Quiet, Soon } from "../Lively";
 import { placeIn } from "../places";
+import { PlayerControls } from "../PlayerControls";
 import { Reader } from "../Reader";
 import { SubtitleOptions } from "../SubtitleOptions";
 import { Card, Notice } from "../ui";
@@ -164,6 +165,7 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
       },
       play,
       pause: () => { carryOn.current = false; video.current?.pause(); },
+      time: () => (loaded.current && video.current ? video.current.currentTime : null),
     };
   }, []);
   const view = useViewing({
@@ -333,8 +335,14 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
     <Reader
       video={
         <video
-          ref={video} playsInline controls preload="metadata" poster={`/api/media/${connection}/image/video/${item.id}?large`} style={{ width: "100%", aspectRatio: "16 / 9", borderRadius: 18, background: "#000", display: "block" }}
+          ref={video} className="screen-video" playsInline preload="metadata" poster={`/api/media/${connection}/image/video/${item.id}?large`}
           onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)} onWaiting={() => setPlaying(false)} onEnded={() => setPlaying(false)} onEmptied={() => setPlaying(false)}
+        />
+      }
+      overlay={
+        <PlayerControls
+          video={video} controls={controls} playing={playing} position={position} length={item.seconds ?? 0}
+          onSeek={(to) => { jump.current(to); if (video.current && loaded.current) video.current.currentTime = to; }}
         />
       }
       about={

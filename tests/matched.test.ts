@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { cut, matchedRange } from "../lib/matched";
+
+/** The text of the line the range covers, or null. */
+const covered = (text: string, word: string, matched: string) => {
+  const range = matchedRange(text, text.indexOf(word), matched);
+  return range && text.slice(...range);
+};
+
+describe("matched text", () => {
+  it("runs past the word the browser split off", () => {
+    assert.equal(covered("あら ちょっと スマホはどうしたの？ スマホは", "どうし", "どうしたの"), "どうしたの");
+    assert.equal(covered("ちっとも便利じゃないわね", "便利", "便利"), "便利");
+  });
+
+  it("finds text the dictionary tidied", () => {
+    // NFKC folds wide letters, and the dictionary saw them folded.
+    assert.equal(covered("これはＡＢＣです", "ＡＢＣ", "ABC"), "ＡＢＣ");
+    assert.equal(covered("Casa grande", "Casa", "casa"), "Casa");
+    assert.equal(covered("de  la\ncasa.", "de", "de la casa"), "de  la\ncasa");
+    assert.equal(covered("Regarde l'homme là-bas", "l'homme", "homme"), "homme");
+    assert.equal(covered("«Hola», dijo", "Hola", "Hola"), "Hola");
+  });
+
+  it("counts characters outside the basic plane right", () => {
+    assert.equal(covered("𠮟られた", "𠮟", "𠮟られた"), "𠮟られた");
+  });
+
+  it("gives up rather than mark the wrong text", () => {
+    assert.equal(covered("今日は晴れ", "今日", "明日"), null);
+    assert.equal(covered("今日は晴れ", "今日", ""), null);
+    // Too far from where it was tapped to be what was meant.
+    assert.equal(covered("a b c d e f g h casa", "a", "casa"), null);
+  });
+
+  it("splits parts where a match starts or ends inside them", () => {
+    const parts = [{ text: "どうし", index: 0 }, { text: "たの", index: 3 }, { text: "？", index: 5 }];
+    assert.deepEqual(cut(parts, 0, 4).map((p) => [p.text, p.index]), [["どうし", 0], ["た", 3], ["の", 4], ["？", 5]]);
+    assert.deepEqual(cut(parts, 0, 5), parts);
+  });
+});

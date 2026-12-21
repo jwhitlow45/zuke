@@ -348,6 +348,122 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
 .watch[data-lookup][data-pulled] { transition: none; }
 .watch > section { flex: 1 1 0; min-height: 150px; display: flex; flex-direction: column; }
 .watch-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; flex: none; }
+
+/*
+ * The video's frame. It is what goes full screen, so the subtitles and a word
+ * looked up go with the video. Where only a bare video may fill the display, as
+ * on an iPhone, it fills the page instead, turned on its side while the phone is
+ * upright so the video still fills the screen.
+ */
+.screen { --inset-l: 0px; --inset-r: 0px; --inset-t: 0px; --inset-b: 0px; position: relative; overflow: hidden; border-radius: 18px; background: #000; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.screen-video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+.screen[data-full] {
+  --inset-l: env(safe-area-inset-left, 0px); --inset-r: env(safe-area-inset-right, 0px); --inset-t: env(safe-area-inset-top, 0px); --inset-b: env(safe-area-inset-bottom, 0px);
+  container-type: size; display: flex; flex-direction: column; justify-content: center; width: 100%; height: 100%; border-radius: 0; color: var(--text);
+  /* Dark whatever the page is, as the same tokens in dark mode above, because it is all on black. */
+  color-scheme: dark; --surface: #1c1a20; --raised: #433d50; --sunken: #26232c; --line: #2e2a35; --line-strong: #4a4454; --text: #f0edf4; --muted: #a49cb0;
+  --accent: #8b99f5; --on-accent: #14121a; --accent-wash: #262a47; --marker: #7a5a12; --danger: #ff8b9c; --good: #7ccb74; --takuan: #cf8f0a;
+}
+.screen[data-full] .screen-video { flex: 1 1 0; min-height: 0; height: 100%; aspect-ratio: auto; object-fit: contain; }
+.screen[data-full="window"] { position: fixed; inset: 0; z-index: 60; width: 100vw; height: 100dvh; }
+html:has(.screen[data-full="window"]) { overflow: hidden; }
+@media (orientation: portrait) {
+  /* The edges of the screen have turned too: its top is now the frame's left. */
+  .screen[data-full="window"] {
+    inset: 0 auto auto 0; width: 100dvh; height: 100vw; transform-origin: 0 0; transform: translateX(100vw) rotate(90deg);
+    --inset-l: env(safe-area-inset-top, 0px); --inset-r: env(safe-area-inset-bottom, 0px); --inset-t: 0px; --inset-b: 0px;
+  }
+}
+
+/* The player's own buttons. They fade away while it plays, and stay while it is paused. */
+.player { position: absolute; inset: 0; z-index: 1; color: #fff; }
+.player[data-resting] { cursor: none; }
+.player-surface { position: absolute; inset: 0; }
+.player-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to top, rgb(0 0 0 / .62), rgb(0 0 0 / 0) 40%), rgb(0 0 0 / .14); opacity: 0; transition: opacity .2s; }
+.player[data-shown] .player-shade { opacity: 1; }
+.player-middle { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: clamp(20px, 9%, 64px); pointer-events: none; animation: appear .16s ease-out; }
+.player-middle > * { pointer-events: auto; }
+/* Centered above where raised subtitles sit, so two lines of large ones still clear them. */
+.screen[data-full] .player-middle { inset: var(--inset-t) 0 calc(86px + var(--inset-b)); }
+.player-big, .player-skip { display: grid; place-items: center; align-content: center; padding: 0; border: 0; border-radius: 999px; background: rgb(0 0 0 / .45); color: #fff; }
+.player-big { width: 64px; height: 64px; }
+.player-big svg { width: 30px; height: 30px; }
+.player-skip { width: 50px; height: 50px; font-size: 11px; font-weight: 700; line-height: 1; }
+.player-skip svg { width: 18px; height: 18px; }
+.player-waiting { width: 46px; height: 46px; border: 4px solid rgb(255 255 255 / .28); border-top-color: #fff; border-radius: 50%; animation: player-spin .8s linear infinite; }
+@keyframes player-spin { to { transform: rotate(1turn); } }
+.player-bar { position: absolute; inset: auto 0 0; padding: 0 calc(6px + var(--inset-r)) calc(2px + var(--inset-b)) calc(6px + var(--inset-l)); opacity: 0; pointer-events: none; transition: opacity .2s; }
+.player[data-shown] .player-bar { opacity: 1; pointer-events: auto; }
+.player-row { display: flex; align-items: center; height: 44px; }
+.player .round, .screen-strip .round { color: #fff; }
+.screen[data-full] .round { width: 44px; height: 44px; }
+.screen[data-full] .player-row { height: 48px; }
+.player-speed { width: auto; min-width: 48px; padding: 0 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.player-time { padding: 0 8px; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; text-shadow: 0 1px 2px rgb(0 0 0 / .6); }
+/* Gold where it has played, pale where it has loaded. */
+.player-seek { display: block; width: calc(100% - 16px); height: 24px; margin: 0 8px; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; }
+.player-seek::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, #f0b429 var(--played), rgb(255 255 255 / .5) var(--played) var(--loaded), rgb(255 255 255 / .22) var(--loaded)); }
+.player-seek::-moz-range-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, #f0b429 var(--played), rgb(255 255 255 / .5) var(--played) var(--loaded), rgb(255 255 255 / .22) var(--loaded)); }
+.player-seek::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .4); transition: transform .2s var(--spring); }
+.player-seek::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: #fff; }
+.player-seek:active::-webkit-slider-thumb { transform: scale(1.35); }
+@media (pointer: coarse) { .player-seek::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -8px; } }
+
+/*
+ * Subtitles sit low on the picture, and move up only to clear the buttons. They
+ * never move while a word from them is open. Videos are taken as 16:9 to find
+ * the low edge of the picture, which most are.
+ */
+.subtitles {
+  --low: calc(max(0px, (100cqh - 100cqw * 9 / 16) / 2) + max(14px, 5cqmin) + var(--inset-b));
+  position: absolute; z-index: 3; inset: auto calc(4% + var(--inset-r)) var(--low) calc(4% + var(--inset-l)); display: flex; justify-content: center; pointer-events: none; transition: bottom .2s ease;
+}
+.screen:has(> .player[data-lift]) .subtitles { bottom: max(calc(86px + var(--inset-b)), var(--low)); }
+/* Held upright, the picture is a strip across the middle, too small to cover. They go under it. */
+@container (orientation: portrait) {
+  .screen[data-over] > .subtitles, .screen:has(> .player[data-lift]) > .subtitles { top: calc(50% + 100cqw * 9 / 32 + 10px); bottom: auto; transition: none; }
+}
+/* auto-phrase keeps a word and its particles on one line, where the browser knows how. */
+.subtitle { max-width: 100%; padding: .1em .45em; border-radius: 8px; background: rgb(0 0 0 / .64); color: #fff; font-size: clamp(15px, var(--subtitle), 64px); line-height: 1.5; text-align: center; text-wrap: balance; word-break: auto-phrase; white-space: pre-line; pointer-events: auto; -webkit-user-select: none; user-select: none; }
+.subtitle .word { padding: .15em 0; }
+.subtitle [data-saved] { padding: .15em 0; background: linear-gradient(transparent 64%, rgb(232 162 0 / .62) 64%, rgb(232 162 0 / .62) 86%, transparent 86%); }
+.screen-dismiss { position: absolute; inset: 0; z-index: 2; }
+/* A word opens over the paused video, above its line and as near the word as the edges allow. */
+.screen-lookup {
+  --w: min(400px, calc(100% - 24px - var(--inset-l) - var(--inset-r)));
+  position: absolute; z-index: 4; width: var(--w); bottom: calc(var(--above, 90px) + 10px);
+  left: clamp(calc(12px + var(--inset-l)), calc(var(--x, 50%) - var(--w) / 2), calc(100% - 12px - var(--inset-r) - var(--w)));
+  /* Most of the picture stays in view. The rest of the meanings are a scroll away. */
+  max-height: min(calc(100% - var(--above, 90px) - 22px - var(--inset-t)), max(220px, 58%)); overflow-y: auto; overscroll-behavior: contain;
+  padding: 8px 12px 12px 14px; border-radius: 16px; background: rgb(28 26 32 / .97); box-shadow: 0 10px 34px rgb(0 0 0 / .5); font-size: 15px;
+  transform-origin: 50% 100%; animation: pop-in .28s var(--spring); -webkit-user-select: text; user-select: text;
+}
+/* Under the line instead, where there is room there, as under subtitles held upright. */
+.screen-lookup[data-below] { top: calc(var(--under) + 10px); bottom: auto; max-height: calc(100% - var(--under) - 22px - var(--inset-b)); transform-origin: 50% 0; }
+.screen[data-full] .screen-lookup-close { position: absolute; top: 6px; right: 6px; z-index: 1; width: 40px; height: 40px; background: var(--sunken); color: var(--text); }
+/*
+ * YouTube's player must not be covered, so its subtitles go under it and a word
+ * beside it. The subtitles run the full width either way, so opening a word does
+ * not rewrap the line it came from.
+ */
+.screen[data-full]:not([data-over]) { display: grid; grid-template: "video lookup" minmax(0, 1fr) "strip strip" auto / minmax(0, 1fr) auto; }
+.screen:not([data-over]) .screen-video { grid-area: video; }
+.screen-strip { grid-area: strip; display: flex; align-items: center; gap: 4px; padding: 4px calc(6px + var(--inset-r)) calc(4px + var(--inset-b)) calc(6px + var(--inset-l)); background: #000; }
+.screen-strip .subtitles { position: static; flex: 1; min-width: 0; min-height: calc(3 * clamp(15px, var(--subtitle), 64px)); align-items: center; }
+.screen-strip .subtitle { background: none; }
+.screen:not([data-over]) .screen-lookup { grid-area: lookup; position: relative; inset: auto; width: clamp(260px, 36cqw, 400px); max-height: none; padding-top: calc(8px + var(--inset-t)); padding-right: calc(12px + var(--inset-r)); border-radius: 0; border-left: 1px solid var(--line); box-shadow: none; animation: panel-in .22s ease-out; }
+@keyframes panel-in { from { opacity: 0; transform: translateX(28px); } }
+@keyframes panel-up { from { opacity: 0; transform: translateY(20px); } }
+/*
+ * Held upright, the screen is taller than the video. The video and its subtitles
+ * stay in the middle, and a word opens in the black band under them, which
+ * covers neither and moves neither.
+ */
+@media (orientation: portrait) {
+  .screen[data-full="screen"]:not([data-over]) { grid-template: "." minmax(0, 1fr) "video" auto "strip" auto "lookup" minmax(0, 1fr) / minmax(0, 1fr); }
+  .screen[data-full="screen"]:not([data-over]) .screen-video { height: auto; aspect-ratio: 16 / 9; }
+  .screen[data-full="screen"]:not([data-over]) .screen-lookup { width: auto; padding: 10px 12px calc(12px + var(--inset-b)); border: 0; border-radius: 16px 16px 0 0; animation-name: panel-up; }
+}
 .transcript { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .transcript-head { display: flex; align-items: center; gap: 10px; padding-left: 8px; }
 .line { display: grid; grid-template-columns: var(--time) minmax(0, 1fr); gap: 6px; padding: 5px 8px 5px 0; border-radius: 10px; }
@@ -401,7 +517,10 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
 .line [data-saved] { padding: .3em 0; border-radius: 0; background: linear-gradient(transparent 60%, var(--marker) 60%, var(--marker) 82%, transparent 82%); }
 .marker-line { stroke: var(--line-strong); stroke-width: 3.4; }
 [aria-pressed="true"] > svg > .marker-line { stroke: var(--takuan); }
-.line .word[data-active="true"] { background: var(--takuan); color: #16130a; }
+/* A match can run over several parts. Only its two ends are round, so it reads as one piece. */
+:is(.line, .subtitle) [data-active="true"] { padding: .3em 0; border-radius: 0; background: var(--takuan); color: #16130a; }
+:is(.line, .subtitle) :is([data-active="true"]:first-child, :not([data-active="true"]) + [data-active="true"]) { border-top-left-radius: 4px; border-bottom-left-radius: 4px; }
+:is(.line, .subtitle) [data-active="true"]:not(:has(+ [data-active="true"])) { border-top-right-radius: 4px; border-bottom-right-radius: 4px; }
 
 @media (max-width: 819px) {
   .settings:not([data-index]) > :not(.settings-page) { display: none; }
