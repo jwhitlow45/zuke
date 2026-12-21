@@ -10,6 +10,7 @@ import { explainError, openStream, requestBytes } from "./net";
 import { SOURCES } from "./sources";
 import * as jimaku from "./sources/jimaku";
 import { join, str, type Connection, type Library, type LibraryItem, type LibraryVideo, type Playback } from "./sources/types";
+import { steady } from "./steady";
 import { decodeSubtitles, readSubtitles } from "./subtitles";
 import type { Line, Transcript } from "./transcripts";
 
@@ -112,6 +113,36 @@ export async function picture(user: User, id: string, kind: string, itemId: stri
   return missing();
 }
 
+/** Far more than ten seconds of any video. */
+const LARGEST_PIECE = 96 * 1024 * 1024;
+
+/** A piece of video, held back until it is complete because its frame rate shows only in many frames together. */
+async function videoPiece(opened: Opened, path: string, req: Request, extra: Record<string, string>): Promise<Response> {
+  // Always all of it, which a server may answer to a request for a part.
+  const reply = await passThrough(opened, path, new Request(req.url, { signal: req.signal }), extra);
+  if (reply.status !== 200 || !reply.body) return reply;
+  const reader = reply.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (let next = await reader.read(); !next.done; next = await reader.read()) {
+    chunks.push(next.value);
+    size += next.value.length;
+    if (size <= LARGEST_PIECE) continue;
+    return new Response(new ReadableStream({
+      async pull(out) {
+        const { done, value } = chunks.length ? { done: false, value: chunks.shift()! } : await reader.read();
+        if (done) out.close();
+        else out.enqueue(value);
+      },
+      cancel: (reason) => reader.cancel(reason),
+    }), { headers: reply.headers });
+  }
+  const piece = Buffer.concat(chunks);
+  steady(piece);
+  reply.headers.set("content-length", String(piece.length));
+  return new Response(piece, { headers: reply.headers });
+}
+
 const PLAYLIST = "application/vnd.apple.mpegurl";
 const CREDENTIAL = /^(api_?key|x-plex-token|x-emby-token)$/i;
 
@@ -156,7 +187,8 @@ export async function streamPart(user: User, id: string, path: string, req: Requ
   const plain = path.replaceAll(/%3a/gi, ":");
   if (!opened.library.streamable.test(plain)) return new Response(null, { status: 404 });
   const search = new URL(req.url).search;
-  return isPlaylist(plain) ? playlist(opened, plain + search) : passThrough(opened, plain + search, req, { "Cache-Control": "private, max-age=600" });
+  if (isPlaylist(plain)) return playlist(opened, plain + search);
+  return (plain.endsWith(".ts") ? videoPiece : passThrough)(opened, plain + search, req, { "Cache-Control": "private, max-age=600" });
 }
 
 // ------------------------------------------------------------------- transcripts

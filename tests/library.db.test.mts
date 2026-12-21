@@ -48,6 +48,8 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
       if (path === "/library/metadata/1") return send({ Metadata: [{ ratingKey: "1", type: "show", title: "Polar Bear Cafe", originalTitle: "しろくまカフェ", Country: [{ tag: "Japan" }] }] });
       if (path === "/library/streams/52") return res.end(srt([30, 90], "SIGN"));
       if (path === "/library/streams/53") return res.end(srt(talking, "Hello "));
+      if (path?.endsWith("/00001.ts")) return res.end(Buffer.from("a short piece"));
+      if (path?.endsWith("/00002.ts")) { res.write(Buffer.alloc(60 * 1024 * 1024, 1)); res.write(Buffer.alloc(50 * 1024 * 1024, 2)); return res.end("end"); }
       if (path === "/accounts") return send({ Account: [{ id: 1, name: "owner" }] });
       res.statusCode = path === "/library/sections" ? 200 : 404;
       res.end("{}");
@@ -147,6 +149,15 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
 
   it("answers an address no server could have with nothing found", async () => {
     assert.equal((await media.picture(user, plexId, "video", "abc", new Request("http://zuke/x"))).status, 404);
+  });
+
+  it("passes on every piece of video whole, even a huge one", async () => {
+    const piece = (name: string) => media.streamPart(user, plexId, `/video/:/transcode/universal/session/a/base/${name}.ts`, new Request("http://zuke/api/media/x", { headers: { Range: "bytes=0-3" } }));
+    const short = await piece("00001");
+    assert.deepEqual([short.status, await short.text()], [200, "a short piece"]);
+    const huge = Buffer.from(await (await piece("00002")).arrayBuffer());
+    assert.deepEqual([huge.length, huge[0], huge.at(-4), huge.subarray(-3).toString()], [110 * 1024 * 1024 + 3, 1, 2, "end"]);
+    assert.equal((await piece("00003")).status, 404);
   });
 
   it("keeps other people and other addresses out", async () => {

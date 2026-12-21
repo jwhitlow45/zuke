@@ -11,6 +11,7 @@ import { chooseTrack, readJson3 } from "../lib/transcripts";
 import { isoDurationSeconds, readPlayerResponse, youtubeIds } from "../lib/youtube";
 import { pageForLink, startSeconds } from "../lib/youtubeIds";
 import { markerFor, sameWord, type KnownWord } from "../lib/known";
+import { steady } from "../lib/steady";
 
 describe("files", () => {
   it("parses quoted CSV and survives a round trip", () => {
@@ -210,5 +211,39 @@ describe("saved words in a transcript", () => {
   it("tells words apart that are only written the same", () => {
     assert.ok(sameWord({ word: "生", reading: "なま" }, { word: "生", reading: "なま、き" }));
     assert.ok(!sameWord({ word: "生", reading: "なま" }, { word: "生", reading: "せい" }));
+  });
+});
+
+describe("frame timing", () => {
+  /** One packet for each frame, with the time it is shown and the time it is decoded. */
+  const segment = (frames: [shown: number, decoded: number][]) =>
+    Buffer.concat(frames.map(([shown, decoded]) => {
+      const time = (mark: number, t: number) => [mark | (Math.floor(t / 2 ** 30) << 1) | 1, (t >> 22) & 255, ((t >> 14) & 254) | 1, (t >> 7) & 255, ((t << 1) & 254) | 1];
+      return Buffer.concat([Buffer.from([0x47, 0x41, 0, 0x10, 0, 0, 1, 0xe0, 0, 0, 0x80, 0xc0, 10, ...time(0x30, shown), ...time(0x10, decoded)])], 188);
+    }));
+  const shownIn = (b: Buffer) => Array.from({ length: b.length / 188 }, (_, i) => b.subarray(i * 188 + 13)).map((t) => ((t[0]! >> 1) & 7) * 2 ** 30 + (t[1]! << 22) + ((t[2]! >> 1) << 15) + (t[3]! << 7) + (t[4]! >> 1));
+  const gaps = (b: Buffer) => { const s = shownIn(b).sort((x, y) => x - y); return new Set(s.slice(1).map((t, i) => t - s[i]!)); };
+  const ms = (frame: number, rate: number) => Math.round((frame * 1000) / rate) * 90;
+  const start = 2 ** 30 + 900_000;
+  const film = (count: number, rate: number) => segment(Array.from({ length: count }, (_, i) => [start + ms((i % 2 ? i - 1 : i + 1) + 2, rate), start + ms(i, rate)]));
+
+  it("puts frames kept in whole milliseconds back on their exact time", () => {
+    for (const [rate, expected] of [[24000 / 1001, [3753, 3754]], [30000 / 1001, [3003]], [60, [1500]]] as const) {
+      const b = film(240, rate);
+      const before = shownIn(b);
+      assert.ok(gaps(b).size > 1);
+      assert.equal(steady(b), true);
+      assert.deepEqual([...gaps(b)].sort(), expected);
+      assert.ok(shownIn(b).every((t, i) => Math.abs(t - before[i]!) <= 92), "within a millisecond");
+      assert.equal(steady(b), false);
+    }
+  });
+  it("leaves alone what is steady already, has no steady rate, or is not video it knows", () => {
+    const same = (b: Buffer) => { const copy = Buffer.from(b); assert.equal(steady(b), false); assert.ok(copy.equals(b)); };
+    same(film(240, 25));
+    same(film(10, 24000 / 1001));
+    same(segment(Array.from({ length: 100 }, (_, i) => [start + i * 3753 + ((i * 7919) % 1500), start + i * 3000])));
+    same(Buffer.from("not a transport stream"));
+    same(Buffer.alloc(0));
   });
 });
