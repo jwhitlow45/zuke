@@ -1,0 +1,49 @@
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { hasUsers, mfaRequired, userForSession, type User } from "./auth";
+
+/** Connects lib/auth.ts to the browser's cookie. */
+
+const NAME = "zuke_session";
+
+// Browsers drop Secure cookies on plain http, which is how this runs on a home
+// network or a tailnet. So the flag follows the address the app is served from.
+const secure = () => process.env.APP_URL?.startsWith("https://") ?? false;
+
+export async function sessionToken(): Promise<string | null> {
+  return (await cookies()).get(NAME)?.value ?? null;
+}
+
+export async function setSessionCookie(token: string): Promise<void> {
+  (await cookies()).set(NAME, token, { httpOnly: true, sameSite: "lax", secure: secure(), path: "/", maxAge: 30 * 86400 });
+}
+
+export async function clearSessionCookie(): Promise<void> {
+  (await cookies()).delete(NAME);
+}
+
+export async function currentUser(): Promise<User | null> {
+  const token = await sessionToken();
+  return token ? userForSession(token) : null;
+}
+
+/** For pages. Sends anyone who may not see the page to where they need to go first. */
+export async function requireUser(options: { allowWithoutMfa?: boolean; allowNew?: boolean } = {}): Promise<User> {
+  const user = await currentUser();
+  if (!user) redirect((await hasUsers()) ? "/login" : "/setup");
+  const needsMfa = mfaRequired() && !user.mfa;
+  if (needsMfa && !options.allowWithoutMfa) redirect("/settings?mfa=required");
+  if (!needsMfa && !user.onboarded && !options.allowNew) redirect("/welcome");
+  return user;
+}
+
+/**
+ * The visitor's address, only when a proxy that sets it is known to be there.
+ * Otherwise the header is whatever the visitor typed.
+ */
+export async function clientInfo(): Promise<{ ip: string | null; userAgent: string }> {
+  const h = await headers();
+  // The last entry is the one the nearest proxy added. Earlier ones can be forged.
+  const forwarded = process.env.TRUST_PROXY === "true" ? h.get("x-forwarded-for")?.split(",").at(-1)?.trim() : null;
+  return { ip: forwarded || null, userAgent: h.get("user-agent") ?? "" };
+}

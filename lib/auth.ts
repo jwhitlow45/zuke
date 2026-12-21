@@ -1,0 +1,294 @@
+import { randomInt } from "node:crypto";
+import { decrypt, encrypt, hashPassword, hashToken, newToken, verifyPassword } from "./crypto";
+import { one, query, transaction } from "./db";
+import { InvalidInput } from "./entries";
+import { normalizeLanguage } from "./languages";
+import { isTimezone } from "./time";
+import { matchTotp, newTotpSecret, otpauthUrl } from "./totp";
+
+/** Accounts, sign in, and two-factor codes. Knows nothing about cookies: see lib/session.ts. */
+
+export type User = {
+  id: string;
+  username: string;
+  is_admin: boolean;
+  timezone: string;
+  day_start_hour: number;
+  mfa: boolean;
+  vessel: string;
+  onboarded: boolean;
+  languages: { language: string; goal_minutes: number }[];
+};
+
+export class TooManyAttempts extends Error {
+  constructor() {
+    super("Too many attempts. Wait 15 minutes and try again.");
+  }
+}
+
+export const mfaRequired = () => process.env.REQUIRE_MFA === "true";
+
+const SESSION_DAYS = 30;
+const PENDING_MINUTES = 10;
+
+// ---------------------------------------------------------------- throttling
+
+async function assertNotThrottled(subject: string, limit: number) {
+  const row = await one<{ n: number }>(
+    "SELECT count(*)::int AS n FROM login_failures WHERE subject = $1 AND failed_at > now() - interval '15 minutes'",
+    [subject],
+  );
+  if ((row?.n ?? 0) >= limit) throw new TooManyAttempts();
+}
+
+const recordFailure = (subject: string) => query("INSERT INTO login_failures (subject) VALUES ($1)", [subject]);
+
+// ------------------------------------------------------------------ accounts
+
+export async function hasUsers(): Promise<boolean> {
+  return (await one("SELECT 1 FROM users LIMIT 1")) !== null;
+}
+
+export function parseCredentials(input: Record<string, unknown>) {
+  const username = typeof input.username === "string" ? input.username.trim() : "";
+  if (!/^[\p{L}\p{N}_.-]{2,40}$/u.test(username)) {
+    throw new InvalidInput("Usernames are 2 to 40 letters, numbers, dots, dashes, or underscores.");
+  }
+  return { username, password: parsePassword(input.password) };
+}
+
+export function parsePassword(value: unknown): string {
+  if (typeof value !== "string" || value.length < 10) throw new InvalidInput("Passwords need at least 10 characters.");
+  if (value.length > 200) throw new InvalidInput("Passwords can be at most 200 characters.");
+  return value;
+}
+
+export type LanguageGoal = { language: string; goal_minutes: number };
+
+export function parseLanguages(value: unknown): LanguageGoal[] {
+  if (!Array.isArray(value) || value.length === 0) throw new InvalidInput("Choose at least one language.");
+  const seen = new Map<string, LanguageGoal>();
+  for (const item of value.slice(0, 12) as Record<string, unknown>[]) {
+    const language = normalizeLanguage(String(item?.language ?? ""));
+    const goal = Number(item?.goal_minutes ?? 60);
+    if (!language) throw new InvalidInput("One of those languages is not recognized.");
+    if (!Number.isInteger(goal) || goal < 0 || goal > 1440) throw new InvalidInput("Daily goals must be between 0 and 1440 minutes.");
+    seen.set(language, { language, goal_minutes: goal });
+  }
+  return [...seen.values()];
+}
+
+export async function setLanguages(userId: string, languages: LanguageGoal[]) {
+  await transaction(async (db) => {
+    await db.query("DELETE FROM user_languages WHERE user_id = $1", [userId]);
+    for (const [position, l] of languages.entries()) {
+      await db.query("INSERT INTO user_languages (user_id, language, goal_minutes, position) VALUES ($1, $2, $3, $4)", [userId, l.language, l.goal_minutes, position]);
+    }
+  });
+}
+
+/**
+ * Creates the first account, or one from an invitation.
+ *
+ * The first account becomes the admin, and only while there are none. The lock
+ * is what stops two simultaneous requests both being first.
+ */
+export async function createAccount(input: Record<string, unknown>): Promise<string> {
+  const { username, password } = parseCredentials(input);
+  // Usually absent, because the setup questions that follow ask for them.
+  const languages = input.languages === undefined ? [] : parseLanguages(input.languages);
+  const timezone = isTimezone(input.timezone) ? input.timezone : "UTC";
+  const invite = typeof input.invite === "string" ? hashToken(input.invite) : null;
+  const passwordHash = await hashPassword(password);
+
+  const id = await transaction(async (db) => {
+    await db.query("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE");
+    const first = (await db.query("SELECT 1 FROM users LIMIT 1")).rowCount === 0;
+    if (!first) {
+      const used = await db.query("DELETE FROM invites WHERE token_hash = $1 AND user_id IS NULL AND expires_at > now()", [invite]);
+      if (used.rowCount === 0) throw new InvalidInput("This invitation has expired or was already used.");
+    }
+    if ((await db.query("SELECT 1 FROM users WHERE lower(username) = lower($1)", [username])).rowCount) {
+      throw new InvalidInput("That username is taken.");
+    }
+    const row = await db.query<{ id: string }>(
+      "INSERT INTO users (username, password_hash, is_admin, timezone) VALUES ($1, $2, $3, $4) RETURNING id",
+      [username, passwordHash, first, timezone],
+    );
+    return row.rows[0]!.id;
+  });
+  await setLanguages(id, languages);
+  return id;
+}
+
+export async function createInvite(adminId: string, resetUserId: string | null): Promise<string> {
+  const token = newToken();
+  await query("INSERT INTO invites (token_hash, user_id, created_by, expires_at) VALUES ($1, $2, $3, now() + interval '3 days')", [hashToken(token), resetUserId, adminId]);
+  return token;
+}
+
+export async function inviteKind(token: string): Promise<"signup" | "reset" | null> {
+  const row = await one<{ user_id: string | null }>("SELECT user_id FROM invites WHERE token_hash = $1 AND expires_at > now()", [hashToken(token)]);
+  return row ? (row.user_id ? "reset" : "signup") : null;
+}
+
+/** Two-factor codes stay on after a reset. The admin who made the link must not be able to use it to get past them. */
+export async function resetPassword(token: string, password: string): Promise<void> {
+  const hash = await hashPassword(parsePassword(password));
+  await transaction(async (db) => {
+    const row = await db.query<{ user_id: string }>(
+      "DELETE FROM invites WHERE token_hash = $1 AND user_id IS NOT NULL AND expires_at > now() RETURNING user_id",
+      [hashToken(token)],
+    );
+    const userId = row.rows[0]?.user_id;
+    if (!userId) throw new InvalidInput("This link has expired or was already used.");
+    await db.query("UPDATE users SET password_hash = $2 WHERE id = $1", [userId, hash]);
+    await db.query("DELETE FROM sessions WHERE user_id = $1", [userId]);
+  });
+}
+
+// ------------------------------------------------------------------- sign in
+
+async function startSession(userId: string, verified: boolean, userAgent: string): Promise<string> {
+  const token = newToken();
+  await query(
+    `INSERT INTO sessions (token_hash, user_id, verified, user_agent, expires_at)
+     VALUES ($1, $2, $3, $4, now() + $5::interval)`,
+    [hashToken(token), userId, verified, userAgent.slice(0, 300), verified ? `${SESSION_DAYS} days` : `${PENDING_MINUTES} minutes`],
+  );
+  return token;
+}
+
+// Compared against when the username does not exist, so the answer takes just
+// as long and does not reveal which usernames are real.
+let decoy: Promise<string> | undefined;
+
+export async function signIn(username: string, password: string, client: { ip: string | null; userAgent: string }) {
+  const name = username.trim().toLowerCase().slice(0, 40);
+  // Behind a proxy the limit is per address, so a stranger guessing passwords
+  // does not lock the real owner out. A looser limit still covers the account.
+  const subjects: [string, number][] = client.ip ? [[`user:${name}@${client.ip}`, 8], [`user:${name}`, 100], [`ip:${client.ip}`, 40]] : [[`user:${name}`, 8]];
+  for (const [subject, limit] of subjects) await assertNotThrottled(subject, limit);
+
+  const user = await one<{ id: string; password_hash: string; mfa: boolean }>(
+    "SELECT id, password_hash, totp_enabled_at IS NOT NULL AS mfa FROM users WHERE lower(username) = $1",
+    [name],
+  );
+  decoy ??= hashPassword("decoy password");
+  const ok = await verifyPassword(password.slice(0, 200), user?.password_hash ?? (await decoy));
+  if (!user || !ok) {
+    for (const [subject] of subjects) await recordFailure(subject);
+    throw new InvalidInput("Wrong username or password.");
+  }
+  return { token: await startSession(user.id, !user.mfa, client.userAgent), needsCode: user.mfa };
+}
+
+export const startVerifiedSession = (userId: string, userAgent: string) => startSession(userId, true, userAgent);
+
+/** Accepts a current authenticator code or an unused recovery code, each only once. */
+async function checkSecondFactor(userId: string, code: string): Promise<boolean> {
+  const subject = `code:${userId}`;
+  await assertNotThrottled(subject, 6);
+  const user = await one<{ totp_secret: string | null; totp_last_step: string }>("SELECT totp_secret, totp_last_step FROM users WHERE id = $1", [userId]);
+  const step = user?.totp_secret ? matchTotp(decrypt(user.totp_secret), code, Number(user.totp_last_step)) : null;
+  if (step !== null) {
+    // Conditional, so two requests carrying the same code cannot both pass.
+    const used = await query("UPDATE users SET totp_last_step = $2 WHERE id = $1 AND totp_last_step < $2 RETURNING id", [userId, step]);
+    if (used.length) return true;
+  } else {
+    const normalized = code.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const used = await query("DELETE FROM recovery_codes WHERE user_id = $1 AND code_hash = $2 RETURNING user_id", [userId, hashToken(normalized)]);
+    if (used.length) return true;
+  }
+  await recordFailure(subject);
+  return false;
+}
+
+export async function submitCode(pendingToken: string, code: string, userAgent: string): Promise<string> {
+  const session = await one<{ user_id: string }>("SELECT user_id FROM sessions WHERE token_hash = $1 AND NOT verified AND expires_at > now()", [hashToken(pendingToken)]);
+  if (!session) throw new InvalidInput("That took too long. Sign in again.");
+  if (!(await checkSecondFactor(session.user_id, code))) throw new InvalidInput("That code did not work.");
+  await query("DELETE FROM sessions WHERE token_hash = $1", [hashToken(pendingToken)]);
+  return startSession(session.user_id, true, userAgent);
+}
+
+export const signOut = (token: string) => query("DELETE FROM sessions WHERE token_hash = $1", [hashToken(token)]);
+
+const USER_COLUMNS = `u.id, u.username, u.is_admin, u.timezone, u.day_start_hour, u.totp_enabled_at IS NOT NULL AS mfa, u.vessel, u.onboarded_at IS NOT NULL AS onboarded,
+  COALESCE((SELECT json_agg(json_build_object('language', l.language, 'goal_minutes', l.goal_minutes) ORDER BY l.position)
+            FROM user_languages l WHERE l.user_id = u.id), '[]') AS languages`;
+
+export async function userForSession(token: string): Promise<User | null> {
+  const hash = hashToken(token);
+  const user = await one<User & { last_seen_at: Date }>(
+    `SELECT ${USER_COLUMNS}, s.last_seen_at FROM sessions s JOIN users u ON u.id = s.user_id
+     WHERE s.token_hash = $1 AND s.verified AND s.expires_at > now()`,
+    [hash],
+  );
+  if (!user) return null;
+  const { last_seen_at, ...rest } = user;
+  // Renewed at most hourly, so reading a page does not always mean a write.
+  if (Date.now() - last_seen_at.getTime() > 3600_000) {
+    await query(`UPDATE sessions SET last_seen_at = now(), expires_at = now() + interval '${SESSION_DAYS} days' WHERE token_hash = $1`, [hash]);
+  }
+  return rest;
+}
+
+/** API tokens reach only the logging endpoints, never account settings. */
+export async function userForApiToken(token: string): Promise<User | null> {
+  const row = await one<{ user_id: string }>("UPDATE api_tokens SET last_used_at = now() WHERE token_hash = $1 RETURNING user_id", [hashToken(token)]);
+  return row ? one<User>(`SELECT ${USER_COLUMNS} FROM users u WHERE u.id = $1`, [row.user_id]) : null;
+}
+
+// ------------------------------------------------------------ account changes
+
+export async function confirmPassword(userId: string, password: unknown): Promise<void> {
+  const subject = `confirm:${userId}`;
+  await assertNotThrottled(subject, 8);
+  const row = await one<{ password_hash: string }>("SELECT password_hash FROM users WHERE id = $1", [userId]);
+  if (typeof password !== "string" || !row || !(await verifyPassword(password.slice(0, 200), row.password_hash))) {
+    await recordFailure(subject);
+    throw new InvalidInput("That is not your current password.");
+  }
+}
+
+const endOtherSessions = (userId: string, keepToken: string) => query("DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2", [userId, hashToken(keepToken)]);
+
+export async function changePassword(userId: string, current: unknown, next: unknown, sessionToken: string): Promise<void> {
+  await confirmPassword(userId, current);
+  await query("UPDATE users SET password_hash = $2 WHERE id = $1", [userId, await hashPassword(parsePassword(next))]);
+  await endOtherSessions(userId, sessionToken);
+}
+
+export async function beginMfa(user: User): Promise<{ secret: string; url: string }> {
+  if (user.mfa) throw new InvalidInput("Two-factor codes are already on.");
+  const secret = newTotpSecret();
+  await query("UPDATE users SET totp_secret = $2, totp_last_step = 0 WHERE id = $1 AND totp_enabled_at IS NULL", [user.id, encrypt(secret)]);
+  return { secret, url: otpauthUrl(secret, user.username) };
+}
+
+const newRecoveryCode = () => {
+  // No 0, 1, i, l, or o, since these get copied by hand.
+  const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
+  return Array.from({ length: 12 }, () => alphabet[randomInt(alphabet.length)]).join("");
+};
+
+export async function finishMfa(user: User, code: string, sessionToken: string): Promise<string[]> {
+  if (user.mfa) throw new InvalidInput("Two-factor codes are already on.");
+  if (!(await checkSecondFactor(user.id, code))) throw new InvalidInput("That code did not match. Check that your phone's clock is set automatically.");
+  const codes = Array.from({ length: 10 }, newRecoveryCode);
+  await transaction(async (db) => {
+    await db.query("UPDATE users SET totp_enabled_at = now() WHERE id = $1", [user.id]);
+    await db.query("DELETE FROM recovery_codes WHERE user_id = $1", [user.id]);
+    for (const c of codes) await db.query("INSERT INTO recovery_codes (user_id, code_hash) VALUES ($1, $2)", [user.id, hashToken(c)]);
+  });
+  await endOtherSessions(user.id, sessionToken);
+  return codes.map((c) => c.replace(/(.{4})(?=.)/g, "$1-"));
+}
+
+export async function disableMfa(userId: string): Promise<void> {
+  await transaction(async (db) => {
+    await db.query("UPDATE users SET totp_secret = NULL, totp_enabled_at = NULL, totp_last_step = 0 WHERE id = $1", [userId]);
+    await db.query("DELETE FROM recovery_codes WHERE user_id = $1", [userId]);
+  });
+}
