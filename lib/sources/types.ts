@@ -1,6 +1,7 @@
 import type { Playing } from "../live";
 import type { Rule } from "../decide";
 import type { NewEntry, OnDuplicate } from "../entries";
+import type { SavedWord } from "../cards";
 
 /** What every trackable source looks like to the worker and to the Sources page. */
 
@@ -23,7 +24,17 @@ export type PollResult = {
   /** For logs: finished activity to record. */
   entries?: { entry: NewEntry; onDuplicate: OnDuplicate }[];
   state?: Record<string, unknown>;
+  /** A replacement credential, for services that hand out a new one as they go. */
+  secret?: string;
 };
+
+/** Which part of the past to read. `cursor` is whatever the last page returned, and null at the start. */
+export type HistoryRequest = { since: Date | null; before: Date; cursor: unknown };
+/** One page of the past. A null cursor means there is nothing older. */
+export type HistoryPage = { entries: NewEntry[]; cursor: unknown };
+
+/** This one word cannot be added, so trying it again is pointless. Any other error means the app could not be reached. */
+export class WordRefused extends Error {}
 
 /** Choices offered after a successful connection test. */
 export type Discovery = {
@@ -31,6 +42,9 @@ export type Discovery = {
   accounts?: { id: string; name: string }[];
   libraries?: string[];
   decks?: string[];
+  /** Where saved words can go. */
+  wordDecks?: { id: string; name: string }[];
+  noteTypes?: string[];
 };
 
 export type PollContext = { targets: string[]; rules: Rule[]; timezone: string; dayStartHour: number };
@@ -41,11 +55,18 @@ export type Source = {
   prepare?(connection: Connection): Promise<{ config: Record<string, unknown>; secret: string }>;
   test(connection: Connection): Promise<Discovery>;
   poll(connection: Connection, context: PollContext): Promise<PollResult>;
+  /** Reads what was played before the connection was made, newest first, a page at a time. */
+  history?(connection: Connection, context: PollContext, request: HistoryRequest): Promise<HistoryPage>;
+  /** Adds one saved word as a flashcard. */
+  send?(connection: Connection, word: SavedWord): Promise<void>;
   /** Called once a connection is removed or paused, for sources that hold something open. */
   stop?(connectionId: string): void;
   /** Connections currently held open. */
   open?(): string[];
 };
+
+/** The deck choice that lets Zuke make and pick decks itself. */
+export const AUTOMATIC = "zuke:automatic";
 
 export const str = (config: Record<string, unknown>, key: string): string => {
   const value = config[key];

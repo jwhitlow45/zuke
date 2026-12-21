@@ -159,6 +159,22 @@ export async function videoAlreadyLogged(userId: string, videoId: string, around
   return row !== null;
 }
 
+/**
+ * The same question for anything a media server played. Removing a server and
+ * adding it again would otherwise bring back, as history, what was already
+ * tracked while it played.
+ */
+export async function mediaAlreadyLogged(db: Queryable, userId: string, entry: NewEntry): Promise<boolean> {
+  const ref = Object.entries(entry.media_ref ?? {})[0];
+  if (!ref) return false;
+  const found = await db.query(
+    `SELECT 1 FROM entries WHERE user_id = $1 AND media_ref->>$2 = $3 AND external_id IS DISTINCT FROM $5
+     AND occurred_at BETWEEN $4::timestamptz - interval '12 hours' AND $4::timestamptz + interval '12 hours' LIMIT 1`,
+    [userId, ref[0], ref[1], entry.occurred_at, entry.external_id ?? null],
+  );
+  return found.rows.length > 0;
+}
+
 export class InvalidInput extends Error {}
 
 const isCategory = (v: unknown): v is Category => CATEGORIES.includes(v as Category);

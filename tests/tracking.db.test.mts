@@ -1,20 +1,8 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
-import http from "node:http";
-import type { AddressInfo } from "node:net";
 import { after, before, describe, it } from "node:test";
 
-/**
- * Runs against a real Postgres, in a database of its own that is dropped at the
- * end. Skipped when none is running, so `pnpm test` works without Docker.
- */
-const admin = process.env.TEST_DATABASE_URL ?? "postgres://zuke:zuke@localhost:5433/zuke";
-const name = `zuke_test_${randomUUID().slice(0, 8)}`;
-const { Client } = await import("pg").then((m) => m.default);
-const root = new Client({ connectionString: admin, connectionTimeoutMillis: 2000 });
-const available = await root.connect().then(() => true, () => false);
-if (available) await root.query(`CREATE DATABASE ${name}`);
-process.env.DATABASE_URL = admin.replace(/\/[^/]*$/, `/${name}`);
+import type http from "node:http";
+import { available, body, finish, serve } from "./helpers.mts";
 
 const { pool, query, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -27,19 +15,6 @@ const { anki } = await import("../lib/sources/anki");
 const { audiobookshelf } = await import("../lib/sources/audiobookshelf");
 const { TvListener } = await import("../lib/sources/youtubeTv");
 type Observed = import("../lib/entries").Observed;
-
-const servers: http.Server[] = [];
-const serve = async (handler: http.RequestListener) => {
-  const server = http.createServer(handler);
-  servers.push(server);
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-};
-const body = async (req: http.IncomingMessage) => {
-  let text = "";
-  for await (const chunk of req) text += chunk;
-  return text;
-};
 
 describe("with a database", { skip: !available && "no Postgres on localhost:5433" }, () => {
   let userId = "";
@@ -54,12 +29,7 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     const [c] = await query<{ id: string }>("INSERT INTO connections (user_id, type, name) VALUES ($1, 'plex', 'Plex') RETURNING id", [userId]);
     connection = { id: c!.id, user_id: userId, type: "plex" };
   });
-  after(async () => {
-    servers.forEach((s) => { s.closeAllConnections(); s.close(); });
-    await pool().end();
-    await root.query(`DROP DATABASE ${name} WITH (FORCE)`);
-    await root.end();
-  });
+  after(() => finish(() => pool().end()));
 
   /** Plays a script of [seconds from start, state] looks, then lets it finish. */
   const play = async (key: string, item: Observed, looks: [number, "play" | "pause" | "gone"][]) => {

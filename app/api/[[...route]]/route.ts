@@ -1,12 +1,13 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import * as auth from "@/lib/auth";
-import { createConnection, deleteConnection, listConnections, testConnection, updateConnection } from "@/lib/connections";
+import { ankiFile } from "@/lib/cards";
+import { beginSignIn, createConnection, deleteConnection, finishSignIn, listConnections, open, testConnection, updateConnection } from "@/lib/connections";
 import { hashToken, newToken } from "@/lib/crypto";
 import { DatabaseUnavailable, one, query, ready, transaction } from "@/lib/db";
-import { dictionaryReady, lookupJapanese } from "@/lib/dictionary";
+import { dictionaryReady, lookup } from "@/lib/dictionary";
 import { insertEntry, InvalidInput, parseEntry } from "@/lib/entries";
 import { readNetflixCsv, readTakeout, readZukeCsv, toCsv } from "@/lib/imports";
-import { normalizeLanguage } from "@/lib/languages";
+import { hasDictionary, normalizeLanguage } from "@/lib/languages";
 import { explainError } from "@/lib/net";
 import { lookupLink } from "@/lib/links";
 import { recordWatching } from "@/lib/player";
@@ -15,6 +16,7 @@ import { clearSessionCookie, clientInfo, currentUser, sessionToken, setSessionCo
 import { isVessel } from "@/lib/vessels";
 import { isTimezone } from "@/lib/time";
 import { youtubeTranscript } from "@/lib/transcripts";
+import { deliverWords, listWords, saveWord } from "@/lib/words";
 import { lookupPlaylist, videoUrl } from "@/lib/youtube";
 
 /** Every API route. Each handler validates through lib/, so pages and scripts meet the same rules. */
@@ -27,6 +29,8 @@ type Body = Record<string, unknown>;
 
 const json = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
 const fail = (message: string, status = 400) => json({ error: message }, status);
+const download = (name: string, type: string, body: string) =>
+  new Response(body, { headers: { "Content-Type": `${type}; charset=utf-8`, "Content-Disposition": `attachment; filename="${name}"`, "Cache-Control": "no-store" } });
 const notFound = () => fail("Not found.", 404);
 const ok = () => json({ ok: true });
 
@@ -171,6 +175,22 @@ async function runImport(kind: string | undefined, req: NextRequest, user: auth.
   }
 }
 
+/** The address people open Zuke at, which is not always the one it listens on. */
+function publicOrigin(req: NextRequest): string {
+  if (process.env.APP_URL && URL.canParse(process.env.APP_URL)) return new URL(process.env.APP_URL).origin;
+  // Checked against the host by sameOrigin() for every write.
+  const origin = new URL(req.headers.get("origin")!);
+  // Spotify accepts plain http only for this spelling of the same machine.
+  if (origin.hostname === "localhost") origin.hostname = "127.0.0.1";
+  return origin.origin;
+}
+
+/** Tries at once, so a card is there when the person looks. The worker sends whatever could not go now, and reports why. */
+async function sendWordsNow(userId: string) {
+  const rows = await query<Parameters<typeof open>[0]>("SELECT * FROM connections WHERE user_id = $1 AND enabled AND COALESCE(config->>'wordDeck', '') <> ''", [userId]);
+  await Promise.allSettled(rows.map((r) => deliverWords(open(r))));
+}
+
 function requireAdmin(user: auth.User) {
   if (!user.is_admin) throw new InvalidInput("Only an admin can do that.");
 }
@@ -197,8 +217,14 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       return json({ updated: await resolve(user.id, body) });
     case "watch":
       return json(await recordWatching(user, body));
+    case "words": {
+      const saved = await saveWord(user.id, body);
+      after(() => sendWordsNow(user.id));
+      return json({ id: saved }, 201);
+    }
     case "connections":
       if (id === "test") return json(await testConnection(user, body));
+      if (id === "sign-in") return json(await beginSignIn(user, body, publicOrigin(req)));
       return json({ id: await createConnection(user, body) }, 201);
     case "settings": {
       // Either part can be sent alone, since each has a screen of its own.
@@ -311,14 +337,37 @@ export async function GET(req: NextRequest, { params }: Context) {
     switch (route[0]) {
       case "connections":
         return json(await listConnections(user.id));
-      case "lookup":
-        if (!(await dictionaryReady("ja"))) return json({ ready: false, results: [] });
-        return json({ ready: true, results: await lookupJapanese((search.get("text") ?? "").slice(0, 40)) });
+      case "lookup": {
+        const language = normalizeLanguage(search.get("language"));
+        if (!language || !hasDictionary(language)) throw new InvalidInput("There is no dictionary for that language.");
+        if (!(await dictionaryReady(language))) return json({ ready: false, results: [] });
+        return json({ ready: true, results: await lookup((search.get("text") ?? "").slice(0, 80), language) });
+      }
       case "transcript": {
         const language = normalizeLanguage(search.get("language"));
         if (!language) throw new InvalidInput("Choose a language.");
         return json({ transcript: await youtubeTranscript(search.get("video") ?? "", language) });
       }
+      case "spotify": {
+        // Comes from Spotify's site, so any failure has to be shown on a page.
+        const back = (problem?: string) => new Response(null, { status: 303, headers: { Location: `/sources${problem ? `?problem=${encodeURIComponent(problem)}` : ""}` } });
+        const code = search.get("code");
+        if (route[1] !== "callback") return notFound();
+        if (!code) return back(search.get("error") === "access_denied" ? "You did not give Zuke access to Spotify." : "Spotify did not finish the sign in.");
+        try {
+          await finishSignIn(user, search.get("state") ?? "", code);
+          return back();
+        } catch (err) {
+          return back(explainError(err));
+        }
+      }
+      case "words.csv": {
+        const words = await listWords(user.id, 100_000);
+        const header = ["word", "reading", "meaning", "sentence", "language", "source", "url", "image", "saved"];
+        return download("zuke-words.csv", "text/csv", toCsv(header, words.map((w) => [w.word, w.reading, w.meaning, w.sentence, w.language, w.title, w.url, w.image_url, w.created_at])));
+      }
+      case "words.txt":
+        return download("zuke-anki.txt", "text/plain", ankiFile(await listWords(user.id, 100_000)));
       case "export.csv": {
         const rows = await query<Record<string, unknown>>(
           `SELECT occurred_at, title, round(seconds / 60.0, 2)::text AS minutes, category, language, series, url, subtitle_language, notes, source, units, unit_name
@@ -326,9 +375,7 @@ export async function GET(req: NextRequest, { params }: Context) {
           [user.id],
         );
         const header = ["date", "title", "minutes", "category", "language", "series", "url", "subtitles", "notes", "source", "units", "unit_name"];
-        return new Response(toCsv(header, rows.map((r) => Object.values(r))), {
-          headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="zuke.csv"', "Cache-Control": "no-store" },
-        });
+        return download("zuke.csv", "text/csv", toCsv(header, rows.map((r) => Object.values(r))));
       }
       default:
         return notFound();
@@ -379,6 +426,8 @@ export async function DELETE(req: NextRequest, context: Context) {
         return ok();
       case "rules":
         return (await query("DELETE FROM language_rules WHERE id::text = $1 AND user_id = $2 RETURNING id", [id, user.id])).length ? ok() : notFound();
+      case "words":
+        return (await query("DELETE FROM saved_words WHERE id::text = $1 AND user_id = $2 RETURNING id", [id, user.id])).length ? ok() : notFound();
       case "tokens":
         return (await query("DELETE FROM api_tokens WHERE id::text = $1 AND user_id = $2 RETURNING id", [id, user.id])).length ? ok() : notFound();
       case "users":

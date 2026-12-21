@@ -8,6 +8,8 @@ export type Field = {
   secret?: boolean;
   optional?: boolean;
   inputMode?: "url" | "numeric";
+  /** Shown as a list to choose from. The first one is the default. */
+  options?: { value: string; label: string }[];
 };
 
 export type CatalogEntry = {
@@ -19,27 +21,33 @@ export type CatalogEntry = {
   mediaServer?: boolean;
   /** Offers the deck and language choices after a test. */
   decks?: boolean;
+  /** Can bring in what was played before it was connected. */
+  history?: boolean;
+  /** Can receive saved words as flashcards. */
+  words?: boolean;
+  /** Connected by signing in on the service's own site. */
+  signIn?: boolean;
   /** Only makes sense for one target language. */
   language?: string;
 };
 
 export const CATALOG: CatalogEntry[] = [
   {
-    type: "plex", label: "Plex", summary: "Everything you play, on any device. No Plex Pass needed.", mediaServer: true,
+    type: "plex", label: "Plex", summary: "Everything you play, on any device. No Plex Pass needed.", mediaServer: true, history: true,
     fields: [
       { key: "url", label: "Server address", placeholder: "http://192.168.1.10:32400", inputMode: "url" },
       { key: "secret", label: "Token", secret: true, help: "In Plex Web, open any item, choose Get Info, then View XML. The token is at the end of the address, after X-Plex-Token=." },
     ],
   },
   {
-    type: "jellyfin", label: "Jellyfin", summary: "Everything you play, on any device.", mediaServer: true,
+    type: "jellyfin", label: "Jellyfin", summary: "Everything you play, on any device.", mediaServer: true, history: true,
     fields: [
       { key: "url", label: "Server address", placeholder: "http://192.168.1.10:8096", inputMode: "url" },
       { key: "secret", label: "API key", secret: true, help: "In Jellyfin, open Dashboard, then API Keys, and add one." },
     ],
   },
   {
-    type: "emby", label: "Emby", summary: "Everything you play, on any device.", mediaServer: true,
+    type: "emby", label: "Emby", summary: "Everything you play, on any device.", mediaServer: true, history: true,
     fields: [
       { key: "url", label: "Server address", placeholder: "http://192.168.1.10:8096", inputMode: "url" },
       { key: "secret", label: "API key", secret: true, help: "In Emby, open Settings, then API Keys, and add one." },
@@ -61,11 +69,27 @@ export const CATALOG: CatalogEntry[] = [
     ],
   },
   {
-    type: "anki", label: "Anki", summary: "Review time per deck, including past reviews and ones done on your phone.", decks: true,
+    type: "spotify", label: "Spotify", summary: "Podcasts in your language, and songs if you want them counted. Needs Premium.", signIn: true,
+    fields: [
+      { key: "clientId", label: "Client ID", help: "Make a free app at developer.spotify.com/dashboard. Tick Web API there, and add the redirect address shown above." },
+      { key: "secret", label: "Client secret", secret: true },
+      { key: "songs", label: "Songs", options: [{ value: "", label: "Do not count" }, { value: "count", label: "Count songs in my languages" }] },
+    ],
+  },
+  {
+    type: "anki", label: "Anki", summary: "Review time per deck, including past reviews and ones done on your phone. Can receive the words you save.", decks: true, words: true,
     fields: [
       { key: "url", label: "AnkiConnect address", placeholder: "http://192.168.1.20:8765", inputMode: "url", help: "Install the AnkiConnect add-on (code 2055492159). In its config, set webBindAddress to 0.0.0.0 so Zuke can reach it. It answers only while Anki is open." },
       { key: "secret", label: "AnkiConnect API key", secret: true, optional: true, help: "Recommended. Set apiKey in the add-on's config, and enter the same value here." },
     ],
+  },
+  {
+    type: "jpdb", label: "jpdb", summary: "Receives the words you save, with their sentences.", words: true, language: "ja",
+    fields: [{ key: "secret", label: "API key", secret: true, help: "In jpdb, open Settings. The key is at the bottom of the page." }],
+  },
+  {
+    type: "mochi", label: "Mochi", summary: "Receives the words you save as cards.", words: true,
+    fields: [{ key: "secret", label: "API key", secret: true, help: "In Mochi, open Account Settings, then API Keys." }],
   },
   {
     type: "wanikani", label: "WaniKani", summary: "Counts answers. Time is estimated, because WaniKani does not record it.", language: "ja",
@@ -78,7 +102,7 @@ export const CATALOG: CatalogEntry[] = [
 
 const OTHER_LABELS: Record<string, string> = {
   manual: "Logged by hand", youtube: "YouTube", player: "Watched in Zuke", timer: "Timer", api: "API", import: "Import", netflix: "Netflix",
-  link: "Link", anilist: "AniList", podcast: "Podcast",
+  link: "Link", anilist: "AniList", podcast: "Podcast", browser: "Browser",
 };
 
 export const sourceLabel = (type: string) => CATALOG.find((c) => c.type === type)?.label ?? OTHER_LABELS[type] ?? type;

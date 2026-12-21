@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ConnectionView } from "@/lib/connections";
+import { plural, together } from "@/lib/format";
 import { languageName } from "@/lib/languages";
 import { CATALOG, type CatalogEntry } from "@/lib/sources/catalog";
 import type { Discovery } from "@/lib/sources/types";
@@ -26,16 +27,22 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone }: { e
   const [account, setAccount] = useState(String(config.account ?? ""));
   const [libraries, setLibraries] = useState<Record<string, string>>(() => Object.fromEntries((existing?.rules ?? []).map((r) => [r.value, r.action === "skip" ? "skip" : (r.language ?? "tag")])));
   const [decks, setDecks] = useState<Record<string, string>>((config.decks as Record<string, string>) ?? {});
+  const [history, setHistory] = useState(String(config.history ?? (existing ? "" : "all")));
+  const [wordDeck, setWordDeck] = useState(String(config.wordDeck ?? ""));
+  const [noteType, setNoteType] = useState(String(config.noteType ?? ""));
+  // Known only in the browser, so filled in after the first render.
+  const [redirect, setRedirect] = useState("");
+  useEffect(() => { if (entry.signIn) setRedirect(`${location.origin.replace("//localhost", "//127.0.0.1")}/api/spotify/callback`); }, [entry.signIn]);
   const { busy, error, run } = useAction();
 
   const { secret, ...rest } = values;
   const body = () => ({
     type: entry.type, secret, user_id: owner, ...(entry.mediaServer && found ? { libraries } : {}),
-    config: { ...rest, ...(entry.mediaServer ? { account } : {}), ...(entry.decks ? { decks } : {}) },
+    config: { ...rest, ...(entry.mediaServer ? { account } : {}), ...(entry.decks ? { decks } : {}), ...(entry.history ? { history } : {}), ...(entry.words ? { wordDeck, noteType } : {}) },
   });
-  // Media servers and Anki need choices only the server can list, so they are
-  // tested first. Everything else is tested as it is saved.
-  const needsTest = Boolean(entry.mediaServer || entry.decks) && !found;
+  // Some choices only the other side can list, so those are tested first.
+  // Everything else is tested as it is saved.
+  const needsTest = Boolean(entry.mediaServer || entry.decks || entry.words) && !found;
 
   const test = () =>
     run(async () => {
@@ -43,7 +50,10 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone }: { e
       setFound(result);
       setLibraries((old) => Object.fromEntries((result.libraries ?? []).map((l) => [l, old[l] ?? (existing ? "tag" : suggest(l, languages))])));
       if (!existing && result.accounts?.length === 1) setAccount(result.accounts[0]!.id);
+      // For an app that only receives words, the first deck is a better start than none.
+      if (!existing && result.wordDecks?.length) setWordDeck(result.wordDecks[0]!.id);
     });
+  const signIn = () => run(async () => { location.href = (await api<{ url: string }>("connections/sign-in", { body: { ...body(), id: existing?.id } })).url; });
   const save = () =>
     run(async () => {
       if (existing) await api(`connections/${existing.id}`, { method: "PATCH", body: body() });
@@ -52,14 +62,20 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone }: { e
     });
 
   return (
-    <form style={{ display: "grid", gap: 16, marginTop: 14 }} onSubmit={(e) => { e.preventDefault(); void (needsTest ? test() : save()); }}>
+    <form style={{ display: "grid", gap: 16, marginTop: 14 }} onSubmit={(e) => { e.preventDefault(); void (needsTest ? test() : entry.signIn ? signIn() : save()); }}>
+      {entry.signIn && <Field label="Redirect address" help="Copy this into your Spotify app before you continue."><input className="field" readOnly value={redirect} onFocus={(e) => e.currentTarget.select()} /></Field>}
+      {entry.signIn && redirect.startsWith("http:") && !redirect.includes("//127.0.0.1") && <Notice tone="error">Spotify only works with an https address. Open Zuke at its https address first.</Notice>}
       {entry.fields.filter((f) => !existing || f.key !== "code").map((f) => (
         <Field key={f.key} label={f.optional ? `${f.label} (optional)` : f.label} help={f.help}>
-          <input
+          {f.options ? (
+            <select className="field" value={values[f.key] ?? ""} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}>
+              {f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          ) : <input
             className="field" type={f.secret ? "password" : "text"} inputMode={f.inputMode} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false}
             placeholder={f.secret && existing ? "Leave empty to keep the current one" : f.placeholder} required={!f.optional && !(existing && f.secret)}
             value={values[f.key] ?? ""} onChange={(e) => { setValues({ ...values, [f.key]: e.target.value }); setFound(null); }}
-          />
+          />}
         </Field>
       ))}
       {!existing && members.length > 1 && (
@@ -76,6 +92,18 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone }: { e
             <option value="" disabled>Choose a person</option>
             {found.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
+        </Field>
+      )}
+      {found && entry.history && (
+        <Field label="What you watched before" help="Counts at full length, because the server does not keep how long you watched.">
+          <span style={{ display: "flex", gap: 8 }}>
+            <select className="field" aria-label="What you watched before" value={history === "" || history === "all" ? history : "date"} onChange={(e) => setHistory(e.target.value === "date" ? new Date().toISOString().slice(0, 8) + "01" : e.target.value)}>
+              <option value="all">Bring in everything</option>
+              <option value="date">Start from a date</option>
+              <option value="">Leave it out</option>
+            </select>
+            {history !== "" && history !== "all" && <input className="field" type="date" aria-label="Start from" required value={history} onChange={(e) => setHistory(e.target.value)} />}
+          </span>
         </Field>
       )}
       {found?.libraries && found.libraries.length > 0 && (
@@ -102,7 +130,7 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone }: { e
           <p style={{ fontSize: 14, color: C.muted }}>Choosing a deck includes everything inside it.</p>
           <div style={{ display: "grid", gap: 10, maxHeight: 360, overflowY: "auto" }}>
             {found.decks.map((d) => (
-              <label key={d} style={{ display: "grid", gridTemplateColumns: "minmax(0,1.3fr) minmax(0,1fr)", gap: 12, alignItems: "center" }}>
+              <label key={d} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1.2fr)", gap: 12, alignItems: "center" }}>
                 <span style={{ overflowWrap: "anywhere" }}>{d}</span>
                 <LanguageSelect
                   mine={languages} extra={[{ value: "", label: "Not counted" }]} value={decks[d] ?? ""}
@@ -113,9 +141,27 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone }: { e
           </div>
         </fieldset>
       )}
+      {found?.wordDecks && (
+        <div className={found.noteTypes && wordDeck ? "pair" : undefined}>
+          <Field label="Send saved words to">
+            <select className="field" value={wordDeck} onChange={(e) => setWordDeck(e.target.value)}>
+              {entry.decks && <option value="">Nowhere</option>}
+              {found.wordDecks.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select>
+          </Field>
+          {found.noteTypes && wordDeck && (
+            <Field label="Note type">
+              <select className="field" value={noteType} onChange={(e) => setNoteType(e.target.value)}>
+                <option value="">Zuke card</option>
+                {found.noteTypes.map((n) => <option key={n}>{n}</option>)}
+              </select>
+            </Field>
+          )}
+        </div>
+      )}
       {error && <Notice tone="error">{error}</Notice>}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-        <button className="button primary" disabled={busy}>{busy ? "Checking" : needsTest ? "Test connection" : existing ? "Save" : `Connect ${entry.label}`}</button>
+        <button className="button primary" disabled={busy}>{busy ? "Checking" : needsTest ? "Test connection" : entry.signIn ? "Continue to Spotify" : existing ? "Save" : `Connect ${entry.label}`}</button>
         <button type="button" className="button quiet" onClick={onDone}>Cancel</button>
       </div>
     </form>
@@ -137,7 +183,7 @@ function ConnectionCard({ connection: c, ...rest }: { connection: ConnectionView
         <span style={{ fontSize: 14, fontWeight: 600, color: c.enabled && c.last_error ? C.danger : c.enabled && c.last_ok_at ? C.good : C.muted }}>{state}</span>
       </div>
       <p style={{ color: C.muted, fontSize: 14, overflowWrap: "anywhere" }}>
-        {[c.mine ? null : `Fills ${c.username}'s log`, c.config.account ? `Watching ${String(c.config.account)}` : null, c.config.screen ? String(c.config.screen) : null, c.config.url ? String(c.config.url) : null].filter(Boolean).join(" · ") || entry.summary}
+        {[c.mine ? null : `Fills ${c.username}'s log`, c.config.account ? (entry.signIn ? `Listening as ${String(c.config.account)}` : `Watching ${String(c.config.account)}`) : null, c.config.screen ? String(c.config.screen) : null, c.config.url ? String(c.config.url).replace(/^https?:\/\/|\/$/g, "") : null, c.config.history && !c.history?.done ? `Bringing in the past: ${c.history?.found ?? 0} so far` : c.history?.done ? `${c.history.found} from before` : null, c.waiting ? `${plural(c.waiting, "word")} waiting` : null].filter(Boolean).map((x) => together(x!)).join("\u00a0· ") || entry.summary}
       </p>
       {c.enabled && c.last_error && <div style={{ marginTop: 12 }}><Notice tone="error">{c.last_error} Zuke keeps trying.</Notice></div>}
       {error && <div style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></div>}
@@ -156,13 +202,14 @@ function ConnectionCard({ connection: c, ...rest }: { connection: ConnectionView
   );
 }
 
-export function Sources(props: Props) {
+export function Sources({ problem, ...props }: Props & { problem?: string }) {
   const router = useRouter();
   const [adding, setAdding] = useState<string | null>(null);
   const { connections, ...rest } = props;
   const offered = CATALOG.filter((c) => !c.language || props.languages.includes(c.language) || props.members.length > 1);
   return (
     <div className="columns">
+      {problem && <Notice tone="error">{problem}</Notice>}
       {connections.map((c) => <ConnectionCard key={c.id} connection={c} {...rest} />)}
       <Card title={connections.length ? "Add another" : "Connect a source"}>
         <ul>

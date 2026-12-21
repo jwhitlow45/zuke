@@ -5,6 +5,7 @@ import { normalizeLanguage } from "./languages";
 import { explainError } from "./net";
 import { SOURCES } from "./sources";
 import { CATALOG } from "./sources/catalog";
+import { finishSpotify, spotifyAuthorizeUrl } from "./sources/spotify";
 import type { Connection, Discovery } from "./sources/types";
 
 /** Creating, testing, and editing connections to other services. */
@@ -22,21 +23,27 @@ export type ConnectionView = {
   last_error: string | null;
   username: string;
   mine: boolean;
+  /** How far bringing in the past has come, or null when it was not asked for. */
+  history: { found: number; done: boolean } | null;
+  /** Saved words this connection has not received yet. */
+  waiting: number;
   rules: { value: string; action: string; language: string | null }[];
 };
 
 export const open = (row: Row): Connection => ({ ...row, secret: row.secret ? decrypt(row.secret) : "" });
 
-/** A person sees the connections that fill their log, plus any they made for somebody else. */
 /** Whose log a new connection may fill: anyone's for an admin, otherwise only one's own. */
 export async function listMembers(user: { id: string; username: string; is_admin: boolean }): Promise<{ id: string; username: string }[]> {
   if (!user.is_admin) return [{ id: user.id, username: user.username }];
   return query("SELECT id, username FROM users ORDER BY id <> $1, username", [user.id]);
 }
 
+/** A person sees the connections that fill their log, plus any they made for somebody else. */
 export async function listConnections(userId: string): Promise<ConnectionView[]> {
   return query<ConnectionView>(
-    `SELECT c.id, c.type, c.name, c.config, c.enabled, c.last_ok_at, c.last_error, u.username, c.user_id = $1 AS mine,
+    `SELECT c.id, c.type, c.name, c.config, c.enabled, c.last_ok_at, c.last_error, u.username, c.user_id = $1 AS mine, c.state->'history' AS history,
+       (SELECT count(*)::int FROM saved_words w WHERE w.user_id = c.user_id AND COALESCE(c.config->>'wordDeck', '') <> ''
+          AND NOT EXISTS (SELECT 1 FROM word_deliveries d WHERE d.word_id = w.id AND d.connection_id = c.id)) AS waiting,
        COALESCE((SELECT json_agg(json_build_object('value', r.value, 'action', r.action, 'language', r.language))
                  FROM language_rules r WHERE r.connection_id = c.id AND r.scope = 'library'), '[]') AS rules
      FROM connections c JOIN users u ON u.id = c.user_id
@@ -56,7 +63,7 @@ export type ConnectionInput = {
   libraries?: unknown;
 };
 
-const ALLOWED_KEYS = ["url", "account", "decks", "secondsPerAnswer", "code", "screen"];
+const ALLOWED_KEYS = ["url", "account", "decks", "secondsPerAnswer", "code", "screen", "history", "wordDeck", "noteType", "clientId", "songs"];
 
 function readConfig(type: string, input: unknown): Record<string, unknown> {
   const raw = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
@@ -72,6 +79,7 @@ function readConfig(type: string, input: unknown): Record<string, unknown> {
     const url = String(config.url ?? "");
     if (!/^https?:\/\//i.test(url) || !URL.canParse(url)) throw new InvalidInput("The address must start with http:// or https://.");
   }
+  if (config.history && config.history !== "all" && !/^\d{4}-\d{2}-\d{2}$/.test(String(config.history))) throw new InvalidInput("Choose a start date for past viewing.");
   if (config.secondsPerAnswer !== undefined && config.secondsPerAnswer !== "") {
     const n = Number(config.secondsPerAnswer);
     if (!(n >= 1 && n <= 120)) throw new InvalidInput("Seconds per answer must be between 1 and 120.");
@@ -159,16 +167,57 @@ export async function createConnection(actor: Actor, input: ConnectionInput): Pr
   } catch (err) {
     throw new InvalidInput(explainError(err));
   }
+  return store(actor, connection, input.libraries);
+}
+
+async function store(actor: Actor, connection: Connection, libraries: unknown): Promise<string> {
+  // Switched on only once its rules are in place, or the worker could judge the
+  // first page of history without them.
   const row = await one<{ id: string }>(
-    `INSERT INTO connections (user_id, created_by, type, name, config, secret, allow_private)
-     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+    `INSERT INTO connections (user_id, created_by, type, name, config, secret, allow_private, enabled)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, false) RETURNING id`,
     [
       connection.user_id, actor.id, connection.type, connection.name, JSON.stringify(connection.config),
       connection.secret ? encrypt(connection.secret) : null, connection.allow_private,
     ],
   );
-  await saveLibraryRules({ ...connection, id: row!.id }, input.libraries);
+  await saveLibraryRules({ ...connection, id: row!.id }, libraries);
+  await query("UPDATE connections SET enabled = true WHERE id = $1", [row!.id]);
   return row!.id;
+}
+
+type SignIn = { user: string; until: number; redirect: string; connection: Connection; existing: boolean };
+
+/**
+ * Signing in on another site leaves this one and comes back, so what was typed
+ * travels along, encrypted. That also proves the answer belongs to a sign in
+ * this person started, and not to one somebody sent them a link to.
+ */
+export async function beginSignIn(actor: Actor, input: ConnectionInput & { id?: unknown }, origin: string): Promise<{ url: string }> {
+  const existing = typeof input.id === "string" ? await load(actor, input.id) : undefined;
+  let secret = input.secret;
+  if (existing && !secret) secret = (JSON.parse(existing.secret) as { clientSecret: string }).clientSecret;
+  const connection = await draft(actor, { ...input, secret }, existing);
+  if (connection.type !== "spotify") throw new InvalidInput("This source does not need a sign in.");
+  const redirect = `${origin}/api/spotify/callback`;
+  const state = encrypt(JSON.stringify({ user: actor.id, until: Date.now() + 15 * 60_000, redirect, connection, existing: Boolean(existing) } satisfies SignIn));
+  return { url: spotifyAuthorizeUrl(String(connection.config.clientId ?? ""), redirect, state) };
+}
+
+export async function finishSignIn(actor: Actor, state: string, code: string): Promise<void> {
+  let saved: SignIn;
+  try {
+    saved = JSON.parse(decrypt(state)) as SignIn;
+  } catch {
+    throw new InvalidInput("That sign in could not be read. Start again from Sources.");
+  }
+  if (saved.user !== actor.id || saved.until < Date.now()) throw new InvalidInput("That sign in took too long. Start again from Sources.");
+  const { connection } = saved;
+  const { secret, account } = await finishSpotify(String(connection.config.clientId), connection.secret, code, saved.redirect);
+  const next = { ...connection, secret, config: { ...connection.config, account } };
+  if (!saved.existing) return void (await store(actor, next, null));
+  await load(actor, connection.id);
+  await query("UPDATE connections SET config = $2, secret = $3, last_polled_at = NULL, last_error = NULL WHERE id = $1", [connection.id, JSON.stringify(next.config), encrypt(secret)]);
 }
 
 export async function updateConnection(actor: Actor, id: string, input: ConnectionInput & { enabled?: unknown }): Promise<void> {
@@ -176,10 +225,12 @@ export async function updateConnection(actor: Actor, id: string, input: Connecti
   if (typeof input.enabled === "boolean") {
     await query("UPDATE connections SET enabled = $2, last_error = NULL WHERE id = $1", [id, input.enabled]);
   }
+  if (CATALOG.find((e) => e.type === existing.type)?.signIn && input.secret) throw new InvalidInput("Sign in again to change that.");
   if (input.config || input.secret || input.name) {
     const next = await draft(actor, input, existing);
     await query(
-      `UPDATE connections SET name = $2, config = $3, secret = $4, allow_private = $5, last_polled_at = NULL, last_error = NULL WHERE id = $1`,
+      `UPDATE connections SET name = $2, config = $3, secret = $4, allow_private = $5, last_polled_at = NULL, last_error = NULL,
+         state = CASE WHEN COALESCE(config->>'history', '') IS DISTINCT FROM COALESCE($3::jsonb->>'history', '') THEN state - 'history' ELSE state END WHERE id = $1`,
       [id, next.name, JSON.stringify(next.config), next.secret ? encrypt(next.secret) : null, next.allow_private],
     );
   }

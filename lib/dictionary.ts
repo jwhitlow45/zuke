@@ -4,6 +4,7 @@ import { createGunzip } from "node:zlib";
 import type { ReadableStream } from "node:stream/web";
 import { one, query, transaction } from "./db";
 import { classMatches, deinflect, isJapanese, toHiragana } from "./japanese";
+import { loadWiktionary, lookupWiktionary } from "./wiktionary";
 
 /**
  * Japanese to English lookup using JMdict, the dictionary behind Jisho and
@@ -22,21 +23,31 @@ type Word = {
   sense: { partOfSpeech: string[]; misc: string[]; info: string[]; gloss: { text: string }[] }[];
 };
 
-/** Only what a lookup shows. The full records are three times the size. */
-export type DictionaryData = {
-  kanji: string[];
-  kana: string[];
-  senses: { pos: string[]; notes: string[]; glosses: string[] }[];
-};
+export type Sense = { pos: string[]; notes: string[]; glosses: string[] };
 
+/** Only what a lookup shows. The full records are three times the size. */
+type DictionaryData = { kanji: string[]; kana: string[]; senses: Sense[] };
+
+/** What a lookup in any language answers with. */
 export type LookupResult = {
   id: number;
+  /** The dictionary form. */
+  word: string;
+  reading: string | null;
   /** The part of the text that matched. */
   matched: string;
-  /** Endings that were unwound, innermost first, such as ["causative", "past"]. */
+  /** How the matched form was made, such as ["causative", "past"]. */
   steps: string[];
   common: boolean;
-} & DictionaryData;
+  senses: Sense[];
+};
+
+export async function loadDictionary(language: string, log: (message: string) => void): Promise<void> {
+  await (language === "ja" ? loadJapaneseDictionary(log) : loadWiktionary(language, log));
+}
+
+/** Looks up the word at the start of `text`, whatever follows it. */
+export const lookup = (text: string, language: string): Promise<LookupResult[]> => (language === "ja" ? lookupJapanese(text) : lookupWiktionary(text, language));
 
 export async function dictionaryReady(language: string): Promise<boolean> {
   return (await one("SELECT 1 FROM dictionary_versions WHERE language = $1", [language])) !== null;
@@ -63,7 +74,7 @@ function compact(word: Word): { id: number; common: boolean; data: DictionaryDat
  * word per line: parsing all 118 MB at once would need several times that in
  * memory, which a small home server may not have.
  */
-export async function loadJapaneseDictionary(log: (message: string) => void): Promise<void> {
+async function loadJapaneseDictionary(log: (message: string) => void): Promise<void> {
   const release = (await (await fetch(RELEASE, { headers: { "User-Agent": "Zuke" }, signal: AbortSignal.timeout(20_000) })).json()) as {
     tag_name: string;
     assets?: { name: string; browser_download_url: string }[];
@@ -113,9 +124,10 @@ export async function loadJapaneseDictionary(log: (message: string) => void): Pr
 }
 
 const LONGEST_WORD = 16;
+/** The most used come first. 今日 has five, and the rest would only be noise on a flashcard. */
+const READINGS_SHOWN = 2;
 
-/** Looks up the longest word starting at the beginning of `text`, whatever follows it. */
-export async function lookupJapanese(text: string): Promise<LookupResult[]> {
+async function lookupJapanese(text: string): Promise<LookupResult[]> {
   const start = [...text.normalize("NFKC").trimStart()].slice(0, LONGEST_WORD);
   const end = start.findIndex((c) => !isJapanese(c));
   const run = start.slice(0, end < 0 ? undefined : end);
@@ -142,7 +154,11 @@ export async function lookupJapanese(text: string): Promise<LookupResult[]> {
     for (const row of byTerm.get(c.term) ?? []) {
       if (results.has(row.id) || !classMatches(c.class, row.data.senses.flatMap((s) => s.pos))) continue;
       const exact = row.data.kanji.length === 0 || row.data.kanji.includes(c.term) || row.data.senses.some((s) => s.notes.includes("uk"));
-      results.set(row.id, { id: row.id, matched: c.matched, steps: c.steps, common: row.common, exact, ...row.data });
+      const { kanji, kana, senses } = row.data;
+      // The spelling and reading in the text come before the usual ones, since that is what is being learned.
+      const word = kanji.includes(c.term) ? c.term : (kanji[0] ?? kana[0]!);
+      const readings = [...new Set([...kana.filter((k) => k === c.term), ...kana])].slice(0, READINGS_SHOWN);
+      results.set(row.id, { id: row.id, word, reading: kanji.length ? readings.join("、") : null, matched: c.matched, steps: c.steps, common: row.common, senses, exact });
     }
   }
   return [...results.values()]

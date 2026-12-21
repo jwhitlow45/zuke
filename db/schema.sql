@@ -211,3 +211,56 @@ CREATE TABLE IF NOT EXISTS dictionary_versions (
   version  TEXT        NOT NULL,
   loaded_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Every language other than Japanese, from Wiktionary. Loaded by the worker for
+-- the languages somebody studies. `key` is the spelling a lookup compares, with
+-- case and optional marks removed. See lib/wiktionary.ts.
+CREATE TABLE IF NOT EXISTS wiktionary_words (
+  language TEXT    NOT NULL,
+  id       INTEGER NOT NULL,
+  key      TEXT    NOT NULL,
+  word     TEXT    NOT NULL,
+  reading  TEXT,
+  data     JSONB   NOT NULL,
+  PRIMARY KEY (language, id)
+);
+CREATE INDEX IF NOT EXISTS wiktionary_words_key_idx ON wiktionary_words (language, key);
+
+-- Inflected forms and other spellings, pointing at the word to look up instead.
+CREATE TABLE IF NOT EXISTS wiktionary_forms (
+  language TEXT NOT NULL,
+  key      TEXT NOT NULL,
+  word     TEXT NOT NULL,
+  -- The key of that word, so the join can use its index.
+  word_key TEXT NOT NULL,
+  note     TEXT NOT NULL,
+  PRIMARY KEY (language, key, word)
+);
+
+-- Words saved from a transcript, with the sentence they were heard in.
+CREATE TABLE IF NOT EXISTS saved_words (
+  id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id    UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  language   TEXT        NOT NULL,
+  word       TEXT        NOT NULL,
+  reading    TEXT,
+  meaning    TEXT        NOT NULL DEFAULT '',
+  sentence   TEXT        NOT NULL DEFAULT '',
+  -- The word as it appears in the sentence, so a card can highlight it.
+  matched    TEXT,
+  title      TEXT,
+  url        TEXT,
+  image_url  TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS saved_words_user_idx ON saved_words (user_id, created_at DESC);
+
+-- Which saved words each flashcard app already has.
+CREATE TABLE IF NOT EXISTS word_deliveries (
+  word_id       UUID        NOT NULL REFERENCES saved_words(id) ON DELETE CASCADE,
+  connection_id UUID        NOT NULL REFERENCES connections(id) ON DELETE CASCADE,
+  -- Set when this one word was refused, such as a word the app does not know.
+  error         TEXT,
+  sent_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (word_id, connection_id)
+);

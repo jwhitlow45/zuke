@@ -1,12 +1,15 @@
-import { appSecret } from "../lib/crypto";
+import { appSecret, encrypt } from "../lib/crypto";
 import { open, pollContext } from "../lib/connections";
 import { pool, query, ready, transaction } from "../lib/db";
-import { dictionaryReady, loadJapaneseDictionary } from "../lib/dictionary";
-import { insertEntry, judge, videoAlreadyLogged } from "../lib/entries";
+import { dictionaryReady, loadDictionary } from "../lib/dictionary";
+import { insertEntry, judge, mediaAlreadyLogged, videoAlreadyLogged } from "../lib/entries";
 import { observe } from "../lib/live";
+import { hasDictionary } from "../lib/languages";
 import { explainError } from "../lib/net";
 import { SOURCES } from "../lib/sources";
-import type { Connection } from "../lib/sources/types";
+import { str, type Connection, type PollContext } from "../lib/sources/types";
+import { zonedTime } from "../lib/time";
+import { deliverWords } from "../lib/words";
 import { lookupVideo, videoItem, youtubeIds } from "../lib/youtube";
 
 /**
@@ -23,7 +26,7 @@ let stopping = false;
 const failures = new Map<string, number>();
 const MAX_BACKOFF_SECONDS = 300;
 
-type Due = Connection & { secret: never; last_polled_at: Date | null };
+type Due = Connection & { secret: never; last_polled_at: Date | null; created_at: Date };
 const running = new Set<string>();
 
 async function poll(row: Due) {
@@ -37,10 +40,12 @@ async function poll(row: Due) {
     // crash between the two can neither lose nor double count anything.
     await transaction(async (db) => {
       for (const { entry, onDuplicate } of result.entries ?? []) await insertEntry(db, connection.user_id, entry, onDuplicate);
-      await db.query("UPDATE connections SET last_polled_at = now(), last_ok_at = now(), last_error = NULL, state = COALESCE($2, state) WHERE id = $1", [
-        connection.id, result.state ? JSON.stringify(result.state) : null,
+      await db.query("UPDATE connections SET last_polled_at = now(), last_ok_at = now(), last_error = NULL, state = COALESCE($2, state), secret = COALESCE($3, secret) WHERE id = $1", [
+        connection.id, result.state ? JSON.stringify(result.state) : null, result.secret ? encrypt(result.secret) : null,
       ]);
     });
+    await deliverWords(connection);
+    await readHistory(row, connection, context);
     if (failures.delete(row.id)) log(`${row.type} "${row.name}" is working again`);
   } catch (err) {
     const message = explainError(err);
@@ -51,6 +56,31 @@ async function poll(row: Due) {
   } finally {
     running.delete(row.id);
   }
+}
+
+type HistoryState = { before: string; cursor: unknown; found: number; done: boolean };
+
+/** One page of the past after each poll, so years of it never hold up what is playing now. */
+async function readHistory(row: Due, connection: Connection, context: PollContext) {
+  const source = SOURCES[connection.type]!;
+  const wanted = str(connection.config, "history");
+  const saved = connection.state.history as HistoryState | undefined;
+  if (!source.history || !wanted || saved?.done) return;
+  const state = saved ?? { before: row.created_at.toISOString(), cursor: null, found: 0, done: false };
+  const since = wanted === "all" ? null : zonedTime(wanted, context.dayStartHour, 0, context.timezone);
+  const page = await source.history(connection, context, { since, before: new Date(state.before), cursor: state.cursor });
+  await transaction(async (db) => {
+    let found = state.found;
+    for (const entry of page.entries) {
+      // Years of other languages are of no use here, unlike a recent skip that may need undoing.
+      if (entry.status === "skipped") continue;
+      if (await mediaAlreadyLogged(db, connection.user_id, entry)) continue;
+      if (await insertEntry(db, connection.user_id, entry)) found++;
+    }
+    const next: HistoryState = { ...state, found, cursor: page.cursor, done: page.cursor === null };
+    await db.query("UPDATE connections SET state = jsonb_set(state, '{history}', $2) WHERE id = $1", [connection.id, JSON.stringify(next)]);
+    if (next.done) log(`${connection.type} "${connection.name}": ${found} from before it was connected`);
+  });
 }
 
 async function pollDue() {
@@ -116,15 +146,18 @@ async function cleanUp() {
   await query("DELETE FROM import_items WHERE error IS NOT NULL AND retry_at < now() - interval '7 days'");
 }
 
-let dictionaryRetryAt = 0;
+const dictionaryRetryAt = new Map<string, number>();
 
-async function ensureDictionary() {
-  if (process.env.DICTIONARY === "off" || Date.now() < dictionaryRetryAt || (await dictionaryReady("ja"))) return;
-  const wanted = await query("SELECT 1 FROM user_languages WHERE language = 'ja' LIMIT 1");
-  if (!wanted.length) return;
-  // Set before trying, so a failure does not download 12 MB again every minute.
-  dictionaryRetryAt = Date.now() + 3600_000;
-  await loadJapaneseDictionary(log);
+/** Fetches a dictionary for each language somebody studies, one at a time. */
+async function ensureDictionaries() {
+  if (process.env.DICTIONARY === "off") return;
+  const wanted = await query<{ language: string }>("SELECT DISTINCT language FROM user_languages");
+  for (const { language } of wanted) {
+    if (!hasDictionary(language) || Date.now() < (dictionaryRetryAt.get(language) ?? 0) || (await dictionaryReady(language))) continue;
+    // Set before trying, so a failure does not download it all again every minute.
+    dictionaryRetryAt.set(language, Date.now() + 3600_000);
+    await loadDictionary(language, log);
+  }
 }
 
 /** Runs a job forever, one run at a time. One job failing never stops the others. */
@@ -166,7 +199,7 @@ async function main() {
   // YouTube starts refusing clients that ask faster than this for long.
   void every(3, "importing", importNext);
   void every(3600, "clean up", cleanUp);
-  void every(60, "dictionary", ensureDictionary);
+  void every(20, "dictionary", ensureDictionaries);
 }
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
