@@ -224,6 +224,15 @@ export function Reader({ video, about, tools, panel, lines, missing, note, langu
     if (interrupted.current) controls.play();
   }, [controls]);
 
+  const frame = useRef<HTMLDivElement>(null);
+  const followSheet = useCallback((pulled: number | "away") => {
+    const el = frame.current;
+    if (!el) return;
+    el.toggleAttribute("data-leaving", pulled === "away");
+    el.toggleAttribute("data-pulled", typeof pulled === "number" && pulled > 0);
+    if (typeof pulled === "number") el.style.setProperty("--pulled", `${pulled}px`);
+  }, []);
+
   // A sheet makes the transcript shorter, which can hide the line it is about.
   const lineNow = useRef(current);
   lineNow.current = current;
@@ -233,10 +242,16 @@ export function Reader({ video, about, tools, panel, lines, missing, note, langu
     const about = picked ? picked.line : hasPanel ? lineNow.current : -1;
     const row = about < 0 ? null : box?.querySelector<HTMLElement>(`[data-line="${about}"]`);
     if (!box || !row) return;
+    const hidden = () => row.offsetTop + row.offsetHeight - box.scrollTop - box.clientHeight;
     const above = row.offsetTop - box.scrollTop;
-    const below = above + row.offsetHeight - box.clientHeight;
-    if (above < 0 || row.offsetHeight > box.clientHeight) box.scrollTo({ top: row.offsetTop - 4, behavior: "smooth" });
-    else if (below > 0) box.scrollTo({ top: box.scrollTop + below + 4, behavior: "smooth" });
+    if (above < 0 || row.offsetHeight > box.clientHeight || hidden() >= row.offsetHeight) {
+      box.scrollTo({ top: row.offsetTop - 4, behavior: "smooth" });
+      return;
+    }
+    // Pushed up by the sheet as it rises, instead of scrolled there afterward.
+    const push = new ResizeObserver(() => { const by = hidden(); if (by > 0) box.scrollTop += by + 4; });
+    push.observe(box);
+    return () => push.disconnect();
   }, [picked, hasPanel]);
 
   // Pressing play on the video itself means the same as closing.
@@ -273,12 +288,12 @@ export function Reader({ video, about, tools, panel, lines, missing, note, langu
   };
 
   return (
-    <div className="watch" data-lookup={picked || panel ? true : undefined}>
+    <div ref={frame} className="watch" data-lookup={picked || panel ? true : undefined}>
       <div className="watch-main">
         {video}
         <div className="about">{about}</div>
         {picked && (
-          <BottomSheet label="Dictionary" about={`${picked.line}/${picked.index}`} onClose={close}>
+          <BottomSheet label="Dictionary" about={`${picked.line}/${picked.index}`} onSlide={followSheet} onClose={close}>
             {/* A new element for each word, so it always starts at the top. */}
             <div key={`${picked.line}/${picked.index}`}>
               {saveError && <Notice tone="error">{saveError}</Notice>}
@@ -286,7 +301,7 @@ export function Reader({ video, about, tools, panel, lines, missing, note, langu
             </div>
           </BottomSheet>
         )}
-        {!picked && panel && <BottomSheet label={panel.label} onClose={panel.onClose}>{panel.content}</BottomSheet>}
+        {!picked && panel && <BottomSheet label={panel.label} onSlide={followSheet} onClose={panel.onClose}>{panel.content}</BottomSheet>}
       </div>
       <Card style={{ padding: "6px 4px 4px 8px" }}>
         <div className="transcript-head">
