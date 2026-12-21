@@ -1,0 +1,213 @@
+-- Single source of truth for the schema.
+--
+-- lib/db.ts executes this file on first connection, in the web server and in
+-- the worker, so it must stay idempotent.
+
+CREATE TABLE IF NOT EXISTS users (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  username        TEXT        NOT NULL,
+  password_hash   TEXT        NOT NULL,
+  is_admin        BOOLEAN     NOT NULL DEFAULT false,
+  -- Encrypted with APP_SECRET. Present but not yet confirmed while
+  -- totp_enabled_at is null, so an abandoned setup never locks anyone out.
+  totp_secret     TEXT,
+  totp_enabled_at TIMESTAMPTZ,
+  -- The last accepted time step. A code is refused at or before this step, so
+  -- one that was shoulder surfed cannot be used a second time.
+  totp_last_step  BIGINT      NOT NULL DEFAULT 0,
+  timezone        TEXT        NOT NULL DEFAULT 'UTC',
+  -- The hour a new day starts, so a 1 am episode can count for the night before.
+  day_start_hour  SMALLINT    NOT NULL DEFAULT 0 CHECK (day_start_hour BETWEEN 0 AND 12),
+  -- What the dashboard fills up toward the daily goal. Names are in lib/vessels.ts.
+  vessel          TEXT        NOT NULL DEFAULT 'jar',
+  -- Null until the setup questions after sign up are answered.
+  onboarded_at    TIMESTAMPTZ,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS users_username_idx ON users (lower(username));
+
+CREATE TABLE IF NOT EXISTS user_languages (
+  user_id       UUID     NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  language      TEXT     NOT NULL,
+  goal_minutes  INTEGER  NOT NULL DEFAULT 60 CHECK (goal_minutes BETWEEN 0 AND 1440),
+  position      SMALLINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, language)
+);
+
+-- Only hashes of session and API tokens are stored, so a leaked database
+-- backup cannot be replayed as a login.
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash   TEXT PRIMARY KEY,
+  user_id      UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  -- False between a correct password and a correct second factor.
+  verified     BOOLEAN     NOT NULL DEFAULT false,
+  user_agent   TEXT        NOT NULL DEFAULT '',
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at   TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions (user_id);
+
+CREATE TABLE IF NOT EXISTS recovery_codes (
+  user_id   UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code_hash TEXT NOT NULL,
+  PRIMARY KEY (user_id, code_hash)
+);
+
+CREATE TABLE IF NOT EXISTS login_failures (
+  subject   TEXT        NOT NULL,
+  failed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS login_failures_idx ON login_failures (subject, failed_at);
+
+-- A link that creates an account (user_id null) or resets a password.
+CREATE TABLE IF NOT EXISTS invites (
+  token_hash TEXT PRIMARY KEY,
+  user_id    UUID REFERENCES users(id) ON DELETE CASCADE,
+  created_by UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS api_tokens (
+  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id      UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name         TEXT        NOT NULL,
+  token_hash   TEXT        NOT NULL UNIQUE,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_used_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS connections (
+  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  -- Whose log this fills. An admin may create one for somebody else.
+  user_id        UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_by     UUID        REFERENCES users(id) ON DELETE SET NULL,
+  type           TEXT        NOT NULL,
+  name           TEXT        NOT NULL,
+  config         JSONB       NOT NULL DEFAULT '{}',
+  -- Encrypted with APP_SECRET. Never sent to a browser.
+  secret         TEXT,
+  -- Whatever a source needs to remember between polls, such as a cursor.
+  state          JSONB       NOT NULL DEFAULT '{}',
+  enabled        BOOLEAN     NOT NULL DEFAULT true,
+  -- May this connection reach private network addresses? Set only for
+  -- connections made by an admin. See lib/net.ts.
+  allow_private  BOOLEAN     NOT NULL DEFAULT false,
+  last_polled_at TIMESTAMPTZ,
+  last_ok_at     TIMESTAMPTZ,
+  last_error     TEXT,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS connections_user_idx ON connections (user_id);
+
+CREATE TABLE IF NOT EXISTS entries (
+  id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id           UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  -- 'logged'  counts everywhere
+  -- 'review'  language uncertain, waiting for the user
+  -- 'skipped' another language. Kept two weeks so a wrong skip can be undone.
+  status            TEXT        NOT NULL DEFAULT 'logged' CHECK (status IN ('logged', 'review', 'skipped')),
+  -- For 'review' this is the best guess, and may be null.
+  language          TEXT,
+  category          TEXT        NOT NULL CHECK (category IN ('watching', 'listening', 'reading', 'study', 'speaking')),
+  title             TEXT        NOT NULL,
+  -- Show, podcast, channel, or deck. What the "top titles" list groups by.
+  series            TEXT,
+  source            TEXT        NOT NULL,
+  library           TEXT,
+  url               TEXT,
+  occurred_at       TIMESTAMPTZ NOT NULL,
+  seconds           INTEGER     NOT NULL CHECK (seconds BETWEEN 0 AND 86400),
+  -- True when nobody measured the time: a full runtime was assumed.
+  estimated         BOOLEAN     NOT NULL DEFAULT false,
+  -- A language code, 'none' for no subtitles, or null when unknown.
+  subtitle_language TEXT,
+  -- What the file claimed, kept even when a rule overrode it.
+  tagged_language   TEXT,
+  -- One plain sentence on how the language was decided.
+  language_reason   TEXT,
+  -- Things counted other than time, such as reviews, pages, or characters.
+  units             INTEGER,
+  unit_name         TEXT,
+  notes             TEXT,
+  -- Stable identifiers for the media itself (video id, rating key, item id), so
+  -- a later feature can fetch its subtitles without guessing from the title.
+  media_ref         JSONB       NOT NULL DEFAULT '{}',
+  connection_id     UUID        REFERENCES connections(id) ON DELETE SET NULL,
+  -- Unique per user. What makes re-importing the same thing harmless.
+  external_id       TEXT,
+  created_at        TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS entries_external_idx ON entries (user_id, external_id) WHERE external_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS entries_timeline_idx ON entries (user_id, status, occurred_at DESC);
+
+-- Overrides for what a file's audio tag says.
+CREATE TABLE IF NOT EXISTS language_rules (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id       UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  -- Null applies to every source.
+  connection_id UUID REFERENCES connections(id) ON DELETE CASCADE,
+  scope         TEXT NOT NULL CHECK (scope IN ('series', 'library')),
+  value         TEXT NOT NULL,
+  -- 'assume' treats the audio as `language` unless the file shows a real dub.
+  action        TEXT NOT NULL CHECK (action IN ('assume', 'skip')),
+  language      TEXT,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK (action = 'skip' OR language IS NOT NULL)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS language_rules_idx ON language_rules
+  (user_id, scope, lower(value), COALESCE(connection_id, '00000000-0000-0000-0000-000000000000'));
+
+-- Playback in progress. In the database rather than in memory so restarting the
+-- worker halfway through a film does not lose the first half.
+CREATE TABLE IF NOT EXISTS live_sessions (
+  connection_id UUID             NOT NULL REFERENCES connections(id) ON DELETE CASCADE,
+  key           TEXT             NOT NULL,
+  started_at    TIMESTAMPTZ      NOT NULL,
+  last_seen_at  TIMESTAMPTZ      NOT NULL,
+  playing       BOOLEAN          NOT NULL,
+  seconds       DOUBLE PRECISION NOT NULL DEFAULT 0,
+  item          JSONB            NOT NULL,
+  PRIMARY KEY (connection_id, key)
+);
+
+-- Bulk imports, worked through slowly so a large file does not hammer YouTube.
+CREATE TABLE IF NOT EXISTS import_items (
+  id          BIGSERIAL PRIMARY KEY,
+  user_id     UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  url         TEXT        NOT NULL,
+  title       TEXT,
+  occurred_at TIMESTAMPTZ NOT NULL,
+  attempts    SMALLINT    NOT NULL DEFAULT 0,
+  retry_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  error       TEXT,
+  UNIQUE (user_id, url, occurred_at)
+);
+
+-- Subtitles with timings, shared by everyone, keyed by what they belong to
+-- ("youtube:<id>:ja").
+CREATE TABLE IF NOT EXISTS transcripts (
+  media_key  TEXT PRIMARY KEY,
+  language   TEXT        NOT NULL,
+  automatic  BOOLEAN     NOT NULL,
+  lines      JSONB       NOT NULL,
+  fetched_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- JMdict, loaded by the worker. `terms` holds every spelling and reading, which
+-- is what a lookup searches.
+CREATE TABLE IF NOT EXISTS dictionary_entries (
+  id     INTEGER PRIMARY KEY,
+  common BOOLEAN NOT NULL,
+  data   JSONB   NOT NULL
+);
+CREATE TABLE IF NOT EXISTS dictionary_terms (
+  term     TEXT    NOT NULL,
+  entry_id INTEGER NOT NULL REFERENCES dictionary_entries(id) ON DELETE CASCADE,
+  PRIMARY KEY (term, entry_id)
+);
+CREATE TABLE IF NOT EXISTS dictionary_versions (
+  language TEXT PRIMARY KEY,
+  version  TEXT        NOT NULL,
+  loaded_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

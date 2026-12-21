@@ -1,0 +1,77 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { Pool, type PoolClient, type QueryResultRow } from "pg";
+
+/**
+ * Postgres access, shared by the web server and the worker.
+ *
+ * There is no in-memory fallback. Everything here belongs to an account, and
+ * accounts live in the database, so without one there is nothing to show.
+ */
+
+// Cached on globalThis so Next's dev-mode module reloading does not leak pools.
+const cache = globalThis as unknown as { zukePool?: Pool; zukeReady?: Promise<void> };
+
+export class DatabaseUnavailable extends Error {}
+
+export function pool(): Pool {
+  const url = process.env.DATABASE_URL ?? (process.env.NODE_ENV === "production" ? undefined : "postgres://zuke:zuke@localhost:5433/zuke");
+  if (!url) throw new DatabaseUnavailable("DATABASE_URL is not set.");
+  if (!cache.zukePool) {
+    cache.zukePool = new Pool({ connectionString: url, max: 8, connectionTimeoutMillis: 5000 });
+    // Without a listener, an idle client dropped by a postgres restart is an
+    // unhandled error event, which kills the process.
+    cache.zukePool.on("error", (err) => console.error("postgres:", err.message));
+  }
+  return cache.zukePool;
+}
+
+async function applySchema() {
+  const sql = await readFile(path.join(process.cwd(), "db", "schema.sql"), "utf8");
+  const client = await pool().connect();
+  try {
+    // The web server and the worker boot together. Concurrent CREATE TABLE IF
+    // NOT EXISTS can still collide, so they take turns.
+    await client.query("SELECT pg_advisory_lock(7285001)");
+    await client.query(sql);
+  } finally {
+    await client.query("SELECT pg_advisory_unlock(7285001)").catch(() => {});
+    client.release();
+  }
+}
+
+export function ready(): Promise<void> {
+  cache.zukeReady ??= applySchema().catch((err) => {
+    // Not memoized on failure, so the next request tries again once postgres is up.
+    cache.zukeReady = undefined;
+    throw err instanceof DatabaseUnavailable ? err : new DatabaseUnavailable(err?.message || "Postgres is unreachable.");
+  });
+  return cache.zukeReady;
+}
+
+export type Queryable = Pick<PoolClient, "query">;
+
+export async function query<T extends QueryResultRow>(sql: string, params: unknown[] = []): Promise<T[]> {
+  await ready();
+  return (await pool().query<T>(sql, params)).rows;
+}
+
+export async function one<T extends QueryResultRow>(sql: string, params: unknown[] = []): Promise<T | null> {
+  return (await query<T>(sql, params))[0] ?? null;
+}
+
+export async function transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
+  await ready();
+  const client = await pool().connect();
+  try {
+    await client.query("BEGIN");
+    const result = await work(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
