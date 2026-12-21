@@ -6,7 +6,7 @@ import { classMatches, deinflect } from "../lib/japanese";
 import { clockSeconds, readFeed } from "../lib/links";
 import { readChunks } from "../lib/sources/youtubeTv";
 import { streaks } from "../lib/stats";
-import { dayStart, localDay, zonedTime } from "../lib/time";
+import { dayStart, localDay, readDate, wallClock, zonedTime } from "../lib/time";
 import { chooseTrack, readJson3 } from "../lib/transcripts";
 import { isoDurationSeconds, readPlayerResponse, youtubeIds } from "../lib/youtube";
 import { pageForLink, startSeconds } from "../lib/youtubeIds";
@@ -23,17 +23,36 @@ describe("files", () => {
     assert.deepEqual([e!.language, e!.seconds, e!.category, e!.occurred_at.toISOString()], ["ja", 1800, "watching", "2026-03-08T19:00:00.000Z"]);
     assert.throws(() => readZukeCsv("title,minutes\nok,5\nbad,-3\n", ["ja"], "UTC"), /Line 3/);
   });
+  it("keeps repeated rows apart, and reads the same file the same way twice", () => {
+    const file = "date,title,minutes,notes\n2026-12-01,Anki,10,\n2026-12-01,Anki,10,\n12/2/2026,Excel,30,'- first point\n,Undated,5,";
+    const [first, second] = [readZukeCsv(file, ["ja"], "Pacific/Honolulu"), readZukeCsv(file, ["ja"], "Pacific/Honolulu")];
+    assert.equal(new Set(first.map((e) => e.external_id)).size, 4);
+    assert.deepEqual(first.map((e) => e.external_id), second.map((e) => e.external_id));
+    assert.deepEqual([localDay(first[2]!.occurred_at, "Pacific/Honolulu", 0), first[2]!.notes], ["2026-12-02", "- first point"]);
+    assert.throws(() => readZukeCsv("date,title,minutes\n2026-02-30,x,5", ["ja"], "UTC"), /Line 2: "2026-02-30" is not a date/);
+    assert.deepEqual(readZukeCsv("date,title,minutes\n", ["ja"], "UTC"), []);
+  });
+  it("reads dates as the person who wrote them meant", () => {
+    const at = (text: string) => { const d = readDate(text, "Asia/Tokyo"); return d && wallClock(d.at, "Asia/Tokyo"); };
+    assert.deepEqual(["2026-12-01 08:00", "2026-12-01T08:00:00", "12/1/2026", "31/12/2026 9:05 PM", "2026-12-01T00:00:00Z", "Dec 5, 2026", "12/1/2026 12:15 am"].map(at), ["2026-12-01T08:00", "2026-12-01T08:00", "2026-12-01T12:00", "2026-12-31T21:05", "2026-12-01T09:00", "2026-12-05T12:00", "2026-12-01T00:15"]);
+    assert.deepEqual(["2025-13-01", "0000-00-00", "soon", "2026-01-01 25:99", "2026-01-01T99:00:00Z"].map(at), [null, null, null, null, null]);
+  });
+  it("applies remembered answers to Netflix", () => {
+    const csv = `Profile Name,Start Time,Duration,Title,Supplemental Video Type\nJ,2026-01-02 03:04:05,00:23:11,深夜食堂: Season 1: A,\nJ,2026-01-02 04:04:05,00:23:11,The Crown: Season 1: B,\nJ,2026-01-02 05:04:05,00:23:11,New: Season 1: C,`;
+    const rules = [{ action: "assume" as const, language: "ja", scope: "series" as const, value: "深夜食堂" }, { action: "skip" as const, language: null, scope: "series" as const, value: "The Crown" }];
+    assert.deepEqual(readNetflixCsv(csv, null, new Date(0), ["ja"], rules).entries.map((e) => [e.series, e.status]), [["深夜食堂", "logged"], ["New", "review"]]);
+  });
   it("reads Netflix sessions into review, without trailers or other profiles", () => {
     const csv = `Profile Name,Start Time,Duration,Attributes,Title,Supplemental Video Type,Device Type,Bookmark,Latest Bookmark,Country
 J,2026-01-02 03:04:05,00:23:11,,Midnight Diner: Season 1: Tan-men (Episode 1),,TV,,,US
 J,2026-01-02 03:00:00,00:01:30,,Trailer,TRAILER,TV,,,US
 Other,2026-01-02 03:04:05,00:20:00,,The Crown,,TV,,,US
 J,2020-01-02 03:04:05,00:20:00,,Old,,TV,,,US`;
-    const { entries, profiles } = readNetflixCsv(csv, "J", new Date("2025-01-01"));
+    const { entries, profiles } = readNetflixCsv(csv, "J", new Date("2025-01-01"), ["ja"], []);
     assert.deepEqual(profiles, ["J", "Other"]);
     assert.equal(entries.length, 1);
     assert.deepEqual([entries[0]!.series, entries[0]!.seconds, entries[0]!.status], ["Midnight Diner", 1391, "review"]);
-    assert.throws(() => readNetflixCsv("Title,Date\nX,1/1/26\n", null, new Date(0)), /ViewingActivity/);
+    assert.throws(() => readNetflixCsv("Title,Date\nX,1/1/26\n", null, new Date(0), ["ja"], []), /ViewingActivity/);
   });
   it("reads Takeout, leaving out ads and removed videos", () => {
     const items = readTakeout(JSON.stringify([
@@ -42,6 +61,8 @@ J,2020-01-02 03:04:05,00:20:00,,Old,,TV,,,US`;
       { title: "Watched a video that has been removed", time: "2026-02-01T00:00:00Z" },
     ]), new Date(0));
     assert.deepEqual(items.map((i) => i.title), ["A"]);
+    assert.throws(() => readTakeout('[{"ts":"2026-02-01T00:00:00Z","ms_played":5}]', new Date(0)), /watch-history/);
+    assert.deepEqual(readTakeout('[null,{"title":5,"titleUrl":7,"time":"2026-02-01T00:00:00Z","details":{"a":1}}]', new Date(0)), []);
   });
   it("reads both kinds of Spotify export", () => {
     const podcast = (ts: string, minutes: number, show: string, episode: string, id: string) => ({ ts, ms_played: minutes * 60_000, episode_name: episode, episode_show_name: show, spotify_episode_uri: `spotify:episode:${id}`, master_metadata_track_name: null });
@@ -65,6 +86,8 @@ J,2020-01-02 03:04:05,00:20:00,,Old,,TV,,,US`;
   it("finds the right file inside a zip", () => {
     const zip = writeZip([{ name: "Takeout/archive.html", data: Buffer.from("no") }, { name: "Takeout/history/watch-history.json", data: Buffer.from("[1]") }]);
     assert.deepEqual(unpack(zip, /watch-history\.json$/, "x"), ["[1]"]);
+    const twin = writeZip([{ name: "__MACOSX/x/._watch-history.json", data: Buffer.from("junk") }, { name: "x/watch-history.json", data: Buffer.from("[2]") }]);
+    assert.deepEqual(unpack(twin, /watch-history\.json$/, "x"), ["[2]"]);
     assert.deepEqual(unpack(Buffer.from("title,minutes"), /never/, "x"), ["title,minutes"]);
     assert.throws(() => unpack(zip, /ViewingActivity/, "ViewingActivity.csv"), /There is no ViewingActivity.csv/);
     assert.throws(() => unpack(zip.subarray(0, 60), /x/, "x"), /damaged/);

@@ -2,7 +2,7 @@ import { InvalidInput, judge, LIMITS, parseEntry, type NewEntry } from "./entrie
 import type { Rule } from "./decide";
 import { languageOfScript } from "./languages";
 import { SPOTIFY_SONGS } from "./sources/spotify";
-import { zonedTime } from "./time";
+import { dayStart, readDate } from "./time";
 import { youtubeIds } from "./youtube";
 import { isZip, readZip } from "./zip";
 
@@ -10,10 +10,11 @@ import { isZip, readZip } from "./zip";
 
 /** Services send their exports as a zip, so the whole thing can be handed over without unpacking it first. */
 export function unpack(bytes: Buffer, wanted: RegExp, name: string): string[] {
-  if (!isZip(bytes)) return [bytes.toString("utf8")];
+  if (!isZip(bytes)) return [bytes.toString("utf8").replaceAll("\0", "")];
   const found: string[] = [];
   try {
-    for (const file of readZip(bytes)) if (wanted.test(file.name)) found.push(file.data().toString("utf8"));
+    // A Mac adds a hidden twin of every file it zips.
+    for (const file of readZip(bytes)) if (wanted.test(file.name) && !/(^|\/)(__MACOSX\/|\._)/.test(file.name)) found.push(file.data().toString("utf8"));
   } catch {
     throw new InvalidInput("That zip file is damaged or was cut short.");
   }
@@ -47,6 +48,8 @@ const csvCell = (value: unknown) => {
   if (typeof value === "string" && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
+/** Takes back the mark csvCell() adds, so a file survives going out and coming in. */
+const plainCell = (value: string | undefined) => value?.replace(/^'(?=[=+\-@])/, "");
 export const toCsv = (header: string[], rows: unknown[][]) => [header, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
 
 const EXPECTED = "date, title, minutes, category, language, series, url, subtitles, notes";
@@ -54,20 +57,27 @@ const EXPECTED = "date, title, minutes, category, language, series, url, subtitl
 /** Zuke's own format, which is also what the export writes. */
 export function readZukeCsv(text: string, targets: string[], timezone: string): NewEntry[] {
   const rows = parseCsv(text);
-  if (!rows[0] || !("title" in rows[0]) || !("minutes" in rows[0])) throw new InvalidInput(`The first line must name the columns: ${EXPECTED}. Only title and minutes are required.`);
+  const header = text.split(/\r?\n/, 1)[0]!.toLowerCase();
+  if (!/\btitle\b/.test(header) || !/\bminutes\b/.test(header)) throw new InvalidInput(`The first line must name the columns: ${EXPECTED}. Only title and minutes are required.`);
+  const seen = new Map<string, number>();
   return rows.map((r, i) => {
     try {
-      const day = /^(\d{4}-\d{2}-\d{2})$/.exec(r.date ?? "")?.[1];
+      const date = r.date ? readDate(r.date, timezone) : null;
+      if (r.date && !date) throw new InvalidInput(`"${r.date.slice(0, 40)}" is not a date. Write it like 2026-12-31.`);
+      // Noon can still be ahead of whoever imports today's row in the morning.
+      const occurred = date && !date.hasTime && dayStart(date.at, timezone, 0) <= new Date() ? new Date(Math.min(date.at.getTime(), Date.now())) : date?.at;
       const entry = parseEntry(
         {
-          title: r.title, seconds: Number(r.minutes) * 60, category: (r.category || "watching").toLowerCase(), language: r.language, series: r.series,
-          url: r.url, notes: r.notes, subtitle_language: r.subtitles, units: r.units, unit_name: r.unit_name, source: "import",
-          // Noon, so a date with no time cannot slide into a neighboring day.
-          occurred_at: day ? zonedTime(day, 12, 0, timezone) : r.date || undefined,
+          title: plainCell(r.title), seconds: Number(r.minutes) * 60, category: (r.category || "watching").toLowerCase(), language: r.language, series: plainCell(r.series),
+          url: r.url, notes: plainCell(r.notes), subtitle_language: r.subtitles, units: r.units, unit_name: plainCell(r.unit_name), source: "import", occurred_at: occurred,
         },
         targets,
       );
-      return { ...entry, external_id: `csv:${entry.occurred_at.toISOString()}:${entry.title}:${entry.seconds}` };
+      // The same file twice is one import, but the same row twice in one file is two sessions.
+      const row = `csv:${date ? date.at.toISOString() : "undated"}:${entry.title}:${entry.seconds}`.slice(0, 290);
+      const times = seen.get(row) ?? 0;
+      seen.set(row, times + 1);
+      return { ...entry, external_id: times ? `${row}:${times + 1}` : row };
     } catch (err) {
       throw new InvalidInput(`Line ${i + 2}: ${(err as Error).message}`);
     }
@@ -80,7 +90,7 @@ export function readZukeCsv(text: string, targets: string[], timezone: string): 
  * It has real watch times but no audio language, so everything lands in review
  * grouped by show, where one answer settles the whole series.
  */
-export function readNetflixCsv(text: string, profile: string | null, since: Date): { entries: NewEntry[]; profiles: string[] } {
+export function readNetflixCsv(text: string, profile: string | null, since: Date, targets: string[], rules: Rule[]): { entries: NewEntry[]; profiles: string[] } {
   const rows = parseCsv(text);
   const first = rows[0];
   if (!first || !("start time" in first) || !("duration" in first)) {
@@ -98,33 +108,36 @@ export function readNetflixCsv(text: string, profile: string | null, since: Date
     if (!(seconds >= 60) || Number.isNaN(started.getTime()) || started < since) continue;
     const title = (r.title ?? "Untitled").slice(0, LIMITS.title);
     const parts = title.split(/:\s(?=Season|Part|Volume|Chapter|Series|Limited|Episode|シーズン)/i);
+    const series = (parts.length > 1 ? parts[0]! : title).slice(0, LIMITS.series);
+    const verdict = judge({ category: "watching", title, series, library: null, url: null, tracks: [], originalLanguage: languageOfScript(title), subtitleLanguage: null, mediaRef: {} }, { targets, rules });
+    if (verdict.status === "skipped") continue;
     entries.push({
-      status: "review", language: languageOfScript(title), language_reason: "Netflix does not say which audio language was played.", category: "watching",
-      title, series: parts.length > 1 ? parts[0]!.slice(0, LIMITS.series) : title.slice(0, LIMITS.series), source: "netflix", occurred_at: started, seconds: Math.min(seconds, LIMITS.maxSeconds),
+      ...verdict, language_reason: verdict.status === "review" ? "Netflix does not say which audio language was played." : verdict.language_reason, category: "watching",
+      title, series, source: "netflix", occurred_at: started, seconds: Math.min(seconds, LIMITS.maxSeconds),
       external_id: `netflix:${r["profile name"] ?? ""}:${r["start time"]}:${title}`,
     });
   }
   return { entries, profiles };
 }
 
-type TakeoutItem = { title?: string; titleUrl?: string; time?: string; details?: { name?: string }[] };
+type TakeoutItem = { title?: unknown; titleUrl?: unknown; time?: unknown; details?: unknown };
 
 /** Google Takeout's watch-history.json, which covers phones and TVs but says nothing about length or language. */
 export function readTakeout(text: string, since: Date): { url: string; title: string; occurred_at: Date }[] {
-  let items: TakeoutItem[];
+  let items: (TakeoutItem | null)[];
   try {
     items = JSON.parse(text);
   } catch {
     throw new InvalidInput("That is not JSON. In Google Takeout, set the history format to JSON instead of HTML.");
   }
-  if (!Array.isArray(items)) throw new InvalidInput("This needs watch-history.json from Google Takeout.");
+  if (!Array.isArray(items) || (items.length > 0 && !items.some((i) => i?.time && (i.titleUrl || i.title)))) throw new InvalidInput("This needs watch-history.json from Google Takeout.");
   const out: { url: string; title: string; occurred_at: Date }[] = [];
   for (const item of items) {
-    const id = item.titleUrl ? youtubeIds(item.titleUrl)?.video : null;
-    const time = new Date(item.time ?? "");
-    if (!id || Number.isNaN(time.getTime()) || time < since) continue;
-    if (item.details?.some((d) => d.name === "From Google Ads")) continue;
-    out.push({ url: `https://www.youtube.com/watch?v=${id}`, title: (item.title ?? "").replace(/^Watched /, "").slice(0, LIMITS.title), occurred_at: time });
+    const id = typeof item?.titleUrl === "string" ? youtubeIds(item.titleUrl)?.video : null;
+    const time = new Date(String(item?.time ?? ""));
+    if (!item || !id || Number.isNaN(time.getTime()) || time < since) continue;
+    if (JSON.stringify(item.details ?? "").includes("From Google Ads")) continue;
+    out.push({ url: `https://www.youtube.com/watch?v=${id}`, title: String(item.title ?? "").replace(/^Watched /, "").slice(0, LIMITS.title), occurred_at: time });
   }
   return out;
 }
@@ -161,10 +174,11 @@ export function readSpotify(texts: string[], { since, songs, targets, rules, tim
     known.seconds += seconds;
     if (started < known.occurred_at) known.occurred_at = started;
   };
-  for (const p of plays) {
-    const seconds = Number(p?.ms_played ?? p?.msPlayed) / 1000;
+  for (const play of plays) {
+    const p = Object.fromEntries(Object.entries(play ?? {}).filter(([key, v]) => typeof v === (/^ms_?played$/i.test(key) ? "number" : "string"))) as SpotifyPlay;
+    const seconds = Number(p.ms_played ?? p.msPlayed) / 1000;
     // Both formats give the moment it stopped, in UTC.
-    const ended = new Date(p?.ts ?? `${(p?.endTime ?? "").replace(" ", "T")}Z`);
+    const ended = new Date(p.ts ?? `${(p.endTime ?? "").replace(" ", "T")}Z`);
     const started = new Date(ended.getTime() - seconds * 1000);
     if (!(seconds > 0) || Number.isNaN(started.getTime()) || started < since) continue;
     const day = calendar.format(started);

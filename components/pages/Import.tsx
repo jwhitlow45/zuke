@@ -49,10 +49,10 @@ function Importer({ kind }: { kind: keyof typeof KINDS }) {
   const [profiles, setProfiles] = useState<string[] | null>(null);
   const [profile, setProfile] = useState("");
   const [result, setResult] = useState<Reply | null>(null);
-  const { busy, error, run } = useAction();
+  const { busy, error, setError, run } = useAction();
   const choose = (chosen: File | undefined) => {
     if (!chosen) return;
-    setResult(null); setProfiles(null); setProfile(""); setFile(chosen);
+    setResult(null); setProfiles(null); setProfile(""); setError(null); setFile(chosen);
   };
   return (
     <form
