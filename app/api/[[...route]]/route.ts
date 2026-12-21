@@ -6,6 +6,7 @@ import { hashToken, newToken } from "@/lib/crypto";
 import { DatabaseUnavailable, one, query, ready, transaction } from "@/lib/db";
 import { dictionaryReady, lookup } from "@/lib/dictionary";
 import { insertEntry, InvalidInput, parseEntry } from "@/lib/entries";
+import { duration } from "@/lib/format";
 import { readNetflixCsv, readTakeout, readZukeCsv, toCsv } from "@/lib/imports";
 import { hasDictionary, normalizeLanguage } from "@/lib/languages";
 import { explainError } from "@/lib/net";
@@ -290,8 +291,14 @@ export async function POST(req: NextRequest, { params }: Context) {
     if (route.join("/") === "ingest") {
       const bearer = /^Bearer (zuke_\S+)$/.exec(req.headers.get("authorization") ?? "")?.[1];
       const user = bearer ? await auth.userForApiToken(bearer) : null;
-      if (!user) return fail("Missing or unknown API token.", 401);
-      return ingest(await readBody(req), user);
+      if (!user) return json({ error: "Missing or unknown API token.", message: "Not logged. Zuke does not know this shortcut's token. Make a new one in Settings." }, 401);
+      try {
+        return await ingest(await readBody(req), user);
+      } catch (err) {
+        if (!(err instanceof InvalidInput)) throw err;
+        // A phone shortcut shows `message` whatever happened, since it cannot easily tell a failure from a success.
+        return json({ error: err.message, message: `Not logged. ${err.message}` }, 400);
+      }
     }
 
     if (!sameOrigin(req)) return fail("This request came from another site.", 403);
@@ -320,7 +327,7 @@ async function ingest(body: Body, user: auth.User): Promise<Response> {
   const entry = parseEntry({ source: "api", ...input }, targets);
   const externalId = entry.external_id ? `api:${entry.external_id}` : null;
   const id = await transaction((db) => insertEntry(db, user.id, { ...entry, external_id: externalId }, "set"));
-  return json({ id, title: entry.title, minutes: Math.round(entry.seconds / 60), language: entry.language }, 201);
+  return json({ id, title: entry.title, minutes: Math.round(entry.seconds / 60), language: entry.language, message: `Logged ${duration(entry.seconds)}: ${entry.title}` }, 201);
 }
 
 export async function GET(req: NextRequest, { params }: Context) {

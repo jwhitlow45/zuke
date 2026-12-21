@@ -197,6 +197,18 @@ export function Password() {
   );
 }
 
+/** One set of instructions, closed until wanted. Opening one closes the others. */
+function Guide({ title, note, children }: { title: string; note: string; children: ReactNode }) {
+  return (
+    <details className="guide" name="guide">
+      <summary><span><strong>{title}</strong><span>{note}</span></span></summary>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 10, padding: "2px 14px 14px", fontSize: 15, color: C.muted }}>{children}</div>
+    </details>
+  );
+}
+
+const FROM_SHARE_SHEET = "Show it in the share sheet, and accept URLs and text. Get the URLs from the shortcut input and keep the first one. If there is no input, use the clipboard.";
+
 export function Tokens({ tokens }: { tokens: Token[] }) {
   const router = useRouter();
   const [name, setName] = useState("");
@@ -204,45 +216,66 @@ export function Tokens({ tokens }: { tokens: Token[] }) {
   const [origin, setOrigin] = useState("");
   useEffect(() => setOrigin(location.origin), []);
   const [made, setMade] = useState<string | null>(null);
+  const [shortcut, setShortcut] = useState<string | null>(null);
   const { busy, error, run } = useAction();
+  const create = async (name: string) => { const { token } = await api<{ token: string }>("tokens", { body: { name } }); router.refresh(); return token; };
+  const add = <p>In the Shortcuts app, tap{"\u00a0"}+ and paste this description.</p>;
   return (
-    <Card>
-      <div style={stack}>
-        <div style={{ display: "grid", gap: 8, color: C.muted, fontSize: 15 }}>
-          <p><strong style={{ color: C.text }}>iPhone</strong>: share a video and it opens in{"\u00a0"}Zuke. In the Shortcuts app, tap{"\u00a0"}+ and paste this description.</p>
-          <Recipe text={`Make a shortcut named Watch in Zuke. Show it in the share sheet, and accept URLs and text. Get the URLs from the shortcut input and keep the first one. If there is no input, use the clipboard. URL encode that link. Then open the URL ${origin}/watch?url= with the encoded link added directly to the end. Do not ask me anything and do not show a result.`} />
+    <div style={{ display: "grid", gap: 12 }}>
+      <Card style={{ padding: 0, overflow: "hidden" }}>
+        <Guide title="Watch in Zuke" note="iPhone: share a video to open it here">
+          {add}
+          <Recipe text={`Make a shortcut named Watch in Zuke. ${FROM_SHARE_SHEET} URL encode that link. Then open the URL ${origin}/watch?url= with the encoded link added directly to the end. Do not ask me anything and do not show a result.`} />
           <p>iOS opens links in Safari instead of the Home{"\u00a0"}Screen app, so sign in there{"\u00a0"}once.</p>
-          <p><strong style={{ color: C.text }}>Android</strong>: install Zuke from the browser menu, then share videos to it.</p>
-        </div>
-        <details style={{ minWidth: 0 }}>
-        <summary style={{ color: C.accent, fontWeight: 600 }}>Log without opening Zuke</summary>
-        <p style={{ fontSize: 14, color: C.muted, marginTop: 8 }}>Create a token below, then have a script or shortcut send this.</p>
-        <pre className="scroll-x" style={{ padding: 14, borderRadius: 12, background: C.sunken, fontSize: 13, margin: "8px 0" }}>{`POST ${origin}/api/ingest
+        </Guide>
+        <Guide title="Log to Zuke" note="iPhone: log a video without opening Zuke">
+          {shortcut ? (
+            <>
+              {add}
+              <Recipe text={`Make a shortcut named Log to Zuke. ${FROM_SHARE_SHEET} Then use Get Contents of URL on ${origin}/api/ingest with the method POST, a header named Authorization with the value Bearer ${shortcut}, and a JSON request body with one text field named url set to that link. From the dictionary it returns, get the value for message and show it as a notification. Do not ask me anything.`} />
+              <p>It includes a key that can only add to your log. Copy it now, because it is not shown{"\u00a0"}again.</p>
+            </>
+          ) : (
+            <>
+              <p>Logs the whole length of the video. The instructions include a key made for this phone.</p>
+              <button type="button" className="button primary" style={{ justifySelf: "start" }} disabled={busy || !origin} onClick={() => void run(async () => setShortcut(await create("iPhone shortcut")))}>Make the instructions</button>
+            </>
+          )}
+        </Guide>
+        <Guide title="Android" note="Share videos straight to Zuke">
+          <p>Install Zuke from the browser menu. It then appears wherever you can share a{"\u00a0"}video.</p>
+        </Guide>
+        <Guide title="Your own script" note="Log anything from another program">
+          <p>Send this with a token. Without a link, send title, seconds, category, and language.</p>
+          <pre className="scroll-x" style={{ padding: 14, borderRadius: 12, background: C.sunken, color: C.text, fontSize: 13, margin: 0 }}>{`POST ${origin}/api/ingest
 Authorization: Bearer <token>
 Content-Type: application/json
 
 {"url": "https://youtu.be/..."}`}</pre>
-        <p style={{ fontSize: 14, color: C.muted }}>Anything without a link works too: send title, seconds, category, and language.</p>
-        </details>
-        {made ? (
-          <Secret label="New token" value={made} note="Copy it now. It is not shown again." />
-        ) : (
-          <form style={{ display: "flex", gap: 10, alignItems: "end" }} onSubmit={(e) => { e.preventDefault(); void run(async () => { setMade((await api<{ token: string }>("tokens", { body: { name } })).token); setName(""); router.refresh(); }); }}>
-            <div style={{ flex: 1, minWidth: 0 }}><Field label="Name for a new token"><input className="field" placeholder="iPhone" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required /></Field></div>
-            <button className="button" disabled={busy}>Create</button>
-          </form>
-        )}
-        {error && <Notice tone="error">{error}</Notice>}
-        <ul>
-          {tokens.map((t) => (
-            <li key={t.id} style={{ display: "flex", alignItems: "center", gap: 10, borderTop: `1px solid ${C.line}`, padding: "8px 0" }}>
-              <span style={{ flex: 1 }}>{t.name} <span style={{ color: C.muted, fontSize: 14 }}>{t.last_used ? `used ${t.last_used}` : "never used"}</span></span>
-              <button type="button" className="button small danger" disabled={busy} onClick={() => run(async () => { await api(`tokens/${t.id}`, { method: "DELETE" }); setMade(null); router.refresh(); })}>Revoke</button>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </Card>
+          {made ? (
+            <Secret label="New token" value={made} note="Copy it now. It is not shown again." />
+          ) : (
+            <form style={{ display: "flex", gap: 10, alignItems: "end" }} onSubmit={(e) => { e.preventDefault(); void run(async () => { setMade(await create(name)); setName(""); }); }}>
+              <div style={{ flex: 1, minWidth: 0 }}><Field label="Name for a new token"><input className="field" placeholder="Home server" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required /></Field></div>
+              <button className="button" disabled={busy}>Create</button>
+            </form>
+          )}
+        </Guide>
+      </Card>
+      {error && <Notice tone="error">{error}</Notice>}
+      {tokens.length > 0 && (
+        <Card title="Tokens in use">
+          <ul>
+            {tokens.map((t, i) => (
+              <li key={t.id} style={{ display: "flex", alignItems: "center", gap: 10, borderTop: i ? `1px solid ${C.line}` : 0, padding: "8px 0" }}>
+                <span style={{ flex: 1 }}>{t.name} <span style={{ color: C.muted, fontSize: 14 }}>{t.last_used ? `used ${t.last_used}` : "never used"}</span></span>
+                <button type="button" className="button small danger" disabled={busy} onClick={() => run(async () => { await api(`tokens/${t.id}`, { method: "DELETE" }); setMade(null); setShortcut(null); router.refresh(); })}>Revoke</button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </div>
   );
 }
 

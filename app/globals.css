@@ -169,6 +169,14 @@ select.field {
 .setting { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 12px 6px 14px; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; text-decoration: none; }
 .setting > span + span { font-weight: 400; font-size: 14px; }
 .setting[aria-current="page"] { background: var(--accent-wash); }
+
+.guide + .guide { border-top: 1px solid var(--line); }
+.guide > summary { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 14px; list-style: none; }
+.guide > summary::-webkit-details-marker { display: none; }
+.guide > summary > span { display: grid; flex: 1; min-width: 0; line-height: 1.35; }
+.guide > summary > span > span { font-size: 14px; color: var(--muted); }
+.guide > summary::after { content: ""; width: 9px; height: 9px; margin: -4px 4px 0 0; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .2s var(--spring), margin .2s; }
+.guide[open] > summary::after { transform: rotate(225deg); margin-top: 4px; }
 .settings { display: grid; gap: 12px; }
 .settings:not([data-index]) > :not(.settings-page) { display: none; }
 .settings-list { display: grid; gap: 14px; }
