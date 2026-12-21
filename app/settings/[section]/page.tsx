@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { Filling, Learning, Password, People, Rules, SignOut, Tokens, TwoFactor, type Member, type Rule, type Token } from "@/components/pages/Settings";
+import { Password, People, Rules, SignOut, Time, Tokens, TwoFactor, type Member, type Rule, type Token } from "@/components/pages/Settings";
 import { SettingsFrame } from "@/components/SettingsFrame";
 import { Shell } from "@/components/Shell";
 import { Card, PageTitle } from "@/components/ui";
@@ -12,8 +12,7 @@ import { requireUser } from "@/lib/session";
 type Section = { title: string; note?: string; show: (user: User) => ReactNode | Promise<ReactNode> };
 
 const SECTIONS: Record<string, Section> = {
-  learning: { title: "Languages and goals", show: (user) => <Learning user={user} timezones={Intl.supportedValuesOf("timeZone")} /> },
-  fill: { title: "What you fill", note: "Also the icon in the browser tab.", show: (user) => <Filling user={user} /> },
+  time: { title: "Time zone", note: "Decides which day something counts for.", show: (user) => <Time user={user} timezones={Intl.supportedValuesOf("timeZone")} /> },
   security: { title: "Signing in", show: (user) => <div className="columns"><TwoFactor user={user} required={mfaRequired()} must={false} /><Password /></div> },
   shortcuts: {
     title: "Phone shortcuts", note: "Log something from another app, or from a script.",

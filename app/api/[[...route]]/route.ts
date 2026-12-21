@@ -201,11 +201,14 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       if (id === "test") return json(await testConnection(user, body));
       return json({ id: await createConnection(user, body) }, 201);
     case "settings": {
-      const hour = Number(body.day_start_hour);
-      if (!isTimezone(body.timezone)) throw new InvalidInput("Choose a time zone.");
-      if (!Number.isInteger(hour) || hour < 0 || hour > 12) throw new InvalidInput("The day can start between midnight and noon.");
-      await auth.setLanguages(user.id, auth.parseLanguages(body.languages));
-      await query("UPDATE users SET timezone = $2, day_start_hour = $3 WHERE id = $1", [user.id, body.timezone, hour]);
+      // Either part can be sent alone, since each has a screen of its own.
+      if (body.languages !== undefined) await auth.setLanguages(user.id, auth.parseLanguages(body.languages));
+      if (body.timezone !== undefined || body.day_start_hour !== undefined) {
+        const hour = Number(body.day_start_hour);
+        if (!isTimezone(body.timezone)) throw new InvalidInput("Choose a time zone.");
+        if (!Number.isInteger(hour) || hour < 0 || hour > 12) throw new InvalidInput("The day can start between midnight and noon.");
+        await query("UPDATE users SET timezone = $2, day_start_hour = $3 WHERE id = $1", [user.id, body.timezone, hour]);
+      }
       return ok();
     }
     case "vessel":

@@ -158,7 +158,9 @@ select.field {
 .setting { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 12px 6px 14px; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; text-decoration: none; }
 .setting > span + span { font-weight: 400; font-size: 14px; }
 .setting[aria-current="page"] { background: var(--accent-wash); }
-.settings:not([data-index]) .settings-list, .settings[data-index] .settings-page { display: none; }
+.settings { display: grid; gap: 12px; }
+.settings:not([data-index]) > :not(.settings-page) { display: none; }
+.settings-list { display: grid; gap: 14px; }
 .link { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; }
 /* A filled shape, because a change of text color alone was too easy to miss. */
 .topbar .nav-link { border-radius: 999px; }
@@ -209,6 +211,8 @@ select.field {
 .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
 
 .vessels { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.vessels.row { display: flex; padding-bottom: 2px; }
+.vessels.row .vessel { flex: 0 0 88px; }
 .vessel { position: relative; display: grid; align-content: end; justify-items: center; gap: 4px; padding: 10px 6px 8px; border: 2px solid transparent; border-radius: 14px; font-size: 13px; font-weight: 600; text-align: center; cursor: pointer; }
 .vessel:has(:checked) { border-color: var(--accent); background: var(--accent-wash); }
 .vessel:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -242,8 +246,10 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
   .tabbar { display: none; }
   .columns.two { grid-template-columns: 1fr 1fr; }
   /* The second card spans both rows, so the first and third stack beside it. */
-  .settings { display: grid; grid-template-columns: 350px minmax(0, 1fr); gap: 20px; align-items: start; }
-  .settings.settings .settings-list, .settings.settings .settings-page { display: block; }
+  .settings { grid-template: "head page" auto "list page" 1fr / 350px minmax(0, 1fr); gap: 16px 20px; align-items: start; }
+  .settings.settings > * { display: block; }
+  .settings.settings > .settings-list { display: grid; }
+  .settings-page { grid-area: page; }
   .settings .back { display: none; }
   .columns.lead { grid-template-columns: minmax(300px, 350px) 1fr; grid-template-rows: auto 1fr; }
   .columns.lead > :nth-child(2) { grid-area: 1 / 2 / span 2; }

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useId } from "react";
+import { useCallback, useId } from "react";
 import { CATEGORIES, type Category } from "@/lib/categories";
 import { duration } from "@/lib/format";
 import { C, CATEGORY_COLOR } from "@/lib/theme";
@@ -170,10 +170,16 @@ export function Vessel({ id, today, goalSeconds, label }: { id: string; today: T
 
 const SAMPLE: Totals = { watching: 26, listening: 14, reading: 0, study: 10, speaking: 0 };
 
-export function VesselPicker({ languages, value, onChange }: { languages: string[]; value: string; onChange: (id: VesselId) => void }) {
+/** `row` keeps it to one line that scrolls sideways, where space matters more than seeing them all. */
+export function VesselPicker({ languages, value, onChange, row }: { languages: string[]; value: string; onChange: (id: VesselId) => void; row?: boolean }) {
   const name = useId();
+  // Starts with the chosen one in view, which may be far along the row.
+  const start = useCallback((list: HTMLDivElement | null) => {
+    const chosen = list?.querySelector<HTMLElement>(".vessel:has(:checked)");
+    if (list && chosen) list.scrollLeft = chosen.offsetLeft - list.offsetLeft - (list.clientWidth - chosen.offsetWidth) / 2;
+  }, []);
   return (
-    <div role="radiogroup" aria-label="What to fill" className="vessels">
+    <div role="radiogroup" aria-label="What to fill" ref={row ? start : undefined} className={row ? "vessels row scroll-x" : "vessels"}>
       {vesselsFor(languages).map((v) => (
         <label key={v.id} className="vessel">
           <input type="radio" name={name} className="sr-only" value={v.id} checked={value === v.id} onChange={() => onChange(v.id)} />

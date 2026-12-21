@@ -4,10 +4,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { User } from "@/lib/auth";
 import type { ConnectionView } from "@/lib/connections";
-import { duration } from "@/lib/format";
+import { together } from "@/lib/format";
 import { languageName } from "@/lib/languages";
 import { C } from "@/lib/theme";
 import { api } from "../api";
+import { GoalSlider } from "../GoalSlider";
 import { LanguageSelect } from "../LanguageSelect";
 import { TimezoneSelect } from "../TimezoneSelect";
 import { Card, Field, Notice } from "../ui";
@@ -49,16 +50,10 @@ function Goals({ value, onChange }: { value: Goal[]; onChange: (next: Goal[]) =>
     <div style={{ display: "grid", gap: 12 }}>
       {value.map((l) => (
         <Card key={l.language}>
-          <label style={{ display: "grid", gap: 4 }}>
-            <span style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
-              <span><strong>{languageName(l.language)}</strong> <span style={{ fontSize: 14, color: C.muted }}>{l.goal_minutes ? `${Math.round((l.goal_minutes * 365) / 60).toLocaleString("en")} hours a year` : "still tracked"}</span></span>
-              <strong style={{ fontSize: 28, letterSpacing: "-0.03em" }}>{l.goal_minutes ? duration(l.goal_minutes * 60) : "No goal"}</strong>
-            </span>
-            <input
-              type="range" min={0} max={480} step={15} value={l.goal_minutes} aria-valuetext={l.goal_minutes ? `${duration(l.goal_minutes * 60)} a day` : "No goal"}
-              onChange={(e) => onChange(value.map((x) => (x === l ? { ...x, goal_minutes: Number(e.target.value) } : x)))}
-            />
-          </label>
+          <GoalSlider
+            big label={languageName(l.language)} note={l.goal_minutes ? together(`${Math.round((l.goal_minutes * 365) / 60).toLocaleString("en")} hours a year`) : "still tracked"} minutes={l.goal_minutes}
+            onChange={(minutes) => onChange(value.map((x) => (x === l ? { ...x, goal_minutes: minutes } : x)))}
+          />
         </Card>
       ))}
     </div>

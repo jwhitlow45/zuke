@@ -1,11 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { User } from "@/lib/auth";
+import { together } from "@/lib/format";
 import { languageName } from "@/lib/languages";
 import { C } from "@/lib/theme";
 import { api } from "../api";
+import { GoalSlider } from "../GoalSlider";
 import { LanguageSelect } from "../LanguageSelect";
 import { TimezoneSelect } from "../TimezoneSelect";
 import { Card, Empty, Field, Notice } from "../ui";
@@ -31,48 +33,70 @@ function Secret({ label, value, note }: { label: string; value: string; note?: R
   );
 }
 
-export function Learning({ user, timezones }: { user: User; timezones: string[] }) {
+const SAVE_AFTER = 600;
+
+/** Saves by itself a moment after the last change, so a slider can move freely without a request for every step. */
+export function Learning({ user }: { user: User }) {
   const router = useRouter();
-  const [languages, setLanguages] = useState(user.languages.map((l) => ({ ...l, goal: String(l.goal_minutes) })));
+  const [languages, setLanguages] = useState(user.languages);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const { error, run } = useAction();
+  const change = (next: typeof languages) => {
+    setLanguages(next);
+    setSaved(false);
+    clearTimeout(timer.current);
+    // Not cancelled when leaving the page, so the last change is never lost.
+    timer.current = setTimeout(() => void run(async () => {
+      await api("settings", { body: { languages: next.map((l) => ({ language: l.language, goal_minutes: l.goal_minutes })) } });
+      setSaved(true);
+      router.refresh();
+    }), SAVE_AFTER);
+  };
+  return (
+    <Card title="Each day" aside={<span role="status" style={{ fontSize: 13, color: C.good }}>{saved && "Saved"}</span>}>
+      <div style={{ display: "grid", gap: 8 }}>
+        {languages.map((l) => (
+          <GoalSlider
+            key={l.language} label={languageName(l.language)} minutes={l.goal_minutes}
+            onChange={(minutes) => change(languages.map((x) => (x.language === l.language ? { ...x, goal_minutes: minutes } : x)))}
+            aside={languages.length > 1 && (
+              <button type="button" className="link" aria-label={removing === l.language ? `Stop tracking? ${languageName(l.language)}` : `Remove ${languageName(l.language)}`} style={{ fontSize: 14, color: C.danger, minHeight: 32 }} onClick={() => { if (removing !== l.language) return setRemoving(l.language); setRemoving(null); change(languages.filter((x) => x !== l)); }}>
+                {removing === l.language ? "Stop tracking?" : "Remove"}
+              </button>
+            )}
+          />
+        ))}
+        <LanguageSelect aria-label="Add a language" extra={[{ value: "", label: "Add a language" }]} value="" onChange={(e) => { const v = e.target.value; if (v && !languages.some((l) => l.language === v)) change([...languages, { language: v, goal_minutes: 30 }]); }} />
+        {error && <Notice tone="error">{error}</Notice>}
+      </div>
+    </Card>
+  );
+}
+
+export function Time({ user, timezones }: { user: User; timezones: string[] }) {
+  const router = useRouter();
   const [timezone, setTimezone] = useState(user.timezone);
   const [hour, setHour] = useState(user.day_start_hour);
-  const [adding, setAdding] = useState("");
   const [saved, setSaved] = useState(false);
-  const { busy, error, run } = useAction();
-  const change = (next: typeof languages) => { setLanguages(next); setSaved(false); };
+  const { error, run } = useAction();
+  const save = (zone: string, start: number) => {
+    setTimezone(zone); setHour(start); setSaved(false);
+    void run(async () => { await api("settings", { body: { timezone: zone, day_start_hour: start } }); setSaved(true); router.refresh(); });
+  };
   return (
     <Card>
-      <form style={stack} onSubmit={(e) => { e.preventDefault(); void run(async () => {
-        await api("settings", { body: { timezone, day_start_hour: hour, languages: languages.map((l) => ({ language: l.language, goal_minutes: Number(l.goal) })) } });
-        setSaved(true); router.refresh();
-      }); }}>
-        {languages.map((l) => (
-          <div key={l.language} style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <strong style={{ flex: 1, minWidth: 0 }}>{languageName(l.language)}</strong>
-            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, color: C.muted }}>
-                <input className="field" style={{ width: 84, color: C.text }} aria-label={`${languageName(l.language)}, minutes per day`} type="number" inputMode="numeric" min={0} max={1440} value={l.goal} onChange={(e) => change(languages.map((x) => (x === l ? { ...x, goal: e.target.value } : x)))} required />
-                min a day
-            </label>
-            {languages.length > 1 && <button type="button" className="button small quiet danger" onClick={() => change(languages.filter((x) => x !== l))} aria-label={`Stop tracking ${languageName(l.language)}`}>Remove</button>}
-          </div>
-        ))}
-        <Field label="Add a language">
-          <LanguageSelect extra={[{ value: "", label: "Choose one" }]} value={adding} onChange={(e) => { const v = e.target.value; setAdding(""); if (v && !languages.some((l) => l.language === v)) change([...languages, { language: v, goal_minutes: 30, goal: "30" }]); }} />
-        </Field>
-        <div className="pair">
-        <Field label="Time zone">
-          <TimezoneSelect zones={timezones} value={timezone} onChange={(zone) => { setTimezone(zone); setSaved(false); }} />
-        </Field>
+      <div style={stack}>
+        <Field label="Time zone"><TimezoneSelect zones={timezones} value={timezone} onChange={(zone) => save(zone, hour)} /></Field>
         <Field label="New day starts at" help="Later counts a late night for the evening before.">
-          <select className="field" value={hour} onChange={(e) => { setHour(Number(e.target.value)); setSaved(false); }}>
-            {Array.from({ length: 7 }, (_, h) => <option key={h} value={h}>{h === 0 ? "Midnight" : `${h} am`}</option>)}
+          <select className="field" value={hour} onChange={(e) => save(timezone, Number(e.target.value))}>
+            {Array.from({ length: 7 }, (_, h) => <option key={h} value={h}>{h === 0 ? "Midnight" : together(`${h} am`)}</option>)}
           </select>
         </Field>
-        </div>
         {error && <Notice tone="error">{error}</Notice>}
         {saved && <Notice tone="good">Saved.</Notice>}
-        <button className="button primary" disabled={busy}>Save</button>
-      </form>
+      </div>
     </Card>
   );
 }
@@ -268,8 +292,8 @@ export function Filling({ user }: { user: User }) {
   const [vessel, setVessel] = useState(user.vessel);
   const { error, run } = useAction();
   return (
-    <Card>
-      <VesselPicker languages={user.languages.map((l) => l.language)} value={vessel} onChange={(id) => { setVessel(id); void run(async () => { await api("vessel", { body: { vessel: id } }); router.refresh(); }); }} />
+    <Card title="What you fill">
+      <VesselPicker row languages={user.languages.map((l) => l.language)} value={vessel} onChange={(id) => { setVessel(id); void run(async () => { await api("vessel", { body: { vessel: id } }); router.refresh(); }); }} />
       {error && <Notice tone="error">{error}</Notice>}
     </Card>
   );

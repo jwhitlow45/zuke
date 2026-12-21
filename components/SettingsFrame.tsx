@@ -2,10 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { User } from "@/lib/auth";
 import { one } from "@/lib/db";
-import { duration } from "@/lib/format";
-import { languageName } from "@/lib/languages";
 import { C } from "@/lib/theme";
-import { vesselInfo } from "@/lib/vessels";
 import { Reload, SignOut } from "./pages/Settings";
 import { SaveFile } from "./SaveFile";
 import { PageTitle } from "./ui";
@@ -30,9 +27,9 @@ const Group = ({ title, children }: { title: string; children: ReactNode }) => (
 );
 
 /**
- * What people come here to do is up front. Everything else is a row that shows
- * what it is set to. A phone shows either this list or one setting. A wide
- * screen has room for both side by side.
+ * What people come here for is up front: the main actions, then languages and
+ * what to fill. The rest is a row each that shows what it is set to. A phone
+ * shows either all this or one setting. A wide screen has room for both.
  */
 export async function SettingsFrame({ user, current, children }: { user: User; current: string; children: ReactNode }) {
   const s = (await one<Summary>(
@@ -45,32 +42,29 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
   const row = (href: string, label: string, value?: ReactNode) => <Row href={href} label={label} value={value} current={href === current} />;
   return (
     <div className="settings" data-index={current === "/settings" || undefined}>
-      <nav className="settings-list" aria-label="Settings">
+      <div className="settings-head">
         <PageTitle>Settings</PageTitle>
-        <div style={{ display: "grid", gap: 14 }}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
-            <Link href="/sources" className="button primary" aria-current={current === "/sources" ? "page" : undefined}>Sources{s.broken && <span className="count" style={{ marginLeft: 6 }}>!<span className="sr-only"> {s.broken} has a problem</span></span>}</Link>
-            <Link href="/import" className="button" aria-current={current === "/import" ? "page" : undefined}>Import</Link>
-            <SaveFile path="/api/export.csv" name="zuke.csv" className="button">Export</SaveFile>
-          </div>
-          <Group title="You">
-            {row("/settings/learning", "Languages", user.languages.map((l) => `${languageName(l.language)}${l.goal_minutes ? ` ${duration(l.goal_minutes * 60)}` : ""}`).join(", "))}
-            {row("/settings/fill", "What you fill", vesselInfo(user.vessel).label)}
-            {row("/settings/security", "Signing in", user.mfa ? "Password and code" : "Password only")}
-          </Group>
-          <Group title="Tracking">
-            {row("/settings/choices", "Language choices", s.choices ? `${s.choices} remembered` : "None yet")}
-            {row("/settings/shortcuts", "Phone shortcuts", s.shortcuts ?? "None yet")}
-          </Group>
-          <Group title="Zuke">
-            {user.is_admin && row("/settings/people", "People", String(s.people))}
-            {row("/settings/about", "About")}
-            <li><Reload className="setting" /></li>
-            <li><SignOut username={user.username} className="setting" /></li>
-          </Group>
-        </div>
-      </nav>
+        <nav aria-label="Main settings" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
+          <Link href="/sources" className="button primary">Sources{s.broken && <span className="count">!<span className="sr-only"> {s.broken} has a problem</span></span>}</Link>
+          <Link href="/import" className="button">Import</Link>
+          <SaveFile path="/api/export.csv" name="zuke.csv" className="button">Export</SaveFile>
+        </nav>
+      </div>
       <div className="settings-page">{children}</div>
+      <nav className="settings-list" aria-label="More settings">
+        <Group title="Tracking">
+          {row("/settings/choices", "Language choices", s.choices ? `${s.choices} remembered` : "None yet")}
+          {row("/settings/shortcuts", "Phone shortcuts", s.shortcuts ?? "None yet")}
+          {row("/settings/time", "Time zone", user.timezone.split("/").at(-1)!.replaceAll("_", " "))}
+        </Group>
+        <Group title="Zuke">
+          {row("/settings/security", "Signing in", user.mfa ? "Password and code" : "Password only")}
+          {user.is_admin && row("/settings/people", "People", String(s.people))}
+          {row("/settings/about", "About")}
+          <li><Reload className="setting" /></li>
+          <li><SignOut username={user.username} className="setting" /></li>
+        </Group>
+      </nav>
     </div>
   );
 }
