@@ -80,7 +80,7 @@ export function Welcome({ user, timezones, connections, members }: Props) {
       title: "When does your day start?", note: "If you often watch past midnight, a later start counts it for the evening before.", save: saveSettings,
       body: (
         <Card>
-          <div className="pair">
+          <div style={{ display: "grid", gap: 12 }}>
             <Field label="Time zone">
               <TimezoneSelect zones={timezones} value={timezone} onChange={setTimezone} />
             </Field>

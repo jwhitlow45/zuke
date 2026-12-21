@@ -313,7 +313,7 @@ export function People({ members, me }: { members: Member[]; me: string }) {
   return (
     <Card>
       <div style={stack}>
-        <ul>
+        <ul style={{ marginTop: -10 }}>
           {members.map((m, i) => (
             <li key={m.id} style={{ borderTop: i ? `1px solid ${C.line}` : 0, padding: "10px 0", display: "grid", gap: 8 }}>
               <span>{m.username} <span style={{ color: C.muted, fontSize: 14 }}>{confirming === m.id ? "Their whole log goes too" : [m.is_admin ? "admin" : null, m.mfa ? "two-factor on" : "two-factor off"].filter(Boolean).join(", ")}</span></span>

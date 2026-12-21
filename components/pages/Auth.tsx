@@ -49,10 +49,12 @@ export function Login({ next }: { next: string }) {
 
 export function SignUp({ invite }: { invite?: string }) {
   const router = useRouter();
+  const first = useFocusFirst();
   const { busy, error, run } = useAction();
   return (
     <Frame title={invite ? "Create your account" : "Set up Zuke"} note={invite ? undefined : "This first account is the admin. It can invite other people later."}>
       <form
+        ref={first}
         style={form}
         onSubmit={(e) => {
           const f = fields(e);
