@@ -87,6 +87,17 @@ p, li, summary, label, dd { text-wrap: pretty; }
 h1, h2, h3 { text-wrap: balance; }
 .button, .chip { white-space: nowrap; }
 table { border-collapse: collapse; width: 100%; }
+
+/*
+ * A long press selects text and nothing else. By default iOS also picks up
+ * icons, buttons, and whole cards, and opens a preview of whatever is under
+ * the finger. Turned off for everything, then back on for words worth copying.
+ */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+p, h1, h2, h3, dd, td, pre, code, input, textarea, .sheet-body li, .selectable { -webkit-user-select: text; user-select: text; }
+p a { -webkit-touch-callout: default; }
+button, .button, .chip, summary, label, select, svg, img { -webkit-user-select: none; user-select: none; }
+img, svg { -webkit-user-drag: none; }
 ::selection { background: var(--accent); color: var(--on-accent); }
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

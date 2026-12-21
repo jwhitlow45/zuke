@@ -37,7 +37,7 @@ function Recipe({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div style={{ display: "grid", gap: 8, padding: 12, borderRadius: 12, background: C.sunken }}>
-      <p style={{ fontSize: 14, color: C.text, overflowWrap: "anywhere", userSelect: "all" }}>{text}</p>
+      <p style={{ fontSize: 14, color: C.text, overflowWrap: "anywhere", userSelect: "all", WebkitUserSelect: "all" }}>{text}</p>
       <button type="button" className="button small" style={{ justifySelf: "start" }} onClick={() => void navigator.clipboard?.writeText(text).then(() => setCopied(true))}>{copied ? "Copied" : "Copy"}</button>
     </div>
   );
@@ -213,7 +213,7 @@ export function Tokens({ tokens }: { tokens: Token[] }) {
           <p>iOS opens links in Safari instead of the Home{"\u00a0"}Screen app, so sign in there{"\u00a0"}once.</p>
           <p><strong style={{ color: C.text }}>Android</strong>: install Zuke from the browser menu, then share videos to it.</p>
         </div>
-        <details>
+        <details style={{ minWidth: 0 }}>
         <summary style={{ color: C.accent, fontWeight: 600 }}>Log without opening Zuke</summary>
         <p style={{ fontSize: 14, color: C.muted, marginTop: 8 }}>Create a token below, then have a script or shortcut send this.</p>
         <pre className="scroll-x" style={{ padding: 14, borderRadius: 12, background: C.sunken, fontSize: 13, margin: "8px 0" }}>{`POST ${origin}/api/ingest
