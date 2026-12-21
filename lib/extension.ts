@@ -47,7 +47,7 @@ function forFirefox(manifest: Manifest, userId: string): void {
     browser_specific_settings: {
       gecko: {
         // An id belongs to the first Mozilla account that has it signed, so everybody needs one, and it has to stay the same for updates.
-        id: `zuke-${createHash("sha256").update(`firefox ${userId}`).digest("hex").slice(0, 16)}@nihongozuke`,
+        id: `zuke-${createHash("sha256").update(`firefox ${userId}`).digest("hex").slice(0, 16)}@zuke`,
         // The first version that shows what an extension sends when it is installed.
         strict_min_version: "140.0",
         data_collection_permissions: { required: ["browsingActivity", "websiteContent"] },
