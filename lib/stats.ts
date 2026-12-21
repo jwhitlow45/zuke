@@ -28,9 +28,10 @@ export type Dashboard = {
   nowPlaying: { title: string; series: string | null; source: string; seconds: number; playing: boolean }[];
 };
 
-/** Must agree with localDay() in lib/time.ts. $2 is the time zone and $3 the hour a day starts. */
-const DAY = "((occurred_at - make_interval(hours => $3::int)) AT TIME ZONE $2)::date";
-const MINE = "user_id = $1 AND status = 'logged' AND ($4::text IS NULL OR language = $4)";
+/** Must agree with localDay() in lib/time.ts. $2 is the time zone and $3 the hour a day starts, by the clock on the wall. */
+export const DAY = "((occurred_at AT TIME ZONE $2) - make_interval(hours => $3::int))::date";
+/** Languages somebody no longer learns stay in their history but not in their totals. $4 holds the ones to count. */
+const MINE = "user_id = $1 AND status = 'logged' AND language = ANY($4::text[])";
 
 const emptyDay = (day: string): DayTotals => ({ day, watching: 0, listening: 0, reading: 0, study: 0, speaking: 0 });
 const dayTotal = (d: DayTotals) => CATEGORIES.reduce((sum, c) => sum + d[c], 0);
@@ -58,7 +59,8 @@ export function streaks(activeDays: string[], today: string): { current: number;
 }
 
 export async function dashboard(user: User, language: string | null, range: Range): Promise<Dashboard> {
-  const params = [user.id, user.timezone, user.day_start_hour, language];
+  const counted = language ? [language] : user.languages.map((l) => l.language);
+  const params = [user.id, user.timezone, user.day_start_hour, counted];
   const today = localDay(new Date(), user.timezone, user.day_start_hour);
   const yearStart = addDays(today, -364);
   const rangeStart = addDays(today, 1 - range);
@@ -81,8 +83,8 @@ export async function dashboard(user: User, language: string | null, range: Rang
       [...params, addDays(rangeStart, -range), rangeStart],
     ),
     one<{ seconds: number }>(
-      "SELECT COALESCE(sum(seconds), 0)::float8 AS seconds FROM entries WHERE user_id = $1 AND status = 'logged' AND ($2::text IS NULL OR language = $2)",
-      [user.id, language],
+      "SELECT COALESCE(sum(seconds), 0)::float8 AS seconds FROM entries WHERE user_id = $1 AND status = 'logged' AND language = ANY($2::text[])",
+      [user.id, counted],
     ),
     query<{ day: string }>(`SELECT DISTINCT ${DAY}::text AS day FROM entries WHERE ${MINE} AND seconds > 0`, params),
     named("source"),

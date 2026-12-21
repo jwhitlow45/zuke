@@ -15,8 +15,9 @@ function parts(date: Date, timezone: string) {
 
 /** The day an instant belongs to, as YYYY-MM-DD. The SQL in lib/stats.ts must agree with this. */
 export function localDay(date: Date, timezone: string, dayStartHour: number): string {
-  const p = parts(new Date(date.getTime() - dayStartHour * 3600_000), timezone);
-  return `${p.year}-${p.month}-${p.day}`;
+  const p = parts(date, timezone);
+  const day = `${p.year}-${p.month}-${p.day}`;
+  return Number(p.hour) < dayStartHour ? addDays(day, -1) : day;
 }
 
 /** Minutes the zone is ahead of UTC at an instant. */
@@ -33,6 +34,52 @@ export function zonedTime(day: string, hour: number, minute: number, timezone: s
   // Twice, because the offset at the guess can differ from the offset at the answer near a clock change.
   const first = guess - offsetMinutes(new Date(guess), timezone) * 60_000;
   return new Date(guess - offsetMinutes(new Date(first), timezone) * 60_000);
+}
+
+/** An instant as a browser's date and time box wants it, in the person's own zone rather than the browser's. */
+export function wallClock(date: Date, timezone: string): string {
+  const p = parts(date, timezone);
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+}
+
+/** The instant for what a date and time box holds. */
+export const fromWallClock = (value: string, timezone: string): Date => {
+  const [day, time] = value.split("T") as [string, string];
+  const [hour, minute] = time.split(":").map(Number) as [number, number];
+  return zonedTime(day, hour, minute, timezone);
+};
+
+const isDay = (y: number, m: number, d: number) => { const date = new Date(Date.UTC(y, m - 1, d)); return date.getUTCMonth() === m - 1 && date.getUTCDate() === d; };
+
+/** Reads a date from a spreadsheet, in the person's own zone unless it names another. Null when there is no such day. */
+export function readDate(text: string, timezone: string): { at: Date; hasTime: boolean } | null {
+  if (/^\d{4}-\d\d-\d\dT.*(Z|[+-]\d\d:?\d\d)$/.test(text)) {
+    const at = new Date(text);
+    return Number.isNaN(at.getTime()) ? null : { at, hasTime: true };
+  }
+  const iso = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ]+(.+))?$/.exec(text);
+  const local = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})(?:[, ]+(.+))?$/.exec(text);
+  let y: number, m: number, d: number, clock: string | undefined;
+  if (iso) [y, m, d, clock] = [Number(iso[1]), Number(iso[2]), Number(iso[3]), iso[4]];
+  else if (local) {
+    // Month first, as American spreadsheets write it, unless that cannot be a month.
+    const [a, b] = [Number(local[1]), Number(local[2])];
+    [m, d] = a > 12 ? [b, a] : [a, b];
+    [y, clock] = [Number(local[3]), local[4]];
+  } else {
+    const named = new Date(text);
+    if (Number.isNaN(named.getTime())) return null;
+    [y, m, d] = [named.getFullYear(), named.getMonth() + 1, named.getDate()];
+    if (named.getHours() || named.getMinutes()) clock = `${named.getHours()}:${named.getMinutes()}`;
+  }
+  if (!isDay(y, m, d)) return null;
+  const day = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  // Noon, so a date with no time cannot slide into a neighboring day.
+  if (!clock) return { at: zonedTime(day, 12, 0, timezone), hasTime: false };
+  const time = /^(\d{1,2}):(\d{1,2})(?::\d{1,2}(?:\.\d+)?)?\s*(am|pm)?$/i.exec(clock);
+  const hour = time ? (Number(time[1]) % (time[3] ? 12 : 24)) + (time[3]?.toLowerCase() === "pm" ? 12 : 0) : NaN;
+  if (!time || Number(time[1]) > 24 || Number(time[2]) > 59) return null;
+  return { at: zonedTime(day, hour, Number(time[2]), timezone), hasTime: true };
 }
 
 export const dayStart = (date: Date, timezone: string, dayStartHour: number) =>
