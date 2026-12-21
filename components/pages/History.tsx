@@ -25,6 +25,7 @@ export type HistoryEntry = {
   title: string;
   series: string | null;
   source: string;
+  library: string | null;
   url: string | null;
   occurred_at: string;
   seconds: number;
@@ -52,7 +53,7 @@ function Row({ entry, languages, timezone }: { entry: HistoryEntry; languages: s
   };
   const named = entry.series && entry.series !== entry.title;
   const detail = [
-    sourceLabel(entry.source),
+    sourceLabel(entry.source, entry.library),
     languages.length > 1 || (entry.language && !languages.includes(entry.language)) ? languageName(entry.language) : null,
     entry.category === "watching" ? subtitles(entry) : null,
     entry.units ? `${entry.units.toLocaleString("en")} ${entry.unit_name}` : null,
@@ -181,7 +182,7 @@ function ReviewCard({ group: g, languages, skipped }: { group: Group; languages:
         <h2 style={{ fontSize: 17, overflowWrap: "anywhere" }}>{g.name}</h2>
         <strong style={{ fontVariantNumeric: "tabular-nums" }}>{duration(g.seconds)}</strong>
       </div>
-      <p style={{ color: C.muted, fontSize: 14 }}>{[sourceLabel(g.source), g.library, plural(g.count, "session")].filter(Boolean).join(" · ")}</p>
+      <p style={{ color: C.muted, fontSize: 14 }}>{[sourceLabel(g.source, g.library), g.source !== "browser" && g.library, plural(g.count, "session")].filter(Boolean).join(" · ")}</p>
       {g.reason && <p style={{ marginTop: 6, fontSize: 15 }}>{g.reason}</p>}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
         {ordered.map((l, i) => <button type="button" key={l} className={i === 0 ? "button primary" : "button"} disabled={busy} onClick={() => answer("count", l)}>Count as {languageName(l)}</button>)}
@@ -191,7 +192,7 @@ function ReviewCard({ group: g, languages, skipped }: { group: Group; languages:
         <span>Next time</span>
         <select className="field" style={{ minHeight: 40, padding: "6px 36px 6px 12px", borderRadius: R.control }} value={remember} onChange={(e) => setRemember(e.target.value as typeof remember)}>
           <option value="series">do the same for {g.name.length > 40 ? `${g.name.slice(0, 40)}…` : g.name}</option>
-          {g.library && <option value="library">do the same for everything in {g.library}</option>}
+          {g.library && <option value="library">do the same for everything {g.source === "browser" ? "on" : "in"} {g.library}</option>}
           <option value="none">ask again</option>
         </select>
       </label>

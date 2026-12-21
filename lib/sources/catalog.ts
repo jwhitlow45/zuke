@@ -109,7 +109,9 @@ const OTHER_LABELS: Record<string, string> = {
   link: "Link", anilist: "AniList", podcast: "Podcast", browser: "Browser",
 };
 
-export const sourceLabel = (type: string) => CATALOG.find((c) => c.type === type)?.label ?? OTHER_LABELS[type] ?? type;
+/** `site` is where something was watched, for the browser extension, which covers many. */
+export const sourceLabel = (type: string, site?: string | null) =>
+  type === "browser" && site ? `${site} in\u00a0browser` : CATALOG.find((c) => c.type === type)?.label ?? OTHER_LABELS[type] ?? type;
 
 /** The apps whose decks can be looked after in Zuke. */
 export const WITH_DECKS = CATALOG.filter((c) => c.words).map((c) => c.type);

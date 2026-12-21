@@ -11,11 +11,12 @@ import { insertEntry, type NewEntry } from "../lib/entries";
 const USERNAME = "demo";
 const PASSWORD = "pickled plums";
 
-type Show = { series: string; title: (n: number) => string; category: Category; source: string; minutes: number; subtitles?: string | null; weight: number; estimated?: boolean };
+type Show = { series: string; title: (n: number) => string; category: Category; source: string; library?: string; minutes: number; subtitles?: string | null; weight: number; estimated?: boolean };
 
 const SHOWS: Show[] = [
   { series: "Shirokuma Cafe", title: (n) => `S01E${String((n % 50) + 1).padStart(2, "0")}`, category: "watching", source: "plex", minutes: 24, subtitles: "ja", weight: 9 },
-  { series: "Midnight Diner", title: (n) => `S01E${String((n % 10) + 1).padStart(2, "0")}`, category: "watching", source: "netflix", minutes: 23, subtitles: "en", weight: 5 },
+  { series: "Midnight Diner", title: (n) => `S01E${String((n % 10) + 1).padStart(2, "0")}`, category: "watching", source: "browser", library: "Netflix", minutes: 23, subtitles: "en", weight: 5 },
+  { series: "Comprehensible Japanese", title: (n) => `Story ${n + 1}`, category: "watching", source: "browser", library: "YouTube", minutes: 11, subtitles: "ja", weight: 4 },
   { series: "Terrace House", title: (n) => `Week ${(n % 46) + 1}`, category: "watching", source: "jellyfin", minutes: 38, subtitles: "none", weight: 3 },
   { series: "Slow Japanese Walks", title: (n) => `朝の散歩 #${n + 1}`, category: "watching", source: "youtube", minutes: 17, subtitles: "none", weight: 7 },
   { series: "Nihongo con Teppei", title: (n) => `第${n + 1}回`, category: "listening", source: "podcast", minutes: 15, weight: 8 },
@@ -61,7 +62,7 @@ async function main() {
       const at = new Date(day);
       at.setHours(daysAgo === 0 ? 0 : 8 + Math.floor(next() * 14), Math.floor(next() * 60), 0, 0);
       entries.push({
-        category: show.category, title: show.title(daysAgo + i), series: show.series, source: show.source, language: "ja", occurred_at: at,
+        category: show.category, title: show.title(daysAgo + i), series: show.series, source: show.source, library: show.library ?? null, language: "ja", occurred_at: at,
         seconds: show.minutes * 60 * (0.6 + next() * 0.5), subtitle_language: show.subtitles ?? null, language_reason: show.source === "manual" ? null : "The audio track is Japanese.",
       });
     }

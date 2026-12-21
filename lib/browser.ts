@@ -14,6 +14,9 @@ import { lookupVideo, videoItem, youtubeIds } from "./youtube";
 /** `spoken` is for sites with nearly everything in one language. `made` is only a hint, for sites that also offer dubs. */
 type Site = { name: string; spoken?: string; made?: string };
 const SITES: Record<string, Site> = {
+  // Before youtube.com, which it also ends with.
+  "music.youtube.com": { name: "YouTube Music" },
+  "youtube.com": { name: "YouTube" },
   "netflix.com": { name: "Netflix" },
   "crunchyroll.com": { name: "Crunchyroll", made: "ja" },
   "hidive.com": { name: "HIDIVE", made: "ja" },
@@ -77,15 +80,15 @@ async function describe(url: string, input: Record<string, unknown>): Promise<Ob
   const subtitleLanguage = playing.subtitles === "none" ? "none" : normalizeLanguage(string(playing.subtitles));
   const category = input.kind === "audio" || new URL(url).hostname === "music.youtube.com" ? "listening" : "watching";
 
+  const site = siteOf(url);
   const id = youtubeIds(url)?.video;
   if (id) {
     const video = await lookupVideo(id);
     if (!video) return null;
     const item = videoItem(video, subtitleLanguage);
-    return { ...item, category, tracks: audio.language ? [audio] : item.tracks };
+    return { ...item, category, library: site.name, tracks: audio.language ? [audio] : item.tracks };
   }
 
-  const site = siteOf(url);
   const page = string(input.page);
   const title = string(playing.title) ?? string(input.session_title) ?? string(input.heading) ?? (page && withoutSite(page, site.name)) ?? site.name;
   const series = [string(playing.series), string(input.show), string(input.session_album), string(input.session_artist)].find((s) => s && s !== title && s !== site.name) ?? null;

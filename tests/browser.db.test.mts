@@ -7,6 +7,7 @@ const auth = await import("../lib/auth");
 const { recordBrowsing, siteOf, withoutSite } = await import("../lib/browser");
 const { packExtension } = await import("../lib/extension");
 const { resolve } = await import("../lib/review");
+const { dashboard, foldSites } = await import("../lib/stats");
 const { readZip } = await import("../lib/zip");
 
 describe("the browser extension", () => {
@@ -53,7 +54,7 @@ describe("the browser extension", () => {
       ["Episode 2 – Natural Japanese", "nijapanese.com", "Episode 2 – Natural Japanese"], ["Netflix", "Netflix", "Netflix"], ["Watch", "example.com", "Watch"],
     ];
     for (const [page, site, title] of titles) assert.equal(withoutSite(page, site), title);
-    assert.deepEqual(["https://www.netflix.com/watch/1", "https://live.nicovideo.jp/x", "https://notnetflix.com/", "https://www.example.org/"].map((u) => siteOf(u).name), ["Netflix", "Niconico", "notnetflix.com", "example.org"]);
+    assert.deepEqual(["https://www.netflix.com/watch/1", "https://live.nicovideo.jp/x", "https://notnetflix.com/", "https://www.example.org/", "https://m.youtube.com/watch", "https://music.youtube.com/watch"].map((u) => siteOf(u).name), ["Netflix", "Niconico", "notnetflix.com", "example.org", "YouTube", "YouTube Music"]);
   });
 });
 
@@ -81,6 +82,34 @@ describe("time watched in a browser", { skip: !available && "no Postgres on loca
     await resolve(user.id, { status: "review", source: "browser", name: "Polar Bear Cafe", library: "Crunchyroll", action: "count", language: "ja", remember: "library" });
     assert.equal((await show("Polar Bear Cafe The Cafe")).reason, undefined);
     assert.equal((await recordBrowsing(user, report({ url: "https://tver.jp/episodes/ep1", page: "Drama | TVer" }))).reason, undefined);
+  });
+
+  it("tells sites apart in the stats, YouTube included", async () => {
+    const id = await auth.createAccount({ username: "sites", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC", invite: await auth.createInvite(user.id, null) });
+    const other = { id, username: "sites", timezone: "UTC", day_start_hour: 0, languages: [{ language: "ja", goal_minutes: 60 }] } as typeof user;
+    const youtube = `<script>var ytInitialPlayerResponse = ${JSON.stringify({ videoDetails: { videoId: "abcdefghijk", title: "朝の散歩", author: "散歩", lengthSeconds: "900" }, captions: { playerCaptionsTracklistRenderer: { captionTracks: [{ languageCode: "ja", kind: "asr" }] } } })};</script>`;
+    const real = globalThis.fetch;
+    globalThis.fetch = async () => new Response(youtube);
+    try {
+      for (const [url, seconds] of [["https://www.youtube.com/watch?v=abcdefghijk", 300], ["https://music.youtube.com/watch?v=abcdefghijk", 60], ["https://tver.jp/episodes/ep1", 200], ["https://tver.jp/episodes/ep2", 220]] as const) {
+        assert.equal((await recordBrowsing(other, report({ url, seconds, page: "Drama | TVer" }))).tracked, true, url);
+      }
+    } finally {
+      globalThis.fetch = real;
+    }
+    assert.deepEqual((await dashboard(other, null, 7)).sources, [
+      { name: "browser", site: "TVer", seconds: 420, count: 2 }, { name: "browser", site: "YouTube", seconds: 300, count: 1 }, { name: "browser", site: "YouTube Music", seconds: 60, count: 1 },
+    ]);
+  });
+
+  it("adds up the smallest sites when there are many", () => {
+    const plex = { name: "plex", site: null, seconds: 98, count: 1 };
+    const sites = (count: number) => Array.from({ length: count }, (_, i) => ({ name: "browser", site: `${i}.example`, seconds: 100 - i, count: 1 }));
+    assert.deepEqual(foldSites([plex, ...sites(6)]), [plex, ...sites(6)]);
+    const folded = foldSites([plex, ...sites(8)]);
+    assert.deepEqual(folded.slice(0, 2), [{ name: "browser", site: "3 other sites", seconds: 95 + 94 + 93, count: 3 }, sites(1)[0]]);
+    assert.equal(folded.length, 7);
+    assert.ok(folded.includes(plex));
   });
 
   it("keeps running totals, and refuses nonsense", async () => {

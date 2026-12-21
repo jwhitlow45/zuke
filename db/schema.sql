@@ -143,6 +143,9 @@ ALTER TABLE entries ADD COLUMN IF NOT EXISTS skipped_at TIMESTAMPTZ;
 -- The last running total its source reported, once that can differ from the time
 -- shown because somebody corrected it. Null means they are the same.
 ALTER TABLE entries ADD COLUMN IF NOT EXISTS reported INTEGER;
+-- The browser extension names the site here. At first it left YouTube out.
+UPDATE entries SET library = CASE category WHEN 'listening' THEN 'YouTube Music' ELSE 'YouTube' END
+  WHERE source = 'browser' AND library IS NULL AND media_ref ? 'youtube';
 CREATE UNIQUE INDEX IF NOT EXISTS entries_external_idx ON entries (user_id, external_id) WHERE external_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS entries_timeline_idx ON entries (user_id, status, occurred_at DESC);
 

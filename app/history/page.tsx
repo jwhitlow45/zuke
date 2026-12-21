@@ -15,7 +15,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const page = Math.min(10_000, Math.max(1, Math.trunc(Number(params.page)) || 1));
   const [rows, waiting] = await Promise.all([
     query<Omit<HistoryEntry, "occurred_at"> & { occurred_at: Date }>(
-      `SELECT id, ${DAY}::text AS day, sum(seconds) OVER (PARTITION BY ${DAY})::int AS day_seconds, language, category, title, series, source, url, occurred_at, seconds,
+      `SELECT id, ${DAY}::text AS day, sum(seconds) OVER (PARTITION BY ${DAY})::int AS day_seconds, language, category, title, series, source, library, url, occurred_at, seconds,
          estimated, subtitle_language, tagged_language, language_reason, units, unit_name, notes, media_ref->>'youtube' AS video
        FROM entries WHERE user_id = $1 AND status = 'logged' AND ($4 = '' OR strpos(lower(title || ' ' || COALESCE(series, '')), lower($4)) > 0)
        ORDER BY occurred_at DESC, id LIMIT $5 OFFSET $6`,

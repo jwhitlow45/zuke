@@ -7,6 +7,7 @@ import { addDays, localDay } from "./time";
 
 export type DayTotals = { day: string } & Record<Category, number>;
 export type Named = { name: string; seconds: number; count: number };
+export type Source = Named & { site: string | null };
 
 export type Dashboard = {
   today: DayTotals;
@@ -20,7 +21,8 @@ export type Dashboard = {
   allTimeSeconds: number;
   streak: number;
   longestStreak: number;
-  sources: Named[];
+  /** `site` only for what the browser extension counted. */
+  sources: Source[];
   titles: Named[];
   /** Watching time only, by subtitle language: a code, "none", or "unknown". */
   subtitles: Named[];
@@ -58,6 +60,16 @@ export function streaks(activeDays: string[], today: string): { current: number;
   return { current, longest };
 }
 
+/** Any number of sites can be added to the extension, so the smallest are added up into one row. */
+export function foldSites(sources: Source[], most = 6): Source[] {
+  const sites = sources.filter((s) => s.site);
+  if (sites.length <= most) return sources;
+  const rest = sites.slice(most - 1);
+  const sum = (of: "seconds" | "count") => rest.reduce((total, s) => total + s[of], 0);
+  const others = { name: "browser", site: `${rest.length} other sites`, seconds: sum("seconds"), count: sum("count") };
+  return [...sources.filter((s) => !rest.includes(s)), others].sort((x, y) => y.seconds - x.seconds);
+}
+
 export async function dashboard(user: User, language: string | null, range: Range): Promise<Dashboard> {
   const counted = language ? [language] : user.languages.map((l) => l.language);
   const params = [user.id, user.timezone, user.day_start_hour, counted];
@@ -87,7 +99,11 @@ export async function dashboard(user: User, language: string | null, range: Rang
       [user.id, counted],
     ),
     query<{ day: string }>(`SELECT DISTINCT ${DAY}::text AS day FROM entries WHERE ${MINE} AND seconds > 0`, params),
-    named("source"),
+    query<Source>(
+      `SELECT source AS name, CASE source WHEN 'browser' THEN library END AS site, sum(seconds)::int AS seconds, count(*)::int AS count FROM entries
+       WHERE ${MINE} AND ${DAY} >= $5::date GROUP BY 1, 2 HAVING sum(seconds) > 0 ORDER BY 3 DESC`,
+      [...params, rangeStart],
+    ),
     named("COALESCE(series, title)"),
     named("COALESCE(subtitle_language, 'unknown')", "AND category = 'watching'"),
     one<{ n: number }>("SELECT count(*)::int AS n FROM entries WHERE user_id = $1 AND status = 'review'", [user.id]),
@@ -119,7 +135,7 @@ export async function dashboard(user: User, language: string | null, range: Rang
     allTimeSeconds: allTime?.seconds ?? 0,
     streak: current,
     longestStreak: longest,
-    sources,
+    sources: foldSites(sources),
     titles,
     subtitles,
     reviewCount: review?.n ?? 0,
