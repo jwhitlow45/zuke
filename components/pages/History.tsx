@@ -2,14 +2,17 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { CATEGORY_LABELS, type Category } from "@/lib/categories";
+import { useRef, useState, useTransition } from "react";
+import { CATEGORIES, CATEGORY_LABELS, type Category } from "@/lib/categories";
 import { dayLabel, duration, plural } from "@/lib/format";
 import { languageName } from "@/lib/languages";
-import { NAMED_BY_LIBRARY, placeLabel, SPOTIFY_MUSIC } from "@/lib/places";
+import type { HistoryOptions, HistoryTotals } from "@/lib/history";
+import { filterParts, historyHref, searchOnly, subtitleOrder, wayName, without, type HistoryFilter } from "@/lib/historyFilter";
+import { NAMED_BY_LIBRARY, placeLabel, SPOTIFY_MUSIC, type Way } from "@/lib/places";
 import { C, CATEGORY_COLOR, muted, R } from "@/lib/theme";
 import { wallClock } from "@/lib/time";
 import { api } from "../api";
+import { BottomSheet } from "../BottomSheet";
 import { EntryForm, type Draft } from "../EntryForm";
 import { Quiet } from "../Lively";
 import { Card, Notice } from "../ui";
@@ -127,16 +130,61 @@ export function Tabs({ current, reviewCount }: { current: "history" | "review" |
   );
 }
 
-export function History({ entries, languages, places, timezone, search, page, hasMore }: { entries: HistoryEntry[]; languages: string[]; places: string[]; timezone: string; search: string; page: number; hasMore: boolean }) {
+const FILTER = "M4 6h16M7 12h10M10 18h4";
+const MAGNIFIER = "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20";
+const CROSS = "M7 7l10 10M17 7L7 17";
+
+export function History({ entries, languages, places, timezone, filter, totals, options, page, hasMore }: {
+  entries: HistoryEntry[]; languages: string[]; places: string[]; timezone: string;
+  filter: HistoryFilter; totals: HistoryTotals; options: HistoryOptions; page: number; hasMore: boolean;
+}) {
+  const [choosing, setChoosing] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
   const days = Map.groupBy(entries, (e) => e.day);
-  const link = (p: number) => `/history?${new URLSearchParams({ ...(search && { q: search }), ...(p > 1 && { page: String(p) }) })}`;
+  const parts = filterParts(filter);
+  // A search keeps the filter, so it goes along with the words.
+  const kept = [...new URLSearchParams(historyHref({ ...filter, q: undefined }).split("?")[1])];
   return (
     <>
-      <form action="/history" style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-        <input className="field" type="search" name="q" defaultValue={search} placeholder="Search titles and series" aria-label="Search titles and series" />
-        <button className="button">Search</button>
+      <form action="/history" style={{ display: "flex", gap: 8, marginBottom: parts.length ? 8 : 12 }}>
+        {/* The button sits inside the field, so the filters fit beside it on a narrow phone without cutting off the hint. */}
+        <div className="search-field">
+          <input className="field" type="search" name="q" defaultValue={filter.q} placeholder="Search titles and series" aria-label="Search titles and series" />
+          <button className="round" aria-label="Search">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d={MAGNIFIER} /></svg>
+          </button>
+        </div>
+        {kept.map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
+        <button ref={opener} type="button" className="button icon-button" data-on={parts.length > 0 || undefined} aria-haspopup="dialog" aria-label={parts.length ? `Filters, ${parts.length} on` : "Filters"} onClick={() => setChoosing(true)}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d={FILTER} /></svg>
+          {parts.length > 0 && <span key={parts.length} className="pop-in" aria-hidden>{parts.length}</span>}
+        </button>
       </form>
-      {entries.length === 0 && <Card><Quiet>{search ? `Nothing matches "${search}".` : "Nothing logged yet."}</Quiet></Card>}
+      {parts.length > 0 && (
+        <div className="scroll-x chips" style={{ gap: 6, marginBottom: 6 }} aria-label="Filters on">
+          {parts.map((p) => (
+            <Link key={p.part} href={historyHref(without(filter, p.part))} scroll={false} className="chip on pop-in" aria-label={`Remove filter: ${p.label}`}>
+              {p.label}
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden><path d={CROSS} /></svg>
+            </Link>
+          ))}
+        </div>
+      )}
+      {(parts.length > 0 || filter.q) && totals.count > 0 && (
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, minHeight: 32, marginBottom: 8 }}>
+          <p role="status" style={{ color: C.muted, fontSize: 14 }}>
+            {[plural(totals.count, "entry", "entries"), totals.seconds || !totals.uncounted ? duration(totals.seconds) : null, totals.uncounted ? `${duration(totals.uncounted)}${"\u00a0"}not${"\u00a0"}counted` : null].filter(Boolean).join(" · ")}
+          </p>
+          {parts.length > 1 && <Link href={historyHref(searchOnly(filter))} scroll={false} style={{ fontSize: 14, fontWeight: 600, textDecoration: "none" }}>Clear filters</Link>}
+        </div>
+      )}
+      {entries.length === 0 && (
+        <Card>
+          <Quiet>
+            {parts.length ? <>Nothing matches these filters. <Link href={historyHref(searchOnly(filter))} scroll={false}>Clear{"\u00a0"}filters</Link></> : filter.q ? `Nothing matches "${filter.q}".` : "Nothing logged yet."}
+          </Quiet>
+        </Card>
+      )}
       <div className="columns">
         {[...days].map(([day, list]) => (
           <Card key={day} title={dayLabel(day, { weekday: "short", month: "short", day: "numeric", year: "numeric" })} aside={<span style={{ color: C.muted, fontVariantNumeric: "tabular-nums" }}>{duration(list[0]!.day_seconds)}</span>} style={{ paddingBottom: 8 }}>
@@ -146,11 +194,111 @@ export function History({ entries, languages, places, timezone, search, page, ha
       </div>
       {(page > 1 || hasMore) && (
         <div style={{ display: "flex", justifyContent: "space-between", marginTop: 18 }}>
-          {page > 1 ? <Link className="button" href={link(page - 1)}>Newer</Link> : <span />}
-          {hasMore && <Link className="button" href={link(page + 1)}>Older</Link>}
+          {page > 1 ? <Link className="button" href={historyHref(filter, page - 1)}>Newer</Link> : <span />}
+          {hasMore && <Link className="button" href={historyHref(filter, page + 1)}>Older</Link>}
         </div>
       )}
+      {choosing && <FilterSheet filter={filter} totals={totals} options={options} languages={languages} onClose={() => { setChoosing(false); opener.current?.focus(); }} />}
     </>
+  );
+}
+
+/**
+ * Every change shows at once, so the count on the button below is always what
+ * closing the sheet will show. One visit to the sheet is one step back.
+ */
+function FilterSheet({ filter, totals, options, languages, onClose }: { filter: HistoryFilter; totals: HistoryTotals; options: HistoryOptions; languages: string[]; onClose: () => void }) {
+  const router = useRouter();
+  const [loading, startTransition] = useTransition();
+  const [draft, setDraft] = useState(filter);
+  const moved = useRef(false);
+  const change = (next: HistoryFilter) => {
+    setDraft(next);
+    const href = historyHref(next);
+    const first = !moved.current;
+    moved.current = true;
+    startTransition(() => (first ? router.push(href, { scroll: false }) : router.replace(href, { scroll: false })));
+  };
+  const pick = <K extends keyof HistoryFilter>(key: K, value: HistoryFilter[K]) => change({ ...draft, [key]: draft[key] === value ? undefined : value });
+  const subtitles = subtitleOrder(options.subtitles, languages);
+  const watching = !draft.kind || draft.kind === "watching";
+  const placeValue = (place: string, way?: Way) => JSON.stringify([place, way ?? ""]);
+  const on = filterParts(draft).length > 0;
+  return (
+    <BottomSheet modal label="Filters" onClose={onClose}>
+      {(leave) => (
+        <div className="filters">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: 36 }}>
+            {/* The sheet opens with this in focus. The first field would be the date, and a phone would open its picker. */}
+            <h2 tabIndex={-1} ref={(el) => el?.setAttribute("autofocus", "")} style={{ fontSize: 19, outline: "none" }}>Filters</h2>
+            {on && <button type="button" className="button quiet small" style={{ marginRight: -14 }} onClick={() => change(searchOnly(draft))}>Clear</button>}
+          </div>
+          <fieldset>
+            <legend>Days</legend>
+            <div className="pair">
+              <label><span className="hint">From</span><input className="field" type="date" value={draft.from ?? ""} max={draft.to} onChange={(e) => change({ ...draft, from: e.target.value || undefined })} /></label>
+              <label><span className="hint">To</span><input className="field" type="date" value={draft.to ?? ""} min={draft.from} onChange={(e) => change({ ...draft, to: e.target.value || undefined })} /></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Kind</legend>
+            <div className="kinds">
+              {CATEGORIES.map((c) => (
+                <button type="button" key={c} aria-pressed={draft.kind === c} onClick={() => change({ ...draft, kind: draft.kind === c ? undefined : c, ...(c !== "watching" && draft.kind !== c && { subs: undefined }) })}>
+                  <span aria-hidden style={{ width: 10, height: 10, borderRadius: 3, background: CATEGORY_COLOR[c] }} />
+                  {CATEGORY_LABELS[c]}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          {options.places.length > 0 && (
+            <label style={{ display: "grid", gap: 6 }}>
+              <span className="legend">Where</span>
+              <select className="field" value={draft.place ? placeValue(draft.place, draft.way) : ""} onChange={(e) => { const [place, way] = e.target.value ? (JSON.parse(e.target.value) as [string, Way | ""]) : []; change({ ...draft, place: place || undefined, way: way || undefined }); }}>
+                <option value="">Anywhere</option>
+                {/* A place that was off the list, from an old link, stays chosen rather than silently switching to anywhere. */}
+                {draft.place && !options.places.some((p) => p.name === draft.place) && <option value={placeValue(draft.place, draft.way)}>{filterParts({ place: draft.place, way: draft.way })[0]!.label}</option>}
+                {options.places.map((p) => [
+                  <option key={p.name} value={placeValue(p.name)}>{p.name}</option>,
+                  ...(p.ways.length > 1 ? p.ways.map((w) => <option key={`${p.name} ${w}`} value={placeValue(p.name, w)}>{"\u2003"}{wayName(p.name, w)}</option>) : []),
+                ])}
+              </select>
+            </label>
+          )}
+          {watching && subtitles.length > 0 && (
+            <fieldset>
+              <legend>Subtitles</legend>
+              <div className="chip-wrap">
+                {subtitles.map((s) => <button type="button" key={s} className="chip" aria-pressed={draft.subs === s} onClick={() => pick("subs", s)}>{s === "none" ? "None" : s === "unknown" ? "Not known" : languageName(s)}</button>)}
+              </div>
+            </fieldset>
+          )}
+          {options.languages.length > 1 && (
+            <fieldset>
+              <legend>Language</legend>
+              <div className="chip-wrap">
+                {options.languages.map((l) => <button type="button" key={l} className="chip" aria-pressed={draft.language === l} onClick={() => pick("language", l)}>{languageName(l)}</button>)}
+              </div>
+            </fieldset>
+          )}
+          {options.leavesOut && (
+            <fieldset>
+              <legend>Time</legend>
+              <div className="chip-wrap">
+                <button type="button" className="chip" aria-pressed={draft.counted === "yes"} onClick={() => pick("counted", "yes")}>Counted</button>
+                <button type="button" className="chip" aria-pressed={draft.counted === "no"} onClick={() => pick("counted", "no")}>Not counted</button>
+              </div>
+            </fieldset>
+          )}
+          <div className="filters-done">
+            {/* While the count catches up it fades rather than changing its words twice. */}
+            <button type="button" className="button primary" aria-busy={loading} style={{ width: "100%", opacity: loading ? 0.6 : 1, transition: "opacity .15s" }} onClick={leave}>
+              {totals.count ? `Show ${plural(totals.count, "entry", "entries")}` : "Nothing matches"}
+            </button>
+          </div>
+        </div>
+      )}
+    </BottomSheet>
   );
 }
 

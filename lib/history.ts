@@ -1,0 +1,97 @@
+import type { User } from "./auth";
+import type { Category } from "./categories";
+import { query } from "./db";
+import type { HistoryFilter } from "./historyFilter";
+import { addUpPlaces, partOf, type Origin, type Way } from "./places";
+import { DAY, leftOut, ORIGIN_KEY, originsOf, PLAYED, placesUsed } from "./stats";
+
+/** History's part of the database: a page of entries narrowed by a filter, and what there is to narrow by. */
+
+export const PAGE = 60;
+
+export type HistoryRow = Origin & {
+  site: string | null;
+  url: string | null;
+  id: string;
+  day: string;
+  /** What counts of the day, among what the filter lets through. */
+  day_seconds: number;
+  counts: boolean;
+  language: string | null;
+  category: Category;
+  title: string;
+  series: string | null;
+  occurred_at: Date;
+  seconds: number;
+  estimated: boolean;
+  subtitle_language: string | null;
+  tagged_language: string | null;
+  language_reason: string | null;
+  units: number | null;
+  unit_name: string | null;
+  notes: string | null;
+  video: string | null;
+};
+
+/** Everything the filter lets through, not only this page. */
+export type HistoryTotals = { count: number; seconds: number; uncounted: number };
+
+export type HistoryOptions = {
+  places: { name: string; ways: Way[] }[];
+  /** Subtitles of what was watched: language codes, "none", and "unknown". */
+  subtitles: string[];
+  languages: string[];
+  /** Whether anything is left out of the time, which is when "not counted" means something. */
+  leavesOut: boolean;
+};
+
+export async function readHistory(user: User, filter: HistoryFilter, page: number): Promise<{ rows: HistoryRow[]; hasMore: boolean; totals: HistoryTotals; options: HistoryOptions; placesUsed: string[] }> {
+  const origins = await originsOf(user.id);
+  const out = await leftOut(user.id, origins);
+  const params: unknown[] = [user.id, user.timezone, user.day_start_hour, out];
+  const add = (value: unknown) => `$${params.push(value)}`;
+  const counts = `NOT ${ORIGIN_KEY} = ANY($4::text[])`;
+  const where = ["user_id = $1", "status = 'logged'"];
+  if (filter.q) where.push(`strpos(lower(title || ' ' || COALESCE(series, '')), lower(${add(filter.q)})) > 0`);
+  if (filter.from) where.push(`${DAY} >= ${add(filter.from)}::date`);
+  if (filter.to) where.push(`${DAY} <= ${add(filter.to)}::date`);
+  if (filter.kind) where.push(`category = ${add(filter.kind)}`);
+  if (filter.place) {
+    // Which place an entry belongs to is only known in lib/places.ts, so the place is turned into what the database can recognize.
+    const keys = origins.filter((o) => { const part = partOf(o); return part.place === filter.place && (!filter.way || part.way === filter.way); }).map((o) => o.key);
+    where.push(`${ORIGIN_KEY} = ANY(${add(keys)}::text[])`);
+  }
+  // Only watching says anything about subtitles. Everything else would be "unknown".
+  if (filter.subs) where.push("category = 'watching'", filter.subs === "unknown" ? "subtitle_language IS NULL" : `subtitle_language = ${add(filter.subs)}`);
+  if (filter.language) where.push(`language = ${add(filter.language)}`);
+  if (filter.counted) where.push(filter.counted === "yes" ? counts : `NOT (${counts})`);
+  if (filter.title) where.push(`COALESCE(series, title) = ${add(filter.title)}`);
+  const limit = add(PAGE + 1);
+  const offset = add((page - 1) * PAGE);
+
+  const [rows, subtitles, languages] = await Promise.all([
+    query<HistoryRow & { total_count: number; total_seconds: number; total_uncounted: number }>(
+      `SELECT id, ${DAY}::text AS day, COALESCE(sum(seconds) FILTER (WHERE ${counts}) OVER (PARTITION BY ${DAY}), 0)::int AS day_seconds, ${counts} AS counts, language, category, title, series, source, library, site, ${PLAYED} AS played, url, occurred_at, seconds,
+         estimated, subtitle_language, tagged_language, language_reason, units, unit_name, notes, media_ref->>'youtube' AS video,
+         count(*) OVER ()::int AS total_count, COALESCE(sum(seconds) FILTER (WHERE ${counts}) OVER (), 0)::float8 AS total_seconds, COALESCE(sum(seconds) FILTER (WHERE NOT ${counts}) OVER (), 0)::float8 AS total_uncounted
+       FROM entries WHERE ${where.join(" AND ")}
+       ORDER BY occurred_at DESC, id LIMIT ${limit} OFFSET ${offset}`,
+      params,
+    ),
+    query<{ name: string }>("SELECT DISTINCT COALESCE(subtitle_language, 'unknown') AS name FROM entries WHERE user_id = $1 AND status = 'logged' AND category = 'watching'", [user.id]),
+    query<{ language: string }>("SELECT DISTINCT language FROM entries WHERE user_id = $1 AND status = 'logged' AND language IS NOT NULL ORDER BY language", [user.id]),
+  ]);
+  const first = rows[0];
+  return {
+    rows: rows.slice(0, PAGE),
+    hasMore: rows.length > PAGE,
+    totals: { count: first?.total_count ?? 0, seconds: first?.total_seconds ?? 0, uncounted: first?.total_uncounted ?? 0 },
+    options: {
+      places: addUpPlaces(origins, Infinity).map((p) => ({ name: p.name, ways: p.ways.map((w) => w.way) })),
+      subtitles: subtitles.map((s) => s.name),
+      languages: languages.map((l) => l.language),
+      leavesOut: out.length > 0,
+    },
+    placesUsed: await placesUsed(user.id, origins),
+  };
+}

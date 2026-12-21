@@ -589,6 +589,22 @@ html:has(.screen[data-full="window"]) { overflow: hidden; }
 .place-card { position: absolute; z-index: 5; top: calc(100% + 2px); left: 10px; display: grid; gap: 6px; min-width: 190px; max-width: calc(100% - 20px); padding: 9px 12px 8px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / .16); font-size: 14px; transform-origin: 24px 0; animation: pop-in .22s var(--spring); pointer-events: none; }
 .place-card-bar { display: flex; gap: 2px; height: 6px; }
 .place-card-bar > span { min-width: 3px; border-radius: 2px; }
+/* History's filters: a button beside the search, and what is on as chips that take it off again. */
+.search-field { position: relative; flex: 1; min-width: 0; }
+.search-field .field { padding-left: 42px; }
+.search-field .round { position: absolute; top: 3px; left: 3px; color: var(--muted); }
+.icon-button { flex: none; gap: 4px; min-width: 46px; padding: 10px 12px; }
+.icon-button[data-on] { border-color: var(--accent); background: var(--accent-wash); color: var(--accent); }
+.chip.on { gap: 6px; padding-right: 11px; background: var(--text); border-color: var(--text); color: var(--ground); }
+.filters { display: grid; gap: 14px; }
+.filters fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.filters legend, .filters .legend { padding: 0; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
+.filters .legend { margin-bottom: 0; }
+.filters .hint { display: block; margin-bottom: 4px; font-size: 13px; color: var(--muted); }
+.chip-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Always in reach, however long the list of places above it. */
+.filters-done { position: sticky; bottom: 0; padding-top: 6px; background: var(--surface); }
+.over .sheet { max-height: calc(100dvh - 24px); }
 @keyframes arrive { from { transform: translateY(10px); opacity: 0; } }
 .wobble, .vessel:has(:checked) svg { animation: wobble .6s ease-out; transform-origin: 50% 100%; }
 .hop { animation: hop .6s ease-out; transform-origin: 50% 100%; }

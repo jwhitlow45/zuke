@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+
+import { available, finish } from "./helpers.mts";
+
+const { pool, transaction } = await import("../lib/db");
+const auth = await import("../lib/auth");
+const { insertEntry } = await import("../lib/entries");
+const { readHistory } = await import("../lib/history");
+const { setCounting } = await import("../lib/stats");
+type Filter = import("../lib/historyFilter").HistoryFilter;
+type NewEntry = import("../lib/entries").NewEntry;
+
+describe("history with a database", { skip: !available && "no Postgres on localhost:5433" }, () => {
+  // Tokyo, with days that start at 4 in the morning, so a late night belongs to the day before.
+  let user = { id: "", username: "History", is_admin: true, timezone: "Asia/Tokyo", day_start_hour: 4, mfa: false, vessel: "jar", onboarded: true, languages: [{ language: "ja", goal_minutes: 60 }, { language: "ko", goal_minutes: 30 }] };
+  const entries: NewEntry[] = [
+    { category: "watching", title: "S01E01", series: "Polar Bear Cafe", source: "plex", library: "Anime", language: "ja", subtitle_language: "en", occurred_at: new Date("2026-12-14T03:00:00Z"), seconds: 1200 },
+    { category: "watching", title: "Kitchen", source: "youtube-tv", language: "ja", subtitle_language: null, occurred_at: new Date("2026-12-14T14:00:00Z"), seconds: 600 },
+    // 3:30 in the morning of the 15th in Tokyo, which is still the 14th.
+    { category: "watching", title: "Late", source: "youtube-tv", language: "ja", subtitle_language: "none", occurred_at: new Date("2026-12-14T18:30:00Z"), seconds: 300 },
+    { category: "listening", title: "Songs", series: "Songs on Spotify", source: "spotify", library: "Spotify (Music)", language: "ja", occurred_at: new Date("2026-12-15T10:00:00Z"), seconds: 900 },
+    { category: "study", title: "Core 2k", series: "Core 2k", source: "anki", language: "ja", occurred_at: new Date("2026-12-16T00:00:00Z"), seconds: 400 },
+    { category: "watching", title: "Reply 1988", source: "manual", language: "ko", subtitle_language: "ko", occurred_at: new Date("2026-12-16T01:00:00Z"), seconds: 1800 },
+    { status: "skipped", category: "watching", title: "Dub", source: "plex", language: "en", occurred_at: new Date("2026-12-14T05:00:00Z"), seconds: 999 },
+  ];
+
+  before(async () => {
+    user = { ...user, id: await auth.createAccount({ username: "History", password: "a long password", languages: user.languages, timezone: user.timezone }) };
+    await transaction(async (db) => { for (const e of entries) await insertEntry(db, user.id, e); });
+    await setCounting(user.id, [{ place: "Spotify", way: "music", counts: false }]);
+  });
+  after(() => finish(() => pool().end()));
+
+  const titles = async (filter: Filter) => (await readHistory(user, filter, 1)).rows.map((r) => r.title);
+
+  it("adds up everything the filter lets through, and keeps what is not counted apart", async () => {
+    const all = await readHistory(user, {}, 1);
+    assert.deepEqual(all.rows.map((r) => r.title), ["Reply 1988", "Core 2k", "Songs", "Late", "Kitchen", "S01E01"]);
+    assert.deepEqual(all.totals, { count: 6, seconds: 1200 + 600 + 300 + 400 + 1800, uncounted: 900 });
+    assert.equal(all.hasMore, false);
+  });
+
+  it("narrows to days by the clock of the person", async () => {
+    const day = await readHistory(user, { from: "2026-12-14", to: "2026-12-14" }, 1);
+    assert.deepEqual(day.rows.map((r) => [r.title, r.day, r.day_seconds]), [["Late", "2026-12-14", 2100], ["Kitchen", "2026-12-14", 2100], ["S01E01", "2026-12-14", 2100]]);
+    assert.deepEqual((await readHistory(user, { from: "2026-12-15", to: "2026-12-15" }, 1)).totals, { count: 1, seconds: 0, uncounted: 900 });
+    assert.deepEqual(await titles({ from: "2026-12-15" }), ["Reply 1988", "Core 2k", "Songs"]);
+    assert.deepEqual(await titles({ to: "2026-12-14" }), ["Late", "Kitchen", "S01E01"]);
+  });
+
+  it("narrows by subtitles, where unknown is only what was watched without saying", async () => {
+    assert.deepEqual(await titles({ subs: "unknown" }), ["Kitchen"]);
+    assert.deepEqual(await titles({ subs: "none" }), ["Late"]);
+    assert.deepEqual(await titles({ subs: "en" }), ["S01E01"]);
+    assert.deepEqual(await titles({ subs: "ko", kind: "watching" }), ["Reply 1988"]);
+  });
+
+  it("narrows by place and the way it was used, kind, language, title, and search", async () => {
+    assert.deepEqual(await titles({ place: "YouTube" }), ["Late", "Kitchen"]);
+    assert.deepEqual(await titles({ place: "YouTube", way: "tv" }), ["Late", "Kitchen"]);
+    assert.deepEqual(await titles({ place: "YouTube", way: "browser" }), []);
+    assert.deepEqual(await titles({ place: "Spotify" }), ["Songs"]);
+    assert.deepEqual(await titles({ place: "Nowhere" }), []);
+    assert.deepEqual(await titles({ kind: "study" }), ["Core 2k"]);
+    assert.deepEqual(await titles({ language: "ko" }), ["Reply 1988"]);
+    assert.deepEqual(await titles({ title: "Polar Bear Cafe" }), ["S01E01"]);
+    assert.deepEqual(await titles({ title: "Reply 1988" }), ["Reply 1988"]);
+    assert.deepEqual(await titles({ title: "Polar Bear" }), []);
+    assert.deepEqual(await titles({ q: "BEAR" }), ["S01E01"]);
+    assert.deepEqual(await titles({ q: "bear", kind: "study" }), []);
+  });
+
+  it("narrows to what counts or what does not", async () => {
+    assert.deepEqual(await titles({ counted: "no" }), ["Songs"]);
+    assert.deepEqual(await titles({ counted: "yes" }), ["Reply 1988", "Core 2k", "Late", "Kitchen", "S01E01"]);
+  });
+
+  it("offers only what there is to narrow by", async () => {
+    const { options } = await readHistory(user, { kind: "study" }, 1);
+    assert.deepEqual(options.subtitles.toSorted(), ["en", "ko", "none", "unknown"]);
+    assert.deepEqual(options.languages, ["ja", "ko"]);
+    assert.equal(options.leavesOut, true);
+    assert.deepEqual(options.places.find((p) => p.name === "YouTube"), { name: "YouTube", ways: ["tv"] });
+    assert.ok(options.places.some((p) => p.name === "Plex"));
+  });
+});

@@ -84,18 +84,21 @@ export function streaks(activeDays: string[], today: string): { current: number;
   return { current, longest };
 }
 
-const originsOf = (userId: string) =>
-  query<Origin & Totals & { key: string }>(`SELECT ${ORIGIN}, ${ORIGIN_KEY} AS key, sum(seconds)::float8 AS seconds, 0 AS uncounted, count(*)::int AS count FROM entries WHERE user_id = $1 AND status = 'logged' GROUP BY 1, 2, 3, 4, 5`, [userId]);
+export type KeyedOrigin = Origin & Totals & { key: string };
+
+/** Every way something reached somebody's log, with its key to compare entries by. */
+export const originsOf = (userId: string) =>
+  query<KeyedOrigin>(`SELECT ${ORIGIN}, ${ORIGIN_KEY} AS key, sum(seconds)::float8 AS seconds, 0 AS uncounted, count(*)::int AS count FROM entries WHERE user_id = $1 AND status = 'logged' GROUP BY 1, 2, 3, 4, 5`, [userId]);
 
 /**
  * What somebody leaves out of their time, as origins to compare entries with.
  * Which place an entry belongs to is only known in lib/places.ts, so the choices
  * are turned into what the database can recognize.
  */
-export async function leftOut(userId: string): Promise<string[]> {
+export async function leftOut(userId: string, origins?: KeyedOrigin[]): Promise<string[]> {
   const parts = await query<Part>("SELECT place, way FROM uncounted WHERE user_id = $1", [userId]);
   if (parts.length === 0) return [];
-  return (await originsOf(userId)).filter((o) => parts.some((p) => samePart(p, partOf(o)))).map((o) => o.key);
+  return (origins ?? (await originsOf(userId))).filter((o) => parts.some((p) => samePart(p, partOf(o)))).map((o) => o.key);
 }
 
 export type Choice = Part & { counts: boolean };
@@ -114,8 +117,8 @@ export async function choices(userId: string): Promise<Choice[]> {
 }
 
 /** The places somebody uses most, to offer first when they log by hand. */
-export async function placesUsed(userId: string): Promise<string[]> {
-  return addUpPlaces(await originsOf(userId), Infinity).filter((p) => p.ways.length).slice(0, 8).map((p) => p.name);
+export async function placesUsed(userId: string, origins?: KeyedOrigin[]): Promise<string[]> {
+  return addUpPlaces(origins ?? (await originsOf(userId)), Infinity).filter((p) => p.ways.length).slice(0, 8).map((p) => p.name);
 }
 
 export async function dashboard(user: User, language: string | null, range: Range): Promise<Dashboard> {
