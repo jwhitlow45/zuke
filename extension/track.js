@@ -48,7 +48,7 @@
   /** `over` is for the last word on something that stopped or was paused. */
   function report(over = false) {
     if (!now || now.seconds < 1) return;
-    now.sent = now.seconds;
+    Object.assign(now, { sent: now.seconds, over });
     const session = navigator.mediaSession?.metadata;
     // Titles arrive late on some sites, so they are read again for every report.
     chrome.runtime.sendMessage({
@@ -84,7 +84,8 @@
       now.seconds += Math.max(0, Math.min(at.clock - last.clock, (at.place - last.place) / media.playbackRate));
     }
     last = at;
-    if (now.seconds - now.sent >= REPORT_EVERY) report();
+    // Said at once after a pause, because the last word was that it stopped.
+    if (now.seconds - now.sent >= (now.over ? 1 : REPORT_EVERY)) report();
   }, 1000);
   addEventListener("pagehide", () => report(true));
 })();
