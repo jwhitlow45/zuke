@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import { C } from "@/lib/theme";
+import { openVideo } from "./places";
 
 const icon = (path: string) => (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -25,13 +27,17 @@ export function Nav({ reviewCount }: { reviewCount: number }) {
   const path = usePathname();
   const section = Object.entries(PART_OF).find(([page]) => path.startsWith(page))?.[1] ?? path;
   const current = (href: string) => (href === "/" ? section === "/" : section.startsWith(href));
+  // Watch goes back to the video that was open. Tapped again from there, it goes to the list.
+  const [video, setVideo] = useState<string | null>(null);
+  useEffect(() => setVideo(section.startsWith("/watch") ? null : openVideo()), [section]);
+  const to = (href: string) => (href === "/watch" && video) || href;
   const waiting = reviewCount > 0 && <span className="count">{reviewCount > 99 ? "99+" : reviewCount}<span className="sr-only"> to check</span></span>;
   return (
     <>
       <nav className="topbar" aria-label="Main" style={{ alignItems: "center", gap: 6, marginBottom: 28 }}>
         <Link href="/" style={{ color: C.text, textDecoration: "none", fontWeight: 800, fontSize: 20, letterSpacing: "-0.03em", marginRight: "auto" }}>Zuke</Link>
         {LINKS.map((l) => (
-          <Link key={l.href} href={l.href} className="nav-link" aria-current={current(l.href) ? "page" : undefined} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 12px" }}>
+          <Link key={l.href} href={to(l.href)} className="nav-link" aria-current={current(l.href) ? "page" : undefined} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 12px" }}>
             {l.label}
             {l.href === "/history" && waiting}
           </Link>
@@ -39,7 +45,7 @@ export function Nav({ reviewCount }: { reviewCount: number }) {
       </nav>
       <nav className="tabbar" aria-label="Main">
         {LINKS.map((l) => (
-          <Link key={l.href} href={l.href} className="nav-link" aria-current={current(l.href) ? "page" : undefined}>
+          <Link key={l.href} href={to(l.href)} className="nav-link" aria-current={current(l.href) ? "page" : undefined}>
             <span className="tab-icon">
               {l.icon}
               {l.href === "/history" && waiting}

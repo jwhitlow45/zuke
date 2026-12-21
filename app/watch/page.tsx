@@ -1,13 +1,13 @@
 import { Watch, WatchHome } from "@/components/pages/Watch";
 import { Shell } from "@/components/Shell";
 import { Card, Empty } from "@/components/ui";
-import { query } from "@/lib/db";
+import { one, query } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { lookupVideo } from "@/lib/youtube";
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ v?: string }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<{ v?: string; t?: string }> }) {
   const user = await requireUser();
-  const id = (await searchParams).v;
+  const { v: id, t } = await searchParams;
   if (!id) {
     const recent = await query<{ video: string; title: string; series: string | null }>(
       `SELECT video, title, series FROM (
@@ -16,7 +16,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ v
        ) v ORDER BY occurred_at DESC LIMIT 12`,
       [user.id],
     );
-    return <Shell user={user}><WatchHome recent={recent} /></Shell>;
+    const words = await one<{ n: number }>("SELECT count(*)::int AS n FROM saved_words WHERE user_id = $1", [user.id]);
+    return <Shell user={user}><WatchHome recent={recent} words={words?.n ?? 0} /></Shell>;
   }
   const video = await lookupVideo(id).catch(() => null);
   const languages = user.languages.map((l) => l.language);
@@ -24,7 +25,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ v
   return (
     <Shell user={user} wide>
       {video ? (
-        <Watch videoId={video.id} title={video.title} channel={video.channel} language={language} tracked={languages.includes(language)} />
+        <Watch videoId={video.id} title={video.title} channel={video.channel} language={language} tracked={languages.includes(language)} startAt={Number.parseInt(t ?? "", 10) || 0} />
       ) : (
         <Card><Empty>YouTube has no details for that video. It may be private or removed.</Empty></Card>
       )}

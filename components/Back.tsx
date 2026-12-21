@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-/** Returns to the page before this one, or to `href` when Zuke was opened right here. */
-export function Back({ href }: { href: string }) {
+/** Returns to the page before this one, or to `href` when Zuke was opened right here. With `always`, it goes to `href` every time. */
+export function Back({ href, always }: { href: string; always?: boolean }) {
   const router = useRouter();
   return (
     <Link
@@ -13,7 +13,7 @@ export function Back({ href }: { href: string }) {
       className="back"
       onClick={(e) => {
         // Counts only pages of this site, so it never leads out of Zuke. Older browsers follow the link.
-        if (!(window as { navigation?: { canGoBack: boolean } }).navigation?.canGoBack) return;
+        if (always || !(window as { navigation?: { canGoBack: boolean } }).navigation?.canGoBack) return;
         e.preventDefault();
         router.back();
       }}

@@ -2,19 +2,21 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { clock, duration } from "@/lib/format";
-import type { LookupResult } from "@/lib/dictionary";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { duration, plural } from "@/lib/format";
 import { languageName } from "@/lib/languages";
 import { C } from "@/lib/theme";
 import type { Line, Transcript } from "@/lib/transcripts";
 import { youtubeIds } from "@/lib/youtubeIds";
 import { api } from "../api";
-import { Card, Empty, Field, Notice, PageTitle } from "../ui";
+import { Back } from "../Back";
+import { isSameViewing, keepPlace, placeIn, putAway } from "../places";
+import { Reader } from "../Reader";
+import { Card, Notice, PageTitle } from "../ui";
 import { useAction } from "../useAction";
 
 /** The part of YouTube's player API used here. */
-type Player = { getCurrentTime(): number; seekTo(seconds: number, allowAhead: boolean): void; playVideo(): void; pauseVideo(): void; destroy(): void };
+type Player = { getCurrentTime(): number; getDuration(): number; seekTo(seconds: number, allowAhead: boolean): void; playVideo(): void; pauseVideo(): void; destroy(): void };
 type YouTubeApi = { Player: new (element: HTMLElement, options: object) => Player };
 declare global {
   interface Window {
@@ -37,89 +39,29 @@ const loadYouTube = () =>
 const PLAYING = 1;
 const REPORT_EVERY = 15;
 
-/** Splits a line into tappable words. Browsers know where Japanese words break well enough to tap one. */
-function words(text: string, segmenter: Intl.Segmenter | null): { text: string; index: number; isWord: boolean }[] {
-  if (!segmenter) return [{ text, index: 0, isWord: true }];
-  return [...segmenter.segment(text)].map((s) => ({ text: s.segment, index: s.index, isWord: Boolean(s.isWordLike) && !/^[\p{Script=Latin}\p{N}]+$/u.test(s.segment) }));
-}
-
-type Picked = { line: number; index: number };
-
-const TranscriptLine = memo(function TranscriptLine({ line, number, current, picked, segmenter, onSeek, onPick, lookup, language }: {
-  line: Line; number: number; current: boolean; picked: Picked | null; segmenter: Intl.Segmenter | null; lookup: boolean; language: string;
-  onSeek: (seconds: number) => void; onPick: (line: number, index: number) => void;
-}) {
-  const parts = useMemo(() => words(line.text, segmenter), [line.text, segmenter]);
-  return (
-    <li data-line={number} style={{ display: "grid", gridTemplateColumns: "auto minmax(0,1fr)", alignItems: "start", gap: 12, padding: "8px 14px 8px 10px", background: current ? C.accentWash : undefined, borderRadius: 10 }}>
-      <button type="button" onClick={() => onSeek(line.start)} aria-label={`Play from ${clock(line.start)}`} style={{ border: 0, background: "none", color: C.muted, fontSize: 13, minWidth: 44, minHeight: 32, padding: 0, fontVariantNumeric: "tabular-nums" }}>
-        {clock(line.start)}
-      </button>
-      <p lang={language} style={{ fontSize: 19, lineHeight: 1.7 }}>
-        {lookup
-          ? parts.map((p) =>
-              p.isWord ? (
-                <span key={p.index} role="button" tabIndex={0} className="word" data-active={picked?.index === p.index} onClick={() => onPick(number, p.index)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(number, p.index); } }}>
-                  {p.text}
-                </span>
-              ) : (
-                <span key={p.index}>{p.text}</span>
-              ),
-            )
-          : line.text}
-      </p>
-    </li>
-  );
-});
-
-const POS: Record<string, string> = { n: "noun", pn: "pronoun", "adj-i": "い adjective", "adj-na": "な adjective", "adj-no": "の adjective", adv: "adverb", prt: "particle", conj: "conjunction", int: "interjection", exp: "expression", vs: "する verb", ctr: "counter", aux: "auxiliary", "aux-v": "auxiliary verb", pref: "prefix", suf: "suffix", num: "number", vt: "transitive", vi: "intransitive", vk: "irregular verb", cop: "copula" };
-const posName = (p: string) => POS[p] ?? (p.startsWith("v1") ? "ichidan verb" : p.startsWith("v5") ? "godan verb" : p.startsWith("vs-") ? "irregular verb" : null);
-const NOTES: Record<string, string> = { uk: "usually written in kana", col: "colloquial", sl: "slang", arch: "archaic", hon: "honorific", hum: "humble", pol: "polite", vulg: "vulgar", derog: "derogatory", abbr: "abbreviation", fam: "familiar", fem: "feminine", male: "masculine", dated: "dated", form: "formal", obs: "obsolete", rare: "rare", "on-mim": "onomatopoeia", id: "idiom", net: "internet slang", chn: "children's language" };
-
-function Definition({ results, ready }: { results: LookupResult[] | null; ready: boolean }) {
-  if (!ready) return <Empty>The dictionary is still downloading. It takes about a minute the first time.</Empty>;
-  if (!results) return <Empty>Looking it up</Empty>;
-  if (results.length === 0) return <Empty>Not in the dictionary. Names often are not.</Empty>;
-  return (
-    <ol style={{ display: "grid", gap: 18 }}>
-      {results.map((r) => (
-        <li key={r.id}>
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "2px 12px" }}>
-            <strong lang="ja" style={{ fontSize: 26, letterSpacing: 0 }}>{r.kanji[0] ?? r.kana[0]}</strong>
-            {r.kanji.length > 0 && <span lang="ja" style={{ fontSize: 17, color: C.muted }}>{r.kana.join("、")}</span>}
-            {r.common && <span style={{ fontSize: 13, color: C.good, fontWeight: 600 }}>common</span>}
-          </div>
-          {r.steps.length > 0 && <p style={{ fontSize: 14, color: C.muted }}><span lang="ja">{r.matched}</span>: {r.steps.join(", ")}</p>}
-          <ol style={{ listStyle: "decimal", paddingLeft: 22, marginTop: 6, display: "grid", gap: 6 }}>
-            {r.senses.slice(0, 6).map((s, i) => (
-              <li key={i}>
-                {s.glosses.join("; ")}
-                <span style={{ display: "block", fontSize: 13, color: C.muted }}>{[...new Set([...s.pos.map(posName), ...s.notes.map((n) => NOTES[n] ?? (n.length > 6 ? n : null))])].filter(Boolean).join(", ")}</span>
-              </li>
-            ))}
-          </ol>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-export function Watch({ videoId, title, channel, language, tracked }: { videoId: string; title: string; channel: string; language: string; tracked: boolean }) {
+export function Watch({ videoId, title, channel, language, tracked, startAt }: { videoId: string; title: string; channel: string; language: string; tracked: boolean; startAt: number }) {
   const holder = useRef<HTMLDivElement>(null);
   const player = useRef<Player | null>(null);
-  const list = useRef<HTMLUListElement>(null);
-  const state = useRef(-1);
   const played = useRef(0);
+  const live = useRef(false);
+  const [playing, setPlaying] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [position, setPosition] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
   const [untracked, setUntracked] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<Transcript | null | undefined>(undefined);
   const [transcriptError, setTranscriptError] = useState<string | null>(null);
-  const [picked, setPicked] = useState<Picked | null>(null);
-  const [definition, setDefinition] = useState<{ ready: boolean; results: LookupResult[] | null }>({ ready: true, results: null });
-  const canLookUp = language === "ja";
-  const segmenter = useMemo(() => (typeof Intl.Segmenter === "function" ? new Intl.Segmenter(language, { granularity: "word" }) : null), [language]);
+
+  const place = useRef({ session: "", started: 0, position: 0 });
+  useEffect(() => {
+    const left = placeIn(videoId);
+    const again = left && isSameViewing(left);
+    // randomUUID needs https, and this often runs on plain http at home.
+    const session = again ? left.session : Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+    place.current = { session, started: again ? left.started : Date.now(), position: startAt || left?.position || 0 };
+    played.current = again ? left.played : 0;
+    setPosition(place.current.position);
+  }, [videoId, startAt]);
 
   useEffect(() => {
     let gone = false;
@@ -131,9 +73,9 @@ export function Watch({ videoId, title, channel, language, tracked }: { videoId:
         if (gone) return;
         player.current = new YT.Player(target, {
           videoId, width: "100%", height: "100%", host: "https://www.youtube-nocookie.com",
-          playerVars: { playsinline: 1, rel: 0, cc_load_policy: 0, origin: location.origin },
+          playerVars: { playsinline: 1, rel: 0, cc_load_policy: 0, origin: location.origin, start: Math.floor(place.current.position) || undefined },
           events: {
-            onStateChange: (e: { data: number }) => { state.current = e.data; },
+            onStateChange: (e: { data: number }) => { live.current = e.data === PLAYING; setPlaying(live.current); },
             onError: (e: { data: number }) => setProblem(e.data === 101 || e.data === 150 ? "The owner of this video does not allow it to play on other sites. Watch it on YouTube and log the link instead." : "YouTube could not play this video."),
           },
         });
@@ -141,17 +83,14 @@ export function Watch({ videoId, title, channel, language, tracked }: { videoId:
       (err: Error) => setProblem(err.message),
     );
     return () => { gone = true; player.current?.destroy(); player.current = null; };
-  }, [videoId]);
+  }, [videoId, startAt]);
 
   // Counts only while the video is really playing, and reports the running total.
   useEffect(() => {
     if (!tracked) return;
-    // randomUUID needs https, and this often runs on plain http at home.
-    const session = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
-    const started = Date.now();
+    const { session, started } = place.current;
     let last = performance.now();
-    let reported = 0;
-    played.current = 0;
+    let reported = played.current;
     const report = (leaving: boolean) => {
       if (played.current - reported < 1) return;
       reported = played.current;
@@ -162,7 +101,7 @@ export function Watch({ videoId, title, channel, language, tracked }: { videoId:
     const tick = setInterval(() => {
       const now = performance.now();
       // Capped, so a laptop waking from sleep does not count the night.
-      if (state.current === PLAYING) played.current += Math.min(3, (now - last) / 1000);
+      if (live.current) played.current += Math.min(3, (now - last) / 1000);
       last = now;
       setSeconds(Math.floor(played.current));
       if (played.current - reported >= REPORT_EVERY) report(false);
@@ -173,9 +112,23 @@ export function Watch({ videoId, title, channel, language, tracked }: { videoId:
   }, [videoId, language, tracked]);
 
   useEffect(() => {
-    const timer = setInterval(() => player.current?.getCurrentTime && setPosition(player.current.getCurrentTime()), 250);
-    return () => clearInterval(timer);
-  }, []);
+    const keep = () => {
+      const { session, started, position } = place.current;
+      if (position > 0) keepPlace(videoId, { href: `/watch?v=${videoId}`, position, session, started, played: played.current });
+    };
+    let ticks = 0;
+    const timer = setInterval(() => {
+      const now = player.current?.getCurrentTime?.();
+      // Zero until the video has loaded, which must not erase the place it is about to continue from.
+      if (!now) return;
+      // Within the last few seconds it is finished, and starts over next time.
+      place.current.position = now > player.current!.getDuration() - 5 ? 0.1 : now;
+      setPosition(now);
+      if (live.current && ++ticks % 8 === 0) keep();
+    }, 250);
+    document.addEventListener("visibilitychange", keep);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", keep); keep(); };
+  }, [videoId]);
 
   useEffect(() => {
     setTranscript(undefined);
@@ -183,81 +136,47 @@ export function Watch({ videoId, title, channel, language, tracked }: { videoId:
     api<{ transcript: Transcript | null }>(`transcript?video=${videoId}&language=${language}`).then((r) => setTranscript(r.transcript), (err: Error) => { setTranscript(null); setTranscriptError(err.message); });
   }, [videoId, language]);
 
-  const lines = transcript?.lines ?? [];
-  const current = lines.findLastIndex((l) => l.start <= position + 0.15);
-
-  // Follows along, but holds still while a word is open.
-  useEffect(() => {
-    if (picked || current < 0) return;
-    const box = list.current;
-    const row = box?.querySelector<HTMLElement>(`[data-line="${current}"]`);
-    // Moves only this box. scrollIntoView would also drag the page on a phone.
-    if (box && row) box.scrollTo({ top: row.offsetTop - box.clientHeight / 3, behavior: "smooth" });
-  }, [current, picked]);
-
-  const seek = useCallback((to: number) => { player.current?.seekTo(to, true); player.current?.playVideo(); setPosition(to); }, []);
-  const latest = useRef(0);
-  const pick = useCallback((line: number, index: number) => {
-    player.current?.pauseVideo();
-    setPicked({ line, index });
-    setDefinition({ ready: true, results: null });
-    const request = ++latest.current;
-    const text = transcript!.lines[line]!.text.slice(index, index + 20);
-    // A slow answer for an earlier word must not replace the one just tapped.
-    api<{ ready: boolean; results: LookupResult[] }>(`lookup?text=${encodeURIComponent(text)}`).then((r) => { if (request === latest.current) setDefinition(r); }, () => { if (request === latest.current) setDefinition({ ready: true, results: [] }); });
-  }, [transcript]);
-  const close = useCallback((resume: boolean) => { setPicked(null); if (resume) player.current?.playVideo(); }, []);
-
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === "Escape" && close(false);
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [close]);
+  const controls = useMemo(() => ({
+    seek: (to: number) => { player.current?.seekTo(to, true); player.current?.playVideo(); setPosition(to); },
+    play: () => player.current?.playVideo(),
+    pause: () => player.current?.pauseVideo(),
+  }), []);
+  const cite = useCallback((line: Line) => ({ title, url: `https://www.youtube.com/watch?v=${videoId}&t=${Math.floor(line.start)}s`, image_url: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg` }), [title, videoId]);
 
   return (
-    <>
-      <div className="watch">
-        <div>
-          <div style={{ aspectRatio: "16 / 9", borderRadius: 18, overflow: "hidden", background: "#000" }} ref={holder} />
-          {problem && <div style={{ marginTop: 12 }}><Notice tone="error">{problem} <Link href={`/log?url=${encodeURIComponent(`https://youtu.be/${videoId}`)}`}>Log it</Link></Notice></div>}
-          <h1 className="clamp" title={title} style={{ fontSize: 17, marginTop: 10, overflowWrap: "anywhere" }}>{title}</h1>
+    <Reader
+      video={<div style={{ aspectRatio: "16 / 9", borderRadius: 18, overflow: "hidden", background: "#000" }} ref={holder} />}
+      about={
+        <>
+          {problem && <div style={{ marginBottom: 10 }}><Notice tone="error">{problem} <Link href={`/log?url=${encodeURIComponent(`https://youtu.be/${videoId}`)}`}>Log it</Link></Notice></div>}
+          <div style={{ display: "flex", alignItems: "center" }}>
+            <Back href="/watch" always />
+            <h1 className="clamp" title={title} style={{ fontSize: 17, overflowWrap: "anywhere" }}>{title}</h1>
+          </div>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 14, color: C.muted }}>
             <span className="one-line">{channel}</span>
             <span role="status" style={{ flex: "none", maxWidth: "70%", ...(tracked && !untracked && seconds >= 30 ? { color: C.good, fontWeight: 600 } : null) }}>
-              {!tracked ? `${languageName(language)}, not counted` : (untracked ?? (seconds >= 30 ? `${duration(seconds)} logged` : "Logs after 30s"))}
+              {!tracked ? `${languageName(language)}, not counted` : (untracked ?? (seconds >= 30 ? `${duration(seconds)} logged` : "Logs after\u00a030s"))}
             </span>
           </div>
-          {picked && (
-            <aside className="sheet" aria-label="Dictionary" style={{ background: C.surface, border: `1px solid ${C.lineStrong}`, padding: "14px 18px 20px", boxShadow: "0 -8px 40px rgb(0 0 0 / .22)" }}>
-              <div style={{ position: "sticky", top: -14, margin: "0 -18px 12px", padding: "10px 18px", background: C.surface, display: "flex", gap: 8 }}>
-                <button type="button" className="button small" style={{ flex: 1 }} onClick={() => close(true)}>Keep watching</button>
-                <button type="button" className="button small" onClick={() => close(false)}>Close</button>
-              </div>
-              <Definition {...definition} />
-            </aside>
-          )}
-        </div>
-        <Card title="Transcript" aside={transcript ? <span style={{ fontSize: 13, color: C.muted }}>{transcript.automatic ? "Automatic, may have mistakes" : "Written by the uploader"}</span> : undefined} style={{ padding: "12px 6px 6px 12px" }}>
-          {transcript === undefined ? <Empty>Loading the transcript</Empty> : transcript === null ? (
-            <Empty>{transcriptError ?? `This video has no ${languageName(language)} transcript.`}</Empty>
-          ) : (
-            <ul ref={list} className="transcript" style={{ position: "relative" }}>
-              {lines.map((l, i) => <TranscriptLine key={i} line={l} number={i} current={i === current} picked={picked?.line === i ? picked : null} segmenter={segmenter} lookup={canLookUp} language={language} onSeek={seek} onPick={pick} />)}
-            </ul>
-          )}
-        </Card>
-      </div>
-    </>
+        </>
+      }
+      lines={transcript === undefined ? undefined : (transcript?.lines ?? null)}
+      missing={transcriptError ?? `This video has no ${languageName(language)} transcript.`}
+      note={transcript?.automatic ? "Automatic" : undefined}
+      language={language} position={position} playing={playing} controls={controls} cite={cite}
+    />
   );
 }
 
-export function WatchHome({ recent }: { recent: { video: string; title: string; series: string | null }[] }) {
+export function WatchHome({ recent, words }: { recent: { video: string; title: string; series: string | null }[]; words: number }) {
   const router = useRouter();
   const [link, setLink] = useState("");
   const { error, run } = useAction();
+  useEffect(putAway, []);
   return (
     <>
-      <PageTitle note="Videos played here log themselves. Tap a Japanese word in the transcript to look it up.">Watch</PageTitle>
+      <PageTitle note="Videos played here log themselves. Tap a word in the transcript to look it up." aside={words > 0 && <Link href="/words" className="button small">{plural(words, "word")}</Link>}>Watch</PageTitle>
       <div className="columns">
         <Card>
           <form style={{ display: "grid", gap: 10 }} onSubmit={(e) => { e.preventDefault(); void run(async () => {
