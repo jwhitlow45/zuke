@@ -76,6 +76,7 @@ services:
     environment:
       <<: *app-environment
       DICTIONARY: ${DICTIONARY:-on}
+      PRELOAD_DICTIONARIES: ${PRELOAD_DICTIONARIES:-}
     tmpfs:
       - /tmp:mode=1777,size=64m
 
