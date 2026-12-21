@@ -35,6 +35,10 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
   after(() => finish(() => pool().end()));
 
   it("keeps one copy of a word from the same sentence", async () => {
+    const twice = { language: "es", word: "gato", meaning: "cat", sentence: "Un gato" };
+    const ids = await Promise.all([saveWord(userId, twice), saveWord(userId, twice)]);
+    assert.equal(ids[0], ids[1]);
+    await query("DELETE FROM saved_words WHERE id = $1", [ids[0]]);
     await saveWord(userId, { language: "es", word: "perro", meaning: "dog", sentence: "El perro" });
     assert.equal((await listWords(userId)).length, 2);
     await assert.rejects(saveWord(userId, { language: "ja", word: "x", url: "javascript:alert(1)" }), /http/);

@@ -140,8 +140,19 @@ CREATE TABLE IF NOT EXISTS entries (
 );
 -- When it was skipped, which can be long after it was logged. Decides when it is cleared out.
 ALTER TABLE entries ADD COLUMN IF NOT EXISTS skipped_at TIMESTAMPTZ;
+-- The last running total its source reported, once that can differ from the time
+-- shown because somebody corrected it. Null means they are the same.
+ALTER TABLE entries ADD COLUMN IF NOT EXISTS reported INTEGER;
 CREATE UNIQUE INDEX IF NOT EXISTS entries_external_idx ON entries (user_id, external_id) WHERE external_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS entries_timeline_idx ON entries (user_id, status, occurred_at DESC);
+
+-- Viewings deleted while their page may still be open and reporting. Cleared out after a week.
+CREATE TABLE IF NOT EXISTS deleted_viewings (
+  user_id     UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  external_id TEXT        NOT NULL,
+  deleted_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, external_id)
+);
 
 -- Overrides for what a file's audio tag says.
 CREATE TABLE IF NOT EXISTS language_rules (
@@ -260,6 +271,15 @@ CREATE TABLE IF NOT EXISTS saved_words (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS saved_words_user_idx ON saved_words (user_id, created_at DESC);
+-- One copy of a word from each sentence. Copies from before this rule go first, keeping the oldest.
+DO $$ BEGIN
+  IF to_regclass('saved_words_once_idx') IS NULL THEN
+    DELETE FROM saved_words w USING saved_words o
+      WHERE (o.user_id, o.language, o.word, o.sentence) = (w.user_id, w.language, w.word, w.sentence) AND (o.created_at, o.id) < (w.created_at, w.id);
+    -- Hashed, because a sentence can be longer than an index allows.
+    CREATE UNIQUE INDEX saved_words_once_idx ON saved_words (user_id, language, word, md5(sentence));
+  END IF;
+END $$;
 
 -- Which saved words each flashcard app already has.
 CREATE TABLE IF NOT EXISTS word_deliveries (

@@ -10,17 +10,17 @@ import { str, WordRefused, type Connection } from "./sources/types";
 
 const text = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\0/g, "").trim().slice(0, max) : "") || null;
 
-/** Saving the same word from the same sentence twice keeps the first one. */
+/** Saving the same word from the same sentence twice keeps the first one, even when both arrive at once. */
 export async function saveWord(userId: string, input: Record<string, unknown>): Promise<string> {
   const language = normalizeLanguage(text(input.language, 20));
   const word = text(input.word, 200);
   if (!language || !word) throw new InvalidInput("There is no word to save.");
   const sentence = text(input.sentence, 1000) ?? "";
-  const known = await one<{ id: string }>("SELECT id FROM saved_words WHERE user_id = $1 AND language = $2 AND word = $3 AND sentence = $4", [userId, language, word, sentence]);
-  if (known) return known.id;
   const row = await one<{ id: string }>(
     `INSERT INTO saved_words (user_id, language, word, reading, meaning, sentence, matched, title, url, image_url)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+     -- An update that changes nothing, because only then is the id of the first one returned.
+     ON CONFLICT (user_id, language, word, md5(sentence)) DO UPDATE SET word = EXCLUDED.word RETURNING id`,
     [userId, language, word, text(input.reading, 200), text(input.meaning, 1000) ?? "", sentence, text(input.matched, 200), text(input.title, 300), webUrl(input.url), webUrl(input.image_url)],
   );
   return row!.id;
