@@ -1,27 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent, type ReactNode } from "react";
-import { C } from "@/lib/theme";
+import { useState, type FormEvent } from "react";
 import { api } from "../api";
-import { Tiny } from "../Lively";
-import { Card, Field, Notice } from "../ui";
+import { Frame } from "../Frame";
+import { Field, Notice } from "../ui";
 import { useAction } from "../useAction";
-
-function Frame({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
-  return (
-    <main style={{ minHeight: "100dvh", display: "grid", placeItems: "center", padding: 16 }}>
-      <div style={{ width: "100%", maxWidth: 400 }}>
-        <p style={{ fontWeight: 800, fontSize: 22, letterSpacing: "-0.03em", marginBottom: 14, display: "flex", alignItems: "end" }}><Tiny size={34} />Zuke</p>
-        <Card>
-          <h1 style={{ fontSize: 24, marginBottom: note ? 6 : 18 }}>{title}</h1>
-          {note && <p style={{ color: C.muted, marginBottom: 18 }}>{note}</p>}
-          {children}
-        </Card>
-      </div>
-    </main>
-  );
-}
+import { useFocusFirst } from "../useFocusFirst";
 
 const form = { display: "grid", gap: 16 } as const;
 const fields = (e: FormEvent<HTMLFormElement>) => {
@@ -33,6 +18,7 @@ export function Login({ next }: { next: string }) {
   const router = useRouter();
   const [needsCode, setNeedsCode] = useState(false);
   const { busy, error, setError, run } = useAction();
+  const first = useFocusFirst(!needsCode);
   const done = () => {
     router.replace(next);
     router.refresh();
@@ -51,7 +37,7 @@ export function Login({ next }: { next: string }) {
   }
   return (
     <Frame title="Sign in">
-      <form style={form} onSubmit={(e) => { const f = fields(e); void run(async () => { const r = await api<{ needsCode: boolean }>("login", { body: f }); if (r.needsCode) setNeedsCode(true); else done(); }); }}>
+      <form ref={first} style={form} onSubmit={(e) => { const f = fields(e); void run(async () => { const r = await api<{ needsCode: boolean }>("login", { body: f }); if (r.needsCode) setNeedsCode(true); else done(); }); }}>
         <Field label="Username"><input className="field" name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" required /></Field>
         <Field label="Password"><input className="field" name="password" type="password" autoComplete="current-password" required /></Field>
         {error && <Notice tone="error">{error}</Notice>}
@@ -102,4 +88,4 @@ export function ResetPassword({ token }: { token: string }) {
   );
 }
 
-export const BadInvite = () => <Frame title="This link no longer works" note="It has expired or was already used. Ask for a new one."><a className="button" href="/login">Go to sign in</a></Frame>;
+export const BadInvite = () => <Frame title="This link no longer works" note={"It has expired or was already used. Ask for a\u00a0new\u00a0one."}><a className="button" href="/login">Go to sign in</a></Frame>;
