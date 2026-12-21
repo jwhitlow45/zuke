@@ -29,10 +29,13 @@ export const currentUser = cache(async (): Promise<User | null> => {
   return token ? userForSession(token) : null;
 });
 
-/** For pages. Sends anyone who may not see the page to where they need to go first. */
-export async function requireUser(options: { allowWithoutMfa?: boolean; allowNew?: boolean } = {}): Promise<User> {
+/** Only pages in Zuke that take a shared link, so a crafted sign-in link cannot lead anywhere else. */
+export const safeReturn = (path: string | undefined) => (path && /^\/(watch|log)\?[^\\]*$/.test(path) ? path : "/");
+
+/** For pages. Sends anyone who may not see the page to where they need to go first. `returnTo` brings them back after signing in. */
+export async function requireUser(options: { allowWithoutMfa?: boolean; allowNew?: boolean; returnTo?: string } = {}): Promise<User> {
   const user = await currentUser();
-  if (!user) redirect((await hasUsers()) ? "/login" : "/setup");
+  if (!user) redirect((await hasUsers()) ? `/login${options.returnTo ? `?next=${encodeURIComponent(options.returnTo)}` : ""}` : "/setup");
   const needsMfa = mfaRequired() && !user.mfa;
   if (needsMfa && !options.allowWithoutMfa) redirect("/settings/security");
   if (!needsMfa && !user.onboarded && !options.allowNew) redirect("/welcome");

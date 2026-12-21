@@ -33,6 +33,16 @@ function Secret({ label, value, note }: { label: string; value: string; note?: R
   );
 }
 
+function Recipe({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div style={{ display: "grid", gap: 8, padding: 12, borderRadius: 12, background: C.sunken }}>
+      <p style={{ fontSize: 14, color: C.text, overflowWrap: "anywhere", userSelect: "all" }}>{text}</p>
+      <button type="button" className="button small" style={{ justifySelf: "start" }} onClick={() => void navigator.clipboard?.writeText(text).then(() => setCopied(true))}>{copied ? "Copied" : "Copy"}</button>
+    </div>
+  );
+}
+
 const SAVE_AFTER = 600;
 
 /** Saves by itself a moment after the last change, so a slider can move freely without a request for every step. */
@@ -197,12 +207,15 @@ export function Tokens({ tokens }: { tokens: Token[] }) {
   return (
     <Card>
       <div style={stack}>
-        <div style={{ display: "grid", gap: 6, color: C.muted, fontSize: 15 }}>
-          <p><strong style={{ color: C.text }}>iPhone</strong>: make a Shortcut that sends shared links here with a token.</p>
+        <div style={{ display: "grid", gap: 8, color: C.muted, fontSize: 15 }}>
+          <p><strong style={{ color: C.text }}>iPhone</strong>: share a video and it opens in{"\u00a0"}Zuke. In the Shortcuts app, tap{"\u00a0"}+ and paste this description.</p>
+          <Recipe text={`Make a shortcut named Watch in Zuke. Show it in the share sheet, and accept URLs and text. Get the URLs from the shortcut input and keep the first one. If there is no input, use the clipboard. URL encode that link. Then open the URL ${origin}/watch?url= with the encoded link added directly to the end. Do not ask me anything and do not show a result.`} />
+          <p>iOS opens links in Safari instead of the Home{"\u00a0"}Screen app, so sign in there{"\u00a0"}once.</p>
           <p><strong style={{ color: C.text }}>Android</strong>: install Zuke from the browser menu, then share videos to it.</p>
         </div>
         <details>
-        <summary style={{ color: C.accent, fontWeight: 600 }}>What to send</summary>
+        <summary style={{ color: C.accent, fontWeight: 600 }}>Log without opening Zuke</summary>
+        <p style={{ fontSize: 14, color: C.muted, marginTop: 8 }}>Create a token below, then have a script or shortcut send this.</p>
         <pre className="scroll-x" style={{ padding: 14, borderRadius: 12, background: C.sunken, fontSize: 13, margin: "8px 0" }}>{`POST ${origin}/api/ingest
 Authorization: Bearer <token>
 Content-Type: application/json
@@ -214,7 +227,7 @@ Content-Type: application/json
           <Secret label="New token" value={made} note="Copy it now. It is not shown again." />
         ) : (
           <form style={{ display: "flex", gap: 10, alignItems: "end" }} onSubmit={(e) => { e.preventDefault(); void run(async () => { setMade((await api<{ token: string }>("tokens", { body: { name } })).token); setName(""); router.refresh(); }); }}>
-            <div style={{ flex: 1 }}><Field label="Name for a new token"><input className="field" placeholder="iPhone" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required /></Field></div>
+            <div style={{ flex: 1, minWidth: 0 }}><Field label="Name for a new token"><input className="field" placeholder="iPhone" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required /></Field></div>
             <button className="button" disabled={busy}>Create</button>
           </form>
         )}

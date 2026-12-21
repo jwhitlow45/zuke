@@ -1,13 +1,18 @@
+import { redirect } from "next/navigation";
 import { Watch, WatchHome } from "@/components/pages/Watch";
 import { Shell } from "@/components/Shell";
 import { Card, Empty } from "@/components/ui";
 import { one, query } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { lookupVideo } from "@/lib/youtube";
+import { pageForLink, startSeconds } from "@/lib/youtubeIds";
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ v?: string; t?: string }> }) {
-  const user = await requireUser();
-  const { v: id, t } = await searchParams;
+export default async function Page({ searchParams }: { searchParams: Promise<{ v?: string; t?: string; url?: string }> }) {
+  const { v: id, t, url } = await searchParams;
+  // For phone shortcuts and scripts, which have a link and not an id.
+  const linked = typeof url === "string" ? pageForLink(url) : null;
+  const user = await requireUser({ returnTo: linked ?? (id ? `/watch?${new URLSearchParams({ v: id, ...(t ? { t } : {}) })}` : undefined) });
+  if (linked) redirect(linked);
   if (!id) {
     const recent = await query<{ video: string; title: string; series: string | null }>(
       `SELECT video, title, series FROM (
@@ -25,7 +30,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ v
   return (
     <Shell user={user} wide>
       {video ? (
-        <Watch videoId={video.id} title={video.title} channel={video.channel} language={language} tracked={languages.includes(language)} startAt={Number.parseInt(t ?? "", 10) || 0} />
+        <Watch videoId={video.id} title={video.title} channel={video.channel} language={language} tracked={languages.includes(language)} startAt={startSeconds(t)} />
       ) : (
         <Card><Empty>YouTube has no details for that video. It may be private or removed.</Empty></Card>
       )}

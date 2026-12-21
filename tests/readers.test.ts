@@ -8,6 +8,7 @@ import { streaks } from "../lib/stats";
 import { dayStart, localDay, zonedTime } from "../lib/time";
 import { chooseTrack, readJson3 } from "../lib/transcripts";
 import { isoDurationSeconds, readPlayerResponse, youtubeIds } from "../lib/youtube";
+import { pageForLink, startSeconds } from "../lib/youtubeIds";
 
 describe("files", () => {
   it("parses quoted CSV and survives a round trip", () => {
@@ -55,6 +56,13 @@ describe("YouTube", () => {
       assert.equal(youtubeIds(url)?.video, "jNQXAC9IVRw", url);
     assert.equal(youtubeIds("https://evil.example/watch?v=jNQXAC9IVRw"), null);
     assert.equal(youtubeIds("https://www.youtube.com/playlist?list=PLBCF2DAC6FFB574DE")?.playlist, "PLBCF2DAC6FFB574DE");
+  });
+  it("opens shared links on the right page", () => {
+    assert.equal(pageForLink("https://youtu.be/jNQXAC9IVRw?si=abc"), "/watch?v=jNQXAC9IVRw");
+    assert.equal(pageForLink("Look at this https://www.youtube.com/watch?v=jNQXAC9IVRw&t=1m30s"), "/watch?v=jNQXAC9IVRw&t=90");
+    assert.equal(pageForLink("https://example.com/a?b=c"), "/log?url=https%3A%2F%2Fexample.com%2Fa%3Fb%3Dc");
+    assert.equal(pageForLink("nothing"), "/watch");
+    for (const [value, seconds] of [["90", 90], ["90s", 90], ["1h2m3s", 3723], ["", 0], [null, 0], ["soon", 0]] as const) assert.equal(startSeconds(value), seconds);
   });
   it("prefers the language YouTube heard over the one the title suggests", () => {
     const page = (captionTracks: object[], title = "日本語のタイトルです") =>

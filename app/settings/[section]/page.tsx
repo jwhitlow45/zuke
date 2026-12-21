@@ -15,7 +15,7 @@ const SECTIONS: Record<string, Section> = {
   time: { title: "Time zone", note: "Decides which day something counts for.", show: (user) => <Time user={user} timezones={Intl.supportedValuesOf("timeZone")} /> },
   security: { title: "Signing in", show: (user) => <div className="columns"><TwoFactor user={user} required={mfaRequired()} must={false} /><Password /></div> },
   shortcuts: {
-    title: "Phone shortcuts", note: "Log something from another app, or from a script.",
+    title: "Phone shortcuts", note: "Open or log something from another app.",
     show: async (user) => <Tokens tokens={await query<Token>("SELECT id, name, to_char(last_used_at AT TIME ZONE $2, 'Mon FMDD') AS last_used FROM api_tokens WHERE user_id = $1 ORDER BY created_at", [user.id, user.timezone])} />,
   },
   choices: {

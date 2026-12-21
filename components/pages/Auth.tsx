@@ -28,12 +28,12 @@ const fields = (e: FormEvent<HTMLFormElement>) => {
   return Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
 };
 
-export function Login() {
+export function Login({ next }: { next: string }) {
   const router = useRouter();
   const [needsCode, setNeedsCode] = useState(false);
   const { busy, error, setError, run } = useAction();
   const done = () => {
-    router.replace("/");
+    router.replace(next);
     router.refresh();
   };
   if (needsCode) {

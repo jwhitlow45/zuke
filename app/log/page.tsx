@@ -5,10 +5,10 @@ import { requireUser } from "@/lib/session";
 
 /** Also where the phone's share sheet lands: see the manifest in app/icons. */
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const user = await requireUser();
   const params = await searchParams;
   // Android apps disagree about which field carries the link. YouTube uses text.
   const shared = [params.url, params.text, params.title].find((v) => v && /https?:\/\//i.test(v)) ?? null;
+  const user = await requireUser({ returnTo: shared ? `/log?url=${encodeURIComponent(shared)}` : undefined });
   const recent = await query<Recent>(
     `SELECT title, series, category, language, seconds, subtitle_language, url FROM (
        SELECT DISTINCT ON (lower(coalesce(series, title))) * FROM entries

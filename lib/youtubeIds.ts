@@ -20,3 +20,20 @@ export function youtubeIds(address: string): { video: string | null; playlist: s
     playlist: list && /^[A-Za-z0-9_-]{10,64}$/.test(list) ? list : null,
   };
 }
+
+/** Reads "90", "90s", and "1h2m3s", the ways YouTube writes a start time. Zero when there is none. */
+export function startSeconds(value: string | null | undefined): number {
+  const [, h, m, s] = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/.exec(value ?? "") ?? [];
+  return Number(h ?? 0) * 3600 + Number(m ?? 0) * 60 + Number(s ?? 0);
+}
+
+/** Where in Zuke a shared link opens. Anything that is not a video here can still be logged. */
+export function pageForLink(shared: string): string {
+  const link = /https?:\/\/\S+/i.exec(shared)?.[0];
+  if (!link) return "/watch";
+  const video = youtubeIds(link)?.video;
+  if (!video) return `/log?url=${encodeURIComponent(link)}`;
+  const params = new URL(link).searchParams;
+  const start = startSeconds(params.get("t") ?? params.get("start"));
+  return `/watch?v=${video}${start ? `&t=${start}` : ""}`;
+}
