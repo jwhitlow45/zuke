@@ -12,14 +12,20 @@ const LAST_MOMENT = 100;
  * down, from the grabber or from content that is scrolled to its top, and
  * closes when let go far or fast enough. Wide screens show it in place instead.
  */
-export function BottomSheet({ label, about, onSlide, onClose, children }: {
+export function BottomSheet({ label, about, modal, onSlide, onClose, children }: {
   label: string;
+  /** Asks something before anything else can go on. Wide screens show it in the middle, over the page. */
+  modal?: boolean;
   /** What it shows now. Something else opened while it slides away keeps it open. */
   about?: string;
   /** How far down a finger has pulled it, or "away" as it starts to leave. For anything that moves along with it. */
   onSlide?: (pulled: number | "away") => void;
-  onClose: () => void; children: ReactNode;
+  onClose: () => void;
+  /** As a function, it is given what closes the menu the way a swipe does. */
+  children: ReactNode | ((leave: () => void) => ReactNode);
 }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => dialog.current?.showModal(), []);
   const sheet = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const done = useRef(onClose);
@@ -95,13 +101,16 @@ export function BottomSheet({ label, about, onSlide, onClose, children }: {
     return () => window.removeEventListener("keydown", key);
   }, [leave]);
 
-  return (
-    <aside ref={sheet} className="sheet" aria-label={label}>
+  const content = (
+    <aside ref={sheet} className="sheet" aria-label={modal ? undefined : label} role={modal ? "presentation" : undefined}>
       <div className="grabber" aria-hidden />
       <button type="button" className="round sheet-close" aria-label="Close" onClick={leave}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
-      <div ref={body} className="sheet-body">{children}</div>
+      <div ref={body} className="sheet-body">{typeof children === "function" ? children(leave) : children}</div>
     </aside>
   );
+  if (!modal) return content;
+  // Only a press beside the sheet lands on the dialog itself.
+  return <dialog ref={dialog} className="over" aria-label={label} onCancel={(e) => { e.preventDefault(); leave(); }} onClick={(e) => { if (e.target === e.currentTarget) leave(); }}>{content}</dialog>;
 }

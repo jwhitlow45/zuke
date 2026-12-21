@@ -1,44 +1,89 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { C } from "@/lib/theme";
+import { BottomSheet } from "./BottomSheet";
 import { Notice } from "./ui";
 import { useAction } from "./useAction";
+
+const size = (bytes: number) => (bytes < 1000 ? `${bytes}\u00a0bytes` : bytes < 1e6 ? `${Math.round(bytes / 1000)}\u00a0KB` : `${(bytes / 1e6).toFixed(1)}\u00a0MB`);
+
+/** An iPad says it is a Mac, but no Mac has a touch screen. */
+const isApplePhone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const canShare = (file?: File) => matchMedia("(pointer: coarse)").matches && typeof navigator.canShare === "function" && (!file || navigator.canShare({ files: [file] }));
+
+function download(file: File) {
+  const url = URL.createObjectURL(file);
+  Object.assign(document.createElement("a"), { href: url, download: file.name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** False when the phone wants a fresh tap first, which it does when the file took a while to arrive. */
+async function share(file: File): Promise<boolean> {
+  try {
+    await navigator.share({ files: [file] });
+  } catch (err) {
+    if ((err as Error).name === "NotAllowedError") return false;
+    if ((err as Error).name !== "AbortError") throw err;
+  }
+  return true;
+}
 
 /**
  * Hands over a file made by the server. A plain link would do on a computer,
  * but an iPhone opens it on top of Zuke with no way back. So phones get the
  * share sheet, which can save it, send it, or open it in another app.
+ *
+ * With `ask`, a stray press never leaves a file behind. On an iPhone the share
+ * sheet is already that question. A computer saves without a word, and what
+ * Android shares cannot be saved to the phone, so there Zuke asks by itself.
  */
-export function SaveFile({ path, method, name, className, children }: { path: string; method?: "POST"; name: string; className?: string; children: ReactNode }) {
+export function SaveFile({ path, method, name, ask, className, children }: { path: string; method?: "POST"; name: string; ask?: { title: string; about: ReactNode }; className?: string; children: ReactNode }) {
   const [ready, setReady] = useState<File | null>(null);
-  const { busy, error, run } = useAction();
-  const save = async () => {
-    let file = ready;
-    if (!file) {
-      const res = await fetch(path, { method });
-      if (!res.ok) throw new Error("The file could not be made. Try again.");
-      const type = (res.headers.get("content-type") ?? "").split(";")[0]!;
-      const [base, ending] = name.split(".");
-      file = new File([await res.blob()], `${base}-${new Date().toLocaleDateString("sv")}.${ending}`, { type });
-    }
-    if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file] });
-      } catch (err) {
-        // A long log takes a while to arrive, and then the phone wants a fresh tap.
-        if ((err as Error).name === "NotAllowedError") return setReady(file);
-        if ((err as Error).name !== "AbortError") throw err;
-      }
-      return setReady(null);
-    }
-    const url = URL.createObjectURL(file);
-    Object.assign(document.createElement("a"), { href: url, download: file.name }).click();
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  const [asking, setAsking] = useState(false);
+  const { busy, error, setError, run } = useAction();
+  const make = async () => {
+    const res = await fetch(path, { method });
+    if (!res.ok) throw new Error("The file could not be made. Try again.");
+    const type = (res.headers.get("content-type") ?? "").split(";")[0]!;
+    const [base, ending] = name.split(".");
+    return new File([await res.blob()], `${base}-${new Date().toLocaleDateString("sv")}.${ending}`, { type });
   };
+  const hand = async () => {
+    const file = ready ?? (await make());
+    if (!canShare(file)) download(file);
+    else if (!(await share(file))) return setReady(file);
+    setReady(null);
+  };
+  const press = () => {
+    if (!ask || (isApplePhone() && canShare())) return void run(hand);
+    setAsking(true);
+    void run(async () => setReady(await make()));
+  };
+  const close = () => { setAsking(false); setReady(null); setError(null); };
   return (
     <>
-      <button type="button" className={className} disabled={busy} onClick={() => void run(save)}>{busy ? "Preparing" : ready ? "Ready. Tap to save" : children}</button>
-      {error && <Notice tone="error">{error}</Notice>}
+      <button type="button" className={className} disabled={busy && !asking} onClick={press}>{busy && !asking ? "Preparing" : ready && !asking ? "Ready. Tap to save" : children}</button>
+      {error && !asking && <Notice tone="error">{error}</Notice>}
+      {asking && ask && (
+        <BottomSheet modal label={ask.title} onClose={close}>
+          {(leave) => (
+            <div style={{ display: "grid", gap: 12 }}>
+              <div>
+                <h2 style={{ fontSize: 19 }}>{ask.title}</h2>
+                <p style={{ fontSize: 15, textWrap: "pretty" }}>{ask.about}</p>
+                <p role="status" className="one-line" style={{ fontSize: 14, color: C.muted, minHeight: 21 }}>{ready ? <>{ready.name}, {size(ready.size)}</> : !error && "Preparing"}</p>
+              </div>
+              {error && <Notice tone="error">{error}</Notice>}
+              <div style={{ display: "flex", gap: 8 }}>
+                <button type="button" className="button primary" disabled={!ready} onClick={() => { download(ready!); leave(); }}>Download</button>
+                {ready && canShare(ready) && <button type="button" className="button" onClick={() => void run(async () => { if (await share(ready)) leave(); })}>Share</button>}
+                <button type="button" className="button quiet" onClick={leave}>Cancel</button>
+              </div>
+            </div>
+          )}
+        </BottomSheet>
+      )}
     </>
   );
 }
