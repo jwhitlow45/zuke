@@ -49,8 +49,8 @@ async function poll(row: Due) {
       }
       for (const { entry, onDuplicate } of result.entries ?? []) await insertEntry(db, connection.user_id, entry, onDuplicate);
       if (result.gone?.length) await db.query("DELETE FROM entries WHERE user_id = $1 AND external_id = ANY($2::text[])", [connection.user_id, result.gone]);
-      await db.query("UPDATE connections SET last_polled_at = now(), last_ok_at = now(), last_error = NULL, state = state || COALESCE($2::jsonb, '{}'), secret = COALESCE($3, secret) WHERE id = $1", [
-        connection.id, result.state ? JSON.stringify(result.state) : null, secret,
+      await db.query("UPDATE connections SET last_polled_at = now(), last_ok_at = now(), last_error = NULL, state = state || COALESCE($2::jsonb, '{}'), secret = COALESCE($3, secret), name = COALESCE($4, name) WHERE id = $1", [
+        connection.id, result.state ? JSON.stringify(result.state) : null, secret, result.name?.trim().slice(0, 80) || null,
       ]);
       return true;
     });

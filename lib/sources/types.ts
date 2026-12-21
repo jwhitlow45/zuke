@@ -3,6 +3,7 @@ import type { Rule } from "../decide";
 import type { NewEntry, Observed, OnDuplicate } from "../entries";
 import type { SavedWord } from "../cards";
 import type { Line } from "../transcripts";
+import { languageName } from "../languages";
 
 /** What every trackable source looks like to the worker and to the Sources page. */
 
@@ -26,6 +27,8 @@ export type PollResult = {
   entries?: { entry: NewEntry; onDuplicate: OnDuplicate }[];
   /** External ids of entries whose time is now part of another one. */
   gone?: string[];
+  /** What it is called where it comes from, for sources that can be renamed there. */
+  name?: string;
   /** Only what changed. The rest stays as it is. */
   state?: Record<string, unknown>;
   /** A replacement credential, for services that hand out a new one as they go. */
@@ -135,8 +138,11 @@ export type Source = {
   poll(connection: Connection, context: PollContext): Promise<PollResult>;
   /** Reads what was played before the connection was made, newest first, a page at a time. */
   history?(connection: Connection, context: PollContext, request: HistoryRequest): Promise<HistoryPage>;
-  /** Adds one saved word as a flashcard, and says what the app calls it. Null when somebody else's card was there already. */
-  send?(connection: Connection, word: SavedWord): Promise<string | null>;
+  /**
+   * Adds one saved word as a flashcard, and says what the app calls it. Null when somebody else's card was there already.
+   * `making` is told about a deck before it is made, so one that comes to be always counts, whatever fails after.
+   */
+  send?(connection: Connection, word: SavedWord, making: (deck: string) => Promise<void>): Promise<string | null>;
   /** Removes that card again. Does nothing when it is gone. */
   unsend?(connection: Connection, card: SentCard): Promise<void>;
   /** Called once a connection is removed or paused, for sources that hold something open. */
@@ -147,6 +153,8 @@ export type Source = {
 
 /** The deck choice that lets Zuke make and pick decks itself. */
 export const AUTOMATIC = "zuke:automatic";
+/** What such a deck is called. */
+export const automaticDeck = (language: string) => `Zuke::${languageName(language)}`;
 
 export const str = (config: Record<string, unknown>, key: string): string => {
   const value = config[key];

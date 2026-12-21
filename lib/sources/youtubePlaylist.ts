@@ -28,7 +28,7 @@ export const youtubePlaylist: Source = {
     const list = await lookupPlaylist(id);
     const seen = Array.isArray(c.state.seen) ? new Set(c.state.seen as string[]) : null;
     // The first look only notes what is already there.
-    if (!seen) return { state: { seen: list.videos.map((v) => v.id) } };
+    if (!seen) return { name: list.title, state: { seen: list.videos.map((v) => v.id) } };
 
     const entries: NonNullable<PollResult["entries"]> = [];
     for (const { id: videoId } of list.videos.filter((v) => !seen.has(v.id)).slice(0, MAX_LOOKUPS_PER_POLL)) {
@@ -40,7 +40,7 @@ export const youtubePlaylist: Source = {
         onDuplicate: "ignore",
         entry: {
           ...judge(videoItem(video), context),
-          source: "youtube",
+          source: "youtube-playlist",
           occurred_at: now,
           seconds: video.seconds,
           estimated: true,
@@ -49,6 +49,6 @@ export const youtubePlaylist: Source = {
         },
       });
     }
-    return { entries, state: { seen: [...seen] } };
+    return { name: list.title, entries, state: { seen: [...seen] } };
   },
 };

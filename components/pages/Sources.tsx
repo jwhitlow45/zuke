@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { ConnectionView } from "@/lib/connections";
 import { plural } from "@/lib/format";
-import { languageName } from "@/lib/languages";
+import { LANGUAGE_CODES, languageName } from "@/lib/languages";
 import { CATALOG, type CatalogEntry } from "@/lib/sources/catalog";
-import type { Discovery } from "@/lib/sources/types";
+import { automaticDeck, type Discovery } from "@/lib/sources/types";
 import { C } from "@/lib/theme";
 import { api } from "../api";
 import { LanguageSelect } from "../LanguageSelect";
@@ -54,6 +54,8 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone }: { e
       setFound(result);
       setLibraries((old) => Object.fromEntries((result.libraries ?? []).map((l) => [l, old[l] ?? (existing ? "tag" : suggest(l, languages))])));
       if (!existing && result.accounts?.length === 1) setAccount(result.accounts[0]!.id);
+      // Decks Zuke made before, as when Anki is connected again.
+      if (!existing && result.decks) setDecks(Object.fromEntries(result.decks.flatMap((d) => LANGUAGE_CODES.filter((code) => automaticDeck(code) === d).map((code) => [d, code]))));
       // For an app that only receives words, the first deck is a better start than none.
       if (!existing && result.wordDecks?.length) setWordDeck(result.wordDecks[0]!.id);
     });
@@ -182,17 +184,20 @@ function ConnectionCard({ connection: c, ...rest }: { connection: ConnectionView
   const state = !c.enabled ? "Paused" : c.last_error ? "Not working" : c.last_ok_at ? "Working" : "Starting";
   const refresh = () => router.refresh();
   const facts = [
+    // Named after what it follows, so it still has to say what it is.
+    c.name === entry.label ? null : entry.label,
     c.mine ? null : `Fills ${c.username}'s log`,
     c.config.account ? `${entry.signIn ? "Listening" : "Watching"} as ${String(c.config.account)}` : null,
     c.config.screen ? String(c.config.screen) : null,
-    c.config.url ? String(c.config.url).replace(/^https?:\/\/|\/$/g, "") : null,
+    // The name says more than the address, which is all letters and numbers.
+    c.config.url && !(c.type === "youtube-playlist" && c.name !== entry.label) ? String(c.config.url).replace(/^https?:\/\/|\/$/g, "") : null,
     c.config.history && !c.history?.done ? `Bringing in the past: ${c.history?.found ?? 0} so far` : c.history?.done ? `${c.history.found} from before` : null,
     c.waiting ? `${plural(c.waiting, "word")} waiting` : null,
   ].filter((x) => x !== null);
   return (
     <Card>
       <div style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
-        <h2 style={{ fontSize: 18, flex: 1 }}>{c.name}</h2>
+        <h2 style={{ fontSize: 18, flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{c.name}</h2>
         <span role="status" style={{ fontSize: 14, fontWeight: 600, color: confirming ? C.muted : c.enabled && c.last_error ? C.danger : c.enabled && c.last_ok_at ? C.good : C.muted }}>{confirming ? "Logged time stays" : state}</span>
       </div>
       <div className="dots" style={{ color: C.muted, fontSize: 14, overflowWrap: "anywhere" }}>
