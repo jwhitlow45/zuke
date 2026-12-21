@@ -32,11 +32,11 @@ export const body = async (req: http.IncomingMessage) => {
 };
 
 /** Sends requests for real https sites to a stand-in, which sees the host they were meant for. */
-export async function standInFor(handler: (host: string, path: string, req: http.IncomingMessage, body: string) => { status?: number; json?: unknown }) {
+export async function standInFor(handler: (host: string, path: string, req: http.IncomingMessage, body: string) => { status?: number; json?: unknown; text?: string }) {
   const local = await serve(async (req, res) => {
     const answer = handler(String(req.headers["x-meant-for"]), req.url!, req, await body(req));
     res.statusCode = answer.status ?? 200;
-    res.end(answer.json === undefined ? "" : JSON.stringify(answer.json));
+    res.end(answer.text ?? (answer.json === undefined ? "" : JSON.stringify(answer.json)));
   });
   const real = https.request;
   https.request = ((url: URL, options: http.RequestOptions, done: (res: http.IncomingMessage) => void) =>

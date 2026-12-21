@@ -77,6 +77,10 @@ export const CATALOG: CatalogEntry[] = [
     ],
   },
   {
+    type: "jimaku", label: "Jimaku", summary: "Finds Japanese subtitles for shows and films on your media server that have none, and fits their timing.", language: "ja",
+    fields: [{ key: "secret", label: "API key", secret: true, help: "Make a free account on jimaku.cc. On its Account page, generate an API key." }],
+  },
+  {
     type: "anki", label: "Anki", summary: "Review time per deck, including past reviews and ones done on your phone. Can receive the words you save.", decks: true, words: true,
     fields: [
       { key: "url", label: "AnkiConnect address", placeholder: "http://192.168.1.20:8765", inputMode: "url", help: "Install the AnkiConnect add-on (code 2055492159). In its config, set webBindAddress to 0.0.0.0 so Zuke can reach it. It answers only while Anki is open." },

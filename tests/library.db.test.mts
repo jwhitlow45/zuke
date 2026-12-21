@@ -1,0 +1,128 @@
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+import { available, finish, serve, standInFor } from "./helpers.mts";
+
+const { pool, query, ready } = await import("../lib/db");
+const auth = await import("../lib/auth");
+const { encrypt } = await import("../lib/crypto");
+const media = await import("../lib/media");
+const { recordWatching } = await import("../lib/player");
+const { chooseEntries, findFiles, likeness, seasonIn } = await import("../lib/sources/jimaku");
+type User = import("../lib/auth").User;
+
+/** Uneven pauses, as in real talk. Regular ones would fit anywhere. The same numbers come out every run. */
+function pauses(seed: number): number[] {
+  const starts: number[] = [];
+  for (let i = 0, t = 20; i < 120; i++) { seed = (seed * 1664525 + 1013904223) % 4294967296; starts.push(t += 2.6 + (seed / 4294967296) ** 3 * 14); }
+  return starts;
+}
+const talking = pauses(1), otherEpisode = pauses(2);
+const stamp = (t: number) => new Date(t * 1000).toISOString().slice(11, 23).replace(".", ",");
+const srt = (starts: number[], text: string) => starts.map((t, i) => `${i + 1}\n${stamp(t)} --> ${stamp(t + 2.4)}\n${text}${i}\n`).join("\n");
+
+describe("videos from a media server", { skip: !available && "no Postgres on localhost:5433" }, () => {
+  let user: User, stranger: User, plexId = "";
+  const asked: string[] = [];
+  const member = async (username: string, invite?: string) => {
+    const id = await auth.createAccount({ username, invite, password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
+    return { id, username, languages: [{ language: "ja" }] } as unknown as User;
+  };
+  const item = {
+    ratingKey: "7", type: "episode", title: "The Cafe", grandparentTitle: "Polar Bear Cafe", grandparentRatingKey: "1", parentIndex: 1, index: 3, duration: 760_000,
+    Media: [{ Part: [{ id: 5, key: "/library/parts/5/file.mp4", container: "mp4", Stream: [
+      { id: 50, streamType: 1, codec: "h264" }, { id: 51, streamType: 2, languageCode: "eng", selected: true, displayTitle: "English" }, { id: 52, streamType: 3, codec: "srt", key: "/library/streams/52", languageCode: "eng", title: "Signs" }, { id: 53, streamType: 3, codec: "srt", key: "/library/streams/53", languageCode: "eng" },
+    ] }] }],
+  };
+
+  before(async () => {
+    await ready();
+    user = await member("Watcher");
+    stranger = await member("Stranger", await auth.createInvite(user.id, null));
+    const url = await serve((req, res) => {
+      asked.push(`${req.method} ${req.url}`);
+      const send = (data: unknown) => { res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify({ MediaContainer: data })); };
+      const path = req.url!.split("?")[0];
+      if (req.headers["x-plex-token"] !== "secret-token") { res.statusCode = 401; return res.end(); }
+      if (path === "/library/metadata/7") return send({ Metadata: [item] });
+      if (path === "/library/metadata/1") return send({ Metadata: [{ ratingKey: "1", type: "show", title: "Polar Bear Cafe", originalTitle: "しろくまカフェ", Country: [{ tag: "Japan" }] }] });
+      if (path === "/library/streams/52") return res.end(srt([30, 90], "SIGN"));
+      if (path === "/library/streams/53") return res.end(srt(talking, "Hello "));
+      if (path === "/accounts") return send({ Account: [{ id: 1, name: "owner" }] });
+      res.statusCode = path === "/library/sections" ? 200 : 404;
+      res.end("{}");
+    });
+    const connect = (type: string, config: object) => query<{ id: string }>("INSERT INTO connections (user_id, type, name, config, secret, allow_private) VALUES ($1, $2, $2, $3, $4, true) RETURNING id", [user.id, type, JSON.stringify(config), encrypt("secret-token")]);
+    plexId = (await connect("plex", { url, account: "owner" }))[0]!.id;
+    await connect("jimaku", {});
+  });
+  after(() => finish(() => pool().end()));
+
+  it("finds, fits, and keeps shared subtitles for a video that has none in Japanese", async () => {
+    const downloads: string[] = [];
+    const restore = await standInFor((host, path) => {
+      assert.equal(host, "jimaku.cc");
+      if (path.startsWith("/api/entries/search")) return { json: path.includes("anime=true") ? [{ id: 2, name: "Shirokuma Cafe Season 2", english_name: "Polar Bear Cafe Season 2" }, { id: 1, name: "Shirokuma Cafe", english_name: "Polar Bear Café", japanese_name: "しろくまカフェ" }, { id: 9, name: "Bear Hunters" }] : [] };
+      if (path === "/api/entries/1/files?episode=3") return { json: [{ name: "cafe 03.zip", url: "https://jimaku.cc/a.zip" }, { name: "cafe.13.srt", url: "https://jimaku.cc/wrong.srt" }, { name: "cafe.03.srt", url: "https://jimaku.cc/right.srt" }] };
+      if (path.startsWith("/api/entries/2/files")) return { json: [] };
+      downloads.push(path);
+      // The right file starts 12 seconds late. The wrong one is another episode.
+      return { text: path === "/right.srt" ? srt(talking.map((t) => t + 12), "こんにちは") : srt(otherEpisode, "ちがう") };
+    });
+    try {
+      const found = await media.mediaTranscript(user, plexId, "7", "ja");
+      assert.equal(found?.origin, "cafe.03.srt");
+      assert.ok(Math.abs(found!.lines[50]!.start - talking[50]!) < 0.2, `line 50 is at ${found!.lines[50]!.start}, not ${talking[50]}`);
+      assert.deepEqual(downloads, ["/wrong.srt", "/right.srt"]);
+      await media.shiftSubtitles(user, plexId, "7", "ja", 1.5);
+      const again = await media.mediaTranscript(user, plexId, "7", "ja");
+      assert.deepEqual([again?.shift, again?.origin, downloads.length], [1.5, "cafe.03.srt", 2]);
+      assert.equal((await media.subtitleChoices(user, plexId, "7"))?.length, 2);
+      await assert.rejects(media.applySubtitles(user, plexId, "7", "ja", { name: "x", url: "https://example.com/x.srt" }), /not from Jimaku/);
+    } finally {
+      restore();
+    }
+  });
+
+  it("takes a person's own file, and skips the track for signs when fitting it", async () => {
+    const bytes = Buffer.from(srt(talking.map((t) => t - 8), "やあ"));
+    const mine = await media.applySubtitles(user, plexId, "7", "ja", { name: "mine.srt", bytes });
+    assert.ok(Math.abs(mine.lines[10]!.start - talking[10]!) < 0.2);
+    assert.equal(mine.shift, 0);
+    await assert.rejects(media.applySubtitles(user, plexId, "7", "ja", { name: "photo.jpg", bytes: Buffer.from([0xff, 0xd8, 0xff]) }), /no subtitles in that file/);
+  });
+
+  it("asks about a mistagged show and logs the time once", async () => {
+    const shown = await media.viewing(user, plexId, "7");
+    assert.deepEqual(shown.audio.map((a) => [a.id, a.language, a.counted]), [["51", "ja", true]]);
+    const report = { connection: plexId, item: "7", audio: "51", session: "abcdef012345", stream: "fedcba543210", started: Date.now() - 600_000, position: 200, length: 760, state: "playing", subtitles: "ja" };
+    await recordWatching(user, { ...report, seconds: 20 });
+    assert.match((await recordWatching(user, { ...report, seconds: 60 })).reason ?? "", /History/);
+    await recordWatching(user, { ...report, seconds: 95 });
+    const logged = await query("SELECT status, language, tagged_language, seconds, subtitle_language, media_ref FROM entries WHERE user_id = $1", [user.id]);
+    assert.deepEqual(logged, [{ status: "review", language: "ja", tagged_language: "en", seconds: 95, subtitle_language: "ja", media_ref: { plex: "7" } }]);
+    assert.ok(asked.some((a) => a.startsWith("GET /:/timeline?") && a.includes("time=200000")), "the place was not passed on");
+  });
+
+  it("keeps other people and other addresses out", async () => {
+    const req = new Request("http://zuke/api/media/x");
+    await assert.rejects(media.streamPart(stranger, plexId, "/video/:/transcode/universal/session/a/base/00000.ts", req), /not connected/);
+    await assert.rejects(media.mediaTranscript(stranger, plexId, "7", "ja"), /not connected/);
+    const before = asked.length;
+    assert.equal((await media.streamPart(user, plexId, "/library/sections", req)).status, 404);
+    assert.equal(asked.length, before);
+  });
+});
+
+describe("matching names", () => {
+  it("tells seasons apart", () => {
+    assert.deepEqual(["Sousou no Frieren", "Sousou no Frieren 2nd Season", "Oshi no Ko Season 3", "ハイキュー!! 第2期", "Overlord 4", "86"].map(seasonIn), [1, 2, 3, 2, 4, 1]);
+    const entries = [{ id: 1, name: "Sousou no Frieren", english_name: "Frieren: Beyond Journey's End" }, { id: 2, name: "Sousou no Frieren 2nd Season", english_name: "Frieren: Beyond Journey's End Season 2" }];
+    const pick = (season: number) => chooseEntries(entries, { names: ["Frieren - Beyond Journeys End"], season, episode: 1 })[0]?.id;
+    assert.deepEqual([pick(1), pick(2)], [1, 2]);
+  });
+  it("does not settle for a different show", () => {
+    assert.ok(likeness("Polar Bear Cafe", "Polar Bear Café") > 0.85);
+    assert.deepEqual(chooseEntries([{ id: 1, name: "Bear Hunters" }, { id: 2, name: "Cafe Terrace" }], { names: ["Polar Bear Cafe"], season: 1, episode: 1 }), []);
+    assert.equal(typeof findFiles, "function");
+  });
+});

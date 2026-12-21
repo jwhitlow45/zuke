@@ -193,6 +193,10 @@ CREATE TABLE IF NOT EXISTS transcripts (
   lines      JSONB       NOT NULL,
   fetched_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Where it came from, for a file that did not come with the video.
+ALTER TABLE transcripts ADD COLUMN IF NOT EXISTS origin TEXT;
+-- Seconds to add to every line, set by hand.
+ALTER TABLE transcripts ADD COLUMN IF NOT EXISTS shift REAL NOT NULL DEFAULT 0;
 
 -- JMdict, loaded by the worker. `terms` holds every spelling and reading, which
 -- is what a lookup searches.

@@ -164,7 +164,7 @@ const library: Library = {
     ]);
     const next = siblings[siblings.findIndex((m) => String(m.ratingKey) === id) + 1];
     return {
-      item: libraryItem(item), observed: observed(item, show), playedAt: item.lastViewedAt ? item.lastViewedAt * 1000 : null, next: next && siblings.some((m) => String(m.ratingKey) === id) ? libraryItem(next) : null,
+      item: libraryItem(item), observed: observed(item, show), about: { names: [item.grandparentTitle ?? item.title, (show ?? item).originalTitle].filter((n) => n !== undefined), season: item.parentIndex ?? null, episode: item.type === "episode" ? (item.index ?? null) : null }, playedAt: item.lastViewedAt ? item.lastViewedAt * 1000 : null, next: next && siblings.some((m) => String(m.ratingKey) === id) ? libraryItem(next) : null,
       audio: streams(item).filter((x) => x.streamType === 2).map((x) => ({ id: String(x.id), label: x.title || x.displayTitle || "Audio" })),
     };
   },
@@ -196,7 +196,7 @@ const library: Library = {
   },
   async subtitles(c, id, language) {
     const item = (await get(c, `/library/metadata/${numeric(id)}`)).MediaContainer.Metadata?.[0];
-    const spoken = (x: { title?: string | null; tag: string | null | undefined }) => (languageNamedIn(x.title ?? null) ?? normalizeLanguage(x.tag)) === language;
+    const spoken = (x: { title?: string | null; tag: string | null | undefined }) => language === null || (languageNamedIn(x.title ?? null) ?? normalizeLanguage(x.tag)) === language;
     const beside = streams(item)
       .filter((x) => x.streamType === 3 && x.key && spoken({ title: x.title, tag: x.languageTag ?? x.languageCode }) && !/pgs|vobsub|dvd|dvb/i.test(x.codec ?? ""))
       .sort((a, b) => Number(partial(a.title, a.forced)) - Number(partial(b.title, b.forced)))[0];

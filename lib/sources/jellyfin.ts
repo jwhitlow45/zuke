@@ -138,7 +138,7 @@ const library: Library = {
     const sound = (item.MediaStreams ?? []).filter((x) => x.Type === "Audio");
     const played = Date.parse(item.UserData?.LastPlayedDate ?? "");
     return {
-      item: libraryItem(item), observed: observed(c, item, show, name, item.MediaSources?.[0]?.DefaultAudioStreamIndex ?? sound[0]?.Index ?? null), playedAt: Number.isNaN(played) ? null : played,
+      item: libraryItem(item), about: { names: [item.SeriesName ?? item.Name, (show ?? item).OriginalTitle].filter((n) => n !== undefined && n !== null), season: item.ParentIndexNumber ?? null, episode: item.Type === "Episode" ? (item.IndexNumber ?? null) : null }, observed: observed(c, item, show, name, item.MediaSources?.[0]?.DefaultAudioStreamIndex ?? sound[0]?.Index ?? null), playedAt: Number.isNaN(played) ? null : played,
       next: at >= 0 && siblings[at + 1] ? libraryItem(siblings[at + 1]!) : null, audio: sound.map((x) => ({ id: String(x.Index), label: x.DisplayTitle || x.Title || "Audio" })),
     };
   },
@@ -162,7 +162,7 @@ const library: Library = {
   async subtitles(c, id, language) {
     const item = await get<Item>(c, `/Users/${await userId(c)}/Items/${safe(id)}`);
     const found = (item.MediaStreams ?? [])
-      .filter((x) => x.Type === "Subtitle" && x.IsTextSubtitleStream && (languageNamedIn(x.Title ?? null) ?? normalizeLanguage(x.Language)) === language)
+      .filter((x) => x.Type === "Subtitle" && x.IsTextSubtitleStream && (language === null || (languageNamedIn(x.Title ?? null) ?? normalizeLanguage(x.Language)) === language))
       .sort((a, b) => Number(a.IsForced || /sign|song/i.test(a.Title ?? "")) - Number(b.IsForced || /sign|song/i.test(b.Title ?? "")))[0];
     if (!found) return null;
     // The server takes it out of the video the first time, which can take a minute.

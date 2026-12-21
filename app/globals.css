@@ -142,6 +142,7 @@ select.field {
 .button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .button.quiet { background: none; border-color: transparent; color: var(--accent); }
 .button.danger { color: var(--danger); }
+.button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-wash); }
 
 .chip {
   min-height: 40px;

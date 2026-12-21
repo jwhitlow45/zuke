@@ -121,10 +121,12 @@ const HOLD_AFTER_SCROLL = 5000;
 
 export type Controls = { seek(seconds: number): void; play(): void; pause(): void };
 
-export function Reader({ video, about, tools, lines, missing, note, language, position, playing, controls, cite }: {
+export function Reader({ video, about, tools, panel, lines, missing, note, language, position, playing, controls, cite }: {
   video: ReactNode; about: ReactNode;
   /** Extra buttons beside the transcript's title. */
   tools?: ReactNode;
+  /** A sheet of the player's own. An open word goes in front of it. */
+  panel?: { label: string; content: ReactNode; onClose: () => void } | null;
   /** Undefined while loading, null when there is none. */
   lines: Line[] | null | undefined; missing: ReactNode; note?: string;
   language: string; position: number; playing: boolean; controls: Controls;
@@ -215,7 +217,7 @@ export function Reader({ video, about, tools, lines, missing, note, language, po
   };
 
   return (
-    <div className="watch" data-lookup={picked ? true : undefined}>
+    <div className="watch" data-lookup={picked || panel ? true : undefined}>
       <div className="watch-main">
         {video}
         <div className="about">{about}</div>
@@ -228,6 +230,7 @@ export function Reader({ video, about, tools, lines, missing, note, language, po
             </div>
           </BottomSheet>
         )}
+        {!picked && panel && <BottomSheet label={panel.label} onClose={panel.onClose}>{panel.content}</BottomSheet>}
       </div>
       <Card style={{ padding: "6px 4px 4px 8px" }}>
         <div className="transcript-head">

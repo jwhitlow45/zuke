@@ -1,4 +1,5 @@
 import { Readable } from "node:stream";
+import { align } from "./align";
 import type { User } from "./auth";
 import { open } from "./connections";
 import { one, query, transaction } from "./db";
@@ -7,7 +8,9 @@ import { insertEntry, InvalidInput, judge, languageContext } from "./entries";
 import { languageNamedIn, normalizeLanguage } from "./languages";
 import { explainError, openStream, requestBytes } from "./net";
 import { SOURCES } from "./sources";
+import * as jimaku from "./sources/jimaku";
 import { join, str, type Connection, type Library, type LibraryItem, type LibraryVideo, type Playback } from "./sources/types";
+import { decodeSubtitles, readSubtitles } from "./subtitles";
 import type { Line, Transcript } from "./transcripts";
 
 /**
@@ -154,25 +157,91 @@ const transcriptKey = (id: string, itemId: string, language: string) => `media:$
 const reading = new Map<string, Promise<Transcript | null>>();
 
 export async function mediaTranscript(user: User, id: string, itemId: string, language: string): Promise<Transcript | null> {
-  const { connection, library } = await openLibrary(user.id, id);
+  const opened = await openLibrary(user.id, id);
   const key = transcriptKey(id, itemId, language);
-  const saved = await one<Transcript>("SELECT language, automatic, lines FROM transcripts WHERE media_key = $1", [key]);
+  const saved = await one<Transcript>("SELECT language, automatic, lines, origin, shift FROM transcripts WHERE media_key = $1", [key]);
   if (saved) return saved;
   // Reading a long film can take a while, and a page opened twice should not do it twice.
   let work = reading.get(key);
   if (!work) {
-    work = library.subtitles(connection, itemId, language).then(async (lines) => (lines?.length ? saveTranscript(key, language, lines) : null)).finally(() => reading.delete(key));
+    work = readTranscript(user, opened, itemId, language).then((found) => found && saveTranscript(key, language, found)).finally(() => reading.delete(key));
     reading.set(key, work);
   }
   return work;
 }
 
-async function saveTranscript(key: string, language: string, lines: Line[]): Promise<Transcript> {
+/** What Jimaku had nothing for, and when. Opening an episode again should not ask it the same question. */
+const fruitless = new Map<string, number>();
+
+type Found = { lines: Line[]; origin: string | null };
+
+async function readTranscript(user: User, { connection, library }: Opened, itemId: string, language: string): Promise<Found | null> {
+  const lines = await library.subtitles(connection, itemId, language);
+  if (lines?.length) return { lines, origin: null };
+  const shared = language === "ja" ? await openJimaku(user.id) : null;
+  if (!shared) return null;
+  const search = `${shared.id}:${connection.id}:${itemId}`;
+  if (Date.now() - (fruitless.get(search) ?? 0) < 3600_000) return null;
+  const found = await fetchShared(shared, { connection, library }, itemId);
+  if (!found) { if (fruitless.size > 1000) fruitless.clear(); fruitless.set(search, Date.now()); }
+  return found;
+}
+
+async function openJimaku(userId: string): Promise<Connection | null> {
+  const row = await one<Row>("SELECT * FROM connections WHERE user_id = $1 AND type = 'jimaku' AND enabled ORDER BY created_at LIMIT 1", [userId]);
+  return row && open(row);
+}
+
+const TRIES = 4;
+
+/** Takes the first shared file that fits the timing of the video. */
+async function fetchShared(shared: Connection, { connection, library }: Opened, itemId: string): Promise<Found | null> {
+  const { about, item } = await library.video(connection, itemId);
+  const files = await jimaku.findFiles(shared, about);
+  if (files.length === 0) return null;
+  const reference = await library.subtitles(connection, itemId, null);
+  let fallback: Found | null = null;
+  for (const file of files.slice(0, TRIES)) {
+    const lines = readSubtitles(decodeSubtitles(await jimaku.download(file.url)));
+    if (lines.length === 0) continue;
+    const fitted = reference && align(reference, lines);
+    if (fitted) return { lines: fitted, origin: file.name };
+    // With nothing to compare, one of about the right length is worth showing. The person can still shift it.
+    const end = lines.at(-1)!.end;
+    if (!reference && item.seconds && end < item.seconds + 90 && end > item.seconds * 0.6) fallback ??= { lines, origin: file.name };
+  }
+  return fallback;
+}
+
+async function saveTranscript(key: string, language: string, { lines, origin }: Found): Promise<Transcript> {
   await query(
-    "INSERT INTO transcripts (media_key, language, automatic, lines) VALUES ($1, $2, false, $3) ON CONFLICT (media_key) DO UPDATE SET lines = EXCLUDED.lines, fetched_at = now()",
-    [key, language, JSON.stringify(lines)],
+    `INSERT INTO transcripts (media_key, language, automatic, lines, origin) VALUES ($1, $2, false, $3, $4)
+     ON CONFLICT (media_key) DO UPDATE SET lines = EXCLUDED.lines, origin = EXCLUDED.origin, shift = 0, fetched_at = now()`,
+    [key, language, JSON.stringify(lines), origin?.slice(0, 200) ?? null],
   );
-  return { language, automatic: false, lines };
+  return { language, automatic: false, lines, origin, shift: 0 };
+}
+
+/** Other files to choose from. Null when nothing is connected that could offer any. */
+export async function subtitleChoices(user: User, id: string, itemId: string): Promise<jimaku.SubtitleFile[] | null> {
+  const { connection, library } = await openLibrary(user.id, id);
+  const shared = await openJimaku(user.id);
+  return shared && jimaku.findFiles(shared, (await library.video(connection, itemId)).about);
+}
+
+/** Uses a file somebody picked, either their own or a shared one. Fitted when the video has subtitles to compare with. */
+export async function applySubtitles(user: User, id: string, itemId: string, language: string, file: { name: string; bytes: Uint8Array } | { name: string; url: string }): Promise<Transcript> {
+  const { connection, library } = await openLibrary(user.id, id);
+  const lines = readSubtitles(decodeSubtitles("bytes" in file ? file.bytes : await jimaku.download(file.url)));
+  if (lines.length === 0) throw new InvalidInput("There are no subtitles in that file. Use an SRT, ASS, or VTT file.");
+  const reference = await library.subtitles(connection, itemId, null).catch(() => null);
+  return saveTranscript(transcriptKey(id, itemId, language), language, { lines: (reference && align(reference, lines)) ?? lines, origin: file.name });
+}
+
+export async function shiftSubtitles(user: User, id: string, itemId: string, language: string, shift: number): Promise<void> {
+  await openLibrary(user.id, id);
+  if (!Number.isFinite(shift) || Math.abs(shift) > 3600) throw new InvalidInput("That is too far.");
+  await query("UPDATE transcripts SET shift = $2 WHERE media_key = $1", [transcriptKey(id, itemId, language), shift]);
 }
 
 // ------------------------------------------------------------------- time and place

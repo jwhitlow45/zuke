@@ -6,7 +6,13 @@ import { videoUrl, ytDlp } from "./youtube";
 /** Timed subtitles for a video, fetched once and kept. */
 
 export type Line = { start: number; end: number; text: string };
-export type Transcript = { language: string; automatic: boolean; lines: Line[] };
+export type Transcript = {
+  language: string; automatic: boolean; lines: Line[];
+  /** The file it came from, when that was not the video itself. */
+  origin?: string | null;
+  /** Seconds to add to every line. */
+  shift?: number;
+};
 
 type Json3 = { events?: { tStartMs?: number; dDurationMs?: number; aAppend?: number; segs?: { utf8?: string }[] }[] };
 

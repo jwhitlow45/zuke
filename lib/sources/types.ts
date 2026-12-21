@@ -70,6 +70,8 @@ export type LibraryVideo = {
   observed: Observed;
   /** In the same order as `observed.tracks`. */
   audio: { id: string; label: string }[];
+  /** What to look for elsewhere. */
+  about: { names: string[]; season: number | null; episode: number | null };
   /** When the server last saw it played. */
   playedAt: number | null;
   next: LibraryItem | null;
@@ -93,7 +95,8 @@ export type Library = {
   headers(connection: Connection): Record<string, string>;
   /** Tells the server how far along it is, so other apps resume from there. */
   report(connection: Connection, id: string, playback: Playback): Promise<void>;
-  subtitles(connection: Connection, id: string, language: string): Promise<Line[] | null>;
+  /** Null for the language takes whichever there are, to compare timings with. */
+  subtitles(connection: Connection, id: string, language: string | null): Promise<Line[] | null>;
 };
 
 export type Source = {

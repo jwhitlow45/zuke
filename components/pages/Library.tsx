@@ -13,6 +13,7 @@ import { api } from "../api";
 import { Back } from "../Back";
 import { Filling, Quiet, Soon } from "../Lively";
 import { Reader } from "../Reader";
+import { SubtitleOptions } from "../SubtitleOptions";
 import { Card, Notice } from "../ui";
 import { newSession, useViewing } from "../useViewing";
 
@@ -121,9 +122,14 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
   const [transcriptError, setTranscriptError] = useState<string | null>(null);
   const [restarts, setRestarts] = useState(0);
 
+  const [shift, setShift] = useState(0);
+  const [options, setOptions] = useState(false);
+  const [matching, setMatching] = useState(false);
+
   const jump = useRef<(to: number) => void>(() => {});
+  const match = useRef<((line: number) => void) | null>(null);
   const controls = useMemo(() => ({
-    seek: (to: number) => { if (video.current) { video.current.currentTime = to; void video.current.play().catch(() => {}); } jump.current(to); },
+    seek: (to: number) => { if (match.current) return match.current(to); if (video.current) { video.current.currentTime = to; void video.current.play().catch(() => {}); } jump.current(to); },
     play: () => void video.current?.play().catch(() => {}),
     pause: () => video.current?.pause(),
   }), []);
@@ -133,6 +139,8 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
     describe: () => ({ connection, item: item.id, audio: track.id, stream: stream.current, subtitles: transcript ? transcript.language : "none" }),
   });
   jump.current = move;
+  // Tapping a line while matching says "this is being spoken now", and moves every line by the difference.
+  match.current = matching ? (line) => { const now = video.current?.currentTime; if (now !== undefined) changeShift(shift + now - line); setMatching(false); } : null;
 
   // Whether to carry on playing once a new stream is ready, after changing the audio or losing the old one.
   const carryOn = useRef(false);
@@ -192,11 +200,20 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
   }, [connection, item.id, track.id, restarts, place]);
 
   const language = track.language;
+  const show = (t: Transcript | null) => { setTranscript(t); setShift(t?.shift ?? 0); };
+  const saving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const changeShift = (to: number) => {
+    const next = Math.round(to * 10) / 10;
+    setShift(next);
+    clearTimeout(saving.current);
+    saving.current = setTimeout(() => void api("transcript/shift", { body: { c: connection, id: item.id, language, shift: next } }).catch(() => {}), 600);
+  };
+  const lines = useMemo(() => (shift ? transcript?.lines.map((l) => ({ ...l, start: Math.max(0, l.start + shift), end: Math.max(0, l.end + shift) })) : transcript?.lines) ?? null, [transcript, shift]);
   useEffect(() => {
     setTranscript(undefined);
     setTranscriptError(null);
     let gone = false;
-    api<{ transcript: Transcript | null }>(`transcript?c=${connection}&id=${item.id}&language=${language}`).then((r) => { if (!gone) setTranscript(r.transcript); }, (err: Error) => { if (!gone) { setTranscript(null); setTranscriptError(err.message); } });
+    api<{ transcript: Transcript | null }>(`transcript?c=${connection}&id=${item.id}&language=${language}`).then((r) => { if (!gone) show(r.transcript); }, (err: Error) => { if (!gone) { setTranscript(null); setTranscriptError(err.message); } });
     return () => { gone = true; };
   }, [connection, item.id, language]);
 
@@ -232,8 +249,17 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
           </div>
         </>
       }
-      lines={transcript === undefined ? undefined : (transcript?.lines ?? null)}
-      missing={transcriptError ?? `This has no ${languageName(language)} subtitles.`}
+      lines={transcript === undefined ? undefined : lines}
+      missing={<>{transcriptError ?? `This has no ${languageName(language)} subtitles.`} <button type="button" className="link" onClick={() => setOptions(true)}>Add{"\u00a0"}some</button></>}
+      tools={
+        <button type="button" className="round" aria-label="Subtitle options" aria-expanded={options} onClick={() => setOptions(!options)}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 7v5l3 2M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18" /></svg>
+        </button>
+      }
+      panel={options ? {
+        label: "Subtitle options", onClose: () => { setOptions(false); setMatching(false); },
+        content: <SubtitleOptions connection={connection} item={item.id} language={language} transcript={transcript ?? null} shift={shift} matching={matching} onShift={changeShift} onMatch={setMatching} onChange={(t) => { show(t); setTranscriptError(null); }} />,
+      } : null}
       language={language} position={position} playing={playing} controls={controls} cite={cite}
     />
   );

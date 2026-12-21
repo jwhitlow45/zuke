@@ -11,7 +11,7 @@ import { readNetflixCsv, readTakeout, readZukeCsv, toCsv } from "@/lib/imports";
 import { hasDictionary, normalizeLanguage } from "@/lib/languages";
 import { explainError } from "@/lib/net";
 import { lookupLink } from "@/lib/links";
-import { browse, mediaTranscript, picture, startStream, streamPart } from "@/lib/media";
+import { browse, mediaTranscript, picture, shiftSubtitles, startStream, streamPart, subtitleChoices, applySubtitles } from "@/lib/media";
 import { recordWatching } from "@/lib/player";
 import { resolve } from "@/lib/review";
 import { clearSessionCookie, clientInfo, currentUser, sessionToken, setSessionCookie } from "@/lib/session";
@@ -38,8 +38,9 @@ const ok = () => json({ ok: true });
 
 const MAX_JSON = 1024 * 1024;
 const MAX_IMPORT = 200 * 1024 * 1024;
+const MAX_SUBTITLES = 5 * 1024 * 1024;
 
-async function readText(req: NextRequest, max: number): Promise<string> {
+async function readBytes(req: NextRequest, max: number): Promise<Buffer> {
   const chunks: Uint8Array[] = [];
   let size = 0;
   for await (const chunk of (req.body ?? []) as AsyncIterable<Uint8Array>) {
@@ -47,8 +48,10 @@ async function readText(req: NextRequest, max: number): Promise<string> {
     if (size > max) throw new InvalidInput("That is too large.");
     chunks.push(chunk);
   }
-  return Buffer.concat(chunks).toString("utf8");
+  return Buffer.concat(chunks);
 }
+
+const readText = async (req: NextRequest, max: number) => (await readBytes(req, max)).toString("utf8");
 
 async function readBody(req: NextRequest): Promise<Body> {
   const text = await readText(req, MAX_JSON);
@@ -200,6 +203,7 @@ function requireAdmin(user: auth.User) {
 async function privatePost(route: string[], req: NextRequest, user: auth.User): Promise<Response> {
   const [area, id, action] = route;
   if (area === "import") return runImport(id, req, user);
+  if (area === "transcript") return changeTranscript(id, req, user);
   const body = await readBody(req);
   const token = (await sessionToken())!;
   switch (area) {
@@ -273,6 +277,27 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       requireAdmin(user);
       if (action !== "reset-link" || !(await one("SELECT 1 FROM users WHERE id::text = $1", [id]))) return notFound();
       return json({ token: await auth.createInvite(user.id, id!) }, 201);
+    default:
+      return notFound();
+  }
+}
+
+/** `transcript/file` carries a subtitle file as it is, and says what it is for in the address. */
+async function changeTranscript(what: string | undefined, req: NextRequest, user: auth.User): Promise<Response> {
+  const search = req.nextUrl.searchParams;
+  const body = what === "file" ? null : await readBody(req);
+  const value = (key: string) => String((body ? body[key] : search.get(key)) ?? "");
+  const language = normalizeLanguage(value("language"));
+  if (!language) throw new InvalidInput("Choose a language.");
+  const name = value("name").slice(0, 200) || "Your file";
+  switch (what) {
+    case "file":
+      return json({ transcript: await fromOutside(applySubtitles(user, value("c"), value("id"), language, { name, bytes: await readBytes(req, MAX_SUBTITLES) })) });
+    case "shared":
+      return json({ transcript: await fromOutside(applySubtitles(user, value("c"), value("id"), language, { name, url: value("url") })) });
+    case "shift":
+      await shiftSubtitles(user, value("c"), value("id"), language, Number(body!.shift));
+      return ok();
     default:
       return notFound();
   }
@@ -357,6 +382,8 @@ export async function GET(req: NextRequest, { params }: Context) {
         const connection = search.get("c");
         return json({ transcript: connection ? await fromOutside(mediaTranscript(user, connection, search.get("id") ?? "", language)) : await youtubeTranscript(search.get("video") ?? "", language) });
       }
+      case "subtitles":
+        return json({ files: await fromOutside(subtitleChoices(user, search.get("c") ?? "", search.get("id") ?? "")) });
       case "library":
         return json({ shelves: await browse(user.id, (search.get("q") ?? "").trim().slice(0, 100)) });
       case "media": {
