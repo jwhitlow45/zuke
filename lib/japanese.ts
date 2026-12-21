@@ -61,6 +61,8 @@ add("command", [], "v1", "ろ>る よ>る");
 add("command", [], "vk", "こい>くる 来い>来る");
 add("command", [], "vs", "しろ>する せよ>する");
 add("stem", [], "v5", godan(1, ""));
+// What is left of 食べる in 食べに行く. Nothing is taken off, so this is tried on any text, and the dictionary decides.
+add("stem", [], "v1", ">る");
 
 for (const [name, te, de, needs] of [
   ["te form", "て", "で", ["te"]], ["past", "た", "だ", []], ["if/when", "たら", "だら", []], ["doing things like", "たり", "だり", []],

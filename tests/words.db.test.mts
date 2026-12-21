@@ -7,12 +7,13 @@ const auth = await import("../lib/auth");
 const { encrypt } = await import("../lib/crypto");
 const { open } = await import("../lib/connections");
 const { ankiFile, sentenceHtml } = await import("../lib/cards");
-const { deliverWords, listWords, saveWord } = await import("../lib/words");
+const { deliverWords, knownWords, listWords, saveWord } = await import("../lib/words");
 const { fillFields } = await import("../lib/sources/anki");
 const { wanikani } = await import("../lib/sources/wanikani");
 const { spotify, finishSpotify } = await import("../lib/sources/spotify");
 const { lookup } = await import("../lib/dictionary");
-const { candidates, lookupKey, participle, readRow } = await import("../lib/wiktionary");
+const { participle, readRow } = await import("../lib/wiktionary");
+const { candidates, lookupKey } = await import("../lib/spelling");
 type Connection = import("../lib/sources/types").Connection;
 
 const context = { targets: ["ja"], rules: [], timezone: "UTC", dayStartHour: 0 };
@@ -192,6 +193,17 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     const [student] = await lookup("学生们都来了", "zh");
     assert.deepEqual([student!.word, student!.reading], ["学生", "學生 xuéshēng"]);
     assert.deepEqual(await lookup("!!", "es"), []);
+  });
+
+  it("says how to recognize saved words, once for each word", async () => {
+    await query("INSERT INTO dictionary_entries (id, common, data) VALUES (1, true, $1), (2, false, $2)", [JSON.stringify({ kanji: ["食べる"], kana: ["たべる"], senses: [{ pos: ["v1", "vt"] }, { pos: ["v1"] }] }), JSON.stringify({ kanji: ["食べる"], kana: ["ほか"], senses: [{ pos: ["n"] }] })]);
+    await query("INSERT INTO dictionary_terms (term, entry_id) VALUES ('食べる', 1), ('食べる', 2)");
+    await saveWord(userId, { language: "ja", word: "食べる", reading: "たべる", sentence: "たべた", matched: "たべた" });
+    await saveWord(userId, { language: "es", word: "hablar", sentence: "Hablaba" });
+    const known = (await knownWords(userId, "ja")).find((k) => k.word === "食べる")!;
+    assert.deepEqual([known.ids.length, known.pos.toSorted(), known.kana], [2, ["v1", "vt"], true]);
+    assert.deepEqual((await knownWords(userId, "es")).find((k) => k.word === "hablar")!.forms, ["hablaba"]);
+    assert.deepEqual(await knownWords(userId, "fr"), []);
   });
 
   it("remembers nothing about a connection it did not save", async () => assert.deepEqual(await reload(await connect("mochi", {})), {}));

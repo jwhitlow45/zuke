@@ -253,6 +253,8 @@ CREATE TABLE IF NOT EXISTS wiktionary_forms (
   note     TEXT NOT NULL,
   PRIMARY KEY (language, key, word)
 );
+-- The other way around: every form of a word, to find saved words in a transcript.
+CREATE INDEX IF NOT EXISTS wiktionary_forms_word_idx ON wiktionary_forms (language, word_key);
 
 -- Words saved from a transcript, with the sentence they were heard in.
 CREATE TABLE IF NOT EXISTS saved_words (

@@ -10,6 +10,7 @@ import { dayStart, localDay, readDate, wallClock, zonedTime } from "../lib/time"
 import { chooseTrack, readJson3 } from "../lib/transcripts";
 import { isoDurationSeconds, readPlayerResponse, youtubeIds } from "../lib/youtube";
 import { pageForLink, startSeconds } from "../lib/youtubeIds";
+import { markerFor, sameWord, type KnownWord } from "../lib/known";
 
 describe("files", () => {
   it("parses quoted CSV and survives a round trip", () => {
@@ -174,4 +175,40 @@ describe("Japanese", () => {
     ] as const) assert.ok(reaches(word, base, [pos]), `${word} should reach ${base}`);
   });
   it("rejects endings the word class cannot have", () => assert.ok(!reaches("書いる", "書う", ["v5u"])));
+});
+
+describe("saved words in a transcript", () => {
+  const saved = (word: string, reading: string | null, pos: string, more: Partial<KnownWord> = {}): KnownWord => ({ ids: ["1"], word, reading, kana: false, pos: pos.split(" "), forms: [], ...more });
+  const mark = (line: string, words: KnownWord[], language = "ja") => {
+    const parts = [...new Intl.Segmenter(language, { granularity: "word" }).segment(line)].map((s) => ({ text: s.segment, index: s.index, isWord: Boolean(s.isWordLike) }));
+    const marked = markerFor(words, language)(line, parts);
+    assert.equal(marked.map((p) => p.text).join(""), line);
+    return marked.map((p) => (p.saved ? `[${p.text}]` : p.text)).join("").replaceAll("][", "");
+  };
+
+  it("finds a Japanese word in the forms it takes", () => {
+    const words = [saved("食べる", "たべる", "v1"), saved("高い", "たかい", "adj-i"), saved("行く", "いく", "v5k-s"), saved("気をつける", "きをつける", "exp v1"), saved("勉強", "べんきょう", "n vs")];
+    for (const line of ["[食べたかった]けど、[高かった]ね", "[食べ]に来た", "[行こう]か", "車に[気をつけて]", "[勉強]中"]) assert.equal(mark(line.replace(/[[\]]/g, ""), words), line);
+  });
+
+  it("does not see a word inside another one", () => {
+    const words = [saved("人", "ひと", "n"), saved("飲む", "のむ", "v5m"), saved("橋", "はし", "n"), saved("歯", "は", "n")];
+    for (const line of ["人間はあの[人]だ", "飲み物", "はしるのが好き", "これは"]) assert.equal(mark(line.replace(/[[\]]/g, ""), words), line);
+  });
+
+  it("recognizes kana when the word was saved that way, or is long enough", () => {
+    assert.equal(mark("ねこがいる", [saved("猫", "ねこ", "n")]), "ねこがいる");
+    assert.equal(mark("ねこがいる", [saved("猫", "ねこ", "n", { kana: true })]), "[ねこ]がいる");
+    assert.equal(mark("シロクマさん", [saved("白熊", "しろくま", "n")]), "[シロクマ]さん");
+  });
+
+  it("finds words of other languages by their listed forms", () => {
+    assert.equal(mark("Hablaba a lo largo de la calle", [saved("hablar", null, "v", { forms: ["hablaba"] }), saved("a lo largo de", null, "phrase")], "es"), "[Hablaba] [a lo largo de] la calle");
+    assert.equal(mark("C'est l'homme", [saved("homme", null, "n")], "fr"), "C'est l'[homme]");
+  });
+
+  it("tells words apart that are only written the same", () => {
+    assert.ok(sameWord({ word: "生", reading: "なま" }, { word: "生", reading: "なま、き" }));
+    assert.ok(!sameWord({ word: "生", reading: "なま" }, { word: "生", reading: "せい" }));
+  });
 });

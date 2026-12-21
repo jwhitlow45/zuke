@@ -3,12 +3,14 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import type { LookupResult } from "@/lib/dictionary";
 import { clock } from "@/lib/format";
+import { markerFor, sameWord, writtenInKana, type KnownWord, type Marker, type Part } from "@/lib/known";
 import { hasDictionary, usesLatinScript } from "@/lib/languages";
 import { C } from "@/lib/theme";
 import type { Line } from "@/lib/transcripts";
-import { api } from "./api";
+import { api, type ApiError } from "./api";
 import { BottomSheet } from "./BottomSheet";
 import { Filling, Quiet, Soon } from "./Lively";
+import { useShown } from "./Stage";
 import { Card, Empty, Notice } from "./ui";
 
 /**
@@ -17,7 +19,7 @@ import { Card, Empty, Notice } from "./ui";
  */
 
 /** Splits a line into tappable words. Browsers know where words break well enough to tap one, even in Japanese. */
-function words(text: string, language: string, segmenter: Intl.Segmenter | null): { text: string; index: number; isWord: boolean }[] {
+function words(text: string, language: string, segmenter: Intl.Segmenter | null): Part[] {
   if (!segmenter) return [{ text, index: 0, isWord: true }];
   // English words inside another script are not worth looking up.
   const skip = usesLatinScript(language) ? /^\p{N}+$/u : /^[\p{Script=Latin}\p{N}]+$/u;
@@ -43,11 +45,12 @@ function nearestWord(e: MouseEvent<HTMLElement>): HTMLElement | null {
   return best && best.far < 40 ? best.word : null;
 }
 
-const TranscriptLine = memo(function TranscriptLine({ line, number, current, picked, segmenter, onSeek, onPick, lookup, language }: {
-  line: Line; number: number; current: boolean; picked: Picked | null; segmenter: Intl.Segmenter | null; lookup: boolean; language: string;
+const TranscriptLine = memo(function TranscriptLine({ line, number, current, picked, segmenter, marker, onSeek, onPick, lookup, language }: {
+  line: Line; number: number; current: boolean; picked: Picked | null; segmenter: Intl.Segmenter | null; marker: Marker | null; lookup: boolean; language: string;
   onSeek: (seconds: number, line: number) => void; onPick: (line: number, index: number) => void;
 }) {
-  const parts = useMemo(() => words(line.text, language, segmenter), [line.text, language, segmenter]);
+  const split = useMemo(() => words(line.text, language, segmenter), [line.text, language, segmenter]);
+  const parts = useMemo(() => (marker ? marker(line.text, split) : split) as ReturnType<Marker>, [line.text, split, marker]);
   return (
     <li data-line={number} data-current={current || undefined} className="line">
       <button type="button" onClick={() => onSeek(line.start, number)} aria-label={`Play from ${clock(line.start)}`}>{clock(line.start)}</button>
@@ -55,11 +58,11 @@ const TranscriptLine = memo(function TranscriptLine({ line, number, current, pic
         {lookup
           ? parts.map((p) =>
               p.isWord ? (
-                <span key={p.index} role="button" tabIndex={0} className="word" data-index={p.index} data-active={picked?.index === p.index} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(number, p.index); } }}>
+                <span key={p.index} role="button" tabIndex={0} className="word" data-saved={p.saved || undefined} data-index={p.index} data-active={picked?.index === p.index} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(number, p.index); } }}>
                   {p.text}
                 </span>
               ) : (
-                <span key={p.index}>{p.text}</span>
+                <span key={p.index} data-saved={p.saved || undefined}>{p.text}</span>
               ),
             )
           : line.text}
@@ -79,19 +82,21 @@ const posName = (p: string) => POS[p] ?? (p.startsWith("v1") ? "ichidan verb" : 
 const NOTES: Record<string, string> = { uk: "usually written in kana", col: "colloquial", sl: "slang", arch: "archaic", hon: "honorific", hum: "humble", pol: "polite", vulg: "vulgar", derog: "derogatory", abbr: "abbreviation", fam: "familiar", fem: "feminine", male: "masculine", dated: "dated", form: "formal", obs: "obsolete", rare: "rare", "on-mim": "onomatopoeia", id: "idiom", net: "internet slang", chn: "children's language" };
 
 /** The best match comes first in full view. Everything else is a scroll away. */
-function Definition({ results, ready, error, language, saved, onSave }: { results: LookupResult[] | null; ready: boolean; error?: string; language: string; saved: Record<number, string>; onSave: (result: LookupResult) => void }) {
+function Definition({ results, ready, error, language, known, onSave }: { results: LookupResult[] | null; ready: boolean; error?: string; language: string; known: KnownWord[]; onSave: (result: LookupResult) => void }) {
+  // Removing also forgets the sentences it was saved from earlier, so that takes a second tap.
+  const [removing, setRemoving] = useState<number | null>(null);
   if (error) return <div style={{ paddingRight: 48 }}><Notice tone="error">{error}</Notice></div>;
   if (!ready) return <Filling size={56} label="The dictionary is still downloading. It takes about a minute the first time." />;
   if (!results) return <Soon><Filling size={56} label="Looking it up" /></Soon>;
   if (results.length === 0) return <Empty>Not in the dictionary. Names often are not.</Empty>;
   return (
     <ol style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
-      {results.map((r, first) => (
+      {results.map((r, first) => { const saved = known.some((k) => sameWord(k, r)); return (
         <li key={r.id} style={first ? { borderTop: `1px solid ${C.line}`, paddingTop: 8 } : undefined}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40, paddingRight: first ? 0 : 48 }}>
             <strong lang={language} style={{ fontSize: 24, lineHeight: 1.25, letterSpacing: 0, flex: "none", maxWidth: "60%", overflowWrap: "anywhere" }}>{r.word}</strong>
             {r.reading && <span lang={language} className="one-line" style={{ fontSize: 16, color: C.muted }}>{r.reading}</span>}
-            <button type="button" className="button small" aria-pressed={r.id in saved} onClick={() => onSave(r)} style={{ marginLeft: "auto", flex: "none", minWidth: 74, ...(r.id in saved ? { color: C.good } : null) }}>{r.id in saved ? "Saved" : "Save"}</button>
+            <button type="button" className="button small" aria-pressed={saved} onClick={() => { const ask = saved && removing !== r.id; setRemoving(ask ? r.id : null); if (!ask) onSave(r); }} style={{ marginLeft: "auto", flex: "none", minWidth: 74, ...(saved ? { color: removing === r.id ? C.danger : C.good } : null) }}>{!saved ? "Save" : removing === r.id ? "Remove?" : "Saved"}</button>
           </div>
           {r.steps.length > 0 && <p style={{ fontSize: 13, color: C.muted }}><span lang={language}>{r.matched}</span>: {r.steps.join(", ")}</p>}
           <ol style={{ listStyle: "decimal", paddingLeft: 20, marginTop: 2, display: "grid", gap: 3, lineHeight: 1.4 }}>
@@ -102,7 +107,7 @@ function Definition({ results, ready, error, language, saved, onSave }: { result
             ))}
           </ol>
         </li>
-      ))}
+      ); })}
     </ol>
   );
 }
@@ -116,6 +121,28 @@ function useTextSize() {
   useEffect(() => { const kept = SIZES.indexOf(Number(localStorage.getItem(SIZE_KEY))); if (kept >= 0) setStep(kept); }, []);
   const change = (by: number) => setStep((s) => { const next = Math.min(SIZES.length - 1, Math.max(0, s + by)); localStorage.setItem(SIZE_KEY, String(SIZES[next])); return next; });
   return { size: SIZES[step]!, change, smallest: step === 0, largest: step === SIZES.length - 1 };
+}
+
+const MARKS_KEY = "zuke-mark-saved";
+
+/** Every saved word of this language, and whether to mark them. */
+function useKnownWords(language: string) {
+  const [known, setKnown] = useState<KnownWord[]>([]);
+  const [marks, setMarks] = useState(true);
+  useEffect(() => setMarks(localStorage.getItem(MARKS_KEY) !== "off"), []);
+  const latest = useRef(0);
+  /** Changes the list here at once. An answer still on its way would bring the old one back, so it no longer counts. */
+  const change = useCallback((to: (known: KnownWord[]) => KnownWord[]) => { latest.current++; setKnown(to); }, []);
+  const load = useCallback(() => {
+    const request = ++latest.current;
+    // Only decoration depends on it, so a failure is not worth a message.
+    api<{ words: KnownWord[] }>(`words?language=${language}`).then((r) => { if (request === latest.current) setKnown(r.words); }, () => {});
+  }, [language]);
+  // Again on every return to the video, because words can be removed on another page meanwhile.
+  const shown = useShown();
+  useEffect(() => { if (shown && hasDictionary(language)) load(); }, [shown, language, load]);
+  const toggleMarks = () => setMarks((on) => { localStorage.setItem(MARKS_KEY, on ? "off" : "on"); return !on; });
+  return { known, change, load, marks, toggleMarks };
 }
 
 const HOLD_AFTER_SCROLL = 5000;
@@ -138,11 +165,11 @@ export function Reader({ video, about, tools, panel, lines, missing, note, langu
   const list = useRef<HTMLUListElement>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [definition, setDefinition] = useState<{ ready: boolean; results: LookupResult[] | null; error?: string }>({ ready: true, results: null });
-  /** Dictionary entry to saved word, for the word that is open. */
-  const [saved, setSaved] = useState<Record<number, string>>({});
   const [saveError, setSaveError] = useState<string | null>(null);
   const text = useTextSize();
   const canLookUp = hasDictionary(language);
+  const { known, change: changeKnown, load: loadKnown, marks, toggleMarks } = useKnownWords(language);
+  const marker = useMemo(() => (marks && known.length ? markerFor(known, language) : null), [marks, known, language]);
   const segmenter = useMemo(() => (typeof Intl.Segmenter === "function" ? new Intl.Segmenter(language, { granularity: "word" }) : null), [language]);
   const current = lines ? lines.findLastIndex((l) => l.start <= position + 0.15) : -1;
 
@@ -185,7 +212,6 @@ export function Reader({ video, about, tools, panel, lines, missing, note, langu
     controls.pause();
     setPicked({ line, index });
     setDefinition({ ready: true, results: null });
-    setSaved({});
     setSaveError(null);
     const request = ++latest.current;
     const words = lines![line]!.text.slice(index, index + 60);
@@ -226,17 +252,19 @@ export function Reader({ video, about, tools, panel, lines, missing, note, langu
     if (saving.current.has(r.id)) return;
     saving.current.add(r.id);
     setSaveError(null);
-    const known = saved[r.id];
+    const before = known.find((k) => sameWord(k, r));
     try {
-      if (known) {
-        await api(`words/${known}`, { method: "DELETE" });
-        setSaved(({ [r.id]: _, ...rest }) => rest);
+      if (before) {
+        await Promise.all(before.ids.map((id) => api(`words/${id}`, { method: "DELETE" }).catch((err: ApiError) => { if (err.status !== 404) throw err; })));
+        changeKnown((all) => all.filter((k) => k.word !== before.word || k.reading !== before.reading));
         return;
       }
       const line = lines![picked!.line]!;
       const meaning = r.senses.slice(0, 3).map((s) => s.glosses.join("; ")).join("\n");
       const { id } = await api<{ id: string }>("words", { body: { language, word: r.word, reading: r.reading, meaning, sentence: line.text, matched: r.matched, ...cite(line) } });
-      setSaved((all) => ({ ...all, [r.id]: id }));
+      changeKnown((all) => [...all, { ids: [id], word: r.word, reading: r.reading, kana: writtenInKana(r.matched), pos: r.senses.flatMap((s) => s.pos), forms: [] }]);
+      // The rules for Japanese are here already. For the rest, only the server knows the other forms of a word.
+      if (language !== "ja") loadKnown();
     } catch (err) {
       setSaveError((err as Error).message);
     } finally {
@@ -254,7 +282,7 @@ export function Reader({ video, about, tools, panel, lines, missing, note, langu
             {/* A new element for each word, so it always starts at the top. */}
             <div key={`${picked.line}/${picked.index}`}>
               {saveError && <Notice tone="error">{saveError}</Notice>}
-              <Definition {...definition} language={language} saved={saved} onSave={(r) => void toggleSaved(r)} />
+              <Definition {...definition} language={language} known={known} onSave={(r) => void toggleSaved(r)} />
             </div>
           </BottomSheet>
         )}
@@ -266,13 +294,18 @@ export function Reader({ video, about, tools, panel, lines, missing, note, langu
           {note && <span style={{ fontSize: 13, color: C.muted }}>{note}</span>}
           <span style={{ marginLeft: "auto", display: "flex", alignItems: "center" }}>
             {tools}
+            {known.length > 0 && lines && (
+              <button type="button" className="round" aria-label="Highlight saved words" title="Highlight saved words" aria-pressed={marks} onClick={toggleMarks}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 11l7.5-7.5a1.8 1.8 0 0 1 2.5 0l1.5 1.5a1.8 1.8 0 0 1 0 2.5L13 15M9 11l4 4M9 11l-1.5 3.5 2 2L13 15" /><path className="marker-line" d="M4 21h16" /></svg>
+              </button>
+            )}
             <button type="button" className="round" aria-label="Smaller text" disabled={text.smallest} onClick={() => resize(-1)} style={{ fontSize: 14 }}>A</button>
             <button type="button" className="round" aria-label="Larger text" disabled={text.largest} onClick={() => resize(1)} style={{ fontSize: 21 }}>A</button>
           </span>
         </div>
         {lines === undefined ? <Filling label="Getting the transcript" /> : lines === null ? <div style={{ padding: "4px 8px 8px" }}><Quiet>{missing}</Quiet></div> : (
           <ul ref={list} className="transcript" style={{ position: "relative", "--size": `${text.size}px`, "--time": (lines.at(-1)?.start ?? 0) < 3600 ? "40px" : "52px" } as React.CSSProperties} onTouchMove={hold} onWheel={hold}>
-            {lines.map((l, i) => <TranscriptLine key={i} line={l} number={i} current={i === current} picked={picked?.line === i ? picked : null} segmenter={segmenter} lookup={canLookUp} language={language} onSeek={controls.seek} onPick={pick} />)}
+            {lines.map((l, i) => <TranscriptLine key={i} line={l} number={i} current={i === current} picked={picked?.line === i ? picked : null} segmenter={segmenter} marker={marker} lookup={canLookUp} language={language} onSeek={controls.seek} onPick={pick} />)}
           </ul>
         )}
       </Card>

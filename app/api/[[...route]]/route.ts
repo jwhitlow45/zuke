@@ -21,7 +21,7 @@ import { clearSessionCookie, clientInfo, currentUser, rememberVessel, sessionTok
 import { isVessel } from "@/lib/vessels";
 import { isTimezone } from "@/lib/time";
 import { youtubeTranscript } from "@/lib/transcripts";
-import { deliverWords, listWords, saveWord } from "@/lib/words";
+import { deliverWords, knownWords, listWords, saveWord } from "@/lib/words";
 import { lookupPlaylist, videoUrl } from "@/lib/youtube";
 
 /** Every API route. Each handler validates through lib/, so pages and scripts meet the same rules. */
@@ -453,6 +453,11 @@ export async function GET(req: NextRequest, { params }: Context) {
         } catch (err) {
           return back(explainError(err));
         }
+      }
+      case "words": {
+        const language = normalizeLanguage(search.get("language"));
+        if (!language) throw new InvalidInput("Choose a language.");
+        return json({ words: await knownWords(user.id, language) });
       }
       case "words.csv": {
         const words = await listWords(user.id, 100_000);

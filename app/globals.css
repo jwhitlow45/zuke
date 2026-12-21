@@ -17,6 +17,7 @@
   --danger: #b3263f;
   --good: #2c6e28;
   --badge: #c22f4b;
+  --marker: #ffd978;
   --sheet: min(38dvh, 310px);
 
   --nasu: #4a5bd0;
@@ -46,6 +47,7 @@
     --accent: #8b99f5;
     --on-accent: #14121a;
     --accent-wash: #262a47;
+    --marker: #7a5a12;
     --bar: #343c70;
     --danger: #ff8b9c;
     --good: #7ccb74;
@@ -348,7 +350,11 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
 .kinds button[aria-pressed="true"] { background: var(--raised); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / .16); }
 /* Padding reaches halfway to the next row without moving any text. A word cut in two by a line break is hard to tap, so it moves down whole. */
 .word { border-radius: 4px; padding: .3em 0; white-space: nowrap; cursor: pointer; }
-.word[data-active="true"] { background: var(--takuan); color: #16130a; }
+/* A marker pen. The same padding on what stands between two words, so the stroke runs through at one height. */
+.line [data-saved] { padding: .3em 0; border-radius: 0; background: linear-gradient(transparent 60%, var(--marker) 60%, var(--marker) 82%, transparent 82%); }
+.marker-line { stroke: var(--line-strong); stroke-width: 3.4; }
+[aria-pressed="true"] > svg > .marker-line { stroke: var(--takuan); }
+.line .word[data-active="true"] { background: var(--takuan); color: #16130a; }
 
 @media (max-width: 819px) {
   .settings:not([data-index]) > :not(.settings-page) { display: none; }

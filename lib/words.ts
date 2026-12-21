@@ -1,9 +1,11 @@
 import type { SavedWord } from "./cards";
 import { query, one, transaction } from "./db";
 import { InvalidInput, webUrl } from "./entries";
+import { writtenInKana, type KnownWord } from "./known";
 import { normalizeLanguage } from "./languages";
 import { CATALOG } from "./sources/catalog";
 import { SOURCES } from "./sources";
+import { lookupKey } from "./spelling";
 import { str, WordRefused, type Connection } from "./sources/types";
 
 /** Words saved from transcripts, and getting them into flashcard apps. */
@@ -37,6 +39,33 @@ export const listWords = (userId: string, limit = 500) =>
      FROM saved_words w WHERE w.user_id = $1 ORDER BY w.created_at DESC LIMIT $2`,
     [userId, limit],
   );
+
+/** Everything needed to recognize the saved words of one language in a transcript. */
+export async function knownWords(userId: string, language: string): Promise<KnownWord[]> {
+  const rows = await query<{ id: string; word: string; reading: string | null; matched: string | null }>(
+    "SELECT id, word, reading, matched FROM saved_words WHERE user_id = $1 AND language = $2 ORDER BY created_at", [userId, language],
+  );
+  const known = [...Map.groupBy(rows, (r) => `${r.word}/${r.reading ?? ""}`).values()].map((copies): KnownWord => ({
+    ids: copies.map((c) => c.id), word: copies[0]!.word, reading: copies[0]!.reading, kana: copies.some((c) => c.matched !== null && writtenInKana(c.matched)), pos: [], forms: [],
+  }));
+  if (known.length === 0) return known;
+  if (language === "ja") {
+    const found = await query<{ term: string; kana: string[]; pos: string[] }>(
+      `SELECT t.term, e.data->'kana' AS kana, jsonb_path_query_array(e.data, '$.senses[*].pos[*]') AS pos
+       FROM dictionary_terms t JOIN dictionary_entries e ON e.id = t.entry_id WHERE t.term = ANY($1::text[])`,
+      [known.map((k) => k.word)],
+    );
+    for (const k of known) {
+      const read = k.reading?.split("、");
+      k.pos = [...new Set(found.filter((f) => f.term === k.word && (!read || read.some((r) => f.kana.includes(r)))).flatMap((f) => f.pos))];
+    }
+    return known;
+  }
+  const keys = known.map((k) => lookupKey(k.word, language));
+  const forms = await query<{ word: string; keys: string[] }>("SELECT word_key AS word, array_agg(DISTINCT key) AS keys FROM wiktionary_forms WHERE language = $1 AND word_key = ANY($2::text[]) GROUP BY word_key", [language, keys]);
+  known.forEach((k, i) => { k.forms = forms.find((f) => f.word === keys[i])?.keys ?? []; });
+  return known;
+}
 
 export const receivesWords = (c: Pick<Connection, "type" | "config">) => Boolean(SOURCES[c.type]?.send && str(c.config, "wordDeck"));
 
