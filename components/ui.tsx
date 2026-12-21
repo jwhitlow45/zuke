@@ -1,0 +1,57 @@
+import { cloneElement, useId, type CSSProperties, type ReactElement, type ReactNode } from "react";
+import { C, R } from "@/lib/theme";
+
+/** Small shared pieces. No state, so server and client components can both use them. */
+
+export function Card({ title, aside, children, style }: { title?: string; aside?: ReactNode; children: ReactNode; style?: CSSProperties }) {
+  return (
+    <section style={{ background: C.surface, border: `1px solid ${C.line}`, borderRadius: R.card, padding: 16, minWidth: 0, ...style }}>
+      {title && (
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, marginBottom: 10 }}>
+          <h2 style={{ fontSize: 17 }}>{title}</h2>
+          {aside}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+export function PageTitle({ children, note, aside }: { children: ReactNode; note?: ReactNode; aside?: ReactNode }) {
+  return (
+    <header style={{ marginBottom: 14 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, minHeight: 40 }}>
+        <h1 style={{ fontSize: 26 }}>{children}</h1>
+        {aside}
+      </div>
+      {note && <p style={{ color: C.muted, fontSize: 15, maxWidth: 620 }}>{note}</p>}
+    </header>
+  );
+}
+
+export function Field({ label, help, children }: { label: string; help?: ReactNode; children: ReactElement<{ "aria-describedby"?: string }> }) {
+  const id = useId();
+  return (
+    <div style={{ display: "grid", gap: 6, minWidth: 0 }}>
+      <label style={{ display: "grid", gap: 6, minWidth: 0 }}>
+        <span style={{ fontSize: 14, fontWeight: 600 }}>{label}</span>
+        {help ? cloneElement(children, { "aria-describedby": id }) : children}
+      </label>
+      {/* Outside the label, or screen readers read the whole hint as the field's name. */}
+      {help && <span id={id} style={{ fontSize: 13, color: C.muted }}>{help}</span>}
+    </div>
+  );
+}
+
+export function Notice({ tone = "info", children }: { tone?: "info" | "error" | "good"; children: ReactNode }) {
+  const color = tone === "error" ? C.danger : tone === "good" ? C.good : C.text;
+  return (
+    <p role={tone === "error" ? "alert" : "status"} style={{ padding: "10px 14px", borderRadius: R.control, background: C.sunken, color, fontSize: 15 }}>
+      {children}
+    </p>
+  );
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <p style={{ color: C.muted, padding: "12px 0" }}>{children}</p>;
+}

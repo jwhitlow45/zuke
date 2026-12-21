@@ -1,0 +1,33 @@
+import { Watch, WatchHome } from "@/components/pages/Watch";
+import { Shell } from "@/components/Shell";
+import { Card, Empty } from "@/components/ui";
+import { query } from "@/lib/db";
+import { requireUser } from "@/lib/session";
+import { lookupVideo } from "@/lib/youtube";
+
+export default async function Page({ searchParams }: { searchParams: Promise<{ v?: string }> }) {
+  const user = await requireUser();
+  const id = (await searchParams).v;
+  if (!id) {
+    const recent = await query<{ video: string; title: string; series: string | null }>(
+      `SELECT video, title, series FROM (
+         SELECT DISTINCT ON (media_ref->>'youtube') media_ref->>'youtube' AS video, title, series, occurred_at FROM entries
+         WHERE user_id = $1 AND status = 'logged' AND media_ref ? 'youtube' ORDER BY media_ref->>'youtube', occurred_at DESC
+       ) v ORDER BY occurred_at DESC LIMIT 12`,
+      [user.id],
+    );
+    return <Shell user={user}><WatchHome recent={recent} /></Shell>;
+  }
+  const video = await lookupVideo(id).catch(() => null);
+  const languages = user.languages.map((l) => l.language);
+  const language = video?.language ?? video?.likelyLanguage ?? languages[0]!;
+  return (
+    <Shell user={user} wide>
+      {video ? (
+        <Watch videoId={video.id} title={video.title} channel={video.channel} language={language} tracked={languages.includes(language)} />
+      ) : (
+        <Card><Empty>YouTube has no details for that video. It may be private or removed.</Empty></Card>
+      )}
+    </Shell>
+  );
+}

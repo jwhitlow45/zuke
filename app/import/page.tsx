@@ -1,0 +1,19 @@
+import { Import } from "@/components/pages/Import";
+import { Shell } from "@/components/Shell";
+import { PageTitle } from "@/components/ui";
+import { one, query } from "@/lib/db";
+import { requireUser } from "@/lib/session";
+
+export default async function Page() {
+  const user = await requireUser();
+  const [waiting, failed] = await Promise.all([
+    one<{ n: number }>("SELECT count(*)::int AS n FROM import_items WHERE user_id = $1 AND error IS NULL", [user.id]),
+    query<{ title: string | null; url: string; error: string }>("SELECT title, url, error FROM import_items WHERE user_id = $1 AND error IS NOT NULL ORDER BY id DESC LIMIT 20", [user.id]),
+  ]);
+  return (
+    <Shell user={user}>
+      <PageTitle note="Importing the same file twice is safe. Anything already logged is left alone.">Import</PageTitle>
+      <Import waiting={waiting?.n ?? 0} failed={failed} />
+    </Shell>
+  );
+}
