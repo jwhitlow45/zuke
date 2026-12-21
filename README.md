@@ -7,7 +7,7 @@ It watches what you play on Plex, Jellyfin, Emby, Spotify, the YouTube app on yo
 <p>
   <img src="docs/dashboard.png" width="260" alt="The dashboard on a phone, with an onigiri filling up toward the daily goal">
   <img src="docs/log.png" width="260" alt="Logging something by hand on a phone">
-  <img src="docs/fill.png" width="260" alt="Choosing what fills up each day, from onigiri to matryoshka">
+  <img src="docs/fill.png" width="260" alt="Choosing what fills up each day, from a pickle jar to a taco">
 </p>
 
 - **Any language**, and several at once, each with its own daily goal.
