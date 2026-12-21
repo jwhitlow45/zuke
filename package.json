@@ -2,6 +2,7 @@
   "name": "zuke",
   "version": "0.1.0",
   "private": true,
+  "license": "AGPL-3.0-only",
   "scripts": {
     "dev": "next dev -p 3939",
     "dev:worker": "tsx watch --env-file-if-exists=.env.local worker/index.ts",

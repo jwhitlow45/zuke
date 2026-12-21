@@ -150,3 +150,7 @@ pnpm db:demo       # half a year of made-up data in an account named "demo"
 ## Credits
 
 Japanese word lookup uses [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project), the property of the [Electronic Dictionary Research and Development Group](https://www.edrdg.org/), used under its [license](https://www.edrdg.org/edrdg/licence.html), in the [jmdict-simplified](https://github.com/scriptin/jmdict-simplified) format. Every other language uses [Wiktionary](https://en.wiktionary.org) by way of [wty](https://github.com/yomidevs/wiktionary-to-yomitan), under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+## License
+
+Zuke is under the GNU Affero General Public License v3.0 only, in [LICENSE](LICENSE). The dictionaries it downloads keep their own licenses, listed under Credits.
