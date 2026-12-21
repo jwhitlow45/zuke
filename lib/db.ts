@@ -22,6 +22,9 @@ export function pool(): Pool {
     // Without a listener, an idle client dropped by a postgres restart is an
     // unhandled error event, which kills the process.
     cache.zukePool.on("error", (err) => console.error("postgres:", err.message));
+    // The pool listens only while a client is idle. One in the middle of a
+    // transaction needs its own, and then the query itself reports the failure.
+    cache.zukePool.on("connect", (client) => client.on("error", () => {}));
   }
   return cache.zukePool;
 }

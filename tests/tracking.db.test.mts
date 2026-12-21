@@ -122,6 +122,15 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     const third = await auth.signIn("test", "a long password", client);
     await assert.rejects(auth.submitCode(third.token, recovery[0]!, ""), /did not work/);
   });
+  it("survives losing the database in the middle of something", async () => {
+    await assert.rejects(transaction(async (db) => {
+      const { rows } = await db.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+      await query("SELECT pg_terminate_backend($1)", [rows[0]!.pid]);
+      await new Promise((done) => setTimeout(done, 100));
+      await db.query("SELECT 1");
+    }));
+    assert.deepEqual(await query("SELECT 1 AS one"), [{ one: 1 }]);
+  });
   it("stops guessing", async () => {
     const guess = () => auth.signIn("nobody", "wrong password", { ip: null, userAgent: "" });
     for (let i = 0; i < 8; i++) await assert.rejects(guess(), /Wrong username/);
