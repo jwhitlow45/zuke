@@ -53,7 +53,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const video = await lookupVideo(id).catch(() => null);
   const languages = user.languages.map((l) => l.language);
   const language = video?.language ?? video?.likelyLanguage ?? languages[0]!;
-  if (!video) return <Shell user={user}><Card><Empty>YouTube has no details for that video. It may be private or removed.</Empty></Card></Shell>;
+  if (!video) return <Shell user={user}><PageTitle back="/watch">Watch</PageTitle><Card><Empty>YouTube has no details for that video. It may be private or{"\u00a0"}removed.</Empty></Card></Shell>;
   return (
     <Shell user={user} stage>
       <OnStage id={video.id}>

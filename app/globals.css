@@ -4,6 +4,7 @@
   color-scheme: light;
   --ground: #f4f1ea;
   --surface: #ffffff;
+  --raised: #ffffff;
   --sunken: #efebe2;
   --line: #e4dfd3;
   --line-strong: #cbc4b4;
@@ -36,6 +37,7 @@
     color-scheme: dark;
     --ground: #131117;
     --surface: #1c1a20;
+    --raised: #433d50;
     --sunken: #26232c;
     --line: #2e2a35;
     --line-strong: #4a4454;
@@ -76,7 +78,7 @@ body {
 
 h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
-.steps { list-style: decimal; padding-left: 20px; display: grid; gap: 10px; font-size: 15px; color: var(--muted); }
+.steps { list-style: decimal; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; color: var(--muted); }
 .steps li::marker { color: var(--text); font-weight: 600; }
 .steps code { color: var(--text); overflow-wrap: anywhere; }
 .steps .button { margin-top: 8px; }
@@ -127,6 +129,10 @@ select.field {
 }
 .field::file-selector-button { font: inherit; font-size: 14px; font-weight: 600; color: var(--text); background: var(--sunken); border: 0; border-radius: 8px; padding: 4px 12px; margin-right: 12px; }
 .field::placeholder { color: var(--muted); opacity: 0.8; }
+/* Browsers give these a width and height of their own, and iOS centers what is in them. */
+.field[type^="date"] { min-width: 0; height: 46px; }
+.field::-webkit-date-and-time-value { text-align: left; }
+input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
 
 .button {
   display: inline-flex;
@@ -167,23 +173,28 @@ select.field {
 
 .nav-link { color: var(--muted); text-decoration: none; font-weight: 600; }
 .nav-link[aria-current="page"] { color: var(--text); font-weight: 700; }
-.back { display: grid; place-items: center; width: 40px; height: 40px; margin-left: -10px; color: var(--text); border-radius: 999px; }
+.back { flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin-left: -10px; color: var(--text); border-radius: 999px; }
 
 .settings-group { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
 .settings-group > li + li { border-top: 1px solid var(--line); }
-.setting { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 12px 6px 14px; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; text-decoration: none; }
+.setting { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 14px 6px 16px; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; text-decoration: none; }
 .setting > span + span { font-weight: 400; font-size: 14px; }
 .setting[aria-current="page"] { background: var(--accent-wash); }
+/* Inside the edge, because the rounded group around them cuts off whatever sticks out. */
+.setting:focus-visible, .guide > summary:focus-visible { outline-offset: -4px; border-radius: 17px; }
 
 .guide + .guide { border-top: 1px solid var(--line); }
-.guide > summary { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 14px; list-style: none; }
-.guide > summary::-webkit-details-marker { display: none; }
+.guide > summary { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 16px; list-style: none; }
+.guide-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 2px 16px 16px; font-size: 15px; }
+.guide-body > p { color: var(--muted); }
+.more > summary { display: inline-flex; align-items: center; gap: 12px; min-height: 32px; color: var(--accent); font-weight: 600; list-style: none; }
+.guide > summary::-webkit-details-marker, .more > summary::-webkit-details-marker { display: none; }
 .guide > summary > span { display: grid; flex: 1; min-width: 0; line-height: 1.35; }
 .guide > summary > span > span { font-size: 14px; color: var(--muted); }
-.guide > summary::after { content: ""; width: 9px; height: 9px; margin: -4px 4px 0 0; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .2s var(--spring), margin .2s; }
-.guide[open] > summary::after { transform: rotate(225deg); margin-top: 4px; }
+.guide > summary::after, .more > summary::after { content: ""; width: 9px; height: 9px; margin: -4px 4px 0 0; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .2s var(--spring), margin .2s; }
+.more > summary::after { width: 7px; height: 7px; border-color: currentColor; }
+.guide[open] > summary::after, .more[open] > summary::after { transform: rotate(225deg); margin-top: 4px; }
 .settings { display: grid; gap: 12px; }
-.settings:not([data-index]) > :not(.settings-page) { display: none; }
 .settings-list { display: grid; gap: 14px; }
 .link { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; }
 /* A filled shape, because a change of text color alone was too easy to miss. */
@@ -194,14 +205,18 @@ select.field {
 /* Ringed, so it stays apart from the shape behind the icon. */
 .tab-icon .count { position: absolute; top: -5px; left: 32px; box-shadow: 0 0 0 2px var(--surface); }
 
-.row-link { color: inherit; text-decoration: none; }
+.row-link { display: block; border-radius: 10px; color: inherit; text-decoration: none; }
+/* A row that opens something. What lights up reaches past the text on both sides, so it does not look cramped. */
+.tap-row { position: relative; isolation: isolate; }
+.tap-row::before { content: ""; position: absolute; z-index: -1; inset: 0 -8px; border-radius: 10px; }
 
 @media (hover: hover) {
-  .button:not(:disabled):hover { background: var(--sunken); }
+  .button:not(:disabled, [aria-pressed="true"]):hover { background: var(--sunken); }
   .button.primary:not(:disabled):hover { background: var(--accent); filter: brightness(1.08); }
   .chip:hover { border-color: var(--line-strong); }
   .nav-link:hover { color: var(--text); }
-  .row-link:hover { text-decoration: underline; }
+  .row-link:not(.tap-row):hover { text-decoration: underline; }
+  .tap-row:hover::before { background: var(--sunken); }
   .setting:hover { background: var(--sunken); }
   .word:hover { background: var(--accent-wash); }
 }
@@ -234,13 +249,43 @@ select.field {
   animation: fade-edges linear;
   animation-timeline: scroll(self x);
 }
+/* Inside the edge here too, where a row that scrolls would cut it off. */
+.scroll-x > .chip:focus-visible, .vessels.row .vessel:has(:focus-visible) { outline-offset: -4px; }
+.tiles.row { padding: 4px; margin: -4px; }
+.chip[aria-pressed="true"]:focus-visible, .chip[aria-current="true"]:focus-visible { outline-color: var(--ground); }
+.chips { display: flex; gap: 8px; }
+
+/* The names of the rows and columns stay put, and only the open sides fade. */
+@property --fade-bottom { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes fade-right { 0%, 88% { --fade-right: 36px; } 100% { --fade-right: 0px; } }
+@keyframes fade-bottom { 0%, 94% { --fade-bottom: 40px; } 100% { --fade-bottom: 0px; } }
+.scroll-table {
+  overflow: auto;
+  scrollbar-width: thin;
+  mask-image: linear-gradient(to left, transparent, #000 var(--fade-right)), linear-gradient(to top, transparent, #000 var(--fade-bottom));
+  mask-composite: intersect;
+  animation: fade-right linear, fade-bottom linear;
+  animation-timeline: scroll(self x), scroll(self y);
+}
+.scroll-table thead { position: sticky; top: 0; z-index: 2; background: var(--surface); }
+.scroll-table tr > :first-child { position: sticky; left: 0; z-index: 1; padding-right: 8px; background: var(--surface); }
+
+/* Four across or two by two. Three would leave one alone below. */
+.figures { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+@container (min-width: 500px) { .figures { grid-template-columns: repeat(4, 1fr); } }
+
+/* Facts with a dot between them. At the start of a line the dot falls outside the box, where it is cut off. */
+.dots { overflow: hidden; }
+.dots > ul { display: flex; flex-wrap: wrap; margin-left: -14px; }
+.dots li { position: relative; min-width: 0; padding-left: 14px; }
+.dots li::before { content: "\b7"; position: absolute; left: 5px; }
 legend { padding: 0; }
 .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
 
 .vessels { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
 .vessels.row { display: flex; padding-bottom: 2px; }
-.vessels.row .vessel { flex: 0 0 88px; }
-.vessel { position: relative; display: grid; align-content: end; justify-items: center; gap: 4px; padding: 10px 6px 8px; border: 2px solid transparent; border-radius: 14px; font-size: 13px; font-weight: 600; text-align: center; cursor: pointer; }
+.vessels.row .vessel { flex: 1 0 auto; min-width: 88px; }
+.vessel { position: relative; display: grid; align-content: end; justify-items: center; gap: 4px; padding: 10px 3px 8px; border: 2px solid transparent; border-radius: 14px; font-size: 13px; font-weight: 600; text-align: center; white-space: nowrap; cursor: pointer; }
 .vessel:has(:checked) { border-color: var(--accent); background: var(--accent-wash); }
 .vessel:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -252,32 +297,36 @@ legend { padding: 0; }
 input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 
 /* Exactly as tall as the space above the tab bar, so the page itself never needs to scroll. */
-.watch { display: flex; flex-direction: column; gap: 10px; height: calc(100dvh - 98px - env(safe-area-inset-bottom)); }
+.watch { --above: 14px; --below: calc(84px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; height: calc(100dvh - var(--above) - var(--below)); }
+.watch[data-lookup] { --below: calc(var(--sheet) + 8px); }
 .watch > section { flex: 1 1 0; min-height: 150px; display: flex; flex-direction: column; }
 .watch-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; flex: none; }
 .transcript { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .transcript-head { display: flex; align-items: center; gap: 10px; padding-left: 8px; }
-.line { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 6px; padding: 5px 8px 5px 0; border-radius: 10px; }
+.line { display: grid; grid-template-columns: var(--time) minmax(0, 1fr); gap: 6px; padding: 5px 8px 5px 0; border-radius: 10px; }
 .line[data-current] { background: var(--accent-wash); }
 /* As tall as one row of text, so the time sits level with the first one at every size. */
 .line > button { height: calc(var(--size) * 1.65); border: 0; padding: 0; background: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.line > p { font-size: var(--size); line-height: 1.65; text-wrap: wrap; }
+.line > p { font-size: var(--size); line-height: 1.65; }
 .sheet { position: fixed; inset: auto 0 0; z-index: 20; display: grid; grid-template-rows: auto minmax(0, 1fr); height: var(--sheet); background: var(--surface); border-top: 1px solid var(--line-strong); border-radius: 22px 22px 0 0; box-shadow: 0 -6px 30px rgb(0 0 0 / .18); animation: sheet-in .18s ease-out; }
 @keyframes sheet-in { from { transform: translateY(100%); } }
 /* Taller than it looks, to be easy to catch. */
 .grabber { height: 20px; touch-action: none; display: grid; place-items: center; }
 .grabber::before { content: ""; width: 40px; height: 5px; border-radius: 9px; background: var(--line-strong); }
 .sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 0 16px calc(12px + env(safe-area-inset-bottom)); }
-.sheet .sheet-close { position: absolute; top: 20px; right: 10px; z-index: 1; background: var(--sunken); }
+.sheet .sheet-close { position: absolute; top: 20px; right: 16px; z-index: 1; background: var(--sunken); }
 .round { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--text); font-weight: 700; }
 .round:disabled { opacity: .35; }
 
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 16px 12px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 16px 12px; }
 .tiles.row { display: flex; gap: 12px; }
 .tiles.row > li { flex: 0 0 150px; min-width: 0; }
-.picture { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: var(--sunken); }
-.picture img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* The play mark is for servers without a picture. A picture covers it. */
+.picture { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: var(--sunken) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8396' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M8 5.5v13l10.5-6.5z'/%3E%3C/svg%3E") center / 26px no-repeat; }
+/* Tall posters are cut to their upper part, where the faces are. */
+.picture img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; display: block; }
 .picture-place { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--accent); }
+.episodes { margin: -7px 0; }
 .episodes > li + li { border-top: 1px solid var(--line); }
 .episode { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 7px 0; }
 .episode .picture { border-radius: 8px; }
@@ -286,42 +335,56 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
 .plain-select select { appearance: none; max-width: 100%; height: 32px; margin: 0; padding: 0 16px 0 0; border: 0; background: none; color: inherit; font: inherit; text-overflow: ellipsis; }
 .plain-select::after { content: ""; position: absolute; right: 2px; top: 11px; width: 7px; height: 7px; border: solid; border-width: 0 2px 2px 0; transform: rotate(45deg); pointer-events: none; }
 
-.clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-wrap: wrap; }
 .one-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
 /* One row of five on any phone, where chips would wrap onto two. */
-.kinds { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 14px; background: var(--sunken); }
+.kinds { display: grid; grid-template-columns: repeat(5, auto); gap: 4px; padding: 4px; border-radius: 14px; background: var(--sunken); }
 .kinds button { display: grid; justify-items: center; gap: 4px; padding: 8px 0 6px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-size: clamp(11.5px, 3.2vw, 13px); font-weight: 600; letter-spacing: -0.01em; }
-.kinds button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / .16); }
+.kinds button[aria-pressed="true"] { background: var(--raised); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / .16); }
 /* Padding reaches halfway to the next row without moving any text. A word cut in two by a line break is hard to tap, so it moves down whole. */
 .word { border-radius: 4px; padding: .3em 0; white-space: nowrap; cursor: pointer; }
 .word[data-active="true"] { background: var(--takuan); color: #16130a; }
 
 @media (max-width: 819px) {
-  .watch[data-lookup] { height: calc(100dvh - 22px - var(--sheet)); }
+  .settings:not([data-index]) > :not(.settings-page) { display: none; }
 }
 
 @media (min-width: 820px) {
   .shell { padding: 24px 32px 64px; }
   .before-stage { padding-bottom: 0; }
-  .stage { padding-top: 0; }
+  .stage { padding-top: 0; padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
   .columns { gap: 16px; }
   .topbar { display: flex; }
   .tabbar { display: none; }
-  .columns.two { grid-template-columns: 1fr 1fr; }
-  /* The second card spans both rows, so the first and third stack beside it. */
+  .columns.two, .columns.lead { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  /* A mouse has no easy way to scroll sideways, and there is room to show everything. */
+  .chips, .vessels.row, .tiles.row { overflow: visible; mask: none; animation: none; }
+  .chips { flex-wrap: wrap; }
+  .vessels.row, .tiles.row { display: grid; }
+  .tiles.row { gap: 16px 12px; padding: 0; margin: 0; }
   .settings { grid-template: "head page" auto "list page" 1fr / 350px minmax(0, 1fr); gap: 16px 20px; align-items: start; }
-  .settings.settings > * { display: block; }
-  .settings.settings > .settings-list { display: grid; }
   .settings-page { grid-area: page; }
   .settings .back { display: none; }
-  .columns.lead { grid-template-columns: minmax(300px, 350px) 1fr; grid-template-rows: auto 1fr; }
-  .columns.lead > :nth-child(2) { grid-area: 1 / 2 / span 2; }
-  .shell.wide { max-width: 1320px; }
-  .watch { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); align-items: start; gap: 16px; height: auto; }
-  .watch > section { height: calc(100dvh - 130px); min-height: 360px; }
-  /* In place under the video, since there is room for it here. */
-  .sheet { position: relative; z-index: 0; height: auto; min-height: 200px; max-height: max(260px, calc(100dvh - 600px)); border: 1px solid var(--line-strong); border-radius: 18px; box-shadow: none; animation: none; }
+  /* The second card spans both rows, so the first and third stack beside it. */
+  .columns.beside { grid-template-rows: auto 1fr; }
+  .columns.beside > :nth-child(2) { grid-area: 1 / 2 / span 2; }
+  .stage { max-width: 1320px; }
+  .watch, .watch[data-lookup] { --above: 88px; }
+  .watch { --below: calc(24px + env(safe-area-inset-bottom)); }
+}
+
+@media (min-width: 1000px) {
+  .columns.lead { grid-template-columns: minmax(300px, 350px) minmax(0, 1fr); }
+}
+
+/* Side by side. A window taller than wide has more to give the video and its lines one above the other, as on a phone. */
+@media (min-width: 820px) and (min-aspect-ratio: 1/1) {
+  /* The video stops growing where a word looked up would no longer fit below it. */
+  .watch { display: grid; grid-template-columns: max(45%, min(60%, (100dvh - 380px) * 16 / 9)) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px; min-height: 400px; }
+  .watch, .watch[data-lookup] { --below: calc(24px + env(safe-area-inset-bottom)); }
+  .watch-main { grid-template-rows: auto auto minmax(0, 1fr); min-height: 0; }
+  .sheet { position: relative; z-index: 0; height: auto; min-height: 0; border: 1px solid var(--line-strong); border-radius: 18px; box-shadow: none; animation: none; }
   .grabber { height: 8px; visibility: hidden; }
   .sheet .sheet-close { top: 8px; }
 }
@@ -392,5 +455,5 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
 
 @media (prefers-reduced-motion: reduce) {
   /* Except the faded edges, which follow a finger and do not move by themselves. */
-  *:not(.scroll-x), *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  *:not(.scroll-x, .scroll-table), *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }

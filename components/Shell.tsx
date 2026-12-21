@@ -9,7 +9,7 @@ export async function Shell({ user, stage, children }: { user: User; stage?: boo
   const waiting = await one<{ n: number }>("SELECT count(*)::int AS n FROM entries WHERE user_id = $1 AND status = 'review'", [user.id]);
   return (
     <VesselProvider value={user.vessel}>
-      <div className={stage ? "shell wide before-stage" : "shell"}>
+      <div className={stage ? "shell before-stage" : "shell"}>
         <Nav reviewCount={waiting?.n ?? 0} />
         {stage ? children : <main>{children}</main>}
       </div>

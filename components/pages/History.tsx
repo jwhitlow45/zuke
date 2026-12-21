@@ -61,19 +61,19 @@ function Row({ entry, languages, timezone }: { entry: HistoryEntry; languages: s
   return (
     <li style={{ borderTop: `1px solid ${C.line}` }}>
       <button
-        type="button" aria-expanded={mode !== "closed"} onClick={() => go(mode === "closed" ? "open" : "closed")}
+        type="button" className="tap-row" aria-expanded={mode !== "closed"} onClick={() => go(mode === "closed" ? "open" : "closed")}
         style={{ width: "100%", border: 0, background: "none", textAlign: "left", padding: "7px 0", display: "grid", gridTemplateColumns: "10px minmax(0,1fr) auto", gap: 10, lineHeight: 1.4, alignItems: "start" }}
       >
         <span aria-hidden style={{ width: 10, height: 10, borderRadius: 3, marginTop: 7, background: CATEGORY_COLOR[entry.category] }} />
         <span style={{ minWidth: 0 }}>
           <span className="sr-only">{CATEGORY_LABELS[entry.category]}: </span>
-          <span className={mode === "closed" ? "one-line" : undefined} style={{ display: "block", overflowWrap: "anywhere" }}>{named && <strong style={{ fontWeight: 600 }}>{entry.series} </strong>}{entry.title}</span>
+          <span className={mode === "closed" ? "one-line" : undefined} style={{ display: "block", overflowWrap: "anywhere" }}><strong style={{ fontWeight: 600 }}>{named ? entry.series : entry.title}</strong>{named && ` ${entry.title}`}</span>
           <span className={mode === "closed" ? "one-line" : undefined} style={{ display: "block", color: C.muted, fontSize: 13, overflowWrap: "anywhere" }}>{detail.join(" · ")}</span>
         </span>
         <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>{entry.estimated && <span style={{ color: C.muted, fontWeight: 400 }}>about </span>}{duration(entry.seconds)}</span>
       </button>
       {mode === "open" && (
-        <div style={{ padding: "0 0 16px 22px", display: "grid", gap: 12, fontSize: 15 }}>
+        <div style={{ padding: "0 0 16px 20px", display: "grid", gap: 12, fontSize: 15 }}>
           {entry.language_reason && <p style={{ color: C.muted }}>Counted as {languageName(entry.language)}. {entry.language_reason}</p>}
           {entry.notes && <p style={{ whiteSpace: "pre-wrap" }}>{entry.notes}</p>}
           {error && <Notice tone="error">{error}</Notice>}
@@ -85,7 +85,7 @@ function Row({ entry, languages, timezone }: { entry: HistoryEntry; languages: s
               type="button" className="button small danger" disabled={busy}
               onClick={() => (confirming ? run(async () => { await api(`entries/${entry.id}`, { method: "DELETE" }); router.refresh(); }) : setConfirming(true))}
             >
-              {confirming ? "Really delete?" : "Delete"}
+              {confirming ? "Really?" : "Delete"}
             </button>
           </div>
         </div>
@@ -93,7 +93,7 @@ function Row({ entry, languages, timezone }: { entry: HistoryEntry; languages: s
       {mode === "edit" && (
         <div style={{ padding: "4px 0 20px" }}>
           <EntryForm
-            languages={languages} timezone={timezone} submitLabel="Save changes" draft={draft}
+            languages={languages} timezone={timezone} submitLabel="Save changes" draft={draft} onCancel={() => go("open")}
             onSubmit={async (body, typed) => {
               // The boxes show less than is stored, so what was not touched goes back exactly as it came.
               const kept = { ...(typed.minutes === draft.minutes && { seconds: entry.seconds }), ...(typed.when === draft.when && { occurred_at: entry.occurred_at }), units: entry.units, unit_name: entry.unit_name };
@@ -115,7 +115,7 @@ export function Tabs({ current, reviewCount }: { current: "history" | "review" |
     { id: "skipped", href: "/review?show=skipped", label: "Skipped" },
   ];
   return (
-    <nav aria-label="Entries" className="scroll-x" style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+    <nav aria-label="Entries" className="scroll-x chips" style={{ marginBottom: 12 }}>
       {tabs.map((t) => <Link key={t.id} href={t.href} className="chip" aria-current={t.id === current ? "true" : undefined}>{t.label}</Link>)}
     </nav>
   );
@@ -133,7 +133,7 @@ export function History({ entries, languages, timezone, search, page, hasMore }:
       {entries.length === 0 && <Card><Quiet>{search ? `Nothing matches "${search}".` : "Nothing logged yet."}</Quiet></Card>}
       <div className="columns">
         {[...days].map(([day, list]) => (
-          <Card key={day} title={dayLabel(day, { weekday: "short", month: "short", day: "numeric", year: "numeric" })} aside={<span style={{ color: C.muted, fontVariantNumeric: "tabular-nums" }}>{duration(list[0]!.day_seconds)}</span>} style={{ paddingBottom: 4 }}>
+          <Card key={day} title={dayLabel(day, { weekday: "short", month: "short", day: "numeric", year: "numeric" })} aside={<span style={{ color: C.muted, fontVariantNumeric: "tabular-nums" }}>{duration(list[0]!.day_seconds)}</span>} style={{ paddingBottom: 8 }}>
             <ul>{list.map((e) => <Row key={e.id} entry={e} languages={languages} timezone={timezone} />)}</ul>
           </Card>
         ))}
@@ -177,7 +177,7 @@ function ReviewCard({ group: g, languages, skipped }: { group: Group; languages:
   const ordered = [guess, ...languages.filter((l) => l !== guess)];
   return (
     <Card>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
         <h2 style={{ fontSize: 17, overflowWrap: "anywhere" }}>{g.name}</h2>
         <strong style={{ fontVariantNumeric: "tabular-nums" }}>{duration(g.seconds)}</strong>
       </div>

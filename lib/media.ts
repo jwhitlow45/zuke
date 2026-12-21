@@ -27,7 +27,7 @@ type Row = Parameters<typeof open>[0];
 type Opened = { connection: Connection; library: Library };
 
 export const listLibraries = (userId: string) =>
-  query<{ id: string; name: string }>("SELECT id, name FROM connections WHERE user_id = $1 AND enabled AND type = ANY($2) ORDER BY created_at", [userId, TYPES]);
+  query<{ id: string; name: string }>("SELECT id, name FROM connections WHERE user_id = $1 AND enabled AND type = ANY($2) ORDER BY created_at, id", [userId, TYPES]);
 
 async function openLibrary(userId: string, id: string): Promise<Opened> {
   const row = await one<Row>("SELECT * FROM connections WHERE id::text = $1 AND user_id = $2 AND type = ANY($3)", [id, userId, TYPES]);

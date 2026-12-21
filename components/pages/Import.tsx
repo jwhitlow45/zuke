@@ -81,9 +81,9 @@ function Importer({ kind }: { kind: keyof typeof KINDS }) {
         <button type="button" className="button small" disabled={busy} onClick={() => input.current?.click()} aria-label={`Choose a file: ${k.title}`}>{file ? "Change" : "Choose file"}</button>
       </div>
       {!file && !result && (
-        <details style={{ fontSize: 14, marginTop: -6 }}>
-          <summary style={{ color: C.accent, fontWeight: 600 }}>{kind === "csv" ? "What it should contain" : "How to get the file"}</summary>
-          <ol style={{ listStyle: "decimal", paddingLeft: 20, marginTop: 6, display: "grid", gap: 4 }}>{k.steps.map((s) => <li key={s}>{s}</li>)}</ol>
+        <details className="more" style={{ fontSize: 14, margin: "-8px 0 -4px" }}>
+          <summary>{kind === "csv" ? "What it should contain" : "How to get the file"}</summary>
+          <ol className="steps" style={{ marginTop: 2 }}>{k.steps.map((s) => <li key={s}>{s}</li>)}</ol>
           <p style={{ color: C.muted, marginTop: 6 }}>{k.help}</p>
         </details>
       )}
@@ -98,7 +98,7 @@ function Importer({ kind }: { kind: keyof typeof KINDS }) {
               </select>
             </Field>
           )}
-          {kind === "spotify" && <label style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 32 }}><input type="checkbox" style={{ width: 20, height: 20, accentColor: C.accent }} checked={songs} onChange={(e) => setSongs(e.target.checked)} />Count songs{"\u00a0"}too</label>}
+          {kind === "spotify" && <label style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 32 }}><input type="checkbox" checked={songs} onChange={(e) => setSongs(e.target.checked)} />Count songs{"\u00a0"}too</label>}
           <button className="button primary" disabled={busy}>{busy ? "Importing" : "Import"}</button>
         </>
       )}
@@ -109,14 +109,16 @@ function Importer({ kind }: { kind: keyof typeof KINDS }) {
   );
 }
 
+const kinds = Object.keys(KINDS) as (keyof typeof KINDS)[];
+
 export function Import({ waiting, failed }: { waiting: number; failed: { title: string | null; url: string; error: string }[] }) {
   return (
     <div className="columns">
       {waiting > 0 && <Notice>{plural(waiting, "video")} still being checked.</Notice>}
       <Card>
         <ul>
-          {(Object.keys(KINDS) as (keyof typeof KINDS)[]).map((kind, i) => (
-            <li key={kind} style={{ borderTop: i ? `1px solid ${C.line}` : 0, padding: i ? "12px 0" : "0 0 12px" }}><Importer kind={kind} /></li>
+          {kinds.map((kind, i) => (
+            <li key={kind} style={{ borderTop: i ? `1px solid ${C.line}` : 0, padding: `${i ? 12 : 0}px 0 ${i === kinds.length - 1 ? 0 : 12}px` }}><Importer kind={kind} /></li>
           ))}
         </ul>
       </Card>

@@ -34,7 +34,7 @@ function Row({ word: w, showLanguage, phone }: { word: WordView; showLanguage: b
   const done = w.sent.filter((s) => !s.error).map((s) => s.name);
   return (
     <li style={{ borderTop: `1px solid ${C.line}` }}>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} style={{ width: "100%", border: 0, background: "none", textAlign: "left", padding: "8px 0", display: "grid", gap: 1, lineHeight: 1.45 }}>
+      <button type="button" className="tap-row" aria-expanded={open} onClick={() => setOpen(!open)} style={{ width: "100%", border: 0, background: "none", textAlign: "left", padding: "8px 0", display: "grid", gap: 1, lineHeight: 1.45 }}>
         <span style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
           <strong lang={w.language} style={{ fontSize: 19, flex: "none" }}>{w.word}</strong>
           {w.reading && <span lang={w.language} className="one-line" style={{ color: C.muted, fontSize: 14 }}>{w.reading}</span>}
@@ -68,7 +68,7 @@ export function Words({ words }: { words: WordView[] }) {
     <>
       <PageTitle back="/watch" note={<>Save a word from a transcript and it lands here with its sentence. Connect Anki, jpdb, or Mochi in <Link href="/sources">Sources</Link> to send each one on by itself.</>}>Saved words</PageTitle>
       {words.length === 0 ? <Card><Quiet>Nothing saved yet. Open a video in <Link href="/watch">Watch</Link>, tap a word, then{"\u00a0"}Save.</Quiet></Card> : (
-        <Card title={words.length === 500 ? together("500 newest") : plural(words.length, "word")} aside={<span style={{ display: "flex", gap: 14, fontSize: 14, fontWeight: 600 }}><SaveFile path="/api/words.txt" name="zuke-anki.txt" className="link">Anki file</SaveFile><SaveFile path="/api/words.csv" name="zuke-words.csv" className="link">Spreadsheet</SaveFile></span>}>
+        <Card style={{ paddingBottom: 8 }} title={words.length === 500 ? together("500 newest") : plural(words.length, "word")} aside={<span style={{ display: "flex", gap: 14, fontSize: 14, fontWeight: 600 }}><SaveFile path="/api/words.txt" name="zuke-anki.txt" className="link">Anki file</SaveFile><SaveFile path="/api/words.csv" name="zuke-words.csv" className="link">Spreadsheet</SaveFile></span>}>
           <ul>{words.map((w) => <Row key={w.id} word={w} showLanguage={languages.size > 1} phone={phone} />)}</ul>
         </Card>
       )}

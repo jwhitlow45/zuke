@@ -41,7 +41,7 @@ export function Stage() {
   return (
     <VesselProvider value={current.vessel}>
       <Shown value={visible}>
-        <main className="shell wide stage" hidden={!visible} key={current.id}>{current.element}</main>
+        <main className="shell stage" hidden={!visible} key={current.id}>{current.element}</main>
       </Shown>
     </VesselProvider>
   );

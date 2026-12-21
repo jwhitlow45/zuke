@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import type { LookupResult } from "@/lib/dictionary";
 import { clock } from "@/lib/format";
 import { hasDictionary, usesLatinScript } from "@/lib/languages";
@@ -87,10 +87,10 @@ function Definition({ results, ready, language, saved, onSave }: { results: Look
     <ol style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
       {results.map((r, first) => (
         <li key={r.id} style={first ? { borderTop: `1px solid ${C.line}`, paddingTop: 8 } : undefined}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40, paddingRight: first ? 0 : 46 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40, paddingRight: first ? 0 : 48 }}>
             <strong lang={language} style={{ fontSize: 24, lineHeight: 1.25, letterSpacing: 0, flex: "none", maxWidth: "60%", overflowWrap: "anywhere" }}>{r.word}</strong>
             {r.reading && <span lang={language} className="one-line" style={{ fontSize: 16, color: C.muted }}>{r.reading}</span>}
-            <button type="button" className="button small" aria-pressed={r.id in saved} onClick={() => onSave(r)} style={{ marginLeft: "auto", flex: "none", ...(r.id in saved ? { color: C.good } : null) }}>{r.id in saved ? "Saved" : "Save"}</button>
+            <button type="button" className="button small" aria-pressed={r.id in saved} onClick={() => onSave(r)} style={{ marginLeft: "auto", flex: "none", minWidth: 74, ...(r.id in saved ? { color: C.good } : null) }}>{r.id in saved ? "Saved" : "Save"}</button>
           </div>
           {r.steps.length > 0 && <p style={{ fontSize: 13, color: C.muted }}><span lang={language}>{r.matched}</span>: {r.steps.join(", ")}</p>}
           <ol style={{ listStyle: "decimal", paddingLeft: 20, marginTop: 2, display: "grid", gap: 3, lineHeight: 1.4 }}>
@@ -155,6 +155,21 @@ export function Reader({ video, about, tools, panel, lines, missing, note, langu
   }, [current, picked]);
   const hold = () => { touched.current = Date.now(); };
 
+  // Bigger letters push every line down. The one being read goes back to where it was on screen.
+  const anchor = useRef<{ row: HTMLElement; above: number } | null>(null);
+  const resize = (by: number) => {
+    const box = list.current;
+    const rows = box ? ([...box.children] as HTMLElement[]) : [];
+    const isSeen = (r?: HTMLElement) => r && r.offsetTop + r.offsetHeight > box!.scrollTop && r.offsetTop < box!.scrollTop + box!.clientHeight;
+    const row = isSeen(rows[current]) ? rows[current] : rows.find(isSeen);
+    anchor.current = row ? { row, above: row.offsetTop - box!.scrollTop } : null;
+    text.change(by);
+  };
+  useLayoutEffect(() => {
+    if (anchor.current && list.current) list.current.scrollTop = anchor.current.row.offsetTop - anchor.current.above;
+    anchor.current = null;
+  }, [text.size]);
+
   const latest = useRef(0);
   const isPlaying = useRef(playing);
   isPlaying.current = playing;
@@ -180,16 +195,20 @@ export function Reader({ video, about, tools, panel, lines, missing, note, langu
     if (interrupted.current) controls.play();
   }, [controls]);
 
-  // The sheet makes the transcript shorter, which can hide the line it is about.
+  // A sheet makes the transcript shorter, which can hide the line it is about.
+  const lineNow = useRef(current);
+  lineNow.current = current;
+  const hasPanel = Boolean(panel);
   useEffect(() => {
     const box = list.current;
-    const row = picked && box?.querySelector<HTMLElement>(`[data-line="${picked.line}"]`);
+    const about = picked ? picked.line : hasPanel ? lineNow.current : -1;
+    const row = about < 0 ? null : box?.querySelector<HTMLElement>(`[data-line="${about}"]`);
     if (!box || !row) return;
     const above = row.offsetTop - box.scrollTop;
     const below = above + row.offsetHeight - box.clientHeight;
-    if (above < 0) box.scrollTo({ top: row.offsetTop - 4, behavior: "smooth" });
+    if (above < 0 || row.offsetHeight > box.clientHeight) box.scrollTo({ top: row.offsetTop - 4, behavior: "smooth" });
     else if (below > 0) box.scrollTo({ top: box.scrollTop + below + 4, behavior: "smooth" });
-  }, [picked]);
+  }, [picked, hasPanel]);
 
   // Pressing play on the video itself means the same as closing.
   const stopped = useRef(true);
@@ -238,12 +257,12 @@ export function Reader({ video, about, tools, panel, lines, missing, note, langu
           {note && <span style={{ fontSize: 13, color: C.muted }}>{note}</span>}
           <span style={{ marginLeft: "auto", display: "flex", alignItems: "center" }}>
             {tools}
-            <button type="button" className="round" aria-label="Smaller text" disabled={text.smallest} onClick={() => text.change(-1)} style={{ fontSize: 14 }}>A</button>
-            <button type="button" className="round" aria-label="Larger text" disabled={text.largest} onClick={() => text.change(1)} style={{ fontSize: 21 }}>A</button>
+            <button type="button" className="round" aria-label="Smaller text" disabled={text.smallest} onClick={() => resize(-1)} style={{ fontSize: 14 }}>A</button>
+            <button type="button" className="round" aria-label="Larger text" disabled={text.largest} onClick={() => resize(1)} style={{ fontSize: 21 }}>A</button>
           </span>
         </div>
-        {lines === undefined ? <Filling label="Getting the transcript" /> : lines === null ? <Quiet>{missing}</Quiet> : (
-          <ul ref={list} className="transcript" style={{ position: "relative", "--size": `${text.size}px` } as React.CSSProperties} onTouchMove={hold} onWheel={hold}>
+        {lines === undefined ? <Filling label="Getting the transcript" /> : lines === null ? <div style={{ padding: "4px 8px 8px" }}><Quiet>{missing}</Quiet></div> : (
+          <ul ref={list} className="transcript" style={{ position: "relative", "--size": `${text.size}px`, "--time": (lines.at(-1)?.start ?? 0) < 3600 ? "40px" : "52px" } as React.CSSProperties} onTouchMove={hold} onWheel={hold}>
             {lines.map((l, i) => <TranscriptLine key={i} line={l} number={i} current={i === current} picked={picked?.line === i ? picked : null} segmenter={segmenter} lookup={canLookUp} language={language} onSeek={controls.seek} onPick={pick} />)}
           </ul>
         )}

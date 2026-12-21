@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { ConnectionView } from "@/lib/connections";
-import { plural, together } from "@/lib/format";
+import { plural } from "@/lib/format";
 import { languageName } from "@/lib/languages";
 import { CATALOG, type CatalogEntry } from "@/lib/sources/catalog";
 import type { Discovery } from "@/lib/sources/types";
@@ -13,6 +13,7 @@ import { LanguageSelect } from "../LanguageSelect";
 import { SaveFile } from "../SaveFile";
 import { Card, Field, Notice } from "../ui";
 import { useAction } from "../useAction";
+import { useFocusFirst } from "../useFocusFirst";
 
 type Member = { id: string; username: string };
 type Props = { connections: ConnectionView[]; languages: string[]; members: Member[]; me: string };
@@ -35,6 +36,7 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone }: { e
   const [redirect, setRedirect] = useState("");
   useEffect(() => { if (entry.signIn) setRedirect(`${location.origin.replace("//localhost", "//127.0.0.1")}/api/spotify/callback`); }, [entry.signIn]);
   const { busy, error, run } = useAction();
+  const first = useFocusFirst();
 
   const { secret, ...rest } = values;
   const body = () => ({
@@ -63,7 +65,7 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone }: { e
     });
 
   return (
-    <form style={{ display: "grid", gap: 16, marginTop: 14 }} onSubmit={(e) => { e.preventDefault(); void (needsTest ? test() : entry.signIn ? signIn() : save()); }}>
+    <form ref={first} style={{ display: "grid", gap: 16, marginTop: 14 }} onSubmit={(e) => { e.preventDefault(); void (needsTest ? test() : entry.signIn ? signIn() : save()); }}>
       {entry.signIn && <Field label="Redirect address" help="Copy this into your Spotify app before you continue."><input className="field" readOnly value={redirect} onFocus={(e) => e.currentTarget.select()} /></Field>}
       {entry.signIn && redirect.startsWith("http:") && !redirect.includes("//127.0.0.1") && <Notice tone="error">Spotify only works with an https address. Open Zuke at its https address first.</Notice>}
       {entry.fields.filter((f) => !existing || f.key !== "code").map((f) => (
@@ -100,7 +102,7 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone }: { e
           <span style={{ display: "flex", gap: 8 }}>
             <select className="field" aria-label="What you watched before" value={history === "" || history === "all" ? history : "date"} onChange={(e) => setHistory(e.target.value === "date" ? new Date().toISOString().slice(0, 8) + "01" : e.target.value)}>
               <option value="all">Bring in everything</option>
-              <option value="date">Start from a date</option>
+              <option value="date">From a date</option>
               <option value="">Leave it out</option>
             </select>
             {history !== "" && history !== "all" && <input className="field" type="date" aria-label="Start from" required value={history} onChange={(e) => setHistory(e.target.value)} />}
@@ -117,7 +119,7 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone }: { e
             <label key={l} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1.3fr)", gap: 12, alignItems: "center" }}>
               <span style={{ overflowWrap: "anywhere" }}>{l}</span>
               <select className="field" value={libraries[l] ?? "tag"} onChange={(e) => setLibraries({ ...libraries, [l]: e.target.value })}>
-                <option value="tag">Use audio tags</option>
+                <option value="tag">Audio tags</option>
                 {languages.map((code) => <option key={code} value={code}>{languageName(code)}</option>)}
                 <option value="skip">Never track</option>
               </select>
@@ -132,7 +134,8 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone }: { e
           <div style={{ display: "grid", gap: 10, maxHeight: 360, overflowY: "auto" }}>
             {found.decks.map((d) => (
               <label key={d} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1.2fr)", gap: 12, alignItems: "center" }}>
-                <span style={{ overflowWrap: "anywhere" }}>{d}</span>
+                {/* Parent and child decks are joined by "::", and a line may break after it. */}
+                <span style={{ overflowWrap: "anywhere" }}>{d.replaceAll("::", "::\u200b")}</span>
                 <LanguageSelect
                   mine={languages} extra={[{ value: "", label: "Not counted" }]} value={decks[d] ?? ""}
                   onChange={(e) => { const { [d]: _, ...others } = decks; setDecks(e.target.value ? { ...others, [d]: e.target.value } : others); }}
@@ -162,7 +165,7 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone }: { e
       )}
       {error && <Notice tone="error">{error}</Notice>}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-        <button className="button primary" disabled={busy}>{busy ? "Checking" : needsTest ? "Test connection" : entry.signIn ? "Continue to Spotify" : existing ? "Save" : `Connect ${entry.label}`}</button>
+        <button className="button primary" disabled={busy}>{busy ? "Checking" : needsTest ? "Test connection" : entry.signIn ? "Continue to Spotify" : existing ? "Save" : "Connect"}</button>
         <button type="button" className="button quiet" onClick={onDone}>Cancel</button>
       </div>
     </form>
@@ -177,15 +180,23 @@ function ConnectionCard({ connection: c, ...rest }: { connection: ConnectionView
   const entry = CATALOG.find((e) => e.type === c.type)!;
   const state = !c.enabled ? "Paused" : c.last_error ? "Not working" : c.last_ok_at ? "Working" : "Starting";
   const refresh = () => router.refresh();
+  const facts = [
+    c.mine ? null : `Fills ${c.username}'s log`,
+    c.config.account ? `${entry.signIn ? "Listening" : "Watching"} as ${String(c.config.account)}` : null,
+    c.config.screen ? String(c.config.screen) : null,
+    c.config.url ? String(c.config.url).replace(/^https?:\/\/|\/$/g, "") : null,
+    c.config.history && !c.history?.done ? `Bringing in the past: ${c.history?.found ?? 0} so far` : c.history?.done ? `${c.history.found} from before` : null,
+    c.waiting ? `${plural(c.waiting, "word")} waiting` : null,
+  ].filter((x) => x !== null);
   return (
     <Card>
       <div style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
         <h2 style={{ fontSize: 18, flex: 1 }}>{c.name}</h2>
-        <span style={{ fontSize: 14, fontWeight: 600, color: c.enabled && c.last_error ? C.danger : c.enabled && c.last_ok_at ? C.good : C.muted }}>{state}</span>
+        <span role="status" style={{ fontSize: 14, fontWeight: 600, color: confirming ? C.muted : c.enabled && c.last_error ? C.danger : c.enabled && c.last_ok_at ? C.good : C.muted }}>{confirming ? "Logged time stays" : state}</span>
       </div>
-      <p style={{ color: C.muted, fontSize: 14, overflowWrap: "anywhere" }}>
-        {[c.mine ? null : `Fills ${c.username}'s log`, c.config.account ? (entry.signIn ? `Listening as ${String(c.config.account)}` : `Watching ${String(c.config.account)}`) : null, c.config.screen ? String(c.config.screen) : null, c.config.url ? String(c.config.url).replace(/^https?:\/\/|\/$/g, "") : null, c.config.history && !c.history?.done ? `Bringing in the past: ${c.history?.found ?? 0} so far` : c.history?.done ? `${c.history.found} from before` : null, c.waiting ? `${plural(c.waiting, "word")} waiting` : null].filter(Boolean).map((x) => together(x!)).join("\u00a0· ") || entry.summary}
-      </p>
+      <div className="dots" style={{ color: C.muted, fontSize: 14, overflowWrap: "anywhere" }}>
+        {facts.length ? <ul>{facts.map((f) => <li key={f}>{f}</li>)}</ul> : entry.summary}
+      </div>
       {c.enabled && c.last_error && <div style={{ marginTop: 12 }}><Notice tone="error">{c.last_error} Zuke keeps trying.</Notice></div>}
       {error && <div style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></div>}
       {editing ? (
@@ -195,7 +206,7 @@ function ConnectionCard({ connection: c, ...rest }: { connection: ConnectionView
           {entry.type !== "youtube-tv" && <button type="button" className="button small" onClick={() => setEditing(true)}>Change</button>}
           <button type="button" className="button small" disabled={busy} onClick={() => run(async () => { await api(`connections/${c.id}`, { method: "PATCH", body: { enabled: !c.enabled } }); refresh(); })}>{c.enabled ? "Pause" : "Resume"}</button>
           <button type="button" className="button small danger" disabled={busy} onClick={() => (confirming ? run(async () => { await api(`connections/${c.id}`, { method: "DELETE" }); refresh(); }) : setConfirming(true))}>
-            {confirming ? "Really remove? Logged time stays." : "Remove"}
+            {confirming ? "Really?" : "Remove"}
           </button>
         </div>
       )}
@@ -226,7 +237,7 @@ export function Sources({ problem, browser, ...props }: Props & { problem?: stri
               {adding === entry.type && <ConnectionForm entry={entry} {...rest} onDone={() => { setAdding(null); router.refresh(); }} />}
             </li>
           ))}
-          <li style={{ borderTop: `1px solid ${C.line}`, padding: "9px 0" }}>
+          <li style={{ borderTop: `1px solid ${C.line}`, paddingTop: 9 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <strong>Browser extension</strong>

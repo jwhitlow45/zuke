@@ -3,7 +3,7 @@ const { origin } = await fetch("connection.json").then((r) => r.json());
 $("open").href = origin;
 
 const line = (tag, content, className = "") => Object.assign(document.createElement(tag), { textContent: content, className });
-const minutes = (seconds) => (seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min`);
+const minutes = (seconds) => (seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m`);
 
 const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 const address = tab?.url && /^https?:/.test(tab.url) ? new URL(tab.url) : null;

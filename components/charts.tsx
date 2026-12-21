@@ -16,7 +16,7 @@ const Swatch = ({ category }: { category: Category }) => (
 
 export function Legend({ shown, goal }: { shown: Category[]; goal: number }) {
   return (
-    <ul style={{ display: "flex", flexWrap: "wrap", gap: "6px 16px", fontSize: 13, color: C.muted }}>
+    <ul style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", fontSize: 13, color: C.muted }}>
       {shown.map((c) => (
         <li key={c} style={{ display: "flex", alignItems: "center", gap: 7 }}>
           <Swatch category={c} />
@@ -76,8 +76,10 @@ export function TimeChart({ title, days, goalSeconds }: { title: string; days: D
   // Four or five labels are the most that fit side by side on a phone.
   const labelEvery = data.length <= 7 ? 1 : Math.ceil(data.length / 4.5);
   const picked = active === null ? null : data[active];
+  const parts = picked ? shown.filter((c) => picked[c] > 0) : [];
   const HEIGHT = 190;
   const LABELS = 24;
+  // Room for two lines, whatever is in them. More would push the bars down from under the finger that picked one.
   const READOUT = 44;
 
   // Worked out from the position, because a finger keeps talking to the bar it first landed on, however far it moves.
@@ -97,17 +99,18 @@ export function TimeChart({ title, days, goalSeconds }: { title: string; days: D
 
   return (
     <figure ref={figure}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 2 }}>
-        <h2 style={{ fontSize: 17 }}>{title}</h2>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 2 }}>
+        <h2 style={{ fontSize: 17, whiteSpace: "nowrap" }}>{title}</h2>
+        <span role="status" className="one-line" style={{ marginLeft: "auto", fontSize: 14 }}>{picked && !table && <><strong>{duration(totalOf(picked))}</strong> <span style={{ color: C.muted }}>{picked.label}</span></>}</span>
         <button type="button" className="round" aria-label="Show as a table" aria-pressed={table} title={table ? "Show as a graph" : "Show as a table"} onClick={() => setTable(!table)} style={{ margin: "-6px -10px -6px 0", color: C.muted }}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={table ? BARS : ROWS} /></svg>
         </button>
       </div>
       {table ? (
         // Exactly as tall as the graph it stands in for, so nothing below it moves.
-        <div className="scroll-x" tabIndex={0} aria-label={title} style={{ height: READOUT + 12 + HEIGHT + LABELS, overflowY: "auto" }}>
+        <div className="scroll-table" tabIndex={0} aria-label={title} style={{ height: READOUT + 12 + HEIGHT + LABELS }}>
           <table style={{ fontVariantNumeric: "tabular-nums", fontSize: 14 }}>
-            <thead style={{ position: "sticky", top: 0, background: C.surface }}>
+            <thead>
               <tr>
                 {["", "Total", ...shown].map((h, i) => (
                   <th key={i} scope="col" style={{ textAlign: i ? "right" : "left", padding: "4px 0 4px 10px", fontWeight: 600, fontSize: 13, color: C.muted, whiteSpace: "nowrap" }}>
@@ -129,18 +132,17 @@ export function TimeChart({ title, days, goalSeconds }: { title: string; days: D
         </div>
       ) : (
         <>
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 12, minHeight: READOUT, marginBottom: 12 }}>
-          {picked ? (
-            <div role="status" style={{ fontSize: 14 }}>
-              <strong>{duration(totalOf(picked))}</strong> <span style={{ color: C.muted }}>{picked.label}</span>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "2px 12px", color: C.muted, fontSize: 13 }}>
-                {shown.filter((c) => picked[c] > 0).map((c) => (
-                  <span key={c} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                    <Swatch category={c} />
-                    <span style={{ color: C.text }}>{duration(picked[c])}</span> {CATEGORY_LABELS[c]}
-                  </span>
-                ))}
-              </div>
+        <div style={{ height: READOUT, marginBottom: 12 }}>
+          {picked && parts.length > 0 ? (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", color: C.muted, fontSize: 13 }}>
+              {parts.map((c) => (
+                <span key={c} style={{ display: "inline-flex", alignItems: "center", gap: 7, whiteSpace: "nowrap" }}>
+                  <Swatch category={c} />
+                  {/* All five names would need a third line. The colors are the same as in the legend this stands in for. */}
+                  <span className={parts.length > 4 ? "sr-only" : undefined}>{CATEGORY_LABELS[c]}</span>
+                  <span style={{ color: C.text }}>{duration(picked[c])}</span>
+                </span>
+              ))}
             </div>
           ) : (
             <Legend shown={shown.length ? shown : ["watching"]} goal={goal} />
@@ -184,12 +186,16 @@ export function TimeChart({ title, days, goalSeconds }: { title: string; days: D
           </div>
           <div />
           <div style={{ display: "flex", height: LABELS, paddingTop: 6, fontSize: 12, color: C.muted }}>
-            {data.map((d, i) => (
-              <span key={d.key} style={{ flex: 1, minWidth: 0, display: "flex", justifyContent: "center", whiteSpace: "nowrap" }}>
-                {/* Counted from the end, so the most recent bar is always labeled. */}
-                {(data.length - 1 - i) % labelEvery === 0 && (i > 0 || data.length <= 7) ? <span style={{ width: 0, display: "flex", justifyContent: i === data.length - 1 && data.length > 7 ? "flex-end" : "center" }}>{d.short}</span> : null}
-              </span>
-            ))}
+            {data.map((d, i) => {
+              // Centered under its bar, the last one would stick out. It ends where the graph does.
+              const side = i === data.length - 1 && data.length > 7 ? "flex-end" : "center";
+              return (
+                <span key={d.key} style={{ flex: 1, minWidth: 0, display: "flex", justifyContent: side, whiteSpace: "nowrap" }}>
+                  {/* Counted from the end, so the most recent bar is always labeled. */}
+                  {(data.length - 1 - i) % labelEvery === 0 && (i > 0 || data.length <= 7) ? <span style={{ width: 0, display: "flex", justifyContent: side }}>{d.short}</span> : null}
+                </span>
+              );
+            })}
           </div>
         </div>
         </>
@@ -205,10 +211,12 @@ const heatLevel = (seconds: number) => HEAT.filter((h) => seconds >= h.from).len
 export function YearMap({ year }: { year: { day: string; seconds: number }[] }) {
   const scroller = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<number | null>(null);
-  // Today is what matters, and on a phone it starts off screen to the right.
+  // Today is what matters, and on a phone it starts off screen to the right. Turning the screen would put it there again.
   useEffect(() => {
-    // Not returned: newer browsers answer with a promise, which React would take for a clean-up function.
-    scroller.current?.scrollTo({ left: scroller.current.scrollWidth });
+    const el = scroller.current!;
+    const follow = new ResizeObserver(() => { el.scrollLeft = el.scrollWidth; });
+    follow.observe(el);
+    return () => follow.disconnect();
   }, []);
   const offset = new Date(`${year[0]!.day}T00:00:00Z`).getUTCDay();
   const CELL = 13, STEP = 16;
@@ -219,7 +227,8 @@ export function YearMap({ year }: { year: { day: string; seconds: number }[] }) 
   return (
     <figure>
       <div ref={scroller} className="scroll-x" tabIndex={0} aria-label="Past year, day by day" onPointerLeave={() => setActive(null)}>
-        <svg width={weeks * STEP} height={7 * STEP + 18} role="img" aria-label={`${plural(activeDays, "day")} with immersion in the past year.`} style={{ display: "block" }}>
+        {/* Never smaller than a finger can point at. A wide card stretches it to its edges. */}
+        <svg viewBox={`0 0 ${weeks * STEP - (STEP - CELL)} ${7 * STEP + 18}`} role="img" aria-label={`${plural(activeDays, "day")} with immersion in the past year.`} style={{ display: "block", width: "100%", minWidth: weeks * STEP - (STEP - CELL) }}>
           {months.map((m) => <text key={m.week} x={m.week * STEP} y={11} fontSize="12" fill={C.muted}>{m.label}</text>)}
           {year.map((d, i) => (
             <g key={d.day} onPointerEnter={() => setActive(i)} onClick={() => setActive(i)}>

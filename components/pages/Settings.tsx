@@ -95,7 +95,9 @@ export function Time({ user, timezones }: { user: User; timezones: string[] }) {
   };
   return (
     <Card>
-      <div style={stack}>
+      <div style={{ ...stack, position: "relative" }}>
+        {/* On the empty side of the first label, so nothing moves when it comes and goes. */}
+        <span role="status" style={{ position: "absolute", right: 0, fontSize: 13, color: C.good }}>{saved && "Saved"}</span>
         <Field label="Time zone"><TimezoneSelect zones={timezones} value={timezone} onChange={(zone) => save(zone, hour)} /></Field>
         <Field label="New day starts at" help="Later counts a late night for the evening before.">
           <select className="field" value={hour} onChange={(e) => save(timezone, Number(e.target.value))}>
@@ -103,7 +105,6 @@ export function Time({ user, timezones }: { user: User; timezones: string[] }) {
           </select>
         </Field>
         {error && <Notice tone="error">{error}</Notice>}
-        {saved && <Notice tone="good">Saved.</Notice>}
       </div>
     </Card>
   );
@@ -116,6 +117,7 @@ export function TwoFactor({ user, required, must, onDone }: { user: User; requir
   const [turningOff, setTurningOff] = useState(false);
   const [input, setInput] = useState("");
   const { busy, error, run } = useAction();
+  const problem = error && <Notice tone="error">{error}</Notice>;
 
   if (codes) {
     return (
@@ -136,6 +138,7 @@ export function TwoFactor({ user, required, must, onDone }: { user: User; requir
           turningOff ? (
             <form style={stack} onSubmit={(e) => { e.preventDefault(); void run(async () => { await api("mfa/disable", { body: { password: input } }); setTurningOff(false); setInput(""); router.refresh(); }); }}>
               <Field label="Current password"><input className="field" type="password" autoComplete="current-password" value={input} onChange={(e) => setInput(e.target.value)} required /></Field>
+              {problem}
               <button className="button danger" disabled={busy}>Turn off two-factor codes</button>
             </form>
           ) : (
@@ -149,13 +152,15 @@ export function TwoFactor({ user, required, must, onDone }: { user: User; requir
             <p>Scan this with an authenticator app, then enter the code it shows.</p>
             {/* White behind it in dark mode too, or cameras cannot read it. */}
             <img src={setup.qr} alt="QR code for your authenticator app" width={200} height={200} style={{ background: "#fff", borderRadius: 12, padding: 8 }} />
-            <p style={{ fontSize: 14 }}>On this phone? <a href={setup.url}>Open your authenticator app</a>, or type in this key: <code style={{ overflowWrap: "anywhere" }}>{setup.secret}</code></p>
+            <p style={{ fontSize: 14 }}>On this phone? <a href={setup.url}>Open your authenticator{"\u00a0"}app</a>, or type in this key: <code style={{ overflowWrap: "anywhere" }}>{setup.secret}</code></p>
             <Field label="Six digit code"><input className="field" inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={input} onChange={(e) => setInput(e.target.value)} required /></Field>
+            {problem}
             <button className="button primary" disabled={busy}>Turn on</button>
           </form>
         ) : (
           <>
             <p>Off. Turn this on if Zuke can be reached from the internet.</p>
+            {problem}
             <button
               type="button" className="button" style={{ justifySelf: "start" }} disabled={busy}
               onClick={() => run(async () => {
@@ -168,7 +173,6 @@ export function TwoFactor({ user, required, must, onDone }: { user: User; requir
             </button>
           </>
         )}
-        {error && <Notice tone="error">{error}</Notice>}
       </div>
     </Card>
   );
@@ -199,7 +203,7 @@ function Guide({ title, note, children }: { title: string; note: string; childre
   return (
     <details className="guide" name="guide">
       <summary><span><strong>{title}</strong><span>{note}</span></span></summary>
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 10, padding: "2px 14px 14px", fontSize: 15, color: C.muted }}>{children}</div>
+      <div className="guide-body">{children}</div>
     </details>
   );
 }
@@ -218,7 +222,7 @@ export function Tokens({ tokens }: { tokens: Token[] }) {
   const create = async (name: string) => { const { token } = await api<{ token: string }>("tokens", { body: { name } }); router.refresh(); return token; };
   const add = <p>In the Shortcuts app, tap{"\u00a0"}+ and paste this description.</p>;
   return (
-    <div style={{ display: "grid", gap: 12 }}>
+    <div className="columns">
       <Card style={{ padding: 0, overflow: "hidden" }}>
         <Guide title="Watch in Zuke" note="iPhone: share a video to open it here">
           {add}
@@ -261,7 +265,7 @@ Content-Type: application/json
       </Card>
       {error && <Notice tone="error">{error}</Notice>}
       {tokens.length > 0 && (
-        <Card title="Tokens in use">
+        <Card title="Tokens in use" style={{ paddingBottom: 8 }}>
           <ul>
             {tokens.map((t, i) => (
               <li key={t.id} style={{ display: "flex", alignItems: "center", gap: 10, borderTop: i ? `1px solid ${C.line}` : 0, padding: "8px 0" }}>
@@ -281,7 +285,7 @@ export function Rules({ rules }: { rules: Rule[] }) {
   const { busy, error, run } = useAction();
   if (rules.length === 0) return <Card><Empty>None yet. When the audio language of a show is unclear, Zuke asks once and remembers the answer here.</Empty></Card>;
   return (
-    <Card>
+    <Card style={{ padding: "8px 16px" }}>
       <ul>
         {rules.map((r, i) => (
           <li key={r.id} style={{ display: "flex", alignItems: "center", gap: 10, borderTop: i ? `1px solid ${C.line}` : 0, padding: "8px 0" }}>
@@ -312,12 +316,12 @@ export function People({ members, me }: { members: Member[]; me: string }) {
         <ul>
           {members.map((m, i) => (
             <li key={m.id} style={{ borderTop: i ? `1px solid ${C.line}` : 0, padding: "10px 0", display: "grid", gap: 8 }}>
-              <span>{m.username} <span style={{ color: C.muted, fontSize: 14 }}>{[m.is_admin ? "admin" : null, m.mfa ? "two-factor on" : "two-factor off"].filter(Boolean).join(", ")}</span></span>
+              <span>{m.username} <span style={{ color: C.muted, fontSize: 14 }}>{confirming === m.id ? "Their whole log goes too" : [m.is_admin ? "admin" : null, m.mfa ? "two-factor on" : "two-factor off"].filter(Boolean).join(", ")}</span></span>
               {m.id !== me && (
                 <span style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                   <button type="button" className="button small" disabled={busy} onClick={() => make(`users/${m.id}/reset-link`, `Password reset link for ${m.username}`)}>Password reset link</button>
                   <button type="button" className="button small danger" disabled={busy} onClick={() => (confirming === m.id ? run(async () => { await api(`users/${m.id}`, { method: "DELETE" }); setConfirming(null); router.refresh(); }) : setConfirming(m.id))}>
-                    {confirming === m.id ? "Really delete, with their whole log?" : "Delete"}
+                    {confirming === m.id ? "Really?" : "Delete"}
                   </button>
                 </span>
               )}
@@ -362,6 +366,7 @@ export function Reload({ className }: { className?: string }) {
     >
       <span>{busy ? "Reloading" : "Reload Zuke"}</span>
       <span className="one-line" style={{ color: C.muted, textAlign: "right" }}>Gets the newest version</span>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ color: C.muted }}><path d="M20 12a8 8 0 1 1-2.4-5.7M20 3v5h-5" /></svg>
     </button>
   );
 }

@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { CATEGORIES, CATEGORY_LABELS, SPEAKING_PRESETS, STUDY_PRESETS, type Category } from "@/lib/categories";
-import { C, CATEGORY_COLOR } from "@/lib/theme";
+import { CATEGORY_COLOR } from "@/lib/theme";
 import { fromWallClock } from "@/lib/time";
 import { LanguageSelect } from "./LanguageSelect";
 import { Field, Notice } from "./ui";
 import { useAction } from "./useAction";
+import { useFocusFirst } from "./useFocusFirst";
 
 /** The one form for logging and editing, whatever filled it in. */
 
@@ -30,7 +31,7 @@ export const emptyDraft = (language: string): Draft => ({ title: "", series: "",
 
 const QUICK_MINUTES = [10, 20, 25, 30, 45, 60];
 
-export function EntryForm({ draft, languages, timezone, submitLabel, onSubmit, onChange }: {
+export function EntryForm({ draft, languages, timezone, submitLabel, onSubmit, onChange, onCancel }: {
   draft: Draft;
   languages: string[];
   timezone: string;
@@ -38,16 +39,21 @@ export function EntryForm({ draft, languages, timezone, submitLabel, onSubmit, o
   onSubmit: (body: Record<string, unknown>, typed: Draft) => Promise<void>;
   /** Told about every change, for a page that fills in more later and must not lose what was typed. */
   onChange?: (typed: Draft) => void;
+  /** For a form that opened in place of something else. Escape means the same. */
+  onCancel?: () => void;
 }) {
   const [d, setDraft] = useState(draft);
   useEffect(() => onChange?.(d));
   const { busy, error, run } = useAction();
+  const form = useFocusFirst(Boolean(onCancel));
   const set = (patch: Partial<Draft>) => setDraft((old) => ({ ...old, ...patch }));
   const presets = d.category === "study" ? STUDY_PRESETS : d.category === "speaking" ? SPEAKING_PRESETS : [];
   const hasSubtitles = d.category === "watching";
 
   return (
     <form
+      ref={form}
+      onKeyDown={onCancel && ((e) => { if (e.key === "Escape") onCancel(); })}
       style={{ display: "grid", gap: 14 }}
       // Anything typed while it saves would be lost with the form.
       inert={busy}
@@ -76,7 +82,7 @@ export function EntryForm({ draft, languages, timezone, submitLabel, onSubmit, o
 
       <Field label="Title"><input className="field" value={d.title} onChange={(e) => set({ title: e.target.value })} maxLength={300} required /></Field>
       {presets.length > 0 && (
-        <div className="scroll-x" style={{ display: "flex", gap: 8, marginTop: -4 }}>
+        <div className="scroll-x chips" style={{ marginTop: -4 }}>
           {presets.map((p) => <button type="button" key={p} className="chip" aria-pressed={d.title === p} onClick={() => set({ title: p })}>{p}</button>)}
         </div>
       )}
@@ -85,7 +91,7 @@ export function EntryForm({ draft, languages, timezone, submitLabel, onSubmit, o
         <Field label="Minutes">
           <input className="field" type="number" inputMode="decimal" min={0} max={1440} step="any" value={d.minutes} onChange={(e) => set({ minutes: e.target.value, estimated: false })} required />
         </Field>
-        <div className="scroll-x" style={{ display: "flex", gap: 6, padding: "3px 0" }}>
+        <div className="scroll-x chips" style={{ gap: 6, padding: "3px 0" }}>
           {QUICK_MINUTES.map((m) => <button type="button" key={m} className="chip" style={{ padding: "6px 12px" }} aria-pressed={Number(d.minutes) === m} onClick={() => set({ minutes: String(m), estimated: false })}>{m}</button>)}
         </div>
       </div>
@@ -99,20 +105,24 @@ export function EntryForm({ draft, languages, timezone, submitLabel, onSubmit, o
         )}
       </div>
 
-      <details>
-        <summary style={{ fontWeight: 600, color: C.accent, padding: "4px 0" }}>Date, series, link, and notes</summary>
+      <details className="more">
+        <summary>Date, series, link, and{"\u00a0"}notes</summary>
         <div style={{ display: "grid", gap: 14, marginTop: 10 }}>
+          {/* A row of its own. Half of one cuts off the time. */}
+          <Field label="When (empty for now)"><input className="field" type="datetime-local" value={d.when} onChange={(e) => set({ when: e.target.value })} /></Field>
           <div className="pair">
-            <Field label="When (empty for now)"><input className="field" type="datetime-local" value={d.when} onChange={(e) => set({ when: e.target.value })} /></Field>
             <Field label="Series or channel"><input className="field" value={d.series} onChange={(e) => set({ series: e.target.value })} maxLength={200} /></Field>
+            <Field label="Link"><input className="field" type="url" inputMode="url" value={d.url} onChange={(e) => set({ url: e.target.value })} /></Field>
           </div>
-          <Field label="Link"><input className="field" type="url" inputMode="url" value={d.url} onChange={(e) => set({ url: e.target.value })} /></Field>
           <Field label="Notes"><textarea className="field" rows={2} value={d.notes} onChange={(e) => set({ notes: e.target.value })} maxLength={2000} /></Field>
         </div>
       </details>
 
       {error && <Notice tone="error">{error}</Notice>}
-      <button className="button primary" disabled={busy}>{busy ? "Saving" : submitLabel}</button>
+      <div style={{ display: "flex", gap: 8 }}>
+        <button className="button primary" disabled={busy} style={{ flex: 1 }}>{busy ? "Saving" : submitLabel}</button>
+        {onCancel && <button type="button" className="button quiet" onClick={onCancel}>Cancel</button>}
+      </div>
     </form>
   );
 }

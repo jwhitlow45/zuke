@@ -47,7 +47,7 @@ export async function listConnections(userId: string): Promise<ConnectionView[]>
        COALESCE((SELECT json_agg(json_build_object('value', r.value, 'action', r.action, 'language', r.language))
                  FROM language_rules r WHERE r.connection_id = c.id AND r.scope = 'library'), '[]') AS rules
      FROM connections c JOIN users u ON u.id = c.user_id
-     WHERE c.user_id = $1 OR c.created_by = $1 ORDER BY c.created_at`,
+     WHERE c.user_id = $1 OR c.created_by = $1 ORDER BY c.created_at, c.id`,
     [userId],
   );
 }

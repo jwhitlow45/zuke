@@ -55,22 +55,28 @@ export function Shelves({ search, several }: { search: string; several: boolean 
   }, [search]);
   if (error) return <Notice tone="error">{error}</Notice>;
   if (!shelves) return <Soon><Filling label={search ? "Searching" : undefined} size={56} /></Soon>;
-  const found = shelves.filter((s) => s.error || s.items.length > 0);
-  if (found.length === 0) return search ? <Card><Quiet>Nothing in your library matches {`"${search}"`}.</Quiet></Card> : null;
-  return found.map((s) => (
-    <Card key={s.id} title={search ? (several ? s.name : undefined) : "Continue watching"} aside={!search && several && <span style={{ fontSize: 13, color: C.muted }}>{s.name}</span>}>
-      {s.error ? <Notice tone="error">{s.name}: {s.error}</Notice> : (
-        <ul className={search ? "tiles" : "tiles scroll-x row"}>
-          {s.items.map((i) => <li key={i.id}><Tile connection={s.id} item={i} /></li>)}
-        </ul>
-      )}
-    </Card>
-  ));
+  const working = shelves.filter((s) => !s.error);
+  const found = working.filter((s) => s.items.length > 0);
+  // Servers on one machine tend to be down together, for one reason.
+  const down = Map.groupBy(shelves.filter((s) => s.error), (s) => s.error!);
+  return (
+    <>
+      {found.map((s) => (
+        <Card key={s.id} title={search ? (several ? s.name : undefined) : "Continue watching"} aside={!search && several && <span style={{ fontSize: 13, color: C.muted }}>{s.name}</span>}>
+          <ul className={search ? "tiles" : "tiles scroll-x row"}>
+            {s.items.map((i) => <li key={i.id}><Tile connection={s.id} item={i} /></li>)}
+          </ul>
+        </Card>
+      ))}
+      {search && working.length > 0 && found.length === 0 && <Card><Quiet>Nothing in your library matches {`"${search}"`}.</Quiet></Card>}
+      {down.size > 0 && <Notice tone="error">{[...down].map(([why, servers]) => <span key={why} style={{ display: "block" }}>{servers.map((s) => s.name).join(" and ")}: {why}</span>)}</Notice>}
+    </>
+  );
 }
 
 function Row({ connection, item }: { connection: string; item: LibraryItem }) {
   return (
-    <Link href={link(connection, item)} className="row-link episode">
+    <Link href={link(connection, item)} className="row-link tap-row episode">
       <Picture connection={connection} item={item} />
       {/* The season is named above the list already. */}
       <span className="clamp" style={{ fontWeight: 600, lineHeight: 1.35 }}>{item.title.replace(/^S\d+E0*(\d+) /, "$1. ")}</span>
@@ -91,10 +97,10 @@ export function Episodes({ connection, items }: { connection: string; items: Lib
         <h1 className="clamp" style={{ fontSize: 22, overflowWrap: "anywhere" }}>{items[0]!.series}</h1>
       </div>
       <div className="columns">
-        {next && next !== items[0] && <Card title="Up next"><Row connection={connection} item={next} /></Card>}
+        {next && next !== items[0] && <Card title="Up next"><ul className="episodes"><li><Row connection={connection} item={next} /></li></ul></Card>}
         <Card>
           {seasons.length > 1 && (
-            <div className="scroll-x" style={{ display: "flex", gap: 8, marginBottom: 10 }} role="group" aria-label="Season">
+            <div className="scroll-x chips" style={{ marginBottom: 14 }} role="group" aria-label="Season">
               {seasons.map((s) => <button type="button" key={s} className="chip" aria-pressed={s === season} onClick={() => setSeason(s)}>{s ?? "Other"}</button>)}
             </div>
           )}

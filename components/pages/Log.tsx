@@ -74,7 +74,7 @@ function Episodes({ info, onUse }: { info: LinkInfo; onUse: (count: number) => v
   };
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-      <span style={{ fontWeight: 600, fontSize: 14, flex: 1 }}>Episodes watched{info.episodes ? ` (of ${info.episodes})` : ""}</span>
+      <span style={{ fontWeight: 600, fontSize: 14, flex: 1 }}>Episodes watched{info.episodes ? ` (of\u00a0${info.episodes})` : ""}</span>
       <button type="button" className="button small" aria-label="One fewer" onClick={() => pick(count - 1)}>−</button>
       <strong style={{ minWidth: 24, textAlign: "center", fontVariantNumeric: "tabular-nums" }}>{count}</strong>
       <button type="button" className="button small" aria-label="One more" onClick={() => pick(count + 1)}>+</button>
@@ -161,11 +161,11 @@ export function Log({ languages, timezone, recent, shared }: { languages: string
     <>
       <PageTitle aside={<Timer key={timers} onStop={stopTimer} onDiscard={discardTimer} />}>Log</PageTitle>
       {saved && (
-        <div style={{ marginBottom: 16 }}>
+        <div style={{ marginBottom: 12 }}>
           <Notice tone="good"><Tiny />{saved} <Link href="/">See{"\u00a0"}today</Link></Notice>
         </div>
       )}
-      <div className="columns two" style={{ alignItems: "start" }}>
+      <div className="columns two beside" style={{ alignItems: "start" }}>
         <div className="columns">
           <Card>
             <form style={{ display: "grid", gap: 10 }} onSubmit={(e) => { e.preventDefault(); setSaved(null); void look(link); }}>
@@ -197,9 +197,9 @@ export function Log({ languages, timezone, recent, shared }: { languages: string
               </div>
             )}
             {(info?.kind === "playlist" || info?.kind === "choices") && info.choices && (
-              <ul style={{ marginTop: 14, maxHeight: 340, overflowY: "auto", borderTop: `1px solid ${C.line}` }}>
+              <ul style={{ marginTop: 14, maxHeight: 340, overflowY: "auto" }}>
                 {info.choices.map((c, i) => (
-                  <li key={i} style={{ borderBottom: `1px solid ${C.line}` }}>
+                  <li key={i} style={{ borderTop: `1px solid ${C.line}` }}>
                     <button
                       type="button"
                       style={{ width: "100%", border: 0, background: "none", textAlign: "left", padding: "10px 2px", display: "flex", gap: 12, minHeight: 44 }}
@@ -214,7 +214,7 @@ export function Log({ languages, timezone, recent, shared }: { languages: string
             )}
           </Card>
           {recent.length > 0 && (
-            <div className="scroll-x" role="group" aria-label="Log again" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <div className="scroll-x chips" role="group" aria-label="Log again" style={{ alignItems: "center" }}>
               <span style={{ fontSize: 13, color: C.muted, flex: "none" }}>Again:</span>
               {recent.map((r, i) => (
                 <button
@@ -256,10 +256,8 @@ export function Log({ languages, timezone, recent, shared }: { languages: string
             }}
           />
         </Card>
+        <p style={{ fontSize: 14, color: C.muted }}>Lots to add? <Link href="/import">Import a file</Link> from YouTube, Netflix, or a{"\u00a0"}spreadsheet.</p>
       </div>
-      <p style={{ marginTop: 12, fontSize: 14, color: C.muted }}>
-        Lots to add? <Link href="/import">Import a file</Link> from YouTube, Netflix, or a spreadsheet.
-      </p>
     </>
   );
 }

@@ -12,7 +12,7 @@ import { C, CATEGORY_COLOR, R } from "@/lib/theme";
 import { vesselInfo } from "@/lib/vessels";
 import { BarList, ShareBar, TimeChart, YearMap } from "../charts";
 import { LivelyVessel } from "../Lively";
-import { Card, Empty } from "../ui";
+import { Card, Chevron, Empty } from "../ui";
 
 const RANGE_LABELS: Record<Range, string> = { 7: "7 days", 30: "30 days", 90: "90 days", 365: "Year" };
 
@@ -55,26 +55,26 @@ export function Dashboard({ data, languages, language, range, isNew, vessel }: {
   const subtitleName = (name: string) => (name === "none" ? "No subtitles" : name === "unknown" ? "Not known" : `${languageName(name)} subtitles`);
 
   return (
-    <>
+    <div className="columns">
       <h1 className="sr-only">Today</h1>
       {data.reviewCount > 0 && (
-        <Link href="/review" className="row-link" style={{ display: "flex", alignItems: "center", gap: 12, padding: "9px 16px", marginBottom: 12, borderRadius: R.card, background: C.accentWash, fontWeight: 600 }}>
+        <Link href="/review" className="row-link" style={{ display: "flex", alignItems: "center", gap: 12, padding: "9px 14px 9px 16px", borderRadius: R.card, background: C.accentWash, fontWeight: 600 }}>
           <span style={{ flex: 1 }}>{plural(data.reviewCount, "item")} to check</span>
-          <span aria-hidden>›</span>
+          <Chevron />
         </Link>
       )}
 
       {languages.length > 1 && (
-        <div className="scroll-x" style={{ display: "flex", gap: 8, marginBottom: 16 }} role="group" aria-label="Language">
+        <div className="scroll-x chips" role="group" aria-label="Language">
           <button type="button" className="chip" aria-pressed={language === null} onClick={() => go({ language: null })}>All languages</button>
           {languages.map((l) => <button type="button" key={l} className="chip" aria-pressed={language === l} onClick={() => go({ language: l })}>{languageName(l)}</button>)}
         </div>
       )}
 
       <div className="columns" style={{ opacity: loading ? 0.55 : 1, transition: "opacity .15s" }}>
-        <div className="columns lead">
+        <div className="columns lead beside">
           <Card>
-            <div style={{ display: "grid", gridTemplateColumns: "minmax(104px, 0.7fr) 1fr", gap: 18, alignItems: "center" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "minmax(104px, min(39%, 168px)) minmax(0, 1fr)", gap: 18, alignItems: "center" }}>
               <LivelyVessel id={vessel} today={data.today} goalSeconds={data.goalSeconds} day={data.days.at(-1)?.day ?? ""} />
               <div style={{ minWidth: 0 }}>
                 <p style={{ fontSize: 14, color: C.muted }}>Today</p>
@@ -111,11 +111,11 @@ export function Dashboard({ data, languages, language, range, isNew, vessel }: {
               </div>
             </Card>
           ) : (
-            <Card>
-              <div className="scroll-x" style={{ display: "flex", gap: 8, marginBottom: 14 }} role="group" aria-label="Time range">
+            <Card style={{ containerType: "inline-size" }}>
+              <div className="scroll-x chips" style={{ marginBottom: 14 }} role="group" aria-label="Time range">
                 {RANGES.map((r) => <button type="button" key={r} className="chip" aria-pressed={range === r} onClick={() => go({ range: r })}>{RANGE_LABELS[r]}</button>)}
               </div>
-              <dl style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(118px, 1fr))", gap: "10px 16px", marginBottom: 16 }}>
+              <dl className="figures" style={{ marginBottom: 16 }}>
                 <Stat label={range === 365 ? "Past year" : `Past ${range} days`} value={duration(data.rangeSeconds)} note={change === null ? undefined : `${change >= 0 ? "Up" : "Down"} ${Math.abs(change)}% from before`} />
                 <Stat label="Average per day" value={duration(data.rangeSeconds / range)} />
                 <Stat label="Streak" value={plural(data.streak, "day")} note={`Longest: ${plural(data.longestStreak, "day")}`} />
@@ -141,6 +141,6 @@ export function Dashboard({ data, languages, language, range, isNew, vessel }: {
           </>
         )}
       </div>
-    </>
+    </div>
   );
 }

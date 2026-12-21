@@ -5,7 +5,7 @@ import { one } from "@/lib/db";
 import { C } from "@/lib/theme";
 import { Reload, SignOut } from "./pages/Settings";
 import { SaveFile } from "./SaveFile";
-import { PageTitle } from "./ui";
+import { Chevron, PageTitle } from "./ui";
 
 type Summary = { broken: string | null; choices: number; shortcuts: string | null; people: number };
 
@@ -14,14 +14,14 @@ const Row = ({ href, label, value, current }: { href: string; label: string; val
     <Link href={href} className="setting" aria-current={current ? "page" : undefined}>
       <span>{label}</span>
       <span className="one-line" style={{ color: C.muted, textAlign: "right" }}>{value}</span>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ color: C.muted }}><path d="M9 5l7 7-7 7" /></svg>
+      <Chevron />
     </Link>
   </li>
 );
 
 const Group = ({ title, children }: { title: string; children: ReactNode }) => (
   <section>
-    <h2 style={{ fontSize: 13, fontWeight: 600, color: C.muted, margin: "0 0 4px 14px" }}>{title}</h2>
+    <h2 style={{ fontSize: 13, fontWeight: 600, color: C.muted, margin: "0 0 4px 16px" }}>{title}</h2>
     <ul className="settings-group">{children}</ul>
   </section>
 );
@@ -40,13 +40,14 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
     [user.id],
   ))!;
   const row = (href: string, label: string, value?: ReactNode) => <Row href={href} label={label} value={value} current={href === current} />;
+  const main = (href: string, label: ReactNode, inFront = false) => <Link href={href} className={inFront || href === current ? "button primary" : "button"} aria-current={href === current ? "page" : undefined}>{label}</Link>;
   return (
     <div className="settings" data-index={current === "/settings" || undefined}>
       <div className="settings-head">
         <PageTitle>Settings</PageTitle>
         <nav aria-label="Main settings" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
-          <Link href="/sources" className="button primary">Sources{s.broken && <span className="count">!<span className="sr-only"> {s.broken} has a problem</span></span>}</Link>
-          <Link href="/import" className="button">Import</Link>
+          {main("/sources", <>Sources{s.broken && <span className="count">!<span className="sr-only"> {s.broken} has a problem</span></span>}</>, current === "/settings")}
+          {main("/import", "Import")}
           <SaveFile path="/api/export.csv" name="zuke.csv" className="button">Export</SaveFile>
         </nav>
       </div>

@@ -4,6 +4,11 @@ import { Back } from "./Back";
 
 /** Small shared pieces. No state, so server and client components can both use them. */
 
+/** Says that a row leads to another page. */
+export const Chevron = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ color: C.muted }}><path d="M9 5l7 7-7 7" /></svg>
+);
+
 export function Card({ title, aside, children, style }: { title?: string; aside?: ReactNode; children: ReactNode; style?: CSSProperties }) {
   return (
     <section style={{ background: C.surface, border: `1px solid ${C.line}`, borderRadius: R.card, padding: 16, minWidth: 0, ...style }}>
@@ -38,12 +43,12 @@ export function Field({ label, help, children }: { label: string; help?: ReactNo
   const id = useId();
   return (
     <div style={{ display: "grid", gap: 6, minWidth: 0 }}>
-      <label style={{ display: "grid", gap: 6, minWidth: 0 }}>
+      <label style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 6 }}>
         <span style={{ fontSize: 14, fontWeight: 600 }}>{label}</span>
         {help ? cloneElement(children, { "aria-describedby": id }) : children}
       </label>
       {/* Outside the label, or screen readers read the whole hint as the field's name. */}
-      {help && <span id={id} style={{ fontSize: 13, color: C.muted }}>{help}</span>}
+      {help && <span id={id} style={{ fontSize: 13, color: C.muted, textWrap: "pretty" }}>{help}</span>}
     </div>
   );
 }
@@ -58,5 +63,5 @@ export function Notice({ tone = "info", children }: { tone?: "info" | "error" | 
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <p style={{ color: C.muted, padding: "12px 0" }}>{children}</p>;
+  return <p style={{ color: C.muted }}>{children}</p>;
 }
