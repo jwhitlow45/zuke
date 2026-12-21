@@ -12,6 +12,7 @@
     "build:worker": "esbuild worker/index.ts worker/cli.ts --bundle --platform=node --target=node24 --format=cjs --external:pg-native --outdir=dist --out-extension:.js=.cjs",
     "start": "next start",
     "typecheck": "tsc --noEmit",
+    "extension:store": "tsx scripts/pack-for-chrome-store.tsx",
     "test": "tsx --test tests/*.test.ts tests/*.test.mts",
     "db:up": "docker compose up -d postgres",
     "db:down": "docker compose down",

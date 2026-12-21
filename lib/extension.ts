@@ -7,7 +7,7 @@ import { writeZip } from "./zip";
 export const EXTENSION_TOKEN = "Browser extension";
 
 /** What a download knows about whom it is for. */
-export type Recipient = { browser: "chrome"; origin: string; token: string } | { browser: "firefox"; userId: string };
+export type Recipient = { browser: "chrome"; origin: string; token: string } | { browser: "firefox"; userId: string } | { browser: "chrome-store" };
 
 type Manifest = { host_permissions: string[]; action: object; background: object; minimum_chrome_version?: string };
 
@@ -15,7 +15,8 @@ type Manifest = { host_permissions: string[]; action: object; background: object
  * The browser extension, packed for one person. For Chrome it already holds the
  * address of this server and a token, so there is nothing to set up. Firefox
  * keeps only what Mozilla has signed, and neither of those is Mozilla's to see,
- * so there it is connected with a click instead.
+ * so there it is connected with a click instead. The one for the Chrome Web
+ * Store is connected the same way, because it is the same file for everybody.
  */
 export async function packExtension(to: Recipient, icon: (size: number) => Promise<Buffer>): Promise<Buffer> {
   const folder = path.join(process.cwd(), "extension");
@@ -26,12 +27,12 @@ export async function packExtension(to: Recipient, icon: (size: number) => Promi
     // Part of what is agreed to on install, so the browser does not ask again.
     manifest.host_permissions.push(`${protocol}//${hostname}/*`);
     files.set("connection.json", Buffer.from(JSON.stringify({ origin: to.origin, token: to.token })));
-  } else {
+  } else if (to.browser === "firefox") {
     forFirefox(manifest, to.userId);
   }
   files.set("manifest.json", Buffer.from(JSON.stringify(manifest, null, 2)));
   for (const size of [48, 128]) files.set(`icon${size}.png`, await icon(size));
-  // Chrome loads an unzipped folder. Mozilla wants the files at the top of the zip.
+  // Chrome loads an unzipped folder. The stores want the files at the top of the zip.
   const inside = to.browser === "chrome" ? "zuke-extension/" : "";
   return writeZip([...files].map(([name, data]) => ({ name: inside + name, data })));
 }

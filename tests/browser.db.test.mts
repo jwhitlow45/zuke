@@ -29,6 +29,12 @@ describe("the browser extension", () => {
     assert.ok(manifest.host_permissions.includes("https://zuke.example/*"));
   });
 
+  it("is packed for the Chrome Web Store as the same file for everybody", async () => {
+    const { files, manifest } = open(await packExtension({ browser: "chrome-store" }, icon));
+    assert.ok(!files.has("connection.json"));
+    assert.deepEqual(manifest.host_permissions, ["https://*.crunchyroll.com/*"]);
+  });
+
   it("is packed for Firefox with nothing Mozilla should not see", async () => {
     const pack = async (userId: string) => open(await packExtension({ browser: "firefox", userId }, icon));
     const { files, manifest } = await pack("user-1");
