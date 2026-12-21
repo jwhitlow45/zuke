@@ -173,7 +173,10 @@ export function YearMap({ year }: { year: { day: string; seconds: number }[] }) 
   const scroller = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<number | null>(null);
   // Today is what matters, and on a phone it starts off screen to the right.
-  useEffect(() => scroller.current?.scrollTo({ left: scroller.current.scrollWidth }), []);
+  useEffect(() => {
+    // Not returned: newer browsers answer with a promise, which React would take for a clean-up function.
+    scroller.current?.scrollTo({ left: scroller.current.scrollWidth });
+  }, []);
   const offset = new Date(`${year[0]!.day}T00:00:00Z`).getUTCDay();
   const CELL = 13, STEP = 16;
   const weeks = Math.ceil((year.length + offset) / 7);
