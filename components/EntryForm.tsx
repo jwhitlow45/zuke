@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CATEGORIES, CATEGORY_LABELS, SPEAKING_PRESETS, STUDY_PRESETS, type Category } from "@/lib/categories";
 import { C, CATEGORY_COLOR } from "@/lib/theme";
+import { fromWallClock } from "@/lib/time";
 import { LanguageSelect } from "./LanguageSelect";
 import { Field, Notice } from "./ui";
 import { useAction } from "./useAction";
@@ -15,7 +16,7 @@ export type Draft = {
   category: Category;
   language: string;
   minutes: string;
-  /** Local date and time, as the browser's own input wants it. Empty means now. */
+  /** Date and time in the zone from Settings, as the browser's own input wants it. Empty means now. */
   when: string;
   subtitle_language: string;
   url: string;
@@ -27,17 +28,19 @@ export type Draft = {
 
 export const emptyDraft = (language: string): Draft => ({ title: "", series: "", category: "watching", language, minutes: "", when: "", subtitle_language: "", url: "", notes: "" });
 
-export const toLocalInput = (date: Date) => new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-
 const QUICK_MINUTES = [10, 20, 25, 30, 45, 60];
 
-export function EntryForm({ draft, languages, submitLabel, onSubmit }: {
+export function EntryForm({ draft, languages, timezone, submitLabel, onSubmit, onChange }: {
   draft: Draft;
   languages: string[];
+  timezone: string;
   submitLabel: string;
-  onSubmit: (body: Record<string, unknown>) => Promise<void>;
+  onSubmit: (body: Record<string, unknown>, typed: Draft) => Promise<void>;
+  /** Told about every change, for a page that fills in more later and must not lose what was typed. */
+  onChange?: (typed: Draft) => void;
 }) {
   const [d, setDraft] = useState(draft);
+  useEffect(() => onChange?.(d));
   const { busy, error, run } = useAction();
   const set = (patch: Partial<Draft>) => setDraft((old) => ({ ...old, ...patch }));
   const presets = d.category === "study" ? STUDY_PRESETS : d.category === "speaking" ? SPEAKING_PRESETS : [];
@@ -46,14 +49,16 @@ export function EntryForm({ draft, languages, submitLabel, onSubmit }: {
   return (
     <form
       style={{ display: "grid", gap: 14 }}
+      // Anything typed while it saves would be lost with the form.
+      inert={busy}
       onSubmit={(e) => {
         e.preventDefault();
         void run(() =>
           onSubmit({
             title: d.title, series: d.series || null, category: d.category, language: d.language, seconds: Number(d.minutes) * 60,
-            occurred_at: d.when ? new Date(d.when).toISOString() : undefined, subtitle_language: hasSubtitles ? d.subtitle_language || null : null,
+            occurred_at: d.when ? fromWallClock(d.when, timezone).toISOString() : undefined, subtitle_language: hasSubtitles ? d.subtitle_language || null : null,
             url: d.url || null, notes: d.notes || null, source: d.source, media_ref: d.media_ref, estimated: d.estimated,
-          }),
+          }, d),
         );
       }}
     >
@@ -78,10 +83,10 @@ export function EntryForm({ draft, languages, submitLabel, onSubmit }: {
 
       <div style={{ display: "grid", gridTemplateColumns: "92px minmax(0, 1fr)", gap: 10, alignItems: "end" }}>
         <Field label="Minutes">
-          <input className="field" type="number" inputMode="decimal" min={0} max={1440} step="any" value={d.minutes} onChange={(e) => set({ minutes: e.target.value })} required />
+          <input className="field" type="number" inputMode="decimal" min={0} max={1440} step="any" value={d.minutes} onChange={(e) => set({ minutes: e.target.value, estimated: false })} required />
         </Field>
         <div className="scroll-x" style={{ display: "flex", gap: 6, padding: "3px 0" }}>
-          {QUICK_MINUTES.map((m) => <button type="button" key={m} className="chip" style={{ padding: "6px 12px" }} aria-pressed={Number(d.minutes) === m} onClick={() => set({ minutes: String(m) })}>{m}</button>)}
+          {QUICK_MINUTES.map((m) => <button type="button" key={m} className="chip" style={{ padding: "6px 12px" }} aria-pressed={Number(d.minutes) === m} onClick={() => set({ minutes: String(m), estimated: false })}>{m}</button>)}
         </div>
       </div>
 

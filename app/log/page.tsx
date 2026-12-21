@@ -2,10 +2,11 @@ import { Log, type Recent } from "@/components/pages/Log";
 import { Shell } from "@/components/Shell";
 import { query } from "@/lib/db";
 import { requireUser } from "@/lib/session";
+import { readParams } from "@/lib/params";
 
 /** Also where the phone's share sheet lands: see the manifest in app/icons. */
-export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const params = await searchParams;
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const params = await readParams(searchParams);
   // Android apps disagree about which field carries the link. YouTube uses text.
   const shared = [params.url, params.text, params.title].find((v) => v && /https?:\/\//i.test(v)) ?? null;
   const user = await requireUser({ returnTo: shared ? `/log?url=${encodeURIComponent(shared)}` : undefined });
@@ -18,7 +19,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   );
   return (
     <Shell user={user}>
-      <Log languages={user.languages.map((l) => l.language)} recent={recent} shared={shared} />
+      <Log languages={user.languages.map((l) => l.language)} timezone={user.timezone} recent={recent} shared={shared} />
     </Shell>
   );
 }
