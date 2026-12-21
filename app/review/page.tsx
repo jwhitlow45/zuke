@@ -21,7 +21,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       <Tabs current={skipped ? "skipped" : "review"} reviewCount={waiting?.n ?? 0} />
       {groups.length > 0 && (
         <p style={{ color: C.muted, fontSize: 15, marginBottom: 12 }}>
-          {skipped ? "Other languages are not counted. They stay here for two weeks, in case one was skipped by\u00a0mistake." : "Was this your language? The audio did not say. One answer can cover a whole\u00a0show."}
+          {skipped ? "Other languages are not counted. They stay here for two weeks, in case one was skipped by\u00a0mistake." : "Confirm the language of each. One answer can cover a whole\u00a0show."}
         </p>
       )}
       <Review groups={groups} languages={user.languages.map((l) => l.language)} skipped={skipped} />

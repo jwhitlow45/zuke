@@ -155,6 +155,14 @@ UPDATE entries SET library = CASE category WHEN 'listening' THEN 'YouTube Music'
   WHERE source = 'browser' AND library IS NULL AND media_ref ? 'youtube';
 -- Spotify's music and podcasts were not told apart at first.
 UPDATE entries SET library = CASE series WHEN 'Songs on Spotify' THEN 'Spotify (Music)' ELSE 'Spotify (Podcasts)' END WHERE source = 'spotify' AND library IS NULL;
+-- Each entry keeps the reason it was given, so reasons reworded since then are reworded here too.
+UPDATE entries SET language_reason = CASE
+    WHEN language_reason = 'You decided this one.' THEN 'Set by hand.'
+    WHEN language_reason = 'You watched it in Zuke.' THEN 'Watched in Zuke.'
+    WHEN language_reason LIKE 'Your rule %' THEN 'A rule ' || substr(language_reason, 11)
+    ELSE regexp_replace(language_reason, '^You set the deck (.*) to this language\.$', 'The deck \1 is set to this language.')
+  END
+  WHERE language_reason IN ('You decided this one.', 'You watched it in Zuke.') OR language_reason LIKE 'Your rule %' OR language_reason LIKE 'You set the deck %';
 CREATE UNIQUE INDEX IF NOT EXISTS entries_external_idx ON entries (user_id, external_id) WHERE external_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS entries_timeline_idx ON entries (user_id, status, occurred_at DESC);
 

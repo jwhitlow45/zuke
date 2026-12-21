@@ -35,7 +35,7 @@ async function recordYouTube(user: User, { session, started, seconds }: Report, 
     return { tracked: false, reason: language ? `This video is in ${languageName(language)}, so it is not counted.` : "The language of this video is unknown, so it is not counted." };
   }
   return countViewing(user, {
-    status: "logged", language, language_reason: video.language ? `The video is spoken in ${languageName(language)}.` : "You watched it in Zuke.",
+    status: "logged", language, language_reason: video.language ? `The video is spoken in ${languageName(language)}.` : "Watched in Zuke.",
     category: "watching", title: video.title, series: video.channel, source: "player", url: videoUrl(video.id), occurred_at: started, seconds,
     subtitle_language: input.subtitles === "none" ? "none" : language, media_ref: { youtube: video.id }, external_id: `player:${video.id}:${session}`,
   });

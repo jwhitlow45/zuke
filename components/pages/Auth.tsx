@@ -25,7 +25,7 @@ export function Login({ next }: { next: string }) {
   };
   if (needsCode) {
     return (
-      <Frame title="Enter your code" note="Use the six digits from your authenticator app, or one of your recovery codes.">
+      <Frame title="Enter your code" note="Six digits from your authenticator app, or a recovery code.">
         <form style={form} onSubmit={(e) => { const f = fields(e); void run(async () => { await api("login/code", { body: f }); done(); }); }}>
           <Field label="Code"><input className="field" name="code" autoComplete="one-time-code" autoCapitalize="none" autoFocus required /></Field>
           {error && <Notice tone="error">{error}</Notice>}

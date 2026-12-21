@@ -69,7 +69,7 @@ export type LanguageGoal = { language: string; goal_minutes: number };
 export function parseLanguages(value: unknown): LanguageGoal[] {
   if (!Array.isArray(value) || value.length === 0) throw new InvalidInput("Choose at least one language.");
   const seen = new Map<string, LanguageGoal>();
-  if (value.length > MOST_LANGUAGES) throw new InvalidInput(`You can track up to ${MOST_LANGUAGES} languages.`);
+  if (value.length > MOST_LANGUAGES) throw new InvalidInput(`The limit is ${MOST_LANGUAGES} languages.`);
   for (const item of value as Record<string, unknown>[]) {
     const language = normalizeLanguage(String(item?.language ?? ""));
     const goal = Number(item?.goal_minutes ?? 60);
@@ -105,7 +105,7 @@ export async function changeLanguages(userId: string, changes: unknown) {
     await db.query("DELETE FROM user_languages WHERE user_id = $1 AND language = ANY($2::text[])", [userId, removed]);
     const left = (await db.query("SELECT 1 FROM user_languages WHERE user_id = $1", [userId])).rowCount ?? 0;
     if (left === 0) throw new InvalidInput("Keep at least one language.");
-    if (left > MOST_LANGUAGES) throw new InvalidInput(`You can track up to ${MOST_LANGUAGES} languages.`);
+    if (left > MOST_LANGUAGES) throw new InvalidInput(`The limit is ${MOST_LANGUAGES} languages.`);
   });
 }
 

@@ -115,8 +115,8 @@ export async function countViewing(user: User, entry: NewEntry & { external_id: 
     const id = await insertEntry(db, user.id, entry, "grow");
     return (await db.query<{ status: EntryStatus }>("SELECT status FROM entries WHERE id = $1", [id])).rows[0]!.status;
   });
-  if (!status) return { tracked: false, renew: true, reason: "You deleted this one from\u00a0History." };
-  if (status === "skipped") return { tracked: false, reason: "You said this one does not\u00a0count." };
+  if (!status) return { tracked: false, renew: true, reason: "Deleted from\u00a0History." };
+  if (status === "skipped") return { tracked: false, reason: "Marked as not\u00a0counted." };
   const day = (at: Date) => localDay(at, user.timezone, user.day_start_hour);
   // An entry belongs to the day it began, so one that runs past the end of the day would hide the next day's time.
   const renew = day(entry.occurred_at) !== day(new Date()) || undefined;

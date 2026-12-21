@@ -23,7 +23,7 @@ const NESTING = <>Two colons put a deck inside another, as{"\u00a0"}in Japanese:
 
 /** What deleting does differs in each app, and none of them ask again. */
 function consequence(type: string, deck: DeckView, inside: number): string {
-  if (type === "mochi") return "It moves to the trash in Mochi, where you can bring it back.";
+  if (type === "mochi") return "It moves to the trash in Mochi, where it can be restored.";
   if (type === "jpdb") return `jpdb deletes the deck and its list of ${plural(deck.cards ?? 0, "word")}. This cannot be undone.`;
   const cards = deck.cards === 0 ? "The deck" : `The deck${inside ? `, the ${plural(inside, "deck")} inside it,` : ""} and ${plural(deck.cards ?? 0, "card")} with all their reviews`;
   return `${cards} will be gone from Anki on every device. This cannot be undone. Time already logged stays.`;

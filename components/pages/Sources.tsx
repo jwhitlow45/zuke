@@ -69,7 +69,7 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone }: { e
 
   return (
     <form ref={first} style={{ display: "grid", gap: 16, marginTop: 14 }} onSubmit={(e) => { e.preventDefault(); void (needsTest ? test() : entry.signIn ? signIn() : save()); }}>
-      {entry.signIn && <Field label="Redirect address" help="Copy this into your Spotify app before you continue."><input className="field" readOnly value={redirect} onFocus={(e) => e.currentTarget.select()} /></Field>}
+      {entry.signIn && <Field label="Redirect address" help="Copy this into your Spotify app first."><input className="field" readOnly value={redirect} onFocus={(e) => e.currentTarget.select()} /></Field>}
       {entry.signIn && redirect.startsWith("http:") && !redirect.includes("//127.0.0.1") && <Notice tone="error">Spotify only works with an https address. Open Zuke at its https address first.</Notice>}
       {entry.fields.filter((f) => !existing || f.key !== "code").map((f) => (
         <Field key={f.key} label={f.optional ? `${f.label} (optional)` : f.label} help={f.help}>
@@ -101,7 +101,7 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone }: { e
         </Field>
       )}
       {found && entry.history && (
-        <Field label="What you watched before" help="Counts at full length, because the server does not keep how long you watched.">
+        <Field label="What you watched before" help="Counts at full length. The server does not keep watch time.">
           <span style={{ display: "flex", gap: 8 }}>
             <select className="field" aria-label="What you watched before" value={history === "" || history === "all" ? history : "date"} onChange={(e) => setHistory(e.target.value === "date" ? new Date().toISOString().slice(0, 8) + "01" : e.target.value)}>
               <option value="all">Bring in everything</option>
@@ -116,7 +116,7 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone }: { e
         <fieldset style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 12 }}>
           <legend style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>How to read each library</legend>
           <p style={{ fontSize: 14, color: C.muted }}>
-            Files are often tagged English when they are not. Setting a library to a language corrects that. Dubs you choose yourself are still skipped.
+            Files are often tagged English when they are not. Setting a library to a language corrects that. Dubs picked on purpose are still skipped.
           </p>
           {found.libraries.map((l) => (
             <label key={l} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1.3fr)", gap: 12, alignItems: "center" }}>

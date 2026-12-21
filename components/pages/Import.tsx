@@ -15,20 +15,20 @@ const KINDS = {
   takeout: {
     title: "YouTube history", accept: ".zip,.json,application/zip,application/json", dated: true,
     summary: "Phones and TVs included.",
-    help: "YouTube does not record how long you watched, so each video counts at full length. Videos in other languages are left out.",
-    steps: ["Open takeout.google.com and deselect everything except YouTube.", "Under Multiple formats, change History to JSON.", "Create the export, then choose the zip file it gives\u00a0you."],
+    help: "YouTube does not record watch time, so each video counts at full length. Videos in other languages are left out.",
+    steps: ["Open takeout.google.com and deselect everything except YouTube.", "Under Multiple formats, change History to JSON.", "Create the export, then choose the zip file it\u00a0makes."],
   },
   netflix: {
     title: "Netflix history", accept: ".zip,.csv,application/zip,text/csv", dated: true,
     summary: "With real watch times.",
-    help: "Netflix leaves out the audio language, so you are asked once per show.",
-    steps: ["On netflix.com, open Account, then Security, then Personal info access.", "Request your data. Netflix can take up to 30 days.", "Choose the zip file it gives\u00a0you."],
+    help: "Netflix leaves out the audio language, so Zuke asks once per show.",
+    steps: ["On netflix.com, open Account, then Security, then Personal info access.", "Request your data. Netflix can take up to 30 days.", "Choose the zip file it\u00a0makes."],
   },
   spotify: {
     title: "Spotify history", accept: ".zip,.json,application/zip,application/json", dated: true,
     summary: "Podcasts, and songs\u00a0too.",
-    help: "Spotify leaves out the language, so you are asked once per podcast. Songs count only when their names are written in a language you are learning.",
-    steps: ["On spotify.com, open Account, then Account privacy.", "Request Extended streaming history. It can take up to 30\u00a0days.", "Choose the zip file it gives\u00a0you."],
+    help: "Spotify leaves out the language, so Zuke asks once per podcast. Songs count only when their names are written in one of your languages.",
+    steps: ["On spotify.com, open Account, then Account privacy.", "Request Extended streaming history. It can take up to 30\u00a0days.", "Choose the zip file it\u00a0makes."],
   },
   csv: {
     title: "Spreadsheet", accept: ".csv,text/csv", dated: false,
@@ -103,7 +103,7 @@ function Importer({ kind }: { kind: keyof typeof KINDS }) {
         </>
       )}
       {error && <Notice tone="error">{error}</Notice>}
-      {result?.queued !== undefined && <Notice tone="good">{plural(result.queued, "video")} queued. Zuke checks about 20 a minute, so a long history can take hours. You can leave this page.</Notice>}
+      {result?.queued !== undefined && <Notice tone="good">{plural(result.queued, "video")} queued. Zuke checks about 20 a minute, so a long history can take hours. It keeps going after leaving this page.</Notice>}
       {result?.added !== undefined && <Notice tone="good">Added {plural(result.added, "entry", "entries")}. {result.review && <Link href="/review">Say which ones count</Link>}</Notice>}
     </form>
   );

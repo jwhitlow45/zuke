@@ -32,7 +32,7 @@ async function tokens(clientId: string, clientSecret: string, body: Record<strin
   const data = JSON.parse(reply.text || "{}") as Partial<Tokens> & { error?: string };
   if (data.error === "invalid_client") throw new Error("Spotify does not recognize that Client ID and Client secret.");
   // Spotify ends every sign in after six months, whatever is done here.
-  if (data.error === "invalid_grant") throw new Error("Spotify needs you to sign in again. Choose Change, then Continue to Spotify.");
+  if (data.error === "invalid_grant") throw new Error("Spotify needs a new sign-in. Choose Change, then Continue to Spotify.");
   if (!data.access_token) throw new Error(`Spotify answered with status ${reply.status}.`);
   return data as Tokens;
 }

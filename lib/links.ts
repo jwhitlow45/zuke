@@ -187,7 +187,7 @@ async function fromPage(address: string): Promise<Described> {
   return {
     kind: "single", url: address, source: "link", category: "watching", title: title || new URL(address).hostname, series: meta("og:site_name") ?? null, seconds,
     language: normalizeLanguage(/<html[^>]+lang=["']([^"']+)/i.exec(page.text)?.[1]) ?? languageOfScript(title), mediaRef: {},
-    note: seconds ? undefined : "This site does not say how long it is, so enter the time yourself.",
+    note: seconds ? undefined : "This site does not give a length. Enter the time.",
   };
 }
 

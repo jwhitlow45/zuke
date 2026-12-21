@@ -55,7 +55,7 @@ export async function resolve(userId: string, input: Record<string, unknown>): P
   }
 
   return transaction(async (db) => {
-    const set = "UPDATE entries SET status = $3, language = COALESCE($4, language), language_reason = 'You decided this one.', skipped_at = CASE WHEN $3 = 'skipped' THEN now() END WHERE user_id = $1 AND status = $2";
+    const set = "UPDATE entries SET status = $3, language = COALESCE($4, language), language_reason = 'Set by hand.', skipped_at = CASE WHEN $3 = 'skipped' THEN now() END WHERE user_id = $1 AND status = $2";
     const values = [userId, from, count ? "logged" : "skipped", language];
     const updated = await db.query(`${set} AND source = $5 AND COALESCE(series, title) = $6 AND connection_id::text IS NOT DISTINCT FROM $7`, [...values, source, name, connectionId]);
     let total = updated.rowCount ?? 0;

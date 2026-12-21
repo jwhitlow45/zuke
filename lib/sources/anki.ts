@@ -183,7 +183,7 @@ export const anki: Source = {
       const entry: NewEntry = {
         status: "logged",
         language: t.language,
-        language_reason: `You set the deck "${t.deck}" to this language.`,
+        language_reason: `The deck "${t.deck}" is set to this language.`,
         category: "study",
         title: "Anki reviews",
         series: t.deck,

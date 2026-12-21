@@ -42,7 +42,7 @@ export function decideLanguage({ tracks, originalLanguage, targets, rule }: Evid
   const hasTrackIn = (language: string) => tracks.some((t) => trackLanguage(t) === language);
 
   if (rule?.action === "skip") {
-    return { status: "skipped", language: heard, tagged, reason: `Your rule skips "${rule.value}".` };
+    return { status: "skipped", language: heard, tagged, reason: `A rule skips "${rule.value}".` };
   }
 
   if (rule?.action === "assume" && rule.language && heard !== rule.language) {
@@ -54,7 +54,7 @@ export function decideLanguage({ tracks, originalLanguage, targets, rule }: Evid
         status: targets.includes(rule.language) ? "logged" : "skipped",
         language: rule.language,
         tagged,
-        reason: `Your rule treats "${rule.value}" as ${languageName(rule.language)}.`,
+        reason: `A rule treats "${rule.value}" as ${languageName(rule.language)}.`,
       };
     }
   }

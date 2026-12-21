@@ -47,7 +47,7 @@ export function SubtitleOptions({ connection, item, language, transcript, shift,
             <button type="button" className="button small" aria-label="Show the lines half a second later" onClick={() => onShift(shift + STEP)}>Later</button>
             <button type="button" className="button small" aria-pressed={matching} onClick={() => onMatch(!matching)} style={{ marginLeft: "auto" }}>By ear</button>
           </div>
-          {matching && <p style={{ fontSize: 14, color: C.muted, marginTop: 6 }}>Play the video. When you hear a line, tap its{"\u00a0"}time.</p>}
+          {matching && <p style={{ fontSize: 14, color: C.muted, marginTop: 6 }}>Play the video, and tap each line's time as it{"\u00a0"}starts.</p>}
         </section>
       )}
       <section>

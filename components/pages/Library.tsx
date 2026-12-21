@@ -72,7 +72,7 @@ export function Shelves({ search, several }: { search: string; several: boolean 
           </ul>
         </Card>
       ))}
-      {search && working.length > 0 && found.length === 0 && <Card><Quiet>Nothing in your library matches {`"${search}"`}.</Quiet></Card>}
+      {search && working.length > 0 && found.length === 0 && <Card><Quiet>Nothing matches {`"${search}"`}.</Quiet></Card>}
       {down.size > 0 && <Notice tone="error">{[...down].map(([why, servers]) => <span key={why} style={{ display: "block" }}>{servers.map((s) => s.name).join(" and ")}: {why}</span>)}</Notice>}
     </>
   );

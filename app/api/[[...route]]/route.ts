@@ -349,7 +349,7 @@ async function changeTranscript(what: string | undefined, req: NextRequest, user
   const value = (key: string) => String((body ? body[key] : search.get(key)) ?? "");
   const language = normalizeLanguage(value("language"));
   if (!language) throw new InvalidInput("Choose a language.");
-  const name = value("name").replace(/\0/g, "").slice(0, 200) || "Your file";
+  const name = value("name").replace(/\0/g, "").slice(0, 200) || "Uploaded file";
   switch (what) {
     case "file":
       return json({ transcript: await fromOutside(applySubtitles(user, value("c"), value("id"), language, { name, bytes: await readBytes(req, MAX_SUBTITLES) })) });
@@ -407,7 +407,7 @@ async function ingest(body: Body, user: auth.User): Promise<Response> {
   if (typeof body.url === "string" && (body.title === undefined || body.seconds === undefined)) {
     const info = await fromOutside(lookupLink(body.url));
     if (info.kind !== "single") throw new InvalidInput("That link covers more than one thing. Log it from the site instead.");
-    if (info.language && !targets.includes(info.language) && body.language === undefined) throw new InvalidInput(`"${info.title}" is in ${languageName(info.language)}, which you are not learning here.`);
+    if (info.language && !targets.includes(info.language) && body.language === undefined) throw new InvalidInput(`"${info.title}" is in ${languageName(info.language)}, which is not one of your languages.`);
     if (info.seconds === null && body.seconds === undefined) throw new InvalidInput(`"${info.title}" does not say how long it is. Send seconds too.`);
     input = {
       title: info.title, series: info.series, seconds: info.seconds, category: info.category, site: info.site, source: info.source, media_ref: info.mediaRef, estimated: body.seconds === undefined,
@@ -465,7 +465,7 @@ export async function GET(req: NextRequest, { params }: Context) {
         const back = (problem?: string) => new Response(null, { status: 303, headers: { Location: `/sources${problem ? `?problem=${encodeURIComponent(problem)}` : ""}` } });
         const code = search.get("code");
         if (route[1] !== "callback") return notFound();
-        if (!code) return back(search.get("error") === "access_denied" ? "You did not give Zuke access to Spotify." : "Spotify did not finish the sign in.");
+        if (!code) return back(search.get("error") === "access_denied" ? "Spotify access was not granted." : "Spotify did not finish the sign in.");
         try {
           await finishSignIn(user, search.get("state") ?? "", code);
           return back();

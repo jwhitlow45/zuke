@@ -69,11 +69,11 @@ export const CATALOG: CatalogEntry[] = [
     ],
   },
   {
-    type: "spotify", label: "Spotify", summary: "Podcasts in your language, and songs if you want them counted. Needs Premium.", signIn: true,
+    type: "spotify", label: "Spotify", summary: "Podcasts in your languages, and songs if turned on. Needs Premium.", signIn: true,
     fields: [
       { key: "clientId", label: "Client ID", help: "Make a free app at developer.spotify.com/dashboard. Tick Web\u00a0API there, and add the redirect address shown above." },
       { key: "secret", label: "Client secret", secret: true },
-      { key: "songs", label: "Songs", options: [{ value: "", label: "Do not count" }, { value: "count", label: "Count songs in my languages" }] },
+      { key: "songs", label: "Songs", options: [{ value: "", label: "Do not count" }, { value: "count", label: "Count songs in your languages" }] },
     ],
   },
   {

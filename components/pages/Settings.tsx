@@ -115,7 +115,7 @@ export function Counting({ choices, show }: { choices: Choice[]; show: boolean }
       <input type="checkbox" role="switch" className="switch" checked={c.counts} onChange={(e) => change({ ...c, counts: e.target.checked })} />
     </label>
   );
-  if (list.length === 0) return <Card><Quiet>Once something is logged, you can choose here whether it{"\u00a0"}counts.</Quiet></Card>;
+  if (list.length === 0) return <Card><Quiet>Once something is logged, choose here whether it{"\u00a0"}counts.</Quiet></Card>;
   return (
     <div className="columns">
       {error && <Notice tone="error">{error}</Notice>}
@@ -135,7 +135,7 @@ export function Counting({ choices, show }: { choices: Choice[]; show: boolean }
       </Card>
       <Card style={{ padding: "6px 16px" }}>
         <label className="switch-row">
-          <span>Show the rest in{"\u00a0"}graphs<span style={{ display: "block", fontSize: 13, color: C.muted }}>In muted colors, never in your{"\u00a0"}totals</span></span>
+          <span>Show the rest in{"\u00a0"}graphs<span style={{ display: "block", fontSize: 13, color: C.muted }}>In muted colors, never in{"\u00a0"}totals</span></span>
           <input type="checkbox" role="switch" className="switch" checked={shown} onChange={(e) => { setShown(e.target.checked); save({ show_uncounted: e.target.checked }); }} />
         </label>
       </Card>
@@ -182,7 +182,7 @@ export function TwoFactor({ user, required, must, onDone }: { user: User; requir
     return (
       <Card title="Save your recovery codes">
         <div style={stack}>
-          <p>Each one signs you in once if you lose your phone. Keep them in a password manager. They are not shown again.</p>
+          <p>Each works once if your phone is lost. Keep them in a password manager. They are not shown again.</p>
           <pre style={{ padding: 14, borderRadius: 12, background: C.sunken, fontSize: 16, lineHeight: 1.8, overflowX: "auto", margin: 0 }}>{codes.join("\n")}</pre>
           <button type="button" className="button primary" onClick={() => { setCodes(null); setSetup(null); setInput(""); if (onDone) onDone(); else { router.replace("/settings"); router.refresh(); } }}>I saved them</button>
         </div>
@@ -293,7 +293,7 @@ export function Tokens({ tokens }: { tokens: Token[] }) {
             <>
               {add}
               <Recipe text={`Make a shortcut named Log to Zuke. ${FROM_SHARE_SHEET} Then use Get Contents of URL on ${origin}/api/ingest with the method POST, a header named Authorization with the value Bearer ${shortcut}, and a JSON request body with one text field named url set to that link. From the dictionary it returns, get the value for message and show it as a notification. Do not ask me anything.`} />
-              <p>It includes a key that can only add to your log. Copy it now, because it is not shown{"\u00a0"}again.</p>
+              <p>Its key can only add to your log. Copy it now. It is not shown{"\u00a0"}again.</p>
             </>
           ) : (
             <>
@@ -303,9 +303,9 @@ export function Tokens({ tokens }: { tokens: Token[] }) {
           )}
         </Guide>
         <Guide title="Android" note="Share videos straight to Zuke">
-          <p>Install Zuke from the browser menu. It then appears wherever you can share a{"\u00a0"}video.</p>
+          <p>Install Zuke from the browser menu. It then shows up when sharing a{"\u00a0"}video.</p>
         </Guide>
-        <Guide title="Your own script" note="Log anything from another program">
+        <Guide title="Custom script" note="Log anything from another program">
           <p>Send this with a token. Without a link, send title, seconds, category, and language.</p>
           <pre className="scroll-x" style={{ padding: 14, borderRadius: 12, background: C.sunken, color: C.text, fontSize: 13, margin: 0 }}>{`POST ${origin}/api/ingest
 Authorization: Bearer <token>
@@ -402,9 +402,9 @@ export function Filling({ user }: { user: User }) {
   const [onHomeScreen, setOnHomeScreen] = useState(false);
   useEffect(() => setOnHomeScreen((navigator as { standalone?: boolean }).standalone === true), []);
   return (
-    <Card title="What you fill">
+    <Card title="Container">
       <VesselPicker row languages={user.languages.map((l) => l.language)} value={vessel} onChange={(id) => { setVessel(id); save(id); }} />
-      {saved && onHomeScreen && <p role="status" style={{ fontSize: 13, color: C.muted, marginTop: 6 }}>For a new icon on your Home{"\u00a0"}Screen, remove Zuke and add it{"\u00a0"}again.</p>}
+      {saved && onHomeScreen && <p role="status" style={{ fontSize: 13, color: C.muted, marginTop: 6 }}>To update the Home{"\u00a0"}Screen icon, remove Zuke and add it{"\u00a0"}again.</p>}
       {error && <Notice tone="error">{error}</Notice>}
     </Card>
   );
