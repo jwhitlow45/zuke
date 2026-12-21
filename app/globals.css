@@ -227,6 +227,16 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
   .word:hover { background: var(--accent-wash); }
 }
 
+/*
+ * iOS 26 and later fade out whatever is near the top of the screen, and can
+ * leave the fade there after scrolling back up. They stop once WebKit finds a
+ * solid bar to match: fixed to the top from the first moment, more than 10px
+ * tall, and at least 90% as wide as the screen. This one is no taller than the
+ * empty space above every page.
+ */
+.top-edge { display: none; position: fixed; inset: 0 0 auto; z-index: 9; height: 12px; background: var(--ground); }
+@supports (-webkit-touch-callout: none) { .top-edge { display: block; } }
+
 /* Phones first. The bottom bar becomes a top bar once there is room for one. */
 .shell { max-width: 1080px; margin: 0 auto; padding: 14px 14px calc(84px + env(safe-area-inset-bottom)); }
 .before-stage { padding-bottom: 0; }
@@ -302,9 +312,17 @@ legend { padding: 0; }
 .tile[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-wash); }
 input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 
-/* Exactly as tall as the space above the tab bar, so the page itself never needs to scroll. */
-.watch { --above: 14px; --below: calc(84px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; height: calc(100dvh - var(--above) - var(--below)); }
-.watch[data-lookup] { --below: calc(var(--sheet) + 8px); }
+/*
+ * Exactly as tall as the space above the tab bar, or above the part of a sheet
+ * that shows, so the page itself never needs to scroll. The timing is that of
+ * the sheet, which keeps their edges together. Neither length is inherited, or
+ * every word of the transcript would be styled again for every frame.
+ */
+@property --shown { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --pulled { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.watch { --above: 14px; --below: calc(84px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; height: calc(100dvh - var(--above) - max(var(--below), var(--shown) + 8px)); transition: --shown .16s ease-in; }
+.watch[data-lookup]:not([data-leaving]) { --shown: calc(var(--sheet) - var(--pulled)); transition: --shown .18s ease-out; }
+.watch[data-lookup][data-pulled] { transition: none; }
 .watch > section { flex: 1 1 0; min-height: 150px; display: flex; flex-direction: column; }
 .watch-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; flex: none; }
 .transcript { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
@@ -380,7 +398,7 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
   .columns.beside { grid-template-rows: auto 1fr; }
   .columns.beside > :nth-child(2) { grid-area: 1 / 2 / span 2; }
   .stage { max-width: 1320px; }
-  .watch, .watch[data-lookup] { --above: 88px; }
+  .watch { --above: 88px; }
   .watch { --below: calc(24px + env(safe-area-inset-bottom)); }
 }
 
@@ -392,7 +410,7 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
 @media (min-width: 820px) and (min-aspect-ratio: 1/1) {
   /* The video stops growing where a word looked up would no longer fit below it. */
   .watch { display: grid; grid-template-columns: max(45%, min(60%, (100dvh - 380px) * 16 / 9)) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px; min-height: 400px; }
-  .watch, .watch[data-lookup] { --below: calc(24px + env(safe-area-inset-bottom)); }
+  .watch, .watch[data-lookup]:not([data-leaving]) { --shown: 0px; }
   .watch-main { grid-template-rows: auto auto minmax(0, 1fr); min-height: 0; }
   .sheet { position: relative; z-index: 0; height: auto; min-height: 0; border: 1px solid var(--line-strong); border-radius: 18px; box-shadow: none; animation: none; }
   .grabber { height: 8px; visibility: hidden; }

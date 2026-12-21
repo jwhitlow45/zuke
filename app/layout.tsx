@@ -33,6 +33,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         {/* Moved into the head by React. Without credentials the browser asks for it as nobody in particular, and gets a jar. */}
         <link rel="manifest" href="/app.webmanifest" crossOrigin="use-credentials" />
+        <div className="top-edge" />
         {children}
         <Stage />
       </body>
