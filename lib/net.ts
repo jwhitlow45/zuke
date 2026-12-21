@@ -1,0 +1,127 @@
+import { lookup as dnsLookup } from "node:dns";
+import http from "node:http";
+import https from "node:https";
+import { BlockList, isIP, type LookupFunction } from "node:net";
+
+/**
+ * Requests to addresses a user typed in.
+ *
+ * With more than one account, "fetch this URL for me" lets a member aim the
+ * server at things only the server can reach, such as a router's admin page. So
+ * private addresses are refused unless the caller allows them, which only
+ * connections created by an admin do. The check runs on the resolved address at
+ * connect time, because checking the name first and resolving it again later
+ * leaves a gap a hostile DNS server can use.
+ */
+
+const blocked = new BlockList();
+for (const [net, bits] of [
+  ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12],
+  ["192.0.0.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["224.0.0.0", 4], ["240.0.0.0", 4],
+] as const) blocked.addSubnet(net, bits, "ipv4");
+for (const [net, bits] of [
+  ["::", 128], ["::1", 128], ["64:ff9b::", 96], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8],
+] as const) blocked.addSubnet(net, bits, "ipv6");
+
+export function isPrivateAddress(address: string): boolean {
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address)?.[1];
+  if (mapped) return blocked.check(mapped, "ipv4");
+  if (/^::ffff:/i.test(address)) return true;
+  return blocked.check(address, isIP(address) === 6 ? "ipv6" : "ipv4");
+}
+
+const PRIVATE_MESSAGE = "That address is on a private network. Only connections added by an admin may use one.";
+
+const publicOnly: LookupFunction = (hostname, options, callback) =>
+  dnsLookup(hostname, { ...options, all: true }, (err, addresses) => {
+    if (err) return callback(err, "", 0);
+    if (addresses.length === 0 || addresses.some((a) => isPrivateAddress(a.address))) {
+      return callback(new Error(PRIVATE_MESSAGE), "", 0);
+    }
+    if (options.all) return (callback as (e: null, a: typeof addresses) => void)(null, addresses);
+    callback(null, addresses[0]!.address, addresses[0]!.family);
+  });
+
+export type RequestOptions = {
+  allowPrivate: boolean;
+  method?: string;
+  headers?: Record<string, string>;
+  body?: string;
+  timeoutMs?: number;
+  maxBytes?: number;
+};
+
+export type Reply = { status: number; headers: http.IncomingHttpHeaders; text: string; url: string };
+
+export async function request(address: string, options: RequestOptions, redirects = 3): Promise<Reply> {
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    throw new Error("That is not a valid address. Include http:// or https://.");
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("Only http and https addresses work.");
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  // A literal IP address never goes through `lookup`, so it is checked here.
+  if (!options.allowPrivate && isIP(host) && isPrivateAddress(host)) throw new Error(PRIVATE_MESSAGE);
+
+  const reply = await new Promise<Reply>((resolve, reject) => {
+    const req = (url.protocol === "https:" ? https : http).request(
+      url,
+      {
+        method: options.method ?? "GET",
+        headers: { "User-Agent": "Zuke", ...options.headers },
+        lookup: options.allowPrivate ? undefined : publicOnly,
+        signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        let size = 0;
+        res.on("data", (chunk: Buffer) => {
+          size += chunk.length;
+          if (size > (options.maxBytes ?? 20 * 1024 * 1024)) return void req.destroy(new Error("The response was too large."));
+          chunks.push(chunk);
+        });
+        res.on("error", reject);
+        res.on("end", () =>
+          resolve({ status: res.statusCode ?? 0, headers: res.headers, text: Buffer.concat(chunks).toString("utf8"), url: url.href }),
+        );
+      },
+    );
+    req.on("error", reject);
+    if (options.body !== undefined) req.write(options.body);
+    req.end();
+  });
+
+  if ([301, 302, 303, 307, 308].includes(reply.status) && reply.headers.location && redirects > 0 && !options.body) {
+    const next = new URL(reply.headers.location, url);
+    // Credentials in headers belong to the host they were entered for.
+    const headers = next.host === url.host ? options.headers : undefined;
+    return request(next.href, { ...options, headers }, redirects - 1);
+  }
+  return reply;
+}
+
+export async function requestJson<T>(address: string, options: RequestOptions): Promise<T> {
+  const reply = await request(address, options);
+  if (reply.status === 401 || reply.status === 403) throw new Error("The server refused the token or key.");
+  if (reply.status === 429) throw new Error("The server says too many requests. It will be tried again later.");
+  if (reply.status < 200 || reply.status >= 300) throw new Error(`The server answered with status ${reply.status}.`);
+  try {
+    return JSON.parse(reply.text) as T;
+  } catch {
+    throw new Error("The server did not answer with JSON. Check the address.");
+  }
+}
+
+/** Node's network errors in words a person can act on. */
+export function explainError(err: unknown): string {
+  const e = err as { message?: string; code?: string; name?: string; errors?: { code?: string }[] };
+  const code = e?.code ?? e?.errors?.[0]?.code;
+  if (code === "ECONNREFUSED") return "Nothing is listening at that address.";
+  if (code === "ENOTFOUND" || code === "EAI_AGAIN") return "That host name could not be found.";
+  if (code === "EHOSTUNREACH" || code === "ENETUNREACH") return "That address could not be reached.";
+  if (code === "ETIMEDOUT" || e?.name === "TimeoutError" || e?.name === "AbortError") return "The server took too long to answer.";
+  if (code?.startsWith("ERR_TLS") || code?.includes("CERT")) return "The server's HTTPS certificate was not accepted.";
+  return e?.message || "Something went wrong.";
+}

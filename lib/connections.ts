@@ -1,0 +1,200 @@
+import { decrypt, encrypt } from "./crypto";
+import { one, query, transaction } from "./db";
+import { InvalidInput, languageContext } from "./entries";
+import { normalizeLanguage } from "./languages";
+import { explainError } from "./net";
+import { SOURCES } from "./sources";
+import { CATALOG } from "./sources/catalog";
+import type { Connection, Discovery } from "./sources/types";
+
+/** Creating, testing, and editing connections to other services. */
+
+type Row = Omit<Connection, "secret"> & { secret: string | null };
+
+/** What the browser is allowed to see. Never includes the secret. */
+export type ConnectionView = {
+  id: string;
+  type: string;
+  name: string;
+  config: Record<string, unknown>;
+  enabled: boolean;
+  last_ok_at: Date | null;
+  last_error: string | null;
+  username: string;
+  mine: boolean;
+  rules: { value: string; action: string; language: string | null }[];
+};
+
+export const open = (row: Row): Connection => ({ ...row, secret: row.secret ? decrypt(row.secret) : "" });
+
+/** A person sees the connections that fill their log, plus any they made for somebody else. */
+/** Whose log a new connection may fill: anyone's for an admin, otherwise only one's own. */
+export async function listMembers(user: { id: string; username: string; is_admin: boolean }): Promise<{ id: string; username: string }[]> {
+  if (!user.is_admin) return [{ id: user.id, username: user.username }];
+  return query("SELECT id, username FROM users ORDER BY id <> $1, username", [user.id]);
+}
+
+export async function listConnections(userId: string): Promise<ConnectionView[]> {
+  return query<ConnectionView>(
+    `SELECT c.id, c.type, c.name, c.config, c.enabled, c.last_ok_at, c.last_error, u.username, c.user_id = $1 AS mine,
+       COALESCE((SELECT json_agg(json_build_object('value', r.value, 'action', r.action, 'language', r.language))
+                 FROM language_rules r WHERE r.connection_id = c.id AND r.scope = 'library'), '[]') AS rules
+     FROM connections c JOIN users u ON u.id = c.user_id
+     WHERE c.user_id = $1 OR c.created_by = $1 ORDER BY c.created_at`,
+    [userId],
+  );
+}
+
+export type ConnectionInput = {
+  type?: unknown;
+  name?: unknown;
+  config?: unknown;
+  secret?: unknown;
+  /** Only an admin may fill somebody else's log. */
+  user_id?: unknown;
+  /** Library name to what its audio should be taken as: "tag", "skip", or a language code. */
+  libraries?: unknown;
+};
+
+const ALLOWED_KEYS = ["url", "account", "decks", "secondsPerAnswer", "code", "screen"];
+
+function readConfig(type: string, input: unknown): Record<string, unknown> {
+  const raw = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const config: Record<string, unknown> = {};
+  for (const key of ALLOWED_KEYS) {
+    const value = raw[key];
+    if (typeof value === "string" && value.length <= 2000) config[key] = value.trim();
+    else if (key === "secondsPerAnswer" && typeof value === "number") config[key] = value;
+    else if (key === "decks" && value && typeof value === "object") config[key] = value;
+  }
+  const fields = CATALOG.find((c) => c.type === type)!.fields;
+  if (fields.some((f) => f.key === "url")) {
+    const url = String(config.url ?? "");
+    if (!/^https?:\/\//i.test(url) || !URL.canParse(url)) throw new InvalidInput("The address must start with http:// or https://.");
+  }
+  if (config.secondsPerAnswer !== undefined && config.secondsPerAnswer !== "") {
+    const n = Number(config.secondsPerAnswer);
+    if (!(n >= 1 && n <= 120)) throw new InvalidInput("Seconds per answer must be between 1 and 120.");
+    config.secondsPerAnswer = n;
+  }
+  return config;
+}
+
+type Actor = { id: string; is_admin: boolean };
+
+/** Reads the form. For an edit, a blank secret keeps the stored one. */
+async function draft(actor: Actor, input: ConnectionInput, existing?: Connection): Promise<Connection> {
+  const type = existing?.type ?? String(input.type ?? "");
+  const entry = CATALOG.find((c) => c.type === type);
+  if (!entry || !SOURCES[type]) throw new InvalidInput("Unknown source.");
+  const config = readConfig(type, { ...existing?.config, ...(input.config as object | undefined) });
+  let secret = typeof input.secret === "string" ? input.secret.trim() : "";
+  if (!secret && existing) {
+    // Without this, editing only the address would send the stored token to
+    // whatever server the new address points at.
+    if (existing.config.url !== config.url && existing.secret) throw new InvalidInput("Enter the token or key again when you change the address.");
+    secret = existing.secret;
+  }
+  const secretField = entry.fields.find((f) => f.key === "secret");
+  if (!secret && secretField && !secretField.optional) throw new InvalidInput(`${secretField.label} is required.`);
+
+  let owner = existing?.user_id ?? actor.id;
+  if (!existing && typeof input.user_id === "string" && input.user_id !== actor.id) {
+    if (!actor.is_admin) throw new InvalidInput("Only an admin can add a connection for somebody else.");
+    if (!(await one("SELECT 1 FROM users WHERE id::text = $1", [input.user_id]))) throw new InvalidInput("That user does not exist.");
+    owner = input.user_id;
+  }
+  return {
+    id: existing?.id ?? "new",
+    user_id: owner,
+    type,
+    name: (typeof input.name === "string" && input.name.trim().slice(0, 80)) || existing?.name || entry.label,
+    config,
+    secret,
+    state: existing?.state ?? {},
+    // Follows whoever is saving, so a member cannot repoint a connection an
+    // admin made at another private address.
+    allow_private: actor.is_admin,
+  };
+}
+
+async function load(actor: Actor, id: string): Promise<Connection> {
+  const row = await one<Row>("SELECT * FROM connections WHERE id::text = $1 AND (user_id = $2 OR created_by = $2)", [id, actor.id]);
+  if (!row) throw new InvalidInput("That connection does not exist.");
+  return open(row);
+}
+
+export async function testConnection(actor: Actor, input: ConnectionInput & { id?: unknown }): Promise<Discovery> {
+  const existing = typeof input.id === "string" ? await load(actor, input.id) : undefined;
+  const connection = await draft(actor, input, existing);
+  try {
+    return await SOURCES[connection.type]!.test(connection);
+  } catch (err) {
+    throw new InvalidInput(explainError(err));
+  }
+}
+
+async function saveLibraryRules(connection: Connection, libraries: unknown) {
+  if (!libraries || typeof libraries !== "object") return;
+  await transaction(async (db) => {
+    await db.query("DELETE FROM language_rules WHERE connection_id = $1 AND scope = 'library'", [connection.id]);
+    for (const [name, choice] of Object.entries(libraries).slice(0, 200)) {
+      if (choice === "tag") continue;
+      const language = choice === "skip" ? null : normalizeLanguage(String(choice));
+      if (choice !== "skip" && !language) continue;
+      await db.query(
+        "INSERT INTO language_rules (user_id, connection_id, scope, value, action, language) VALUES ($1, $2, 'library', $3, $4, $5) ON CONFLICT DO NOTHING",
+        [connection.user_id, connection.id, name.slice(0, 200), choice === "skip" ? "skip" : "assume", language],
+      );
+    }
+  });
+}
+
+export async function createConnection(actor: Actor, input: ConnectionInput): Promise<string> {
+  const connection = await draft(actor, input);
+  const source = SOURCES[connection.type]!;
+  try {
+    if (source.prepare) Object.assign(connection, await source.prepare(connection));
+    else await source.test(connection);
+  } catch (err) {
+    throw new InvalidInput(explainError(err));
+  }
+  const row = await one<{ id: string }>(
+    `INSERT INTO connections (user_id, created_by, type, name, config, secret, allow_private)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+    [
+      connection.user_id, actor.id, connection.type, connection.name, JSON.stringify(connection.config),
+      connection.secret ? encrypt(connection.secret) : null, connection.allow_private,
+    ],
+  );
+  await saveLibraryRules({ ...connection, id: row!.id }, input.libraries);
+  return row!.id;
+}
+
+export async function updateConnection(actor: Actor, id: string, input: ConnectionInput & { enabled?: unknown }): Promise<void> {
+  const existing = await load(actor, id);
+  if (typeof input.enabled === "boolean") {
+    await query("UPDATE connections SET enabled = $2, last_error = NULL WHERE id = $1", [id, input.enabled]);
+  }
+  if (input.config || input.secret || input.name) {
+    const next = await draft(actor, input, existing);
+    await query(
+      `UPDATE connections SET name = $2, config = $3, secret = $4, allow_private = $5, last_polled_at = NULL, last_error = NULL WHERE id = $1`,
+      [id, next.name, JSON.stringify(next.config), next.secret ? encrypt(next.secret) : null, next.allow_private],
+    );
+  }
+  await saveLibraryRules(existing, input.libraries);
+}
+
+export async function deleteConnection(actor: Actor, id: string): Promise<void> {
+  await load(actor, id);
+  await query("DELETE FROM connections WHERE id = $1", [id]);
+}
+
+export async function pollContext(userId: string, connectionId: string | null) {
+  const [context, user] = await Promise.all([
+    languageContext(userId, connectionId),
+    one<{ timezone: string; day_start_hour: number }>("SELECT timezone, day_start_hour FROM users WHERE id = $1", [userId]),
+  ]);
+  return { ...context, timezone: user?.timezone ?? "UTC", dayStartHour: user?.day_start_hour ?? 0 };
+}

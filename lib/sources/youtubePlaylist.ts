@@ -1,0 +1,54 @@
+import { judge, videoAlreadyLogged } from "../entries";
+import { lookupPlaylist, lookupVideo, videoItem, youtubeIds } from "../youtube";
+import { str, type PollResult, type Source } from "./types";
+
+/**
+ * Watches one YouTube playlist and logs whatever is added to it.
+ *
+ * YouTube gives no app access to watch history, but "Save to playlist" exists
+ * in its phone and TV apps, which makes a playlist the closest thing to
+ * automatic tracking on a phone.
+ */
+
+const MAX_LOOKUPS_PER_POLL = 10;
+
+export const youtubePlaylist: Source = {
+  intervalSeconds: 600,
+
+  async test(c) {
+    const id = youtubeIds(str(c.config, "url"))?.playlist;
+    if (!id) throw new Error("Paste the link to a YouTube playlist.");
+    const list = await lookupPlaylist(id);
+    return { message: `Found "${list.title}" with ${list.videos.length} videos. Videos you add from now on are logged at full length.` };
+  },
+
+  async poll(c, context) {
+    const id = youtubeIds(str(c.config, "url"))?.playlist;
+    if (!id) throw new Error("The playlist link is not valid.");
+    const list = await lookupPlaylist(id);
+    const seen = Array.isArray(c.state.seen) ? new Set(c.state.seen as string[]) : null;
+    // The first look only notes what is already there.
+    if (!seen) return { state: { seen: list.videos.map((v) => v.id) } };
+
+    const entries: NonNullable<PollResult["entries"]> = [];
+    for (const { id: videoId } of list.videos.filter((v) => !seen.has(v.id)).slice(0, MAX_LOOKUPS_PER_POLL)) {
+      const video = await lookupVideo(videoId);
+      seen.add(videoId);
+      const now = new Date();
+      if (!video || (await videoAlreadyLogged(c.user_id, videoId, now))) continue;
+      entries.push({
+        onDuplicate: "ignore",
+        entry: {
+          ...judge(videoItem(video), context),
+          source: "youtube",
+          occurred_at: now,
+          seconds: video.seconds,
+          estimated: true,
+          connection_id: c.id,
+          external_id: `youtube-playlist:${c.id}:${videoId}`,
+        },
+      });
+    }
+    return { entries, state: { seen: [...seen] } };
+  },
+};
