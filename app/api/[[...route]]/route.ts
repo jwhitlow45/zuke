@@ -11,7 +11,7 @@ import { insertEntry, InvalidInput, languageContext, parseEntry, type NewEntry }
 import { EXTENSION_TOKEN, packExtension } from "@/lib/extension";
 import { duration } from "@/lib/format";
 import { readNetflixCsv, readSpotify, readTakeout, readZukeCsv, toCsv, unpack } from "@/lib/imports";
-import { hasDictionary, normalizeLanguage } from "@/lib/languages";
+import { hasDictionary, languageName, normalizeLanguage } from "@/lib/languages";
 import { explainError } from "@/lib/net";
 import { lookupLink } from "@/lib/links";
 import { browse, mediaTranscript, picture, shiftSubtitles, startStream, streamPart, subtitleChoices, applySubtitles } from "@/lib/media";
@@ -60,7 +60,8 @@ async function readBody(req: NextRequest): Promise<Body> {
   const text = await readText(req, MAX_JSON);
   if (!text) return {};
   try {
-    const body: unknown = JSON.parse(text);
+    // Postgres cannot hold this character, and nobody types it.
+    const body: unknown = JSON.parse(text, text.includes("\\u0000") ? (_, value: unknown) => (typeof value === "string" ? value.replaceAll("\0", "") : value) : undefined);
     if (body && typeof body === "object" && !Array.isArray(body)) return body as Body;
   } catch {
     // Falls through to the same answer.
@@ -173,17 +174,26 @@ async function withoutTracked(userId: string, entries: NewEntry[]): Promise<NewE
   return entries.filter((e) => !rows.some((r) => near(r.occurred_at, e.occurred_at) && (e.media_ref?.spotify ? r.ref === e.media_ref.spotify : r.series === e.series)));
 }
 
+/** An export from here lists what is here already. Those entries never had an id from a spreadsheet, so they are compared by what they say. */
+async function withoutExported(userId: string, entries: NewEntry[]): Promise<NewEntry[]> {
+  const rows = await query<{ occurred_at: Date; title: string }>("SELECT occurred_at, title FROM entries WHERE user_id = $1 AND (external_id IS NULL OR external_id NOT LIKE 'csv:%')", [userId]);
+  const same = (e: { occurred_at: Date; title: string }) => `${e.occurred_at.getTime()} ${e.title}`;
+  const known = new Set(rows.map(same));
+  return entries.filter((e) => !known.has(same(e)));
+}
+
 async function runImport(kind: string | undefined, req: NextRequest, user: auth.User): Promise<Response> {
   const targets = user.languages.map((l) => l.language);
   switch (kind) {
     case "csv":
-      return json({ added: await bulkInsert(user.id, readZukeCsv((await exported(req, /\.csv$/i, "CSV file"))[0]!, targets, user.timezone)) });
+      return json({ added: await bulkInsert(user.id, await withoutExported(user.id, readZukeCsv((await exported(req, /\.csv$/i, "CSV file"))[0]!, targets, user.timezone))) });
     case "netflix": {
       const profile = req.nextUrl.searchParams.get("profile");
-      const { entries, profiles } = readNetflixCsv((await exported(req, /ViewingActivity\.csv$/i, "ViewingActivity.csv"))[0]!, profile, sinceDate(req));
+      const { rules } = await languageContext(user.id, null);
+      const { entries, profiles } = readNetflixCsv((await exported(req, /ViewingActivity\.csv$/i, "ViewingActivity.csv"))[0]!, profile, sinceDate(req), targets, rules);
       // A household shares one file, so ask rather than import everyone's viewing.
       if (!profile && profiles.length > 1) return json({ profiles });
-      return json({ added: await bulkInsert(user.id, entries), review: true });
+      return json({ added: await bulkInsert(user.id, entries), review: entries.some((e) => e.status === "review") });
     }
     case "takeout":
       return json({ queued: await queueVideos(user.id, readTakeout((await exported(req, /watch-history\.json$/i, "watch-history.json"))[0]!, sinceDate(req))) });
@@ -241,7 +251,9 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       return new Response(JSON.stringify({ ok: true }), { headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "Clear-Site-Data": '"cache"' } });
     case "entries": {
       const entry = parseEntry(body, user.languages.map((l) => l.language));
-      return json({ id: await transaction((db) => insertEntry(db, user.id, { ...entry, external_id: null })) }, 201);
+      // The form names itself, so sending it again after a lost answer does not log it twice.
+      const form = typeof body.form === "string" && /^[a-z0-9-]{8,64}$/i.test(body.form) ? `form:${body.form}` : null;
+      return json({ id: await transaction((db) => insertEntry(db, user.id, { ...entry, external_id: form })) }, 201);
     }
     case "link":
       return json(await fromOutside(lookupLink(String(body.url ?? "").slice(0, 4000))));
@@ -261,6 +273,7 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
     case "settings": {
       // Either part can be sent alone, since each has a screen of its own.
       if (body.languages !== undefined) await auth.setLanguages(user.id, auth.parseLanguages(body.languages));
+      if (body.changes !== undefined) await auth.changeLanguages(user.id, body.changes);
       if (body.timezone !== undefined || body.day_start_hour !== undefined) {
         const hour = Number(body.day_start_hour);
         if (!isTimezone(body.timezone)) throw new InvalidInput("Choose a time zone.");
@@ -374,6 +387,7 @@ async function ingest(body: Body, user: auth.User): Promise<Response> {
   if (typeof body.url === "string" && (body.title === undefined || body.seconds === undefined)) {
     const info = await fromOutside(lookupLink(body.url));
     if (info.kind !== "single") throw new InvalidInput("That link covers more than one thing. Log it from the site instead.");
+    if (info.language && !targets.includes(info.language) && body.language === undefined) throw new InvalidInput(`"${info.title}" is in ${languageName(info.language)}, which you are not learning here.`);
     if (info.seconds === null && body.seconds === undefined) throw new InvalidInput(`"${info.title}" does not say how long it is. Send seconds too.`);
     input = {
       title: info.title, series: info.series, seconds: info.seconds, category: info.category, source: info.source, media_ref: info.mediaRef, estimated: body.seconds === undefined,

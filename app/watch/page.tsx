@@ -10,11 +10,12 @@ import { explainError } from "@/lib/net";
 import { requireUser } from "@/lib/session";
 import { lookupVideo } from "@/lib/youtube";
 import { pageForLink, startSeconds } from "@/lib/youtubeIds";
+import { readParams } from "@/lib/params";
 
 const KNOWN = ["v", "t", "url", "c", "id", "show", "q"] as const;
 
-export default async function Page({ searchParams }: { searchParams: Promise<Partial<Record<(typeof KNOWN)[number], string>>> }) {
-  const search = await searchParams;
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const search = await readParams(searchParams);
   const { v: id, t, url, c, id: item, show, q } = search;
   // For phone shortcuts and scripts, which have a link and not an id.
   const linked = typeof url === "string" ? pageForLink(url) : null;

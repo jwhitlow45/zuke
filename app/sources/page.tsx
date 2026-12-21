@@ -7,9 +7,10 @@ import { listConnections, listMembers } from "@/lib/connections";
 import { one } from "@/lib/db";
 import { EXTENSION_TOKEN } from "@/lib/extension";
 import { requireUser } from "@/lib/session";
+import { readParams } from "@/lib/params";
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ problem?: string }> }) {
-  const { problem } = await searchParams;
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const { problem } = await readParams(searchParams);
   const user = await requireUser();
   const [connections, members, browser] = await Promise.all([
     listConnections(user.id),

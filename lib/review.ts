@@ -55,10 +55,14 @@ export async function resolve(userId: string, input: Record<string, unknown>): P
   }
 
   return transaction(async (db) => {
-    const set = "UPDATE entries SET status = $3, language = COALESCE($4, language), language_reason = 'You decided this one.' WHERE user_id = $1 AND status = $2";
+    const set = "UPDATE entries SET status = $3, language = COALESCE($4, language), language_reason = 'You decided this one.', skipped_at = CASE WHEN $3 = 'skipped' THEN now() END WHERE user_id = $1 AND status = $2";
     const values = [userId, from, count ? "logged" : "skipped", language];
     const updated = await db.query(`${set} AND source = $5 AND COALESCE(series, title) = $6 AND connection_id::text IS NOT DISTINCT FROM $7`, [...values, source, name, connectionId]);
     let total = updated.rowCount ?? 0;
+    // An old tab would otherwise change what happens next time without touching anything it shows.
+    if (total === 0) throw new InvalidInput("This was already answered. Reload to see what is left.");
+    // "Ask again" has to undo an earlier answer, or the rule would go on skipping it.
+    if (!remember) await db.query("DELETE FROM language_rules WHERE user_id = $1 AND scope = 'series' AND lower(value) = lower($2)", [userId, name]);
     if (remember) {
       const value = remember === "library" ? library! : name;
       // A show is the same show everywhere. A library name means something only on its own server.

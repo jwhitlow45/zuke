@@ -121,8 +121,8 @@ async function draft(actor: Actor, input: ConnectionInput, existing?: Connection
     secret,
     state: existing?.state ?? {},
     // Follows whoever is saving, so a member cannot repoint a connection an
-    // admin made at another private address.
-    allow_private: actor.is_admin,
+    // admin made at another private address. Everything else about it is theirs to change.
+    allow_private: actor.is_admin || Boolean(existing?.allow_private && existing.config.url === config.url),
   };
 }
 

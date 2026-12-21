@@ -4,10 +4,11 @@ import { RANGES, type Range } from "@/lib/categories";
 import { one } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { dashboard } from "@/lib/stats";
+import { readParams } from "@/lib/params";
 
-export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser();
-  const params = await searchParams;
+  const params = await readParams(searchParams);
   const languages = user.languages.map((l) => l.language);
   const language = languages.length === 1 ? null : languages.includes(params.language ?? "") ? params.language! : null;
   const range = (RANGES as readonly number[]).includes(Number(params.range)) ? (Number(params.range) as Range) : 30;

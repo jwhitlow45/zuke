@@ -139,7 +139,7 @@ async function importNext(): Promise<boolean> {
 }
 
 async function cleanUp() {
-  await query("DELETE FROM entries WHERE status = 'skipped' AND created_at < now() - interval '14 days'");
+  await query("DELETE FROM entries WHERE status = 'skipped' AND COALESCE(skipped_at, created_at) < now() - interval '14 days'");
   await query("DELETE FROM sessions WHERE expires_at < now()");
   await query("DELETE FROM invites WHERE expires_at < now()");
   await query("DELETE FROM login_failures WHERE failed_at < now() - interval '1 day'");

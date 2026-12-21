@@ -138,6 +138,8 @@ CREATE TABLE IF NOT EXISTS entries (
   external_id       TEXT,
   created_at        TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- When it was skipped, which can be long after it was logged. Decides when it is cleared out.
+ALTER TABLE entries ADD COLUMN IF NOT EXISTS skipped_at TIMESTAMPTZ;
 CREATE UNIQUE INDEX IF NOT EXISTS entries_external_idx ON entries (user_id, external_id) WHERE external_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS entries_timeline_idx ON entries (user_id, status, occurred_at DESC);
 

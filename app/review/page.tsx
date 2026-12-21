@@ -4,10 +4,11 @@ import { PageTitle } from "@/components/ui";
 import { one } from "@/lib/db";
 import { reviewGroups } from "@/lib/review";
 import { requireUser } from "@/lib/session";
+import { readParams } from "@/lib/params";
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser();
-  const skipped = (await searchParams).show === "skipped";
+  const skipped = (await readParams(searchParams)).show === "skipped";
   const [groups, waiting] = await Promise.all([
     reviewGroups(user.id, skipped ? "skipped" : "review"),
     one<{ n: number }>("SELECT count(*)::int AS n FROM entries WHERE user_id = $1 AND status = 'review'", [user.id]),

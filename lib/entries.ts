@@ -208,9 +208,11 @@ export function parseEntry(input: Record<string, unknown>, targets: string[]): N
   const language = input.language ? normalizeLanguage(String(input.language)) : (targets[0] ?? null);
   if (!language) throw new InvalidInput("Choose a language.");
 
-  const occurred = input.occurred_at ? new Date(String(input.occurred_at)) : new Date();
+  const occurred = input.occurred_at instanceof Date ? input.occurred_at : input.occurred_at ? new Date(String(input.occurred_at)) : new Date();
   if (Number.isNaN(occurred.getTime())) throw new InvalidInput("That date could not be read.");
-  if (occurred.getTime() > Date.now() + 36 * 3600_000) throw new InvalidInput("That date is in the future.");
+  // A phone's clock can run a little ahead.
+  if (occurred.getTime() > Date.now() + 10 * 60_000) throw new InvalidInput("That date is in the future.");
+  if (occurred.getTime() < 0) throw new InvalidInput("That date is too long ago.");
 
   const subtitles = input.subtitle_language;
   const units = input.units === undefined || input.units === null || input.units === "" ? null : Number(input.units);

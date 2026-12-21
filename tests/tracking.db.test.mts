@@ -9,7 +9,8 @@ const auth = await import("../lib/auth");
 const { observe } = await import("../lib/live");
 const { insertEntry } = await import("../lib/entries");
 const { resolve } = await import("../lib/review");
-const { dashboard } = await import("../lib/stats");
+const { DAY, dashboard } = await import("../lib/stats");
+const { localDay } = await import("../lib/time");
 const { totpAt, currentStep } = await import("../lib/totp");
 const { anki } = await import("../lib/sources/anki");
 const { audiobookshelf } = await import("../lib/sources/audiobookshelf");
@@ -66,6 +67,38 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     const user = { id: userId, username: "Test", is_admin: true, timezone: "UTC", day_start_hour: 0, mfa: false, vessel: "jar", onboarded: true, languages: [{ language: "ja", goal_minutes: 60 }] };
     const data = await dashboard(user, null, 7);
     assert.deepEqual([data.today.watching, data.rangeSeconds, data.goalSeconds, data.streak], [600, 600, 3600, 1]);
+  });
+
+  it("counts only the languages somebody is learning, and keeps the rest in the history", async () => {
+    const id = await auth.createAccount({ username: "changing", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], invite: await auth.createInvite(userId, null) });
+    const session = await auth.startVerifiedSession(id, "");
+    await auth.changeLanguages(id, [{ language: "ko", goal_minutes: 30 }]);
+    for (const language of ["ja", "ko", "es"]) await transaction((db) => insertEntry(db, id, { category: "listening", title: language, source: "manual", occurred_at: new Date(), seconds: 600, language }));
+    const totals = async () => { const d = await dashboard((await auth.userForSession(session))!, null, 7); return [d.today.listening, d.allTimeSeconds, d.goalSeconds]; };
+    assert.deepEqual(await totals(), [1200, 1200, 5400]);
+    // Many at once, as a slider sends them.
+    await Promise.all([15, 20, 25, 30].map((goal_minutes) => auth.changeLanguages(id, [{ language: "ja", goal_minutes }])));
+    await auth.changeLanguages(id, [{ language: "ja", goal_minutes: 45 }, { language: "ko", goal_minutes: null }]);
+    assert.deepEqual(await totals(), [600, 600, 2700]);
+    await assert.rejects(auth.changeLanguages(id, [{ language: "ja", goal_minutes: null }]), /at least one/);
+  });
+  it("starts a day by the clock on the wall, also when the clocks change", async () => {
+    for (const [at, day] of [["2026-03-08T08:30:00Z", "2026-03-08"], ["2026-03-08T07:59:00Z", "2026-03-07"], ["2026-11-01T08:30:00Z", "2026-10-31"], ["2026-11-01T09:00:00Z", "2026-11-01"]] as const) {
+      const [row] = await query<{ day: string }>(`SELECT ${DAY}::text AS day FROM (SELECT $1::timestamptz AS occurred_at) e`, [at, "America/New_York", 4]);
+      assert.deepEqual([row!.day, localDay(new Date(at), "America/New_York", 4)], [day, day], at);
+    }
+  });
+  it("undoes an answer, and refuses to answer twice", async () => {
+    const add = () => transaction((db) => insertEntry(db, userId, { status: "review", category: "watching", title: "S1", series: "Dark Show", source: "netflix", occurred_at: new Date("2026-04-01"), seconds: 600 }));
+    const rules = () => query("SELECT action FROM language_rules WHERE user_id = $1 AND value = 'Dark Show'", [userId]);
+    const answer = (status: string, action: string, remember: string | null) => resolve(userId, { status, source: "netflix", name: "Dark Show", action, language: "ja", remember });
+    await add();
+    await answer("review", "skip", "series");
+    assert.deepEqual(await rules(), [{ action: "skip" }]);
+    await assert.rejects(answer("review", "count", "series"), /already answered/);
+    assert.deepEqual(await rules(), [{ action: "skip" }]);
+    await answer("skipped", "count", null);
+    assert.deepEqual(await rules(), []);
   });
 
   it("runs the whole two-factor flow, with each code usable once", async () => {
