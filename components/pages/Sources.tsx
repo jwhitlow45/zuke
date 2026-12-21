@@ -255,16 +255,38 @@ export function Sources({ problem, browser, ...props }: Props & { problem?: stri
   );
 }
 
-/** Not in a store, so the browser needs a folder to load it from. */
+/** Not in a store, so each browser needs its own way around that. */
 function GetExtension() {
+  const [firefox, setFirefox] = useState(() => navigator.userAgent.includes("Firefox/"));
   return (
-    <ol className="steps" style={{ marginTop: 10 }}>
-      <li>
-        <p>On a computer with Chrome, Edge, or{"\u00a0"}Brave, download{"\u00a0"}it. The file works only for{"\u00a0"}you.</p>
-        <SaveFile path="/api/extension" method="POST" name="zuke-extension.zip" className="button small primary">Download</SaveFile>
-      </li>
-      <li>Unzip it, and keep the folder somewhere it can{"\u00a0"}stay.</li>
-      <li>Open <code>chrome://extensions</code>, turn on Developer{"\u00a0"}mode, click Load{"\u00a0"}unpacked, and choose the{"\u00a0"}folder.</li>
-    </ol>
+    <div style={{ marginTop: 10, display: "grid", gap: 10 }}>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        <button type="button" className="chip" aria-pressed={!firefox} onClick={() => setFirefox(false)}>Chrome, Edge, Brave</button>
+        <button type="button" className="chip" aria-pressed={firefox} onClick={() => setFirefox(true)}>Firefox</button>
+      </div>
+      {firefox ? (
+        <>
+          <ol className="steps">
+            <li>
+              <p>Download it on your{"\u00a0"}computer.</p>
+              <SaveFile key="firefox" path="/api/extension/firefox" method="POST" name="zuke-firefox.zip" className="button small primary">Download</SaveFile>
+            </li>
+            <li>Firefox only keeps what Mozilla has signed, which is{"\u00a0"}free. <a href="https://addons.mozilla.org/developers/addon/submit/distribution" target="_blank" rel="noreferrer">Sign in to{"\u00a0"}Mozilla</a>, choose “On{"\u00a0"}your{"\u00a0"}own”, and upload the{"\u00a0"}file. It holds nothing about{"\u00a0"}you.</li>
+            <li>Mozilla emails you once it is{"\u00a0"}signed. Open the signed file in{"\u00a0"}Firefox.</li>
+            <li>Come back here, click the Zuke icon in the{"\u00a0"}toolbar, then{"\u00a0"}Connect.</li>
+          </ol>
+          <p style={{ color: C.muted, fontSize: 14, lineHeight: 1.4 }}>To try it first, open <code>about:debugging</code>, This{"\u00a0"}Firefox, Load{"\u00a0"}Temporary{"\u00a0"}Add-on, and choose the{"\u00a0"}download. It is gone when Firefox{"\u00a0"}closes.</p>
+        </>
+      ) : (
+        <ol className="steps">
+          <li>
+            <p>Download it on your{"\u00a0"}computer. The file works only for{"\u00a0"}you.</p>
+            <SaveFile key="chrome" path="/api/extension" method="POST" name="zuke-extension.zip" className="button small primary">Download</SaveFile>
+          </li>
+          <li>Unzip it, and keep the folder somewhere it can{"\u00a0"}stay.</li>
+          <li>Open <code>chrome://extensions</code>, turn on Developer{"\u00a0"}mode, click Load{"\u00a0"}unpacked, and choose the{"\u00a0"}folder.</li>
+        </ol>
+      )}
+    </div>
   );
 }

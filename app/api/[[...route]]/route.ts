@@ -9,7 +9,7 @@ import { DatabaseUnavailable, one, query, ready, transaction } from "@/lib/db";
 import { createDeck, listDecks, removeDeck, renameDeck } from "@/lib/decks";
 import { dictionaryReady, lookup } from "@/lib/dictionary";
 import { deleteEntry, insertEntry, InvalidInput, languageContext, parseEntry, type NewEntry } from "@/lib/entries";
-import { EXTENSION_TOKEN, packExtension } from "@/lib/extension";
+import { EXTENSION_TOKEN, packExtension, type Recipient } from "@/lib/extension";
 import { duration } from "@/lib/format";
 import { readNetflixCsv, readSpotify, readTakeout, readZukeCsv, toCsv, unpack } from "@/lib/imports";
 import { hasDictionary, languageName, normalizeLanguage } from "@/lib/languages";
@@ -311,8 +311,12 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       }
       return notFound();
     case "extension": {
-      const token = await newApiToken(user.id, EXTENSION_TOKEN);
-      const zip = await packExtension({ origin: req.headers.get("origin")!, token, icon: async (size) => Buffer.from(await (await iconPng(isVessel(user.vessel) ? user.vessel : "jar", "tab", size)).arrayBuffer()) });
+      if (id && id !== "firefox" && id !== "token") return notFound();
+      // Firefox asks for its token later, from this very page.
+      const token = id === "firefox" ? null : await newApiToken(user.id, EXTENSION_TOKEN);
+      if (id === "token") return json({ token }, 201);
+      const recipient: Recipient = token ? { browser: "chrome", origin: req.headers.get("origin")!, token } : { browser: "firefox", userId: user.id };
+      const zip = await packExtension(recipient, async (size) => Buffer.from(await (await iconPng(isVessel(user.vessel) ? user.vessel : "jar", "tab", size)).arrayBuffer()));
       return new Response(new Uint8Array(zip), { headers: { "Content-Type": "application/zip", "Cache-Control": "no-store" } });
     }
     case "tokens": {

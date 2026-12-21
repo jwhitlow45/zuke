@@ -1,12 +1,18 @@
 /** Counts the time something plays in this page, and reports the running total. */
 (() => {
   // A site somebody added is injected at once and again on the next load.
-  if (globalThis.zukeTracks) return;
+  const again = globalThis.zukeTracks !== undefined;
   globalThis.zukeTracks = true;
+  if (again) return;
+  // Zuke counts what plays on its own pages by itself. One comes by here when another site on the same machine was added.
+  if (document.querySelector('meta[name="application-name"]')?.content === "Zuke") return;
 
   const REPORT_EVERY = 15;
   /** Shorter ones are adverts, previews, and sound effects. */
   const SHORTEST = 60;
+
+  /** The browser's own unique names are only there on pages served over HTTPS. */
+  const uniqueName = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
   let known = null;
   document.addEventListener("zuke-playing", (e) => { known = JSON.parse(e.detail); });
@@ -39,14 +45,15 @@
   /** One video in one language. Changing to the dub starts another, so only the right part counts. */
   const identity = (media) => `${location.pathname}?${new URLSearchParams(location.search).get("v") ?? ""} ${known?.audio?.language ?? ""} ${media.tagName}`;
 
-  function report() {
+  /** `over` is for the last word on something that stopped or was paused. */
+  function report(over = false) {
     if (!now || now.seconds < 1) return;
     now.sent = now.seconds;
     const session = navigator.mediaSession?.metadata;
     // Titles arrive late on some sites, so they are read again for every report.
     chrome.runtime.sendMessage({
       report: {
-        session: now.session, started: now.started, seconds: Math.round(now.seconds), length: Number.isFinite(now.media.duration) ? Math.round(now.media.duration) : null, kind: now.media.tagName.toLowerCase(),
+        over, session: now.session, started: now.started, seconds: Math.round(now.seconds), length: Number.isFinite(now.media.duration) ? Math.round(now.media.duration) : null, kind: now.media.tagName.toLowerCase(),
         url: now.url, top: window === window.top, page: document.title, heading: text("h1"), show: text('a[href*="/series/"]'), playing: known,
         session_title: session?.title || null, session_artist: session?.artist || null, session_album: session?.album || null,
       },
@@ -57,16 +64,17 @@
     // The extension was updated or removed while this page stayed open.
     if (!chrome.runtime?.id) return clearInterval(timer);
     ticks++;
-    const media = playingNow();
+    // Taking a site off the list also stops the pages of it that are open.
+    const media = globalThis.zukeTracks ? playingNow() : null;
     if (!media) {
-      if (now && now.sent !== now.seconds) report();
+      if (now && now.sent !== now.seconds) report(true);
       last = null;
       return;
     }
     const key = identity(media);
     if (now?.key !== key) {
       report();
-      now = { key, media, url: location.href, session: crypto.randomUUID(), started: Date.now(), seconds: 0, sent: 0 };
+      now = { key, media, url: location.href, session: uniqueName(), started: Date.now(), seconds: 0, sent: 0 };
       last = null;
     }
     now.media = media;
@@ -78,5 +86,5 @@
     last = at;
     if (now.seconds - now.sent >= REPORT_EVERY) report();
   }, 1000);
-  addEventListener("pagehide", report);
+  addEventListener("pagehide", () => report(true));
 })();

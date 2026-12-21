@@ -70,7 +70,10 @@ Some of these have limits worth knowing:
 
 ### Browser extension
 
-In Zuke on your computer, open Settings, Sources, Browser extension. The download already holds your address and a key, so there is nothing to set up. Unzip it, open `chrome://extensions`, turn on Developer mode, click Load unpacked, and choose the folder. It works in Chrome, Edge, and Brave.
+In Zuke on your computer, open Settings, Sources, Browser extension, and choose your browser.
+
+- **Chrome, Edge, Brave**: the download already holds your address and a key, so there is nothing to set up. Unzip it, open `chrome://extensions`, turn on Developer mode, click Load unpacked, and choose the folder.
+- **Firefox** (140 or newer): Firefox only keeps add-ons that Mozilla has signed, which is free and needs a Mozilla account. Upload the download at [addons.mozilla.org](https://addons.mozilla.org/developers/addon/submit/distribution), choose "On your own", and open the signed file in Firefox. Then click the Zuke icon while Zuke is open, and click Connect. The file holds no address and no key, so Mozilla never sees either, and one signed file works for everybody in the house. To try it without signing, open `about:debugging`, This Firefox, Load Temporary Add-on. That lasts until Firefox closes.
 
 It counts only while something with sound plays, and never counts previews or skipped parts. On YouTube and Netflix it knows which audio track is on. Other sites do not say, so Zuke asks once in History and remembers the answer.
 

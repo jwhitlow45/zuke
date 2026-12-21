@@ -10,13 +10,34 @@ const { resolve } = await import("../lib/review");
 const { readZip } = await import("../lib/zip");
 
 describe("the browser extension", () => {
-  it("is packed with everything it needs", async () => {
-    const zip = await packExtension({ origin: "https://zuke.example:8443", token: "zuke_x", icon: async (size) => Buffer.from(`png ${size}`) });
-    const files = new Map([...readZip(zip)].map((f) => [f.name.replace("zuke-extension/", ""), f.data().toString()]));
+  const icon = async (size: number) => Buffer.from(`png ${size}`);
+  type Manifest = {
+    icons: Record<string, string>; host_permissions: string[]; content_scripts: { js: string[] }[]; background: { service_worker?: string; scripts?: string[] }; action: { default_popup: string };
+    browser_specific_settings?: { gecko: { id: string } };
+  };
+  const open = (zip: Buffer, folder = "") => {
+    const files = new Map([...readZip(zip)].map((f) => [f.name.slice(f.name.startsWith(folder) ? folder.length : 0), f.data().toString()]));
+    const manifest = JSON.parse(files.get("manifest.json")!) as Manifest;
+    const { service_worker, scripts = [service_worker!] } = manifest.background;
+    for (const needed of [...Object.values(manifest.icons), ...manifest.content_scripts.flatMap((s) => s.js), ...scripts, "connection.js", manifest.action.default_popup]) assert.ok(files.has(needed), `${needed} is missing`);
+    return { files, manifest };
+  };
+
+  it("is packed for Chrome with everything it needs", async () => {
+    const { files, manifest } = open(await packExtension({ browser: "chrome", origin: "https://zuke.example:8443", token: "zuke_x" }, icon), "zuke-extension/");
     assert.deepEqual(JSON.parse(files.get("connection.json")!), { origin: "https://zuke.example:8443", token: "zuke_x" });
-    const manifest = JSON.parse(files.get("manifest.json")!) as { icons: Record<string, string>; host_permissions: string[]; content_scripts: { js: string[] }[]; background: { service_worker: string }; action: { default_popup: string } };
     assert.ok(manifest.host_permissions.includes("https://zuke.example/*"));
-    for (const needed of [...Object.values(manifest.icons), ...manifest.content_scripts.flatMap((s) => s.js), manifest.background.service_worker, manifest.action.default_popup]) assert.ok(files.has(needed), `${needed} is missing`);
+  });
+
+  it("is packed for Firefox with nothing Mozilla should not see", async () => {
+    const pack = async (userId: string) => open(await packExtension({ browser: "firefox", userId }, icon));
+    const { files, manifest } = await pack("user-1");
+    assert.ok(!files.has("connection.json"));
+    assert.ok(![...files.values()].some((text) => text.includes("user-1")));
+    const id = manifest.browser_specific_settings!.gecko.id;
+    // An update counts as one only under the same id.
+    assert.equal((await pack("user-1")).manifest.browser_specific_settings!.gecko.id, id);
+    assert.notEqual((await pack("user-2")).manifest.browser_specific_settings!.gecko.id, id);
   });
 
   it("takes the name of the site off a title", () => {

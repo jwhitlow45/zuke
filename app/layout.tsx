@@ -8,6 +8,8 @@ export async function generateMetadata(): Promise<Metadata> {
   const icons = `/icons/${await chosenVessel()}`;
   return {
     title: "Zuke",
+    // The browser extension recognizes a Zuke by this.
+    applicationName: "Zuke",
     description: "Immersion tracking for language learners",
     appleWebApp: { capable: true, title: "Zuke", statusBarStyle: "default" },
     icons: { icon: { url: `${icons}/icon.svg`, type: "image/svg+xml" }, apple: `${icons}/180.png` },
