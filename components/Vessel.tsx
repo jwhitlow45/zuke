@@ -139,8 +139,10 @@ export const DRAWINGS: Record<VesselId, Drawing> = {
 /**
  * Today as something being filled. Each kind of immersion is a layer, and the
  * top is the daily goal, so "is it full yet" is the whole question.
+ *
+ * `lively` pours the layers in and lets the surface settle. A new number does it again.
  */
-export function Vessel({ id, today, goalSeconds, label }: { id: string; today: Totals; goalSeconds: number; label?: string }) {
+export function Vessel({ id, today, goalSeconds, label, lively }: { id: string; today: Totals; goalSeconds: number; label?: string; lively?: number }) {
   const clip = useId();
   const drawing = DRAWINGS[vesselInfo(id).id];
   const total = CATEGORIES.reduce((sum, c) => sum + today[c], 0);
@@ -159,7 +161,11 @@ export function Vessel({ id, today, goalSeconds, label }: { id: string; today: T
       <clipPath id={clip}><path d={drawing.body} /></clipPath>
       <g clipPath={`url(#${clip})`}>
         <rect width="160" height="208" fill={C.sunken} />
-        {layers.map((l) => <rect key={l.category} width="160" y={l.y} height={l.h} fill={CATEGORY_COLOR[l.category]} style={{ transition: "y .5s, height .5s" }} />)}
+        <g className={lively ? "pour" : undefined} style={lively ? ({ "--drop": `${drawing.bottom - y}px` } as React.CSSProperties) : undefined}>
+          {/* Reaches below the drawing, so the bounce at the end of the pour never shows a gap. */}
+          {layers.map((l, i) => <rect key={l.category} width="160" y={l.y} height={l.h + (i ? 0 : 60)} fill={CATEGORY_COLOR[l.category]} style={{ transition: "y .5s, height .5s" }} />)}
+          {lively && layers.length > 0 && share < 1 && <path key={lively} className="slosh" d={`M-80 ${y + 1}${"q20 -14 40 0t40 0".repeat(4)}Z`} fill={CATEGORY_COLOR[layers.at(-1)!.category]} style={{ transformOrigin: `80px ${y + 1}px` }} />}
+        </g>
         {drawing.inside}
       </g>
       <path d={drawing.body} {...line} />

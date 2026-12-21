@@ -10,6 +10,7 @@ import type { LinkInfo } from "@/lib/links";
 import { C } from "@/lib/theme";
 import { api } from "../api";
 import { EntryForm, emptyDraft, type Draft } from "../EntryForm";
+import { Tiny } from "../Lively";
 import { Card, Notice, PageTitle } from "../ui";
 import { useAction } from "../useAction";
 
@@ -115,7 +116,7 @@ export function Log({ languages, recent, shared }: { languages: string[]; recent
       <PageTitle aside={<Timer onStop={(m) => fill({ minutes: String(m), source: "timer" })} />}>Log</PageTitle>
       {saved && (
         <div style={{ marginBottom: 16 }}>
-          <Notice tone="good">{saved} <Link href="/">See today</Link></Notice>
+          <Notice tone="good"><Tiny />{saved} <Link href="/">See{"\u00a0"}today</Link></Notice>
         </div>
       )}
       <div className="columns two" style={{ alignItems: "start" }}>

@@ -9,7 +9,8 @@ import { C } from "@/lib/theme";
 import type { WordView } from "@/lib/words";
 import { api } from "../api";
 import { SaveFile } from "../SaveFile";
-import { Card, Empty, Notice, PageTitle } from "../ui";
+import { Quiet } from "../Lively";
+import { Card, Notice, PageTitle } from "../ui";
 import { useAction } from "../useAction";
 
 function Sentence({ word }: { word: WordView }) {
@@ -66,7 +67,7 @@ export function Words({ words }: { words: WordView[] }) {
   return (
     <>
       <PageTitle back="/watch" note={<>Save a word from a transcript and it lands here with its sentence. Connect Anki, jpdb, or Mochi in <Link href="/sources">Sources</Link> to send each one on by itself.</>}>Saved words</PageTitle>
-      {words.length === 0 ? <Card><Empty>Nothing saved yet. Open a video in <Link href="/watch">Watch</Link>, tap a word, then Save.</Empty></Card> : (
+      {words.length === 0 ? <Card><Quiet>Nothing saved yet. Open a video in <Link href="/watch">Watch</Link>, tap a word, then{"\u00a0"}Save.</Quiet></Card> : (
         <Card title={words.length === 500 ? together("500 newest") : plural(words.length, "word")} aside={<span style={{ display: "flex", gap: 14, fontSize: 14, fontWeight: 600 }}><SaveFile path="/api/words.txt" name="zuke-anki.txt" className="link">Anki file</SaveFile><SaveFile path="/api/words.csv" name="zuke-words.csv" className="link">Spreadsheet</SaveFile></span>}>
           <ul>{words.map((w) => <Row key={w.id} word={w} showLanguage={languages.size > 1} phone={phone} />)}</ul>
         </Card>

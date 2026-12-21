@@ -8,6 +8,7 @@ import { C } from "@/lib/theme";
 import type { Line } from "@/lib/transcripts";
 import { api } from "./api";
 import { BottomSheet } from "./BottomSheet";
+import { Filling, Quiet, Soon } from "./Lively";
 import { Card, Empty, Notice } from "./ui";
 
 /**
@@ -79,8 +80,8 @@ const NOTES: Record<string, string> = { uk: "usually written in kana", col: "col
 
 /** The best match comes first in full view. Everything else is a scroll away. */
 function Definition({ results, ready, language, saved, onSave }: { results: LookupResult[] | null; ready: boolean; language: string; saved: Record<number, string>; onSave: (result: LookupResult) => void }) {
-  if (!ready) return <Empty>The dictionary is still downloading. It takes about a minute the first time.</Empty>;
-  if (!results) return <Empty>Looking it up</Empty>;
+  if (!ready) return <Filling size={56} label="The dictionary is still downloading. It takes about a minute the first time." />;
+  if (!results) return <Soon><Filling size={56} label="Looking it up" /></Soon>;
   if (results.length === 0) return <Empty>Not in the dictionary. Names often are not.</Empty>;
   return (
     <ol style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
@@ -238,7 +239,7 @@ export function Reader({ video, about, tools, lines, missing, note, language, po
             <button type="button" className="round" aria-label="Larger text" disabled={text.largest} onClick={() => text.change(1)} style={{ fontSize: 21 }}>A</button>
           </span>
         </div>
-        {lines === undefined ? <Empty>Loading the transcript</Empty> : lines === null ? <Empty>{missing}</Empty> : (
+        {lines === undefined ? <Filling label="Getting the transcript" /> : lines === null ? <Quiet>{missing}</Quiet> : (
           <ul ref={list} className="transcript" style={{ position: "relative", "--size": `${text.size}px` } as React.CSSProperties} onTouchMove={hold} onWheel={hold}>
             {lines.map((l, i) => <TranscriptLine key={i} line={l} number={i} current={i === current} picked={picked?.line === i ? picked : null} segmenter={segmenter} lookup={canLookUp} language={language} onSeek={controls.seek} onPick={pick} />)}
           </ul>

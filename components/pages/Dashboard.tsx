@@ -11,8 +11,8 @@ import type { Dashboard as Data } from "@/lib/stats";
 import { C, CATEGORY_COLOR, R } from "@/lib/theme";
 import { vesselInfo } from "@/lib/vessels";
 import { BarList, ShareBar, TimeChart, YearMap } from "../charts";
+import { LivelyVessel } from "../Lively";
 import { Card, Empty } from "../ui";
-import { Vessel } from "../Vessel";
 
 const RANGE_LABELS: Record<Range, string> = { 7: "7 days", 30: "30 days", 90: "90 days", 365: "Year" };
 
@@ -75,7 +75,7 @@ export function Dashboard({ data, languages, language, range, isNew, vessel }: {
         <div className="columns lead">
           <Card>
             <div style={{ display: "grid", gridTemplateColumns: "minmax(104px, 0.7fr) 1fr", gap: 18, alignItems: "center" }}>
-              <Vessel id={vessel} today={data.today} goalSeconds={data.goalSeconds} />
+              <LivelyVessel id={vessel} today={data.today} goalSeconds={data.goalSeconds} day={data.days.at(-1)?.day ?? ""} />
               <div style={{ minWidth: 0 }}>
                 <p style={{ fontSize: 14, color: C.muted }}>Today</p>
                 <p style={{ fontSize: 48, fontWeight: 700, letterSpacing: "-0.04em", lineHeight: 1.05 }}>{duration(total)}</p>

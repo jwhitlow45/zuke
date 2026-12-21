@@ -51,7 +51,7 @@ export function Field({ label, help, children }: { label: string; help?: ReactNo
 export function Notice({ tone = "info", children }: { tone?: "info" | "error" | "good"; children: ReactNode }) {
   const color = tone === "error" ? C.danger : tone === "good" ? C.good : C.text;
   return (
-    <p role={tone === "error" ? "alert" : "status"} style={{ padding: "10px 14px", borderRadius: R.control, background: C.sunken, color, fontSize: 15 }}>
+    <p role={tone === "error" ? "alert" : "status"} className={tone === "good" ? "pop-in" : undefined} style={{ padding: "10px 14px", borderRadius: R.control, background: C.sunken, color, fontSize: 15 }}>
       {children}
     </p>
   );

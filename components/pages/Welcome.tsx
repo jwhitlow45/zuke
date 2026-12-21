@@ -120,7 +120,7 @@ export function Welcome({ user, timezones, connections, members }: Props) {
       </div>
       <h1 ref={heading} tabIndex={-1} style={{ fontSize: 26, outline: "none" }}>{current.title}</h1>
       {current.note && <p style={{ color: C.muted, margin: "4px 0 16px" }}>{current.note}</p>}
-      {current.body}
+      <div key={step} className="arrive">{current.body}</div>
       {error && <div style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></div>}
       <div className="welcome-actions">
         {step > 0 && <button type="button" className="button" disabled={busy} onClick={() => { setError(null); setStep(step - 1); }}>Back</button>}

@@ -137,7 +137,6 @@ select.field {
   color: var(--text);
   font-weight: 600;
   text-decoration: none;
-  transition: background 0.12s;
 }
 .button.small { min-height: 40px; padding: 6px 14px; font-size: 14px; }
 .button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
@@ -294,6 +293,70 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
   .sheet { position: relative; z-index: 0; height: auto; min-height: 200px; max-height: max(260px, calc(100dvh - 600px)); border: 1px solid var(--line-strong); border-radius: 18px; box-shadow: none; animation: none; }
   .grabber { height: 8px; visibility: hidden; }
   .sheet .sheet-close { top: 8px; }
+}
+
+/*
+ * Movement. Everything here is squash, stretch, and settle around the bottom
+ * edge, so the whole app feels made of the same soft stuff.
+ */
+:root { --spring: cubic-bezier(.3, 1.7, .5, 1); }
+.button, .chip, .tile, .round, .tab-icon, .setting, .vessel { transition: transform .22s var(--spring), background .12s; }
+.button:not(:disabled):active, .chip:active, .round:not(:disabled):active { transform: scale(.94); }
+.tile:active, .vessel:active { transform: scale(.97); }
+.tabbar a:active .tab-icon { transform: scale(.86); }
+
+@keyframes wobble { 20% { transform: scale(1.09, .9); } 45% { transform: translateY(-5px) scale(.93, 1.08); } 65% { transform: scale(1.04, .96); } 82% { transform: scale(.985, 1.015); } }
+@keyframes hop { 0% { transform: scale(.7); } 35% { transform: translateY(-6px) scale(.94, 1.1); } 60% { transform: scale(1.08, .92); } 80% { transform: scale(.98, 1.03); } }
+@keyframes sway { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
+@keyframes pop { 30% { transform: scale(1.16); } 60% { transform: scale(.95); } }
+@keyframes pop-in { from { transform: scale(.92); opacity: 0; } }
+@keyframes arrive { from { transform: translateY(10px); opacity: 0; } }
+.wobble, .vessel:has(:checked) svg { animation: wobble .6s ease-out; transform-origin: 50% 100%; }
+.hop { animation: hop .6s ease-out; transform-origin: 50% 100%; }
+/* An even number of swings, so it comes to rest where it started. */
+.sway { animation: sway 1.8s ease-in-out 5 alternate; transform-origin: 50% 100%; }
+.pop-in { animation: pop-in .32s var(--spring); }
+.arrive { animation: arrive .35s ease-out; }
+.sheet .button[aria-pressed="true"], .count[data-more] { animation: pop .42s ease-out; }
+.nav-link[aria-current="page"] .tab-icon { animation: hop .45s ease-out; }
+.tab-icon[data-pending] svg { animation: bob .34s ease-in-out .12s infinite alternate; }
+@keyframes bob { to { transform: translateY(-4px) scale(.95, 1.08); } }
+
+@keyframes grow-up { from { transform: scaleY(0); } 70% { transform: scaleY(1.05); } }
+@keyframes grow-across { from { transform: scaleX(0); } 75% { transform: scaleX(1.015); } }
+.grow-up { animation: grow-up .5s ease-out backwards; transform-origin: 50% 100%; }
+.grow-across { animation: grow-across .55s ease-out backwards; transform-origin: 0 50%; }
+
+.poke { position: relative; display: block; max-width: 168px; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.pour { animation: pour .95s ease-out backwards; }
+@keyframes pour { from { transform: translateY(var(--drop)); } 66% { transform: translateY(-7px); } 84% { transform: translateY(3px); } }
+/* The surface swings from side to side, less each time, until it lies flat. */
+.slosh { animation: slosh 2.4s ease-out both; }
+@keyframes slosh { from { transform: scaleY(1.2); } to { transform: translateX(80px) scaleY(0); } }
+.burst { position: absolute; inset: 0; pointer-events: none; }
+.burst i { position: absolute; left: 50%; top: 40%; border-radius: 50%; animation: burst .95s cubic-bezier(.15, .8, .35, 1) both; }
+@keyframes burst { from { transform: translate(-50%, -50%) scale(.2); } 55% { opacity: 1; } to { transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y) + 16px)) scale(.4); opacity: 0; } }
+
+.filling { display: grid; justify-items: center; gap: 12px; padding: 20px 12px; text-align: center; }
+.transcript-head + .filling { margin: auto; }
+.filling-drawing { overflow: visible; transform-origin: 50% 100%; animation: swell 2.3s infinite; }
+.filling-liquid { animation: fill-up 2.3s infinite; }
+.filling-waves { animation: waves .9s linear infinite; }
+@keyframes waves { to { transform: translateX(80px); } }
+@keyframes fill-up {
+  from { transform: translateY(var(--empty)); animation-timing-function: cubic-bezier(.3, 0, .6, 1); }
+  56% { transform: translateY(-8px); animation-timing-function: ease-in-out; }
+  78% { transform: translateY(0); animation-timing-function: cubic-bezier(.6, 0, .9, .6); }
+  to { transform: translateY(var(--empty)); }
+}
+/* Nothing at first, then rounder and rounder as it fills, and a bounce once it is full. */
+@keyframes swell {
+  0%, 22% { transform: none; }
+  54% { transform: scale(1.11, 1.01); }
+  62% { transform: translateY(-7px) scale(.92, 1.1); }
+  70% { transform: scale(1.09, .92); }
+  77% { transform: scale(.97, 1.03); }
+  84%, 100% { transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

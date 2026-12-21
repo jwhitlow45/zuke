@@ -10,7 +10,8 @@ import { sourceLabel } from "@/lib/sources/catalog";
 import { C, CATEGORY_COLOR, R } from "@/lib/theme";
 import { api } from "../api";
 import { EntryForm, toLocalInput } from "../EntryForm";
-import { Card, Empty, Notice } from "../ui";
+import { Quiet } from "../Lively";
+import { Card, Notice } from "../ui";
 import { useAction } from "../useAction";
 
 export type HistoryEntry = {
@@ -119,7 +120,7 @@ export function History({ entries, languages, search, page, hasMore }: { entries
         <input className="field" type="search" name="q" defaultValue={search} placeholder="Search titles and series" aria-label="Search titles and series" />
         <button className="button">Search</button>
       </form>
-      {entries.length === 0 && <Card><Empty>{search ? `Nothing matches "${search}".` : "Nothing logged yet."}</Empty></Card>}
+      {entries.length === 0 && <Card><Quiet>{search ? `Nothing matches "${search}".` : "Nothing logged yet."}</Quiet></Card>}
       <div className="columns">
         {[...days].map(([day, list]) => (
           <Card key={day} title={dayLabel(day, { weekday: "short", month: "short", day: "numeric", year: "numeric" })} aside={<span style={{ color: C.muted, fontVariantNumeric: "tabular-nums" }}>{duration(list.reduce((s, e) => s + e.seconds, 0))}</span>} style={{ paddingBottom: 4 }}>
@@ -144,7 +145,7 @@ export type Group = {
 
 export function Review({ groups, languages, skipped }: { groups: Group[]; languages: string[]; skipped: boolean }) {
   return groups.length === 0 ? (
-    <Card><Empty>{skipped ? "Nothing has been skipped in the past two weeks." : "Nothing to check."}</Empty></Card>
+    <Card><Quiet full={!skipped}>{skipped ? "Nothing has been skipped in the past two weeks." : "All checked."}</Quiet></Card>
   ) : (
     <div className="columns">
       {groups.map((g) => <ReviewCard key={[g.source, g.name, g.library, g.language, g.tagged_language, g.connection_id].join("|")} group={g} languages={languages} skipped={skipped} />)}

@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { C } from "@/lib/theme";
 import { openVideo } from "./places";
 
@@ -23,6 +23,14 @@ const LINKS = [
 /** Pages without a tab of their own, and the tab that stays selected on them. */
 const PART_OF: Record<string, string> = { "/sources": "/settings", "/import": "/settings", "/review": "/history", "/words": "/watch" };
 
+/** Bobs until the page it leads to arrives, so a tap never seems to go unheard. */
+function TabIcon({ children }: { children: ReactNode }) {
+  return <span className="tab-icon" data-pending={useLinkStatus().pending || undefined}>{children}</span>;
+}
+
+// Kept outside the component, because every page draws its own navigation.
+let lastCount = 0;
+
 export function Nav({ reviewCount }: { reviewCount: number }) {
   const path = usePathname();
   const section = Object.entries(PART_OF).find(([page]) => path.startsWith(page))?.[1] ?? path;
@@ -31,7 +39,9 @@ export function Nav({ reviewCount }: { reviewCount: number }) {
   const [video, setVideo] = useState<string | null>(null);
   useEffect(() => setVideo(section.startsWith("/watch") ? null : openVideo()), [section]);
   const to = (href: string) => (href === "/watch" && video) || href;
-  const waiting = reviewCount > 0 && <span className="count">{reviewCount > 99 ? "99+" : reviewCount}<span className="sr-only"> to check</span></span>;
+  const [more, setMore] = useState(false);
+  useEffect(() => { setMore(reviewCount > lastCount); lastCount = reviewCount; }, [reviewCount]);
+  const waiting = reviewCount > 0 && <span className="count" data-more={more || undefined}>{reviewCount > 99 ? "99+" : reviewCount}<span className="sr-only"> to check</span></span>;
   return (
     <>
       <nav className="topbar" aria-label="Main" style={{ alignItems: "center", gap: 6, marginBottom: 28 }}>
@@ -46,10 +56,10 @@ export function Nav({ reviewCount }: { reviewCount: number }) {
       <nav className="tabbar" aria-label="Main">
         {LINKS.map((l) => (
           <Link key={l.href} href={to(l.href)} className="nav-link" aria-current={current(l.href) ? "page" : undefined}>
-            <span className="tab-icon">
+            <TabIcon>
               {l.icon}
               {l.href === "/history" && waiting}
-            </span>
+            </TabIcon>
             {l.label}
           </Link>
         ))}

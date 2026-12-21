@@ -116,7 +116,7 @@ export function TimeChart({ days, goalSeconds }: { days: Day[]; goalSeconds: num
                 onClick={() => setActive(i)}
                 style={{ flex: 1, minWidth: 0, border: 0, padding: 0, background: active === i ? C.sunken : "none", display: "flex", flexDirection: "column", justifyContent: "flex-end", alignItems: "center" }}
               >
-                <span style={{ display: "flex", flexDirection: "column", width: "calc(100% - 2px)", maxWidth: 24, height: `${(totalOf(d) / top) * 100}%`, gap: 2, borderRadius: "4px 4px 0 0", overflow: "hidden" }}>
+                <span className="grow-up" style={{ animationDelay: `${Math.round((i / data.length) * 260)}ms`, display: "flex", flexDirection: "column", width: "calc(100% - 2px)", maxWidth: 24, height: `${(totalOf(d) / top) * 100}%`, gap: 2, borderRadius: "4px 4px 0 0", overflow: "hidden" }}>
                   {[...shown].reverse().filter((c) => d[c] > 0).map((c) => (
                     <span key={c} style={{ flex: `${d[c]} 0 0`, minHeight: 1, background: CATEGORY_COLOR[c] }} />
                   ))}
@@ -218,7 +218,7 @@ export function BarList({ items }: { items: { name: string; seconds: number; cou
       {items.map((i) => (
         <li key={i.name} title={plural(i.count, "entry", "entries")} style={{ position: "relative", display: "flex", justifyContent: "space-between", gap: 12, padding: "5px 10px", fontSize: 15 }}>
           {/* Behind the text rather than under it, which halves the height of the list. */}
-          <span aria-hidden style={{ position: "absolute", inset: 0, width: `${Math.max(1, (i.seconds / max) * 100)}%`, borderRadius: "0 6px 6px 0", background: C.bar }} />
+          <span aria-hidden className="grow-across" style={{ position: "absolute", inset: 0, width: `${Math.max(1, (i.seconds / max) * 100)}%`, borderRadius: "0 6px 6px 0", background: C.bar }} />
           <span className="one-line" style={{ position: "relative" }}>{i.name}</span>
           <span style={{ position: "relative", fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>{duration(i.seconds)}</span>
         </li>
@@ -233,7 +233,7 @@ export function ShareBar({ parts }: { parts: { name: string; seconds: number; co
   if (total === 0) return null;
   return (
     <figure>
-      <div role="img" aria-label={parts.map((p) => `${p.name}: ${duration(p.seconds)}, ${Math.round((p.seconds / total) * 100)}%`).join(". ")} style={{ display: "flex", gap: 2, height: 12 }}>
+      <div role="img" aria-label={parts.map((p) => `${p.name}: ${duration(p.seconds)}, ${Math.round((p.seconds / total) * 100)}%`).join(". ")} className="grow-across" style={{ display: "flex", gap: 2, height: 12 }}>
         {parts.map((p) => <span key={p.name} style={{ flex: `${p.seconds} 0 0`, minWidth: 3, borderRadius: 3, background: p.color }} />)}
       </div>
       <ul style={{ display: "grid", gap: 4, marginTop: 10 }}>
