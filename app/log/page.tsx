@@ -3,7 +3,7 @@ import { Shell } from "@/components/Shell";
 import { query } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 
-/** Also where the phone's share sheet lands: see app/manifest.ts. */
+/** Also where the phone's share sheet lands: see the manifest in app/icons. */
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requireUser();
   const params = await searchParams;

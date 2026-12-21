@@ -1,12 +1,21 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { currentUser } from "@/lib/session";
+import { vesselInfo } from "@/lib/vessels";
 import "./globals.css";
 
-export const metadata: Metadata = {
-  title: "Zuke",
-  description: "Immersion tracking for language learners",
-  appleWebApp: { capable: true, title: "Zuke", statusBarStyle: "default" },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  // The page itself reports a database that is down. An icon is no reason to fail.
+  const user = await currentUser().catch(() => null);
+  const icons = `/icons/${vesselInfo(user?.vessel ?? "jar").id}`;
+  return {
+    title: "Zuke",
+    description: "Immersion tracking for language learners",
+    appleWebApp: { capable: true, title: "Zuke", statusBarStyle: "default" },
+    icons: { icon: { url: `${icons}/icon.svg`, type: "image/svg+xml" }, apple: `${icons}/180.png` },
+    manifest: `${icons}/manifest.webmanifest`,
+  };
+}
 
 export const viewport: Viewport = {
   width: "device-width",

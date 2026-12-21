@@ -17,20 +17,22 @@ type Totals = Record<Category, number>;
  */
 type Drawing = { body: string; top: number; bottom: number; view?: [top: number, height: number]; inside?: ReactNode; over?: (full: boolean) => ReactNode };
 
-const line = { fill: "none", stroke: C.text, strokeWidth: 3.5, strokeLinecap: "round", strokeLinejoin: "round" } as const;
+export const line = { fill: "none", stroke: C.text, strokeWidth: 3.5, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 const faint = { ...line, strokeWidth: 2.5, opacity: 0.35 } as const;
 const solid = { ...line, fill: C.surface } as const;
 const steam = <path d="M58 46c-7-8 7-12 0-22M80 42c-7-8 7-12 0-22M102 46c-7-8 7-12 0-22" {...faint} />;
+/** An outlined tube rather than a single line. It starts just outside the body, so the two outlines meet. */
+const handle = (d: string) => <><path d={d} {...line} strokeLinecap="butt" strokeWidth={16} /><path d={d} {...line} strokeLinecap="butt" stroke={C.surface} strokeWidth={9} /></>;
 const dot = (x: number, y: number, r: number, fill: string = C.text) => <circle key={`${x},${y}`} cx={x} cy={y} r={r} fill={fill} />;
 
-const DRAWINGS: Record<VesselId, Drawing> = {
+export const DRAWINGS: Record<VesselId, Drawing> = {
   jar: {
     body: "M44 38V52C44 58 14 60 14 78V176Q14 202 40 202H120Q146 202 146 176V78C146 60 116 58 116 52V38Z", top: 58, bottom: 202,
     over: () => <><rect x="37" y="14" width="86" height="24" rx="6" {...solid} /><path d="M52 20v12M66 20v12M80 20v12M94 20v12M108 20v12" {...faint} /></>,
   },
   mug: {
-    body: "M22 64H114V168Q114 192 90 192H46Q22 192 22 168Z", top: 70, bottom: 192,
-    over: () => <>{steam}<path d="M114 88H126Q146 88 146 108V132Q146 152 126 152H114" {...line} /></>,
+    body: "M12 84H112V166Q112 192 86 192H38Q12 192 12 166Z", top: 90, bottom: 192, view: [36, 162],
+    over: () => <><g transform="translate(-18 26)">{steam}</g>{handle("M113 108H122Q144 108 144 130V138Q144 160 122 160H113")}</>,
   },
   onigiri: {
     body: "M80 28C92 28 99 36 105 47L147 132C158 156 148 180 122 180H38C12 180 2 156 13 132L55 47C61 36 68 28 80 28Z", top: 28, bottom: 180, view: [22, 164],
@@ -106,7 +108,7 @@ const DRAWINGS: Record<VesselId, Drawing> = {
   stein: {
     body: "M24 60H112V186Q112 198 100 198H36Q24 198 24 186Z", top: 66, bottom: 198,
     inside: <path d="M46 92V178M68 92V178M90 92V178" {...faint} strokeWidth={7} opacity={0.18} />,
-    over: () => <><path d="M112 88H126Q148 88 148 110V142Q148 164 126 164H112" {...line} /><path d="M22 74C8 66 14 46 28 48C28 30 50 24 60 36C70 20 96 26 96 42C112 36 126 52 118 66C114 76 104 76 100 70C92 80 80 78 76 70C68 82 54 80 50 72C44 82 28 82 22 74Z" {...solid} /></>,
+    over: () => <>{handle("M113 92H124Q144 92 144 112V142Q144 162 124 162H113")}<path d="M22 74C8 66 14 46 28 48C28 30 50 24 60 36C70 20 96 26 96 42C112 36 126 52 118 66C114 76 104 76 100 70C92 80 80 78 76 70C68 82 54 80 50 72C44 82 28 82 22 74Z" {...solid} /></>,
   },
   nata: {
     body: "M14 88H146L126 172Q123 182 112 182H48Q37 182 34 172Z", top: 92, bottom: 182, view: [56, 132],

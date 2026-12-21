@@ -1,5 +1,6 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import { hasUsers, mfaRequired, userForSession, type User } from "./auth";
 
 /** Connects lib/auth.ts to the browser's cookie. */
@@ -22,10 +23,11 @@ export async function clearSessionCookie(): Promise<void> {
   (await cookies()).delete(NAME);
 }
 
-export async function currentUser(): Promise<User | null> {
+/** Looked up once per page, although both the page and its icon ask. */
+export const currentUser = cache(async (): Promise<User | null> => {
   const token = await sessionToken();
   return token ? userForSession(token) : null;
-}
+});
 
 /** For pages. Sends anyone who may not see the page to where they need to go first. */
 export async function requireUser(options: { allowWithoutMfa?: boolean; allowNew?: boolean } = {}): Promise<User> {

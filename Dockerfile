@@ -37,7 +37,6 @@ RUN addgroup -g 1001 -S nodejs && adduser -S -u 1001 -G nodejs zuke
 COPY --from=build --chown=zuke:nodejs /app/.next/standalone ./
 COPY --from=build --chown=zuke:nodejs /app/.next/static ./.next/static
 # Owned by root, so the running app cannot rewrite its own code or schema.
-COPY --from=build /app/public ./public
 COPY --from=build /app/db ./db
 COPY --from=build /app/dist ./dist
 RUN mkdir -p .next/cache && chown zuke:nodejs .next .next/cache

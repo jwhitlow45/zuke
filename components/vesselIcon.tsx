@@ -1,0 +1,38 @@
+import { C, CATEGORY_COLOR } from "@/lib/theme";
+import type { VesselId } from "@/lib/vessels";
+import { DRAWINGS, line } from "./Vessel";
+
+/** An icon has one look on every background, so these stand in for the page's colors. */
+const ICON_COLORS: Record<string, string> = { text: "#ffffff", surface: "#4a5bd0", sunken: "#7f8ce0", muted: "#ffffff", takuan: "#e8a200", ume: "#e0475f" };
+
+/**
+ * The chosen drawing on a solid tile. A tab shows it at 16 pixels, so there it
+ * fills the tile. A phone may crop the tile to a circle, so there it does not.
+ */
+export async function iconSvg(id: VesselId, place: "tab" | "phone"): Promise<string> {
+  // Next refuses this import at the top of a file.
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { body, top, bottom, view = [0, 208], inside, over } = DRAWINGS[id];
+  const [viewTop, viewHeight] = view;
+  const fill = (from: number) => top + (bottom - top) * from;
+  const side = Math.max(160, viewHeight) * (place === "tab" ? 1.1 : 1.36);
+  const [left, topEdge] = [80 - side / 2, viewTop + viewHeight / 2 - side / 2];
+  const svg = renderToStaticMarkup(
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox={`${left} ${topEdge} ${side} ${side}`}>
+      <rect x={left} y={topEdge} width={side} height={side} rx={place === "tab" ? side * 0.2 : 0} fill={C.surface} />
+      <clipPath id="body"><path d={body} /></clipPath>
+      <g clipPath="url(#body)">
+        <rect width="160" height="208" fill={C.sunken} />
+        <rect width="160" y={fill(0.4)} height="208" fill={CATEGORY_COLOR.listening} />
+        <rect width="160" y={fill(0.72)} height="208" fill={CATEGORY_COLOR.reading} />
+        {inside}
+      </g>
+      <path d={body} {...line} />
+      {over?.(true)}
+    </svg>,
+  );
+  return svg
+    // Every thin line gets thicker by the same amount, to survive being 16 pixels wide.
+    .replace(/stroke-width="([\d.]+)"/g, (whole, width: string) => (Number(width) < 6 ? `stroke-width="${Number(width) * 1.7}"` : whole))
+    .replace(/var\(--([a-z-]+)\)/g, (_, name: string) => ICON_COLORS[name] ?? "#ffffff");
+}
