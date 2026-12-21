@@ -64,6 +64,15 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     const [dub] = await play("dub", show({ series: "Frieren", tracks: [{ language: "jpn", title: null, selected: false }, { language: "eng", title: null, selected: true }] }), every15(0, 600, "play"));
     assert.equal(dub!.status, "skipped");
   });
+  it("sends a song guessed from its label to review, then counts the artist from the answer", async () => {
+    const guessed = show({ category: "listening", title: "Songs", series: "Kenshi Yonezu", library: "Spotify (Music)", originalLanguage: "ja", subtitleLanguage: null, mediaRef: {}, tracks: [{ language: null, title: null, selected: true }], reviewReason: "Guessed from the label, which is in Japan." });
+    const [e] = await play("label/ja/Kenshi Yonezu", guessed, every15(0, 240, "play"));
+    assert.deepEqual([e!.status, e!.language, (e as unknown as { language_reason: string }).language_reason], ["review", "ja", "Guessed from the label, which is in Japan."]);
+    await resolve(userId, { status: "review", source: "plex", name: "Kenshi Yonezu", library: "Spotify (Music)", connection_id: connection.id, action: "count", language: "ja", remember: "series" });
+    const rules = await query<import("../lib/decide").Rule>("SELECT action, language, scope, value FROM language_rules WHERE user_id = $1", [userId]);
+    const { songLanguage } = await import("../lib/sources/spotify");
+    assert.deepEqual(songLanguage({ name: "Lemon", artists: [{ id: null, name: "Kenshi Yonezu" }], album: { name: "Lemon" }, external_ids: { isrc: "JPU901800001" } }, rules, ["ja"]), { language: "ja" });
+  });
   it("leaves skipped and unreviewed time out of the dashboard", async () => {
     await transaction((db) => insertEntry(db, userId, { category: "watching", title: "Now", source: "manual", occurred_at: new Date(), seconds: 600, language: "ja" }));
     await transaction((db) => insertEntry(db, userId, { status: "skipped", category: "watching", title: "Dub", source: "manual", occurred_at: new Date(), seconds: 9999, language: "en" }));

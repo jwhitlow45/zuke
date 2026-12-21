@@ -107,7 +107,16 @@ const COUNTRY_LANGUAGE: Record<string, string> = {
   netherlands: "nl", turkey: "tr", thailand: "th", vietnam: "vi", indonesia: "id", iran: "fa", greece: "el",
   "united states of america": "en", "united states": "en", usa: "en", us: "en", "united kingdom": "en", uk: "en",
   gb: "en", australia: "en", "new zealand": "en",
+  // Two letter codes, as in the first part of a song's ISRC.
+  at: "de", mx: "es", ar: "es", co: "es", pt: "pt", ru: "ru", ua: "uk", pl: "pl", se: "sv", no: "no", dk: "da",
+  fi: "fi", nl: "nl", tr: "tr", th: "th", vn: "vi", id: "id", ir: "fa", gr: "el", au: "en", nz: "en",
 };
+
+/** The one language a country makes nearly everything in, from its name or two letter code. Null for the rest. */
+export function languageOfCountry(country: string | null | undefined): string | null {
+  const key = country?.trim().toLowerCase();
+  return key && Object.hasOwn(COUNTRY_LANGUAGE, key) ? COUNTRY_LANGUAGE[key]! : null;
+}
 
 export type OriginalClues = {
   /** A language the media server states outright. */
@@ -125,7 +134,7 @@ export function guessOriginalLanguage(clues: OriginalClues): string | null {
     const script = languageOfScript(title);
     if (script) return script;
   }
-  const countries = (clues.countries ?? []).map((c) => COUNTRY_LANGUAGE[c.trim().toLowerCase()]);
+  const countries = (clues.countries ?? []).map(languageOfCountry);
   const anime = (clues.genres ?? []).some((g) => g.trim().toLowerCase() === "anime");
   if (anime && (countries.length === 0 || countries.includes("ja"))) return "ja";
   return countries[0] ?? null;

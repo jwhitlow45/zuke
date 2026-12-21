@@ -156,6 +156,8 @@ export type Observed = {
   originalLanguage: string | null;
   subtitleLanguage: string | null;
   mediaRef: Record<string, string>;
+  /** Says where a source's own guess at the language came from, shown in place of the general reason when it needs checking. */
+  reviewReason?: string;
 };
 
 /** Turns something a source reported into an entry, deciding whether it counts. */
@@ -173,7 +175,7 @@ export function judge(
     status: decision.status,
     language: decision.language,
     tagged_language: decision.tagged,
-    language_reason: decision.reason,
+    language_reason: decision.status === "review" && item.reviewReason ? item.reviewReason : decision.reason,
     category: item.category,
     title: item.title,
     series: item.series,

@@ -6,7 +6,7 @@ import { useState } from "react";
 import { CATEGORY_LABELS, type Category } from "@/lib/categories";
 import { dayLabel, duration, plural } from "@/lib/format";
 import { languageName } from "@/lib/languages";
-import { NAMED_BY_LIBRARY, placeLabel } from "@/lib/places";
+import { NAMED_BY_LIBRARY, placeLabel, SPOTIFY_MUSIC } from "@/lib/places";
 import { C, CATEGORY_COLOR, muted, R } from "@/lib/theme";
 import { wallClock } from "@/lib/time";
 import { api } from "../api";
@@ -197,7 +197,8 @@ function ReviewCard({ group: g, languages, skipped }: { group: Group; languages:
         <span>Next time</span>
         <select className="field" style={{ minHeight: 40, padding: "6px 36px 6px 12px", borderRadius: R.control }} value={remember} onChange={(e) => setRemember(e.target.value as typeof remember)}>
           <option value="series">do the same for {g.name.length > 40 ? `${g.name.slice(0, 40)}…` : g.name}</option>
-          {g.library && <option value="library">do the same for everything {g.source === "browser" ? "on" : "in"} {g.library}</option>}
+          {/* One answer for all songs would count every later song as this language, even one titled in another script. */}
+          {g.library && g.library !== SPOTIFY_MUSIC && <option value="library">do the same for everything {g.source === "browser" ? "on" : "in"} {g.library}</option>}
           <option value="none">ask again</option>
         </select>
       </label>
