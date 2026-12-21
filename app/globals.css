@@ -15,6 +15,7 @@
   --bar: #d5daf6;
   --danger: #b3263f;
   --good: #2c6e28;
+  --badge: #c22f4b;
 
   --nasu: #4a5bd0;
   --takuan: #e8a200;
@@ -145,7 +146,14 @@ select.field {
 .chip[aria-pressed="true"], .chip[aria-current="true"] { background: var(--text); border-color: var(--text); color: var(--ground); }
 
 .nav-link { color: var(--muted); text-decoration: none; font-weight: 600; }
-.nav-link[aria-current="page"] { color: var(--text); }
+.nav-link[aria-current="page"] { color: var(--text); font-weight: 700; }
+/* A filled shape, because a change of text color alone was too easy to miss. */
+.topbar .nav-link { border-radius: 999px; }
+.topbar .nav-link[aria-current="page"], .nav-link[aria-current="page"] .tab-icon { background: var(--accent); color: var(--on-accent); }
+.tab-icon { position: relative; display: grid; place-items: center; width: 56px; height: 28px; border-radius: 999px; }
+.count { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--badge); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+/* Ringed, so it stays apart from the shape behind the icon. */
+.tab-icon .count { position: absolute; top: -5px; left: 32px; box-shadow: 0 0 0 2px var(--surface); }
 
 .row-link { color: inherit; text-decoration: none; }
 
@@ -171,7 +179,7 @@ select.field {
   background: var(--surface);
   border-top: 1px solid var(--line);
 }
-.tabbar a { display: grid; justify-items: center; gap: 2px; padding: 6px 0; font-size: 12px; min-height: 48px; }
+.tabbar a { display: grid; justify-items: center; gap: 2px; padding: 4px 0 2px; font-size: 12px; min-height: 48px; }
 .columns { display: grid; gap: 12px; }
 .scroll-x { overflow-x: auto; scrollbar-width: none; }
 .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }

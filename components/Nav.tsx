@@ -20,25 +20,25 @@ const LINKS = [
 
 export function Nav({ reviewCount }: { reviewCount: number }) {
   const path = usePathname();
-  const current = (href: string) => (href === "/" ? path === "/" : path.startsWith(href) || (href === "/settings" && path.startsWith("/sources")) || (href === "/history" && path.startsWith("/review")));
-  const dot = <span style={{ display: "block", width: 8, height: 8, borderRadius: 9, background: "var(--ume)" }} />;
+  const current = (href: string) => (href === "/" ? path === "/" : path.startsWith(href) || (href === "/settings" && path.startsWith("/sources")) || (href === "/history" && path.startsWith("/review")) || (href === "/watch" && path.startsWith("/words")));
+  const waiting = reviewCount > 0 && <span className="count">{reviewCount > 99 ? "99+" : reviewCount}<span className="sr-only"> to check</span></span>;
   return (
     <>
-      <nav className="topbar" aria-label="Main" style={{ alignItems: "center", gap: 28, marginBottom: 28 }}>
+      <nav className="topbar" aria-label="Main" style={{ alignItems: "center", gap: 6, marginBottom: 28 }}>
         <Link href="/" style={{ color: C.text, textDecoration: "none", fontWeight: 800, fontSize: 20, letterSpacing: "-0.03em", marginRight: "auto" }}>Zuke</Link>
         {LINKS.map((l) => (
-          <Link key={l.href} href={l.href} className="nav-link" aria-current={current(l.href) ? "page" : undefined} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <Link key={l.href} href={l.href} className="nav-link" aria-current={current(l.href) ? "page" : undefined} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 12px" }}>
             {l.label}
-            {l.href === "/history" && reviewCount > 0 && <>{dot}<span className="sr-only">({reviewCount} to review)</span></>}
+            {l.href === "/history" && waiting}
           </Link>
         ))}
       </nav>
       <nav className="tabbar" aria-label="Main">
         {LINKS.map((l) => (
           <Link key={l.href} href={l.href} className="nav-link" aria-current={current(l.href) ? "page" : undefined}>
-            <span style={{ position: "relative", display: "grid" }}>
+            <span className="tab-icon">
               {l.icon}
-              {l.href === "/history" && reviewCount > 0 && <span style={{ position: "absolute", top: -2, right: -6 }}>{dot}</span>}
+              {l.href === "/history" && waiting}
             </span>
             {l.label}
           </Link>
