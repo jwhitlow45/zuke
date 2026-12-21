@@ -2,10 +2,12 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { hasUsers, mfaRequired, userForSession, type User } from "./auth";
+import { vesselInfo, type VesselId } from "./vessels";
 
 /** Connects lib/auth.ts to the browser's cookie. */
 
 const NAME = "zuke_session";
+const VESSEL = "zuke_vessel";
 
 // Browsers drop Secure cookies on plain http, which is how this runs on a home
 // network or a tailnet. So the flag follows the address the app is served from.
@@ -17,6 +19,13 @@ export async function sessionToken(): Promise<string | null> {
 
 export async function setSessionCookie(token: string): Promise<void> {
   (await cookies()).set(NAME, token, { httpOnly: true, sameSite: "lax", secure: secure(), path: "/", maxAge: 30 * 86400 });
+  const user = await userForSession(token);
+  if (user) await rememberVessel(user.vessel);
+}
+
+/** Kept after signing out, so Zuke still has the person's own icon on the sign in page, and can be put on a home screen from there. */
+export async function rememberVessel(id: string): Promise<void> {
+  (await cookies()).set(VESSEL, id, { httpOnly: true, sameSite: "lax", secure: secure(), path: "/", maxAge: 365 * 86400 });
 }
 
 export async function clearSessionCookie(): Promise<void> {
@@ -28,6 +37,13 @@ export const currentUser = cache(async (): Promise<User | null> => {
   const token = await sessionToken();
   return token ? userForSession(token) : null;
 });
+
+/** What the icons show, also for someone who signed out here earlier. */
+export async function chosenVessel(): Promise<VesselId> {
+  // The page itself reports a database that is down. An icon is no reason to fail.
+  const user = await currentUser().catch(() => null);
+  return vesselInfo(user?.vessel ?? (await cookies()).get(VESSEL)?.value ?? "jar").id;
+}
 
 /** Only pages in Zuke that take a shared link, so a crafted sign-in link cannot lead anywhere else. */
 export const safeReturn = (path: string | undefined) => (path && /^\/(watch|log)\?[^\\]*$/.test(path) ? path : "/");

@@ -1,20 +1,16 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { currentUser } from "@/lib/session";
-import { vesselInfo } from "@/lib/vessels";
+import { chosenVessel } from "@/lib/session";
 import { Stage } from "@/components/Stage";
 import "./globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {
-  // The page itself reports a database that is down. An icon is no reason to fail.
-  const user = await currentUser().catch(() => null);
-  const icons = `/icons/${vesselInfo(user?.vessel ?? "jar").id}`;
+  const icons = `/icons/${await chosenVessel()}`;
   return {
     title: "Zuke",
     description: "Immersion tracking for language learners",
     appleWebApp: { capable: true, title: "Zuke", statusBarStyle: "default" },
     icons: { icon: { url: `${icons}/icon.svg`, type: "image/svg+xml" }, apple: `${icons}/180.png` },
-    manifest: `${icons}/manifest.webmanifest`,
   };
 }
 
@@ -35,6 +31,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <body>
+        {/* Moved into the head by React. Without credentials the browser asks for it as nobody in particular, and gets a jar. */}
+        <link rel="manifest" href="/app.webmanifest" crossOrigin="use-credentials" />
         {children}
         <Stage />
       </body>

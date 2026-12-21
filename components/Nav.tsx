@@ -4,7 +4,10 @@ import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { C } from "@/lib/theme";
+import { vesselInfo } from "@/lib/vessels";
+import { useVessel } from "./Lively";
 import { openVideo, placesOf } from "./places";
+import { TAB_ICON } from "./tabIcon";
 
 const icon = (path: string) => (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -13,7 +16,8 @@ const icon = (path: string) => (
 );
 
 const LINKS = [
-  { href: "/", label: "Today", icon: icon("M7 4h10M8 4v3a5 5 0 0 0-2 4v7a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-7a5 5 0 0 0-2-4V4M6 13h12") },
+  // Without an icon here, because it is whatever the person fills.
+  { href: "/", label: "Today", icon: null },
   { href: "/watch", label: "Watch", icon: icon("M4 5h16v11H4zM10 8.5v4l3.5-2zM8 20h8") },
   { href: "/log", label: "Log", icon: icon("M12 5v14M5 12h14") },
   { href: "/history", label: "History", icon: icon("M5 6h14M5 12h14M5 18h9") },
@@ -33,6 +37,7 @@ let lastCount = 0;
 
 export function Nav({ reviewCount, account }: { reviewCount: number; account: string }) {
   const path = usePathname();
+  const today = icon(TAB_ICON[vesselInfo(useVessel()).id]);
   // Before the effects of a video opening on this page, which look up where it was left.
   useLayoutEffect(() => placesOf(account), [account]);
   const section = Object.entries(PART_OF).find(([page]) => path.startsWith(page))?.[1] ?? path;
@@ -59,7 +64,7 @@ export function Nav({ reviewCount, account }: { reviewCount: number; account: st
         {LINKS.map((l) => (
           <Link key={l.href} href={to(l.href)} className="nav-link" aria-current={current(l.href) ? "page" : undefined}>
             <TabIcon>
-              {l.icon}
+              {l.icon ?? today}
               {l.href === "/history" && waiting}
             </TabIcon>
             {l.label}

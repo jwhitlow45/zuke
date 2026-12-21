@@ -17,7 +17,7 @@ import { lookupLink } from "@/lib/links";
 import { browse, mediaTranscript, picture, resetSubtitles, shiftSubtitles, startStream, streamPart, subtitleChoices, applySubtitles } from "@/lib/media";
 import { recordWatching } from "@/lib/player";
 import { resolve } from "@/lib/review";
-import { clearSessionCookie, clientInfo, currentUser, sessionToken, setSessionCookie } from "@/lib/session";
+import { clearSessionCookie, clientInfo, currentUser, rememberVessel, sessionToken, setSessionCookie } from "@/lib/session";
 import { isVessel } from "@/lib/vessels";
 import { isTimezone } from "@/lib/time";
 import { youtubeTranscript } from "@/lib/transcripts";
@@ -285,6 +285,7 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
     case "vessel":
       if (!isVessel(body.vessel)) throw new InvalidInput("Choose one from the list.");
       await query("UPDATE users SET vessel = $2 WHERE id = $1", [user.id, body.vessel]);
+      await rememberVessel(body.vessel);
       return ok();
     case "welcome":
       if (user.languages.length === 0) throw new InvalidInput("Choose at least one language.");

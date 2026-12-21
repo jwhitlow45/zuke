@@ -338,9 +338,12 @@ export function People({ members, me }: { members: Member[]; me: string }) {
 
 export function Filling({ user }: { user: User }) {
   const [vessel, setVessel] = useState(user.vessel);
-  const { save, error } = useSaver((id: string) => api("vessel", { body: { vessel: id } }));
+  const { save, saved, error } = useSaver((id: string) => api("vessel", { body: { vessel: id } }));
+  // An iPhone keeps the icon an app was added with. This only exists there, and says whether Zuke was opened from the home screen.
+  const [onHomeScreen, setOnHomeScreen] = useState(false);
+  useEffect(() => setOnHomeScreen((navigator as { standalone?: boolean }).standalone === true), []);
   return (
-    <Card title="What you fill">
+    <Card title="What you fill" aside={saved && onHomeScreen && <span role="status" style={{ fontSize: 13, color: C.muted, textAlign: "right" }}>New Home Screen icon: remove Zuke, then{"\u00a0"}add it{"\u00a0"}again</span>}>
       <VesselPicker row languages={user.languages.map((l) => l.language)} value={vessel} onChange={(id) => { setVessel(id); save(id); }} />
       {error && <Notice tone="error">{error}</Notice>}
     </Card>
