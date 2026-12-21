@@ -129,8 +129,12 @@ select.field {
 }
 .field::file-selector-button { font: inherit; font-size: 14px; font-weight: 600; color: var(--text); background: var(--sunken); border: 0; border-radius: 8px; padding: 4px 12px; margin-right: 12px; }
 .field::placeholder { color: var(--muted); opacity: 0.8; }
-/* Browsers give these a width and height of their own, and iOS centers what is in them. */
-.field[type^="date"] { min-width: 0; height: 46px; }
+/*
+ * Browsers give these a width and height of their own, and iOS centers what is
+ * in them. With its native look on, iOS also ignores our box-sizing and adds the
+ * padding on top of the full width, so the field sticks out of the form.
+ */
+.field[type^="date"] { appearance: none; min-width: 0; max-width: 100%; height: 46px; }
 .field::-webkit-date-and-time-value { text-align: left; }
 input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
 
