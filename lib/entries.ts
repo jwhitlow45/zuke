@@ -1,0 +1,229 @@
+import { CATEGORIES, type Category } from "./categories";
+import type { Queryable } from "./db";
+import { one, query } from "./db";
+import { decideLanguage, pickRule, type AudioTrack, type Rule } from "./decide";
+import { normalizeLanguage } from "./languages";
+
+/** Immersion entries: what they are, how they are validated, and how they are stored. */
+
+export type EntryStatus = "logged" | "review" | "skipped";
+
+export type Entry = {
+  id: string;
+  status: EntryStatus;
+  language: string | null;
+  category: Category;
+  title: string;
+  series: string | null;
+  source: string;
+  library: string | null;
+  url: string | null;
+  occurred_at: Date;
+  seconds: number;
+  estimated: boolean;
+  subtitle_language: string | null;
+  tagged_language: string | null;
+  language_reason: string | null;
+  units: number | null;
+  unit_name: string | null;
+  notes: string | null;
+  media_ref: Record<string, string>;
+  connection_id: string | null;
+};
+
+export type NewEntry = Omit<Partial<Entry>, "id"> &
+  Pick<Entry, "category" | "title" | "source" | "occurred_at" | "seconds"> & { external_id?: string | null };
+
+export const LIMITS = { title: 300, series: 200, url: 2000, notes: 2000, maxSeconds: 86_400 } as const;
+
+const COLUMNS = [
+  "status", "language", "category", "title", "series", "source", "library", "url", "occurred_at", "seconds", "estimated",
+  "subtitle_language", "tagged_language", "language_reason", "units", "unit_name", "notes", "media_ref", "connection_id", "external_id",
+] as const;
+
+const clip = (value: string | null | undefined, max: number) => value?.replace(/\0/g, "").trim().slice(0, max) || null;
+
+/**
+ * What to do when the same thing is imported twice.
+ *
+ *   ignore  the first one stands
+ *   set     the source reports running totals, so take the newer total
+ *   add     the source reports only what is new, so accumulate
+ *
+ * Only the amounts ever change. A language or title the user corrected stays
+ * corrected.
+ */
+export type OnDuplicate = "ignore" | "set" | "add";
+
+export async function insertEntry(db: Queryable, userId: string, entry: NewEntry, onDuplicate: OnDuplicate = "ignore"): Promise<string | null> {
+  const row: Record<(typeof COLUMNS)[number], unknown> = {
+    status: entry.status ?? "logged",
+    language: entry.language ?? null,
+    category: entry.category,
+    title: clip(entry.title, LIMITS.title) ?? "Untitled",
+    series: clip(entry.series, LIMITS.series),
+    source: entry.source,
+    library: clip(entry.library, LIMITS.series),
+    url: clip(entry.url, LIMITS.url),
+    occurred_at: entry.occurred_at,
+    seconds: Math.min(LIMITS.maxSeconds, Math.max(0, Math.round(entry.seconds))),
+    estimated: entry.estimated ?? false,
+    subtitle_language: entry.subtitle_language ?? null,
+    tagged_language: entry.tagged_language ?? null,
+    language_reason: entry.language_reason ?? null,
+    units: entry.units ?? null,
+    unit_name: entry.unit_name ?? null,
+    notes: clip(entry.notes, LIMITS.notes),
+    media_ref: JSON.stringify(entry.media_ref ?? {}),
+    connection_id: entry.connection_id ?? null,
+    external_id: entry.external_id ?? null,
+  };
+  const conflict = {
+    ignore: "DO NOTHING",
+    set: "DO UPDATE SET seconds = EXCLUDED.seconds, units = EXCLUDED.units",
+    add: `DO UPDATE SET seconds = LEAST(${LIMITS.maxSeconds}, entries.seconds + EXCLUDED.seconds), units = entries.units + EXCLUDED.units`,
+  }[onDuplicate];
+  const result = await db.query<{ id: string }>(
+    `INSERT INTO entries (user_id, ${COLUMNS.join(", ")})
+     VALUES ($1, ${COLUMNS.map((_, i) => `$${i + 2}`).join(", ")})
+     ON CONFLICT (user_id, external_id) WHERE external_id IS NOT NULL ${conflict} RETURNING id`,
+    [userId, ...COLUMNS.map((c) => row[c])],
+  );
+  return result.rows[0]?.id ?? null;
+}
+
+/** Everything the language decision needs to know about one user. */
+export async function languageContext(userId: string, connectionId: string | null) {
+  const [languages, rules] = await Promise.all([
+    query<{ language: string }>("SELECT language FROM user_languages WHERE user_id = $1 ORDER BY position", [userId]),
+    query<Rule>(
+      `SELECT action, language, scope, value FROM language_rules
+       WHERE user_id = $1 AND (connection_id IS NULL OR connection_id = $2)
+       ORDER BY connection_id NULLS LAST`,
+      [userId, connectionId],
+    ),
+  ]);
+  return { targets: languages.map((l) => l.language), rules };
+}
+
+export type Observed = {
+  category: Category;
+  title: string;
+  series: string | null;
+  library: string | null;
+  url: string | null;
+  tracks: AudioTrack[];
+  originalLanguage: string | null;
+  subtitleLanguage: string | null;
+  mediaRef: Record<string, string>;
+};
+
+/** Turns something a source reported into an entry, deciding whether it counts. */
+export function judge(
+  item: Observed,
+  context: { targets: string[]; rules: Rule[] },
+): Pick<NewEntry, "status" | "language" | "tagged_language" | "language_reason" | "category" | "title" | "series" | "library" | "url" | "subtitle_language" | "media_ref"> {
+  const decision = decideLanguage({
+    tracks: item.tracks,
+    originalLanguage: item.originalLanguage,
+    targets: context.targets,
+    rule: pickRule(context.rules, item.series ?? item.title, item.library),
+  });
+  return {
+    status: decision.status,
+    language: decision.language,
+    tagged_language: decision.tagged,
+    language_reason: decision.reason,
+    category: item.category,
+    title: item.title,
+    series: item.series,
+    library: item.library,
+    url: item.url,
+    subtitle_language: item.subtitleLanguage,
+    media_ref: item.mediaRef,
+  };
+}
+
+/**
+ * Has this video been logged around this time already?
+ *
+ * One YouTube video can arrive by several routes: the TV, a watched playlist, a
+ * shared link, and a Google Takeout file. Whichever comes first wins.
+ */
+export async function videoAlreadyLogged(userId: string, videoId: string, around: Date): Promise<boolean> {
+  const row = await one(
+    `SELECT 1 FROM entries WHERE user_id = $1 AND media_ref->>'youtube' = $2
+     AND occurred_at BETWEEN $3::timestamptz - interval '36 hours' AND $3::timestamptz + interval '36 hours' LIMIT 1`,
+    [userId, videoId, around],
+  );
+  return row !== null;
+}
+
+export class InvalidInput extends Error {}
+
+const isCategory = (v: unknown): v is Category => CATEGORIES.includes(v as Category);
+
+function text(value: unknown, field: string, max: number, required = false): string | null {
+  if (value === undefined || value === null || value === "") {
+    if (required) throw new InvalidInput(`${field} is required.`);
+    return null;
+  }
+  if (typeof value !== "string") throw new InvalidInput(`${field} must be text.`);
+  const trimmed = value.trim();
+  if (required && !trimmed) throw new InvalidInput(`${field} is required.`);
+  if (trimmed.length > max) throw new InvalidInput(`${field} must be ${max} characters or fewer.`);
+  return trimmed || null;
+}
+
+export function webUrl(value: unknown): string | null {
+  const raw = text(value, "Link", LIMITS.url);
+  if (!raw) return null;
+  // Rendered as a link later, so a javascript: address must never be stored.
+  if (!/^https?:\/\//i.test(raw) || !URL.canParse(raw)) throw new InvalidInput("Link must start with http:// or https://.");
+  return raw;
+}
+
+/** Validates an entry a person or a script submitted. Used by the form, the API, and CSV import alike. */
+export function parseEntry(input: Record<string, unknown>, targets: string[]): NewEntry {
+  if (!isCategory(input.category)) throw new InvalidInput(`Category must be one of: ${CATEGORIES.join(", ")}.`);
+  const seconds = Number(input.seconds);
+  if (!Number.isFinite(seconds) || seconds < 0 || seconds > LIMITS.maxSeconds) throw new InvalidInput("Time must be between 0 and 24 hours.");
+
+  const language = input.language ? normalizeLanguage(String(input.language)) : (targets[0] ?? null);
+  if (!language) throw new InvalidInput("Choose a language.");
+
+  const occurred = input.occurred_at ? new Date(String(input.occurred_at)) : new Date();
+  if (Number.isNaN(occurred.getTime())) throw new InvalidInput("That date could not be read.");
+  if (occurred.getTime() > Date.now() + 36 * 3600_000) throw new InvalidInput("That date is in the future.");
+
+  const subtitles = input.subtitle_language;
+  const units = input.units === undefined || input.units === null || input.units === "" ? null : Number(input.units);
+  if (units !== null && (!Number.isInteger(units) || units < 0 || units > 10_000_000)) throw new InvalidInput("Amount must be a whole number.");
+  if (seconds === 0 && !units) throw new InvalidInput("Enter how long it took.");
+
+  const media: Record<string, string> = {};
+  if (input.media_ref && typeof input.media_ref === "object") {
+    for (const [key, value] of Object.entries(input.media_ref).slice(0, 8)) {
+      if (typeof value === "string" && value.length <= 200) media[key.slice(0, 40)] = value;
+    }
+  }
+
+  return {
+    status: "logged",
+    language,
+    category: input.category,
+    title: text(input.title, "Title", LIMITS.title, true)!,
+    series: text(input.series, "Series", LIMITS.series),
+    source: text(input.source, "Source", 40) ?? "manual",
+    url: webUrl(input.url),
+    occurred_at: occurred,
+    seconds,
+    estimated: input.estimated === true,
+    subtitle_language: subtitles === "none" ? "none" : normalizeLanguage(subtitles ? String(subtitles) : null),
+    units,
+    unit_name: units === null ? null : (text(input.unit_name, "Unit", 40) ?? "items"),
+    notes: text(input.notes, "Notes", LIMITS.notes),
+    media_ref: media,
+    external_id: text(input.external_id, "External id", 300),
+  };
+}

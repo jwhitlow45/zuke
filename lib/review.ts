@@ -1,0 +1,77 @@
+import { one, query, transaction } from "./db";
+import { InvalidInput, type EntryStatus } from "./entries";
+import { normalizeLanguage } from "./languages";
+
+/** The inbox of things whose language was uncertain, grouped so one answer settles a whole show. */
+
+export type ReviewGroup = {
+  status: EntryStatus;
+  source: string;
+  name: string;
+  library: string | null;
+  connection_id: string | null;
+  language: string | null;
+  tagged_language: string | null;
+  reason: string | null;
+  count: number;
+  seconds: number;
+  latest: Date;
+};
+
+export async function reviewGroups(userId: string, status: "review" | "skipped"): Promise<ReviewGroup[]> {
+  return query<ReviewGroup>(
+    `SELECT status, source, COALESCE(series, title) AS name, library, connection_id, language, tagged_language,
+       (array_agg(language_reason ORDER BY occurred_at DESC))[1] AS reason,
+       count(*)::int AS count, sum(seconds)::int AS seconds, max(occurred_at) AS latest
+     FROM entries WHERE user_id = $1 AND status = $2
+     GROUP BY status, source, COALESCE(series, title), library, connection_id, language, tagged_language
+     ORDER BY max(occurred_at) DESC LIMIT 200`,
+    [userId, status],
+  );
+}
+
+/**
+ * Applies one answer to a group, and optionally remembers it.
+ *
+ * Remembering a library also settles everything else waiting from that library,
+ * since asking again about the next show in it is what the rule is meant to
+ * prevent.
+ */
+export async function resolve(userId: string, input: Record<string, unknown>): Promise<number> {
+  const from = input.status === "skipped" ? "skipped" : "review";
+  const name = typeof input.name === "string" ? input.name : "";
+  const source = typeof input.source === "string" ? input.source : "";
+  const connectionId = typeof input.connection_id === "string" ? input.connection_id : null;
+  const library = typeof input.library === "string" ? input.library : null;
+  const count = input.action === "count";
+  const remember = input.remember === "series" || input.remember === "library" ? input.remember : null;
+  if (!name || (!count && input.action !== "skip")) throw new InvalidInput("Choose whether to count this or skip it.");
+  const language = count ? normalizeLanguage(String(input.language ?? "")) : null;
+  if (count && !language) throw new InvalidInput("Choose a language.");
+  if (remember === "library" && !library) throw new InvalidInput("This did not come from a library.");
+
+  if (connectionId && !(await one("SELECT 1 FROM connections WHERE id::text = $1 AND user_id = $2", [connectionId, userId]))) {
+    throw new InvalidInput("That connection does not exist.");
+  }
+
+  return transaction(async (db) => {
+    const set = "UPDATE entries SET status = $3, language = COALESCE($4, language), language_reason = 'You decided this one.' WHERE user_id = $1 AND status = $2";
+    const values = [userId, from, count ? "logged" : "skipped", language];
+    const updated = await db.query(`${set} AND source = $5 AND COALESCE(series, title) = $6 AND connection_id::text IS NOT DISTINCT FROM $7`, [...values, source, name, connectionId]);
+    let total = updated.rowCount ?? 0;
+    if (remember) {
+      const value = remember === "library" ? library! : name;
+      // A show is the same show everywhere. A library name means something only on its own server.
+      const scopeConnection = remember === "library" ? connectionId : null;
+      await db.query("DELETE FROM language_rules WHERE user_id = $1 AND scope = $2 AND lower(value) = lower($3) AND connection_id::text IS NOT DISTINCT FROM $4", [userId, remember, value, scopeConnection]);
+      await db.query("INSERT INTO language_rules (user_id, connection_id, scope, value, action, language) VALUES ($1, $2, $3, $4, $5, $6)", [
+        userId, scopeConnection, remember, value.slice(0, 300), count ? "assume" : "skip", language,
+      ]);
+      if (remember === "library") {
+        const rest = await db.query(`${set} AND library = $5 AND connection_id::text IS NOT DISTINCT FROM $6`, [...values, library, connectionId]);
+        total += rest.rowCount ?? 0;
+      }
+    }
+    return total;
+  });
+}
