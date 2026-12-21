@@ -244,11 +244,17 @@ CREATE TABLE IF NOT EXISTS dictionary_terms (
   entry_id INTEGER NOT NULL REFERENCES dictionary_entries(id) ON DELETE CASCADE,
   PRIMARY KEY (term, entry_id)
 );
+-- Loading the dictionary again deletes every entry, and each one deletes its
+-- terms. Without this, each of those 200,000 deletes reads the whole table.
+CREATE INDEX IF NOT EXISTS dictionary_terms_entry ON dictionary_terms (entry_id);
 CREATE TABLE IF NOT EXISTS dictionary_versions (
   language TEXT PRIMARY KEY,
   version  TEXT        NOT NULL,
   loaded_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Japanese loaded before then lacks its first 9,516 words, lost by a bug in the
+-- loader. Without its row, the worker loads it again, once.
+DELETE FROM dictionary_versions WHERE language = 'ja' AND loaded_at < '2026-12-21 22:00+00';
 
 -- Every language other than Japanese, from Wiktionary. Loaded by the worker for
 -- the languages somebody studies. `key` is the spelling a lookup compares, with

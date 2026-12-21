@@ -384,6 +384,22 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     assert.deepEqual(await lookup("!!", "es"), []);
   });
 
+  it("does not join a particle to the start of the next word", async () => {
+    const entry = (kanji: string[], kana: string[], pos: string, notes: string[] = []) => JSON.stringify({ kanji, kana, senses: [{ pos: [pos], notes, glosses: ["x"] }] });
+    await query("INSERT INTO dictionary_entries (id, common, data) VALUES (100, true, $1), (101, true, $2), (102, false, $3), (103, true, $4), (104, false, $5), (105, false, $6)", [
+      entry(["派手"], ["はで"], "adj-na"), entry([], ["は"], "prt"), entry([], ["ハデス"], "n"), entry(["出"], ["で"], "n", ["uk"]), entry([], ["で"], "prt"), entry([], ["でず"], "n"),
+    ]);
+    await query("INSERT INTO dictionary_terms (term, entry_id) VALUES ('派手', 100), ('はで', 100), ('は', 101), ('ハデス', 102), ('はです', 102), ('出', 103), ('で', 103), ('で', 104), ('でず', 105)");
+    // 今日|は|です|ね: はで runs into the middle of です, and Hades is only katakana.
+    const found = await lookup("はですね", "ja");
+    assert.deepEqual([found[0]!.word, found.at(-1)!.word], ["は", "ハデス"]);
+    assert.equal((await lookup("ハデスは", "ja"))[0]!.word, "ハデス");
+    // A longer match that ends where a word does is kept.
+    assert.equal((await lookup("はでな", "ja"))[0]!.word, "派手");
+    // The particle, not the more common 出 read the same.
+    assert.equal((await lookup("でずっと", "ja"))[0]!.word, "で");
+  });
+
   it("says how to recognize saved words, once for each word", async () => {
     await query("INSERT INTO dictionary_entries (id, common, data) VALUES (1, true, $1), (2, false, $2)", [JSON.stringify({ kanji: ["食べる"], kana: ["たべる"], senses: [{ pos: ["v1", "vt"] }, { pos: ["v1"] }] }), JSON.stringify({ kanji: ["食べる"], kana: ["ほか"], senses: [{ pos: ["n"] }] })]);
     await query("INSERT INTO dictionary_terms (term, entry_id) VALUES ('食べる', 1), ('食べる', 2)");

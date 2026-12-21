@@ -85,11 +85,14 @@ async function loadJapaneseDictionary(log: (message: string) => void): Promise<v
   const res = await fetch(asset.browser_download_url, { signal: AbortSignal.timeout(600_000) });
   if (!res.ok || !res.body) throw new Error(`The dictionary download failed with status ${res.status}.`);
 
-  const source = Readable.fromWeb(res.body as ReadableStream).pipe(createGunzip());
-  const lines = createInterface({ input: source, crlfDelay: Infinity });
   // One transaction, so a download that dies halfway leaves nothing behind.
   const count = await transaction(async (db) => {
     await db.query("DELETE FROM dictionary_entries");
+    // Opened only now, with nothing to wait for before the loop below. Lines it
+    // reads before the loop starts are lost, which once cost the first 9,516
+    // words, それとも among them.
+    const source = Readable.fromWeb(res.body as ReadableStream).pipe(createGunzip());
+    const lines = createInterface({ input: source, crlfDelay: Infinity });
     let batch: ReturnType<typeof compact>[] = [];
     let total = 0;
     const flush = async () => {
@@ -124,6 +127,29 @@ async function loadJapaneseDictionary(log: (message: string) => void): Promise<v
 }
 
 const LONGEST_WORD = 16;
+
+/**
+ * Particles the longest match joins to the start of the next word: は and です
+ * read as 派手, の and コミュニティ as 鋸. Only these, because the browser's idea
+ * of a word is no better a guide in general: it takes the いるか of 住んでいるか
+ * for one word, a dolphin. も, ね, and よ are left out, since the browser splits
+ * もらう, ねこ, and よかった after them about as often as they join anything.
+ */
+const PARTICLES = new Set("はがのにかとでをへやなてば");
+const japaneseWords = new Intl.Segmenter("ja", { granularity: "word" });
+
+/** Puts the particle first when the best match runs from it into the middle of the next word. */
+function particleFirst<T extends LookupResult>(text: string, results: T[]): T[] {
+  const words = [...japaneseWords.segment(text)].slice(0, 8);
+  const tapped = words[0]?.segment;
+  const best = results[0];
+  if (!best || !tapped || !PARTICLES.has(tapped) || best.matched.length <= tapped.length) return results;
+  if (words.some((w) => w.index + w.segment.length === best.matched.length)) return results;
+  const alone = results.filter((r) => r.matched === tapped);
+  // で the particle, rather than 出 read で.
+  const particle = alone.find((r) => r.senses.some((s) => s.pos.includes("prt"))) ?? alone[0];
+  return particle ? [particle, ...results.filter((r) => r !== particle)] : results;
+}
 /** The most used come first. 今日 has five, and the rest would only be noise on a flashcard. */
 const READINGS_SHOWN = 2;
 
@@ -138,7 +164,7 @@ async function lookupJapanese(text: string): Promise<LookupResult[]> {
     return deinflect(matched).flatMap((c) => {
       const hiragana = toHiragana(c.term);
       const base = { matched, class: c.class, steps: c.steps };
-      return hiragana === c.term ? [{ ...base, term: c.term }] : [{ ...base, term: c.term }, { ...base, term: hiragana }];
+      return hiragana === c.term ? [{ ...base, term: c.term, converted: false }] : [{ ...base, term: c.term, converted: false }, { ...base, term: hiragana, converted: true }];
     });
   });
   const rows = await query<{ term: string; id: number; common: boolean; data: DictionaryData }>(
@@ -147,7 +173,7 @@ async function lookupJapanese(text: string): Promise<LookupResult[]> {
   );
   const byTerm = Map.groupBy(rows, (r) => r.term);
 
-  const results = new Map<number, LookupResult & { exact: boolean }>();
+  const results = new Map<number, LookupResult & { exact: boolean; otherScript: boolean }>();
   // Candidates run from longest to shortest and from least to most unwound, so
   // the first way of reaching an entry is the best one.
   for (const c of candidates) {
@@ -155,14 +181,18 @@ async function lookupJapanese(text: string): Promise<LookupResult[]> {
       if (results.has(row.id) || !classMatches(c.class, row.data.senses.flatMap((s) => s.pos))) continue;
       const exact = row.data.kanji.length === 0 || row.data.kanji.includes(c.term) || row.data.senses.some((s) => s.notes.includes("uk"));
       const { kanji, kana, senses } = row.data;
+      // Katakana words are also filed under hiragana, so katakana in the text finds
+      // words written in hiragana. The other way round it mostly finds nonsense: the
+      // は and です of 今日はですね read as ハデス, Hades. Kept, but last.
+      const otherScript = !c.converted && !kanji.includes(c.term) && !kana.includes(c.term) && kana.some((k) => k !== c.term && toHiragana(k) === c.term);
       // The spelling and reading in the text come before the usual ones, since that is what is being learned.
       const word = kanji.includes(c.term) ? c.term : (kanji[0] ?? kana[0]!);
       const readings = [...new Set([...kana.filter((k) => k === c.term), ...kana])].slice(0, READINGS_SHOWN);
-      results.set(row.id, { id: row.id, word, reading: kanji.length ? readings.join("、") : null, matched: c.matched, steps: c.steps, common: row.common, senses, exact });
+      results.set(row.id, { id: row.id, word, reading: kanji.length ? readings.join("、") : null, matched: c.matched, steps: c.steps, common: row.common, senses, exact, otherScript });
     }
   }
-  return [...results.values()]
-    .sort((a, b) => b.matched.length - a.matched.length || Number(b.exact) - Number(a.exact) || Number(b.common) - Number(a.common) || a.steps.length - b.steps.length)
+  const sorted = [...results.values()].sort((a, b) => Number(a.otherScript) - Number(b.otherScript) || b.matched.length - a.matched.length || Number(b.exact) - Number(a.exact) || Number(b.common) - Number(a.common) || a.steps.length - b.steps.length);
+  return particleFirst(run.join(""), sorted)
     .slice(0, 12)
-    .map(({ exact: _, ...r }) => r);
+    .map(({ exact: _, otherScript: __, ...r }) => r);
 }
