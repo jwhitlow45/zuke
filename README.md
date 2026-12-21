@@ -77,7 +77,7 @@ In Zuke on your computer, open Settings, Sources, Browser extension, and choose 
 
 For the Chrome Web Store, `pnpm extension:store` writes `dist/zuke-chrome-store.zip`, which holds no address and no key and is connected like the one for Firefox. Never upload the Chrome download from Zuke itself. What the extension sends is in [PRIVACY.md](PRIVACY.md).
 
-It counts only while something with sound plays, and never counts previews or skipped parts. On YouTube and Netflix it knows which audio track is on. Other sites do not say, so Zuke asks once in History and remembers the answer. The overview and History name the site, so Netflix and YouTube are counted apart.
+It counts only while something with sound plays, and never counts previews or skipped parts. On YouTube and Netflix it knows which audio track is on. Other sites do not say, so Zuke asks once in History and remembers the answer. The stats add up each site under one name and show how much came from the TV, a browser, or a file. Under Settings, What counts, any of them can be left out of your time, such as music.
 
 ### From a phone
 

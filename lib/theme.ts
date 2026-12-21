@@ -25,6 +25,9 @@ export const C = {
   good: "var(--good)",
 } as const;
 
+/** For what is shown but left out of the time. */
+export const muted = (color: string) => `color-mix(in oklab, ${color} 35%, var(--surface))`;
+
 export const CATEGORY_COLOR: Record<Category, string> = {
   watching: "var(--nasu)",
   listening: "var(--takuan)",

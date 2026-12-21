@@ -5,12 +5,15 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { User } from "@/lib/auth";
 import { together } from "@/lib/format";
 import { languageName } from "@/lib/languages";
+import { samePart, WAYS } from "@/lib/places";
+import type { Choice } from "@/lib/stats";
 import { C } from "@/lib/theme";
 import { api } from "../api";
 import { GoalSlider } from "../GoalSlider";
 import { LanguageSelect } from "../LanguageSelect";
 import { TimezoneSelect } from "../TimezoneSelect";
 import { Card, Empty, Field, Notice } from "../ui";
+import { Quiet } from "../Lively";
 import { clearStage } from "../Stage";
 import { useAction } from "../useAction";
 import { useSaver } from "../useSaver";
@@ -82,6 +85,62 @@ export function Learning({ user }: { user: User }) {
         {error && <Notice tone="error">{error}</Notice>}
       </div>
     </Card>
+  );
+}
+
+/** Which places add to the time, down to the way they are used, so that music can be left out while podcasts from the same app stay. */
+export function Counting({ choices, show }: { choices: Choice[]; show: boolean }) {
+  const [list, setList] = useState(choices);
+  const [shown, setShown] = useState(show);
+  // Only what changed is sent, so a page left open cannot undo what was chosen on another device.
+  const unsent = useRef<Choice[]>([]);
+  const { save, saved, error } = useSaver(async (body: { show_uncounted?: boolean }) => {
+    const counting = unsent.current;
+    unsent.current = [];
+    try {
+      await api("settings", { body: { ...body, counting } });
+    } catch (err) {
+      unsent.current = [...counting.filter((c) => !unsent.current.some((u) => samePart(u, c))), ...unsent.current];
+      throw err;
+    }
+  });
+  const change = (choice: Choice) => {
+    setList((old) => old.map((c) => (samePart(c, choice) ? choice : c)));
+    unsent.current = [...unsent.current.filter((c) => !samePart(c, choice)), choice];
+    save({ show_uncounted: shown });
+  };
+  const toggle = (c: Choice, label: ReactNode) => (
+    <label className="switch-row">
+      <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{label}</span>
+      <input type="checkbox" role="switch" className="switch" checked={c.counts} onChange={(e) => change({ ...c, counts: e.target.checked })} />
+    </label>
+  );
+  if (list.length === 0) return <Card><Quiet>Once something is logged, you can choose here whether it{"\u00a0"}counts.</Quiet></Card>;
+  return (
+    <div className="columns">
+      {error && <Notice tone="error">{error}</Notice>}
+      <Card style={{ padding: "6px 16px" }}>
+        <ul className="switches">
+          {[...Map.groupBy(list, (c) => c.place)].map(([place, ways]) => (
+            <li key={place}>
+              {ways.length === 1 ? toggle(ways[0]!, <>{place}{ways[0]!.way && ways[0]!.way !== "app" && <span style={{ color: C.muted }}> ({WAYS[ways[0]!.way].label})</span>}</>) : (
+                <fieldset style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+                  <legend style={{ paddingTop: 8 }}>{place}</legend>
+                  {ways.map((c) => <div key={c.way} style={{ paddingLeft: 14 }}>{toggle(c, c.way && WAYS[c.way].label)}</div>)}
+                </fieldset>
+              )}
+            </li>
+          ))}
+        </ul>
+      </Card>
+      <Card style={{ padding: "6px 16px" }}>
+        <label className="switch-row">
+          <span>Show the rest in{"\u00a0"}graphs<span style={{ display: "block", fontSize: 13, color: C.muted }}>In muted colors, never in your{"\u00a0"}totals</span></span>
+          <input type="checkbox" role="switch" className="switch" checked={shown} onChange={(e) => { setShown(e.target.checked); save({ show_uncounted: e.target.checked }); }} />
+        </label>
+      </Card>
+      <span role="status" style={{ fontSize: 13, color: C.good, minHeight: 20 }}>{saved && "Saved"}</span>
+    </div>
   );
 }
 

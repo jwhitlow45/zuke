@@ -1,40 +1,63 @@
 import { one, query } from "./db";
 import { CATEGORIES, type Category, type Range } from "./categories";
 import type { User } from "./auth";
-import { SPLIT_SOURCES } from "./sources/catalog";
+import { addUpPlaces, NAMED_BY_LIBRARY, partOf, placeLabel, samePart, SPOTIFY_MUSIC, SPOTIFY_PODCASTS, type Part, type Origin, type PlaceTotals, type Totals, WAYS } from "./places";
+import { InvalidInput } from "./entries";
 import { addDays, localDay } from "./time";
 
 /** Everything the dashboard shows, computed from the entries table on each request. */
 
 export type DayTotals = { day: string } & Record<Category, number>;
-export type Named = { name: string; seconds: number; count: number };
-export type Source = Named & { library: string | null };
+/** `uncounted` holds what was left out of the time, when it should be shown anyway. */
+export type ShownDay = DayTotals & { uncounted?: Partial<Record<Category, number>> };
+export type Named = { name: string } & Totals;
 
 export type Dashboard = {
   today: DayTotals;
   goalSeconds: number;
-  days: DayTotals[];
+  days: ShownDay[];
   /** One total per day for the past year, oldest first. */
   year: { day: string; seconds: number }[];
   rangeSeconds: number;
+  /** The first day with anything, when that is within the range. Days before it are not days without immersion. */
+  since: string | null;
   /** The same number of days immediately before, or null when tracking began too recently to compare. */
   previousSeconds: number | null;
   allTimeSeconds: number;
   streak: number;
   longestStreak: number;
-  /** `library` only for sources that are split up by it. */
-  sources: Source[];
+  places: PlaceTotals[];
   titles: Named[];
   /** Watching time only, by subtitle language: a code, "none", or "unknown". */
   subtitles: Named[];
   reviewCount: number;
-  nowPlaying: { title: string; series: string | null; source: string; seconds: number; playing: boolean }[];
+  nowPlaying: { title: string; series: string | null; place: string; seconds: number; playing: boolean }[];
 };
 
 /** Must agree with localDay() in lib/time.ts. $2 is the time zone and $3 the hour a day starts, by the clock on the wall. */
 export const DAY = "((occurred_at AT TIME ZONE $2) - make_interval(hours => $3::int))::date";
+/** For Zuke's own player: whose video it was. placeOf() takes it as `played`. */
+export const PLAYED = "CASE source WHEN 'player' THEN (SELECT k FROM jsonb_object_keys(media_ref) k WHERE k IN ('youtube', 'plex', 'jellyfin', 'emby') LIMIT 1) END";
+/** What placeOf() needs, cut down to what can be grouped. */
+const PARTS = { source: "source", site: "site", library: `CASE WHEN source IN ('${NAMED_BY_LIBRARY.join("', '")}') THEN library END`, url: "substring(url FROM '^https?://[^/?#]+')", played: PLAYED };
+const ORIGIN = Object.entries(PARTS).map(([name, value]) => `${value} AS ${name}`).join(", ");
+/** The same as one value, to compare entries by. */
+export const ORIGIN_KEY = `jsonb_build_array(${Object.values(PARTS).join(", ")})::text`;
 /** Languages somebody no longer learns stay in their history but not in their totals. $4 holds the ones to count. */
 const MINE = "user_id = $1 AND status = 'logged' AND language = ANY($4::text[])";
+/** $5 comes from leftOut(). */
+const COUNTS = `NOT ${ORIGIN_KEY} = ANY($5::text[])`;
+const SUMS = `COALESCE(sum(seconds) FILTER (WHERE ${COUNTS}), 0)::int AS seconds, COALESCE(sum(seconds) FILTER (WHERE NOT ${COUNTS}), 0)::int AS uncounted, count(*)::int AS count`;
+
+/** Changes which parts of the log add to somebody's time, and leaves the others as they were. */
+export async function setCounting(userId: string, input: unknown): Promise<void> {
+  for (const item of Array.isArray(input) ? input.slice(0, 200) : []) {
+    const { place, way, counts } = (item ?? {}) as Record<string, unknown>;
+    if (typeof place !== "string" || !place || place.length > 200 || typeof way !== "string" || (way !== "" && !Object.hasOwn(WAYS, way))) throw new InvalidInput("Choose from the list.");
+    if (counts) await query("DELETE FROM uncounted WHERE user_id = $1 AND place = $2 AND way = $3", [userId, place, way]);
+    else await query("INSERT INTO uncounted (user_id, place, way) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", [userId, place, way]);
+  }
+}
 
 const emptyDay = (day: string): DayTotals => ({ day, watching: 0, listening: 0, reading: 0, study: 0, speaking: 0 });
 const dayTotal = (d: DayTotals) => CATEGORIES.reduce((sum, c) => sum + d[c], 0);
@@ -61,64 +84,91 @@ export function streaks(activeDays: string[], today: string): { current: number;
   return { current, longest };
 }
 
-/** Any number of sites can be added to the extension, so the smallest are added up into one row. */
-export function foldSites(sources: Source[], most = 6): Source[] {
-  const sites = sources.filter((s) => s.name === "browser" && s.library);
-  if (sites.length <= most) return sources;
-  const rest = sites.slice(most - 1);
-  const sum = (of: "seconds" | "count") => rest.reduce((total, s) => total + s[of], 0);
-  const others = { name: "browser", library: `${rest.length} other sites`, seconds: sum("seconds"), count: sum("count") };
-  return [...sources.filter((s) => !rest.includes(s)), others].sort((x, y) => y.seconds - x.seconds);
+const originsOf = (userId: string) =>
+  query<Origin & Totals & { key: string }>(`SELECT ${ORIGIN}, ${ORIGIN_KEY} AS key, sum(seconds)::float8 AS seconds, 0 AS uncounted, count(*)::int AS count FROM entries WHERE user_id = $1 AND status = 'logged' GROUP BY 1, 2, 3, 4, 5`, [userId]);
+
+/**
+ * What somebody leaves out of their time, as origins to compare entries with.
+ * Which place an entry belongs to is only known in lib/places.ts, so the choices
+ * are turned into what the database can recognize.
+ */
+export async function leftOut(userId: string): Promise<string[]> {
+  const parts = await query<Part>("SELECT place, way FROM uncounted WHERE user_id = $1", [userId]);
+  if (parts.length === 0) return [];
+  return (await originsOf(userId)).filter((o) => parts.some((p) => samePart(p, partOf(o)))).map((o) => o.key);
+}
+
+export type Choice = Part & { counts: boolean };
+
+/** Everything that adds to somebody's time, most used first, followed by what is connected and has yet to. */
+export async function choices(userId: string): Promise<Choice[]> {
+  const [origins, connected, out] = await Promise.all([
+    originsOf(userId),
+    query<{ type: string }>("SELECT DISTINCT type FROM connections WHERE user_id = $1 ORDER BY type", [userId]),
+    query<Part>("SELECT place, way FROM uncounted WHERE user_id = $1 ORDER BY place, way", [userId]),
+  ]);
+  const used = addUpPlaces(origins, Infinity).flatMap((p): Part[] => (p.ways.length ? p.ways.map((w) => ({ place: p.name, way: w.way })) : [{ place: p.name, way: "" }]));
+  const coming = connected.flatMap(({ type }) => (type === "spotify" ? [SPOTIFY_MUSIC, SPOTIFY_PODCASTS] : [null]).map((library) => partOf({ source: type, library })));
+  const all = [...used, ...coming, ...out];
+  return all.filter((part, i) => all.findIndex((p) => samePart(p, part)) === i).map((part) => ({ ...part, counts: !out.some((o) => samePart(o, part)) }));
+}
+
+/** The places somebody uses most, to offer first when they log by hand. */
+export async function placesUsed(userId: string): Promise<string[]> {
+  return addUpPlaces(await originsOf(userId), Infinity).filter((p) => p.ways.length).slice(0, 8).map((p) => p.name);
 }
 
 export async function dashboard(user: User, language: string | null, range: Range): Promise<Dashboard> {
   const counted = language ? [language] : user.languages.map((l) => l.language);
-  const params = [user.id, user.timezone, user.day_start_hour, counted];
+  const [out, settings] = await Promise.all([leftOut(user.id), one<{ show_uncounted: boolean }>("SELECT show_uncounted FROM users WHERE id = $1", [user.id])]);
+  const params = [user.id, user.timezone, user.day_start_hour, counted, out];
+  const shown = settings?.show_uncounted ? "" : `AND ${COUNTS}`;
   const today = localDay(new Date(), user.timezone, user.day_start_hour);
   const yearStart = addDays(today, -364);
   const rangeStart = addDays(today, 1 - range);
 
-  const named = (column: string, extra = "") =>
+  const named = (column: string, extra: string) =>
     query<Named>(
-      `SELECT ${column} AS name, sum(seconds)::int AS seconds, count(*)::int AS count FROM entries
-       WHERE ${MINE} AND ${DAY} >= $5::date ${extra} GROUP BY 1 HAVING sum(seconds) > 0 ORDER BY 2 DESC LIMIT 8`,
+      `SELECT ${column} AS name, ${SUMS} FROM entries
+       WHERE ${MINE} AND ${DAY} >= $6::date ${extra} GROUP BY 1 HAVING sum(seconds) > 0 ORDER BY sum(seconds) DESC LIMIT 8`,
       [...params, rangeStart],
     );
 
-  const [daily, previous, allTime, activeDays, sources, titles, subtitles, review, live] = await Promise.all([
-    query<{ day: string; category: Category; seconds: number }>(
-      `SELECT ${DAY}::text AS day, category, sum(seconds)::int AS seconds FROM entries WHERE ${MINE} AND ${DAY} >= $5::date GROUP BY 1, 2`,
+  const [daily, previous, allTime, activeDays, places, titles, subtitles, review, live] = await Promise.all([
+    query<{ day: string; category: Category } & Totals>(
+      `SELECT ${DAY}::text AS day, category, ${SUMS} FROM entries WHERE ${MINE} AND ${DAY} >= $6::date ${shown} GROUP BY 1, 2`,
       [...params, yearStart],
     ),
     one<{ seconds: number; first: string | null }>(
-      `SELECT COALESCE(sum(seconds) FILTER (WHERE ${DAY} >= $5::date AND ${DAY} < $6::date), 0)::int AS seconds, min(${DAY})::text AS first
-       FROM entries WHERE ${MINE}`,
+      `SELECT COALESCE(sum(seconds) FILTER (WHERE ${DAY} >= $6::date AND ${DAY} < $7::date), 0)::int AS seconds, min(${DAY})::text AS first
+       FROM entries WHERE ${MINE} AND ${COUNTS}`,
       [...params, addDays(rangeStart, -range), rangeStart],
     ),
     one<{ seconds: number }>(
-      "SELECT COALESCE(sum(seconds), 0)::float8 AS seconds FROM entries WHERE user_id = $1 AND status = 'logged' AND language = ANY($2::text[])",
-      [user.id, counted],
+      `SELECT COALESCE(sum(seconds), 0)::float8 AS seconds FROM entries WHERE user_id = $1 AND status = 'logged' AND language = ANY($2::text[]) AND NOT ${ORIGIN_KEY} = ANY($3::text[])`,
+      [user.id, counted, out],
     ),
-    query<{ day: string }>(`SELECT DISTINCT ${DAY}::text AS day FROM entries WHERE ${MINE} AND seconds > 0`, params),
-    query<Source>(
-      `SELECT source AS name, CASE WHEN source = ANY($6::text[]) THEN library END AS library, sum(seconds)::int AS seconds, count(*)::int AS count FROM entries
-       WHERE ${MINE} AND ${DAY} >= $5::date GROUP BY 1, 2 HAVING sum(seconds) > 0 ORDER BY 3 DESC`,
-      [...params, rangeStart, SPLIT_SOURCES],
+    query<{ day: string }>(`SELECT DISTINCT ${DAY}::text AS day FROM entries WHERE ${MINE} AND ${COUNTS} AND seconds > 0`, params),
+    query<Origin & Totals>(
+      `SELECT ${ORIGIN}, ${SUMS} FROM entries
+       WHERE ${MINE} AND ${DAY} >= $6::date ${shown} GROUP BY 1, 2, 3, 4, 5 HAVING sum(seconds) > 0`,
+      [...params, rangeStart],
     ),
-    named("COALESCE(series, title)"),
-    named("COALESCE(subtitle_language, 'unknown')", "AND category = 'watching'"),
+    named("COALESCE(series, title)", shown),
+    named("COALESCE(subtitle_language, 'unknown')", `AND category = 'watching' AND ${COUNTS}`),
     one<{ n: number }>("SELECT count(*)::int AS n FROM entries WHERE user_id = $1 AND status = 'review'", [user.id]),
-    query<{ item: { title: string; series: string | null }; source: string; seconds: number; playing: boolean }>(
+    query<{ item: { title: string; series: string | null; library: string | null }; source: string; seconds: number; playing: boolean }>(
       `SELECT l.item, c.type AS source, l.seconds, l.playing FROM live_sessions l JOIN connections c ON c.id = l.connection_id
        WHERE c.user_id = $1 AND l.last_seen_at > now() - interval '45 seconds' ORDER BY l.started_at DESC`,
       [user.id],
     ),
   ]);
 
-  const byDay = new Map<string, DayTotals>();
+  const byDay = new Map<string, ShownDay>();
   for (const row of daily) {
-    const day = byDay.get(row.day) ?? emptyDay(row.day);
+    const day: ShownDay = byDay.get(row.day) ?? emptyDay(row.day);
     day[row.category] = row.seconds;
+    if (row.uncounted) day.uncounted = { ...day.uncounted, [row.category]: row.uncounted };
     byDay.set(row.day, day);
   }
   const lastDays = (count: number) => Array.from({ length: count }, (_, i) => addDays(today, i + 1 - count)).map((d) => byDay.get(d) ?? emptyDay(d));
@@ -132,14 +182,15 @@ export async function dashboard(user: User, language: string | null, range: Rang
     days,
     year: lastDays(365).map((d) => ({ day: d.day, seconds: dayTotal(d) })),
     rangeSeconds: days.reduce((sum, d) => sum + dayTotal(d), 0),
+    since: previous?.first && previous.first > rangeStart ? previous.first : null,
     previousSeconds: previous?.first && previous.first <= addDays(rangeStart, -range) ? previous.seconds : null,
     allTimeSeconds: allTime?.seconds ?? 0,
     streak: current,
     longestStreak: longest,
-    sources: foldSites(sources),
+    places: addUpPlaces(places),
     titles,
     subtitles,
     reviewCount: review?.n ?? 0,
-    nowPlaying: live.map((l) => ({ title: l.item.title, series: l.item.series, source: l.source, seconds: Math.round(l.seconds), playing: l.playing })),
+    nowPlaying: live.map((l) => ({ title: l.item.title, series: l.item.series, place: placeLabel({ source: l.source, library: l.item.library }), seconds: Math.round(l.seconds), playing: l.playing })),
   };
 }

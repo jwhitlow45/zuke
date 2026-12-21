@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS users (
   onboarded_at    TIMESTAMPTZ,
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Draw what is left out of the time in the graphs anyway, in muted colors.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS show_uncounted BOOLEAN NOT NULL DEFAULT false;
 CREATE UNIQUE INDEX IF NOT EXISTS users_username_idx ON users (lower(username));
 
 CREATE TABLE IF NOT EXISTS user_languages (
@@ -143,13 +145,27 @@ ALTER TABLE entries ADD COLUMN IF NOT EXISTS skipped_at TIMESTAMPTZ;
 -- The last running total its source reported, once that can differ from the time
 -- shown because somebody corrected it. Null means they are the same.
 ALTER TABLE entries ADD COLUMN IF NOT EXISTS reported INTEGER;
--- The browser extension names the site here. At first it left YouTube out.
+-- Where it was watched, only when somebody said so. Otherwise lib/places.ts works it out.
+ALTER TABLE entries ADD COLUMN IF NOT EXISTS site TEXT;
+-- Links and the followed playlist used to share the name of an imported history.
+UPDATE entries SET source = CASE WHEN external_id LIKE 'youtube-playlist:%' THEN 'youtube-playlist' ELSE 'link' END
+  WHERE source = 'youtube' AND external_id IS DISTINCT FROM NULL AND external_id NOT LIKE 'youtube-import:%';
+-- The browser extension names the site as the library. At first it left YouTube out.
 UPDATE entries SET library = CASE category WHEN 'listening' THEN 'YouTube Music' ELSE 'YouTube' END
   WHERE source = 'browser' AND library IS NULL AND media_ref ? 'youtube';
 -- Spotify's music and podcasts were not told apart at first.
-UPDATE entries SET library = CASE series WHEN 'Songs on Spotify' THEN 'Spotify music' ELSE 'Spotify podcasts' END WHERE source = 'spotify' AND library IS NULL;
+UPDATE entries SET library = CASE series WHEN 'Songs on Spotify' THEN 'Spotify (Music)' ELSE 'Spotify (Podcasts)' END WHERE source = 'spotify' AND library IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS entries_external_idx ON entries (user_id, external_id) WHERE external_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS entries_timeline_idx ON entries (user_id, status, occurred_at DESC);
+
+-- What somebody keeps out of their time: one way they use a place, such as the
+-- music on Spotify. Named as in lib/places.ts. The way is empty for what has no place.
+CREATE TABLE IF NOT EXISTS uncounted (
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  place   TEXT NOT NULL,
+  way     TEXT NOT NULL,
+  PRIMARY KEY (user_id, place, way)
+);
 
 -- Viewings deleted while their page may still be open and reporting. Cleared out after a week.
 CREATE TABLE IF NOT EXISTS deleted_viewings (

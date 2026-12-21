@@ -4,13 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useTransition } from "react";
 import { CATEGORIES, CATEGORY_LABELS, RANGES, type Range } from "@/lib/categories";
-import { clock, duration, plural } from "@/lib/format";
+import { clock, dayLabel, duration, plural, together } from "@/lib/format";
 import { languageName } from "@/lib/languages";
-import { sourceLabel } from "@/lib/sources/catalog";
 import type { Dashboard as Data } from "@/lib/stats";
 import { C, CATEGORY_COLOR, R } from "@/lib/theme";
 import { vesselInfo } from "@/lib/vessels";
-import { BarList, ShareBar, TimeChart, YearMap } from "../charts";
+import { BarList, PlaceList, ShareBar, TimeChart, YearMap } from "../charts";
 import { LivelyVessel } from "../Lively";
 import { Card, Chevron, Empty } from "../ui";
 
@@ -48,6 +47,7 @@ export function Dashboard({ data, languages, language, range, isNew, vessel }: {
 
   const total = CATEGORIES.reduce((s, c) => s + data.today[c], 0);
   const left = data.goalSeconds - total;
+  const counted = data.since ? data.days.filter((d) => d.day >= data.since!).length : range;
   const change = data.previousSeconds ? Math.round(((data.rangeSeconds - data.previousSeconds) / data.previousSeconds) * 100) : null;
   const otherSubtitles = data.subtitles.map((s) => s.name).filter((n) => n !== "none" && n !== "unknown" && !languages.includes(n)).sort();
   const subtitleColor = (name: string) =>
@@ -94,7 +94,7 @@ export function Dashboard({ data, languages, language, range, isNew, vessel }: {
             {data.nowPlaying.map((p, i) => (
               <div key={i} style={{ marginTop: 14, padding: "10px 14px", borderRadius: R.control, background: C.sunken, fontSize: 14 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 10, color: C.muted, fontSize: 13 }}>
-                  <span>{p.playing ? "Playing" : "Paused"} on {sourceLabel(p.source)}</span>
+                  <span>{p.playing ? "Playing" : "Paused"} on {p.place}</span>
                   <span style={{ fontVariantNumeric: "tabular-nums" }}>{clock(p.seconds)}</span>
                 </div>
                 <div style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.series ? `${p.series}: ${p.title}` : p.title}</div>
@@ -116,8 +116,8 @@ export function Dashboard({ data, languages, language, range, isNew, vessel }: {
                 {RANGES.map((r) => <button type="button" key={r} className="chip" aria-pressed={range === r} onClick={() => go({ range: r })}>{RANGE_LABELS[r]}</button>)}
               </div>
               <dl className="figures" style={{ marginBottom: 16 }}>
-                <Stat label={range === 365 ? "Past year" : `Past ${range} days`} value={duration(data.rangeSeconds)} note={change === null ? undefined : `${change >= 0 ? "Up" : "Down"} ${Math.abs(change)}% from before`} />
-                <Stat label="Average per day" value={duration(data.rangeSeconds / range)} />
+                <Stat label={data.since ? together(`Since ${dayLabel(data.since)}`) : range === 365 ? "Past year" : `Past ${range} days`} value={duration(data.rangeSeconds)} note={change === null ? undefined : `${change >= 0 ? "Up" : "Down"} ${Math.abs(change)}% from before`} />
+                <Stat label="Average per day" value={duration(data.rangeSeconds / counted)} />
                 <Stat label="Streak" value={plural(data.streak, "day")} note={`Longest: ${plural(data.longestStreak, "day")}`} />
                 <Stat label="All time" value={duration(data.allTimeSeconds)} />
               </dl>
@@ -135,7 +135,7 @@ export function Dashboard({ data, languages, language, range, isNew, vessel }: {
           <>
             <div className="columns two">
               <Card title="Most time with">{data.titles.length ? <BarList items={data.titles} /> : <Empty>Nothing in this period.</Empty>}</Card>
-              <Card title="Where it came from">{data.sources.length ? <BarList items={data.sources.map((s) => ({ ...s, name: sourceLabel(s.name, s.library) }))} /> : <Empty>Nothing in this period.</Empty>}</Card>
+              <Card title="Where it came from" aside={<Link href="/settings/counting" className="link" style={{ fontSize: 14 }}>What counts</Link>}>{data.places.length ? <PlaceList places={data.places} /> : <Empty>Nothing in this period.</Empty>}</Card>
             </div>
             <Card title="Past year"><YearMap year={data.year} /></Card>
           </>

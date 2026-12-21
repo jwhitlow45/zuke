@@ -15,7 +15,7 @@ import { Card, Notice, PageTitle } from "../ui";
 import { useAction } from "../useAction";
 import { newSession } from "../useViewing";
 
-export type Recent = { title: string; series: string | null; category: Category; language: string; seconds: number; subtitle_language: string | null; url: string | null };
+export type Recent = { title: string; series: string | null; category: Category; language: string; seconds: number; subtitle_language: string | null; url: string | null; place: string | null };
 
 const TIMER_KEY = "zuke-timer";
 type Timed = { started: number; stopped?: number };
@@ -83,9 +83,9 @@ function Episodes({ info, onUse }: { info: LinkInfo; onUse: (count: number) => v
 }
 
 /** What a link or an earlier entry fills in, but the person may have chosen first. */
-const CHOICES = ["category", "language", "subtitle_language", "when", "notes"] as const;
+const CHOICES = ["category", "kindChosen", "language", "subtitle_language", "when", "notes"] as const;
 
-export function Log({ languages, timezone, recent, shared }: { languages: string[]; timezone: string; recent: Recent[]; shared: string | null }) {
+export function Log({ languages, places, timezone, recent, shared }: { languages: string[]; places: string[]; timezone: string; recent: Recent[]; shared: string | null }) {
   const router = useRouter();
   const blank = emptyDraft(languages[0] ?? "ja");
   const [link, setLink] = useState(shared ?? "");
@@ -112,7 +112,7 @@ export function Log({ languages, timezone, recent, shared }: { languages: string
     setSaved(null);
   };
   const fill = (next: Partial<Draft>, keep: readonly (keyof Draft)[]) => {
-    const entered = { ...own.current, ...Object.fromEntries(Object.entries(typed.current).filter(([key, value]) => value !== draft[key as keyof Draft])) };
+    const entered = { ...own.current, ...Object.fromEntries(Object.entries(typed.current).filter(([key, value]) => value !== draft[key as keyof Draft] && (key !== "category" || typed.current.kindChosen))) };
     own.current = Object.fromEntries(Object.entries(entered).filter(([key]) => (keep as string[]).includes(key) || (key === "minutes" && timed.current)));
     load({ ...blank, ...next, ...own.current, source: next.source ?? (timed.current ? "timer" : undefined), estimated: next.estimated && !own.current.minutes });
   };
@@ -130,8 +130,11 @@ export function Log({ languages, timezone, recent, shared }: { languages: string
 
   const minutes = (seconds: number | null) => (seconds ? String(Math.round((seconds / 60) * 10) / 10) : "");
   const fromInfo = (i: LinkInfo, patch: Partial<Draft> = {}): Partial<Draft> => ({
-    title: i.title, series: i.series ?? "", category: i.category, url: i.url, source: i.source, media_ref: i.mediaRef, estimated: true, minutes: minutes(i.seconds),
-    language: i.language ?? blank.language, ...patch,
+    title: i.title, series: i.series ?? "", category: i.category, url: i.url,
+    // A page that only describes a show leaves the place to whoever watched it.
+    site: i.site ?? (typed.current.site === draft.site ? "" : typed.current.site),
+    source: i.source, media_ref: i.mediaRef, estimated: true, minutes: minutes(i.seconds),
+    language: i.language ?? blank.language, ...patch, whole: patch.minutes ?? minutes(i.seconds),
   });
 
   const look = (address: string) =>
@@ -219,7 +222,7 @@ export function Log({ languages, timezone, recent, shared }: { languages: string
               {recent.map((r, i) => (
                 <button
                   type="button" key={i} className="chip" style={{ flex: "none", maxWidth: 220 }}
-                  onClick={() => { setInfo(null); fill({ title: r.title, series: r.series ?? "", category: r.category, language: r.language, minutes: String(Math.round(r.seconds / 60)), subtitle_language: r.subtitle_language ?? "", url: r.url ?? "" }, ["when", "notes"]); }}
+                  onClick={() => { setInfo(null); fill({ title: r.title, series: r.series ?? "", category: r.category, language: r.language, minutes: String(Math.round(r.seconds / 60)), subtitle_language: r.subtitle_language ?? "", url: r.url ?? "", site: r.place ?? "" }, ["when", "notes"]); }}
                 >
                   <span className="one-line">{r.series ?? r.title}</span>
                 </button>
@@ -233,6 +236,7 @@ export function Log({ languages, timezone, recent, shared }: { languages: string
             key={version}
             draft={draft}
             languages={languages}
+            places={places}
             timezone={timezone}
             submitLabel="Log it"
             onChange={(d) => { typed.current = d; }}

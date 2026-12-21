@@ -4,10 +4,10 @@ import { available, finish } from "./helpers.mts";
 
 const { pool, query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
-const { recordBrowsing, siteOf, withoutSite } = await import("../lib/browser");
+const { recordBrowsing, withoutSite } = await import("../lib/browser");
 const { packExtension } = await import("../lib/extension");
 const { resolve } = await import("../lib/review");
-const { dashboard, foldSites } = await import("../lib/stats");
+const { dashboard } = await import("../lib/stats");
 const { readZip } = await import("../lib/zip");
 
 describe("the browser extension", () => {
@@ -54,7 +54,6 @@ describe("the browser extension", () => {
       ["Episode 2 – Natural Japanese", "nijapanese.com", "Episode 2 – Natural Japanese"], ["Netflix", "Netflix", "Netflix"], ["Watch", "example.com", "Watch"],
     ];
     for (const [page, site, title] of titles) assert.equal(withoutSite(page, site), title);
-    assert.deepEqual(["https://www.netflix.com/watch/1", "https://live.nicovideo.jp/x", "https://notnetflix.com/", "https://www.example.org/", "https://m.youtube.com/watch", "https://music.youtube.com/watch"].map((u) => siteOf(u).name), ["Netflix", "Niconico", "notnetflix.com", "example.org", "YouTube", "YouTube Music"]);
   });
 });
 
@@ -97,19 +96,8 @@ describe("time watched in a browser", { skip: !available && "no Postgres on loca
     } finally {
       globalThis.fetch = real;
     }
-    assert.deepEqual((await dashboard(other, null, 7)).sources, [
-      { name: "browser", library: "TVer", seconds: 420, count: 2 }, { name: "browser", library: "YouTube", seconds: 300, count: 1 }, { name: "browser", library: "YouTube Music", seconds: 60, count: 1 },
-    ]);
-  });
-
-  it("adds up the smallest sites when there are many", () => {
-    const plex = { name: "plex", library: null, seconds: 98, count: 1 };
-    const sites = (count: number) => Array.from({ length: count }, (_, i) => ({ name: "browser", library: `${i}.example`, seconds: 100 - i, count: 1 }));
-    assert.deepEqual(foldSites([plex, ...sites(6)]), [plex, ...sites(6)]);
-    const folded = foldSites([plex, ...sites(8)]);
-    assert.deepEqual(folded.slice(0, 2), [{ name: "browser", library: "3 other sites", seconds: 95 + 94 + 93, count: 3 }, sites(1)[0]]);
-    assert.equal(folded.length, 7);
-    assert.ok(folded.includes(plex));
+    const by = (seconds: number, count = 1) => ({ seconds, uncounted: 0, count, ways: [{ way: "browser", seconds, uncounted: 0, count }] });
+    assert.deepEqual((await dashboard(other, null, 7)).places, [{ name: "TVer", ...by(420, 2) }, { name: "YouTube", ...by(300) }, { name: "YouTube Music", ...by(60) }]);
   });
 
   it("keeps running totals, and refuses nonsense", async () => {

@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 
 import type http from "node:http";
@@ -9,7 +12,7 @@ const auth = await import("../lib/auth");
 const { observe } = await import("../lib/live");
 const { insertEntry } = await import("../lib/entries");
 const { resolve } = await import("../lib/review");
-const { DAY, dashboard } = await import("../lib/stats");
+const { choices, DAY, dashboard, setCounting } = await import("../lib/stats");
 const { localDay } = await import("../lib/time");
 const { totpAt, currentStep } = await import("../lib/totp");
 const { anki } = await import("../lib/sources/anki");
@@ -81,6 +84,37 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     await auth.changeLanguages(id, [{ language: "ja", goal_minutes: 45 }, { language: "ko", goal_minutes: null }]);
     assert.deepEqual(await totals(), [600, 600, 2700]);
     await assert.rejects(auth.changeLanguages(id, [{ language: "ja", goal_minutes: null }]), /at least one/);
+  });
+  it("leaves out what somebody does not want counted, and shows it only when asked", async () => {
+    const id = await auth.createAccount({ username: "music", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], invite: await auth.createInvite(userId, null) });
+    const session = await auth.startVerifiedSession(id, "");
+    const add = (library: string, series: string, seconds: number, daysAgo = 0) => transaction((db) => insertEntry(db, id, { category: "listening", title: "x", series, library, source: "spotify", occurred_at: new Date(Date.now() - daysAgo * 86_400_000), seconds, language: "ja" }));
+    await add("Spotify (Music)", "Songs on Spotify", 900);
+    await add("Spotify (Music)", "Songs on Spotify", 900, 1);
+    await add("Spotify (Podcasts)", "Nihongo con Teppei", 600);
+    await query("INSERT INTO connections (user_id, type, name) VALUES ($1, 'plex', 'Plex')", [id]);
+    const look = async () => dashboard((await auth.userForSession(session))!, null, 7);
+    const numbers = (d: Awaited<ReturnType<typeof look>>) => [d.today.listening, d.rangeSeconds, d.allTimeSeconds, d.streak, d.year.at(-2)!.seconds];
+    const all = await look();
+    assert.deepEqual(numbers(all), [1500, 2400, 2400, 2, 900]);
+    assert.equal(all.since, all.days.at(-2)!.day, "the days before the first one say nothing about somebody");
+
+    await setCounting(id, [{ place: "Spotify", way: "music", counts: false }]);
+    const hidden = await look();
+    assert.deepEqual(numbers(hidden), [600, 600, 600, 1, 0]);
+    assert.deepEqual([hidden.titles.map((t) => t.name), hidden.places[0]!.ways.map((w) => w.way), hidden.days.at(-1)!.uncounted], [["Nihongo con Teppei"], ["podcasts"], undefined]);
+    assert.deepEqual(await choices(id), [{ place: "Spotify", way: "music", counts: false }, { place: "Spotify", way: "podcasts", counts: true }, { place: "Plex", way: "app", counts: true }], "what is connected can be chosen before it is used");
+
+    await query("UPDATE users SET show_uncounted = true WHERE id = $1", [id]);
+    const shown = await look();
+    assert.deepEqual(numbers(shown), numbers(hidden), "seeing it changes no number");
+    await add("Spotify (Podcasts)", "Nihongo con Teppei", 60, 30);
+    assert.equal((await look()).since, null, "started before the range");
+    await query("DELETE FROM entries WHERE user_id = $1 AND seconds = 60", [id]);
+    assert.deepEqual([shown.days.at(-1)!.uncounted, shown.places[0]!.uncounted, shown.titles[0]], [{ listening: 900 }, 1800, { name: "Songs on Spotify", seconds: 0, uncounted: 1800, count: 2 }]);
+    await setCounting(id, [{ place: "Spotify", way: "music", counts: true }]);
+    assert.deepEqual(numbers(await look()), [1500, 2400, 2400, 2, 900]);
+    await assert.rejects(setCounting(id, [{ place: "Spotify", way: "nonsense", counts: false }]), /list/);
   });
   it("starts a day by the clock on the wall, also when the clocks change", async () => {
     for (const [at, day] of [["2026-03-08T08:30:00Z", "2026-03-08"], ["2026-03-08T07:59:00Z", "2026-03-07"], ["2026-11-01T08:30:00Z", "2026-10-31"], ["2026-11-01T09:00:00Z", "2026-11-01"]] as const) {
@@ -211,5 +245,25 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     stream!.write(chunk([[5, ["loungeScreenDisconnected", {}]]]));
     await seen(() => stream !== before && inside.state === 1);
     tv.stop();
+  });
+
+  it("takes the name of a playlist, and follows it when it changes", async () => {
+    const { youtubePlaylist } = await import("../lib/sources/youtubePlaylist");
+    const folder = await mkdtemp(join(tmpdir(), "zuke-"));
+    const path = process.env.PATH;
+    const named = (title: string) => writeFile(join(folder, "yt-dlp"), `#!/bin/sh\necho '${JSON.stringify({ title, entries: [] })}'\n`, { mode: 0o755 });
+    const c = { id: "p", user_id: userId, type: "youtube-playlist", name: "YouTube playlist", config: { url: "https://www.youtube.com/playlist?list=PLabcdefghijklmnop" }, secret: "", state: {}, allow_private: false };
+    const context = { targets: ["ja"], rules: [], timezone: "UTC", dayStartHour: 0 };
+    try {
+      process.env.PATH = `${folder}:${path}`;
+      await named("To watch");
+      const first = await youtubePlaylist.poll(c, context);
+      await named("Listening");
+      const second = await youtubePlaylist.poll({ ...c, state: first.state! }, context);
+      assert.deepEqual([first.name, second.name], ["To watch", "Listening"]);
+    } finally {
+      process.env.PATH = path;
+      await rm(folder, { recursive: true });
+    }
   });
 });

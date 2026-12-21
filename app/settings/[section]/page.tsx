@@ -1,18 +1,19 @@
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { Decks } from "@/components/pages/Decks";
-import { Password, People, Rules, SignOut, Time, Tokens, TwoFactor, type Member, type Rule, type Token } from "@/components/pages/Settings";
+import { Counting, Password, People, Rules, SignOut, Time, Tokens, TwoFactor, type Member, type Rule, type Token } from "@/components/pages/Settings";
 import { SettingsFrame } from "@/components/SettingsFrame";
 import { Shell } from "@/components/Shell";
 import { Card, PageTitle } from "@/components/ui";
 import { mfaRequired, type User } from "@/lib/auth";
 import { listConnections } from "@/lib/connections";
-import { query } from "@/lib/db";
+import { one, query } from "@/lib/db";
 import { languageName } from "@/lib/languages";
 import { requireUser } from "@/lib/session";
+import { choices } from "@/lib/stats";
 import { WITH_DECKS } from "@/lib/sources/catalog";
 
-type Section = { title: string; note?: string; show: (user: User) => ReactNode | Promise<ReactNode> };
+type Section = { title: string; note?: ReactNode; show: (user: User) => ReactNode | Promise<ReactNode> };
 
 const SECTIONS: Record<string, Section> = {
   time: { title: "Time zone", note: "Decides which day something counts for.", show: (user) => <Time user={user} timezones={Intl.supportedValuesOf("timeZone")} /> },
@@ -24,6 +25,13 @@ const SECTIONS: Record<string, Section> = {
   shortcuts: {
     title: "Phone shortcuts", note: "Open or log something from another app.",
     show: async (user) => <Tokens tokens={await query<Token>("SELECT id, name, to_char(last_used_at AT TIME ZONE $2, 'Mon FMDD') AS last_used FROM api_tokens WHERE user_id = $1 ORDER BY created_at", [user.id, user.timezone])} />,
+  },
+  counting: {
+    title: "What counts", note: <>Turn off what should not add to your time, such as{"\u00a0"}music. It{"\u00a0"}stays in your{"\u00a0"}History.</>,
+    show: async (user) => {
+      const [list, settings] = await Promise.all([choices(user.id), one<{ show_uncounted: boolean }>("SELECT show_uncounted FROM users WHERE id = $1", [user.id])]);
+      return <Counting choices={list} show={settings!.show_uncounted} />;
+    },
   },
   choices: {
     title: "Language choices", note: "Answers Zuke uses when a show does not say what language it is in.",

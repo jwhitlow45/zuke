@@ -2,6 +2,7 @@ import type { Category } from "./categories";
 import { InvalidInput } from "./entries";
 import { guessOriginalLanguage, languageOfScript, normalizeLanguage } from "./languages";
 import { request } from "./net";
+import { knownSite, siteAt } from "./places";
 import { isoDurationSeconds, lookupPlaylist, lookupVideo, youtubeIds, ytDlp } from "./youtube";
 
 /** Turns a pasted link into a filled in log form. */
@@ -10,6 +11,8 @@ export type LinkInfo = {
   kind: "single" | "episodes" | "choices" | "playlist";
   url: string;
   source: string;
+  /** Where it is watched, or null for a page that only describes it. */
+  site: string | null;
   category: Category;
   title: string;
   series: string | null;
@@ -40,19 +43,19 @@ const YTDLP_HOSTS = [
 ];
 const onHost = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
 
-async function fromYoutube(address: string, ids: { video: string | null; playlist: string | null }): Promise<LinkInfo> {
+async function fromYoutube(address: string, ids: { video: string | null; playlist: string | null }): Promise<Described> {
   if (ids.video) {
     const video = await lookupVideo(ids.video);
     if (!video) throw new InvalidInput("YouTube has no details for that video. It may be private or removed.");
     return {
-      kind: "single", url: `https://www.youtube.com/watch?v=${video.id}`, source: "youtube", category: "watching", title: video.title,
+      kind: "single", url: `https://www.youtube.com/watch?v=${video.id}`, source: "link", category: "watching", title: video.title,
       series: video.channel, seconds: video.seconds || null, language: video.language ?? video.likelyLanguage, mediaRef: { youtube: video.id },
     };
   }
   if (ids.playlist) {
     const list = await lookupPlaylist(ids.playlist);
     return {
-      kind: "playlist", url: address, source: "youtube", category: "watching", title: list.title, series: null, language: null, mediaRef: {},
+      kind: "playlist", url: address, source: "link", category: "watching", title: list.title, series: null, language: null, mediaRef: {},
       playlistId: list.id, seconds: list.videos.reduce((sum, v) => sum + (v.seconds ?? 0), 0),
       choices: list.videos.map((v) => ({ title: v.title, seconds: v.seconds, url: `https://www.youtube.com/watch?v=${v.id}` })),
     };
@@ -60,7 +63,7 @@ async function fromYoutube(address: string, ids: { video: string | null; playlis
   throw new InvalidInput("Paste a link to a video or a playlist.");
 }
 
-async function fromAnilist(address: string, id: string, mal: boolean): Promise<LinkInfo> {
+async function fromAnilist(address: string, id: string, mal: boolean): Promise<Described> {
   type Reply = { data?: { Media?: { id: number; title: { native?: string; english?: string; romaji?: string }; episodes?: number; duration?: number; countryOfOrigin?: string } } };
   const reply = await getJson<Reply>("https://graphql.anilist.co", {
     method: "POST",
@@ -80,7 +83,7 @@ async function fromAnilist(address: string, id: string, mal: boolean): Promise<L
   };
 }
 
-async function fromTmdb(address: string, kind: string, id: string): Promise<LinkInfo> {
+async function fromTmdb(address: string, kind: string, id: string): Promise<Described> {
   const key = process.env.TMDB_API_KEY;
   if (!key) throw new InvalidInput("TMDB links need a TMDB_API_KEY on the server.");
   type Reply = { title?: string; name?: string; runtime?: number; episode_run_time?: number[]; number_of_episodes?: number; original_language?: string; last_episode_to_air?: { runtime?: number } };
@@ -119,7 +122,7 @@ export function readFeed(xml: string) {
   return { title: field(head, "title") ?? "Podcast", language: normalizeLanguage(field(head, "language")), items };
 }
 
-function feedInfo(address: string, xml: string): LinkInfo {
+function feedInfo(address: string, xml: string): Described {
   const feed = readFeed(xml);
   if (feed.items.length === 0) throw new InvalidInput("That feed has no episodes.");
   return {
@@ -129,7 +132,7 @@ function feedInfo(address: string, xml: string): LinkInfo {
   };
 }
 
-async function fromApple(address: string, showId: string, episodeId: string | null): Promise<LinkInfo> {
+async function fromApple(address: string, showId: string, episodeId: string | null): Promise<Described> {
   type Reply = { results: { wrapperType?: string; kind?: string; trackId?: number; trackName?: string; trackTimeMillis?: number; collectionName?: string; feedUrl?: string; episodeGuid?: string }[] };
   const { results } = await getJson<Reply>(`https://itunes.apple.com/lookup?id=${showId}&entity=podcastEpisode&limit=200`);
   const show = results.find((r) => r.feedUrl);
@@ -139,7 +142,7 @@ async function fromApple(address: string, showId: string, episodeId: string | nu
   // outlive their web hosts, though, and Apple still has their recent episodes.
   const info = await request(show.feedUrl, { allowPrivate: false, maxBytes: 40 * 1024 * 1024 }).then(
     ({ text }) => feedInfo(address, text),
-    (err: unknown): LinkInfo => {
+    (err: unknown): Described => {
       if (episodes.length === 0) throw err;
       const title = show.collectionName ?? show.trackName ?? "Podcast";
       return {
@@ -159,7 +162,7 @@ async function fromApple(address: string, showId: string, episodeId: string | nu
   };
 }
 
-async function fromYtDlp(address: string): Promise<LinkInfo> {
+async function fromYtDlp(address: string): Promise<Described> {
   type Reply = { title?: string; duration?: number; uploader?: string; channel?: string; series?: string; language?: string; vcodec?: string; extractor_key?: string; id?: string };
   const v = JSON.parse(await ytDlp(["-J", "--no-playlist", "--skip-download", "--", address])) as Reply;
   const series = v.series ?? v.channel ?? v.uploader ?? null;
@@ -171,7 +174,7 @@ async function fromYtDlp(address: string): Promise<LinkInfo> {
 }
 
 /** Any other page: whatever it says about itself in its metadata. */
-async function fromPage(address: string): Promise<LinkInfo> {
+async function fromPage(address: string): Promise<Described> {
   const page = await request(address, { allowPrivate: false, headers: { "User-Agent": "Mozilla/5.0 (compatible; Zuke)", Accept: "text/html,application/rss+xml,*/*" }, maxBytes: 40 * 1024 * 1024 });
   if (/^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*<rss[\s>]/i.test(page.text)) return feedInfo(address, page.text);
   const meta = (name: string) => {
@@ -188,7 +191,10 @@ async function fromPage(address: string): Promise<LinkInfo> {
   };
 }
 
-export async function lookupLink(address: string): Promise<LinkInfo> {
+/** What a page says about itself, which leaves out where it is watched. */
+type Described = Omit<LinkInfo, "site">;
+
+async function describe(address: string): Promise<Described> {
   // Share sheets often send "Title https://link" as one string.
   const found = /https?:\/\/[^\s<>"]+/i.exec(address)?.[0];
   if (!found || !URL.canParse(found) || found.length > 2000) throw new InvalidInput("Paste a full link, starting with https://.");
@@ -206,4 +212,12 @@ export async function lookupLink(address: string): Promise<LinkInfo> {
   if (apple && host === "podcasts.apple.com") return fromApple(found, apple, /^\d+$/.exec(url.searchParams.get("i") ?? "")?.[0] ?? null);
   if (YTDLP_HOSTS.some((d) => onHost(host, d))) return fromYtDlp(found);
   return fromPage(found);
+}
+
+export async function lookupLink(address: string): Promise<LinkInfo> {
+  const info = await describe(address);
+  // Taken from the link as it came, since YouTube Music's turn into plain YouTube ones.
+  const asked = /https?:\/\/[^\s<>"]+/i.exec(address)![0];
+  const kind = knownSite(asked)?.kind;
+  return { ...info, site: info.source === "podcast" ? (knownSite(asked)?.name ?? null) : siteAt(asked), category: kind && info.category === "watching" ? kind : info.category };
 }

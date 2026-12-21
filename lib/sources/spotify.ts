@@ -2,6 +2,7 @@ import { languageOfScript, normalizeLanguage } from "../languages";
 import { pickRule } from "../decide";
 import type { Playing } from "../live";
 import { request, requestJson } from "../net";
+import { SPOTIFY_MUSIC, SPOTIFY_PODCASTS } from "../places";
 import { str, type Connection, type Source } from "./types";
 
 /**
@@ -13,9 +14,6 @@ import { str, type Connection, type Source } from "./types";
  */
 
 export const SPOTIFY_SONGS = "Songs on Spotify";
-/** Kept as the library, so that the stats can tell the two apart. */
-export const SPOTIFY_MUSIC = "Spotify music";
-export const SPOTIFY_PODCASTS = "Spotify podcasts";
 export const SPOTIFY_SCOPE = "user-read-currently-playing user-read-playback-state";
 const ACCOUNTS = "https://accounts.spotify.com";
 

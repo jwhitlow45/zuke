@@ -8,7 +8,7 @@ import { Reload, SignOut } from "./pages/Settings";
 import { SaveFile } from "./SaveFile";
 import { Chevron, PageTitle } from "./ui";
 
-type Summary = { broken: string | null; choices: number; shortcuts: string | null; decks: string | null; people: number };
+type Summary = { broken: string | null; choices: number; shortcuts: string | null; decks: string | null; people: number; uncounted: number };
 
 const Row = ({ href, label, value, current }: { href: string; label: string; value?: ReactNode; current: boolean }) => (
   <li>
@@ -38,6 +38,7 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
             (SELECT count(*)::int FROM language_rules WHERE user_id = $1) AS choices,
             (SELECT string_agg(name, ', ' ORDER BY created_at) FROM api_tokens WHERE user_id = $1) AS shortcuts,
             (SELECT string_agg(name, ', ' ORDER BY created_at) FROM connections WHERE user_id = $1 AND type = ANY($2::text[])) AS decks,
+            (SELECT count(*)::int FROM uncounted WHERE user_id = $1) AS uncounted,
             (SELECT count(*)::int FROM users) AS people`,
     [user.id, WITH_DECKS],
   ))!;
@@ -50,12 +51,13 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
         <nav aria-label="Main settings" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
           {main("/sources", <>Sources{s.broken && <span className="count">!<span className="sr-only"> {s.broken} has a problem</span></span>}</>, current === "/settings")}
           {main("/import", "Import")}
-          <SaveFile path="/api/export.csv" name="zuke.csv" className="button">Export</SaveFile>
+          <SaveFile path="/api/export.csv" name="zuke.csv" className="button" ask={{ title: "Export your log?", about: <>Everything in it, as a spreadsheet{"\u00a0"}file.</> }}>Export</SaveFile>
         </nav>
       </div>
       <div className="settings-page">{children}</div>
       <nav className="settings-list" aria-label="More settings">
         <Group title="Tracking">
+          {row("/settings/counting", "What counts", s.uncounted ? `${s.uncounted} left out` : "Everything")}
           {row("/settings/choices", "Language choices", s.choices ? `${s.choices} remembered` : "None yet")}
           {row("/settings/decks", "Flash card decks", s.decks ?? "None yet")}
           {row("/settings/shortcuts", "Phone shortcuts", s.shortcuts ?? "None yet")}

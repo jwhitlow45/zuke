@@ -1,7 +1,8 @@
 import { InvalidInput, judge, LIMITS, parseEntry, type NewEntry } from "./entries";
 import type { Rule } from "./decide";
 import { languageOfScript } from "./languages";
-import { SPOTIFY_MUSIC, SPOTIFY_PODCASTS, SPOTIFY_SONGS } from "./sources/spotify";
+import { SPOTIFY_MUSIC, SPOTIFY_PODCASTS } from "./places";
+import { SPOTIFY_SONGS } from "./sources/spotify";
 import { dayStart, readDate } from "./time";
 import { youtubeIds } from "./youtube";
 import { isZip, readZip } from "./zip";
@@ -52,7 +53,7 @@ const csvCell = (value: unknown) => {
 const plainCell = (value: string | undefined) => value?.replace(/^'(?=[=+\-@])/, "");
 export const toCsv = (header: string[], rows: unknown[][]) => [header, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
 
-const EXPECTED = "date, title, minutes, category, language, series, url, subtitles, notes";
+const EXPECTED = "date, title, minutes, category, language, series, url, subtitles, notes, site";
 
 /** Zuke's own format, which is also what the export writes. */
 export function readZukeCsv(text: string, targets: string[], timezone: string): NewEntry[] {
@@ -69,7 +70,7 @@ export function readZukeCsv(text: string, targets: string[], timezone: string): 
       const entry = parseEntry(
         {
           title: plainCell(r.title), seconds: Number(r.minutes) * 60, category: (r.category || "watching").toLowerCase(), language: r.language, series: plainCell(r.series),
-          url: r.url, notes: plainCell(r.notes), subtitle_language: r.subtitles, units: r.units, unit_name: plainCell(r.unit_name), source: "import", occurred_at: occurred,
+          url: r.url, notes: plainCell(r.notes), subtitle_language: r.subtitles, units: r.units, unit_name: plainCell(r.unit_name), site: plainCell(r.site), source: "import", occurred_at: occurred,
         },
         targets,
       );

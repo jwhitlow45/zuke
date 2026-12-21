@@ -6,8 +6,8 @@ import { useState } from "react";
 import { CATEGORY_LABELS, type Category } from "@/lib/categories";
 import { dayLabel, duration, plural } from "@/lib/format";
 import { languageName } from "@/lib/languages";
-import { sourceLabel, SPLIT_SOURCES } from "@/lib/sources/catalog";
-import { C, CATEGORY_COLOR, R } from "@/lib/theme";
+import { NAMED_BY_LIBRARY, placeLabel } from "@/lib/places";
+import { C, CATEGORY_COLOR, muted, R } from "@/lib/theme";
 import { wallClock } from "@/lib/time";
 import { api } from "../api";
 import { EntryForm, type Draft } from "../EntryForm";
@@ -18,14 +18,18 @@ import { useAction } from "../useAction";
 export type HistoryEntry = {
   id: string;
   day: string;
-  /** The whole day, of which this page may show only a part. */
+  /** What counts of the whole day, of which this page may show only a part. */
   day_seconds: number;
+  /** False for what somebody leaves out of their time. */
+  counts: boolean;
   language: string | null;
   category: Category;
   title: string;
   series: string | null;
-  source: string;
-  library: string | null;
+  /** The place somebody chose, the one shown, and that one with how it got here, such as "YouTube (TV)". */
+  site: string | null;
+  place: string | null;
+  from: string;
   url: string | null;
   occurred_at: string;
   seconds: number;
@@ -41,19 +45,20 @@ export type HistoryEntry = {
 
 const subtitles = (e: HistoryEntry) => (e.subtitle_language === "none" ? "no subs" : e.subtitle_language ? `${languageName(e.subtitle_language)} subs` : null);
 
-function Row({ entry, languages, timezone }: { entry: HistoryEntry; languages: string[]; timezone: string }) {
+function Row({ entry, languages, places, timezone }: { entry: HistoryEntry; languages: string[]; places: string[]; timezone: string }) {
   const router = useRouter();
   const [mode, setMode] = useState<"closed" | "open" | "edit">("closed");
   const [confirming, setConfirming] = useState(false);
   const { busy, error, run } = useAction();
   const go = (next: typeof mode) => { setMode(next); setConfirming(false); };
   const draft: Draft = {
-    title: entry.title, series: entry.series ?? "", category: entry.category, language: entry.language ?? languages[0] ?? "ja", minutes: String(Math.round((entry.seconds / 60) * 10) / 10),
+    title: entry.title, series: entry.series ?? "", category: entry.category, site: entry.place ?? "", language: entry.language ?? languages[0] ?? "ja", minutes: String(Math.round((entry.seconds / 60) * 10) / 10),
     when: wallClock(new Date(entry.occurred_at), timezone), subtitle_language: entry.subtitle_language ?? "", url: entry.url ?? "", notes: entry.notes ?? "",
   };
   const named = entry.series && entry.series !== entry.title;
   const detail = [
-    sourceLabel(entry.source, entry.library),
+    entry.counts ? null : "Not counted",
+    entry.from,
     languages.length > 1 || (entry.language && !languages.includes(entry.language)) ? languageName(entry.language) : null,
     entry.category === "watching" ? subtitles(entry) : null,
     entry.units ? `${entry.units.toLocaleString("en")} ${entry.unit_name}` : null,
@@ -65,13 +70,13 @@ function Row({ entry, languages, timezone }: { entry: HistoryEntry; languages: s
         type="button" className="tap-row" aria-expanded={mode !== "closed"} onClick={() => go(mode === "closed" ? "open" : "closed")}
         style={{ width: "100%", border: 0, background: "none", textAlign: "left", padding: "7px 0", display: "grid", gridTemplateColumns: "10px minmax(0,1fr) auto", gap: 10, lineHeight: 1.4, alignItems: "start" }}
       >
-        <span aria-hidden style={{ width: 10, height: 10, borderRadius: 3, marginTop: 7, background: CATEGORY_COLOR[entry.category] }} />
+        <span aria-hidden style={{ width: 10, height: 10, borderRadius: 3, marginTop: 7, background: entry.counts ? CATEGORY_COLOR[entry.category] : muted(CATEGORY_COLOR[entry.category]) }} />
         <span style={{ minWidth: 0 }}>
           <span className="sr-only">{CATEGORY_LABELS[entry.category]}: </span>
           <span className={mode === "closed" ? "one-line" : undefined} style={{ display: "block", overflowWrap: "anywhere" }}><strong style={{ fontWeight: 600 }}>{named ? entry.series : entry.title}</strong>{named && ` ${entry.title}`}</span>
           <span className={mode === "closed" ? "one-line" : undefined} style={{ display: "block", color: C.muted, fontSize: 13, overflowWrap: "anywhere" }}>{detail.join(" · ")}</span>
         </span>
-        <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>{entry.estimated && <span style={{ color: C.muted, fontWeight: 400 }}>about </span>}{duration(entry.seconds)}</span>
+        <span style={{ fontVariantNumeric: "tabular-nums", ...(entry.counts ? { fontWeight: 600 } : { color: C.muted }) }}>{entry.estimated && <span style={{ color: C.muted, fontWeight: 400 }}>about </span>}{duration(entry.seconds)}</span>
       </button>
       {mode === "open" && (
         <div style={{ padding: "0 0 16px 20px", display: "grid", gap: 12, fontSize: 15 }}>
@@ -94,10 +99,10 @@ function Row({ entry, languages, timezone }: { entry: HistoryEntry; languages: s
       {mode === "edit" && (
         <div style={{ padding: "4px 0 20px" }}>
           <EntryForm
-            languages={languages} timezone={timezone} submitLabel="Save changes" draft={draft} onCancel={() => go("open")}
+            languages={languages} places={places} timezone={timezone} submitLabel="Save changes" draft={draft} onCancel={() => go("open")}
             onSubmit={async (body, typed) => {
               // The boxes show less than is stored, so what was not touched goes back exactly as it came.
-              const kept = { ...(typed.minutes === draft.minutes && { seconds: entry.seconds }), ...(typed.when === draft.when && { occurred_at: entry.occurred_at }), units: entry.units, unit_name: entry.unit_name };
+              const kept = { ...(typed.minutes === draft.minutes && { seconds: entry.seconds }), ...(typed.when === draft.when && { occurred_at: entry.occurred_at }), ...(typed.site === draft.site && { site: entry.site }), units: entry.units, unit_name: entry.unit_name };
               await api(`entries/${entry.id}`, { method: "PATCH", body: { ...body, ...kept } });
               go("closed");
               router.refresh();
@@ -122,7 +127,7 @@ export function Tabs({ current, reviewCount }: { current: "history" | "review" |
   );
 }
 
-export function History({ entries, languages, timezone, search, page, hasMore }: { entries: HistoryEntry[]; languages: string[]; timezone: string; search: string; page: number; hasMore: boolean }) {
+export function History({ entries, languages, places, timezone, search, page, hasMore }: { entries: HistoryEntry[]; languages: string[]; places: string[]; timezone: string; search: string; page: number; hasMore: boolean }) {
   const days = Map.groupBy(entries, (e) => e.day);
   const link = (p: number) => `/history?${new URLSearchParams({ ...(search && { q: search }), ...(p > 1 && { page: String(p) }) })}`;
   return (
@@ -135,7 +140,7 @@ export function History({ entries, languages, timezone, search, page, hasMore }:
       <div className="columns">
         {[...days].map(([day, list]) => (
           <Card key={day} title={dayLabel(day, { weekday: "short", month: "short", day: "numeric", year: "numeric" })} aside={<span style={{ color: C.muted, fontVariantNumeric: "tabular-nums" }}>{duration(list[0]!.day_seconds)}</span>} style={{ paddingBottom: 8 }}>
-            <ul>{list.map((e) => <Row key={e.id} entry={e} languages={languages} timezone={timezone} />)}</ul>
+            <ul>{list.map((e) => <Row key={e.id} entry={e} languages={languages} places={places} timezone={timezone} />)}</ul>
           </Card>
         ))}
       </div>
@@ -182,7 +187,7 @@ function ReviewCard({ group: g, languages, skipped }: { group: Group; languages:
         <h2 style={{ fontSize: 17, overflowWrap: "anywhere" }}>{g.name}</h2>
         <strong style={{ fontVariantNumeric: "tabular-nums" }}>{duration(g.seconds)}</strong>
       </div>
-      <p style={{ color: C.muted, fontSize: 14 }}>{[sourceLabel(g.source, g.library), !SPLIT_SOURCES.includes(g.source) && g.library, plural(g.count, "session")].filter(Boolean).join(" · ")}</p>
+      <p style={{ color: C.muted, fontSize: 14 }}>{[placeLabel(g), !NAMED_BY_LIBRARY.includes(g.source) && g.library, plural(g.count, "session")].filter(Boolean).join(" · ")}</p>
       {g.reason && <p style={{ marginTop: 6, fontSize: 15 }}>{g.reason}</p>}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
         {ordered.map((l, i) => <button type="button" key={l} className={i === 0 ? "button primary" : "button"} disabled={busy} onClick={() => answer("count", l)}>Count as {languageName(l)}</button>)}

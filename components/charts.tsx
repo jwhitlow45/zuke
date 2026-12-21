@@ -1,20 +1,23 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { CATEGORIES, CATEGORY_LABELS, type Category } from "@/lib/categories";
 import { dayLabel, duration, plural } from "@/lib/format";
-import { C, CATEGORY_COLOR } from "@/lib/theme";
+import { WAYS, type PlaceTotals, type Totals as Sum } from "@/lib/places";
+import { C, CATEGORY_COLOR, muted } from "@/lib/theme";
 
 type Totals = Record<Category, number>;
-type Day = { day: string } & Totals;
+/** `uncounted` is drawn on top in muted colors, and is part of no number but its own. */
+type Uncounted = { uncounted?: Partial<Totals> };
+type Day = { day: string } & Totals & Uncounted;
 
-const totalOf = (d: Totals) => CATEGORIES.reduce((sum, c) => sum + d[c], 0);
+const totalOf = (d: Partial<Totals> = {}) => CATEGORIES.reduce((sum, c) => sum + (d[c] ?? 0), 0);
 
-const Swatch = ({ category }: { category: Category }) => (
-  <span aria-hidden style={{ width: 10, height: 10, borderRadius: 3, background: CATEGORY_COLOR[category], flex: "none" }} />
+const Swatch = ({ category, faint }: { category: Category; faint?: boolean }) => (
+  <span aria-hidden style={{ width: 10, height: 10, borderRadius: 3, background: faint ? muted(CATEGORY_COLOR[category]) : CATEGORY_COLOR[category], flex: "none" }} />
 );
 
-export function Legend({ shown, goal }: { shown: Category[]; goal: number }) {
+export function Legend({ shown, left, goal }: { shown: Category[]; left: Category[]; goal: number }) {
   return (
     <ul style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", fontSize: 13, color: C.muted }}>
       {shown.map((c) => (
@@ -23,6 +26,7 @@ export function Legend({ shown, goal }: { shown: Category[]; goal: number }) {
           {CATEGORY_LABELS[c]}
         </li>
       ))}
+      {left[0] && <li style={{ display: "flex", alignItems: "center", gap: 7, whiteSpace: "nowrap" }}><Swatch category={left[0]} faint />Not counted</li>}
       {goal > 0 && (
         <li style={{ display: "flex", alignItems: "center", gap: 7 }}>
           <span aria-hidden style={{ width: 16, borderTop: `2px dashed ${C.muted}` }} />
@@ -42,7 +46,7 @@ function scale(max: number) {
   return { top: step * count, ticks: Array.from({ length: count + 1 }, (_, i) => i * step) };
 }
 
-type Bucket = { key: string; label: string; short: string } & Totals;
+type Bucket = { key: string; label: string; short: string } & Totals & Uncounted;
 
 /** Daily bars up to a month. Beyond that a bar per day would be thinner than a finger, so weeks. */
 function buckets(days: Day[]): Bucket[] {
@@ -57,7 +61,8 @@ function buckets(days: Day[]): Bucket[] {
   for (let end = days.length; end > 0; end -= 7) {
     const week = days.slice(Math.max(0, end - 7), end);
     const sum = Object.fromEntries(CATEGORIES.map((c) => [c, week.reduce((s, d) => s + d[c], 0)])) as Totals;
-    out.unshift({ ...sum, key: week[0]!.day, label: `Week of ${dayLabel(week[0]!.day)}`, short: dayLabel(week[0]!.day) });
+    const uncounted = Object.fromEntries(CATEGORIES.map((c) => [c, week.reduce((s, d) => s + (d.uncounted?.[c] ?? 0), 0)]));
+    out.unshift({ ...sum, uncounted, key: week[0]!.day, label: `Week of ${dayLabel(week[0]!.day)}`, short: dayLabel(week[0]!.day) });
   }
   return out;
 }
@@ -71,16 +76,16 @@ export function TimeChart({ title, days, goalSeconds }: { title: string; days: D
   const data = buckets(days);
   const daily = days.length <= 31;
   const goal = daily && goalSeconds > 0 ? goalSeconds : 0;
-  const { top, ticks } = scale(Math.max(60, goal, ...data.map(totalOf)));
+  const { top, ticks } = scale(Math.max(60, goal, ...data.map((d) => totalOf(d) + totalOf(d.uncounted))));
   const shown = CATEGORIES.filter((c) => data.some((d) => d[c] > 0));
+  const left = CATEGORIES.filter((c) => data.some((d) => d.uncounted?.[c]));
   // Four or five labels are the most that fit side by side on a phone.
   const labelEvery = data.length <= 7 ? 1 : Math.ceil(data.length / 4.5);
   const picked = active === null ? null : data[active];
   const parts = picked ? shown.filter((c) => picked[c] > 0) : [];
+  const skipped = totalOf(picked?.uncounted);
   const HEIGHT = 190;
   const LABELS = 24;
-  // Room for two lines, whatever is in them. More would push the bars down from under the finger that picked one.
-  const READOUT = 44;
 
   // Worked out from the position, because a finger keeps talking to the bar it first landed on, however far it moves.
   const follow = (e: PointerEvent<HTMLElement>) => {
@@ -98,7 +103,7 @@ export function TimeChart({ title, days, goalSeconds }: { title: string; days: D
   }, [isPicked]);
 
   return (
-    <figure ref={figure}>
+    <figure ref={figure} className="time-chart" data-crowded={shown.length + Number(left.length > 0) + Number(goal > 0) > 6 || undefined}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 2 }}>
         <h2 style={{ fontSize: 17, whiteSpace: "nowrap" }}>{title}</h2>
         <span role="status" className="one-line" style={{ marginLeft: "auto", fontSize: 14 }}>{picked && !table && <><strong>{duration(totalOf(picked))}</strong> <span style={{ color: C.muted }}>{picked.label}</span></>}</span>
@@ -108,11 +113,11 @@ export function TimeChart({ title, days, goalSeconds }: { title: string; days: D
       </div>
       {table ? (
         // Exactly as tall as the graph it stands in for, so nothing below it moves.
-        <div className="scroll-table" tabIndex={0} aria-label={title} style={{ height: READOUT + 12 + HEIGHT + LABELS }}>
+        <div className="scroll-table" tabIndex={0} aria-label={title} style={{ height: `calc(var(--readout) + ${12 + HEIGHT + LABELS}px)` }}>
           <table style={{ fontVariantNumeric: "tabular-nums", fontSize: 14 }}>
             <thead>
               <tr>
-                {["", "Total", ...shown].map((h, i) => (
+                {["", "Total", ...shown, ...(left.length ? ["Not counted"] : [])].map((h, i) => (
                   <th key={i} scope="col" style={{ textAlign: i ? "right" : "left", padding: "4px 0 4px 10px", fontWeight: 600, fontSize: 13, color: C.muted, whiteSpace: "nowrap" }}>
                     {CATEGORIES.includes(h as Category) ? <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Swatch category={h as Category} />{CATEGORY_LABELS[h as Category]}</span> : h}
                   </th>
@@ -125,6 +130,7 @@ export function TimeChart({ title, days, goalSeconds }: { title: string; days: D
                   <th scope="row" style={{ textAlign: "left", fontWeight: 400, padding: "4px 0", whiteSpace: "nowrap" }}>{d.label}</th>
                   <td style={{ textAlign: "right", padding: "4px 0 4px 10px", fontWeight: 600 }}>{totalOf(d) ? duration(totalOf(d)) : "0"}</td>
                   {shown.map((c) => <td key={c} style={{ textAlign: "right", padding: "4px 0 4px 10px", color: d[c] ? undefined : C.muted }}>{d[c] ? duration(d[c]) : "0"}</td>)}
+                  {left.length > 0 && <td style={{ textAlign: "right", padding: "4px 0 4px 10px", color: C.muted }}>{totalOf(d.uncounted) ? duration(totalOf(d.uncounted)) : "0"}</td>}
                 </tr>
               ))}
             </tbody>
@@ -132,20 +138,21 @@ export function TimeChart({ title, days, goalSeconds }: { title: string; days: D
         </div>
       ) : (
         <>
-        <div style={{ height: READOUT, marginBottom: 12 }}>
-          {picked && parts.length > 0 ? (
+        <div style={{ height: "var(--readout)", marginBottom: 12 }}>
+          {picked && (parts.length > 0 || skipped > 0) ? (
             <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", color: C.muted, fontSize: 13 }}>
               {parts.map((c) => (
                 <span key={c} style={{ display: "inline-flex", alignItems: "center", gap: 7, whiteSpace: "nowrap" }}>
                   <Swatch category={c} />
                   {/* All five names would need a third line. The colors are the same as in the legend this stands in for. */}
-                  <span className={parts.length > 4 ? "sr-only" : undefined}>{CATEGORY_LABELS[c]}</span>
+                  <span className={parts.length + Number(skipped > 0) > 4 ? "sr-only" : undefined}>{CATEGORY_LABELS[c]}</span>
                   <span style={{ color: C.text }}>{duration(picked[c])}</span>
                 </span>
               ))}
+              {skipped > 0 && <span style={{ display: "inline-flex", alignItems: "center", gap: 7, whiteSpace: "nowrap" }}><Swatch category={left.find((c) => picked.uncounted?.[c])!} faint />Not counted {duration(skipped)}</span>}
             </div>
           ) : (
-            <Legend shown={shown.length ? shown : ["watching"]} goal={goal} />
+            <Legend shown={shown.length || left.length ? shown : ["watching"]} left={left} goal={goal} />
           )}
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", columnGap: 8 }} onPointerLeave={(e) => { if (e.pointerType === "mouse") setActive(null); }}>
@@ -165,12 +172,13 @@ export function TimeChart({ title, days, goalSeconds }: { title: string; days: D
                 <button
                   key={d.key}
                   type="button"
-                  aria-label={`${d.label}: ${duration(totalOf(d))}`}
+                  aria-label={`${d.label}: ${duration(totalOf(d))}${totalOf(d.uncounted) ? `, and ${duration(totalOf(d.uncounted))} not counted` : ""}`}
                   onFocus={() => setActive(i)}
                   onClick={() => setActive(i)}
                   style={{ flex: 1, minWidth: 0, border: 0, padding: 0, background: active === i ? C.sunken : "none", display: "flex", flexDirection: "column", justifyContent: "flex-end", alignItems: "center" }}
                 >
-                  <span className="grow-up" style={{ animationDelay: `${Math.round((i / data.length) * 260)}ms`, display: "flex", flexDirection: "column", width: "calc(100% - 2px)", maxWidth: 24, height: `${(totalOf(d) / top) * 100}%`, gap: 2, borderRadius: "4px 4px 0 0", overflow: "hidden", opacity: isPicked && active !== i ? 0.4 : 1, transition: "opacity .12s" }}>
+                  <span className="grow-up" style={{ animationDelay: `${Math.round((i / data.length) * 260)}ms`, display: "flex", flexDirection: "column", width: "calc(100% - 2px)", maxWidth: 24, height: `${((totalOf(d) + totalOf(d.uncounted)) / top) * 100}%`, gap: 2, borderRadius: "4px 4px 0 0", overflow: "hidden", opacity: isPicked && active !== i ? 0.4 : 1, transition: "opacity .12s" }}>
+                    {[...left].reverse().map((c) => d.uncounted?.[c] ? <span key={`left ${c}`} style={{ flex: `${d.uncounted[c]} 0 0`, minHeight: 1, background: muted(CATEGORY_COLOR[c]) }} /> : null)}
                     {[...shown].reverse().filter((c) => d[c] > 0).map((c) => (
                       <span key={c} style={{ flex: `${d[c]} 0 0`, minHeight: 1, background: CATEGORY_COLOR[c] }} />
                     ))}
@@ -253,19 +261,70 @@ export function YearMap({ year }: { year: { day: string; seconds: number }[] }) 
   );
 }
 
-export function BarList({ items }: { items: { name: string; seconds: number; count: number }[] }) {
-  const max = Math.max(...items.map((i) => i.seconds), 1);
+const wholeOf = (s: Sum) => s.seconds + s.uncounted;
+
+/** Behind the text rather than under it, which halves the height of the list. What does not count is the paler end of it. */
+function Bar({ of, max, children }: { of: Sum; max: number; children?: ReactNode }) {
+  const counted = `${(of.seconds / Math.max(1, wholeOf(of))) * 100}%`;
+  return (
+    <span aria-hidden className="grow-across" style={{ position: "absolute", inset: 0, width: `${Math.max(1, (wholeOf(of) / max) * 100)}%`, borderRadius: "0 6px 6px 0", background: `linear-gradient(to right, ${C.bar} ${counted}, ${muted(C.bar)} ${counted})`, overflow: "hidden", display: "flex", alignItems: "end", gap: 2 }}>{children}</span>
+  );
+}
+
+const Time = ({ of }: { of: Sum }) => (
+  <span style={{ position: "relative", fontVariantNumeric: "tabular-nums", ...(of.seconds ? { fontWeight: 600 } : { color: C.muted }) }}>{duration(of.seconds || of.uncounted)}{!of.seconds && <span className="sr-only"> not counted</span>}</span>
+);
+
+export function BarList({ items }: { items: ({ name: string } & Sum)[] }) {
+  const max = Math.max(...items.map(wholeOf), 1);
   return (
     // Without a least width of 0, one long name makes the whole card wider than the phone.
     <ol style={{ display: "grid", gap: 4, gridTemplateColumns: "minmax(0,1fr)" }}>
       {items.map((i) => (
         <li key={i.name} title={plural(i.count, "entry", "entries")} style={{ position: "relative", display: "flex", justifyContent: "space-between", gap: 12, padding: "5px 10px", fontSize: 15 }}>
-          {/* Behind the text rather than under it, which halves the height of the list. */}
-          <span aria-hidden className="grow-across" style={{ position: "absolute", inset: 0, width: `${Math.max(1, (i.seconds / max) * 100)}%`, borderRadius: "0 6px 6px 0", background: C.bar }} />
-          <span className="one-line" style={{ position: "relative" }}>{i.name}</span>
-          <span style={{ position: "relative", fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>{duration(i.seconds)}</span>
+          <Bar of={i} max={max} />
+          <span className="one-line" style={{ position: "relative", color: i.seconds ? undefined : C.muted }}>{i.name}</span>
+          <Time of={i} />
         </li>
       ))}
+    </ol>
+  );
+}
+
+const colorOf = (w: PlaceTotals["ways"][number]) => (w.seconds ? WAYS[w.way].color : muted(WAYS[w.way].color));
+
+/**
+ * Time per place. One that was used in several ways, such as YouTube on a TV and
+ * in a browser, shows its share of each along the foot of its bar, where the
+ * colors stay clear of the text, with a key right below.
+ */
+export function PlaceList({ places }: { places: PlaceTotals[] }) {
+  const max = Math.max(...places.map(wholeOf), 1);
+  return (
+    <ol style={{ display: "grid", gap: 4, gridTemplateColumns: "minmax(0,1fr)" }}>
+      {places.map((p) => {
+        const split = p.ways.length > 1;
+        const only = p.ways.length === 1 && p.ways[0]!.way !== "app" ? p.ways[0]!.way : null;
+        return (
+          <li key={p.name} title={plural(p.count, "entry", "entries")}>
+            <div style={{ position: "relative", display: "flex", justifyContent: "space-between", gap: 12, padding: split ? "5px 10px 9px" : "5px 10px", fontSize: 15 }}>
+              <Bar of={p} max={max}>{split && p.ways.map((w) => <span key={w.way} style={{ flex: `${wholeOf(w)} 0 0`, minWidth: 3, height: 5, background: colorOf(w) }} />)}</Bar>
+              <span className="one-line" style={{ position: "relative", color: p.seconds ? undefined : C.muted }}>{p.name}{only && <span style={{ color: C.muted }}> ({WAYS[only].label})</span>}</span>
+              <Time of={p} />
+            </div>
+            {split && (
+              <ul style={{ display: "flex", flexWrap: "wrap", gap: "0 12px", padding: "3px 10px 5px", fontSize: 13, color: C.muted }}>
+                {p.ways.map((w) => (
+                  <li key={w.way} style={{ display: "flex", alignItems: "center", gap: 5, whiteSpace: "nowrap" }}>
+                    <span aria-hidden style={{ width: 8, height: 8, borderRadius: 3, background: colorOf(w) }} />
+                    {WAYS[w.way].label} <span style={{ fontVariantNumeric: "tabular-nums", color: w.seconds ? C.text : undefined }}>{duration(wholeOf(w))}</span>{!w.seconds && <span className="sr-only"> not counted</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        );
+      })}
     </ol>
   );
 }

@@ -16,10 +16,12 @@ import { hasDictionary, languageName, normalizeLanguage } from "@/lib/languages"
 import { explainError } from "@/lib/net";
 import { lookupLink } from "@/lib/links";
 import { browse, mediaTranscript, picture, resetSubtitles, shiftSubtitles, startStream, streamPart, subtitleChoices, applySubtitles } from "@/lib/media";
+import { placeOf, type Origin } from "@/lib/places";
 import { recordWatching } from "@/lib/player";
 import { resolve } from "@/lib/review";
 import { clearSessionCookie, clientInfo, currentUser, rememberVessel, sessionToken, setSessionCookie } from "@/lib/session";
 import { isVessel } from "@/lib/vessels";
+import { PLAYED, setCounting } from "@/lib/stats";
 import { isTimezone } from "@/lib/time";
 import { youtubeTranscript } from "@/lib/transcripts";
 import { deliverWords, knownWords, listWords, removeWord, saveWord } from "@/lib/words";
@@ -278,9 +280,11 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       if (id === "sign-in") return json(await beginSignIn(user, body, publicOrigin(req)));
       return json({ id: await createConnection(user, body) }, 201);
     case "settings": {
-      // Either part can be sent alone, since each has a screen of its own.
+      // Each part can be sent alone, since each has a screen of its own.
       if (body.languages !== undefined) await auth.setLanguages(user.id, auth.parseLanguages(body.languages));
       if (body.changes !== undefined) await auth.changeLanguages(user.id, body.changes);
+      if (body.counting !== undefined) await setCounting(user.id, body.counting);
+      if (typeof body.show_uncounted === "boolean") await query("UPDATE users SET show_uncounted = $2 WHERE id = $1", [user.id, body.show_uncounted]);
       if (body.timezone !== undefined || body.day_start_hour !== undefined) {
         const hour = Number(body.day_start_hour);
         if (!isTimezone(body.timezone)) throw new InvalidInput("Choose a time zone.");
@@ -406,7 +410,7 @@ async function ingest(body: Body, user: auth.User): Promise<Response> {
     if (info.language && !targets.includes(info.language) && body.language === undefined) throw new InvalidInput(`"${info.title}" is in ${languageName(info.language)}, which you are not learning here.`);
     if (info.seconds === null && body.seconds === undefined) throw new InvalidInput(`"${info.title}" does not say how long it is. Send seconds too.`);
     input = {
-      title: info.title, series: info.series, seconds: info.seconds, category: info.category, source: info.source, media_ref: info.mediaRef, estimated: body.seconds === undefined,
+      title: info.title, series: info.series, seconds: info.seconds, category: info.category, site: info.site, source: info.source, media_ref: info.mediaRef, estimated: body.seconds === undefined,
       ...body, url: info.url, language: body.language ?? info.language ?? undefined,
     };
   }
@@ -482,13 +486,13 @@ export async function GET(req: NextRequest, { params }: Context) {
       case "words.txt":
         return download("zuke-anki.txt", "text/plain", ankiFile(await listWords(user.id, 100_000)));
       case "export.csv": {
-        const rows = await query<Record<string, unknown>>(
-          `SELECT occurred_at, title, round(seconds / 60.0, 2)::text AS minutes, category, language, series, url, subtitle_language, notes, source, units, unit_name
+        const rows = await query<Record<string, unknown> & Origin>(
+          `SELECT occurred_at, title, round(seconds / 60.0, 2)::text AS minutes, category, language, series, url, subtitle_language, notes, source, units, unit_name, site, library, ${PLAYED} AS played
            FROM entries WHERE user_id = $1 AND status = 'logged' ORDER BY occurred_at`,
           [user.id],
         );
-        const header = ["date", "title", "minutes", "category", "language", "series", "url", "subtitles", "notes", "source", "units", "unit_name"];
-        return download("zuke.csv", "text/csv", toCsv(header, rows.map((r) => Object.values(r))));
+        const header = ["date", "title", "minutes", "category", "language", "series", "url", "subtitles", "notes", "source", "units", "unit_name", "site"];
+        return download("zuke.csv", "text/csv", toCsv(header, rows.map(({ library, played, ...r }) => Object.values({ ...r, site: placeOf({ ...r, library, played }).site }))));
       }
       default:
         return notFound();
@@ -519,9 +523,9 @@ export async function PATCH(req: NextRequest, context: Context) {
       const e = parseEntry(body, user.languages.map((l) => l.language));
       const rows = await query(
         // Remembers what its source had reported, so the next report adds to the corrected time and does not replace it.
-        `UPDATE entries SET status = 'logged', reported = COALESCE(reported, seconds), title = $3, series = $4, category = $5, language = $6, seconds = $7, occurred_at = $8, subtitle_language = $9, url = $10, notes = $11
+        `UPDATE entries SET status = 'logged', reported = COALESCE(reported, seconds), title = $3, series = $4, category = $5, language = $6, seconds = $7, occurred_at = $8, subtitle_language = $9, url = $10, notes = $11, site = $12
          WHERE id::text = $1 AND user_id = $2 RETURNING id`,
-        [id, user.id, e.title, e.series, e.category, e.language, Math.round(e.seconds), e.occurred_at, e.subtitle_language, e.url, e.notes],
+        [id, user.id, e.title, e.series, e.category, e.language, Math.round(e.seconds), e.occurred_at, e.subtitle_language, e.url, e.notes, e.site],
       );
       return rows.length ? ok() : notFound();
     }

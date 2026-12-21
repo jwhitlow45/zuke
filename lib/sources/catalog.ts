@@ -109,14 +109,7 @@ const OTHER_LABELS: Record<string, string> = {
   link: "Link", anilist: "AniList", podcast: "Podcast", browser: "Browser",
 };
 
-/** Sources that cover several things worth telling apart, which their entries name as the library. */
-export const SPLIT_SOURCES = ["browser", "spotify"];
-
-export function sourceLabel(type: string, library?: string | null): string {
-  if (library && type === "browser") return `${library}\u00a0(browser)`;
-  if (library && SPLIT_SOURCES.includes(type)) return library;
-  return CATALOG.find((c) => c.type === type)?.label ?? OTHER_LABELS[type] ?? type;
-}
+export const sourceLabel = (type: string) => CATALOG.find((c) => c.type === type)?.label ?? OTHER_LABELS[type] ?? type;
 
 /** The apps whose decks can be looked after in Zuke. */
 export const WITH_DECKS = CATALOG.filter((c) => c.words).map((c) => c.type);

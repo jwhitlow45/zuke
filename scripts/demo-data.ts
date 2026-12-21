@@ -11,16 +11,18 @@ import { insertEntry, type NewEntry } from "../lib/entries";
 const USERNAME = "demo";
 const PASSWORD = "pickled plums";
 
-type Show = { series: string; title: (n: number) => string; category: Category; source: string; library?: string; minutes: number; subtitles?: string | null; weight: number; estimated?: boolean };
+type Show = { series: string; title: (n: number) => string; category: Category; source: string; library?: string; played?: string; minutes: number; subtitles?: string | null; weight: number; estimated?: boolean };
 
 const SHOWS: Show[] = [
   { series: "Shirokuma Cafe", title: (n) => `S01E${String((n % 50) + 1).padStart(2, "0")}`, category: "watching", source: "plex", minutes: 24, subtitles: "ja", weight: 9 },
   { series: "Midnight Diner", title: (n) => `S01E${String((n % 10) + 1).padStart(2, "0")}`, category: "watching", source: "browser", library: "Netflix", minutes: 23, subtitles: "en", weight: 5 },
+  { series: "Kitchen Diaries", title: (n) => `Episode ${n + 1}`, category: "watching", source: "youtube-tv", minutes: 19, subtitles: "none", weight: 6 },
+  { series: "Shirokuma Cafe", title: (n) => `S02E${String((n % 20) + 1).padStart(2, "0")}`, category: "watching", source: "player", played: "plex", minutes: 24, subtitles: "ja", weight: 2 },
   { series: "Comprehensible Japanese", title: (n) => `Story ${n + 1}`, category: "watching", source: "browser", library: "YouTube", minutes: 11, subtitles: "ja", weight: 4 },
   { series: "Terrace House", title: (n) => `Week ${(n % 46) + 1}`, category: "watching", source: "jellyfin", minutes: 38, subtitles: "none", weight: 3 },
   { series: "Slow Japanese Walks", title: (n) => `朝の散歩 #${n + 1}`, category: "watching", source: "youtube", minutes: 17, subtitles: "none", weight: 7 },
-  { series: "Nihongo con Teppei", title: (n) => `第${n + 1}回`, category: "listening", source: "spotify", library: "Spotify podcasts", minutes: 15, weight: 8 },
-  { series: "Songs on Spotify", title: () => "Songs", category: "listening", source: "spotify", library: "Spotify music", minutes: 34, weight: 4 },
+  { series: "Nihongo con Teppei", title: (n) => `第${n + 1}回`, category: "listening", source: "spotify", library: "Spotify (Podcasts)", minutes: 15, weight: 8 },
+  { series: "Songs on Spotify", title: () => "Songs", category: "listening", source: "spotify", library: "Spotify (Music)", minutes: 34, weight: 4 },
   { series: "コンビニ人間", title: () => "Audiobook", category: "listening", source: "audiobookshelf", minutes: 31, weight: 4 },
   { series: "よつばと！", title: (n) => `Volume ${(n % 15) + 1}`, category: "reading", source: "manual", minutes: 26, weight: 3 },
   { series: "Tutor", title: () => "Conversation lesson", category: "speaking", source: "manual", minutes: 45, weight: 1 },
@@ -63,7 +65,7 @@ async function main() {
       const at = new Date(day);
       at.setHours(daysAgo === 0 ? 0 : 8 + Math.floor(next() * 14), Math.floor(next() * 60), 0, 0);
       entries.push({
-        category: show.category, title: show.title(daysAgo + i), series: show.series, source: show.source, library: show.library ?? null, language: "ja", occurred_at: at,
+        category: show.category, title: show.title(daysAgo + i), series: show.series, source: show.source, library: show.library ?? null, media_ref: show.played ? { [show.played]: "demo" } : {}, language: "ja", occurred_at: at,
         seconds: show.minutes * 60 * (0.6 + next() * 0.5), subtitle_language: show.subtitles ?? null, language_reason: show.source === "manual" ? null : "The audio track is Japanese.",
       });
     }

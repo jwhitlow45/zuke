@@ -2,9 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { CATEGORIES, CATEGORY_LABELS, SPEAKING_PRESETS, STUDY_PRESETS, type Category } from "@/lib/categories";
-import { CATEGORY_COLOR } from "@/lib/theme";
+import { C, CATEGORY_COLOR } from "@/lib/theme";
+import { duration } from "@/lib/format";
+import { knownSite, placeNamed, siteAt } from "@/lib/places";
 import { fromWallClock } from "@/lib/time";
 import { LanguageSelect } from "./LanguageSelect";
+import { PlaceSelect } from "./PlaceSelect";
 import { Field, Notice } from "./ui";
 import { useAction } from "./useAction";
 import { useFocusFirst } from "./useFocusFirst";
@@ -15,8 +18,14 @@ export type Draft = {
   title: string;
   series: string;
   category: Category;
+  /** Whether somebody pressed the kind. One that was only worked out gives way to a better guess. */
+  kindChosen?: boolean;
+  /** Where it was watched. */
+  site: string;
   language: string;
   minutes: string;
+  /** How long all of it is, in minutes, for something that may not have been watched to the end. */
+  whole?: string;
   /** Date and time in the zone from Settings, as the browser's own input wants it. Empty means now. */
   when: string;
   subtitle_language: string;
@@ -27,13 +36,32 @@ export type Draft = {
   estimated?: boolean;
 };
 
-export const emptyDraft = (language: string): Draft => ({ title: "", series: "", category: "watching", language, minutes: "", when: "", subtitle_language: "", url: "", notes: "" });
+export const emptyDraft = (language: string): Draft => ({ title: "", series: "", category: "watching", site: "", language, minutes: "", when: "", subtitle_language: "", url: "", notes: "" });
 
 const QUICK_MINUTES = [10, 20, 25, 30, 45, 60];
 
-export function EntryForm({ draft, languages, timezone, submitLabel, onSubmit, onChange, onCancel }: {
+/** Sets the minutes to a share of the whole, for a video that was left partway. */
+function Part({ whole, minutes, onChange }: { whole: number; minutes: number; onChange: (minutes: string) => void }) {
+  const percent = Math.min(100, Math.round((minutes / whole) * 100));
+  return (
+    <label style={{ display: "grid", gap: 6, minWidth: 0 }}>
+      <span style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 14, whiteSpace: "nowrap" }}>
+        <span style={{ fontWeight: 600 }}>How much</span>
+        <span style={{ color: C.muted, fontVariantNumeric: "tabular-nums" }}>{percent === 100 ? "All" : `${percent}%`} of{"\u00a0"}{duration(whole * 60)}</span>
+      </span>
+      <input
+        type="range" min={1} max={100} value={Math.max(1, percent)} aria-valuetext={`${percent}%, ${duration(minutes * 60)}`} style={{ height: 46 }}
+        onChange={(e) => onChange(String(Math.round((whole * Number(e.target.value)) / 10) / 10))}
+      />
+    </label>
+  );
+}
+
+export function EntryForm({ draft, languages, places, timezone, submitLabel, onSubmit, onChange, onCancel }: {
   draft: Draft;
   languages: string[];
+  /** Where this person has watched things before. */
+  places: string[];
   timezone: string;
   submitLabel: string;
   onSubmit: (body: Record<string, unknown>, typed: Draft) => Promise<void>;
@@ -47,6 +75,13 @@ export function EntryForm({ draft, languages, timezone, submitLabel, onSubmit, o
   const { busy, error, run } = useAction();
   const form = useFocusFirst(Boolean(onCancel));
   const set = (patch: Partial<Draft>) => setDraft((old) => ({ ...old, ...patch }));
+  /** A place says what kind of immersion it is for, until somebody says otherwise. */
+  const at = (site: string, d: Draft): Partial<Draft> => {
+    const kind = placeNamed(site)?.kind;
+    // What is being edited already has the kind it was given.
+    return { site, ...(kind && !d.kindChosen && !onCancel && { category: kind }) };
+  };
+  const place = (site: string, more: Partial<Draft> = {}) => setDraft((old) => ({ ...old, ...more, ...at(site, old) }));
   const presets = d.category === "study" ? STUDY_PRESETS : d.category === "speaking" ? SPEAKING_PRESETS : [];
   const hasSubtitles = d.category === "watching";
 
@@ -61,7 +96,7 @@ export function EntryForm({ draft, languages, timezone, submitLabel, onSubmit, o
         e.preventDefault();
         void run(() =>
           onSubmit({
-            title: d.title, series: d.series || null, category: d.category, language: d.language, seconds: Number(d.minutes) * 60,
+            title: d.title, series: d.series || null, category: d.category, site: d.site.trim() || null, language: d.language, seconds: Number(d.minutes) * 60,
             occurred_at: d.when ? fromWallClock(d.when, timezone).toISOString() : undefined, subtitle_language: hasSubtitles ? d.subtitle_language || null : null,
             url: d.url || null, notes: d.notes || null, source: d.source, media_ref: d.media_ref, estimated: d.estimated,
           }, d),
@@ -72,7 +107,7 @@ export function EntryForm({ draft, languages, timezone, submitLabel, onSubmit, o
         <legend className="sr-only">Kind</legend>
         <div className="kinds">
           {CATEGORIES.map((c) => (
-            <button type="button" key={c} aria-pressed={d.category === c} onClick={() => set({ category: c })}>
+            <button type="button" key={c} aria-pressed={d.category === c} onClick={() => set({ category: c, kindChosen: true })}>
               <span aria-hidden style={{ width: 10, height: 10, borderRadius: 3, background: CATEGORY_COLOR[c] }} />
               {CATEGORY_LABELS[c]}
             </button>
@@ -83,7 +118,7 @@ export function EntryForm({ draft, languages, timezone, submitLabel, onSubmit, o
       <Field label="Title"><input className="field" value={d.title} onChange={(e) => set({ title: e.target.value })} maxLength={300} required /></Field>
       {presets.length > 0 && (
         <div className="scroll-x chips" style={{ marginTop: -4 }}>
-          {presets.map((p) => <button type="button" key={p} className="chip" aria-pressed={d.title === p} onClick={() => set({ title: p })}>{p}</button>)}
+          {presets.map((p) => <button type="button" key={p} className="chip" aria-pressed={d.title === p} onClick={() => place(placeNamed(p)?.name ?? d.site, { title: p })}>{p}</button>)}
         </div>
       )}
 
@@ -91,9 +126,14 @@ export function EntryForm({ draft, languages, timezone, submitLabel, onSubmit, o
         <Field label="Minutes">
           <input className="field" type="number" inputMode="decimal" min={0} max={1440} step="any" value={d.minutes} onChange={(e) => set({ minutes: e.target.value, estimated: false })} required />
         </Field>
-        <div className="scroll-x chips" style={{ gap: 6, padding: "3px 0" }}>
+        {Number(d.whole) > 0 ? <Part whole={Number(d.whole)} minutes={Number(d.minutes)} onChange={(minutes) => set({ minutes, estimated: false })} /> : <div className="scroll-x chips" style={{ gap: 6, padding: "3px 0" }}>
           {QUICK_MINUTES.map((m) => <button type="button" key={m} className="chip" style={{ padding: "6px 12px" }} aria-pressed={Number(d.minutes) === m} onClick={() => set({ minutes: String(m), estimated: false })}>{m}</button>)}
-        </div>
+        </div>}
+      </div>
+
+      <div className="pair">
+        <Field label="Where"><PlaceSelect value={d.site} kind={d.category} used={places} onChange={(site) => place(site)} /></Field>
+        <Field label="Series or channel"><input className="field" value={d.series} onChange={(e) => set({ series: e.target.value })} maxLength={200} /></Field>
       </div>
 
       <div className={hasSubtitles ? "pair" : undefined}>
@@ -106,14 +146,23 @@ export function EntryForm({ draft, languages, timezone, submitLabel, onSubmit, o
       </div>
 
       <details className="more">
-        <summary>Date, series, link, and{"\u00a0"}notes</summary>
+        <summary>Date, link, and{"\u00a0"}notes</summary>
         <div style={{ display: "grid", gap: 14, marginTop: 10 }}>
           {/* A row of its own. Half of one cuts off the time. */}
           <Field label="When (empty for now)"><input className="field" type="datetime-local" value={d.when} onChange={(e) => set({ when: e.target.value })} /></Field>
-          <div className="pair">
-            <Field label="Series or channel"><input className="field" value={d.series} onChange={(e) => set({ series: e.target.value })} maxLength={200} /></Field>
-            <Field label="Link"><input className="field" type="url" inputMode="url" value={d.url} onChange={(e) => set({ url: e.target.value })} /></Field>
-          </div>
+          <Field label="Link">
+            <input
+              className="field" type="url" inputMode="url" value={d.url}
+              onChange={(e) => {
+                const url = e.target.value;
+                // A place that came from the link goes with it. One that was chosen stays until the link names a better one.
+                const site = knownSite(url)?.name ?? (d.site === siteAt(d.url) ? "" : d.site);
+                place(site, { url });
+              }}
+              // Any other site goes by its address, which is only complete once somebody is done typing.
+              onBlur={() => { if (!d.site) place(siteAt(d.url) ?? ""); }}
+            />
+          </Field>
           <Field label="Notes"><textarea className="field" rows={2} value={d.notes} onChange={(e) => set({ notes: e.target.value })} maxLength={2000} /></Field>
         </div>
       </details>

@@ -1,6 +1,7 @@
 import type { User } from "./auth";
 import { countViewing, InvalidInput, judge, languageContext, LIMITS, webUrl, type Observed } from "./entries";
 import { languageOfScript, normalizeLanguage } from "./languages";
+import { knownSite, siteAt } from "./places";
 import { lookupVideo, videoItem, youtubeIds } from "./youtube";
 
 /**
@@ -10,30 +11,6 @@ import { lookupVideo, videoItem, youtubeIds } from "./youtube";
  * and names is decided here, because somebody would have to install the
  * extension again to get a change to it.
  */
-
-/** `spoken` is for sites with nearly everything in one language. `made` is only a hint, for sites that also offer dubs. */
-type Site = { name: string; spoken?: string; made?: string };
-const SITES: Record<string, Site> = {
-  // Before youtube.com, which it also ends with.
-  "music.youtube.com": { name: "YouTube Music" },
-  "youtube.com": { name: "YouTube" },
-  "netflix.com": { name: "Netflix" },
-  "crunchyroll.com": { name: "Crunchyroll", made: "ja" },
-  "hidive.com": { name: "HIDIVE", made: "ja" },
-  "disneyplus.com": { name: "Disney+" },
-  "primevideo.com": { name: "Prime Video" },
-  "viki.com": { name: "Viki" },
-  "tver.jp": { name: "TVer", spoken: "ja" },
-  "nicovideo.jp": { name: "Niconico", spoken: "ja" },
-  "abema.tv": { name: "ABEMA", spoken: "ja" },
-  "unext.jp": { name: "U-NEXT", made: "ja" },
-};
-
-export function siteOf(address: string): Site {
-  const host = new URL(address).hostname.replace(/^www\./, "");
-  const known = Object.keys(SITES).find((s) => host === s || host.endsWith(`.${s}`));
-  return known ? SITES[known]! : { name: host };
-}
 
 const string = (value: unknown) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, LIMITS.title) || null : null);
 
@@ -78,23 +55,24 @@ async function describe(url: string, input: Record<string, unknown>): Promise<Ob
   const playing = (input.playing ?? {}) as { title?: unknown; series?: unknown; audio?: { language?: unknown; name?: unknown } | null; subtitles?: unknown };
   const audio = { language: string(playing.audio?.language), title: string(playing.audio?.name), selected: true };
   const subtitleLanguage = playing.subtitles === "none" ? "none" : normalizeLanguage(string(playing.subtitles));
-  const category = input.kind === "audio" || new URL(url).hostname === "music.youtube.com" ? "listening" : "watching";
+  const site = knownSite(url);
+  const name = siteAt(url) ?? new URL(url).hostname;
+  const category = input.kind === "audio" || site?.kind === "listening" ? "listening" : "watching";
 
-  const site = siteOf(url);
   const id = youtubeIds(url)?.video;
   if (id) {
     const video = await lookupVideo(id);
     if (!video) return null;
     const item = videoItem(video, subtitleLanguage);
-    return { ...item, category, library: site.name, tracks: audio.language ? [audio] : item.tracks };
+    return { ...item, category, library: name, tracks: audio.language ? [audio] : item.tracks };
   }
 
   const page = string(input.page);
-  const title = string(playing.title) ?? string(input.session_title) ?? string(input.heading) ?? (page && withoutSite(page, site.name)) ?? site.name;
-  const series = [string(playing.series), string(input.show), string(input.session_album), string(input.session_artist)].find((s) => s && s !== title && s !== site.name) ?? null;
+  const title = string(playing.title) ?? string(input.session_title) ?? string(input.heading) ?? (page && withoutSite(page, name)) ?? name;
+  const series = [string(playing.series), string(input.show), string(input.session_album), string(input.session_artist)].find((s) => s && s !== title && s !== name) ?? null;
   return {
-    category, title, series, library: site.name, url, subtitleLanguage, mediaRef: {},
-    originalLanguage: site.made ?? languageOfScript(title) ?? languageOfScript(series) ?? languageOfScript(page),
-    tracks: [audio.language ? audio : { language: site.spoken ?? null, title: null, selected: true }],
+    category, title, series, library: name, url, subtitleLanguage, mediaRef: {},
+    originalLanguage: site?.made ?? languageOfScript(title) ?? languageOfScript(series) ?? languageOfScript(page),
+    tracks: [audio.language ? audio : { language: site?.spoken ?? null, title: null, selected: true }],
   };
 }

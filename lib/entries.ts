@@ -4,6 +4,7 @@ import { one, query, transaction } from "./db";
 import { decideLanguage, pickRule, type AudioTrack, type Rule } from "./decide";
 import type { User } from "./auth";
 import { normalizeLanguage } from "./languages";
+import { placeNamed, siteAt } from "./places";
 import { localDay } from "./time";
 
 /** Immersion entries: what they are, how they are validated, and how they are stored. */
@@ -19,6 +20,8 @@ export type Entry = {
   series: string | null;
   source: string;
   library: string | null;
+  /** Where it was watched, only when somebody chose it. See lib/places.ts. */
+  site: string | null;
   url: string | null;
   occurred_at: Date;
   seconds: number;
@@ -36,10 +39,10 @@ export type Entry = {
 export type NewEntry = Omit<Partial<Entry>, "id"> &
   Pick<Entry, "category" | "title" | "source" | "occurred_at" | "seconds"> & { external_id?: string | null };
 
-export const LIMITS = { title: 300, series: 200, url: 2000, notes: 2000, maxSeconds: 86_400 } as const;
+export const LIMITS = { title: 300, series: 200, site: 60, url: 2000, notes: 2000, maxSeconds: 86_400 } as const;
 
 const COLUMNS = [
-  "status", "language", "category", "title", "series", "source", "library", "url", "occurred_at", "seconds", "estimated",
+  "status", "language", "category", "title", "series", "source", "library", "site", "url", "occurred_at", "seconds", "estimated",
   "subtitle_language", "tagged_language", "language_reason", "units", "unit_name", "notes", "media_ref", "connection_id", "external_id",
 ] as const;
 
@@ -68,6 +71,7 @@ export async function insertEntry(db: Queryable, userId: string, entry: NewEntry
     series: clip(entry.series, LIMITS.series),
     source: entry.source,
     library: clip(entry.library, LIMITS.series),
+    site: clip(entry.site, LIMITS.site),
     url: clip(entry.url, LIMITS.url),
     occurred_at: entry.occurred_at,
     seconds: Math.min(LIMITS.maxSeconds, Math.max(0, Math.round(entry.seconds))),
@@ -262,6 +266,9 @@ export function parseEntry(input: Record<string, unknown>, targets: string[]): N
     }
   }
 
+  const url = webUrl(input.url);
+  const where = text(input.site, "Where", LIMITS.site);
+  const site = placeNamed(where)?.name ?? where;
   return {
     status: "logged",
     language,
@@ -269,7 +276,9 @@ export function parseEntry(input: Record<string, unknown>, targets: string[]): N
     title: text(input.title, "Title", LIMITS.title, true)!,
     series: text(input.series, "Series", LIMITS.series),
     source: text(input.source, "Source", 40) ?? "manual",
-    url: webUrl(input.url),
+    // One that the link already gives is left to be worked out from it.
+    site: site === siteAt(url) ? null : site,
+    url,
     occurred_at: occurred,
     seconds,
     estimated: input.estimated === true,
