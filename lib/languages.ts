@@ -13,6 +13,17 @@ export const LANGUAGE_CODES = [
   "nl", "no", "pl", "ro", "sk", "sl", "sq", "sr", "sv", "sw", "ta", "te", "th", "tl", "tr", "uk", "ur", "vi",
 ] as const;
 
+/** No file exists for Cantonese, and Japanese has a better dictionary of its own. English is left out because the definitions are in English. */
+const WITHOUT_WIKTIONARY = new Set(["ja", "yue", "en"]);
+export const hasWiktionary = (language: string) => !WITHOUT_WIKTIONARY.has(language) && (LANGUAGE_CODES as readonly string[]).includes(language);
+export const hasDictionary = (language: string) => language === "ja" || hasWiktionary(language);
+
+/** Written as one unbroken run, so the end of a word has to be found by looking it up. */
+export const writtenWithoutSpaces = (language: string) => ["ja", "zh", "yue", "th"].includes(language);
+
+const NOT_LATIN = new Set(["ja", "ko", "zh", "yue", "ru", "uk", "bg", "sr", "mn", "ar", "fa", "ur", "he", "el", "hi", "bn", "ta", "te", "th", "ka", "hy"]);
+export const usesLatinScript = (language: string) => !NOT_LATIN.has(language);
+
 const english = new Intl.DisplayNames(["en"], { type: "language", fallback: "none" });
 
 /** Codes that mean "no language information" rather than a language. */
@@ -25,7 +36,7 @@ for (const code of LANGUAGE_CODES) {
   const native = new Intl.DisplayNames([code], { type: "language", fallback: "none" }).of(code);
   if (native) byName.set(native.toLowerCase(), code);
 }
-byName.set("mandarin", "zh");
+byName.set("mandarin", "zh").set("tagalog", "tl").set("filipino", "tl");
 
 // Latin names need word boundaries, or they would match inside other words.
 // Compiled once: this runs for every track of everything that is played.
@@ -36,6 +47,8 @@ const namePatterns = [...byName].map(([name, code]) => ({
 
 export function languageName(code: string | null | undefined): string {
   if (!code) return "Unknown";
+  // Safari calls it Tagalog. A page whose text differs between server and browser gets drawn twice.
+  if (code === "tl") return "Filipino";
   try {
     return english.of(code) ?? code;
   } catch {

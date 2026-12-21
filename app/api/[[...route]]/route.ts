@@ -185,6 +185,8 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       await auth.signOut(token);
       await clearSessionCookie();
       return ok();
+    case "reload":
+      return new Response(JSON.stringify({ ok: true }), { headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "Clear-Site-Data": '"cache"' } });
     case "entries": {
       const entry = parseEntry(body, user.languages.map((l) => l.language));
       return json({ id: await transaction((db) => insertEntry(db, user.id, { ...entry, external_id: null })) }, 201);

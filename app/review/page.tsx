@@ -14,7 +14,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   ]);
   return (
     <Shell user={user}>
-      <PageTitle note={skipped ? "Other languages are not counted. They stay here for two weeks, in case one was skipped by mistake." : "The audio language was unclear. Your answer can cover the whole show or library."}>
+      <PageTitle back="/history" note={skipped ? "Other languages are not counted. They stay here for two weeks, in case one was skipped by mistake." : "The audio language was unclear. Your answer can cover the whole show or library."}>
         {skipped ? "Skipped" : "Was this your language?"}
       </PageTitle>
       <Tabs current={skipped ? "skipped" : "review"} reviewCount={waiting?.n ?? 0} />

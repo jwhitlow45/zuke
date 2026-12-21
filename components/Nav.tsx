@@ -18,9 +18,13 @@ const LINKS = [
   { href: "/settings", label: "Settings", icon: icon("M4 8h9M17 8h3M4 16h3M11 16h9M15 6v4M9 14v4") },
 ];
 
+/** Pages without a tab of their own, and the tab that stays selected on them. */
+const PART_OF: Record<string, string> = { "/sources": "/settings", "/import": "/settings", "/review": "/history", "/words": "/watch" };
+
 export function Nav({ reviewCount }: { reviewCount: number }) {
   const path = usePathname();
-  const current = (href: string) => (href === "/" ? path === "/" : path.startsWith(href) || (href === "/settings" && path.startsWith("/sources")) || (href === "/history" && path.startsWith("/review")) || (href === "/watch" && path.startsWith("/words")));
+  const section = Object.entries(PART_OF).find(([page]) => path.startsWith(page))?.[1] ?? path;
+  const current = (href: string) => (href === "/" ? section === "/" : section.startsWith(href));
   const waiting = reviewCount > 0 && <span className="count">{reviewCount > 99 ? "99+" : reviewCount}<span className="sr-only"> to check</span></span>;
   return (
     <>

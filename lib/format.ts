@@ -1,5 +1,8 @@
 /** Durations and dates as text. Safe in the browser and on the server. */
 
+/** Joins words that read as one thing, so a line never breaks between a number and its unit. */
+export const together = (text: string) => text.replaceAll(" ", "\u00a0");
+
 export function duration(seconds: number): string {
   const minutes = Math.round(seconds / 60);
   if (seconds > 0 && minutes === 0) return "<1m";
@@ -7,12 +10,12 @@ export function duration(seconds: number): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   // Past ten hours the minutes stop mattering and only make the number harder to read.
-  return h >= 10 || m === 0 ? `${h.toLocaleString("en")}h` : `${h}h ${m}m`;
+  return h >= 10 || m === 0 ? `${h.toLocaleString("en")}h` : together(`${h}h ${m}m`);
 }
 
 /** "2026-12-21" is a calendar day, not an instant, so it is formatted in UTC to keep it from shifting. */
 export function dayLabel(day: string, options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" }): string {
-  return new Intl.DateTimeFormat("en", { ...options, timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
+  return together(new Intl.DateTimeFormat("en", { ...options, timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`)));
 }
 
 export const clock = (seconds: number) => {
@@ -22,4 +25,4 @@ export const clock = (seconds: number) => {
   return `${h ? `${h}:` : ""}${mm}:${String(s % 60).padStart(2, "0")}`;
 };
 
-export const plural = (count: number, one: string, many = `${one}s`) => `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
+export const plural = (count: number, one: string, many = `${one}s`) => together(`${count.toLocaleString("en")} ${count === 1 ? one : many}`);

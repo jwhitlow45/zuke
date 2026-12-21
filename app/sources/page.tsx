@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Sources } from "@/components/pages/Sources";
+import { SettingsFrame } from "@/components/SettingsFrame";
 import { Shell } from "@/components/Shell";
 import { PageTitle } from "@/components/ui";
 import { listConnections, listMembers } from "@/lib/connections";
@@ -13,8 +14,10 @@ export default async function Page() {
   ]);
   return (
     <Shell user={user}>
-      <PageTitle note={<>These track on their own, on every device. For the rest, <Link href="/log">log it</Link> or <Link href="/import">import a file</Link>.</>}>Sources</PageTitle>
-      <Sources connections={connections} languages={user.languages.map((l) => l.language)} members={members} me={user.id} />
+      <SettingsFrame user={user} current="/sources">
+        <PageTitle back="/settings" note={<>These track on their own, on every device. For the rest, <Link href="/log">log it</Link> or <Link href="/import">import a file</Link>.</>}>Sources</PageTitle>
+        <Sources connections={connections} languages={user.languages.map((l) => l.language)} members={members} me={user.id} />
+      </SettingsFrame>
     </Shell>
   );
 }

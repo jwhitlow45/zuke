@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import type { User } from "@/lib/auth";
@@ -9,20 +8,13 @@ import { C } from "@/lib/theme";
 import { api } from "../api";
 import { LanguageSelect } from "../LanguageSelect";
 import { TimezoneSelect } from "../TimezoneSelect";
-import { Card, Field, Notice } from "../ui";
+import { Card, Empty, Field, Notice } from "../ui";
 import { useAction } from "../useAction";
 import { VesselPicker } from "../Vessel";
 
-export type SettingsData = {
-  user: User;
-  mfaRequired: boolean;
-  mustSetUpMfa: boolean;
-  tokens: { id: string; name: string; last_used: string | null }[];
-  rules: { id: string; scope: string; value: string; action: string; language: string | null; connection: string | null }[];
-  members: { id: string; username: string; is_admin: boolean; mfa: boolean }[] | null;
-  dictionary: string | null;
-  timezones: string[];
-};
+export type Token = { id: string; name: string; last_used: string | null };
+export type Rule = { id: string; scope: string; value: string; action: string; language: string | null; connection: string | null };
+export type Member = { id: string; username: string; is_admin: boolean; mfa: boolean };
 
 const stack = { display: "grid", gap: 12 } as const;
 
@@ -39,7 +31,7 @@ function Secret({ label, value, note }: { label: string; value: string; note?: R
   );
 }
 
-function Learning({ user, timezones }: { user: User; timezones: string[] }) {
+export function Learning({ user, timezones }: { user: User; timezones: string[] }) {
   const router = useRouter();
   const [languages, setLanguages] = useState(user.languages.map((l) => ({ ...l, goal: String(l.goal_minutes) })));
   const [timezone, setTimezone] = useState(user.timezone);
@@ -49,7 +41,7 @@ function Learning({ user, timezones }: { user: User; timezones: string[] }) {
   const { busy, error, run } = useAction();
   const change = (next: typeof languages) => { setLanguages(next); setSaved(false); };
   return (
-    <Card title="Learning">
+    <Card>
       <form style={stack} onSubmit={(e) => { e.preventDefault(); void run(async () => {
         await api("settings", { body: { timezone, day_start_hour: hour, languages: languages.map((l) => ({ language: l.language, goal_minutes: Number(l.goal) })) } });
         setSaved(true); router.refresh();
@@ -150,7 +142,7 @@ export function TwoFactor({ user, required, must, onDone }: { user: User; requir
   );
 }
 
-function Password() {
+export function Password() {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [saved, setSaved] = useState(false);
@@ -170,7 +162,7 @@ function Password() {
   );
 }
 
-function Tokens({ tokens }: { tokens: SettingsData["tokens"] }) {
+export function Tokens({ tokens }: { tokens: Token[] }) {
   const router = useRouter();
   const [name, setName] = useState("");
   // Known only in the browser, so it is filled in after the first render.
@@ -179,7 +171,7 @@ function Tokens({ tokens }: { tokens: SettingsData["tokens"] }) {
   const [made, setMade] = useState<string | null>(null);
   const { busy, error, run } = useAction();
   return (
-    <Card title="Log from your phone or a script">
+    <Card>
       <div style={stack}>
         <p style={{ color: C.muted, fontSize: 15 }}>
           Android: install Zuke from the browser menu, then share videos to it. iPhone: make a Shortcut that sends shared links here with a token.
@@ -215,12 +207,12 @@ Content-Type: application/json
   );
 }
 
-function Rules({ rules }: { rules: SettingsData["rules"] }) {
+export function Rules({ rules }: { rules: Rule[] }) {
   const router = useRouter();
   const { busy, error, run } = useAction();
-  if (rules.length === 0) return null;
+  if (rules.length === 0) return <Card><Empty>None yet. When the audio language of a show is unclear, Zuke asks once and remembers the answer here.</Empty></Card>;
   return (
-    <Card title="Remembered language choices">
+    <Card>
       <ul>
         {rules.map((r, i) => (
           <li key={r.id} style={{ display: "flex", alignItems: "center", gap: 10, borderTop: i ? `1px solid ${C.line}` : 0, padding: "8px 0" }}>
@@ -239,14 +231,14 @@ function Rules({ rules }: { rules: SettingsData["rules"] }) {
   );
 }
 
-function People({ members, me }: { members: NonNullable<SettingsData["members"]>; me: string }) {
+export function People({ members, me }: { members: Member[]; me: string }) {
   const router = useRouter();
   const [link, setLink] = useState<{ label: string; url: string } | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const { busy, error, run } = useAction();
   const make = (path: string, label: string) => run(async () => { const { token } = await api<{ token: string }>(path, { body: {} }); setLink({ label, url: `${location.origin}/invite?token=${token}` }); });
   return (
-    <Card title="People">
+    <Card>
       <div style={stack}>
         <ul>
           {members.map((m, i) => (
@@ -271,39 +263,43 @@ function People({ members, me }: { members: NonNullable<SettingsData["members"]>
   );
 }
 
-function Filling({ user }: { user: User }) {
+export function Filling({ user }: { user: User }) {
   const router = useRouter();
   const [vessel, setVessel] = useState(user.vessel);
   const { error, run } = useAction();
   return (
-    <Card title="What fills up each day">
-      <VesselPicker row languages={user.languages.map((l) => l.language)} value={vessel} onChange={(id) => { setVessel(id); void run(async () => { await api("vessel", { body: { vessel: id } }); router.refresh(); }); }} />
+    <Card>
+      <VesselPicker languages={user.languages.map((l) => l.language)} value={vessel} onChange={(id) => { setVessel(id); void run(async () => { await api("vessel", { body: { vessel: id } }); router.refresh(); }); }} />
       {error && <Notice tone="error">{error}</Notice>}
     </Card>
   );
 }
 
-export function Settings(props: SettingsData) {
-  const router = useRouter();
-  const { run } = useAction();
-  const twoFactor = <TwoFactor user={props.user} required={props.mfaRequired} must={props.mustSetUpMfa} />;
-  const signOut = <button type="button" className="button" onClick={() => run(async () => { await api("logout", { body: {} }); router.replace("/login"); router.refresh(); })}>Sign out of {props.user.username}</button>;
-  if (props.mustSetUpMfa) return <div className="columns">{twoFactor}<div>{signOut}</div></div>;
+/**
+ * Does what a browser's hard refresh does. An app on a home screen has no such
+ * button, and an iPhone can keep showing an old copy for days.
+ */
+export function Reload({ className }: { className?: string }) {
+  const { busy, run } = useAction();
   return (
-    <>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
-        <Link href="/sources" className="button primary">Sources</Link>
-        <Link href="/import" className="button">Import</Link>
-        <a href="/api/export.csv" className="button">Export</a>
-      </div>
-      <div className="columns two" style={{ alignItems: "start" }}>
-        <div className="columns"><Learning user={props.user} timezones={props.timezones} /><Filling user={props.user} /><Rules rules={props.rules} /><Tokens tokens={props.tokens} /></div>
-        <div className="columns">{twoFactor}<Password />{props.members && <People members={props.members} me={props.user.id} />}<div>{signOut}</div></div>
-      </div>
-      <p style={{ marginTop: 28, fontSize: 14, color: C.muted }}>
-        Word lookup uses <a href="https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project">JMdict</a>, property of the Electronic Dictionary Research and Development Group, under its <a href="https://www.edrdg.org/edrdg/licence.html">licence</a>.
-        {props.dictionary && ` Loaded: ${props.dictionary}.`}
-      </p>
-    </>
+    <button
+      type="button" className={className} disabled={busy}
+      onClick={() => void run(async () => {
+        // The answer tells the browser to empty its cache for this site. Older ones ignore that, so everything on the page is also fetched again by hand.
+        await api("reload", { body: {} });
+        const files = performance.getEntriesByType("resource").map((r) => r.name).filter((url) => url.startsWith(location.origin) && !url.includes("/api/"));
+        await Promise.allSettled([location.href, ...new Set(files)].map((url) => fetch(url, { cache: "reload" })));
+        location.reload();
+      })}
+    >
+      <span>{busy ? "Reloading" : "Reload Zuke"}</span>
+      <span className="one-line" style={{ color: C.muted, textAlign: "right" }}>Gets the newest version</span>
+    </button>
   );
+}
+
+export function SignOut({ username, className }: { username: string; className?: string }) {
+  const router = useRouter();
+  const { busy, run } = useAction();
+  return <button type="button" className={className} disabled={busy} onClick={() => void run(async () => { await api("logout", { body: {} }); router.replace("/login"); router.refresh(); })}>Sign out of {username}</button>;
 }

@@ -30,9 +30,10 @@ export const DRAWINGS: Record<VesselId, Drawing> = {
     body: "M44 38V52C44 58 14 60 14 78V176Q14 202 40 202H120Q146 202 146 176V78C146 60 116 58 116 52V38Z", top: 58, bottom: 202,
     over: () => <><rect x="37" y="14" width="86" height="24" rx="6" {...solid} /><path d="M52 20v12M66 20v12M80 20v12M94 20v12M108 20v12" {...faint} /></>,
   },
+  // Centered on the cup itself. With the handle counted, it looks pushed to the left.
   mug: {
-    body: "M12 84H112V166Q112 192 86 192H38Q12 192 12 166Z", top: 90, bottom: 192, view: [36, 162],
-    over: () => <><g transform="translate(-18 26)">{steam}</g>{handle("M113 108H122Q144 108 144 130V138Q144 160 122 160H113")}</>,
+    body: "M36 90H124V168Q124 192 100 192H60Q36 192 36 168Z", top: 96, bottom: 192, view: [46, 152],
+    over: () => <><g transform="translate(0 32)">{steam}</g>{handle("M125 112H130Q150 112 150 132V140Q150 160 130 160H125")}</>,
   },
   onigiri: {
     body: "M80 28C92 28 99 36 105 47L147 132C158 156 148 180 122 180H38C12 180 2 156 13 132L55 47C61 36 68 28 80 28Z", top: 28, bottom: 180, view: [22, 164],
@@ -106,9 +107,9 @@ export const DRAWINGS: Record<VesselId, Drawing> = {
     over: () => <path d="M38 95q10 13 21 0t21 0t21 0t21 0" {...line} />,
   },
   stein: {
-    body: "M24 60H112V186Q112 198 100 198H36Q24 198 24 186Z", top: 66, bottom: 198,
-    inside: <path d="M46 92V178M68 92V178M90 92V178" {...faint} strokeWidth={7} opacity={0.18} />,
-    over: () => <>{handle("M113 92H124Q144 92 144 112V142Q144 162 124 162H113")}<path d="M22 74C8 66 14 46 28 48C28 30 50 24 60 36C70 20 96 26 96 42C112 36 126 52 118 66C114 76 104 76 100 70C92 80 80 78 76 70C68 82 54 80 50 72C44 82 28 82 22 74Z" {...solid} /></>,
+    body: "M36 60H124V186Q124 198 112 198H48Q36 198 36 186Z", top: 66, bottom: 198,
+    inside: <path d="M58 92V178M80 92V178M102 92V178" {...faint} strokeWidth={7} opacity={0.18} />,
+    over: () => <>{handle("M125 94H130Q150 94 150 114V142Q150 162 130 162H125")}<path transform="translate(12 0)" d="M22 74C8 66 14 46 28 48C28 30 50 24 60 36C70 20 96 26 96 42C112 36 126 52 118 66C114 76 104 76 100 70C92 80 80 78 76 70C68 82 54 80 50 72C44 82 28 82 22 74Z" {...solid} /></>,
   },
   nata: {
     body: "M14 88H146L126 172Q123 182 112 182H48Q37 182 34 172Z", top: 92, bottom: 182, view: [56, 132],
@@ -169,11 +170,10 @@ export function Vessel({ id, today, goalSeconds, label }: { id: string; today: T
 
 const SAMPLE: Totals = { watching: 26, listening: 14, reading: 0, study: 10, speaking: 0 };
 
-/** `row` keeps it to one line that scrolls sideways, where space matters more than seeing them all. */
-export function VesselPicker({ languages, value, onChange, row }: { languages: string[]; value: string; onChange: (id: VesselId) => void; row?: boolean }) {
+export function VesselPicker({ languages, value, onChange }: { languages: string[]; value: string; onChange: (id: VesselId) => void }) {
   const name = useId();
   return (
-    <div role="radiogroup" aria-label="What to fill" className={row ? "vessels row scroll-x" : "vessels"}>
+    <div role="radiogroup" aria-label="What to fill" className="vessels">
       {vesselsFor(languages).map((v) => (
         <label key={v.id} className="vessel">
           <input type="radio" name={name} className="sr-only" value={v.id} checked={value === v.id} onChange={() => onChange(v.id)} />

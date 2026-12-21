@@ -1,4 +1,5 @@
 import { Import } from "@/components/pages/Import";
+import { SettingsFrame } from "@/components/SettingsFrame";
 import { Shell } from "@/components/Shell";
 import { PageTitle } from "@/components/ui";
 import { one, query } from "@/lib/db";
@@ -12,8 +13,10 @@ export default async function Page() {
   ]);
   return (
     <Shell user={user}>
-      <PageTitle note="Importing the same file twice is safe. Anything already logged is left alone.">Import</PageTitle>
-      <Import waiting={waiting?.n ?? 0} failed={failed} />
+      <SettingsFrame user={user} current="/import">
+        <PageTitle back="/settings" note="Importing the same file twice is safe.">Import</PageTitle>
+        <Import waiting={waiting?.n ?? 0} failed={failed} />
+      </SettingsFrame>
     </Shell>
   );
 }

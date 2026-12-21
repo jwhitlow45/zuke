@@ -1,5 +1,6 @@
 import { cloneElement, useId, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { C, R } from "@/lib/theme";
+import { Back } from "./Back";
 
 /** Small shared pieces. No state, so server and client components can both use them. */
 
@@ -17,11 +18,15 @@ export function Card({ title, aside, children, style }: { title?: string; aside?
   );
 }
 
-export function PageTitle({ children, note, aside }: { children: ReactNode; note?: ReactNode; aside?: ReactNode }) {
+/** `back` is where a page inside another section returns to. On a home screen there is no browser button for it. */
+export function PageTitle({ children, note, aside, back }: { children: ReactNode; note?: ReactNode; aside?: ReactNode; back?: string }) {
   return (
     <header style={{ marginBottom: 14 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, minHeight: 40 }}>
-        <h1 style={{ fontSize: 26 }}>{children}</h1>
+        <div style={{ display: "flex", alignItems: "center", gap: 2, minWidth: 0 }}>
+          {back && <Back href={back} />}
+          <h1 style={{ fontSize: 26 }}>{children}</h1>
+        </div>
         {aside}
       </div>
       {note && <p style={{ color: C.muted, fontSize: 15, maxWidth: 620 }}>{note}</p>}

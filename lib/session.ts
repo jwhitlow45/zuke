@@ -34,7 +34,7 @@ export async function requireUser(options: { allowWithoutMfa?: boolean; allowNew
   const user = await currentUser();
   if (!user) redirect((await hasUsers()) ? "/login" : "/setup");
   const needsMfa = mfaRequired() && !user.mfa;
-  if (needsMfa && !options.allowWithoutMfa) redirect("/settings?mfa=required");
+  if (needsMfa && !options.allowWithoutMfa) redirect("/settings/security");
   if (!needsMfa && !user.onboarded && !options.allowNew) redirect("/welcome");
   return user;
 }
