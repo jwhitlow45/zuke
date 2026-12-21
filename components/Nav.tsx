@@ -4,9 +4,8 @@ import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { C } from "@/lib/theme";
-import { wordmark } from "@/lib/wordmark";
 import { vesselInfo } from "@/lib/vessels";
-import { useVessel } from "./Lively";
+import { Logo, useVessel } from "./Lively";
 import { openVideo, placesOf } from "./places";
 import { TAB_ICON } from "./tabIcon";
 
@@ -53,7 +52,7 @@ export function Nav({ reviewCount, account }: { reviewCount: number; account: st
   return (
     <>
       <nav className="topbar" aria-label="Main" style={{ alignItems: "center", gap: 6, marginBottom: 28 }}>
-        <Link href="/" className={wordmark.className} style={{ color: C.text, textDecoration: "none", fontWeight: 400, fontSize: 20, marginRight: "auto" }}>Zuke</Link>
+        <Link href="/" style={{ color: C.text, textDecoration: "none", marginRight: "auto" }}><Logo width={34} /></Link>
         {LINKS.map((l) => (
           <Link key={l.href} href={to(l.href)} className="nav-link" aria-current={current(l.href) ? "page" : undefined} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 12px" }}>
             {l.label}

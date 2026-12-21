@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useId, useRef, useState, type Rea
 import { CATEGORIES } from "@/lib/categories";
 import { C } from "@/lib/theme";
 import { vesselInfo } from "@/lib/vessels";
+import { wordmark } from "@/lib/wordmark";
 import { DRAWINGS, line, Vessel } from "./Vessel";
 
 /** The playful parts. All of it stops for people who ask their device for less motion. */
@@ -23,6 +24,35 @@ const NOTHING = { watching: 0, listening: 0, reading: 0, study: 0, speaking: 0 }
 export const Tiny = ({ size = 22 }: { size?: number }) => (
   <span aria-hidden className="hop" style={{ display: "inline-block", width: size, verticalAlign: "-0.35em", marginRight: 8 }}><Vessel id={useContext(Chosen)} today={FULL} goalSeconds={50} label="" lively={1} /></span>
 );
+
+/*
+ * Measured from Mochiy Pop One, in ems: its letters reach 0.082 below the
+ * baseline, and the Z is 0.888 tall from top to bottom.
+ */
+const INK_BELOW = 0.082;
+const Z_TALL = 0.888;
+
+/**
+ * The name beside a full jar, set as on the store's tile: the letters stand on
+ * the top edge of the jar's bottom outline, are as tall as its bottom layer,
+ * and keep a sixth of its width from it. Always the jar, which is the mark of
+ * the app itself. What each person fills shows in the tab bar and the icon.
+ * `width` is the jar's.
+ */
+export function Logo({ width }: { width: number }) {
+  const jar = DRAWINGS.jar;
+  const scale = width / 160;
+  // The bottom layer runs from its top to the outline: the first of FULL's three, out of 50.
+  const size = (((jar.bottom - jar.top) * 26) / 50 - line.strokeWidth / 2) * scale / Z_TALL;
+  const outlineAboveBottom = (208 - (jar.bottom - line.strokeWidth / 2)) * scale;
+  return (
+    // Lined up by baseline, which for the jar is its bottom edge, and then the word raised from there.
+    <span style={{ display: "inline-flex", alignItems: "baseline" }}>
+      <span aria-hidden className="hop" style={{ width, flex: "none" }}><Vessel id="jar" today={FULL} goalSeconds={50} label="" lively={1} /></span>
+      <span className={wordmark.className} style={{ position: "relative", top: -(outlineAboveBottom + INK_BELOW * size), marginLeft: width * 0.03, fontSize: size, fontWeight: 400, lineHeight: 1 }}>Zuke</span>
+    </span>
+  );
+}
 
 const WAVES = "q20 -10 40 0t40 0".repeat(6);
 /** Twice as wide as the drawing, so it can slide by one full wave and start over unseen. */
