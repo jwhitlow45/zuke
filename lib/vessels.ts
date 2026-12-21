@@ -33,8 +33,9 @@ export const isVessel = (value: unknown): value is VesselId => VESSELS.some((v) 
 /** Falls back to the jar, so removing a drawing later cannot break an account that chose it. */
 export const vesselInfo = (id: string) => VESSELS.find((v) => v.id === id) ?? VESSELS[0];
 
-/** The ones that go with the user's languages first. */
+/** The pickle jar Zuke is named after, then the ones that go with the user's languages. */
 export function vesselsFor(languages: string[]) {
-  const mine = VESSELS.filter((v) => v.languages.some((l) => languages.includes(l)));
-  return [...mine, ...VESSELS.filter((v) => !mine.includes(v))];
+  const [jar, ...others] = VESSELS;
+  const mine = others.filter((v) => v.languages.some((l) => languages.includes(l)));
+  return [jar, ...mine, ...others.filter((v) => !mine.includes(v))];
 }
