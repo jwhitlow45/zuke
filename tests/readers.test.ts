@@ -76,9 +76,9 @@ J,2020-01-02 03:04:05,00:20:00,,Old,,TV,,,US`;
     ];
     const options = { since: new Date("2025-01-01"), songs: true, targets: ["ja"], timezone: "America/Los_Angeles", rules: [{ action: "skip" as const, language: null, scope: "series" as const, value: "News in English" }] };
     const read = readSpotify([JSON.stringify(full.slice(0, 4)), JSON.stringify(full.slice(4))], options);
-    assert.deepEqual(read.map((e) => [e.series, e.title, e.seconds, e.status, e.occurred_at.toISOString()]), [
-      ["Nihongo con Teppei", "#12", 900, "review", "2026-02-01T09:50:00.000Z"],
-      ["Songs on Spotify", "Songs", 480, undefined, "2026-02-01T14:56:00.000Z"], ["Songs on Spotify", "Songs", 240, undefined, "2026-02-02T15:06:00.000Z"],
+    assert.deepEqual(read.map((e) => [e.library, e.series, e.title, e.seconds, e.status, e.occurred_at.toISOString()]), [
+      ["Spotify podcasts", "Nihongo con Teppei", "#12", 900, "review", "2026-02-01T09:50:00.000Z"],
+      ["Spotify music", "Songs on Spotify", "Songs", 480, undefined, "2026-02-01T14:56:00.000Z"], ["Spotify music", "Songs on Spotify", "Songs", 240, undefined, "2026-02-02T15:06:00.000Z"],
     ]);
     const short = readSpotify([JSON.stringify([{ endTime: "2026-02-01 10:00", podcastName: "ゆる言語学ラジオ", episodeName: "第1回", msPlayed: 600_000 }, { endTime: "2026-02-01 11:00", artistName: "YOASOBI", trackName: "群青", msPlayed: 200_000 }])], { ...options, songs: false });
     assert.deepEqual(short.map((e) => [e.title, e.language, e.seconds]), [["第1回", "ja", 600]]);

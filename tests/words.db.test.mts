@@ -353,12 +353,13 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
       assert.equal(JSON.parse(idle.secret!).refreshToken, "r2", "a replaced credential is handed back to be stored");
       playing = { is_playing: true, item: { type: "episode", id: "e", name: "#900", languages: ["ja-JP"], show: { id: "s", name: "Nihongo con Teppei" }, external_urls: { spotify: "https://open.spotify.com/episode/e" } } };
       const podcast = (await spotify.poll(c, context)).playing![0]!;
-      assert.deepEqual([podcast.item.series, podcast.item.tracks[0]!.language, podcast.item.category], ["Nihongo con Teppei", "ja-JP", "listening"]);
+      assert.deepEqual([podcast.item.library, podcast.item.series, podcast.item.tracks[0]!.language, podcast.item.category], ["Spotify podcasts", "Nihongo con Teppei", "ja-JP", "listening"]);
       const song = (name: string, artist: string) => ({ is_playing: true, item: { type: "track", id: "t", name, artists: [{ id: "a", name: artist }], album: { name: "Album" } } });
       playing = song("アイドル", "YOASOBI");
       assert.equal((await spotify.poll(c, context)).playing!.length, 0);
       const counting = { ...c, config: { ...c.config, songs: "count" } };
-      assert.equal((await spotify.poll(counting, context)).playing![0]!.key, "songs/ja");
+      const songs = (await spotify.poll(counting, context)).playing![0]!;
+      assert.deepEqual([songs.key, songs.item.library], ["songs/ja", "Spotify music"]);
       playing = song("Idol", "Somebody");
       assert.equal((await spotify.poll(counting, context)).playing!.length, 0);
       assert.equal(refreshes, 1, "one sign in lasts for many looks");

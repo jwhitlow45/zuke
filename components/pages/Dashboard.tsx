@@ -135,7 +135,7 @@ export function Dashboard({ data, languages, language, range, isNew, vessel }: {
           <>
             <div className="columns two">
               <Card title="Most time with">{data.titles.length ? <BarList items={data.titles} /> : <Empty>Nothing in this period.</Empty>}</Card>
-              <Card title="Where it came from">{data.sources.length ? <BarList items={data.sources.map((s) => ({ ...s, name: sourceLabel(s.name, s.site) }))} /> : <Empty>Nothing in this period.</Empty>}</Card>
+              <Card title="Where it came from">{data.sources.length ? <BarList items={data.sources.map((s) => ({ ...s, name: sourceLabel(s.name, s.library) }))} /> : <Empty>Nothing in this period.</Empty>}</Card>
             </div>
             <Card title="Past year"><YearMap year={data.year} /></Card>
           </>

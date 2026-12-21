@@ -13,6 +13,9 @@ import { str, type Connection, type Source } from "./types";
  */
 
 export const SPOTIFY_SONGS = "Songs on Spotify";
+/** Kept as the library, so that the stats can tell the two apart. */
+export const SPOTIFY_MUSIC = "Spotify music";
+export const SPOTIFY_PODCASTS = "Spotify podcasts";
 export const SPOTIFY_SCOPE = "user-read-currently-playing user-read-playback-state";
 const ACCOUNTS = "https://accounts.spotify.com";
 
@@ -81,20 +84,20 @@ export const spotify: Source = {
     if (!now?.item) return { playing: [], secret };
 
     const item = now.item;
-    const common = { category: "listening" as const, originalLanguage: null, subtitleLanguage: null, library: null, url: item.external_urls?.spotify ?? null };
+    const common = { category: "listening" as const, originalLanguage: null, subtitleLanguage: null, url: item.external_urls?.spotify ?? null };
     let playing: Playing | null = null;
     if (item.type === "episode") {
       const language = item.languages?.[0] ?? item.language ?? item.show.languages?.[0] ?? null;
       playing = {
         key: `episode/${item.id}`, playing: now.is_playing,
-        item: { ...common, title: item.name, series: item.show.name, tracks: [{ language, title: null, selected: true }], originalLanguage: languageOfScript(item.name) ?? languageOfScript(item.show.name), mediaRef: { spotify: item.id } },
+        item: { ...common, library: SPOTIFY_PODCASTS, title: item.name, series: item.show.name, tracks: [{ language, title: null, selected: true }], originalLanguage: languageOfScript(item.name) ?? languageOfScript(item.show.name), mediaRef: { spotify: item.id } },
       };
     } else if (str(c.config, "songs") === "count") {
       const artist = item.artists[0]?.name ?? null;
       const language = languageOfScript(item.name) ?? languageOfScript(artist) ?? languageOfScript(item.album.name) ?? normalizeLanguage(pickRule(rules, artist, null)?.language);
       // One entry for a stretch of songs, not one for each. A song in no known
       // language is left out quietly, since asking about every one would be worse.
-      if (language) playing = { key: `songs/${language}`, playing: now.is_playing, item: { ...common, url: null, title: "Songs", series: SPOTIFY_SONGS, tracks: [{ language, title: null, selected: true }], mediaRef: {} } };
+      if (language) playing = { key: `songs/${language}`, playing: now.is_playing, item: { ...common, library: SPOTIFY_MUSIC, url: null, title: "Songs", series: SPOTIFY_SONGS, tracks: [{ language, title: null, selected: true }], mediaRef: {} } };
     }
     return { playing: playing ? [playing] : [], secret };
   },

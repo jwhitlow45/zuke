@@ -1,7 +1,7 @@
 import { InvalidInput, judge, LIMITS, parseEntry, type NewEntry } from "./entries";
 import type { Rule } from "./decide";
 import { languageOfScript } from "./languages";
-import { SPOTIFY_SONGS } from "./sources/spotify";
+import { SPOTIFY_MUSIC, SPOTIFY_PODCASTS, SPOTIFY_SONGS } from "./sources/spotify";
 import { dayStart, readDate } from "./time";
 import { youtubeIds } from "./youtube";
 import { isZip, readZip } from "./zip";
@@ -187,13 +187,13 @@ export function readSpotify(texts: string[], { since, songs, targets, rules, tim
       const id = p.spotify_episode_uri?.split(":")[2];
       add(`${day}:${id ?? `${show}:${episode}`}`, () => {
         const title = episode || show!;
-        const item = { category: "listening" as const, title, series: show ?? null, library: null, url: id ? `https://open.spotify.com/episode/${id}` : null, tracks: [], originalLanguage: languageOfScript(title) ?? languageOfScript(show), subtitleLanguage: null, mediaRef: id ? { spotify: id } : ({} as Record<string, string>) };
+        const item = { category: "listening" as const, title, series: show ?? null, library: SPOTIFY_PODCASTS, url: id ? `https://open.spotify.com/episode/${id}` : null, tracks: [], originalLanguage: languageOfScript(title) ?? languageOfScript(show), subtitleLanguage: null, mediaRef: id ? { spotify: id } : ({} as Record<string, string>) };
         return { ...judge(item, { targets, rules }), category: item.category, title, source: "spotify", occurred_at: started, seconds: 0 };
       }, started, seconds);
     } else if (songs) {
       const language = [p.master_metadata_track_name ?? p.trackName, p.master_metadata_album_artist_name ?? p.artistName, p.master_metadata_album_album_name].map(languageOfScript).find(Boolean);
       if (!language || !targets.includes(language)) continue;
-      add(`${day}:songs:${language}`, () => ({ category: "listening", title: "Songs", series: SPOTIFY_SONGS, language, language_reason: "The names of the songs are in this language.", source: "spotify", occurred_at: started, seconds: 0 }), started, seconds);
+      add(`${day}:songs:${language}`, () => ({ category: "listening", title: "Songs", series: SPOTIFY_SONGS, library: SPOTIFY_MUSIC, language, language_reason: "The names of the songs are in this language.", source: "spotify", occurred_at: started, seconds: 0 }), started, seconds);
     }
   }
   return [...days.values()].filter((e) => e.seconds >= 60 && e.status !== "skipped").map((e) => ({ ...e, seconds: Math.min(e.seconds, LIMITS.maxSeconds) }));

@@ -98,16 +98,16 @@ describe("time watched in a browser", { skip: !available && "no Postgres on loca
       globalThis.fetch = real;
     }
     assert.deepEqual((await dashboard(other, null, 7)).sources, [
-      { name: "browser", site: "TVer", seconds: 420, count: 2 }, { name: "browser", site: "YouTube", seconds: 300, count: 1 }, { name: "browser", site: "YouTube Music", seconds: 60, count: 1 },
+      { name: "browser", library: "TVer", seconds: 420, count: 2 }, { name: "browser", library: "YouTube", seconds: 300, count: 1 }, { name: "browser", library: "YouTube Music", seconds: 60, count: 1 },
     ]);
   });
 
   it("adds up the smallest sites when there are many", () => {
-    const plex = { name: "plex", site: null, seconds: 98, count: 1 };
-    const sites = (count: number) => Array.from({ length: count }, (_, i) => ({ name: "browser", site: `${i}.example`, seconds: 100 - i, count: 1 }));
+    const plex = { name: "plex", library: null, seconds: 98, count: 1 };
+    const sites = (count: number) => Array.from({ length: count }, (_, i) => ({ name: "browser", library: `${i}.example`, seconds: 100 - i, count: 1 }));
     assert.deepEqual(foldSites([plex, ...sites(6)]), [plex, ...sites(6)]);
     const folded = foldSites([plex, ...sites(8)]);
-    assert.deepEqual(folded.slice(0, 2), [{ name: "browser", site: "3 other sites", seconds: 95 + 94 + 93, count: 3 }, sites(1)[0]]);
+    assert.deepEqual(folded.slice(0, 2), [{ name: "browser", library: "3 other sites", seconds: 95 + 94 + 93, count: 3 }, sites(1)[0]]);
     assert.equal(folded.length, 7);
     assert.ok(folded.includes(plex));
   });

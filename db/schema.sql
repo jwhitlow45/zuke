@@ -146,6 +146,8 @@ ALTER TABLE entries ADD COLUMN IF NOT EXISTS reported INTEGER;
 -- The browser extension names the site here. At first it left YouTube out.
 UPDATE entries SET library = CASE category WHEN 'listening' THEN 'YouTube Music' ELSE 'YouTube' END
   WHERE source = 'browser' AND library IS NULL AND media_ref ? 'youtube';
+-- Spotify's music and podcasts were not told apart at first.
+UPDATE entries SET library = CASE series WHEN 'Songs on Spotify' THEN 'Spotify music' ELSE 'Spotify podcasts' END WHERE source = 'spotify' AND library IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS entries_external_idx ON entries (user_id, external_id) WHERE external_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS entries_timeline_idx ON entries (user_id, status, occurred_at DESC);
 

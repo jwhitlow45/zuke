@@ -6,7 +6,7 @@ import { useState } from "react";
 import { CATEGORY_LABELS, type Category } from "@/lib/categories";
 import { dayLabel, duration, plural } from "@/lib/format";
 import { languageName } from "@/lib/languages";
-import { sourceLabel } from "@/lib/sources/catalog";
+import { sourceLabel, SPLIT_SOURCES } from "@/lib/sources/catalog";
 import { C, CATEGORY_COLOR, R } from "@/lib/theme";
 import { wallClock } from "@/lib/time";
 import { api } from "../api";
@@ -182,7 +182,7 @@ function ReviewCard({ group: g, languages, skipped }: { group: Group; languages:
         <h2 style={{ fontSize: 17, overflowWrap: "anywhere" }}>{g.name}</h2>
         <strong style={{ fontVariantNumeric: "tabular-nums" }}>{duration(g.seconds)}</strong>
       </div>
-      <p style={{ color: C.muted, fontSize: 14 }}>{[sourceLabel(g.source, g.library), g.source !== "browser" && g.library, plural(g.count, "session")].filter(Boolean).join(" · ")}</p>
+      <p style={{ color: C.muted, fontSize: 14 }}>{[sourceLabel(g.source, g.library), !SPLIT_SOURCES.includes(g.source) && g.library, plural(g.count, "session")].filter(Boolean).join(" · ")}</p>
       {g.reason && <p style={{ marginTop: 6, fontSize: 15 }}>{g.reason}</p>}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
         {ordered.map((l, i) => <button type="button" key={l} className={i === 0 ? "button primary" : "button"} disabled={busy} onClick={() => answer("count", l)}>Count as {languageName(l)}</button>)}
