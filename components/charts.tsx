@@ -256,7 +256,8 @@ export function YearMap({ year }: { year: { day: string; seconds: number }[] }) 
 export function BarList({ items }: { items: { name: string; seconds: number; count: number }[] }) {
   const max = Math.max(...items.map((i) => i.seconds), 1);
   return (
-    <ol style={{ display: "grid", gap: 4 }}>
+    // Without a least width of 0, one long name makes the whole card wider than the phone.
+    <ol style={{ display: "grid", gap: 4, gridTemplateColumns: "minmax(0,1fr)" }}>
       {items.map((i) => (
         <li key={i.name} title={plural(i.count, "entry", "entries")} style={{ position: "relative", display: "flex", justifyContent: "space-between", gap: 12, padding: "5px 10px", fontSize: 15 }}>
           {/* Behind the text rather than under it, which halves the height of the list. */}
