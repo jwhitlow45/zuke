@@ -1,0 +1,387 @@
+import { NextResponse, type NextRequest } from "next/server";
+import * as auth from "@/lib/auth";
+import { createConnection, deleteConnection, listConnections, testConnection, updateConnection } from "@/lib/connections";
+import { hashToken, newToken } from "@/lib/crypto";
+import { DatabaseUnavailable, one, query, ready, transaction } from "@/lib/db";
+import { dictionaryReady, lookupJapanese } from "@/lib/dictionary";
+import { insertEntry, InvalidInput, parseEntry } from "@/lib/entries";
+import { readNetflixCsv, readTakeout, readZukeCsv, toCsv } from "@/lib/imports";
+import { normalizeLanguage } from "@/lib/languages";
+import { explainError } from "@/lib/net";
+import { lookupLink } from "@/lib/links";
+import { recordWatching } from "@/lib/player";
+import { resolve } from "@/lib/review";
+import { clearSessionCookie, clientInfo, currentUser, sessionToken, setSessionCookie } from "@/lib/session";
+import { isVessel } from "@/lib/vessels";
+import { isTimezone } from "@/lib/time";
+import { youtubeTranscript } from "@/lib/transcripts";
+import { lookupPlaylist, videoUrl } from "@/lib/youtube";
+
+/** Every API route. Each handler validates through lib/, so pages and scripts meet the same rules. */
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+type Context = { params: Promise<{ route?: string[] }> };
+type Body = Record<string, unknown>;
+
+const json = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
+const fail = (message: string, status = 400) => json({ error: message }, status);
+const notFound = () => fail("Not found.", 404);
+const ok = () => json({ ok: true });
+
+const MAX_JSON = 1024 * 1024;
+const MAX_IMPORT = 200 * 1024 * 1024;
+
+async function readText(req: NextRequest, max: number): Promise<string> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of (req.body ?? []) as AsyncIterable<Uint8Array>) {
+    size += chunk.length;
+    if (size > max) throw new InvalidInput("That is too large.");
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+async function readBody(req: NextRequest): Promise<Body> {
+  const text = await readText(req, MAX_JSON);
+  if (!text) return {};
+  try {
+    const body: unknown = JSON.parse(text);
+    if (body && typeof body === "object" && !Array.isArray(body)) return body as Body;
+  } catch {
+    // Falls through to the same answer.
+  }
+  throw new InvalidInput("The request was not valid JSON.");
+}
+
+/** Another site failing is news for the person who asked, not a fault of this server. */
+const fromOutside = <T>(work: Promise<T>): Promise<T> =>
+  work.catch((err: unknown) => {
+    throw err instanceof InvalidInput ? err : new InvalidInput(explainError(err));
+  });
+
+/**
+ * Refuses writes that another website started. SameSite cookies stop most of
+ * these already, but a sibling subdomain counts as the same site and would get
+ * through.
+ */
+function sameOrigin(req: NextRequest): boolean {
+  const origin = req.headers.get("origin");
+  if (!origin || !URL.canParse(origin)) return false;
+  const hosts = [req.headers.get("host"), req.headers.get("x-forwarded-host")];
+  if (process.env.APP_URL && URL.canParse(process.env.APP_URL)) hosts.push(new URL(process.env.APP_URL).host);
+  return hosts.includes(new URL(origin).host);
+}
+
+async function handle(work: () => Promise<Response>): Promise<Response> {
+  try {
+    return await work();
+  } catch (err) {
+    if (err instanceof InvalidInput) return fail(err.message);
+    if (err instanceof auth.TooManyAttempts) return fail(err.message, 429);
+    if (err instanceof DatabaseUnavailable) return fail("The database is not reachable.", 503);
+    console.error(err);
+    return fail("Something went wrong on the server.", 500);
+  }
+}
+
+// ------------------------------------------------------------ before sign in
+
+async function publicPost(path: string, req: NextRequest): Promise<Response | null> {
+  const client = await clientInfo();
+  switch (path) {
+    case "login": {
+      const body = await readBody(req);
+      const { token, needsCode } = await auth.signIn(String(body.username ?? ""), String(body.password ?? ""), client);
+      await setSessionCookie(token);
+      return json({ needsCode });
+    }
+    case "login/code": {
+      const body = await readBody(req);
+      const pending = await sessionToken();
+      if (!pending) throw new InvalidInput("That took too long. Sign in again.");
+      await setSessionCookie(await auth.submitCode(pending, String(body.code ?? "").slice(0, 40), client.userAgent));
+      return ok();
+    }
+    case "signup": {
+      const id = await auth.createAccount(await readBody(req));
+      await setSessionCookie(await auth.startVerifiedSession(id, client.userAgent));
+      return ok();
+    }
+    case "reset-password": {
+      const body = await readBody(req);
+      await auth.resetPassword(String(body.token ?? ""), String(body.password ?? ""));
+      return ok();
+    }
+    default:
+      return null;
+  }
+}
+
+// ----------------------------------------------------------------- signed in
+
+const bulkInsert = (userId: string, entries: Parameters<typeof insertEntry>[2][]) =>
+  transaction(async (db) => {
+    let added = 0;
+    for (const entry of entries) if (await insertEntry(db, userId, entry)) added++;
+    return added;
+  });
+
+const queueVideos = async (userId: string, items: { url: string; title: string; occurred_at: Date }[]) => {
+  const rows = await query(
+    `INSERT INTO import_items (user_id, url, title, occurred_at)
+     SELECT $1, * FROM unnest($2::text[], $3::text[], $4::timestamptz[]) ON CONFLICT DO NOTHING RETURNING id`,
+    [userId, items.map((i) => i.url), items.map((i) => i.title), items.map((i) => i.occurred_at)],
+  );
+  return rows.length;
+};
+
+function sinceDate(req: NextRequest): Date {
+  const since = new Date(req.nextUrl.searchParams.get("since") || 0);
+  if (Number.isNaN(since.getTime())) throw new InvalidInput("That start date could not be read.");
+  return since;
+}
+
+async function runImport(kind: string | undefined, req: NextRequest, user: auth.User): Promise<Response> {
+  const targets = user.languages.map((l) => l.language);
+  switch (kind) {
+    case "csv":
+      return json({ added: await bulkInsert(user.id, readZukeCsv(await readText(req, MAX_IMPORT), targets, user.timezone)) });
+    case "netflix": {
+      const profile = req.nextUrl.searchParams.get("profile");
+      const { entries, profiles } = readNetflixCsv(await readText(req, MAX_IMPORT), profile, sinceDate(req));
+      // A household shares one file, so ask rather than import everyone's viewing.
+      if (!profile && profiles.length > 1) return json({ profiles });
+      return json({ added: await bulkInsert(user.id, entries), review: true });
+    }
+    case "takeout":
+      return json({ queued: await queueVideos(user.id, readTakeout(await readText(req, MAX_IMPORT), sinceDate(req))) });
+    case "playlist": {
+      const body = await readBody(req);
+      const id = String(body.playlist ?? "");
+      if (!/^[A-Za-z0-9_-]{10,64}$/.test(id)) throw new InvalidInput("That is not a playlist.");
+      const list = await fromOutside(lookupPlaylist(id));
+      const now = new Date();
+      return json({ queued: await queueVideos(user.id, list.videos.map((v) => ({ url: videoUrl(v.id), title: v.title, occurred_at: now }))) });
+    }
+    default:
+      return notFound();
+  }
+}
+
+function requireAdmin(user: auth.User) {
+  if (!user.is_admin) throw new InvalidInput("Only an admin can do that.");
+}
+
+async function privatePost(route: string[], req: NextRequest, user: auth.User): Promise<Response> {
+  const [area, id, action] = route;
+  if (area === "import") return runImport(id, req, user);
+  const body = await readBody(req);
+  const token = (await sessionToken())!;
+  switch (area) {
+    case "logout":
+      await auth.signOut(token);
+      await clearSessionCookie();
+      return ok();
+    case "entries": {
+      const entry = parseEntry(body, user.languages.map((l) => l.language));
+      return json({ id: await transaction((db) => insertEntry(db, user.id, { ...entry, external_id: null })) }, 201);
+    }
+    case "link":
+      return json(await fromOutside(lookupLink(String(body.url ?? "").slice(0, 4000))));
+    case "review":
+      return json({ updated: await resolve(user.id, body) });
+    case "watch":
+      return json(await recordWatching(user, body));
+    case "connections":
+      if (id === "test") return json(await testConnection(user, body));
+      return json({ id: await createConnection(user, body) }, 201);
+    case "settings": {
+      const hour = Number(body.day_start_hour);
+      if (!isTimezone(body.timezone)) throw new InvalidInput("Choose a time zone.");
+      if (!Number.isInteger(hour) || hour < 0 || hour > 12) throw new InvalidInput("The day can start between midnight and noon.");
+      await auth.setLanguages(user.id, auth.parseLanguages(body.languages));
+      await query("UPDATE users SET timezone = $2, day_start_hour = $3 WHERE id = $1", [user.id, body.timezone, hour]);
+      return ok();
+    }
+    case "vessel":
+      if (!isVessel(body.vessel)) throw new InvalidInput("Choose one from the list.");
+      await query("UPDATE users SET vessel = $2 WHERE id = $1", [user.id, body.vessel]);
+      return ok();
+    case "welcome":
+      if (user.languages.length === 0) throw new InvalidInput("Choose at least one language.");
+      await query("UPDATE users SET onboarded_at = now() WHERE id = $1", [user.id]);
+      return ok();
+    case "password":
+      await auth.changePassword(user.id, body.current, body.next, token);
+      return ok();
+    case "mfa":
+      if (id === "start") return json(await auth.beginMfa(user));
+      if (id === "finish") return json({ codes: await auth.finishMfa(user, String(body.code ?? "").slice(0, 10), token) });
+      if (id === "disable") {
+        await auth.confirmPassword(user.id, body.password);
+        await auth.disableMfa(user.id);
+        return ok();
+      }
+      return notFound();
+    case "tokens": {
+      const name = String(body.name ?? "").trim().slice(0, 80);
+      if (!name) throw new InvalidInput("Give the token a name.");
+      const value = newToken("zuke_");
+      await query("INSERT INTO api_tokens (user_id, name, token_hash) VALUES ($1, $2, $3)", [user.id, name, hashToken(value)]);
+      return json({ token: value }, 201);
+    }
+    case "invites":
+      requireAdmin(user);
+      return json({ token: await auth.createInvite(user.id, null) }, 201);
+    case "users":
+      requireAdmin(user);
+      if (action !== "reset-link" || !(await one("SELECT 1 FROM users WHERE id::text = $1", [id]))) return notFound();
+      return json({ token: await auth.createInvite(user.id, id!) }, 201);
+    default:
+      return notFound();
+  }
+}
+
+// -------------------------------------------------------------------- routes
+
+/** Until a required second factor is set up, an account can do nothing else. */
+const mayProceed = (user: auth.User, area: string | undefined) => !auth.mfaRequired() || user.mfa || area === "mfa" || area === "logout";
+
+export async function POST(req: NextRequest, { params }: Context) {
+  return handle(async () => {
+    const route = (await params).route ?? [];
+    await ready();
+
+    // Scripts and phone shortcuts sign in with a token and have no cookie to steal.
+    if (route.join("/") === "ingest") {
+      const bearer = /^Bearer (zuke_\S+)$/.exec(req.headers.get("authorization") ?? "")?.[1];
+      const user = bearer ? await auth.userForApiToken(bearer) : null;
+      if (!user) return fail("Missing or unknown API token.", 401);
+      return ingest(await readBody(req), user);
+    }
+
+    if (!sameOrigin(req)) return fail("This request came from another site.", 403);
+    const open = await publicPost(route.join("/"), req);
+    if (open) return open;
+    const user = await currentUser();
+    if (!user) return fail("Sign in first.", 401);
+    if (!mayProceed(user, route[0])) return fail("Set up two-factor codes first.", 403);
+    return privatePost(route, req, user);
+  });
+}
+
+/** Logs a full entry, or just a link, in which case the link supplies the rest. */
+async function ingest(body: Body, user: auth.User): Promise<Response> {
+  const targets = user.languages.map((l) => l.language);
+  let input = body;
+  if (typeof body.url === "string" && (body.title === undefined || body.seconds === undefined)) {
+    const info = await fromOutside(lookupLink(body.url));
+    if (info.kind !== "single") throw new InvalidInput("That link covers more than one thing. Log it from the site instead.");
+    if (info.seconds === null && body.seconds === undefined) throw new InvalidInput(`"${info.title}" does not say how long it is. Send seconds too.`);
+    input = {
+      title: info.title, series: info.series, seconds: info.seconds, category: info.category, source: info.source, media_ref: info.mediaRef, estimated: body.seconds === undefined,
+      ...body, url: info.url, language: body.language ?? info.language ?? undefined,
+    };
+  }
+  const entry = parseEntry({ source: "api", ...input }, targets);
+  const externalId = entry.external_id ? `api:${entry.external_id}` : null;
+  const id = await transaction((db) => insertEntry(db, user.id, { ...entry, external_id: externalId }, "set"));
+  return json({ id, title: entry.title, minutes: Math.round(entry.seconds / 60), language: entry.language }, 201);
+}
+
+export async function GET(req: NextRequest, { params }: Context) {
+  return handle(async () => {
+    const route = (await params).route ?? [];
+    if (route.join("/") === "health") {
+      await ready();
+      return ok();
+    }
+    const user = await currentUser();
+    if (!user) return fail("Sign in first.", 401);
+    if (!mayProceed(user, route[0])) return fail("Set up two-factor codes first.", 403);
+    const search = req.nextUrl.searchParams;
+    switch (route[0]) {
+      case "connections":
+        return json(await listConnections(user.id));
+      case "lookup":
+        if (!(await dictionaryReady("ja"))) return json({ ready: false, results: [] });
+        return json({ ready: true, results: await lookupJapanese((search.get("text") ?? "").slice(0, 40)) });
+      case "transcript": {
+        const language = normalizeLanguage(search.get("language"));
+        if (!language) throw new InvalidInput("Choose a language.");
+        return json({ transcript: await youtubeTranscript(search.get("video") ?? "", language) });
+      }
+      case "export.csv": {
+        const rows = await query<Record<string, unknown>>(
+          `SELECT occurred_at, title, round(seconds / 60.0, 2)::text AS minutes, category, language, series, url, subtitle_language, notes, source, units, unit_name
+           FROM entries WHERE user_id = $1 AND status = 'logged' ORDER BY occurred_at`,
+          [user.id],
+        );
+        const header = ["date", "title", "minutes", "category", "language", "series", "url", "subtitles", "notes", "source", "units", "unit_name"];
+        return new Response(toCsv(header, rows.map((r) => Object.values(r))), {
+          headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="zuke.csv"', "Cache-Control": "no-store" },
+        });
+      }
+      default:
+        return notFound();
+    }
+  });
+}
+
+async function change(req: NextRequest, { params }: Context, work: (route: string[], user: auth.User) => Promise<Response>) {
+  return handle(async () => {
+    if (!sameOrigin(req)) return fail("This request came from another site.", 403);
+    const route = (await params).route ?? [];
+    const user = await currentUser();
+    if (!user) return fail("Sign in first.", 401);
+    if (!mayProceed(user, route[0])) return fail("Set up two-factor codes first.", 403);
+    return work(route, user);
+  });
+}
+
+export async function PATCH(req: NextRequest, context: Context) {
+  return change(req, context, async ([area, id], user) => {
+    if (!id) return notFound();
+    const body = await readBody(req);
+    if (area === "connections") {
+      await updateConnection(user, id, body);
+      return ok();
+    }
+    if (area === "entries") {
+      const e = parseEntry(body, user.languages.map((l) => l.language));
+      const rows = await query(
+        `UPDATE entries SET status = 'logged', title = $3, series = $4, category = $5, language = $6, seconds = $7, occurred_at = $8, subtitle_language = $9, url = $10, notes = $11
+         WHERE id::text = $1 AND user_id = $2 RETURNING id`,
+        [id, user.id, e.title, e.series, e.category, e.language, Math.round(e.seconds), e.occurred_at, e.subtitle_language, e.url, e.notes],
+      );
+      return rows.length ? ok() : notFound();
+    }
+    return notFound();
+  });
+}
+
+export async function DELETE(req: NextRequest, context: Context) {
+  return change(req, context, async ([area, id], user) => {
+    if (!id) return notFound();
+    switch (area) {
+      case "entries":
+        return (await query("DELETE FROM entries WHERE id::text = $1 AND user_id = $2 RETURNING id", [id, user.id])).length ? ok() : notFound();
+      case "connections":
+        await deleteConnection(user, id);
+        return ok();
+      case "rules":
+        return (await query("DELETE FROM language_rules WHERE id::text = $1 AND user_id = $2 RETURNING id", [id, user.id])).length ? ok() : notFound();
+      case "tokens":
+        return (await query("DELETE FROM api_tokens WHERE id::text = $1 AND user_id = $2 RETURNING id", [id, user.id])).length ? ok() : notFound();
+      case "users":
+        requireAdmin(user);
+        if (id === user.id) throw new InvalidInput("You cannot delete your own account here.");
+        return (await query("DELETE FROM users WHERE id::text = $1 RETURNING id", [id])).length ? ok() : notFound();
+      default:
+        return notFound();
+    }
+  });
+}
