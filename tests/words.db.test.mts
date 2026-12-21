@@ -400,6 +400,20 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     assert.equal((await lookup("でずっと", "ja"))[0]!.word, "で");
   });
 
+  it("puts a grammar word before a rare one spelled the same", async () => {
+    const entry = (kanji: string[], kana: string[], pos: string, notes: string[] = []) => JSON.stringify({ kanji, kana, senses: [{ pos: [pos], notes, glosses: ["x"] }] });
+    await query("INSERT INTO dictionary_entries (id, common, data) VALUES (110, false, $1), (111, false, $2), (112, false, $3), (113, false, $4), (114, false, $5), (115, false, $6), (116, false, $7)", [
+      entry(["鱒"], ["ます"], "n", ["uk"]), entry([], ["ます"], "aux-v"), entry(["箇"], ["つ"], "ctr", ["uk"]), entry([], ["つ"], "prt", ["arch"]), entry([], ["っつ"], "prt", ["col"]), entry([], ["バイ"], "int"), entry([], ["ばい"], "prt"),
+    ]);
+    await query("INSERT INTO dictionary_terms (term, entry_id) VALUES ('鱒', 110), ('ます', 110), ('ます', 111), ('箇', 112), ('つ', 112), ('つ', 113), ('つ', 114), ('っつ', 114), ('バイ', 115), ('ばい', 115), ('ばい', 116)");
+    // The ます of 思います, not trout.
+    assert.equal((await lookup("ます", "ja"))[0]!.word, "ます");
+    // Not an archaic particle, nor one only filed under the same letters.
+    assert.equal((await lookup("つは", "ja"))[0]!.word, "箇");
+    // Katakana is the word in katakana, not a particle in hiragana.
+    assert.equal((await lookup("バイ", "ja"))[0]!.word, "バイ");
+  });
+
   it("says how to recognize saved words, once for each word", async () => {
     await query("INSERT INTO dictionary_entries (id, common, data) VALUES (1, true, $1), (2, false, $2)", [JSON.stringify({ kanji: ["食べる"], kana: ["たべる"], senses: [{ pos: ["v1", "vt"] }, { pos: ["v1"] }] }), JSON.stringify({ kanji: ["食べる"], kana: ["ほか"], senses: [{ pos: ["n"] }] })]);
     await query("INSERT INTO dictionary_terms (term, entry_id) VALUES ('食べる', 1), ('食べる', 2)");

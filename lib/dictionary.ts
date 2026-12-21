@@ -150,6 +150,8 @@ function particleFirst<T extends LookupResult>(text: string, results: T[]): T[] 
   const particle = alone.find((r) => r.senses.some((s) => s.pos.includes("prt"))) ?? alone[0];
   return particle ? [particle, ...results.filter((r) => r !== particle)] : results;
 }
+/** Parts of speech that hold a sentence together rather than name anything. */
+const GRAMMAR = new Set(["prt", "aux", "aux-v", "aux-adj", "cop"]);
 /** The most used come first. 今日 has five, and the rest would only be noise on a flashcard. */
 const READINGS_SHOWN = 2;
 
@@ -173,7 +175,7 @@ async function lookupJapanese(text: string): Promise<LookupResult[]> {
   );
   const byTerm = Map.groupBy(rows, (r) => r.term);
 
-  const results = new Map<number, LookupResult & { exact: boolean; otherScript: boolean }>();
+  const results = new Map<number, LookupResult & { exact: boolean; otherScript: boolean; grammar: boolean }>();
   // Candidates run from longest to shortest and from least to most unwound, so
   // the first way of reaching an entry is the best one.
   for (const c of candidates) {
@@ -185,14 +187,20 @@ async function lookupJapanese(text: string): Promise<LookupResult[]> {
       // words written in hiragana. The other way round it mostly finds nonsense: the
       // は and です of 今日はですね read as ハデス, Hades. Kept, but last.
       const otherScript = !c.converted && !kanji.includes(c.term) && !kana.includes(c.term) && kana.some((k) => k !== c.term && toHiragana(k) === c.term);
+      // Grammar words count as common: JMdict leaves some unmarked, so the ます of
+      // 思います came after 鱒, trout. 事 and 物 are marked, so こと and もの stay nouns.
+      // Only as spelled in the text, or the つ of この2つ would be っつ, and バイ in
+      // katakana a dialect particle rather than bye. Not archaic ones either.
+      const grammar = !c.converted && kana.includes(c.term) && senses.some((s) => !s.notes.includes("arch") && s.pos.some((p) => GRAMMAR.has(p)));
       // The spelling and reading in the text come before the usual ones, since that is what is being learned.
       const word = kanji.includes(c.term) ? c.term : (kanji[0] ?? kana[0]!);
       const readings = [...new Set([...kana.filter((k) => k === c.term), ...kana])].slice(0, READINGS_SHOWN);
-      results.set(row.id, { id: row.id, word, reading: kanji.length ? readings.join("、") : null, matched: c.matched, steps: c.steps, common: row.common, senses, exact, otherScript });
+      results.set(row.id, { id: row.id, word, reading: kanji.length ? readings.join("、") : null, matched: c.matched, steps: c.steps, common: row.common, senses, exact, otherScript, grammar });
     }
   }
-  const sorted = [...results.values()].sort((a, b) => Number(a.otherScript) - Number(b.otherScript) || b.matched.length - a.matched.length || Number(b.exact) - Number(a.exact) || Number(b.common) - Number(a.common) || a.steps.length - b.steps.length);
+  const usual = (r: { common: boolean; grammar: boolean }) => r.common || r.grammar;
+  const sorted = [...results.values()].sort((a, b) => Number(a.otherScript) - Number(b.otherScript) || b.matched.length - a.matched.length || Number(b.exact) - Number(a.exact) || Number(usual(b)) - Number(usual(a)) || Number(b.common) - Number(a.common) || a.steps.length - b.steps.length);
   return particleFirst(run.join(""), sorted)
     .slice(0, 12)
-    .map(({ exact: _, otherScript: __, ...r }) => r);
+    .map(({ exact: _, otherScript: __, grammar: ___, ...r }) => r);
 }
