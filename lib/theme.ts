@@ -1,0 +1,36 @@
+import type { Category } from "./categories";
+
+/**
+ * Design tokens. The actual colors are CSS variables in globals.css, because
+ * light and dark mode swap them there.
+ *
+ * Zuke means pickled, so the palette is a plate of them: rice for the ground,
+ * and one pickle for each kind of immersion. The order below was checked with a
+ * color blindness validator in both modes. Changing a color or the order means
+ * checking again.
+ */
+export const C = {
+  ground: "var(--ground)",
+  surface: "var(--surface)",
+  sunken: "var(--sunken)",
+  line: "var(--line)",
+  lineStrong: "var(--line-strong)",
+  text: "var(--text)",
+  muted: "var(--muted)",
+  accent: "var(--accent)",
+  onAccent: "var(--on-accent)",
+  accentWash: "var(--accent-wash)",
+  bar: "var(--bar)",
+  danger: "var(--danger)",
+  good: "var(--good)",
+} as const;
+
+export const CATEGORY_COLOR: Record<Category, string> = {
+  watching: "var(--nasu)",
+  listening: "var(--takuan)",
+  reading: "var(--ume)",
+  study: "var(--shiba)",
+  speaking: "var(--kyuri)",
+};
+
+export const R = { card: 18, control: 12, pill: 999 } as const;
