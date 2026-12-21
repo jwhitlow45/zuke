@@ -95,12 +95,15 @@ async function passThrough({ connection, library }: Opened, path: string, req: R
   return new Response(Readable.toWeb(reply.body) as ReadableStream, { status: reply.status, headers });
 }
 
+/** Small ones are drawn twice as sharp as their place in a list. The large one fills a player. */
+const PICTURE_WIDTH = { small: 640, large: 1920 };
+
 export async function picture(user: User, id: string, kind: string, itemId: string, req: Request): Promise<Response> {
   const opened = await openLibrary(user.id, id);
   const missing = () => new Response(null, { status: 404, headers: { "Cache-Control": "private, max-age=3600" } });
   let paths: string[];
   try {
-    paths = opened.library.pictures(itemId, kind === "show" ? "show" : "video");
+    paths = opened.library.pictures(itemId, kind === "show" ? "show" : "video", PICTURE_WIDTH[new URL(req.url).searchParams.has("large") ? "large" : "small"]);
   } catch {
     // Not an id this server could have.
     return missing();

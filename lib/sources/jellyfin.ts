@@ -110,7 +110,7 @@ const libraryItem = (i: Item): LibraryItem => ({
 const library: Library = {
   headers,
   streamable: /^\/(emby\/)?videos\/[\w-]+\/(main\.m3u8|(hls\w*\/)?[\w-]+\/[\w-]+(\.\w+)+|hls\w*\/[\w-]+(\.\w+)+)$/i,
-  pictures: (id, kind) => (kind === "show" ? ["Backdrop", "Thumb", "Primary"] : ["Primary", "Thumb", "Backdrop"]).map((what) => `/Items/${safe(id)}/Images/${what}?maxWidth=480&quality=80`),
+  pictures: (id, kind, width) => (kind === "show" ? ["Backdrop", "Thumb", "Primary"] : ["Primary", "Thumb", "Backdrop"]).map((what) => `/Items/${safe(id)}/Images/${what}?maxWidth=${width}&quality=85`),
 
   async shelf(c) {
     const user = await userId(c);

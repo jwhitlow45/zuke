@@ -333,7 +333,7 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
     <Reader
       video={
         <video
-          ref={video} playsInline controls preload="metadata" poster={`/api/media/${connection}/image/video/${item.id}`} style={{ width: "100%", aspectRatio: "16 / 9", borderRadius: 18, background: "#000", display: "block" }}
+          ref={video} playsInline controls preload="metadata" poster={`/api/media/${connection}/image/video/${item.id}?large`} style={{ width: "100%", aspectRatio: "16 / 9", borderRadius: 18, background: "#000", display: "block" }}
           onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)} onWaiting={() => setPlaying(false)} onEnded={() => setPlaying(false)} onEmptied={() => setPlaying(false)}
         />
       }

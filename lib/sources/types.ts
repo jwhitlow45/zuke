@@ -93,7 +93,7 @@ export type Library = {
   episodes(connection: Connection, showId: string): Promise<LibraryItem[]>;
   video(connection: Connection, id: string): Promise<LibraryVideo>;
   /** Pictures to try, best first. */
-  pictures(id: string, kind: LibraryItem["kind"]): string[];
+  pictures(id: string, kind: LibraryItem["kind"], width: number): string[];
   /** The path of an HLS playlist. `hevc` says the browser can play it, which spares the server from converting. */
   play(connection: Connection, id: string, options: { audio: string | null; session: string; hevc: boolean }): Promise<string>;
   /** The paths a playlist may lead to. Nothing else is ever passed through. */

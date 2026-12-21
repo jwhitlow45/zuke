@@ -142,7 +142,7 @@ const partial = (name: string | null | undefined, forced: boolean | undefined) =
 const library: Library = {
   headers,
   streamable: /^\/video\/:\/transcode\/universal\/session\/[\w-]+\/[\w-]+\/[\w-]+(\.\w+)*$/,
-  pictures: (id, kind) => (kind === "show" ? ["art", "thumb"] : ["thumb", "art"]).map((what) => `/photo/:/transcode?${new URLSearchParams({ url: `/library/metadata/${numeric(id)}/${what}/1`, width: "480", height: "270", minSize: "1", upscale: "1" })}`),
+  pictures: (id, kind, width) => (kind === "show" ? ["art", "thumb"] : ["thumb", "art"]).map((what) => `/photo/:/transcode?${new URLSearchParams({ url: `/library/metadata/${numeric(id)}/${what}/1`, width: String(width), height: String((width * 9) / 16), minSize: "1" })}`),
 
   async shelf(c) {
     const items = (await get(c, "/library/onDeck")).MediaContainer.Metadata ?? [];
