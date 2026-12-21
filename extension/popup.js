@@ -18,7 +18,7 @@ const onZuke = async () => {
 
 async function showConnecting() {
   const here = await onZuke();
-  $("now").replaceChildren(line("p", here ? "Connect this browser, and Zuke counts what you watch in it." : "Open your Zuke in this browser, then click this icon again."));
+  $("now").replaceChildren(line("p", here ? "Connect this browser, and Zuke counts what you watch in it." : "Open Zuke in this browser, then click this icon again."));
   $("site").hidden = !here;
   if (!here) return;
   // Kept before the click: the browser closes this window to ask for permission, and only allows asking right after a click.
