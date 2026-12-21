@@ -1,6 +1,5 @@
 import type { User } from "./auth";
-import { transaction } from "./db";
-import { insertEntry, InvalidInput, judge, languageContext, LIMITS, webUrl, type Observed } from "./entries";
+import { countViewing, InvalidInput, judge, languageContext, LIMITS, webUrl, type Observed } from "./entries";
 import { languageOfScript, normalizeLanguage } from "./languages";
 import { lookupVideo, videoItem, youtubeIds } from "./youtube";
 
@@ -66,7 +65,8 @@ export async function recordBrowsing(user: User, input: Record<string, unknown>)
   const verdict = judge(observed, await languageContext(user.id, null));
   if (verdict.status === "skipped") return { tracked: false, title: observed.title, reason: verdict.language_reason ?? undefined };
   if (seconds >= 30) {
-    await transaction((db) => insertEntry(db, user.id, { ...verdict, category: observed.category, title: observed.title, source: "browser", occurred_at: started, seconds, external_id: `browser:${session}` }, "set"));
+    const { tracked, reason } = await countViewing(user, { ...verdict, category: observed.category, title: observed.title, source: "browser", occurred_at: started, seconds, external_id: `browser:${session}` });
+    return { tracked, title: observed.title, reason };
   }
   return { tracked: true, title: observed.title, reason: verdict.status === "review" ? "Zuke is not sure about the language. Answer once in History." : undefined };
 }

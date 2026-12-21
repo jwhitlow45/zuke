@@ -7,14 +7,14 @@ import { beginSignIn, createConnection, deleteConnection, finishSignIn, listConn
 import { hashToken, newToken } from "@/lib/crypto";
 import { DatabaseUnavailable, one, query, ready, transaction } from "@/lib/db";
 import { dictionaryReady, lookup } from "@/lib/dictionary";
-import { insertEntry, InvalidInput, languageContext, parseEntry, type NewEntry } from "@/lib/entries";
+import { deleteEntry, insertEntry, InvalidInput, languageContext, parseEntry, type NewEntry } from "@/lib/entries";
 import { EXTENSION_TOKEN, packExtension } from "@/lib/extension";
 import { duration } from "@/lib/format";
 import { readNetflixCsv, readSpotify, readTakeout, readZukeCsv, toCsv, unpack } from "@/lib/imports";
 import { hasDictionary, languageName, normalizeLanguage } from "@/lib/languages";
 import { explainError } from "@/lib/net";
 import { lookupLink } from "@/lib/links";
-import { browse, mediaTranscript, picture, shiftSubtitles, startStream, streamPart, subtitleChoices, applySubtitles } from "@/lib/media";
+import { browse, mediaTranscript, picture, resetSubtitles, shiftSubtitles, startStream, streamPart, subtitleChoices, applySubtitles } from "@/lib/media";
 import { recordWatching } from "@/lib/player";
 import { resolve } from "@/lib/review";
 import { clearSessionCookie, clientInfo, currentUser, sessionToken, setSessionCookie } from "@/lib/session";
@@ -72,7 +72,7 @@ async function readBody(req: NextRequest): Promise<Body> {
 /** Another site failing is news for the person who asked, not a fault of this server. */
 const fromOutside = <T>(work: Promise<T>): Promise<T> =>
   work.catch((err: unknown) => {
-    throw err instanceof InvalidInput ? err : new InvalidInput(explainError(err));
+    throw err instanceof InvalidInput || err instanceof DatabaseUnavailable ? err : new InvalidInput(explainError(err));
   });
 
 /**
@@ -260,7 +260,7 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
     case "review":
       return json({ updated: await resolve(user.id, body) });
     case "watch":
-      return json(await recordWatching(user, body));
+      return json(await fromOutside(recordWatching(user, body)));
     case "words": {
       const saved = await saveWord(user.id, body);
       after(() => sendWordsNow(user.id));
@@ -331,12 +331,14 @@ async function changeTranscript(what: string | undefined, req: NextRequest, user
   const value = (key: string) => String((body ? body[key] : search.get(key)) ?? "");
   const language = normalizeLanguage(value("language"));
   if (!language) throw new InvalidInput("Choose a language.");
-  const name = value("name").slice(0, 200) || "Your file";
+  const name = value("name").replace(/\0/g, "").slice(0, 200) || "Your file";
   switch (what) {
     case "file":
       return json({ transcript: await fromOutside(applySubtitles(user, value("c"), value("id"), language, { name, bytes: await readBytes(req, MAX_SUBTITLES) })) });
     case "shared":
       return json({ transcript: await fromOutside(applySubtitles(user, value("c"), value("id"), language, { name, url: value("url") })) });
+    case "reset":
+      return json({ transcript: await fromOutside(resetSubtitles(user, value("c"), value("id"), language)) });
     case "shift":
       await shiftSubtitles(user, value("c"), value("id"), language, Number(body!.shift));
       return ok();
@@ -424,7 +426,7 @@ export async function GET(req: NextRequest, { params }: Context) {
         const language = normalizeLanguage(search.get("language"));
         if (!language) throw new InvalidInput("Choose a language.");
         const connection = search.get("c");
-        return json({ transcript: connection ? await fromOutside(mediaTranscript(user, connection, search.get("id") ?? "", language)) : await youtubeTranscript(search.get("video") ?? "", language) });
+        return json({ transcript: await fromOutside(connection ? mediaTranscript(user, connection, search.get("id") ?? "", language) : youtubeTranscript(search.get("video") ?? "", language)) });
       }
       case "subtitles":
         return json({ files: await fromOutside(subtitleChoices(user, search.get("c") ?? "", search.get("id") ?? "")) });
@@ -495,7 +497,8 @@ export async function PATCH(req: NextRequest, context: Context) {
     if (area === "entries") {
       const e = parseEntry(body, user.languages.map((l) => l.language));
       const rows = await query(
-        `UPDATE entries SET status = 'logged', title = $3, series = $4, category = $5, language = $6, seconds = $7, occurred_at = $8, subtitle_language = $9, url = $10, notes = $11
+        // Remembers what its source had reported, so the next report adds to the corrected time and does not replace it.
+        `UPDATE entries SET status = 'logged', reported = COALESCE(reported, seconds), title = $3, series = $4, category = $5, language = $6, seconds = $7, occurred_at = $8, subtitle_language = $9, url = $10, notes = $11
          WHERE id::text = $1 AND user_id = $2 RETURNING id`,
         [id, user.id, e.title, e.series, e.category, e.language, Math.round(e.seconds), e.occurred_at, e.subtitle_language, e.url, e.notes],
       );
@@ -510,7 +513,7 @@ export async function DELETE(req: NextRequest, context: Context) {
     if (!id) return notFound();
     switch (area) {
       case "entries":
-        return (await query("DELETE FROM entries WHERE id::text = $1 AND user_id = $2 RETURNING id", [id, user.id])).length ? ok() : notFound();
+        return (await deleteEntry(user.id, id)) ? ok() : notFound();
       case "connections":
         await deleteConnection(user, id);
         return ok();

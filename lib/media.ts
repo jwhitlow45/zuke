@@ -2,9 +2,9 @@ import { Readable } from "node:stream";
 import { align } from "./align";
 import type { User } from "./auth";
 import { open } from "./connections";
-import { one, query, transaction } from "./db";
+import { one, query } from "./db";
 import { decideLanguage, pickRule, type AudioTrack } from "./decide";
-import { insertEntry, InvalidInput, judge, languageContext } from "./entries";
+import { countViewing, InvalidInput, judge, languageContext, type Counted } from "./entries";
 import { languageNamedIn, normalizeLanguage } from "./languages";
 import { explainError, openStream, requestBytes } from "./net";
 import { SOURCES } from "./sources";
@@ -96,12 +96,20 @@ async function passThrough({ connection, library }: Opened, path: string, req: R
 
 export async function picture(user: User, id: string, kind: string, itemId: string, req: Request): Promise<Response> {
   const opened = await openLibrary(user.id, id);
-  for (const path of opened.library.pictures(itemId, kind === "show" ? "show" : "video")) {
+  const missing = () => new Response(null, { status: 404, headers: { "Cache-Control": "private, max-age=3600" } });
+  let paths: string[];
+  try {
+    paths = opened.library.pictures(itemId, kind === "show" ? "show" : "video");
+  } catch {
+    // Not an id this server could have.
+    return missing();
+  }
+  for (const path of paths) {
     const reply = await passThrough(opened, path, req, { "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff" });
     if (reply.status === 200 && reply.headers.get("content-type")?.startsWith("image/")) return reply;
     await reply.body?.cancel();
   }
-  return new Response(null, { status: 404, headers: { "Cache-Control": "private, max-age=3600" } });
+  return missing();
 }
 
 const PLAYLIST = "application/vnd.apple.mpegurl";
@@ -238,6 +246,13 @@ export async function applySubtitles(user: User, id: string, itemId: string, lan
   return saveTranscript(transcriptKey(id, itemId, language), language, { lines: (reference && align(reference, lines)) ?? lines, origin: file.name });
 }
 
+/** Forgets a chosen file, and reads again what the video itself or the shared collection has. */
+export async function resetSubtitles(user: User, id: string, itemId: string, language: string): Promise<Transcript | null> {
+  await openLibrary(user.id, id);
+  await query("DELETE FROM transcripts WHERE media_key = $1", [transcriptKey(id, itemId, language)]);
+  return mediaTranscript(user, id, itemId, language);
+}
+
 export async function shiftSubtitles(user: User, id: string, itemId: string, language: string, shift: number): Promise<void> {
   await openLibrary(user.id, id);
   if (!Number.isFinite(shift) || Math.abs(shift) > 3600) throw new InvalidInput("That is too far.");
@@ -251,8 +266,12 @@ type State = Playback["state"];
 
 export type Report = { started: Date; seconds: number; session: string };
 
-/** Logs time watched and passes the place on to the server. Called every few seconds with running totals. */
-export async function recordPlayback(user: User, { started, seconds, session }: Report, input: Record<string, unknown>): Promise<{ tracked: boolean; reason?: string }> {
+/**
+ * Logs time watched and passes the place on to the server. Called every few
+ * seconds with running totals. A position of zero means it has not moved, and
+ * only asks the server to keep the stream going.
+ */
+export async function recordPlayback(user: User, { started, seconds, session }: Report, input: Record<string, unknown>): Promise<Counted> {
   const id = String(input.connection ?? "");
   const itemId = String(input.item ?? "");
   const { connection, library } = await openLibrary(user.id, id);
@@ -271,12 +290,5 @@ export async function recordPlayback(user: User, { started, seconds, session }: 
   if (chosen >= 0) observed.tracks = observed.tracks.map((t, i) => ({ ...t, selected: i === chosen }));
   const verdict = judge({ ...observed, subtitleLanguage: input.subtitles === "none" ? "none" : normalizeLanguage(String(input.subtitles ?? "")) }, context);
   if (verdict.status === "skipped") return { tracked: false, reason: `${verdict.language_reason} Not counted.` };
-  await transaction((db) =>
-    insertEntry(
-      db, user.id,
-      { ...verdict, category: observed.category, title: observed.title, source: "player", occurred_at: started, seconds, connection_id: id, external_id: `player:${id}:${itemId}:${chosen}:${session}` },
-      "set",
-    ),
-  );
-  return verdict.status === "review" ? { tracked: true, reason: "Logged. Check it in\u00a0History." } : { tracked: true };
+  return countViewing(user, { ...verdict, category: observed.category, title: observed.title, source: "player", occurred_at: started, seconds, connection_id: id, external_id: `player:${id}:${itemId}:${chosen}:${session}` });
 }

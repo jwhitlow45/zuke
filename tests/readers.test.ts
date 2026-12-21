@@ -112,6 +112,8 @@ describe("YouTube", () => {
     assert.equal(pageForLink("Look at this https://www.youtube.com/watch?v=jNQXAC9IVRw&t=1m30s"), "/watch?v=jNQXAC9IVRw&t=90");
     assert.equal(pageForLink("https://example.com/a?b=c"), "/log?url=https%3A%2F%2Fexample.com%2Fa%3Fb%3Dc");
     assert.equal(pageForLink("nothing"), "/watch");
+    assert.equal(pageForLink("youtu.be/jNQXAC9IVRw?t=90"), "/watch?v=jNQXAC9IVRw&t=90");
+    assert.equal(pageForLink("notyoutube.com/x"), "/watch");
     for (const [value, seconds] of [["90", 90], ["90s", 90], ["1h2m3s", 3723], ["", 0], [null, 0], ["soon", 0]] as const) assert.equal(startSeconds(value), seconds);
   });
   it("prefers the language YouTube heard over the one the title suggests", () => {

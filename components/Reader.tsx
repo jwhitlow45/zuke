@@ -45,12 +45,12 @@ function nearestWord(e: MouseEvent<HTMLElement>): HTMLElement | null {
 
 const TranscriptLine = memo(function TranscriptLine({ line, number, current, picked, segmenter, onSeek, onPick, lookup, language }: {
   line: Line; number: number; current: boolean; picked: Picked | null; segmenter: Intl.Segmenter | null; lookup: boolean; language: string;
-  onSeek: (seconds: number) => void; onPick: (line: number, index: number) => void;
+  onSeek: (seconds: number, line: number) => void; onPick: (line: number, index: number) => void;
 }) {
   const parts = useMemo(() => words(line.text, language, segmenter), [line.text, language, segmenter]);
   return (
     <li data-line={number} data-current={current || undefined} className="line">
-      <button type="button" onClick={() => onSeek(line.start)} aria-label={`Play from ${clock(line.start)}`}>{clock(line.start)}</button>
+      <button type="button" onClick={() => onSeek(line.start, number)} aria-label={`Play from ${clock(line.start)}`}>{clock(line.start)}</button>
       <p lang={language} onClick={lookup ? (e) => { const word = nearestWord(e); if (word) onPick(number, Number(word.dataset.index)); } : undefined}>
         {lookup
           ? parts.map((p) =>
@@ -79,7 +79,8 @@ const posName = (p: string) => POS[p] ?? (p.startsWith("v1") ? "ichidan verb" : 
 const NOTES: Record<string, string> = { uk: "usually written in kana", col: "colloquial", sl: "slang", arch: "archaic", hon: "honorific", hum: "humble", pol: "polite", vulg: "vulgar", derog: "derogatory", abbr: "abbreviation", fam: "familiar", fem: "feminine", male: "masculine", dated: "dated", form: "formal", obs: "obsolete", rare: "rare", "on-mim": "onomatopoeia", id: "idiom", net: "internet slang", chn: "children's language" };
 
 /** The best match comes first in full view. Everything else is a scroll away. */
-function Definition({ results, ready, language, saved, onSave }: { results: LookupResult[] | null; ready: boolean; language: string; saved: Record<number, string>; onSave: (result: LookupResult) => void }) {
+function Definition({ results, ready, error, language, saved, onSave }: { results: LookupResult[] | null; ready: boolean; error?: string; language: string; saved: Record<number, string>; onSave: (result: LookupResult) => void }) {
+  if (error) return <div style={{ paddingRight: 48 }}><Notice tone="error">{error}</Notice></div>;
   if (!ready) return <Filling size={56} label="The dictionary is still downloading. It takes about a minute the first time." />;
   if (!results) return <Soon><Filling size={56} label="Looking it up" /></Soon>;
   if (results.length === 0) return <Empty>Not in the dictionary. Names often are not.</Empty>;
@@ -119,7 +120,8 @@ function useTextSize() {
 
 const HOLD_AFTER_SCROLL = 5000;
 
-export type Controls = { seek(seconds: number): void; play(): void; pause(): void };
+/** `line` is the number of the line that was tapped, when that is what moved the video. */
+export type Controls = { seek(seconds: number, line?: number): void; play(): void; pause(): void };
 
 export function Reader({ video, about, tools, panel, lines, missing, note, language, position, playing, controls, cite }: {
   video: ReactNode; about: ReactNode;
@@ -135,7 +137,7 @@ export function Reader({ video, about, tools, panel, lines, missing, note, langu
 }) {
   const list = useRef<HTMLUListElement>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
-  const [definition, setDefinition] = useState<{ ready: boolean; results: LookupResult[] | null }>({ ready: true, results: null });
+  const [definition, setDefinition] = useState<{ ready: boolean; results: LookupResult[] | null; error?: string }>({ ready: true, results: null });
   /** Dictionary entry to saved word, for the word that is open. */
   const [saved, setSaved] = useState<Record<number, string>>({});
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -177,7 +179,8 @@ export function Reader({ video, about, tools, panel, lines, missing, note, langu
   const interrupted = useRef(false);
   const isOpen = useRef(false);
   const pick = useCallback((line: number, index: number) => {
-    if (!isOpen.current) interrupted.current = isPlaying.current;
+    // Still true when a word was closed a moment ago and the video has not started again yet.
+    if (!isOpen.current) interrupted.current ||= isPlaying.current;
     isOpen.current = true;
     controls.pause();
     setPicked({ line, index });
@@ -187,7 +190,7 @@ export function Reader({ video, about, tools, panel, lines, missing, note, langu
     const request = ++latest.current;
     const words = lines![line]!.text.slice(index, index + 60);
     // A slow answer for an earlier word must not replace the one just tapped.
-    api<{ ready: boolean; results: LookupResult[] }>(`lookup?language=${language}&text=${encodeURIComponent(words)}`).then((r) => { if (request === latest.current) setDefinition(r); }, () => { if (request === latest.current) setDefinition({ ready: true, results: [] }); });
+    api<{ ready: boolean; results: LookupResult[] }>(`lookup?language=${language}&text=${encodeURIComponent(words)}`).then((r) => { if (request === latest.current) setDefinition(r); }, (err: Error) => { if (request === latest.current) setDefinition({ ready: true, results: null, error: err.message }); });
   }, [lines, language, controls]);
   const close = useCallback(() => {
     isOpen.current = false;
@@ -214,10 +217,14 @@ export function Reader({ video, about, tools, panel, lines, missing, note, langu
   const stopped = useRef(true);
   useEffect(() => {
     if (!playing) stopped.current = true;
-    else if (stopped.current) { stopped.current = false; if (isOpen.current) close(); }
+    else if (stopped.current) { stopped.current = false; if (isOpen.current) close(); interrupted.current = false; }
   }, [playing, close]);
 
+  const saving = useRef(new Set<number>());
   const toggleSaved = async (r: LookupResult) => {
+    // A second tap while the first is on its way would undo it, or do it twice.
+    if (saving.current.has(r.id)) return;
+    saving.current.add(r.id);
     setSaveError(null);
     const known = saved[r.id];
     try {
@@ -232,6 +239,8 @@ export function Reader({ video, about, tools, panel, lines, missing, note, langu
       setSaved((all) => ({ ...all, [r.id]: id }));
     } catch (err) {
       setSaveError((err as Error).message);
+    } finally {
+      saving.current.delete(r.id);
     }
   };
 
@@ -241,7 +250,7 @@ export function Reader({ video, about, tools, panel, lines, missing, note, langu
         {video}
         <div className="about">{about}</div>
         {picked && (
-          <BottomSheet label="Dictionary" onClose={close}>
+          <BottomSheet label="Dictionary" about={`${picked.line}/${picked.index}`} onClose={close}>
             {/* A new element for each word, so it always starts at the top. */}
             <div key={`${picked.line}/${picked.index}`}>
               {saveError && <Notice tone="error">{saveError}</Notice>}

@@ -2,9 +2,9 @@
 
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { C } from "@/lib/theme";
-import { openVideo } from "./places";
+import { openVideo, placesOf } from "./places";
 
 const icon = (path: string) => (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -31,8 +31,10 @@ function TabIcon({ children }: { children: ReactNode }) {
 // Kept outside the component, because every page draws its own navigation.
 let lastCount = 0;
 
-export function Nav({ reviewCount }: { reviewCount: number }) {
+export function Nav({ reviewCount, account }: { reviewCount: number; account: string }) {
   const path = usePathname();
+  // Before the effects of a video opening on this page, which look up where it was left.
+  useLayoutEffect(() => placesOf(account), [account]);
   const section = Object.entries(PART_OF).find(([page]) => path.startsWith(page))?.[1] ?? path;
   const current = (href: string) => (href === "/" ? section === "/" : section.startsWith(href));
   // Watch goes back to the video that was open. Tapped again from there, it goes to the list.

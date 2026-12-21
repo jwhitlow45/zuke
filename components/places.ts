@@ -10,42 +10,64 @@ export type Place = {
   href: string;
   /** Where the video was. */
   position: number;
+  /** When it last moved. */
   at: number;
+  /** The audio it played with. */
+  audio?: string;
   /** The viewing being logged, so coming back adds to it instead of starting a second entry. */
   session: string; started: number; played: number;
 };
 
-const PLACES = "zuke-places";
-const OPEN = "zuke-open-video";
 const MOST = 50;
 /** Coming back later than this is a new viewing. */
 const SAME_VIEWING = 6 * 3600_000;
 
-function read(): Record<string, Place> {
+// Two people can share a computer, and neither should continue the other's viewing.
+let account = "";
+export function placesOf(user: string): void {
+  account = user;
+  // Places from before they were kept for each person.
+  const old = localStorage.getItem("zuke-places");
+  if (old) { localStorage.setItem(places(), old); localStorage.removeItem("zuke-places"); }
+}
+const places = () => `zuke-places:${account}`;
+const open = () => `zuke-open-video:${account}`;
+
+function read<T>(key: string): T | null {
   try {
-    return JSON.parse(localStorage.getItem(PLACES) ?? "{}") as Record<string, Place>;
+    return JSON.parse(localStorage.getItem(key) ?? "null") as T | null;
   } catch {
-    return {};
+    return null;
   }
 }
 
-export const placeIn = (video: string): Place | null => read()[video] ?? null;
+export const placeIn = (video: string): Place | null => read<Record<string, Place>>(places())?.[video] ?? null;
 export const isSameViewing = (p: Pick<Place, "at">) => Date.now() - p.at < SAME_VIEWING;
 
-export function keepPlace(video: string, place: Omit<Place, "at">): void {
-  const all = { ...read(), [video]: { ...place, at: Date.now() } };
-  const kept = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, MOST);
-  localStorage.setItem(PLACES, JSON.stringify(Object.fromEntries(kept)));
+/** Leaves alone what another tab has moved on since. */
+export function keepPlace(video: string, place: Place): void {
+  const all = read<Record<string, Place>>(places()) ?? {};
+  if ((all[video]?.at ?? 0) > place.at) return;
+  const kept = Object.entries({ ...all, [video]: place }).sort((a, b) => b[1].at - a[1].at).slice(0, MOST);
+  localStorage.setItem(places(), JSON.stringify(Object.fromEntries(kept)));
 }
 
+type Open = { video: string; at: number };
+
 /** Kept apart from the place, which is also written on the way out, after the video was put away. */
-export const markOpen = (video: string) => localStorage.setItem(OPEN, video);
+export const markOpen = (video: string) => localStorage.setItem(open(), JSON.stringify({ video, at: Date.now() } satisfies Open));
+
+/** Counts the time to come back from when its page was left, unless it has been put away. */
+export function stillOpen(video: string): void {
+  if (read<Open>(open())?.video === video) markOpen(video);
+}
 
 /** The video the Watch tab returns to. */
 export function openVideo(): string | null {
-  const place = placeIn(localStorage.getItem(OPEN) ?? "");
-  return place && isSameViewing(place) ? place.href : null;
+  const last = read<Open>(open());
+  const place = last && placeIn(last.video);
+  return place && (isSameViewing(last) || isSameViewing(place)) ? place.href : null;
 }
 
 /** Going back to the list of videos puts the open one away. Its place is still kept. */
-export const putAway = () => localStorage.removeItem(OPEN);
+export const putAway = () => localStorage.removeItem(open());

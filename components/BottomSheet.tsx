@@ -12,17 +12,30 @@ const LAST_MOMENT = 100;
  * down, from the grabber or from content that is scrolled to its top, and
  * closes when let go far or fast enough. Wide screens show it in place instead.
  */
-export function BottomSheet({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+export function BottomSheet({ label, about, onClose, children }: {
+  label: string;
+  /** What it shows now. Something else opened while it slides away keeps it open. */
+  about?: string;
+  onClose: () => void; children: ReactNode;
+}) {
   const sheet = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const done = useRef(onClose);
   done.current = onClose;
 
+  const leaving = useRef<Animation | null>(null);
+  useEffect(() => {
+    const el = sheet.current!;
+    return () => { leaving.current?.cancel(); leaving.current = null; el.style.transform = ""; };
+  }, [about]);
+
   const leave = useCallback(() => {
     const el = sheet.current;
+    if (leaving.current) return;
     const inPlace = !el || getComputedStyle(el).position !== "fixed" || matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (inPlace) return done.current();
-    void el.animate({ transform: "translateY(100%)" }, { duration: 160, easing: "ease-in", fill: "forwards" }).finished.then(() => done.current());
+    leaving.current = el.animate({ transform: "translateY(100%)" }, { duration: 160, easing: "ease-in", fill: "forwards" });
+    leaving.current.finished.then(() => done.current(), () => {});
   }, []);
 
   useEffect(() => {

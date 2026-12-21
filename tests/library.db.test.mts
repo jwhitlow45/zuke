@@ -7,6 +7,7 @@ const auth = await import("../lib/auth");
 const { encrypt } = await import("../lib/crypto");
 const media = await import("../lib/media");
 const { recordWatching } = await import("../lib/player");
+const { deleteEntry } = await import("../lib/entries");
 const { chooseEntries, findFiles, likeness, seasonIn } = await import("../lib/sources/jimaku");
 type User = import("../lib/auth").User;
 
@@ -25,7 +26,7 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
   const asked: string[] = [];
   const member = async (username: string, invite?: string) => {
     const id = await auth.createAccount({ username, invite, password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
-    return { id, username, languages: [{ language: "ja" }] } as unknown as User;
+    return { id, username, timezone: "UTC", day_start_hour: 0, languages: [{ language: "ja" }] } as unknown as User;
   };
   const item = {
     ratingKey: "7", type: "episode", title: "The Cafe", grandparentTitle: "Polar Bear Cafe", grandparentRatingKey: "1", parentIndex: 1, index: 3, duration: 760_000,
@@ -101,6 +102,51 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
     const logged = await query("SELECT status, language, tagged_language, seconds, subtitle_language, media_ref FROM entries WHERE user_id = $1", [user.id]);
     assert.deepEqual(logged, [{ status: "review", language: "ja", tagged_language: "en", seconds: 95, subtitle_language: "ja", media_ref: { plex: "7" } }]);
     assert.ok(asked.some((a) => a.startsWith("GET /:/timeline?") && a.includes("time=200000")), "the place was not passed on");
+  });
+
+  it("goes back to the video's own subtitles when a file is removed", async () => {
+    await media.applySubtitles(user, plexId, "7", "en", { name: "mine.srt", bytes: Buffer.from(srt(talking, "Mine ")) });
+    const own = await media.resetSubtitles(user, plexId, "7", "en");
+    assert.deepEqual([own?.origin, own?.lines[3]?.text], [null, "Hello 3"]);
+  });
+
+  it("leaves corrections alone while the page goes on reporting", async () => {
+    const report = { connection: plexId, item: "7", audio: "51", session: "corrections1", stream: "fedcba543210", started: Date.now() - 600_000, length: 760, state: "playing", subtitles: "ja" };
+    const seconds = async () => (await query<{ seconds: number }>("SELECT seconds FROM entries WHERE user_id = $1 AND external_id LIKE '%corrections%'", [user.id])).map((r) => r.seconds);
+    await recordWatching(user, { ...report, seconds: 80 });
+    await recordWatching(user, { ...report, seconds: 60 });
+    assert.deepEqual(await seconds(), [80], "an older total replaced a newer one");
+
+    const [entry] = await query<{ id: string }>("UPDATE entries SET reported = COALESCE(reported, seconds), seconds = 40 WHERE external_id LIKE '%corrections%' RETURNING id");
+    await recordWatching(user, { ...report, seconds: 80 });
+    assert.deepEqual(await seconds(), [40]);
+    await recordWatching(user, { ...report, seconds: 95 });
+    assert.deepEqual(await seconds(), [55]);
+
+    await query("UPDATE entries SET status = 'skipped' WHERE id = $1", [entry!.id]);
+    assert.deepEqual([(await recordWatching(user, { ...report, seconds: 96 })).tracked, await seconds()], [false, [56]]);
+    assert.ok(await deleteEntry(user.id, entry!.id));
+    assert.equal((await recordWatching(user, { ...report, seconds: 98 })).renew, true);
+    assert.deepEqual(await seconds(), [], "a deleted entry came back");
+  });
+
+  it("asks for a new viewing once the day is over", async () => {
+    const report = { connection: plexId, item: "7", audio: "51", session: "overnight1234", stream: "fedcba543210", started: Date.now() - 25 * 3600_000, seconds: 3600, length: 760, state: "playing", subtitles: "ja" };
+    const { tracked, renew } = await recordWatching(user, report);
+    assert.deepEqual([tracked, renew], [true, true]);
+    assert.equal((await query("SELECT 1 FROM entries WHERE external_id LIKE '%overnight%'")).length, 1);
+  });
+
+  it("moves the place on the server only when the video moved", async () => {
+    const before = asked.length;
+    await recordWatching(user, { connection: plexId, item: "7", session: "standstill12", stream: "fedcba543210", started: Date.now(), seconds: 0, position: 0, length: 760, state: "paused" });
+    const since = asked.slice(before);
+    assert.ok(since.some((a) => a.includes("/transcode/universal/ping")));
+    assert.ok(!since.some((a) => a.includes("/:/timeline")));
+  });
+
+  it("answers an address no server could have with nothing found", async () => {
+    assert.equal((await media.picture(user, plexId, "video", "abc", new Request("http://zuke/x"))).status, 404);
   });
 
   it("keeps other people and other addresses out", async () => {

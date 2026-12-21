@@ -18,7 +18,7 @@ export function SubtitleOptions({ connection, item, language, transcript, shift,
   connection: string; item: string; language: string; transcript: Transcript | null; shift: number;
   /** Waiting for the person to tap the line they hear. */
   matching: boolean;
-  onShift: (shift: number) => void; onMatch: (on: boolean) => void; onChange: (transcript: Transcript) => void;
+  onShift: (shift: number) => void; onMatch: (on: boolean) => void; onChange: (transcript: Transcript | null) => void;
 }) {
   const [files, setFiles] = useState<SubtitleFile[] | null | undefined>(undefined);
   const [filesError, setFilesError] = useState<string | null>(null);
@@ -32,6 +32,7 @@ export function SubtitleOptions({ connection, item, language, transcript, shift,
     api<{ files: SubtitleFile[] | null }>(`subtitles?c=${connection}&id=${item}`).then((r) => setFiles(r.files), (err: Error) => { setFiles([]); setFilesError(err.message); });
   }, [connection, item, japanese]);
 
+  const reset = () => void run(async () => onChange((await api<{ transcript: Transcript | null }>("transcript/reset", { body: { c: connection, id: item, language } })).transcript));
   const upload = (file: File) => void run(async () => onChange((await api<{ transcript: Transcript }>(`transcript/file?${target}&name=${encodeURIComponent(file.name)}`, { raw: file })).transcript));
   const choose = (file: SubtitleFile) => void run(async () => onChange((await api<{ transcript: Transcript }>("transcript/shared", { body: { c: connection, id: item, language, ...file } })).transcript));
 
@@ -54,7 +55,12 @@ export function SubtitleOptions({ connection, item, language, transcript, shift,
         <div style={transcript ? { display: "flex", alignItems: "center", gap: 10 } : undefined}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <h3 style={{ fontSize: 16, minHeight: transcript ? undefined : 42, display: "flex", alignItems: "center", paddingRight: transcript ? 0 : 46 }}>{transcript ? "Another file" : "Add subtitles"}</h3>
-            {transcript?.origin && <p className="one-line" style={{ fontSize: 13, color: C.muted }}>Now: {transcript.origin}</p>}
+            {transcript?.origin && (
+              <p style={{ display: "flex", gap: 8, fontSize: 13, color: C.muted }}>
+                <span className="one-line">Now: {transcript.origin}</span>
+                <button type="button" className="link" disabled={busy} onClick={reset} style={{ flex: "none" }}>Remove</button>
+              </p>
+            )}
           </div>
           <button type="button" className="button small" disabled={busy} onClick={() => picker.current?.click()} style={{ flex: "none" }}>{busy ? "Fitting it" : "Choose file"}</button>
         </div>

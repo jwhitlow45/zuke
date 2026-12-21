@@ -27,9 +27,17 @@ export function startSeconds(value: string | null | undefined): number {
   return Number(h ?? 0) * 3600 + Number(m ?? 0) * 60 + Number(s ?? 0);
 }
 
+/** The first link in some text. One to YouTube counts without its https://, the way people type it. */
+export function findLink(text: string): string | null {
+  const whole = /https?:\/\/\S+/i.exec(text)?.[0];
+  if (whole) return whole;
+  const bare = /(?:^|\s)((?:(?:www|m|music)\.)?(?:youtube\.com|youtu\.be)\/\S+)/i.exec(text)?.[1];
+  return bare ? `https://${bare}` : null;
+}
+
 /** Where in Zuke a shared link opens. Anything that is not a video here can still be logged. */
 export function pageForLink(shared: string): string {
-  const link = /https?:\/\/\S+/i.exec(shared)?.[0];
+  const link = findLink(shared);
   if (!link) return "/watch";
   const video = youtubeIds(link)?.video;
   if (!video) return `/log?url=${encodeURIComponent(link)}`;

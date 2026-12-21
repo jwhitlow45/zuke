@@ -10,7 +10,7 @@ export async function Shell({ user, stage, children }: { user: User; stage?: boo
   return (
     <VesselProvider value={user.vessel}>
       <div className={stage ? "shell before-stage" : "shell"}>
-        <Nav reviewCount={waiting?.n ?? 0} />
+        <Nav reviewCount={waiting?.n ?? 0} account={user.id} />
         {stage ? children : <main>{children}</main>}
       </div>
     </VesselProvider>

@@ -9,13 +9,16 @@ import type { Shelf, Viewing } from "@/lib/media";
 import type { LibraryItem } from "@/lib/sources/types";
 import { C } from "@/lib/theme";
 import type { Line, Transcript } from "@/lib/transcripts";
-import { api } from "../api";
+import { api, beacon, type ApiError } from "../api";
 import { Back } from "../Back";
 import { Filling, Quiet, Soon } from "../Lively";
+import { placeIn } from "../places";
 import { Reader } from "../Reader";
 import { SubtitleOptions } from "../SubtitleOptions";
 import { Card, Notice } from "../ui";
-import { newSession, useViewing } from "../useViewing";
+import { useShown } from "../Stage";
+import { KEEP_HIDDEN, newSession, useViewing } from "../useViewing";
+import { ViewingStatus } from "../ViewingStatus";
 
 /** Videos from Plex, Jellyfin, and Emby: finding one, and playing it. */
 
@@ -116,9 +119,16 @@ const NATIVE = "application/vnd.apple.mpegurl";
 /** Safari plays these streams better by itself: only then do its full screen, picture in picture, and lock screen buttons work. */
 const isApple = () => /apple/i.test(navigator.vendor);
 
+/** Seconds without any movement before a stream that should be playing is given up on. A server needs a while to start one, or to jump. */
+const PATIENCE = { playing: 10, jumping: 30, starting: 60 };
+/** Longer without a word from this page, and a server drops the stream. */
+const ASLEEP = 2 * 60_000;
+
 export function LibraryWatch({ connection, viewing, startAt }: { connection: string; viewing: Viewing; startAt: number }) {
   const { item, audio, next } = viewing;
-  const [chosen, setChosen] = useState(viewing.chosen);
+  const id = `${connection}:${item.id}`;
+  // The audio it was last watched with. Read while drawing, which is safe because the stage only exists in the browser.
+  const [chosen, setChosen] = useState(() => { const kept = audio.findIndex((a) => a.id === placeIn(id)?.audio); return kept >= 0 ? kept : viewing.chosen; });
   const track = audio[chosen]!;
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef("");
@@ -132,24 +142,41 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
   const [options, setOptions] = useState(false);
   const [matching, setMatching] = useState(false);
 
-  const jump = useRef<(to: number) => void>(() => {});
-  const match = useRef<((line: number) => void) | null>(null);
-  const controls = useMemo(() => ({
-    seek: (to: number) => { if (match.current) return match.current(to); if (video.current) { video.current.currentTime = to; void video.current.play().catch(() => {}); } jump.current(to); },
-    play: () => void video.current?.play().catch(() => {}),
-    pause: () => video.current?.pause(),
-  }), []);
-  const { playing, setPlaying, seconds, position, move, untracked, place, restart } = useViewing({
-    id: `${connection}:${item.id}`, href: `/watch?c=${connection}&id=${item.id}`, startAt, elsewhere: { position: item.position, at: viewing.playedAt ?? 0 }, tracked: track.counted, controls, keepsPlace: true,
-    clock: () => (loaded.current && video.current ? { position: video.current.currentTime, length: Number.isFinite(video.current.duration) ? video.current.duration : (item.seconds ?? 0) } : null),
-    describe: () => ({ connection, item: item.id, audio: track.id, stream: stream.current, subtitles: transcript ? transcript.language : "none" }),
-  });
-  jump.current = move;
-  // Tapping a line while matching says "this is being spoken now", and moves every line by the difference.
-  match.current = matching ? (line) => { const now = video.current?.currentTime; if (now !== undefined) changeShift(shift + now - line); setMatching(false); } : null;
-
   // Whether to carry on playing once a new stream is ready, after changing the audio or losing the old one.
   const carryOn = useRef(false);
+  /** Asks for the stream again after it was given up on. Does nothing while it works. */
+  const revive = useRef(() => {});
+  const jump = useRef<(to: number) => void>(() => {});
+  const match = useRef<((line: number) => void) | null>(null);
+  const controls = useMemo(() => {
+    const play = () => {
+      carryOn.current = !loaded.current;
+      // Asked even before it has loaded, because a phone only allows sound that starts from a tap.
+      void video.current?.play().catch(() => {});
+      revive.current();
+    };
+    return {
+      seek: (to: number, line?: number) => {
+        if (match.current && line !== undefined) return match.current(line);
+        jump.current(to);
+        if (video.current && loaded.current) video.current.currentTime = to;
+        play();
+      },
+      play,
+      pause: () => { carryOn.current = false; video.current?.pause(); },
+    };
+  }, []);
+  const view = useViewing({
+    id, href: `/watch?c=${connection}&id=${item.id}`, startAt, elsewhere: { position: item.position, at: viewing.playedAt ?? 0 }, tracked: track.counted, audio: track.id, controls, keepsPlace: true,
+    wanted: () => carryOn.current || (video.current ? !video.current.paused && !video.current.ended : false),
+    clock: () => (loaded.current && video.current?.readyState ? { position: video.current.currentTime, length: Number.isFinite(video.current.duration) ? video.current.duration : (item.seconds ?? 0) } : null),
+    describe: () => ({ connection, item: item.id, audio: track.id, stream: stream.current, subtitles: transcript ? transcript.language : "none" }),
+  });
+  const { playing, setPlaying, seconds, position, move, place, restart } = view;
+  jump.current = move;
+  // Tapping a line while matching says "this is being spoken now", and moves every line by the difference.
+  match.current = matching ? (line) => { const now = video.current?.currentTime; if (now !== undefined) changeShift(now - transcript!.lines[line]!.start); setMatching(false); } : null;
+
   const failures = useRef<number[]>([]);
   useEffect(() => {
     const el = video.current!;
@@ -163,22 +190,65 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
     const path = `media/${connection}/play/${item.id}?${new URLSearchParams({ stream: session, audio: track.id, hevc: hevc ? "1" : "0" })}`;
     const from = place();
 
+    let later: ReturnType<typeof setTimeout> | undefined;
+    const again = () => { clearTimeout(later); setRestarts((n) => n + 1); };
+    /** Leaves this stream. The next one continues from the same place. */
+    const drop = () => {
+      gone = true;
+      carryOn.current ||= !el.paused && !el.ended;
+      loaded.current = false;
+      setPlaying(false);
+    };
     const fail = () => {
       if (gone) return;
-      gone = true;
+      drop();
       const now = Date.now();
       failures.current = [...failures.current.filter((t) => now - t < 60_000), now];
       // Servers drop a stream that was paused for long, so a fresh one is the usual cure.
-      if (failures.current.length <= 2) { carryOn.current ||= !el.paused; setRestarts((n) => n + 1); return; }
+      if (failures.current.length <= 2) return again();
       // Asked once more, only to hear the reason, which a video element does not give.
-      api(path).then(() => {}, (err: Error) => setProblem(err.message.startsWith("The server answered with status 200") ? "This browser could not play the video." : err.message));
+      api(path).catch((err: ApiError) => {
+        if (stream.current !== session) return;
+        const playable = err.status === 200;
+        const lost = err.status === undefined;
+        // It may have come back just now, so one that answers gets another chance before the browser is blamed.
+        if (lost || (playable && failures.current.length < 5)) later = setTimeout(again, 4000);
+        if (!playable || failures.current.length >= 5) setProblem(playable ? "This browser could not play the video." : err.message);
+      });
     };
+    revive.current = () => { if (gone) { failures.current = []; setProblem(null); again(); } };
     const ready = () => {
       if (gone || loaded.current) return;
-      if (from > 1 && Math.abs(el.currentTime - from) > 1) el.currentTime = from;
+      // Read now, because a line may have been tapped since the stream was asked for.
+      const to = place();
+      if (Math.abs(el.currentTime - to) > 1) el.currentTime = to;
       loaded.current = true;
+      setProblem(null);
       if (carryOn.current) { carryOn.current = false; void el.play().catch(() => {}); }
     };
+
+    /** What went missing of a stream that still has some seconds loaded. Those play first. */
+    let lost: "stream" | "connection" | null = null;
+    let spot = -1, still = 0, last = Date.now();
+    const patience = () => (!loaded.current ? PATIENCE.starting : el.seeking ? PATIENCE.jumping : PATIENCE.playing);
+    // What was asked for while the connection was gone is not asked for again, so little is left to wait for.
+    const online = () => { revive.current(); if (still > 2) still = patience() - 3; };
+    window.addEventListener("online", online);
+    const watch = setInterval(() => {
+      const now = Date.now();
+      const slept = now - last > ASLEEP;
+      last = now;
+      if (gone) return;
+      if (slept && el.paused && loaded.current) { drop(); return again(); }
+      still = el.currentTime !== spot || el.paused || el.ended || document.visibilityState === "hidden" ? 0 : still + 1;
+      spot = el.currentTime;
+      if (still >= patience()) return fail();
+      if (!lost || el.paused) return;
+      // Forgotten once tried, because asking again would cut short a slow answer. Another failure brings it back.
+      if (lost === "connection") { lost = null; return hls?.startLoad(); }
+      const ahead = el.buffered.length ? el.buffered.end(el.buffered.length - 1) - el.currentTime : 0;
+      if (ahead < 1) fail();
+    }, 1000);
     el.addEventListener("loadedmetadata", ready);
     el.addEventListener("error", fail);
     if (isApple() || !window.MediaSource) {
@@ -188,32 +258,64 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
       import("hls.js/light").then(({ default: Light }) => {
         if (gone) return;
         hls = new Light({ startPosition: from > 1 ? from : -1, maxBufferLength: 40, fragLoadPolicy: { default: { maxTimeToFirstByteMs: 30_000, maxLoadTimeMs: 120_000, timeoutRetry: null, errorRetry: { maxNumRetry: 2, retryDelayMs: 1000, maxRetryDelayMs: 4000 } } } });
-        hls.on(Light.Events.ERROR, (_, data) => { if (data.fatal) fail(); });
+        hls.on(Light.Events.ERROR, (_, data) => {
+          if (!data.fatal) return;
+          if (!loaded.current || data.type !== Light.ErrorTypes.NETWORK_ERROR) return fail();
+          lost = data.response?.code === 404 ? "stream" : "connection";
+        });
+        hls.on(Light.Events.FRAG_LOADED, () => { lost = null; });
         hls.loadSource(`/api/${path}`);
         hls.attachMedia(el);
       }, () => setProblem("The player could not be loaded. Reload the page."));
     }
     return () => {
       gone = true;
+      loaded.current = false;
+      revive.current = () => {};
+      clearInterval(watch);
+      clearTimeout(later);
+      window.removeEventListener("online", online);
       el.removeEventListener("loadedmetadata", ready);
       el.removeEventListener("error", fail);
       hls?.destroy();
       el.removeAttribute("src");
       el.load();
       // Tells the server to stop converting, which it would otherwise keep doing for minutes.
-      navigator.sendBeacon("/api/watch", new Blob([JSON.stringify({ connection, item: item.id, stream: session, session, started: Date.now(), seconds: 0, state: "stopped" })], { type: "application/json" }));
+      beacon("watch", { connection, item: item.id, stream: session, session, started: Date.now(), seconds: 0, state: "stopped" });
     };
-  }, [connection, item.id, track.id, restarts, place]);
+  }, [connection, item.id, track.id, restarts, place, setPlaying]);
+
+  // Nobody kept the stream alive for this long, so what is left of it would stop after a few seconds.
+  const shown = useShown();
+  const hiddenAt = useRef(0);
+  useEffect(() => {
+    if (!shown) hiddenAt.current = Date.now();
+    else if (hiddenAt.current && Date.now() - hiddenAt.current > KEEP_HIDDEN) { carryOn.current ||= !video.current!.paused; setRestarts((n) => n + 1); }
+  }, [shown]);
 
   const language = track.language;
   const show = (t: Transcript | null) => { setTranscript(t); setShift(t?.shift ?? 0); };
-  const saving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** A change of timing on its way to the server, sent once the tapping stops. */
+  const unsaved = useRef<{ timer: ReturnType<typeof setTimeout>; body: object } | null>(null);
   const changeShift = (to: number) => {
     const next = Math.round(to * 10) / 10;
     setShift(next);
-    clearTimeout(saving.current);
-    saving.current = setTimeout(() => void api("transcript/shift", { body: { c: connection, id: item.id, language, shift: next } }).catch(() => {}), 600);
+    clearTimeout(unsaved.current?.timer);
+    const body = { c: connection, id: item.id, language, shift: next };
+    unsaved.current = { body, timer: setTimeout(() => { unsaved.current = null; void api("transcript/shift", { body }).catch(() => {}); }, 600) };
   };
+  useEffect(() => {
+    const leave = () => {
+      if (!unsaved.current) return;
+      clearTimeout(unsaved.current.timer);
+      beacon("transcript/shift", unsaved.current.body);
+      unsaved.current = null;
+    };
+    // Closing a tab and closing an app on a phone each send only one of these.
+    window.addEventListener("pagehide", leave);
+    document.addEventListener("visibilitychange", leave);
+    return () => { window.removeEventListener("pagehide", leave); document.removeEventListener("visibilitychange", leave); leave(); };
+  }, []);
   const lines = useMemo(() => (shift ? transcript?.lines.map((l) => ({ ...l, start: Math.max(0, l.start + shift), end: Math.max(0, l.end + shift) })) : transcript?.lines) ?? null, [transcript, shift]);
   useEffect(() => {
     setTranscript(undefined);
@@ -232,12 +334,12 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
       video={
         <video
           ref={video} playsInline controls preload="metadata" poster={`/api/media/${connection}/image/video/${item.id}`} style={{ width: "100%", aspectRatio: "16 / 9", borderRadius: 18, background: "#000", display: "block" }}
-          onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)} onWaiting={() => setPlaying(false)} onEnded={() => setPlaying(false)}
+          onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)} onWaiting={() => setPlaying(false)} onEnded={() => setPlaying(false)} onEmptied={() => setPlaying(false)}
         />
       }
       about={
         <>
-          {problem && <div style={{ marginBottom: 10 }}><Notice tone="error">{problem}</Notice></div>}
+          {problem && <div style={{ marginBottom: 10 }}><Notice tone="error">{problem} <button type="button" className="link" onClick={controls.play}>Try{"\u00a0"}again</button></Notice></div>}
           <div style={{ display: "flex", alignItems: "center" }}>
             <Back href={item.show ? `/watch?c=${connection}&show=${item.show}` : "/watch"} always />
             <h1 className="clamp" title={name} style={{ fontSize: 17, overflowWrap: "anywhere", flex: 1 }}>{item.title}</h1>
@@ -245,13 +347,11 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, fontSize: 14, color: C.muted }}>
             {audio.length > 1 ? (
-              <span className="plain-select"><select aria-label="Audio" value={chosen} onChange={(e) => { carryOn.current = playing; restart(); setChosen(Number(e.target.value)); }}>
+              <span className="plain-select"><select aria-label="Audio" value={chosen} onChange={(e) => { carryOn.current ||= playing; restart(); setChosen(Number(e.target.value)); }}>
                 {audio.map((a, i) => <option key={a.id} value={i}>{a.label}</option>)}
               </select></span>
             ) : <span className="one-line">{item.series ?? (item.seconds ? duration(item.seconds) : "")}</span>}
-            <span role="status" title={track.reason} style={{ flex: "none", maxWidth: "70%", ...(track.counted && !untracked && seconds >= 30 ? { color: C.good, fontWeight: 600 } : null) }}>
-              {!track.counted ? "Not counted" : (untracked ?? (seconds >= 30 ? `${duration(seconds)} logged` : resumes ? `Continues at\u00a0${clock(position)}` : "Logs after\u00a030s"))}
-            </span>
+            <ViewingStatus viewing={view} title={track.reason} uncounted={track.counted ? null : "Not counted"} waiting={resumes ? `Continues at\u00a0${clock(position)}` : "Logs after\u00a030s"} />
           </div>
         </>
       }

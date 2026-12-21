@@ -1,8 +1,10 @@
 import { CATEGORIES, type Category } from "./categories";
 import type { Queryable } from "./db";
-import { one, query } from "./db";
+import { one, query, transaction } from "./db";
 import { decideLanguage, pickRule, type AudioTrack, type Rule } from "./decide";
+import type { User } from "./auth";
 import { normalizeLanguage } from "./languages";
+import { localDay } from "./time";
 
 /** Immersion entries: what they are, how they are validated, and how they are stored. */
 
@@ -48,12 +50,14 @@ const clip = (value: string | null | undefined, max: number) => value?.replace(/
  *
  *   ignore  the first one stands
  *   set     the source reports running totals, so take the newer total
+ *   grow    the same, from a player that may be open twice. A smaller total is an older one.
  *   add     the source reports only what is new, so accumulate
  *
  * Only the amounts ever change. A language or title the user corrected stays
- * corrected.
+ * corrected. So does an amount: a running total only adds what is new since the
+ * last one, which leaves the correction in place.
  */
-export type OnDuplicate = "ignore" | "set" | "add";
+export type OnDuplicate = "ignore" | "set" | "grow" | "add";
 
 export async function insertEntry(db: Queryable, userId: string, entry: NewEntry, onDuplicate: OnDuplicate = "ignore"): Promise<string | null> {
   const row: Record<(typeof COLUMNS)[number], unknown> = {
@@ -78,9 +82,12 @@ export async function insertEntry(db: Queryable, userId: string, entry: NewEntry
     connection_id: entry.connection_id ?? null,
     external_id: entry.external_id ?? null,
   };
+  const known = "COALESCE(entries.reported, entries.seconds)";
+  const running = (total: string) => `DO UPDATE SET seconds = LEAST(${LIMITS.maxSeconds}, GREATEST(0, entries.seconds + ${total} - ${known})), reported = ${total}, units = EXCLUDED.units`;
   const conflict = {
     ignore: "DO NOTHING",
-    set: "DO UPDATE SET seconds = EXCLUDED.seconds, units = EXCLUDED.units",
+    set: running("EXCLUDED.seconds"),
+    grow: running(`GREATEST(EXCLUDED.seconds, ${known})`),
     add: `DO UPDATE SET seconds = LEAST(${LIMITS.maxSeconds}, entries.seconds + EXCLUDED.seconds), units = entries.units + EXCLUDED.units`,
   }[onDuplicate];
   const result = await db.query<{ id: string }>(
@@ -90,6 +97,35 @@ export async function insertEntry(db: Queryable, userId: string, entry: NewEntry
     [userId, ...COLUMNS.map((c) => row[c])],
   );
   return result.rows[0]?.id ?? null;
+}
+
+/** What a player hears back. `renew` asks it to count from here as a new viewing. */
+export type Counted = { tracked: boolean; reason?: string; renew?: boolean };
+
+const PLAYERS = ["player", "browser"];
+
+/** Logs the running total of a player, which goes on reporting whatever the person does with the entry meanwhile. */
+export async function countViewing(user: User, entry: NewEntry & { external_id: string }): Promise<Counted> {
+  const status = await transaction(async (db) => {
+    if ((await db.query("SELECT 1 FROM deleted_viewings WHERE user_id = $1 AND external_id = $2", [user.id, entry.external_id])).rowCount) return null;
+    const id = await insertEntry(db, user.id, entry, "grow");
+    return (await db.query<{ status: EntryStatus }>("SELECT status FROM entries WHERE id = $1", [id])).rows[0]!.status;
+  });
+  if (!status) return { tracked: false, renew: true, reason: "You deleted this one from\u00a0History." };
+  if (status === "skipped") return { tracked: false, reason: "You said this one does not\u00a0count." };
+  const day = (at: Date) => localDay(at, user.timezone, user.day_start_hour);
+  // An entry belongs to the day it began, so one that runs past the end of the day would hide the next day's time.
+  const renew = day(entry.occurred_at) !== day(new Date()) || undefined;
+  return status === "review" ? { tracked: true, renew, reason: "Logged. Check it in\u00a0History." } : { tracked: true, renew };
+}
+
+export async function deleteEntry(userId: string, id: string): Promise<boolean> {
+  return transaction(async (db) => {
+    const gone = (await db.query<{ source: string; external_id: string | null }>("DELETE FROM entries WHERE id::text = $1 AND user_id = $2 RETURNING source, external_id", [id, userId])).rows[0];
+    // Its page may still be open, and the next report would bring the entry back.
+    if (gone?.external_id && PLAYERS.includes(gone.source)) await db.query("INSERT INTO deleted_viewings (user_id, external_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [userId, gone.external_id]);
+    return Boolean(gone);
+  });
 }
 
 /** Everything the language decision needs to know about one user. */

@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { duration, plural } from "@/lib/format";
+import { plural } from "@/lib/format";
 import { languageName } from "@/lib/languages";
 import { C } from "@/lib/theme";
 import type { Line, Transcript } from "@/lib/transcripts";
-import { youtubeIds } from "@/lib/youtubeIds";
+import { findLink, pageForLink, youtubeIds } from "@/lib/youtubeIds";
 import { api } from "../api";
 import { Back } from "../Back";
 import { putAway } from "../places";
@@ -16,10 +16,11 @@ import { clearStage } from "../Stage";
 import { Card, Notice, PageTitle } from "../ui";
 import { useAction } from "../useAction";
 import { useViewing } from "../useViewing";
+import { ViewingStatus } from "../ViewingStatus";
 import { Shelves } from "./Library";
 
-/** The part of YouTube's player API used here. */
-type Player = { getCurrentTime(): number; getDuration(): number; seekTo(seconds: number, allowAhead: boolean): void; playVideo(): void; pauseVideo(): void; destroy(): void };
+/** The part of YouTube's player API used here. The player exists before the rest of its methods do. */
+type Player = { destroy(): void } & Partial<{ getCurrentTime(): number; getDuration(): number; getPlayerState(): number; seekTo(seconds: number, allowAhead: boolean): void; playVideo(): void; pauseVideo(): void }>;
 type YouTubeApi = { Player: new (element: HTMLElement, options: object) => Player };
 declare global {
   interface Window {
@@ -39,7 +40,7 @@ const loadYouTube = () =>
     document.head.append(script);
   }));
 
-const PLAYING = 1;
+const UNSTARTED = -1, ENDED = 0, PLAYING = 1, PAUSED = 2, BUFFERING = 3, CUED = 5;
 
 export function Watch({ videoId, title, channel, language, tracked, startAt }: { videoId: string; title: string; channel: string; language: string; tracked: boolean; startAt: number }) {
   const holder = useRef<HTMLDivElement>(null);
@@ -49,17 +50,25 @@ export function Watch({ videoId, title, channel, language, tracked, startAt }: {
   const [transcriptError, setTranscriptError] = useState<string | null>(null);
 
   const jump = useRef<(to: number) => void>(() => {});
-  const controls = useMemo(() => ({
-    seek: (to: number) => { player.current?.seekTo(to, true); player.current?.playVideo(); jump.current(to); },
-    play: () => player.current?.playVideo(),
-    pause: () => player.current?.pauseVideo(),
-  }), []);
-  const { playing, setPlaying, seconds, position, move, untracked, place } = useViewing({
+  /** Asked to play, and not heard back yet. The player may not even have loaded. */
+  const starting = useRef(false);
+  const controls = useMemo(() => {
+    const play = () => { starting.current = true; player.current?.playVideo?.(); };
+    return {
+      seek: (to: number) => { player.current?.seekTo?.(to, true); jump.current(to); play(); },
+      play,
+      pause: () => { starting.current = false; player.current?.pauseVideo?.(); },
+    };
+  }, []);
+  const state = () => player.current?.getPlayerState?.() ?? UNSTARTED;
+  const viewing = useViewing({
     id: videoId, href: `/watch?v=${videoId}`, startAt, tracked, controls,
-    // The player exists before its methods do.
-    clock: () => (player.current?.getCurrentTime ? { position: player.current.getCurrentTime() ?? 0, length: player.current.getDuration() ?? 0 } : null),
-    describe: () => ({ video: videoId, language }),
+    // Until it has played, the player says zero wherever it is about to start.
+    clock: () => (state() === UNSTARTED || state() === CUED ? null : { position: player.current?.getCurrentTime?.() ?? 0, length: player.current?.getDuration?.() ?? 0 }),
+    wanted: () => starting.current || state() === PLAYING || state() === BUFFERING,
+    describe: () => ({ video: videoId, language, subtitles: transcript === null ? "none" : undefined }),
   });
+  const { playing, setPlaying, position, move, place } = viewing;
   jump.current = move;
 
   useEffect(() => {
@@ -74,7 +83,12 @@ export function Watch({ videoId, title, channel, language, tracked, startAt }: {
           videoId, width: "100%", height: "100%", host: "https://www.youtube-nocookie.com",
           playerVars: { playsinline: 1, rel: 0, cc_load_policy: 0, origin: location.origin, start: Math.floor(place()) || undefined },
           events: {
-            onStateChange: (e: { data: number }) => setPlaying(e.data === PLAYING),
+            // A line tapped while the player was loading.
+            onReady: () => { if (starting.current) controls.seek(place()); },
+            onStateChange: (e: { data: number }) => {
+              if ([ENDED, PLAYING, PAUSED].includes(e.data)) starting.current = false;
+              setPlaying(e.data === PLAYING);
+            },
             onError: (e: { data: number }) => setProblem(e.data === 101 || e.data === 150 ? "The owner of this video does not allow it to play on other sites. Watch it on YouTube and log the link instead." : "YouTube could not play this video."),
           },
         });
@@ -82,7 +96,7 @@ export function Watch({ videoId, title, channel, language, tracked, startAt }: {
       (err: Error) => setProblem(err.message),
     );
     return () => { gone = true; player.current?.destroy(); player.current = null; };
-  }, [videoId, place, setPlaying]);
+  }, [videoId, place, setPlaying, controls]);
 
   useEffect(() => {
     setTranscript(undefined);
@@ -104,9 +118,7 @@ export function Watch({ videoId, title, channel, language, tracked, startAt }: {
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 14, color: C.muted }}>
             <span className="one-line">{channel}</span>
-            <span role="status" style={{ flex: "none", maxWidth: "70%", ...(tracked && !untracked && seconds >= 30 ? { color: C.good, fontWeight: 600 } : null) }}>
-              {!tracked ? `${languageName(language)}, not counted` : (untracked ?? (seconds >= 30 ? `${duration(seconds)} logged` : "Logs after\u00a030s"))}
-            </span>
+            <ViewingStatus viewing={viewing} uncounted={tracked ? null : `${languageName(language)}, not\u00a0counted`} waiting={"Logs after\u00a030s"} />
           </div>
         </>
       }
@@ -130,13 +142,13 @@ export function WatchHome({ recent, words, libraries, search }: { recent: { vide
       <div className="columns">
         <Card>
           <form style={{ display: "grid", gap: 10 }} onSubmit={(e) => { e.preventDefault(); void run(async () => {
-            const link = /https?:\/\/\S+/.exec(text)?.[0];
-            const id = youtubeIds(link ?? "")?.video;
-            if (!id && (link || !libraries)) throw new Error("Paste a link to a YouTube video.");
-            router.push(id ? `/watch?v=${id}` : `/watch?q=${encodeURIComponent(text.trim())}`);
+            const link = findLink(text);
+            const video = link && youtubeIds(link)?.video;
+            if (!video && (link || !libraries)) throw new Error("Paste a link to a YouTube video.");
+            router.push(video ? pageForLink(link) : `/watch?q=${encodeURIComponent(text.trim())}`);
           }); }}>
             <div style={{ display: "flex", gap: 8 }}>
-              <input className="field" type={libraries ? "search" : "url"} aria-label={libraries ? "Title or YouTube link" : "YouTube link"} placeholder={libraries ? "A title, or a YouTube link" : "Paste a YouTube link"} value={text} onChange={(e) => setText(e.target.value)} required />
+              <input className="field" type={libraries ? "search" : "text"} inputMode={libraries ? undefined : "url"} autoCapitalize={libraries ? undefined : "none"} aria-label={libraries ? "Title or YouTube link" : "YouTube link"} placeholder={libraries ? "A title, or a YouTube link" : "Paste a YouTube link"} value={text} onChange={(e) => setText(e.target.value)} required />
               <button className="button primary">{libraries ? "Find" : "Watch"}</button>
             </div>
             {error && <Notice tone="error">{error}</Notice>}

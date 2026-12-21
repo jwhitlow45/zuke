@@ -1,15 +1,29 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "./api";
-import { isSameViewing, keepPlace, markOpen, placeIn } from "./places";
+import type { Counted } from "@/lib/entries";
+import { api, beacon, type ApiError } from "./api";
+import { isSameViewing, keepPlace, markOpen, placeIn, stillOpen } from "./places";
 import type { Controls } from "./Reader";
 import { useShown } from "./Stage";
 
 const REPORT_EVERY = 15;
+/** Shorter viewings are not logged. The server decides this too. */
+export const LOGS_AFTER = 30;
+/** How long a server keeps converting a video for somebody who is on another page. */
+export const KEEP_HIDDEN = 10 * 60_000;
 
 // randomUUID needs https, and this often runs on plain http at home.
 export const newSession = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+
+const NOTHING = {
+  session: "", started: 0, position: 0, played: 0, at: 0,
+  /** The total the server has. */
+  saved: 0,
+  /** The position it was last told. */
+  sent: 0,
+};
 
 type Options = {
   id: string;
@@ -20,12 +34,16 @@ type Options = {
   /** Where another app left it. The more recent of the two places wins. */
   elsewhere?: { position: number; at: number } | null;
   tracked: boolean;
-  /** Null until the video has loaded. */
+  /** Which audio plays. Time with another one is another viewing. */
+  audio?: string;
+  /** Null until the video has loaded and is where it should be. */
   clock: () => { position: number; length: number } | null;
+  /** Whether it is meant to be playing, even while it still loads. */
+  wanted: () => boolean;
   controls: Controls;
   /** Says what is playing, for the log. */
   describe: () => object;
-  /** Reports even when nothing was watched, for a server that also keeps the place. */
+  /** Reports even when nothing was watched, for a server that also keeps the place and the stream. */
   keepsPlace?: boolean;
 };
 
@@ -33,115 +51,178 @@ type Options = {
 export function useViewing(options: Options) {
   const latest = useRef(options);
   latest.current = options;
-  const { id, tracked, keepsPlace = false, startAt } = options;
+  const { id, startAt } = options;
+  const router = useRouter();
   const shown = useShown();
-  const viewing = useRef({ session: "", started: 0, position: 0, played: 0, at: 0 });
+  const viewing = useRef({ ...NOTHING });
   const live = useRef(false);
   const [playing, showPlaying] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [position, setPosition] = useState(0);
   const [untracked, setUntracked] = useState<string | null>(null);
+  const [trouble, setTrouble] = useState<"signed-out" | "unsaved" | null>(null);
+
+  const keep = useCallback(() => {
+    const { session, started, position, played, at } = viewing.current;
+    if (session) keepPlace(id, { href: latest.current.href, audio: latest.current.audio, session, started, position, played, at });
+  }, [id]);
 
   useEffect(() => {
     const left = placeIn(id);
-    const again = left && isSameViewing(left);
-    const { startAt, elsewhere, href } = latest.current;
+    const { startAt, elsewhere, audio } = latest.current;
+    const again = left && isSameViewing(left) && left.audio === audio;
     // A minute of slack, because the server hears about the same viewing a little later and a little less exactly.
     const known = left && !(elsewhere && elsewhere.at > left.at + 60_000) ? left.position : (elsewhere?.position ?? 0);
-    viewing.current = { session: again ? left.session : newSession(), started: again ? left.started : Date.now(), position: startAt || known, played: again ? left.played : 0, at: Date.now() };
-    setPosition(viewing.current.position);
+    const position = startAt || known;
+    viewing.current = { session: again ? left.session : newSession(), started: again ? left.started : Date.now(), position, played: again ? left.played : 0, at: Date.now(), saved: 0, sent: position };
+    setPosition(position);
     // Kept from the moment it opens, so leaving before pressing play comes back here too.
-    keepPlace(id, { href, ...viewing.current });
+    keep();
     markOpen(id);
-  }, [id]);
+  }, [id, keep]);
 
-  const keep = useCallback(() => {
-    if (viewing.current.session) keepPlace(id, { href: latest.current.href, ...viewing.current });
-  }, [id]);
+  const failures = useRef(0);
+  const quiet = useRef(0);
+  const report = useCallback((how: "normal" | "leaving", state: "playing" | "paused" | "stopped") => {
+    const { tracked, keepsPlace, clock, describe } = latest.current;
+    const v = viewing.current;
+    const before = { ...v };
+    const total = tracked ? v.played : 0;
+    const seconds = total - v.saved < 1 ? 0 : total;
+    if (!seconds && !keepsPlace) return;
+    const now = clock();
+    // A page that stood still says nothing about the place, which may be further along on another device by now.
+    const moved = now && Math.abs(now.position - v.sent) > 1;
+    const body = { ...describe(), session: v.session, started: v.started, seconds, position: moved ? now.position : 0, length: now?.length ?? 0, state };
+    if (moved) v.sent = now.position;
+    quiet.current = 0;
+    if (how === "leaving") return void beacon("watch", body);
+    if (seconds) v.saved = total;
+    api<Counted>("watch", { body }).then((r) => {
+      failures.current = 0;
+      setTrouble(null);
+      // Only what was sent with a total says anything about how it is counted.
+      if (!seconds) return;
+      setUntracked(r.renew ? null : (r.reason ?? null));
+      if (r.renew && viewing.current.session === v.session) viewing.current = { ...viewing.current, session: newSession(), started: Date.now(), played: Math.max(0, viewing.current.played - total), saved: 0 };
+    }, (err: ApiError) => {
+      failures.current++;
+      v.saved = Math.min(v.saved, before.saved);
+      v.sent = before.sent;
+      if (tracked && v.played >= 1) setTrouble(err.status === 401 ? "signed-out" : "unsaved");
+    });
+  }, []);
+
+  const showing = useRef(shown);
+  const hiddenAt = useRef(0);
+  /** Whether leaving the page is what stopped the video, so coming back starts it again. */
+  const interrupted = useRef(false);
 
   const setPlaying = useCallback((now: boolean) => {
     const v = viewing.current;
-    // A page left open since yesterday is a new viewing once it plays again.
-    if (now && !isSameViewing(v)) viewing.current = { ...v, session: newSession(), started: Date.now(), played: 0 };
-    viewing.current.at = Date.now();
+    if (now && !showing.current && Date.now() - hiddenAt.current < 10_000) {
+      // Started just before the page was left, and only now ready to be heard on another one.
+      interrupted.current = true;
+      latest.current.controls.pause();
+      return;
+    }
+    if (now && !live.current) {
+      const kept = placeIn(id);
+      // A page left open since yesterday is a new viewing once it plays again.
+      if (!isSameViewing(v)) viewing.current = { ...v, session: newSession(), started: Date.now(), played: 0, saved: 0 };
+      // The same viewing went on in another tab, so this one adds to that.
+      else if (kept?.session === v.session && kept.played > v.played) v.played = kept.played;
+      viewing.current.at = Date.now();
+    }
     live.current = now;
     showPlaying(now);
+  }, [id]);
+
+  /** Counts from here as something new, such as before changing the audio. */
+  const restart = useCallback(() => {
+    report("normal", live.current ? "playing" : "paused");
+    viewing.current = { ...viewing.current, session: newSession(), started: Date.now(), played: 0, saved: 0 };
+  }, [report]);
+
+  const move = useCallback((to: number) => {
+    viewing.current.position = to;
+    viewing.current.at = Date.now();
+    setPosition(to);
   }, []);
 
-  /** Counts from here as something new, such as after changing the audio. */
-  const restart = useCallback(() => { viewing.current = { ...viewing.current, session: newSession(), started: Date.now(), played: 0 }; }, []);
-
-  const move = useCallback((to: number) => { viewing.current.position = to; setPosition(to); }, []);
-
   useEffect(() => {
-    let last = performance.now();
-    let reported = viewing.current.played;
-    let quiet = 0;
-    const report = (how: "normal" | "leaving", state = live.current ? "playing" : "paused") => {
-      const { session, started, played } = viewing.current;
-      if (!tracked && !keepsPlace) return;
-      if (played - reported < 1 && !keepsPlace) return;
-      reported = played;
-      quiet = 0;
-      const now = latest.current.clock();
-      const body = { ...latest.current.describe(), session, started, seconds: played, position: now?.position ?? 0, length: now?.length ?? 0, state };
-      if (how === "leaving") navigator.sendBeacon("/api/watch", new Blob([JSON.stringify(body)], { type: "application/json" }));
-      else api<{ tracked: boolean; reason?: string }>("watch", { body }).then((r) => setUntracked(r.reason ?? null), () => { reported = 0; });
-    };
+    let last = Date.now();
+    let from: number | null = null;
     const tick = setInterval(() => {
-      const now = performance.now();
-      const gone = (now - last) / 1000;
+      const v = viewing.current;
+      const now = Date.now();
+      const gone = Math.max(0, now - last) / 1000;
       last = now;
-      // Capped, so a laptop waking from sleep does not count the night.
-      if (live.current) viewing.current.played += Math.min(3, gone);
-      if (viewing.current.played < reported) reported = 0;
-      setSeconds(Math.floor(viewing.current.played));
-      quiet += gone;
-      if (viewing.current.played - reported >= REPORT_EVERY || (keepsPlace && shown && quiet >= REPORT_EVERY)) report("normal");
+      const at = latest.current.clock()?.position ?? null;
+      const moved = at !== null && from !== null ? at - from : 0;
+      from = at;
+      // Only while the picture really moves. Capped by how far it did, so a laptop waking from sleep does not count the night.
+      if (live.current && moved !== 0) v.played += Math.min(gone, Math.max(3, moved));
+      setSeconds(Math.floor(v.played));
+      quiet.current += gone;
+      const unsaved = latest.current.tracked ? v.played - v.saved : 0;
+      const holds = latest.current.keepsPlace && (showing.current || now - hiddenAt.current < KEEP_HIDDEN);
+      const due = quiet.current >= REPORT_EVERY * Math.min(8, 2 ** failures.current);
+      // The moment it says "logged", it should be.
+      const first = unsaved >= LOGS_AFTER && v.saved < LOGS_AFTER && failures.current === 0;
+      if (first || (due && (holds || unsaved >= (live.current ? REPORT_EVERY : 1)))) report("normal", live.current ? "playing" : "paused");
     }, 1000);
-    const hide = () => { if (document.visibilityState === "hidden") { keep(); report("leaving"); } };
+    const hide = () => { if (document.visibilityState === "hidden") { keep(); report("leaving", live.current ? "playing" : "paused"); } };
+    const online = () => { failures.current = 0; quiet.current = REPORT_EVERY; };
     document.addEventListener("visibilitychange", hide);
-    return () => { clearInterval(tick); document.removeEventListener("visibilitychange", hide); keep(); report("leaving", shown ? "stopped" : "paused"); };
-  }, [id, tracked, keepsPlace, shown, keep]);
+    window.addEventListener("online", online);
+    return () => { clearInterval(tick); document.removeEventListener("visibilitychange", hide); window.removeEventListener("online", online); keep(); report("leaving", "stopped"); };
+  }, [id, keep, report]);
 
   useEffect(() => {
     let ticks = 0;
     const timer = setInterval(() => {
       const now = latest.current.clock();
-      // Zero until the video has loaded, which must not erase the place it is about to continue from.
-      if (!now?.position) return;
+      if (!now) return;
+      const v = viewing.current;
       // Within the last few seconds it is finished, and starts over next time.
-      viewing.current.position = now.length && now.position > now.length - 5 ? 0.1 : now.position;
+      const at = now.length && now.position > now.length - 5 ? 0 : now.position;
+      // A stream opened again lands a little beside where it was, which is not somebody moving it.
+      if (live.current || Math.abs(at - v.position) > 1) { v.position = at; v.at = Date.now(); }
       setPosition(now.position);
-      if (!live.current) return;
-      viewing.current.at = Date.now();
-      if (++ticks % 8 === 0) keep();
+      if (live.current && ++ticks % 8 === 0) keep();
     }, 250);
     return () => clearInterval(timer);
   }, [id, keep]);
 
   // Stops for as long as another page is in front, and carries on after.
-  const interrupted = useRef(false);
   useEffect(() => {
-    const { controls } = latest.current;
+    if (shown === showing.current) return;
+    showing.current = shown;
+    const { controls, wanted } = latest.current;
     if (!shown) {
-      interrupted.current = live.current;
-      if (live.current) controls.pause();
+      hiddenAt.current = Date.now();
+      interrupted.current = wanted();
+      controls.pause();
+      keep();
+      report("leaving", "paused");
+      stillOpen(id);
     } else if (interrupted.current) {
       interrupted.current = false;
       controls.play();
     }
-  }, [shown]);
+  }, [shown, id, keep, report]);
 
-  // A link to another moment of the video that is already open.
+  // A link to a moment of the video, which may be open already.
   const asked = useRef(startAt);
   useEffect(() => {
-    if (startAt === asked.current) return;
+    if (shown && startAt && startAt !== asked.current) latest.current.controls.seek(startAt);
     asked.current = startAt;
-    if (startAt) latest.current.controls.seek(startAt);
-  }, [startAt]);
+    // Used once. Left in the address, reloading would jump back to it, and the same link would do nothing the second time.
+    if (shown && startAt) router.replace(latest.current.href, { scroll: false });
+  }, [startAt, shown, router]);
 
   /** Read when the player loads, not while drawing. */
   const place = useCallback(() => viewing.current.position, []);
-  return { playing, setPlaying, seconds, position, move, untracked, place, restart };
+  return { playing, setPlaying, seconds, position, move, untracked, trouble, place, restart };
 }
