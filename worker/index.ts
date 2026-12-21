@@ -5,7 +5,7 @@ import { pool, query, ready, transaction } from "../lib/db";
 import { dictionaryReady, loadDictionary } from "../lib/dictionary";
 import { insertEntry, judge, mediaAlreadyLogged, videoAlreadyLogged } from "../lib/entries";
 import { observe } from "../lib/live";
-import { hasDictionary, normalizeLanguage } from "../lib/languages";
+import { hasDictionary } from "../lib/languages";
 import { explainError } from "../lib/net";
 import { SOURCES } from "../lib/sources";
 import { str, type Connection, type PollContext } from "../lib/sources/types";
@@ -160,14 +160,11 @@ async function cleanUp() {
 
 const dictionaryRetryAt = new Map<string, number>();
 
-/** Kept ready before anybody studies them, so picking one of them later needs no wait. */
-const preloaded = (process.env.PRELOAD_DICTIONARIES ?? "").split(",").flatMap((code) => normalizeLanguage(code) ?? []);
-
 /** Fetches a dictionary for each language somebody studies, one at a time. */
 async function ensureDictionaries() {
   if (process.env.DICTIONARY === "off") return;
-  const studied = await query<{ language: string }>("SELECT DISTINCT language FROM user_languages");
-  for (const language of new Set([...studied.map((s) => s.language), ...preloaded])) {
+  const wanted = await query<{ language: string }>("SELECT DISTINCT language FROM user_languages");
+  for (const { language } of wanted) {
     if (!hasDictionary(language) || Date.now() < (dictionaryRetryAt.get(language) ?? 0) || (await dictionaryReady(language))) continue;
     // Set before trying, so a failure does not download it all again every minute.
     dictionaryRetryAt.set(language, Date.now() + 3600_000);

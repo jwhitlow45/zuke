@@ -91,7 +91,7 @@ YouTube videos use their own captions. Library videos use the subtitle files and
 
 ### Dictionaries
 
-Zuke downloads a dictionary into its own database for each language somebody is learning, so lookups never leave your server. The first lookup in a new language waits for about a minute while its dictionary downloads. To skip that wait, list languages to keep ready in `.env`, such as `PRELOAD_DICTIONARIES=es,fr,de,ko,zh`. Set `DICTIONARY=off` to download none.
+Zuke downloads a dictionary into its own database for each language somebody is learning, so lookups never leave your server. Set `DICTIONARY=off` in `.env` to skip this.
 
 ## Looking after it
 
