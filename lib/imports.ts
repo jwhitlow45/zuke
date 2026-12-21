@@ -1,9 +1,25 @@
-import { InvalidInput, LIMITS, parseEntry, type NewEntry } from "./entries";
+import { InvalidInput, judge, LIMITS, parseEntry, type NewEntry } from "./entries";
+import type { Rule } from "./decide";
 import { languageOfScript } from "./languages";
+import { SPOTIFY_SONGS } from "./sources/spotify";
 import { zonedTime } from "./time";
 import { youtubeIds } from "./youtube";
+import { isZip, readZip } from "./zip";
 
 /** Readers for files exported from other services. Pure functions: the route decides what to store. */
+
+/** Services send their exports as a zip, so the whole thing can be handed over without unpacking it first. */
+export function unpack(bytes: Buffer, wanted: RegExp, name: string): string[] {
+  if (!isZip(bytes)) return [bytes.toString("utf8")];
+  const found: string[] = [];
+  try {
+    for (const file of readZip(bytes)) if (wanted.test(file.name)) found.push(file.data().toString("utf8"));
+  } catch {
+    throw new InvalidInput("That zip file is damaged or was cut short.");
+  }
+  if (found.length === 0) throw new InvalidInput(`There is no ${name} in that zip file.`);
+  return found;
+}
 
 export function parseCsv(input: string): Record<string, string>[] {
   const text = input.replace(/^\uFEFF/, "");
@@ -111,4 +127,60 @@ export function readTakeout(text: string, since: Date): { url: string; title: st
     out.push({ url: `https://www.youtube.com/watch?v=${id}`, title: (item.title ?? "").replace(/^Watched /, "").slice(0, LIMITS.title), occurred_at: time });
   }
   return out;
+}
+
+/** The full history and the shorter "account data" name the same things differently. */
+type SpotifyPlay = {
+  ts?: string; ms_played?: number; episode_name?: string | null; episode_show_name?: string | null; spotify_episode_uri?: string | null;
+  master_metadata_track_name?: string | null; master_metadata_album_artist_name?: string | null; master_metadata_album_album_name?: string | null;
+  endTime?: string; msPlayed?: number; podcastName?: string; episodeName?: string; artistName?: string; trackName?: string;
+};
+
+/**
+ * Spotify's exported history.
+ *
+ * It never says which language anything is in. Podcasts are asked about once
+ * per show. Songs count only when their name is in a script that settles it,
+ * and add up to one entry a day, as they do when Zuke listens along.
+ */
+export function readSpotify(texts: string[], { since, songs, targets, rules, timezone }: { since: Date; songs: boolean; targets: string[]; rules: Rule[]; timezone: string }): NewEntry[] {
+  let plays: SpotifyPlay[];
+  try {
+    plays = texts.flatMap((t) => JSON.parse(t) as SpotifyPlay[]).flat();
+  } catch {
+    throw new InvalidInput("That is not JSON. Choose the zip file from Spotify, or the files inside it whose names start with Streaming.");
+  }
+  if (!plays.some((p) => p && typeof p === "object" && ((p.ts && "ms_played" in p) || (p.endTime && "msPlayed" in p)))) throw new InvalidInput("This needs the streaming history from Spotify's data export.");
+
+  // Made once, because a long history has a hundred thousand plays.
+  const calendar = new Intl.DateTimeFormat("sv", { timeZone: timezone });
+  const days = new Map<string, NewEntry>();
+  const add = (key: string, entry: () => NewEntry, started: Date, seconds: number) => {
+    const known = days.get(key);
+    if (!known) return void days.set(key, { ...entry(), occurred_at: started, seconds, external_id: `spotify-history:${key}`.slice(0, 300) });
+    known.seconds += seconds;
+    if (started < known.occurred_at) known.occurred_at = started;
+  };
+  for (const p of plays) {
+    const seconds = Number(p?.ms_played ?? p?.msPlayed) / 1000;
+    // Both formats give the moment it stopped, in UTC.
+    const ended = new Date(p?.ts ?? `${(p?.endTime ?? "").replace(" ", "T")}Z`);
+    const started = new Date(ended.getTime() - seconds * 1000);
+    if (!(seconds > 0) || Number.isNaN(started.getTime()) || started < since) continue;
+    const day = calendar.format(started);
+    const show = p.episode_show_name ?? p.podcastName, episode = p.episode_name ?? p.episodeName;
+    if (show || episode) {
+      const id = p.spotify_episode_uri?.split(":")[2];
+      add(`${day}:${id ?? `${show}:${episode}`}`, () => {
+        const title = episode || show!;
+        const item = { category: "listening" as const, title, series: show ?? null, library: null, url: id ? `https://open.spotify.com/episode/${id}` : null, tracks: [], originalLanguage: languageOfScript(title) ?? languageOfScript(show), subtitleLanguage: null, mediaRef: id ? { spotify: id } : ({} as Record<string, string>) };
+        return { ...judge(item, { targets, rules }), category: item.category, title, source: "spotify", occurred_at: started, seconds: 0 };
+      }, started, seconds);
+    } else if (songs) {
+      const language = [p.master_metadata_track_name ?? p.trackName, p.master_metadata_album_artist_name ?? p.artistName, p.master_metadata_album_album_name].map(languageOfScript).find(Boolean);
+      if (!language || !targets.includes(language)) continue;
+      add(`${day}:songs:${language}`, () => ({ category: "listening", title: "Songs", series: SPOTIFY_SONGS, language, language_reason: "The names of the songs are in this language.", source: "spotify", occurred_at: started, seconds: 0 }), started, seconds);
+    }
+  }
+  return [...days.values()].filter((e) => e.seconds >= 60 && e.status !== "skipped").map((e) => ({ ...e, seconds: Math.min(e.seconds, LIMITS.maxSeconds) }));
 }

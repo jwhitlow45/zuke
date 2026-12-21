@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { plural } from "@/lib/format";
 import { C } from "@/lib/theme";
@@ -12,16 +13,22 @@ type Reply = { added?: number; queued?: number; profiles?: string[]; review?: bo
 
 const KINDS = {
   takeout: {
-    title: "YouTube history", accept: ".json,application/json", dated: true,
+    title: "YouTube history", accept: ".zip,.json,application/zip,application/json", dated: true,
     summary: "Phones and TVs included.",
     help: "YouTube does not record how long you watched, so each video counts at full length. Videos in other languages are left out.",
-    steps: ["Open takeout.google.com and deselect everything except YouTube.", "Under Multiple formats, change History to JSON.", "Create the export, then choose watch-history.json from the download."],
+    steps: ["Open takeout.google.com and deselect everything except YouTube.", "Under Multiple formats, change History to JSON.", "Create the export, then choose the zip file it gives\u00a0you."],
   },
   netflix: {
-    title: "Netflix history", accept: ".csv,text/csv", dated: true,
+    title: "Netflix history", accept: ".zip,.csv,application/zip,text/csv", dated: true,
     summary: "With real watch times.",
     help: "Netflix leaves out the audio language, so you are asked once per show.",
-    steps: ["On netflix.com, open Account, then Security, then Personal info access.", "Request your data. Netflix can take up to 30 days.", "Choose ViewingActivity.csv from the CONTENT_INTERACTION folder."],
+    steps: ["On netflix.com, open Account, then Security, then Personal info access.", "Request your data. Netflix can take up to 30 days.", "Choose the zip file it gives\u00a0you."],
+  },
+  spotify: {
+    title: "Spotify history", accept: ".zip,.json,application/zip,application/json", dated: true,
+    summary: "Podcasts, and songs\u00a0too.",
+    help: "Spotify leaves out the language, so you are asked once per podcast. Songs count only when their names are written in a language you are learning.",
+    steps: ["On spotify.com, open Account, then Account privacy.", "Request Extended streaming history. It can take up to 30\u00a0days.", "Choose the zip file it gives\u00a0you."],
   },
   csv: {
     title: "Spreadsheet", accept: ".csv,text/csv", dated: false,
@@ -34,8 +41,10 @@ const KINDS = {
 /** One line until a file is chosen. Everything about that file comes after, in the order it is needed. */
 function Importer({ kind }: { kind: keyof typeof KINDS }) {
   const k = KINDS[kind];
+  const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
-  const [file, setFile] = useState<{ name: string; text: string } | null>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [songs, setSongs] = useState(false);
   const [since, setSince] = useState("");
   const [profiles, setProfiles] = useState<string[] | null>(null);
   const [profile, setProfile] = useState("");
@@ -43,8 +52,7 @@ function Importer({ kind }: { kind: keyof typeof KINDS }) {
   const { busy, error, run } = useAction();
   const choose = (chosen: File | undefined) => {
     if (!chosen) return;
-    setResult(null); setProfiles(null); setProfile("");
-    void run(async () => setFile({ name: chosen.name, text: await chosen.text() }));
+    setResult(null); setProfiles(null); setProfile(""); setFile(chosen);
   };
   return (
     <form
@@ -53,11 +61,13 @@ function Importer({ kind }: { kind: keyof typeof KINDS }) {
         e.preventDefault();
         void run(async () => {
           setResult(null);
-          const params = new URLSearchParams({ ...(since && { since }), ...(profile && { profile }) });
-          const reply = await api<Reply>(`import/${kind}?${params}`, { raw: file?.text ?? "" });
+          const params = new URLSearchParams({ ...(since && { since }), ...(profile && { profile }), ...(songs && { songs: "1" }) });
+          const reply = await api<Reply>(`import/${kind}?${params}`, { raw: file ?? "" });
           if (reply.profiles) return setProfiles(reply.profiles);
           setResult(reply);
           setFile(null);
+          // The number beside History counts what is waiting there.
+          router.refresh();
         });
       }}
     >
@@ -88,6 +98,7 @@ function Importer({ kind }: { kind: keyof typeof KINDS }) {
               </select>
             </Field>
           )}
+          {kind === "spotify" && <label style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 32 }}><input type="checkbox" style={{ width: 20, height: 20, accentColor: C.accent }} checked={songs} onChange={(e) => setSongs(e.target.checked)} />Count songs{"\u00a0"}too</label>}
           <button className="button primary" disabled={busy}>{busy ? "Importing" : "Import"}</button>
         </>
       )}

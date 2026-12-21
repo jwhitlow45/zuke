@@ -12,6 +12,7 @@ import { str, type Connection, type Source } from "./types";
  * in a script that settles the language.
  */
 
+export const SPOTIFY_SONGS = "Songs on Spotify";
 export const SPOTIFY_SCOPE = "user-read-currently-playing user-read-playback-state";
 const ACCOUNTS = "https://accounts.spotify.com";
 
@@ -93,7 +94,7 @@ export const spotify: Source = {
       const language = languageOfScript(item.name) ?? languageOfScript(artist) ?? languageOfScript(item.album.name) ?? normalizeLanguage(pickRule(rules, artist, null)?.language);
       // One entry for a stretch of songs, not one for each. A song in no known
       // language is left out quietly, since asking about every one would be worse.
-      if (language) playing = { key: `songs/${language}`, playing: now.is_playing, item: { ...common, url: null, title: "Songs", series: "Songs on Spotify", tracks: [{ language, title: null, selected: true }], mediaRef: {} } };
+      if (language) playing = { key: `songs/${language}`, playing: now.is_playing, item: { ...common, url: null, title: "Songs", series: SPOTIFY_SONGS, tracks: [{ language, title: null, selected: true }], mediaRef: {} } };
     }
     return { playing: playing ? [playing] : [], secret };
   },

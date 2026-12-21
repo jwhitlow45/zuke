@@ -7,10 +7,10 @@ import { beginSignIn, createConnection, deleteConnection, finishSignIn, listConn
 import { hashToken, newToken } from "@/lib/crypto";
 import { DatabaseUnavailable, one, query, ready, transaction } from "@/lib/db";
 import { dictionaryReady, lookup } from "@/lib/dictionary";
-import { insertEntry, InvalidInput, parseEntry } from "@/lib/entries";
+import { insertEntry, InvalidInput, languageContext, parseEntry, type NewEntry } from "@/lib/entries";
 import { EXTENSION_TOKEN, packExtension } from "@/lib/extension";
 import { duration } from "@/lib/format";
-import { readNetflixCsv, readTakeout, readZukeCsv, toCsv } from "@/lib/imports";
+import { readNetflixCsv, readSpotify, readTakeout, readZukeCsv, toCsv, unpack } from "@/lib/imports";
 import { hasDictionary, normalizeLanguage } from "@/lib/languages";
 import { explainError } from "@/lib/net";
 import { lookupLink } from "@/lib/links";
@@ -162,20 +162,37 @@ function sinceDate(req: NextRequest): Date {
   return since;
 }
 
+const exported = async (req: NextRequest, wanted: RegExp, name: string) => unpack(await readBytes(req, MAX_IMPORT), wanted, name);
+
+/** Leaves out days on which Zuke was already listening along, since the export covers those too. */
+async function withoutTracked(userId: string, entries: NewEntry[]): Promise<NewEntry[]> {
+  const rows = await query<{ occurred_at: Date; series: string | null; ref: string | null }>(
+    "SELECT occurred_at, series, media_ref->>'spotify' AS ref FROM entries WHERE user_id = $1 AND source = 'spotify' AND external_id NOT LIKE 'spotify-history:%'", [userId],
+  );
+  const near = (a: Date, b: Date) => Math.abs(a.getTime() - b.getTime()) < 12 * 3600_000;
+  return entries.filter((e) => !rows.some((r) => near(r.occurred_at, e.occurred_at) && (e.media_ref?.spotify ? r.ref === e.media_ref.spotify : r.series === e.series)));
+}
+
 async function runImport(kind: string | undefined, req: NextRequest, user: auth.User): Promise<Response> {
   const targets = user.languages.map((l) => l.language);
   switch (kind) {
     case "csv":
-      return json({ added: await bulkInsert(user.id, readZukeCsv(await readText(req, MAX_IMPORT), targets, user.timezone)) });
+      return json({ added: await bulkInsert(user.id, readZukeCsv((await exported(req, /\.csv$/i, "CSV file"))[0]!, targets, user.timezone)) });
     case "netflix": {
       const profile = req.nextUrl.searchParams.get("profile");
-      const { entries, profiles } = readNetflixCsv(await readText(req, MAX_IMPORT), profile, sinceDate(req));
+      const { entries, profiles } = readNetflixCsv((await exported(req, /ViewingActivity\.csv$/i, "ViewingActivity.csv"))[0]!, profile, sinceDate(req));
       // A household shares one file, so ask rather than import everyone's viewing.
       if (!profile && profiles.length > 1) return json({ profiles });
       return json({ added: await bulkInsert(user.id, entries), review: true });
     }
     case "takeout":
-      return json({ queued: await queueVideos(user.id, readTakeout(await readText(req, MAX_IMPORT), sinceDate(req))) });
+      return json({ queued: await queueVideos(user.id, readTakeout((await exported(req, /watch-history\.json$/i, "watch-history.json"))[0]!, sinceDate(req))) });
+    case "spotify": {
+      const texts = await exported(req, /Streaming_?History[^/]*\.json$/i, "streaming history");
+      const { rules } = await languageContext(user.id, null);
+      const entries = readSpotify(texts, { since: sinceDate(req), songs: req.nextUrl.searchParams.has("songs"), targets, rules, timezone: user.timezone });
+      return json({ added: await bulkInsert(user.id, await withoutTracked(user.id, entries)), review: entries.some((e) => e.status === "review") });
+    }
     case "playlist": {
       const body = await readBody(req);
       const id = String(body.playlist ?? "");

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { parseCsv, readNetflixCsv, readTakeout, readZukeCsv, toCsv } from "../lib/imports";
+import { parseCsv, readNetflixCsv, readSpotify, readTakeout, readZukeCsv, toCsv, unpack } from "../lib/imports";
+import { writeZip } from "../lib/zip";
 import { classMatches, deinflect } from "../lib/japanese";
 import { clockSeconds, readFeed } from "../lib/links";
 import { readChunks } from "../lib/sources/youtubeTv";
@@ -41,6 +42,32 @@ J,2020-01-02 03:04:05,00:20:00,,Old,,TV,,,US`;
       { title: "Watched a video that has been removed", time: "2026-02-01T00:00:00Z" },
     ]), new Date(0));
     assert.deepEqual(items.map((i) => i.title), ["A"]);
+  });
+  it("reads both kinds of Spotify export", () => {
+    const podcast = (ts: string, minutes: number, show: string, episode: string, id: string) => ({ ts, ms_played: minutes * 60_000, episode_name: episode, episode_show_name: show, spotify_episode_uri: `spotify:episode:${id}`, master_metadata_track_name: null });
+    const song = (ts: string, minutes: number, name: string, artist: string) => ({ ts, ms_played: minutes * 60_000, master_metadata_track_name: name, master_metadata_album_artist_name: artist, episode_name: null });
+    const full = [
+      podcast("2026-02-01T10:00:00Z", 10, "Nihongo con Teppei", "#12", "a"), podcast("2026-02-01T12:00:00Z", 5, "Nihongo con Teppei", "#12", "a"),
+      podcast("2026-02-01T13:00:00Z", 30, "News in English", "Monday", "b"), podcast("2026-02-01T14:00:00Z", 0.2, "Skipped quickly", "x", "c"), podcast("2020-02-01T14:00:00Z", 20, "Old", "x", "d"),
+      song("2026-02-01T15:00:00Z", 4, "夜に駆ける", "YOASOBI"), song("2026-02-01T15:05:00Z", 4, "アイドル", "YOASOBI"), song("2026-02-01T15:10:00Z", 4, "Yellow", "Coldplay"), song("2026-02-02T15:10:00Z", 4, "馬と鹿", "米津玄師"),
+    ];
+    const options = { since: new Date("2025-01-01"), songs: true, targets: ["ja"], timezone: "America/Los_Angeles", rules: [{ action: "skip" as const, language: null, scope: "series" as const, value: "News in English" }] };
+    const read = readSpotify([JSON.stringify(full.slice(0, 4)), JSON.stringify(full.slice(4))], options);
+    assert.deepEqual(read.map((e) => [e.series, e.title, e.seconds, e.status, e.occurred_at.toISOString()]), [
+      ["Nihongo con Teppei", "#12", 900, "review", "2026-02-01T09:50:00.000Z"],
+      ["Songs on Spotify", "Songs", 480, undefined, "2026-02-01T14:56:00.000Z"], ["Songs on Spotify", "Songs", 240, undefined, "2026-02-02T15:06:00.000Z"],
+    ]);
+    const short = readSpotify([JSON.stringify([{ endTime: "2026-02-01 10:00", podcastName: "ゆる言語学ラジオ", episodeName: "第1回", msPlayed: 600_000 }, { endTime: "2026-02-01 11:00", artistName: "YOASOBI", trackName: "群青", msPlayed: 200_000 }])], { ...options, songs: false });
+    assert.deepEqual(short.map((e) => [e.title, e.language, e.seconds]), [["第1回", "ja", 600]]);
+    assert.throws(() => readSpotify(['[{"a":1}]'], options), /streaming history/);
+    assert.throws(() => readSpotify(["<html>"], options), /not JSON/);
+  });
+  it("finds the right file inside a zip", () => {
+    const zip = writeZip([{ name: "Takeout/archive.html", data: Buffer.from("no") }, { name: "Takeout/history/watch-history.json", data: Buffer.from("[1]") }]);
+    assert.deepEqual(unpack(zip, /watch-history\.json$/, "x"), ["[1]"]);
+    assert.deepEqual(unpack(Buffer.from("title,minutes"), /never/, "x"), ["title,minutes"]);
+    assert.throws(() => unpack(zip, /ViewingActivity/, "ViewingActivity.csv"), /There is no ViewingActivity.csv/);
+    assert.throws(() => unpack(zip.subarray(0, 60), /x/, "x"), /damaged/);
   });
   it("reads a podcast feed", () => {
     const feed = readFeed(`<rss><channel><title><![CDATA[日本語 & more]]></title><language>ja-JP</language><item><title>第1回</title><itunes:duration>1:02:03</itunes:duration></item><item><title>A &amp; B</title><itunes:duration>90</itunes:duration></item></channel></rss>`);
