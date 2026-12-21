@@ -1,0 +1,110 @@
+# Postgres, the web server, and the worker that does the tracking.
+#
+#   cp .env.example .env      then fill in APP_SECRET
+#   docker compose up -d
+
+name: zuke
+
+x-app: &app
+  build: .
+  image: zuke:latest
+  restart: unless-stopped
+  init: true
+  read_only: true
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+x-app-environment: &app-environment
+  DATABASE_URL: postgres://zuke:${POSTGRES_PASSWORD:-zuke}@postgres:5432/zuke
+  # Encrypts stored tokens. Both containers refuse to start without it. Not
+  # enforced here, or `docker compose up postgres` would demand it too.
+  APP_SECRET: ${APP_SECRET:-}
+  YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-}
+  TMDB_API_KEY: ${TMDB_API_KEY:-}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: zuke
+      # Read only when the data folder is first created. Changing it later has
+      # no effect on an existing database.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-zuke}
+      POSTGRES_DB: zuke
+    volumes:
+      - zuke-data:/var/lib/postgresql/data
+    ports:
+      # Loopback only, for `pnpm dev` and `pnpm db:psql`. The containers use
+      # the compose network and do not need it.
+      - "127.0.0.1:${DB_PORT:-5433}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zuke -d zuke"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  app:
+    <<: *app
+    environment:
+      <<: *app-environment
+      APP_URL: ${APP_URL:-}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      REQUIRE_MFA: ${REQUIRE_MFA:-false}
+    ports:
+      # Loopback by default. Set APP_BIND=0.0.0.0 to reach it from other
+      # devices directly, or leave it and put a proxy or `tailscale serve` in front.
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-3939}:3000"
+    tmpfs:
+      - /app/.next/cache:mode=1777,size=64m
+      - /tmp:mode=1777,size=64m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+  worker:
+    <<: *app
+    command: ["node", "dist/index.cjs"]
+    environment:
+      <<: *app-environment
+      DICTIONARY: ${DICTIONARY:-on}
+    tmpfs:
+      - /tmp:mode=1777,size=64m
+
+  # Hot reload in containers: docker compose --profile dev up app-dev worker-dev
+  app-dev: &dev
+    profiles: ["dev"]
+    build:
+      context: .
+      target: deps
+    working_dir: /app
+    command: node_modules/.bin/next dev -p 3939
+    environment:
+      DATABASE_URL: postgres://zuke:${POSTGRES_PASSWORD:-zuke}@postgres:5432/zuke
+      WATCHPACK_POLLING: "true"
+    ports:
+      - "127.0.0.1:3939:3939"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - .:/app
+      # Anonymous volumes, so the host's macOS builds never shadow the image's.
+      - /app/node_modules
+      - /app/.next
+
+  worker-dev:
+    <<: *dev
+    command: node_modules/.bin/tsx watch worker/index.ts
+    ports: []
+
+volumes:
+  zuke-data:

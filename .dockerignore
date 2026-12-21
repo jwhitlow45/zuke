@@ -1,0 +1,25 @@
+# Exclude by default anything secret. `**/` matters: a bare name only matches
+# the context root, so a nested .env would otherwise land in an image layer.
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+
+.git
+.jj
+node_modules
+.pnpm-store
+.next
+dist
+out
+*.tsbuildinfo
+*.md
+tests
+Dockerfile
+docker-compose.yml
+.dockerignore
+.claude
+.vscode
+.idea
+**/*.log
+.DS_Store
