@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { CATEGORIES, CATEGORY_LABELS, type Category } from "@/lib/categories";
 import { dayLabel, duration, plural } from "@/lib/format";
 import { C, CATEGORY_COLOR } from "@/lib/theme";
@@ -75,8 +75,23 @@ export function TimeChart({ days, goalSeconds }: { days: Day[]; goalSeconds: num
   const picked = active === null ? null : data[active];
   const HEIGHT = 190;
 
+  // Worked out from the position, because a finger keeps talking to the bar it first landed on, however far it moves.
+  const follow = (e: PointerEvent<HTMLElement>) => {
+    const { left, width } = e.currentTarget.getBoundingClientRect();
+    setActive(Math.min(data.length - 1, Math.max(0, Math.floor(((e.clientX - left) / width) * data.length))));
+  };
+  const figure = useRef<HTMLElement>(null);
+  // A lifted finger leaves the numbers up to be read. Touching anything else puts the legend back.
+  const isPicked = active !== null;
+  useEffect(() => {
+    if (!isPicked) return;
+    const away = (e: Event) => { if (!figure.current?.contains(e.target as Node)) setActive(null); };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [isPicked]);
+
   return (
-    <figure>
+    <figure ref={figure}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, minHeight: 44, marginBottom: 12 }}>
         {picked ? (
           <div role="status" style={{ fontSize: 14 }}>
@@ -94,7 +109,7 @@ export function TimeChart({ days, goalSeconds }: { days: Day[]; goalSeconds: num
           <Legend shown={shown.length ? shown : ["watching"]} goal={goal} />
         )}
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", columnGap: 8 }} onPointerLeave={() => setActive(null)}>
+      <div style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", columnGap: 8 }} onPointerLeave={(e) => { if (e.pointerType === "mouse") setActive(null); }}>
         <div style={{ position: "relative", width: 32, height: HEIGHT, fontSize: 12, color: C.muted, fontVariantNumeric: "tabular-nums" }}>
           {/* The lines between hours need no label once there is an hour to read them against. */}
           {ticks.filter((t) => top < 3600 || t % 3600 === 0).map((t) => (
@@ -105,18 +120,18 @@ export function TimeChart({ days, goalSeconds }: { days: Day[]; goalSeconds: num
           {ticks.map((t) => (
             <div key={t} style={{ position: "absolute", inset: `auto 0 ${(t / top) * 100}%`, borderTop: `1px solid ${t === 0 ? C.lineStrong : C.line}` }} />
           ))}
-          <div style={{ position: "absolute", inset: 0, display: "flex" }}>
+          {/* Up and down still scrolls the page. Sideways belongs to the bars. */}
+          <div style={{ position: "absolute", inset: 0, display: "flex", touchAction: "pan-y" }} onPointerDown={follow} onPointerMove={follow}>
             {data.map((d, i) => (
               <button
                 key={d.key}
                 type="button"
                 aria-label={`${d.label}: ${duration(totalOf(d))}`}
-                onPointerEnter={() => setActive(i)}
                 onFocus={() => setActive(i)}
                 onClick={() => setActive(i)}
                 style={{ flex: 1, minWidth: 0, border: 0, padding: 0, background: active === i ? C.sunken : "none", display: "flex", flexDirection: "column", justifyContent: "flex-end", alignItems: "center" }}
               >
-                <span className="grow-up" style={{ animationDelay: `${Math.round((i / data.length) * 260)}ms`, display: "flex", flexDirection: "column", width: "calc(100% - 2px)", maxWidth: 24, height: `${(totalOf(d) / top) * 100}%`, gap: 2, borderRadius: "4px 4px 0 0", overflow: "hidden" }}>
+                <span className="grow-up" style={{ animationDelay: `${Math.round((i / data.length) * 260)}ms`, display: "flex", flexDirection: "column", width: "calc(100% - 2px)", maxWidth: 24, height: `${(totalOf(d) / top) * 100}%`, gap: 2, borderRadius: "4px 4px 0 0", overflow: "hidden", opacity: isPicked && active !== i ? 0.4 : 1, transition: "opacity .12s" }}>
                   {[...shown].reverse().filter((c) => d[c] > 0).map((c) => (
                     <span key={c} style={{ flex: `${d[c]} 0 0`, minHeight: 1, background: CATEGORY_COLOR[c] }} />
                   ))}
