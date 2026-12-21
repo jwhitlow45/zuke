@@ -26,12 +26,18 @@ type PlayerResponse = {
   videoDetails?: { videoId: string; title: string; author: string; lengthSeconds: string };
   playabilityStatus?: { status?: string; reason?: string };
   captions?: { playerCaptionsTracklistRenderer?: { captionTracks?: CaptionTrack[] } };
+  /** Names the audio of videos that come in several languages, such as "en-US.4". The number says how it was made. */
+  streamingData?: { adaptiveFormats?: { audioTrack?: { id?: string } }[] };
 };
+
+const ORIGINAL_AUDIO = ".4";
 
 /**
  * YouTube never states the spoken language on the page, but it does transcribe
  * most videos, and the automatic caption track is in whatever language it
  * heard. That beats the uploader's own language setting, which is usually blank.
+ * A dubbed video has one for every dub, so there the audio itself has to say
+ * which one is the original.
  */
 export function readPlayerResponse(html: string): Video | null {
   const match = /ytInitialPlayerResponse\s*=\s*(\{.*?\});(?:var|<\/script>)/s.exec(html);
@@ -40,7 +46,9 @@ export function readPlayerResponse(html: string): Video | null {
   const details = player.videoDetails;
   if (!details) return null;
   const captions = player.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
-  const heard = normalizeLanguage(captions.find((c) => c.kind === "asr")?.languageCode);
+  const automatic = captions.filter((c) => c.kind === "asr");
+  const original = player.streamingData?.adaptiveFormats?.find((f) => f.audioTrack?.id?.endsWith(ORIGINAL_AUDIO))?.audioTrack?.id;
+  const heard = normalizeLanguage(original ? original.slice(0, -ORIGINAL_AUDIO.length) : automatic.length === 1 ? automatic[0]!.languageCode : null);
   const written = [...new Set(captions.filter((c) => c.kind !== "asr").map((c) => normalizeLanguage(c.languageCode)))];
   const script = languageOfScript(details.title) ?? languageOfScript(details.author);
   // An uploader who writes their own captions gets no automatic track. One
