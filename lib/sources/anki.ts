@@ -1,10 +1,10 @@
 import type { NewEntry } from "../entries";
 import { plural } from "../format";
-import { languageName, normalizeLanguage } from "../languages";
+import { normalizeLanguage } from "../languages";
 import { requestJson } from "../net";
 import { dayStart, localDay } from "../time";
 import { cardFields, escapeHtml, type CardField, type SavedWord } from "../cards";
-import { AUTOMATIC, join, str, WordRefused, type Connection, type DeckShelf, type PollResult, type Source } from "./types";
+import { AUTOMATIC, automaticDeck, join, str, WordRefused, type Connection, type DeckShelf, type PollResult, type Source } from "./types";
 
 /**
  * Anki, through the AnkiConnect add-on.
@@ -78,6 +78,10 @@ export const deckMap = (config: Record<string, unknown>): Record<string, string>
   }
   return decks;
 };
+
+/** The nearest deck around this one that has a language, which it follows until it gets one of its own. */
+export const deckAround = (deck: string, languages: Record<string, string>): string | null =>
+  Object.keys(languages).filter((name) => isInside(deck, name)).sort((a, b) => b.length - a.length)[0] ?? null;
 
 const NOTE_TYPE = "Zuke";
 const NOTE_FIELDS = ["Word", "Reading", "Meaning", "Sentence", "Source", "Picture"];
@@ -197,13 +201,15 @@ export const anki: Source = {
     return { entries, gone: [...elsewhere].filter((key) => !totals.has(key)).map((key) => `anki:${c.id}:${key}`), state: { synced: present } };
   },
 
-  async send(c, word) {
+  async send(c, word, making) {
     const wanted = str(c.config, "wordDeck");
-    const deck = wanted === AUTOMATIC ? `Zuke::${languageName(word.language)}` : wanted;
+    const deck = wanted === AUTOMATIC ? automaticDeck(word.language) : wanted;
     const noteType = str(c.config, "noteType") || NOTE_TYPE;
     if (noteType === NOTE_TYPE && !(await call<string[]>(c, "modelNames")).includes(NOTE_TYPE)) await createNoteType(c);
-    // Does nothing when the deck exists.
-    await call(c, "createDeck", { deck });
+    if (!(await call<string[]>(c, "deckNames")).includes(deck)) {
+      await making(deck);
+      await call(c, "createDeck", { deck });
+    }
     const fields = fillFields(await call<string[]>(c, "modelFieldNames", { modelName: noteType }), word);
     if (!fields) throw new WordRefused(`The first field of "${noteType}" is not one Zuke recognizes. Choose another note type.`);
     try {

@@ -1,10 +1,11 @@
 import { loadConnection } from "./connections";
 import { transaction } from "./db";
 import { InvalidInput } from "./entries";
+import { normalizeLanguage } from "./languages";
 import { SOURCES } from "./sources";
-import { deckMap, isInside } from "./sources/anki";
+import { deckAround, deckMap, isInside } from "./sources/anki";
 import { AUTOMATIC, str, type Connection, type Deck, type DeckShelf } from "./sources/types";
-import { noteRemoval } from "./words";
+import { countDeck, noteRemoval } from "./words";
 
 /** Looking after the decks of connected flash card apps, and keeping what Zuke knows about them in step. */
 
@@ -51,7 +52,7 @@ export async function listDecks(actor: Actor, id: string): Promise<DeckView[]> {
   const decks = (await shelf.list(connection)).sort(compare);
   const languages = deckMap(connection.config);
   return decks.map((d) => {
-    const around = Object.keys(languages).filter((name) => isInside(d.name, name)).sort((a, b) => b.length - a.length)[0] ?? null;
+    const around = deckAround(d.name, languages);
     const inside = decks.filter((o) => isInside(o.name, d.name));
     return {
       ...d, ...destination(connection, d), cards: d.cards === null ? null : inside.reduce((sum, o) => sum + (o.cards ?? 0), d.cards),
@@ -79,11 +80,14 @@ async function find(connection: Connection, shelf: DeckShelf, id: unknown, newNa
   return deck;
 }
 
-export async function createDeck(actor: Actor, id: string, input: { name?: unknown }): Promise<void> {
+export async function createDeck(actor: Actor, id: string, input: { name?: unknown; language?: unknown }): Promise<void> {
   const { connection, shelf } = await shelfOf(actor, id);
   const name = readName(input.name);
   if ((await shelf.list(connection)).some((d) => d.name === name)) throw new InvalidInput("There is already a deck with that name.");
   await shelf.create(connection, name);
+  const language = normalizeLanguage(typeof input.language === "string" ? input.language : "");
+  // The other apps do not say which deck a review was in.
+  if (connection.type === "anki" && language) await countDeck(connection, name, language);
 }
 
 export async function renameDeck(actor: Actor, id: string, input: { deck?: unknown; name?: unknown }): Promise<void> {

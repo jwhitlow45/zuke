@@ -5,6 +5,7 @@ import { writtenInKana, type KnownWord } from "./known";
 import { normalizeLanguage } from "./languages";
 import { CATALOG } from "./sources/catalog";
 import { SOURCES } from "./sources";
+import { deckAround, deckMap } from "./sources/anki";
 import { lookupKey } from "./spelling";
 import { str, WordRefused, type Connection, type SentCard } from "./sources/types";
 
@@ -111,6 +112,13 @@ async function removeCards(connection: Connection): Promise<void> {
   }
 }
 
+/** Makes a deck Zuke creates count as the language it is for, unless the deck around it already sees to that. */
+export async function countDeck(connection: Connection, deck: string, language: string): Promise<void> {
+  const languages = deckMap(connection.config);
+  if ((languages[deck] ?? languages[deckAround(deck, languages) ?? ""]) === language) return;
+  await query("UPDATE connections SET config = jsonb_set(config, '{decks}', COALESCE(config->'decks', '{}') || jsonb_build_object($2::text, $3::text)) WHERE id = $1", [connection.id, deck, language]);
+}
+
 /** Kept before cards are deleted, because their reviews vanish with them and the time already logged should stay. */
 export const noteRemoval = (connectionId: string) => query("UPDATE connections SET state = state || jsonb_build_object('removed', $2::text) WHERE id = $1", [connectionId, new Date().toISOString()]);
 
@@ -135,7 +143,7 @@ export async function deliverWords(connection: Connection): Promise<number> {
       if ((await db.query("SELECT 1 FROM word_deliveries WHERE word_id = $1 AND connection_id = $2", [word.id, connection.id])).rowCount) return;
       let refused: string | null = null, card: string | null = null;
       try {
-        card = await source.send!(connection, word);
+        card = await source.send!(connection, word, (deck) => countDeck(connection, deck, word.language));
       } catch (err) {
         if (!(err instanceof WordRefused)) throw err;
         refused = err.message;

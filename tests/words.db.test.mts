@@ -27,6 +27,7 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     return open(row!);
   };
   const reload = async (c: Connection) => (await query<{ state: Record<string, unknown> }>("SELECT state FROM connections WHERE id = $1", [c.id]))[0]!.state;
+  const counted = async (c: Connection) => (await query<{ decks: object }>("SELECT config->'decks' AS decks FROM connections WHERE id = $1", [c.id]))[0]!.decks;
   const sent = (c: Connection) => query<{ word: string; error: string | null }>("SELECT w.word, d.error FROM word_deliveries d JOIN saved_words w ON w.id = d.word_id WHERE d.connection_id = $1 ORDER BY w.created_at", [c.id]);
 
   before(async () => {
@@ -63,7 +64,7 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     const url = await serve(async (req, res) => {
       const { action, params } = JSON.parse(await body(req));
       calls.push({ action, params });
-      const result = { modelNames: ["Basic"], modelFieldNames: ["Word", "Reading", "Meaning", "Sentence", "Source", "Picture"], addNote: 1 }[action as string] ?? null;
+      const result = { deckNames: ["Zuke::Spanish"], modelNames: ["Basic"], modelFieldNames: ["Word", "Reading", "Meaning", "Sentence", "Source", "Picture"], addNote: 1 }[action as string] ?? null;
       res.end(JSON.stringify({ result, error: action === "addNote" && params.note.fields.Word === "perro" ? "cannot create note because it is a duplicate" : null }));
     });
     const c = await connect("anki", { url, wordDeck: "zuke:automatic" });
@@ -73,6 +74,8 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     assert.deepEqual(notes.map((n) => n.deckName), ["Zuke::Japanese", "Zuke::Spanish"]);
     assert.equal(notes[0]!.fields.Sentence, "りんごを<b>食べたい</b> &lt;b&gt;。");
     assert.deepEqual(await sent(c), [{ word: "食べる", error: null }, { word: "perro", error: null }]);
+    // The Spanish deck was there already, and not counting it may have been a choice.
+    assert.deepEqual(await counted(c), { "Zuke::Japanese": "ja" });
   });
 
   /** Enough of Anki to look after decks, notes, and reviews. */
@@ -191,10 +194,13 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     await count();
     assert.deepEqual(await logged(), { "Japanese/ja": 333, "Korean/ko": 7 });
 
-    await createDeck(me, c.id, { name: "Zuke::Japanese" });
+    await createDeck(me, c.id, { name: "Zuke::Japanese", language: "ja" });
+    await createDeck(me, c.id, { name: "Japanese::Songs", language: "ja" });
+    assert.deepEqual(await counted(c), { Japanese: "ja", Korean: "ko", "Zuke::Japanese": "ja" }, "one inside a deck of the same language follows it");
+    await removeDeck(me, c.id, { deck: "Japanese::Songs" });
     const list = await listDecks(me, c.id);
     assert.deepEqual(list.map((d) => [d.name, d.cards, d.due, d.language, d.follows, d.saved, d.needed]), [
-      ["Default", 10, 3, null, null, false, false], ["Japanese", 20, 3, "ja", null, false, false], ["Japanese::Verbs", 10, 3, "ja", "Japanese", false, false], ["Korean", 10, 3, "ko", null, false, false], ["Zuke::Japanese", 10, 3, null, null, true, true],
+      ["Default", 10, 3, null, null, false, false], ["Japanese", 20, 3, "ja", null, false, false], ["Japanese::Verbs", 10, 3, "ja", "Japanese", false, false], ["Korean", 10, 3, "ko", null, false, false], ["Zuke::Japanese", 10, 3, "ja", null, true, true],
     ]);
     await assert.rejects(createDeck(me, c.id, { name: "Korean" }), /already/);
     await assert.rejects(createDeck(me, c.id, { name: " :: " }), /name/);
@@ -210,7 +216,7 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     await count();
     assert.deepEqual(await logged(), { "Japanese/ja": 338, "Korean/ko": 7 });
     const [kept] = await query<{ config: { decks: object } }>("SELECT config FROM connections WHERE id = $1", [c.id]);
-    assert.deepEqual(kept!.config.decks, { Japanese: "ja" });
+    assert.deepEqual(kept!.config.decks, { Japanese: "ja", "Zuke::Japanese": "ja" });
     await query("DELETE FROM entries WHERE connection_id = $1", [c.id]);
     await query("DELETE FROM connections WHERE id = $1", [c.id]);
   });
@@ -353,13 +359,13 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
       assert.equal(JSON.parse(idle.secret!).refreshToken, "r2", "a replaced credential is handed back to be stored");
       playing = { is_playing: true, item: { type: "episode", id: "e", name: "#900", languages: ["ja-JP"], show: { id: "s", name: "Nihongo con Teppei" }, external_urls: { spotify: "https://open.spotify.com/episode/e" } } };
       const podcast = (await spotify.poll(c, context)).playing![0]!;
-      assert.deepEqual([podcast.item.library, podcast.item.series, podcast.item.tracks[0]!.language, podcast.item.category], ["Spotify podcasts", "Nihongo con Teppei", "ja-JP", "listening"]);
+      assert.deepEqual([podcast.item.library, podcast.item.series, podcast.item.tracks[0]!.language, podcast.item.category], ["Spotify (Podcasts)", "Nihongo con Teppei", "ja-JP", "listening"]);
       const song = (name: string, artist: string) => ({ is_playing: true, item: { type: "track", id: "t", name, artists: [{ id: "a", name: artist }], album: { name: "Album" } } });
       playing = song("アイドル", "YOASOBI");
       assert.equal((await spotify.poll(c, context)).playing!.length, 0);
       const counting = { ...c, config: { ...c.config, songs: "count" } };
       const songs = (await spotify.poll(counting, context)).playing![0]!;
-      assert.deepEqual([songs.key, songs.item.library], ["songs/ja", "Spotify music"]);
+      assert.deepEqual([songs.key, songs.item.library], ["songs/ja", "Spotify (Music)"]);
       playing = song("Idol", "Somebody");
       assert.equal((await spotify.poll(counting, context)).playing!.length, 0);
       assert.equal(refreshes, 1, "one sign in lasts for many looks");

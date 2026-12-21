@@ -29,13 +29,23 @@ function consequence(type: string, deck: DeckView, inside: number): string {
   return `${cards} will be gone from Anki on every device. This cannot be undone. Time already logged stays.`;
 }
 
-function NameForm({ anki, start = "", action, onSave, onDone }: { anki: boolean; start?: string; action: string; onSave: (name: string) => Promise<void>; onDone: () => void }) {
+/** `languages` is given for a new deck, whose reviews count from the start as the language it is for. */
+function NameForm({ anki, start = "", action, languages = [], around, onSave, onDone }: {
+  anki: boolean; start?: string; action: string; languages?: string[];
+  /** The language of the deck a name would put this one in. */
+  around?: (name: string) => string | null;
+  onSave: (name: string, language?: string) => Promise<void>; onDone: () => void;
+}) {
   const [name, setName] = useState(start);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const language = chosen ?? around?.(name) ?? languages[0];
   const { busy, error, run } = useAction();
   const first = useFocusFirst();
   return (
-    <form ref={first} style={{ display: "grid", gap: 10 }} onSubmit={(e) => { e.preventDefault(); void run(async () => { await onSave(name); onDone(); }); }}>
+    <form ref={first} style={{ display: "grid", gap: 10 }} onSubmit={(e) => { e.preventDefault(); void run(async () => { await onSave(name, language); onDone(); }); }}>
       <Field label="Name" help={anki ? NESTING : undefined}><input className="field" required maxLength={120} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} /></Field>
+      {/* Nothing to choose with one language. It can still be changed on the deck itself. */}
+      {languages.length > 1 && <Field label="Counts as"><LanguageSelect mine={languages} value={language} onChange={(e) => setChosen(e.target.value)} /></Field>}
       {error && <Notice tone="error">{error}</Notice>}
       <div style={{ display: "flex", gap: 8 }}>
         <button className="button small primary" disabled={busy || !name.trim() || name === start}>{action}</button>
@@ -140,7 +150,7 @@ function Shelf({ connection: c, languages, alone }: { connection: ConnectionView
       )}
       {decks && !problem && (
         <>
-          {adding && <div style={{ margin: "4px 0 14px" }}><NameForm anki={anki} action="Create" onSave={(name) => change(`decks/${c.id}/create`, { name })} onDone={() => setAdding(false)} /></div>}
+          {adding && <div style={{ margin: "4px 0 14px" }}><NameForm anki={anki} action="Create" languages={anki ? languages : []} around={(name) => decks.filter((d) => d.language && name.startsWith(`${d.name}::`)).at(-1)?.language ?? null} onSave={(name, language) => change(`decks/${c.id}/create`, { name, language })} onDone={() => setAdding(false)} /></div>}
           <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40, fontSize: 14 }}>
             <span style={{ flex: "none" }}>Saved words go{"\u00a0"}to</span>
             <span className="plain-select">
