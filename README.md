@@ -2,7 +2,7 @@
 
 A self-hosted immersion tracker for language learners. Zuke means "pickled", as in 日本語漬け (*nihongo-zuke*): steeped in Japanese.
 
-It watches what you play on Plex, Jellyfin, or the YouTube app on your TV, works out which language you heard, and counts only the languages you are learning. Anything it cannot see for itself takes a link or a few taps.
+It watches what you play on Plex, Jellyfin, Emby, Spotify, the YouTube app on your TV, and in your browser. It works out which language you heard, and counts only the languages you are learning. Anything it cannot see for itself takes a link or a few taps.
 
 <p>
   <img src="docs/dashboard.png" width="260" alt="The dashboard on a phone, with an onigiri filling up toward the daily goal">
@@ -13,7 +13,8 @@ It watches what you play on Plex, Jellyfin, or the YouTube app on your TV, works
 - **Any language**, and several at once, each with its own daily goal.
 - **Wrong audio tags handled.** Anime is often tagged English when the audio is Japanese. Zuke notices, asks once, and remembers the answer for the show or the whole library. Real dubs are still skipped.
 - **Subtitles recorded.** Japanese audio with English subtitles counts in full, and the dashboard shows the split.
-- **Watch inside Zuke.** Play a YouTube video beside its transcript and tap any Japanese word to look it up.
+- **Watch inside Zuke.** Play YouTube, or your own Plex, Jellyfin, and Emby library, beside a transcript that follows along. Tap a word to look it up. Your place is kept when you leave the page.
+- **Save words with their sentence**, and send them to Anki, jpdb, or Mochi.
 - **Several people**, with two-factor codes for servers open to the internet.
 
 ## Start
@@ -50,9 +51,10 @@ Set `APP_URL` in `.env` to the `https://` address it prints, then run `docker co
 
 | How | Sources |
 | --- | --- |
-| On its own | Plex, Jellyfin, Emby, YouTube on a TV or console, a YouTube playlist, Audiobookshelf, Anki, WaniKani |
+| On its own | Plex, Jellyfin, Emby, Spotify, YouTube on a TV or console, a YouTube playlist, Audiobookshelf, Anki, WaniKani |
+| In a desktop browser | YouTube, Netflix, Crunchyroll, Disney+, Prime Video, HIDIVE, Viki, TVer, Niconico, ABEMA, U-NEXT, and any site you add |
 | From a link | YouTube videos and playlists, podcasts, AniList, MyAnimeList, TMDB, Niconico, Twitch, TVer, and most video pages |
-| From a file | YouTube history (Google Takeout), Netflix history, any CSV |
+| From a file | YouTube history (Google Takeout), Netflix history, Spotify history, any CSV |
 | By hand | A timer, one tap for Bunpro, Duolingo, and other study apps, or anything you type |
 | From a script | `POST /api/ingest` with a token from Settings |
 
@@ -63,11 +65,28 @@ Some of these have limits worth knowing:
 - **YouTube on a phone** cannot be watched by anyone but YouTube. Share videos to Zuke, or save them to a playlist it follows. Both count the full length of the video.
 - **Anki** needs the [AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on, and answers only while Anki is open on a computer. Reviews done on a phone arrive after syncing.
 - **WaniKani** reports answers but not time, so time is estimated.
+- **Spotify** names the language of a podcast but never of a song, so songs count only if you ask for them and their names settle it. Tracking needs Premium and your own app from the [Spotify developer dashboard](https://developer.spotify.com/dashboard), with the redirect address that Zuke shows you. Importing history needs neither.
+- **Plex, Jellyfin, Emby, Audiobookshelf, and Anki** can also bring in what you did before you connected them.
 
-### Share from a phone
+### Browser extension
+
+In Zuke on your computer, open Settings, Sources, Browser extension. The download already holds your address and a key, so there is nothing to set up. Unzip it, open `chrome://extensions`, turn on Developer mode, click Load unpacked, and choose the folder. It works in Chrome, Edge, and Brave.
+
+It counts only while something with sound plays, and never counts previews or skipped parts. On YouTube and Netflix it knows which audio track is on. Other sites do not say, so Zuke asks once in History and remembers the answer.
+
+### From a phone
 
 - **Android**: open Zuke over HTTPS, install it from the browser menu, and it appears when you share a video.
-- **iPhone**: create a token in Settings. In Shortcuts, make one that accepts URLs from the share sheet, with a "Get Contents of URL" action: a `POST` to `https://your-zuke/api/ingest`, the header `Authorization` set to `Bearer <token>`, and a JSON body with `url` set to the shortcut input.
+- **iPhone**: Settings, Phone shortcuts has two descriptions to paste into the Shortcuts app. One opens a shared video in Zuke, and the other logs it without opening anything.
+- **Links**: `https://your-zuke/watch?url=<link>` opens any YouTube link beside its transcript.
+
+### Transcripts
+
+YouTube videos use their own captions. Library videos use the subtitle files and tracks on your server, except picture subtitles such as PGS. Shows without Japanese subtitles can get them from [Jimaku](https://jimaku.cc), which needs a free account and its API key under Sources, or from a file you add. Zuke fits their timing to your copy by comparing them with any other subtitles it has. You can also shift them by hand.
+
+### Dictionaries
+
+Zuke downloads a dictionary into its own database for each language somebody is learning, so lookups never leave your server. Set `DICTIONARY=off` in `.env` to skip this.
 
 ## Looking after it
 
@@ -117,6 +136,9 @@ pnpm db:demo       # half a year of made-up data in an account named "demo"
 | `lib/decide.ts` | Which language something was in, and whether to ask |
 | `lib/live.ts` | Turning "now playing" checks into watched time |
 | `lib/sources/` | One file per service. Add new ones in `index.ts` and `catalog.ts` |
+| `lib/media.ts`, `components/Stage.tsx` | Playing library videos, and keeping the open one across pages |
+| `lib/align.ts` | Fitting the timing of subtitles to a video |
+| `extension/`, `lib/browser.ts` | The browser extension, and judging what it reports |
 | `lib/japanese.ts`, `lib/dictionary.ts` | Undoing verb endings, and looking words up |
 | `components/Vessel.tsx`, `lib/vessels.ts` | The things that fill up |
 | `worker/` | The background process |
@@ -124,4 +146,4 @@ pnpm db:demo       # half a year of made-up data in an account named "demo"
 
 ## Credits
 
-Word lookup uses [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project), the property of the [Electronic Dictionary Research and Development Group](https://www.edrdg.org/), used under its [licence](https://www.edrdg.org/edrdg/licence.html), in the [jmdict-simplified](https://github.com/scriptin/jmdict-simplified) format.
+Japanese word lookup uses [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project), the property of the [Electronic Dictionary Research and Development Group](https://www.edrdg.org/), used under its [licence](https://www.edrdg.org/edrdg/licence.html), in the [jmdict-simplified](https://github.com/scriptin/jmdict-simplified) format. Every other language uses [Wiktionary](https://en.wiktionary.org) by way of [wty](https://github.com/yomidevs/wiktionary-to-yomitan), under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
