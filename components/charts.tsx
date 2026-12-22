@@ -380,14 +380,18 @@ export function PlaceList({ places, hrefFor }: { places: PlaceTotals[]; hrefFor?
       {places.map((p, i) => {
         const only = p.ways.length === 1 && p.ways[0]!.way !== "app" ? p.ways[0]!.way : null;
         const goes = Boolean(hrefFor && !p.others);
+        // Only a place used more than one way has anything to choose between on its card.
+        const split = p.ways.length > 1;
+        const opens = !goes || split;
         return (
           <li key={p.name} data-open={open === p.name || undefined} style={{ position: "relative" }}>
             <button
-              type="button" className="place-row" aria-expanded={open === p.name} aria-controls={`${id}-${i}`}
+              type="button" className="place-row" aria-expanded={opens ? open === p.name : undefined} aria-controls={opens ? `${id}-${i}` : undefined}
               onPointerDown={(e) => { pointer.current = e.pointerType; }}
-              // A mouse goes where the card leads. Everything else, and a row that leads nowhere, opens the card.
+              // A mouse goes where the card leads, and so does any tap on a row whose card would offer one way only.
+              // A finger or the keyboard on a split place opens the card, to choose a way. A row that leads nowhere opens it too.
               onClick={() => {
-                if (pointer.current === "mouse" && goes) router.push(hrefFor!(p.name));
+                if (goes && (pointer.current === "mouse" || !split)) router.push(hrefFor!(p.name));
                 else setOpen((was) => (was === p.name ? null : p.name));
                 pointer.current = "";
               }}
