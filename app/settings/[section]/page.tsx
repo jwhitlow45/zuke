@@ -2,16 +2,18 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { Decks } from "@/components/pages/Decks";
-import { Counting, Password, People, Rules, SignOut, Time, TodayRange, Tokens, TwoFactor, type Member, type Rule, type Token } from "@/components/pages/Settings";
+import { Counting, NoPassword, Password, People, Rules, SignOut, SingleSignOn, Time, TodayRange, Tokens, TwoFactor, type Member, type Rule, type Token } from "@/components/pages/Settings";
 import { SettingsFrame } from "@/components/SettingsFrame";
 import { Shell } from "@/components/Shell";
+import { shownName } from "@/components/ssoNotice";
 import { Card, Chevron, PageTitle } from "@/components/ui";
 import { C } from "@/lib/theme";
-import { mfaRequired, type User } from "@/lib/auth";
+import { mfaRequired, needsMfaSetup, passwordLogin, type User } from "@/lib/auth";
 import { listConnections } from "@/lib/connections";
 import { one, query } from "@/lib/db";
 import { hasWiktionary, LANGUAGE_CODES, languageName } from "@/lib/languages";
 import { requireUser } from "@/lib/session";
+import { linkedIdentity, ssoConfig } from "@/lib/sso";
 import { choices } from "@/lib/stats";
 import { WITH_DECKS } from "@/lib/sources/catalog";
 
@@ -20,7 +22,19 @@ type Section = { title: string; note?: ReactNode; show: (user: User) => ReactNod
 const SECTIONS: Record<string, Section> = {
   time: { title: "Time zone", note: "Decides which day something counts for.", show: (user) => <Time user={user} timezones={Intl.supportedValuesOf("timeZone")} /> },
   today: { title: "Today's range", note: "How far back Today looks when it opens.", show: (user) => <TodayRange user={user} /> },
-  security: { title: "Signing in", show: (user) => <div className="columns"><TwoFactor user={user} required={mfaRequired()} must={false} /><Password /></div> },
+  security: {
+    title: "Signing in",
+    show: async (user) => {
+      const sso = ssoConfig();
+      const linked = sso && (await linkedIdentity(user.id, sso.issuer));
+      return (
+        <div className="columns">
+          {sso && <SingleSignOn name={shownName(sso.name)} linked={linked?.label ?? null} passwords={passwordLogin()} hasPassword={user.password} />}
+          {user.password ? <><TwoFactor user={user} required={mfaRequired()} must={false} /><Password /></> : <NoPassword name={sso && shownName(sso.name)} />}
+        </div>
+      );
+    },
+  },
   decks: {
     title: "Flash card decks",
     show: async (user) => {
@@ -62,7 +76,7 @@ const SECTIONS: Record<string, Section> = {
     title: "People", note: "Everyone has their own log. Nobody else can see it.",
     show: async (user) => {
       if (!user.is_admin) notFound();
-      return <People members={await query<Member>("SELECT id, username, is_admin, totp_enabled_at IS NOT NULL AS mfa FROM users ORDER BY created_at")} me={user.id} />;
+      return <People members={await query<Member>("SELECT id, username, is_admin, totp_enabled_at IS NOT NULL AS mfa, password_hash IS NOT NULL AS password FROM users ORDER BY created_at")} me={user.id} />;
     },
   },
   about: {
@@ -86,7 +100,7 @@ export default async function Page({ params }: { params: Promise<{ section: stri
   const { section } = await params;
   const page = Object.hasOwn(SECTIONS, section) ? SECTIONS[section]! : notFound();
   const user = await requireUser({ allowWithoutMfa: section === "security" });
-  if (mfaRequired() && !user.mfa) {
+  if (needsMfaSetup(user)) {
     return <Shell user={user}><div className="columns"><TwoFactor user={user} required must /><div><SignOut username={user.username} className="button" /></div></div></Shell>;
   }
   return (

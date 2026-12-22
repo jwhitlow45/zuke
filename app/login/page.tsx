@@ -1,12 +1,16 @@
 import { redirect } from "next/navigation";
 import { Login } from "@/components/pages/Auth";
-import { hasUsers } from "@/lib/auth";
+import { shownName } from "@/components/ssoNotice";
+import { hasUsers, passwordLogin } from "@/lib/auth";
 import { currentUser, safeReturn } from "@/lib/session";
+import { ssoConfig } from "@/lib/sso";
 import { readParams } from "@/lib/params";
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const next = safeReturn((await readParams(searchParams)).next);
+  const params = await readParams(searchParams);
+  const next = safeReturn(params.next);
   if (await currentUser()) redirect(next);
   if (!(await hasUsers())) redirect("/setup");
-  return <Login next={next} />;
+  const sso = ssoConfig();
+  return <Login next={next} passwords={passwordLogin()} sso={sso && { name: shownName(sso.name), outcome: params.sso ?? null }} />;
 }

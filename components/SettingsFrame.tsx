@@ -70,7 +70,7 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
           {row("/settings/today", "Today's range", RANGE_LABELS[user.today_range])}
         </Group>
         <Group title="Zuke">
-          {row("/settings/security", "Signing in", user.mfa ? "Password and code" : "Password only")}
+          {row("/settings/security", "Signing in", !user.password ? "Single sign-on" : user.mfa ? "Password and code" : "Password only")}
           {user.is_admin && row("/settings/people", "People", String(s.people))}
           {row("/settings/about", "About")}
           <li><Reload className="setting" /></li>

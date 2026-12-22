@@ -5,7 +5,6 @@ import { recordBrowsing } from "@/lib/browser";
 import { ankiFile } from "@/lib/cards";
 import { isRange } from "@/lib/categories";
 import { beginSignIn, createConnection, deleteConnection, finishSignIn, listConnections, open, testConnection, updateConnection } from "@/lib/connections";
-import { hashToken, newToken } from "@/lib/crypto";
 import { DatabaseUnavailable, one, query, ready, transaction } from "@/lib/db";
 import { createDeck, listDecks, removeDeck, renameDeck, wordDeckChoices } from "@/lib/decks";
 import { dictionaryReady, lookupAt } from "@/lib/dictionary";
@@ -20,7 +19,8 @@ import { browse, mediaTranscript, picture, resetSubtitles, shiftSubtitles, start
 import { placeOf, type Origin } from "@/lib/places";
 import { recordWatching } from "@/lib/player";
 import { changeRule, resolve } from "@/lib/review";
-import { clearSessionCookie, clientInfo, currentUser, rememberVessel, sessionToken, setSessionCookie } from "@/lib/session";
+import { clearSessionCookie, clientInfo, currentUser, rememberVessel, safeReturn, sessionToken, setSessionCookie, setSsoCookie, takeSsoCookie } from "@/lib/session";
+import { finishSso, linkIdentity, readFlow, signInWithIdentity, SsoFailed, ssoConfig, startSso, unlinkIdentity } from "@/lib/sso";
 import { isVessel } from "@/lib/vessels";
 import { PLAYED, seriesUsed, setCounting } from "@/lib/stats";
 import { isTimezone } from "@/lib/time";
@@ -90,12 +90,6 @@ function sameOrigin(req: NextRequest): boolean {
   const hosts = [req.headers.get("host"), req.headers.get("x-forwarded-host")];
   if (process.env.APP_URL && URL.canParse(process.env.APP_URL)) hosts.push(new URL(process.env.APP_URL).host);
   return hosts.includes(new URL(origin).host);
-}
-
-async function newApiToken(userId: string, name: string): Promise<string> {
-  const token = newToken("zuke_");
-  await query("INSERT INTO api_tokens (user_id, name, token_hash) VALUES ($1, $2, $3)", [userId, name, hashToken(token)]);
-  return token;
 }
 
 async function handle(work: () => Promise<Response>): Promise<Response> {
@@ -319,10 +313,27 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
         return ok();
       }
       return notFound();
+    case "sso": {
+      const sso = ssoConfig();
+      if (!sso) return notFound();
+      if (id === "link") {
+        const { url, cookie } = await startSso({ kind: "link", userId: user.id }).catch((err: unknown) => {
+          console.error("sso:", explainError(err));
+          throw new InvalidInput(`${sso.name} did not answer. ${explainError(err)}`);
+        });
+        await setSsoCookie(cookie);
+        return json({ url });
+      }
+      if (id === "unlink") {
+        await unlinkIdentity(user.id, sso.issuer);
+        return ok();
+      }
+      return notFound();
+    }
     case "extension": {
       if (id && id !== "firefox" && id !== "token") return notFound();
       // Firefox asks for its token later, from this very page.
-      const token = id === "firefox" ? null : await newApiToken(user.id, EXTENSION_TOKEN);
+      const token = id === "firefox" ? null : await auth.createApiToken(user.id, EXTENSION_TOKEN);
       if (id === "token") return json({ token, vessel: user.vessel }, 201);
       const recipient: Recipient = token ? { browser: "chrome", origin: req.headers.get("origin")!, token } : { browser: "firefox", userId: user.id };
       // One signed file serves everybody, so the one for Firefox carries the icon everybody starts with.
@@ -333,7 +344,7 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
     case "tokens": {
       const name = String(body.name ?? "").trim().slice(0, 80);
       if (!name) throw new InvalidInput("Give the token a name.");
-      return json({ token: await newApiToken(user.id, name) }, 201);
+      return json({ token: await auth.createApiToken(user.id, name) }, 201);
     }
     case "invites":
       requireAdmin(user);
@@ -370,10 +381,55 @@ async function changeTranscript(what: string | undefined, req: NextRequest, user
   }
 }
 
+// ------------------------------------------------------------ single sign-on
+
+/** Pages are found at APP_URL, which behind a proxy is not the address a request arrives at. */
+const pageAddress = (req: NextRequest, path: string) => new URL(path, process.env.APP_URL && URL.canParse(process.env.APP_URL) ? process.env.APP_URL : req.nextUrl.origin);
+
+/**
+ * The two stops of a sign-in at the identity provider: leaving for it, and coming
+ * back. Each ends on a page rather than JSON, since the browser gets here by
+ * following a link.
+ */
+async function ssoStep(step: "login" | "callback", req: NextRequest): Promise<Response> {
+  const go = (path: string) => NextResponse.redirect(pageAddress(req, path), 303);
+  if (!ssoConfig()) return notFound();
+  if (step === "login") {
+    try {
+      const search = req.nextUrl.searchParams;
+      const zone = search.get("tz");
+      const { url, cookie } = await startSso({ kind: "signin", next: safeReturn(search.get("next") ?? undefined), timezone: isTimezone(zone) ? zone : undefined });
+      await setSsoCookie(cookie);
+      return NextResponse.redirect(url, 303);
+    } catch (err) {
+      console.error("sso:", explainError(err));
+      return go("/login?sso=failed");
+    }
+  }
+  const flow = readFlow(await takeSsoCookie());
+  const back = flow?.kind === "link" ? "/settings/security" : "/login";
+  try {
+    const { purpose, identity } = await finishSso(flow, req.nextUrl.searchParams);
+    if (purpose.kind === "link") {
+      // Whoever started linking must still be the one signed in, or a link could land on another account.
+      const user = await currentUser();
+      if (!user || user.id !== purpose.userId) throw new SsoFailed("failed", "Linking began with another account, or it signed out.");
+      return go(`${back}?sso=${await linkIdentity(user.id, identity)}`);
+    }
+    const token = await signInWithIdentity(identity, (await clientInfo()).userAgent, { create: ssoConfig()!.autoCreate, timezone: purpose.timezone });
+    if (!token) return go("/login?sso=unknown");
+    await setSessionCookie(token);
+    return go(purpose.next);
+  } catch (err) {
+    console.error("sso:", explainError(err));
+    return go(`${back}?sso=${err instanceof SsoFailed ? err.reason : "failed"}`);
+  }
+}
+
 // -------------------------------------------------------------------- routes
 
 /** Until a required second factor is set up, an account can do nothing else. */
-const mayProceed = (user: auth.User, area: string | undefined) => !auth.mfaRequired() || user.mfa || area === "mfa" || area === "logout";
+const mayProceed = (user: auth.User, area: string | undefined) => !auth.needsMfaSetup(user) || area === "mfa" || area === "logout";
 
 export async function POST(req: NextRequest, { params }: Context) {
   return handle(async () => {
@@ -432,6 +488,8 @@ export async function GET(req: NextRequest, { params }: Context) {
       await ready();
       return ok();
     }
+    // Nobody is signed in yet on the way to the provider, nor on the way back.
+    if (route[0] === "sso" && (route.join("/") === "sso/login" || route.join("/") === "sso/callback")) return ssoStep(route[1] as "login" | "callback", req);
     const user = await currentUser();
     if (!user) return fail("Sign in first.", 401);
     if (!mayProceed(user, route[0])) return fail("Set up two-factor codes first.", 403);

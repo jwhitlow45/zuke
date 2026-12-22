@@ -13,7 +13,7 @@ type NewEntry = import("../lib/entries").NewEntry;
 
 describe("history with a database", { skip: !available && "no Postgres on localhost:5433" }, () => {
   // Tokyo, with days that start at 4 in the morning, so a late night belongs to the day before.
-  let user = { id: "", username: "History", is_admin: true, timezone: "Asia/Tokyo", day_start_hour: 4, today_range: 7 as const, mfa: false, vessel: "jar", onboarded: true, languages: [{ language: "ja", goal_minutes: 60 }, { language: "ko", goal_minutes: 30 }] };
+  let user = { id: "", username: "History", is_admin: true, timezone: "Asia/Tokyo", day_start_hour: 4, today_range: 7 as const, mfa: false, password: true, vessel: "jar", onboarded: true, languages: [{ language: "ja", goal_minutes: 60 }, { language: "ko", goal_minutes: 30 }] };
   const entries: NewEntry[] = [
     { category: "watching", title: "S01E01", series: "Polar Bear Cafe", source: "plex", library: "Anime", language: "ja", subtitle_language: "en", occurred_at: new Date("2026-12-14T03:00:00Z"), seconds: 1200 },
     { category: "watching", title: "Kitchen", source: "youtube-tv", language: "ja", subtitle_language: null, occurred_at: new Date("2026-12-14T14:00:00Z"), seconds: 600 },

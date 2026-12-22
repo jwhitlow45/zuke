@@ -94,7 +94,8 @@ export function Welcome({ user, timezones, connections, members }: Props) {
       ),
     },
     { title: "What do you use?", note: "Each one you connect tracks itself from then on. More can be added later in Settings.", optional: connections.length === 0, body: <Sources connections={connections} languages={codes} members={members} me={user.id} /> },
-    ...(user.mfa ? [] : [{ title: "Can strangers reach it?", note: "If this Zuke is open to the internet, protect your account with a code from your phone. On a private network you can skip this.", optional: true, body: <TwoFactor user={user} required={false} must={false} onDone={() => void finish()} /> }]),
+    // Codes protect a password. An account without one signs in through its provider, which has its own.
+    ...(user.mfa || !user.password ? [] : [{ title: "Can strangers reach it?", note: "If this Zuke is open to the internet, protect your account with a code from your phone. On a private network you can skip this.", optional: true, body: <TwoFactor user={user} required={false} must={false} onDone={() => void finish()} /> }]),
   ];
   const current = steps[Math.min(step, steps.length - 1)]!;
   const last = step >= steps.length - 1;

@@ -72,6 +72,23 @@ CREATE TABLE IF NOT EXISTS invites (
   expires_at TIMESTAMPTZ NOT NULL
 );
 
+-- An account made by single sign-on has no password, and signs in only through its provider.
+ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL;
+
+-- Sign-ins through an identity provider, found by the provider's own fixed name
+-- for the person. Never by email or username, which a provider may let people change.
+CREATE TABLE IF NOT EXISTS sso_identities (
+  issuer       TEXT        NOT NULL,
+  subject      TEXT        NOT NULL,
+  user_id      UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  -- What the provider calls the person, shown in Settings only.
+  label        TEXT        NOT NULL DEFAULT '',
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_used_at TIMESTAMPTZ,
+  PRIMARY KEY (issuer, subject),
+  UNIQUE (user_id, issuer)
+);
+
 CREATE TABLE IF NOT EXISTS api_tokens (
   id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id      UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,

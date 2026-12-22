@@ -1,7 +1,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { hasUsers, mfaRequired, userForSession, type User } from "./auth";
+import { hasUsers, needsMfaSetup, userForSession, type User } from "./auth";
 import { vesselInfo, type VesselId } from "./vessels";
 
 /** Connects lib/auth.ts to the browser's cookie. */
@@ -32,6 +32,26 @@ export async function clearSessionCookie(): Promise<void> {
   (await cookies()).delete(NAME);
 }
 
+const SSO = "zuke_sso";
+const SSO_PATH = "/api/sso";
+
+/**
+ * Holds a sign-in at the identity provider while the browser is away there. Lax
+ * rather than Strict, because the provider sends the browser back with a plain
+ * link from its own site, and a Strict cookie would stay behind.
+ */
+export async function setSsoCookie(value: string): Promise<void> {
+  (await cookies()).set(SSO, value, { httpOnly: true, sameSite: "lax", secure: secure(), path: SSO_PATH, maxAge: 10 * 60 });
+}
+
+/** Read once: the same answer from the provider cannot be used twice. */
+export async function takeSsoCookie(): Promise<string | null> {
+  const jar = await cookies();
+  const value = jar.get(SSO)?.value ?? null;
+  if (value) jar.delete({ name: SSO, path: SSO_PATH });
+  return value;
+}
+
 /** Looked up once per page, although both the page and its icon ask. */
 export const currentUser = cache(async (): Promise<User | null> => {
   const token = await sessionToken();
@@ -52,7 +72,7 @@ export const safeReturn = (path: string | undefined) => (path && /^\/(watch|log)
 export async function requireUser(options: { allowWithoutMfa?: boolean; allowNew?: boolean; returnTo?: string } = {}): Promise<User> {
   const user = await currentUser();
   if (!user) redirect((await hasUsers()) ? `/login${options.returnTo ? `?next=${encodeURIComponent(options.returnTo)}` : ""}` : "/setup");
-  const needsMfa = mfaRequired() && !user.mfa;
+  const needsMfa = needsMfaSetup(user);
   if (needsMfa && !options.allowWithoutMfa) redirect("/settings/security");
   if (!needsMfa && !user.onboarded && !options.allowNew) redirect("/welcome");
   return user;

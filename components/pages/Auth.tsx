@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../api";
 import { Frame } from "../Frame";
+import { ssoNotice } from "../ssoNotice";
 import { Field, Notice } from "../ui";
 import { useAction } from "../useAction";
 import { useFocusFirst } from "../useFocusFirst";
@@ -14,7 +15,11 @@ const fields = (e: FormEvent<HTMLFormElement>) => {
   return Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
 };
 
-export function Login({ next }: { next: string }) {
+/**
+ * `sso` is the identity provider, when one is set up, and how the last trip to it
+ * ended. `passwords` is false when only the provider may sign people in.
+ */
+export function Login({ next, passwords, sso }: { next: string; passwords: boolean; sso: { name: string; outcome: string | null } | null }) {
   const router = useRouter();
   const [needsCode, setNeedsCode] = useState(false);
   const { busy, error, setError, run } = useAction();
@@ -35,14 +40,27 @@ export function Login({ next }: { next: string }) {
       </Frame>
     );
   }
+  const notice = sso && ssoNotice(sso.outcome, sso.name, false, passwords);
+  // An account made on the way starts in this time zone, as one made from an invitation does.
+  const [zone, setZone] = useState<string | null>(null);
+  useEffect(() => setZone(Intl.DateTimeFormat().resolvedOptions().timeZone), []);
+  const query = new URLSearchParams({ ...(next === "/" ? {} : { next }), ...(zone ? { tz: zone } : {}) }).toString();
   return (
     <Frame title="Sign in">
-      <form ref={first} style={form} onSubmit={(e) => { const f = fields(e); void run(async () => { const r = await api<{ needsCode: boolean }>("login", { body: f }); if (r.needsCode) setNeedsCode(true); else done(); }); }}>
+      {sso && (
+        // The provider comes first. The password stays below it for when the provider is down.
+        <div style={{ ...form, marginBottom: passwords ? 18 : 0 }}>
+          {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
+          <a className="button primary" href={`/api/sso/login${query ? `?${query}` : ""}`}>Sign in with {sso.name}</a>
+          {passwords && <p className="or-line">or with a password</p>}
+        </div>
+      )}
+      {passwords && <form ref={sso ? undefined : first} style={form} onSubmit={(e) => { const f = fields(e); void run(async () => { const r = await api<{ needsCode: boolean }>("login", { body: f }); if (r.needsCode) setNeedsCode(true); else done(); }); }}>
         <Field label="Username"><input className="field" name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" required /></Field>
         <Field label="Password"><input className="field" name="password" type="password" autoComplete="current-password" required /></Field>
         {error && <Notice tone="error">{error}</Notice>}
-        <button className="button primary" disabled={busy}>Sign in</button>
-      </form>
+        <button className={sso ? "button" : "button primary"} disabled={busy}>Sign in</button>
+      </form>}
     </Frame>
   );
 }

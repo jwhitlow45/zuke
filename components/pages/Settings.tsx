@@ -18,13 +18,14 @@ import { Segmented } from "../Choice";
 import { Card, Empty, Field, Notice } from "../ui";
 import { Quiet } from "../Lively";
 import { clearStage } from "../Stage";
+import { ssoNotice } from "../ssoNotice";
 import { useAction } from "../useAction";
 import { useSaver } from "../useSaver";
 import { VesselPicker } from "../Vessel";
 
 export type Token = { id: string; name: string; last_used: string | null };
 export type Rule = { id: string; scope: string; value: string; action: string; language: string | null; connection: string | null };
-export type Member = { id: string; username: string; is_admin: boolean; mfa: boolean };
+export type Member = { id: string; username: string; is_admin: boolean; mfa: boolean; password: boolean };
 
 const stack = { display: "grid", gap: 12 } as const;
 
@@ -280,6 +281,56 @@ export function Password() {
   );
 }
 
+/**
+ * Links this account to the identity provider, or unlinks it. The provider sends
+ * the browser back here with `sso` in the address, which says how it went.
+ */
+export function SingleSignOn({ name, linked, passwords, hasPassword }: { name: string; linked: string | null; passwords: boolean; hasPassword: boolean }) {
+  const router = useRouter();
+  const [outcome, setOutcome] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
+  useEffect(() => {
+    const said = new URLSearchParams(location.search).get("sso");
+    if (!said) return;
+    setOutcome(said);
+    // Said once. Reloading the page should not say it again.
+    history.replaceState(null, "", location.pathname);
+  }, []);
+  const notice = ssoNotice(outcome, name, true);
+  return (
+    <Card title="Single sign-on">
+      <div style={stack}>
+        {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
+        {linked ? (
+          <>
+            <p>Linked to <strong>{linked}</strong> on {name}. Signing in with {name} skips Zuke's two-factor{"\u00a0"}code.</p>
+            {hasPassword && passwords ? (
+              <button type="button" className="button" style={{ justifySelf: "start" }} disabled={busy} onClick={() => run(async () => { await api("sso/unlink", { body: {} }); setOutcome(null); router.refresh(); })}>Unlink</button>
+            ) : (
+              <p style={{ color: C.muted, fontSize: 14 }}>{hasPassword ? "Signing in with a password is turned off here, so this link is the only way\u00a0in." : "This account has no password, so this link is the only way\u00a0in."}</p>
+            )}
+          </>
+        ) : (
+          <>
+            <p>Sign in with {name} instead of a password.{passwords && " The password keeps working\u00a0too."}</p>
+            <button type="button" className="button primary" style={{ justifySelf: "start" }} disabled={busy} onClick={() => run(async () => { location.assign((await api<{ url: string }>("sso/link", { body: {} })).url); })}>Link {name}</button>
+          </>
+        )}
+        {error && <Notice tone="error">{error}</Notice>}
+      </div>
+    </Card>
+  );
+}
+
+/** In place of the password and code cards, for an account made by single sign-on. */
+export function NoPassword({ name }: { name: string | null }) {
+  return (
+    <Card title="Password">
+      <p>None. This account signs in with {name ?? "single sign-on"} only. An admin can send a password reset link to add{"\u00a0"}one.</p>
+    </Card>
+  );
+}
+
 /** One set of instructions, closed until wanted. Opening one closes the others. */
 function Guide({ title, note, children }: { title: string; note: string; children: ReactNode }) {
   return (
@@ -408,7 +459,7 @@ export function People({ members, me }: { members: Member[]; me: string }) {
         <ul style={{ marginTop: -10 }}>
           {members.map((m, i) => (
             <li key={m.id} style={{ borderTop: i ? `1px solid ${C.line}` : 0, padding: "10px 0", display: "grid", gap: 8 }}>
-              <span>{m.username} <span style={{ color: C.muted, fontSize: 14 }}>{confirming === m.id ? "Their whole log goes too" : [m.is_admin ? "admin" : null, m.mfa ? "two-factor on" : "two-factor off"].filter(Boolean).join(", ")}</span></span>
+              <span>{m.username} <span style={{ color: C.muted, fontSize: 14 }}>{confirming === m.id ? "Their whole log goes too" : [m.is_admin ? "admin" : null, !m.password ? "single sign-on only" : m.mfa ? "two-factor on" : "two-factor off"].filter(Boolean).join(", ")}</span></span>
               {m.id !== me && (
                 <span style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                   <button type="button" className="button small" disabled={busy} onClick={() => make(`users/${m.id}/reset-link`, `Password reset link for ${m.username}`)}>Password reset link</button>

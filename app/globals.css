@@ -267,6 +267,9 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .settings-list { display: grid; gap: 14px; }
 .link { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; }
 /* Goes somewhere else in Zuke: the chevron says so, as in the settings list, so it needs no underline. */
+/* A line either side of a few words, between two ways of doing the same thing. */
+.or-line { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; }
+.or-line::before, .or-line::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
 .go-link { display: inline-flex; align-items: center; gap: 2px; color: var(--accent); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .go-link svg { margin-right: -3px; }
 /* Saves a file. The icon says what pressing it does, so it needs no underline either. */

@@ -18,6 +18,8 @@ export type User = {
   /** What Today shows when its address names no range. */
   today_range: Range;
   mfa: boolean;
+  /** False for an account made by single sign-on, which signs in only through its provider. */
+  password: boolean;
   vessel: string;
   onboarded: boolean;
   languages: { language: string; goal_minutes: number }[];
@@ -30,6 +32,15 @@ export class TooManyAttempts extends Error {
 }
 
 export const mfaRequired = () => process.env.REQUIRE_MFA === "true";
+
+/**
+ * REQUIRE_MFA protects passwords. An account without one signs in only through
+ * its identity provider, which asks for its own second factor.
+ */
+export const needsMfaSetup = (user: User) => mfaRequired() && user.password && !user.mfa;
+
+/** Turned off only alongside single sign-on, which lib/sso.ts checks as Zuke starts. */
+export const passwordLogin = () => process.env.OIDC_PASSWORD_LOGIN?.trim().toLowerCase() !== "false" || !process.env.OIDC_ISSUER?.trim();
 
 const SESSION_DAYS = 30;
 const PENDING_MINUTES = 10;
@@ -201,13 +212,15 @@ async function startSession(userId: string, verified: boolean, userAgent: string
 let decoy: Promise<string> | undefined;
 
 export async function signIn(username: string, password: string, client: { ip: string | null; userAgent: string }) {
+  if (!passwordLogin()) throw new InvalidInput("Signing in with a password is turned off here.");
   const name = username.trim().slice(0, 40).toLowerCase();
   // Behind a proxy the limit is per address, so a stranger guessing passwords
   // does not lock the real owner out. A looser limit still covers the account.
   const subjects: [string, number][] = client.ip ? [[`user:${name}@${client.ip}`, 8], [`user:${name}`, 100], [`ip:${client.ip}`, 40]] : [[`user:${name}`, 8]];
   for (const [subject, limit] of subjects) await assertNotThrottled(subject, limit);
 
-  const user = await one<{ id: string; password_hash: string; mfa: boolean }>(
+  // No password at all counts as a wrong one, checked against the decoy so it takes as long.
+  const user = await one<{ id: string; password_hash: string | null; mfa: boolean }>(
     "SELECT id, password_hash, totp_enabled_at IS NOT NULL AS mfa FROM users WHERE lower(username) = lower($1)",
     [username.trim()],
   );
@@ -242,6 +255,7 @@ async function checkSecondFactor(userId: string, code: string): Promise<boolean>
 }
 
 export async function submitCode(pendingToken: string, code: string, userAgent: string): Promise<string> {
+  if (!passwordLogin()) throw new InvalidInput("Signing in with a password is turned off here.");
   const session = await one<{ user_id: string }>("SELECT user_id FROM sessions WHERE token_hash = $1 AND NOT verified AND expires_at > now()", [hashToken(pendingToken)]);
   if (!session) throw new InvalidInput("That took too long. Sign in again.");
   if (!(await checkSecondFactor(session.user_id, code))) throw new InvalidInput("That code did not work.");
@@ -251,7 +265,7 @@ export async function submitCode(pendingToken: string, code: string, userAgent: 
 
 export const signOut = (token: string) => query("DELETE FROM sessions WHERE token_hash = $1", [hashToken(token)]);
 
-const USER_COLUMNS = `u.id, u.username, u.is_admin, u.timezone, u.day_start_hour, u.today_range, u.totp_enabled_at IS NOT NULL AS mfa, u.vessel, u.onboarded_at IS NOT NULL AS onboarded,
+const USER_COLUMNS = `u.id, u.username, u.is_admin, u.timezone, u.day_start_hour, u.today_range, u.totp_enabled_at IS NOT NULL AS mfa, u.password_hash IS NOT NULL AS password, u.vessel, u.onboarded_at IS NOT NULL AS onboarded,
   COALESCE((SELECT json_agg(json_build_object('language', l.language, 'goal_minutes', l.goal_minutes) ORDER BY l.position)
             FROM user_languages l WHERE l.user_id = u.id), '[]') AS languages`;
 
@@ -271,6 +285,13 @@ export async function userForSession(token: string): Promise<User | null> {
   return rest;
 }
 
+/** For scripts, phone shortcuts, and the browser extension. Only a hash is kept, so the token is shown once. */
+export async function createApiToken(userId: string, name: string): Promise<string> {
+  const token = newToken("zuke_");
+  await query("INSERT INTO api_tokens (user_id, name, token_hash) VALUES ($1, $2, $3)", [userId, name, hashToken(token)]);
+  return token;
+}
+
 /** API tokens reach only the logging endpoints, never account settings. */
 export async function userForApiToken(token: string): Promise<User | null> {
   const row = await one<{ user_id: string }>("UPDATE api_tokens SET last_used_at = now() WHERE token_hash = $1 RETURNING user_id", [hashToken(token)]);
@@ -282,8 +303,9 @@ export async function userForApiToken(token: string): Promise<User | null> {
 export async function confirmPassword(userId: string, password: unknown): Promise<void> {
   const subject = `confirm:${userId}`;
   await assertNotThrottled(subject, 8);
-  const row = await one<{ password_hash: string }>("SELECT password_hash FROM users WHERE id = $1", [userId]);
-  if (typeof password !== "string" || !row || !(await verifyPassword(password.slice(0, 200), row.password_hash))) {
+  const row = await one<{ password_hash: string | null }>("SELECT password_hash FROM users WHERE id = $1", [userId]);
+  if (!row?.password_hash) throw new InvalidInput("This account has no password.");
+  if (typeof password !== "string" || !(await verifyPassword(password.slice(0, 200), row.password_hash))) {
     await recordFailure(subject);
     throw new InvalidInput("That is not your current password.");
   }

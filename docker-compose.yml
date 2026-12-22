@@ -56,6 +56,13 @@ services:
       APP_URL: ${APP_URL:-}
       TRUST_PROXY: ${TRUST_PROXY:-false}
       REQUIRE_MFA: ${REQUIRE_MFA:-false}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_CLIENT_SECRET_FILE: ${OIDC_CLIENT_SECRET_FILE:-}
+      OIDC_PROVIDER_NAME: ${OIDC_PROVIDER_NAME:-}
+      OIDC_AUTO_CREATE: ${OIDC_AUTO_CREATE:-false}
+      OIDC_PASSWORD_LOGIN: ${OIDC_PASSWORD_LOGIN:-true}
     ports:
       # Loopback by default. Set APP_BIND=0.0.0.0 to reach it from other
       # devices directly, or leave it and put a proxy or `tailscale serve` in front.
