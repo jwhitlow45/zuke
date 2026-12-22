@@ -214,8 +214,13 @@ function ConnectionCard({ connection: c, ...rest }: { connection: ConnectionView
           {entry.type !== "youtube-tv" && <button type="button" className="button small" onClick={() => setEditing(true)}><Icon d={ICON.edit} size={16} />Change</button>}
           {entry.words && <Link href="/settings/decks" className="button small">Decks</Link>}
           <button type="button" className="button small" disabled={busy} onClick={() => run(async () => { await api(`connections/${c.id}`, { method: "PATCH", body: { enabled: !c.enabled } }); refresh(); })}><Icon d={c.enabled ? ICON.pause : ICON.play} size={16} />{c.enabled ? "Pause" : "Resume"}</button>
-          <button type="button" className="button small danger" disabled={busy} onClick={() => (confirming ? run(async () => { await api(`connections/${c.id}`, { method: "DELETE" }); refresh(); }) : setConfirming(true))}>
-            <Icon d={ICON.trash} size={16} />{confirming ? "Confirm?" : "Remove"}
+          <button
+            // The check takes the trash can's place at the same size, so the second tap lands where the first did.
+            type="button" className={confirming ? "button small danger bare armed" : "button small danger bare"} disabled={busy} style={{ marginLeft: "auto" }}
+            aria-label={confirming ? "Confirm remove" : "Remove"} title={confirming ? "Confirm remove" : "Remove"}
+            onClick={() => (confirming ? run(async () => { await api(`connections/${c.id}`, { method: "DELETE" }); refresh(); }) : setConfirming(true))}
+          >
+            <Icon d={confirming ? ICON.check : ICON.trash} weight={confirming ? 2.6 : 2.2} />
           </button>
         </div>
       )}

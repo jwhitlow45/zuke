@@ -276,7 +276,8 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .add-row[aria-expanded="true"] > svg { rotate: 90deg; }
 
 @media (hover: hover) {
-  .button:not(:disabled, [aria-pressed="true"]):hover { background: var(--sunken); }
+  /* Not one asking to be pressed again, which keeps its own color under the pointer that just pressed it. */
+  .button:not(:disabled, [aria-pressed="true"], .armed):hover { background: var(--sunken); }
   .button.primary:not(:disabled):hover { background: var(--accent); filter: brightness(1.08); }
   .filter-chip:not([aria-pressed="true"]):hover, .shortcut:hover { border-color: var(--line-strong); }
   .segmented > button:not([aria-checked="true"]):hover, .tabs > :not([data-on]):hover { color: var(--text); }
