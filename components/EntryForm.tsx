@@ -119,7 +119,8 @@ export function EntryForm({ draft, languages, places, timezone, submitLabel, onS
       <Field label="Title"><input className="field" value={d.title} onChange={(e) => set({ title: e.target.value })} maxLength={300} required /></Field>
       {presets.length > 0 && (
         <div className="scroll-x chips" style={{ marginTop: -4 }}>
-          {presets.map((p) => <button type="button" key={p} className="preset" aria-pressed={d.title === p} onClick={() => place(placeNamed(p)?.name ?? d.site, { title: p })}>{p}</button>)}
+          {/* In the kind's color, so they read as things to log and not as the minute presets below. */}
+          {presets.map((p) => <button type="button" key={p} className="preset kinded" style={{ "--kind": CATEGORY_COLOR[d.category] } as React.CSSProperties} aria-pressed={d.title === p} onClick={() => place(placeNamed(p)?.name ?? d.site, { title: p })}>{p}</button>)}
         </div>
       )}
 

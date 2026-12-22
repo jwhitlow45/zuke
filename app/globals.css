@@ -220,6 +220,9 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 
 .preset { flex: none; display: inline-flex; align-items: center; min-height: 40px; padding: 6px 13px; border: 0; border-radius: 10px; background: var(--sunken); color: var(--text); font-size: 14px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .preset[aria-pressed="true"] { background: var(--accent-wash); color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.preset.kinded { gap: 7px; padding-left: 11px; background: color-mix(in srgb, var(--kind) 15%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kind) 40%, transparent); }
+.preset.kinded::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 3px; background: var(--kind); }
+.preset.kinded[aria-pressed="true"] { background: color-mix(in srgb, var(--kind) 30%, var(--surface)); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--kind); }
 
 .shortcut { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 10px; min-width: 148px; max-width: 220px; padding: 7px 14px 7px 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text); text-align: left; line-height: 1.3; }
 .shortcut > .badge { grid-row: span 2; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--accent-wash); color: var(--accent); }
