@@ -435,6 +435,8 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
  */
 .screen { --inset-l: 0px; --inset-r: 0px; --inset-t: 0px; --inset-b: 0px; position: relative; overflow: hidden; border-radius: 18px; background: #000; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .screen-video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+/* YouTube puts an inline frame here, which would leave a strip of black under the picture for the line it sits on. */
+.screen-video > iframe { display: block; }
 .screen[data-full] {
   --inset-l: env(safe-area-inset-left, 0px); --inset-r: env(safe-area-inset-right, 0px); --inset-t: env(safe-area-inset-top, 0px); --inset-b: env(safe-area-inset-bottom, 0px);
   container-type: size; display: flex; flex-direction: column; justify-content: center; width: 100%; height: 100%; border-radius: 0; color: var(--text);
