@@ -17,6 +17,7 @@ import { placeIn } from "../places";
 import { PlayerControls } from "../PlayerControls";
 import { Reader } from "../Reader";
 import { SubtitleOptions } from "../SubtitleOptions";
+import { Icon, ICON } from "../Icon";
 import { Card, Notice } from "../ui";
 import { useShown } from "../Stage";
 import { KEEP_HIDDEN, newSession, useViewing } from "../useViewing";
@@ -366,8 +367,8 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
       lines={transcript === undefined ? undefined : lines}
       missing={<>{transcriptError ?? `This has no ${languageName(language)} subtitles.`} <button type="button" className="link" onClick={() => setOptions(true)}>Add{"\u00a0"}some</button></>}
       tools={
-        <button type="button" className="round" aria-label="Subtitle options" aria-expanded={options} onClick={() => setOptions(!options)}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 7v5l3 2M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18" /></svg>
+        <button type="button" className="round" aria-label="Subtitle options" title="Subtitle options" aria-expanded={options} onClick={() => setOptions(!options)}>
+          <Icon d={ICON.subtitles} size={20} />
         </button>
       }
       panel={options ? {
