@@ -34,13 +34,13 @@ const SECTIONS: Record<string, Section> = {
     },
   },
   choices: {
-    title: "Language choices", note: "Answers Zuke uses when a show does not say what language it is in.",
+    title: "Language choices", note: "Answers Zuke uses when a show does not say what language it is in. A dub picked on purpose is not counted.",
     show: async (user) => (
       <Rules rules={await query<Rule>(
         `SELECT r.id, r.scope, r.value, r.action, r.language, c.name AS connection FROM language_rules r LEFT JOIN connections c ON c.id = r.connection_id
          WHERE r.user_id = $1 ORDER BY r.scope, lower(r.value)`,
         [user.id],
-      )} />
+      )} languages={user.languages.map((l) => l.language)} />
     ),
   },
   people: {

@@ -339,22 +339,30 @@ Content-Type: application/json
   );
 }
 
-export function Rules({ rules }: { rules: Rule[] }) {
+export function Rules({ rules, languages }: { rules: Rule[]; languages: string[] }) {
   const router = useRouter();
   const { busy, error, run } = useAction();
+  const change = (id: string, choice: string) => run(async () => { await api(`rules/${id}`, { method: "PATCH", body: { choice } }); router.refresh(); });
   if (rules.length === 0) return <Card><Empty>None yet. When the audio language of a show is unclear, Zuke asks once and remembers the answer here.</Empty></Card>;
   return (
     <Card style={{ padding: "8px 16px" }}>
       <ul>
         {rules.map((r, i) => (
-          <li key={r.id} style={{ display: "flex", alignItems: "center", gap: 10, borderTop: i ? `1px solid ${C.line}` : 0, padding: "8px 0" }}>
-            <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
+          <li key={r.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 10px", borderTop: i ? `1px solid ${C.line}` : 0, padding: "8px 0" }}>
+            {/* Wide enough that on a phone every row puts its controls below, rather than some rows squeezing a name into a narrow column. */}
+            <span style={{ flex: "1 1 260px", minWidth: 0, overflowWrap: "anywhere" }}>
               {r.value}
-              <span style={{ display: "block", color: C.muted, fontSize: 14 }}>
-                {r.action === "skip" ? "Never tracked" : `Counts as ${languageName(r.language)}, except dubs`}{r.scope === "library" ? `, whole library${r.connection ? ` on ${r.connection}` : ""}` : ""}
-              </span>
+              {r.scope === "library" && <span style={{ display: "block", color: C.muted, fontSize: 14 }}>Whole library{r.connection ? ` on\u00a0${r.connection}` : ""}</span>}
             </span>
-            <button type="button" className="button small" disabled={busy} onClick={() => run(async () => { await api(`rules/${r.id}`, { method: "DELETE" }); router.refresh(); })}>Forget</button>
+            <span style={{ display: "flex", gap: 8, marginLeft: "auto" }}>
+              <select className="field" aria-label={`What ${r.value} counts as`} disabled={busy} value={r.action === "skip" ? "skip" : r.language ?? ""} onChange={(e) => change(r.id, e.target.value)}
+                style={{ width: "auto", minHeight: 40, padding: "6px 30px 6px 10px", backgroundPosition: "right 8px center" }}>
+                {/* A language no longer being learned stays visible, so the list says what the rule does now. */}
+                {[...languages, ...(r.language && !languages.includes(r.language) ? [r.language] : [])].map((l) => <option key={l} value={l} disabled={!languages.includes(l)}>{languageName(l)}</option>)}
+                <option value="skip">Not counted</option>
+              </select>
+              <button type="button" className="button small" disabled={busy} onClick={() => run(async () => { await api(`rules/${r.id}`, { method: "DELETE" }); router.refresh(); })}>Forget</button>
+            </span>
           </li>
         ))}
       </ul>

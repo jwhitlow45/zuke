@@ -11,7 +11,7 @@ const { pool, query, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { observe } = await import("../lib/live");
 const { insertEntry } = await import("../lib/entries");
-const { resolve } = await import("../lib/review");
+const { changeRule, resolve } = await import("../lib/review");
 const { choices, DAY, dashboard, setCounting } = await import("../lib/stats");
 const { localDay } = await import("../lib/time");
 const { totpAt, currentStep } = await import("../lib/totp");
@@ -72,6 +72,23 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     const rules = await query<import("../lib/decide").Rule>("SELECT action, language, scope, value FROM language_rules WHERE user_id = $1", [userId]);
     const { songLanguage } = await import("../lib/sources/spotify");
     assert.deepEqual(songLanguage({ name: "Lemon", artists: [{ id: null, name: "Kenshi Yonezu" }], album: { name: "Lemon" }, external_ids: { isrc: "JPU901800001" } }, rules, ["ja"]), { language: "ja" });
+  });
+  it("changes a remembered answer, moving the time it counted from one language to the other", async () => {
+    const id = await auth.createAccount({ username: "switching", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }, { language: "ko", goal_minutes: 30 }], invite: await auth.createInvite(userId, null) });
+    const add = (series: string, language: string) => transaction((db) => insertEntry(db, id, { category: "watching", title: "E1", series, source: "plex", occurred_at: new Date(), seconds: 600, language }));
+    await add("Reply 1988", "ja"); await add("reply 1988", "ja"); await add("Reply 1988", "ko"); await add("Mushi-Shi", "ja");
+    const [rule] = await query<{ id: string }>("INSERT INTO language_rules (user_id, scope, value, action, language) VALUES ($1, 'series', 'Reply 1988', 'assume', 'ja') RETURNING id::text", [id]);
+    const languages = async () => (await query<{ series: string; language: string }>("SELECT series, language FROM entries WHERE user_id = $1 ORDER BY series, language", [id])).map((e) => `${e.series} ${e.language}`);
+
+    assert.equal(await changeRule(id, rule!.id, "ko", ["ja", "ko"]), true);
+    assert.deepEqual(await languages(), ["Mushi-Shi ja", "Reply 1988 ko", "Reply 1988 ko", "reply 1988 ko"]);
+    // Skipping only changes what plays next, so nothing logged turns into something that is later deleted.
+    await changeRule(id, rule!.id, "skip", ["ja", "ko"]);
+    assert.deepEqual((await query("SELECT action, language FROM language_rules WHERE id::text = $1", [rule!.id]))[0], { action: "skip", language: null });
+    assert.deepEqual(await languages(), ["Mushi-Shi ja", "Reply 1988 ko", "Reply 1988 ko", "reply 1988 ko"]);
+
+    await assert.rejects(changeRule(id, rule!.id, "es", ["ja", "ko"]), /one of your languages/);
+    assert.equal(await changeRule(userId, rule!.id, "ja", ["ja"]), false, "somebody else's answer is not found");
   });
   it("leaves skipped and unreviewed time out of the dashboard", async () => {
     await transaction((db) => insertEntry(db, userId, { category: "watching", title: "Now", source: "manual", occurred_at: new Date(), seconds: 600, language: "ja" }));

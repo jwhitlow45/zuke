@@ -18,7 +18,7 @@ import { lookupLink } from "@/lib/links";
 import { browse, mediaTranscript, picture, resetSubtitles, shiftSubtitles, startStream, streamPart, subtitleChoices, applySubtitles } from "@/lib/media";
 import { placeOf, type Origin } from "@/lib/places";
 import { recordWatching } from "@/lib/player";
-import { resolve } from "@/lib/review";
+import { changeRule, resolve } from "@/lib/review";
 import { clearSessionCookie, clientInfo, currentUser, rememberVessel, sessionToken, setSessionCookie } from "@/lib/session";
 import { isVessel } from "@/lib/vessels";
 import { PLAYED, setCounting } from "@/lib/stats";
@@ -519,6 +519,7 @@ export async function PATCH(req: NextRequest, context: Context) {
       await updateConnection(user, id, body);
       return ok();
     }
+    if (area === "rules") return (await changeRule(user.id, id, body.choice, user.languages.map((l) => l.language))) ? ok() : notFound();
     if (area === "entries") {
       const e = parseEntry(body, user.languages.map((l) => l.language));
       const rows = await query(

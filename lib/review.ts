@@ -1,6 +1,6 @@
 import { one, query, transaction } from "./db";
 import { InvalidInput, type EntryStatus } from "./entries";
-import { normalizeLanguage } from "./languages";
+import { languageName, normalizeLanguage } from "./languages";
 
 /** The inbox of things whose language was uncertain, grouped so one answer settles a whole show. */
 
@@ -77,5 +77,35 @@ export async function resolve(userId: string, input: Record<string, unknown>): P
       }
     }
     return total;
+  });
+}
+
+/**
+ * Changes what a remembered answer says, from Settings.
+ *
+ * Moving from one language to another also moves the time it already counted,
+ * since that is what fixing a wrong answer is for. Skipping, or no longer
+ * skipping, only changes what plays next: skipped entries are deleted after two
+ * weeks, so turning logged time into skipped time would lose it.
+ */
+export async function changeRule(userId: string, id: string, choice: unknown, targets: string[]): Promise<boolean> {
+  const skip = choice === "skip";
+  const language = skip ? null : normalizeLanguage(String(choice ?? ""));
+  if (!skip && (!language || !targets.includes(language))) throw new InvalidInput("Choose one of your languages.");
+  return transaction(async (db) => {
+    const rule = (await db.query<{ id: string; scope: "series" | "library"; value: string; action: string; language: string | null; connection_id: string | null }>(
+      "SELECT id, scope, value, action, language, connection_id::text FROM language_rules WHERE id::text = $1 AND user_id = $2 FOR UPDATE",
+      [id, userId],
+    )).rows[0];
+    if (!rule) return false;
+    await db.query("UPDATE language_rules SET action = $2, language = $3 WHERE id = $1", [rule.id, skip ? "skip" : "assume", language]);
+    if (language && rule.action === "assume" && rule.language && rule.language !== language) {
+      const scope = rule.scope === "series" ? "lower(COALESCE(series, title)) = lower($5)" : "library = $5 AND connection_id::text IS NOT DISTINCT FROM $6";
+      await db.query(
+        `UPDATE entries SET language = $3, language_reason = $4 WHERE user_id = $1 AND status = 'logged' AND language = $2 AND ${scope}`,
+        [userId, rule.language, language, `A rule treats "${rule.value}" as ${languageName(language)}.`, rule.value, ...(rule.scope === "series" ? [] : [rule.connection_id])],
+      );
+    }
+    return true;
   });
 }
