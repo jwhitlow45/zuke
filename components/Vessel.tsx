@@ -26,9 +26,10 @@ const handle = (d: string) => <><path d={d} {...line} strokeLinecap="butt" strok
 const dot = (x: number, y: number, r: number, fill: string = C.text) => <circle key={`${x},${y}`} cx={x} cy={y} r={r} fill={fill} />;
 
 export const DRAWINGS: Record<VesselId, Drawing> = {
+  // A wide mouth and a short neck. A narrow one reads as a medicine bottle.
   jar: {
-    body: "M44 38V52C44 58 14 60 14 78V176Q14 202 40 202H120Q146 202 146 176V78C146 60 116 58 116 52V38Z", top: 58, bottom: 202,
-    over: () => <><rect x="37" y="14" width="86" height="24" rx="6" {...solid} /><path d="M52 20v12M66 20v12M80 20v12M94 20v12M108 20v12" {...faint} /></>,
+    body: "M26 68V74C26 80 14 82 14 94V180Q14 202 36 202H124Q146 202 146 180V94C146 82 134 80 134 74V68Z", top: 78, bottom: 202, view: [40, 166],
+    over: () => <><rect x="22" y="44" width="116" height="24" rx="6" {...solid} /><path d="M40 50v12M56 50v12M72 50v12M88 50v12M104 50v12M120 50v12" {...faint} /></>,
   },
   // Centered on the cup itself. With the handle counted, it looks pushed to the left.
   mug: {

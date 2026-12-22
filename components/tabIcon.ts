@@ -6,7 +6,7 @@ import type { VesselId } from "@/lib/vessels";
  * so adding a new one without its tab icon does not compile.
  */
 export const TAB_ICON: Record<VesselId, string> = {
-  jar: "M7 4h10M8 4v3a5 5 0 0 0-2 4v7a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-7a5 5 0 0 0-2-4V4M6 13h12",
+  jar: "M6.5 4h11a1 1 0 0 1 1 1v2.5h-13V5a1 1 0 0 1 1-1zM6.5 7.5V8c0 1-2 1.2-2 2.5V18a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7.5c0-1.3-2-1.5-2-2.5v-.5M4.5 14h15",
   mug: "M5 9h11v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3zM16 11h1.5a2.5 2.5 0 0 1 0 6H16M8.5 3v2.5M12.5 3v2.5",
   onigiri: "M6 19.54A39.5 39.5 0 0 0 18 19.54A2.97 2.97 0 0 0 20.31 15.54A39.5 39.5 0 0 0 14.31 5.15A2.97 2.97 0 0 0 9.69 5.15A39.5 39.5 0 0 0 3.69 15.54A2.97 2.97 0 0 0 6 19.54zM9 19.88V15a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v4.88",
   ramen: "M3 11h18c0 4.5-2.6 8-6 9H9c-3.4-1-6-4.5-6-9zM13 8l3.5-5M17 8l3.5-4M7.5 8c-1.2-1.4 1.2-2.6 0-4",
