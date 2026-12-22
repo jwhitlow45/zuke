@@ -84,4 +84,23 @@ describe("history with a database", { skip: !available && "no Postgres on localh
     assert.deepEqual(options.places.find((p) => p.name === "YouTube"), { name: "YouTube", ways: ["tv"] });
     assert.ok(options.places.some((p) => p.name === "Plex"));
   });
+
+  it("rounds each entry so a day's entries add up to the day, and the days to the total", async () => {
+    // 0.6, 1.6, 1.6, and 1.2 minutes, which round one by one to 6 minutes for a day of 5.
+    // Songs on Spotify are left out of the time here, and add up on their own.
+    const day = (minute: number, seconds: number, title: string, counted = true): NewEntry =>
+      ({ category: "watching", title, source: counted ? "manual" : "spotify", library: counted ? null : "Spotify (Music)", language: "ja", occurred_at: new Date(Date.parse("2026-11-02T01:00:00Z") + minute * 60_000), seconds });
+    await transaction(async (db) => {
+      for (const e of [day(0, 36, "a"), day(10, 96, "b"), day(20, 96, "c"), day(30, 72, "d"), day(40, 50, "e", false), day(50, 50, "f", false)]) await insertEntry(db, user.id, e);
+      await insertEntry(db, user.id, { ...day(0, 90, "next"), occurred_at: new Date("2026-11-03T01:00:00Z") });
+    });
+    const { rows, totals } = await readHistory(user, { from: "2026-11-02", to: "2026-11-03" }, 1);
+    const counted = rows.filter((r) => r.counts);
+    const days = Map.groupBy(counted, (r) => r.day);
+    for (const [, list] of days) assert.equal(list.reduce((sum, r) => sum + r.minutes, 0), list[0]!.day_minutes);
+    assert.deepEqual([...days.values()].map((list) => list[0]!.day_minutes), [2, 5]);
+    assert.equal(counted.reduce((sum, r) => sum + r.minutes, 0), Math.round(totals.seconds / 60));
+    assert.equal(rows.filter((r) => !r.counts).reduce((sum, r) => sum + r.minutes, 0), Math.round(totals.uncounted / 60));
+    for (const r of rows) assert.ok(Math.abs(r.minutes - r.seconds / 60) < 1, r.title);
+  });
 });

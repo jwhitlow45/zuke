@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { CATEGORIES, CATEGORY_LABELS, type Category } from "@/lib/categories";
-import { dayLabel, duration, plural } from "@/lib/format";
+import { dayLabel, duration, minutesText, plural } from "@/lib/format";
 import { languageName } from "@/lib/languages";
 import type { HistoryOptions, HistoryTotals } from "@/lib/history";
 import { filterParts, historyHref, searchOnly, subtitleOrder, wayName, without, type HistoryFilter } from "@/lib/historyFilter";
 import { NAMED_BY_LIBRARY, placeLabel, SPOTIFY_MUSIC, type Way } from "@/lib/places";
+import type { Opening } from "@/lib/opening";
 import { C, CATEGORY_COLOR, muted, R } from "@/lib/theme";
 import { wallClock } from "@/lib/time";
 import { api } from "../api";
@@ -43,7 +44,9 @@ export type HistoryEntry = {
   units: number | null;
   unit_name: string | null;
   notes: string | null;
-  video: string | null;
+  minutes: number;
+  day_minutes: number;
+  open: Opening;
 };
 
 const subtitles = (e: HistoryEntry) => (e.subtitle_language === "none" ? "no subs" : e.subtitle_language ? `${languageName(e.subtitle_language)} subs` : null);
@@ -79,7 +82,7 @@ function Row({ entry, languages, places, timezone }: { entry: HistoryEntry; lang
           <span className={mode === "closed" ? "one-line" : undefined} style={{ display: "block", overflowWrap: "anywhere" }}><strong style={{ fontWeight: 600 }}>{named ? entry.series : entry.title}</strong>{named && ` ${entry.title}`}</span>
           <span className={mode === "closed" ? "one-line" : undefined} style={{ display: "block", color: C.muted, fontSize: 13, overflowWrap: "anywhere" }}>{detail.join(" · ")}</span>
         </span>
-        <span style={{ fontVariantNumeric: "tabular-nums", ...(entry.counts ? { fontWeight: 600 } : { color: C.muted }) }}>{entry.estimated && <span style={{ color: C.muted, fontWeight: 400 }}>about </span>}{duration(entry.seconds)}</span>
+        <span style={{ alignSelf: "center", fontVariantNumeric: "tabular-nums", ...(entry.counts ? { fontWeight: 600 } : { color: C.muted }) }}>{minutesText(entry.minutes, entry.seconds > 0)}</span>
       </button>
       {mode === "open" && (
         <div style={{ padding: "0 0 16px 20px", display: "grid", gap: 12, fontSize: 15 }}>
@@ -87,8 +90,8 @@ function Row({ entry, languages, places, timezone }: { entry: HistoryEntry; lang
           {entry.notes && <p style={{ whiteSpace: "pre-wrap" }}>{entry.notes}</p>}
           {error && <Notice tone="error">{error}</Notice>}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            {entry.video && <Link className="button small" href={`/watch?v=${entry.video}`}>Open in Watch</Link>}
-            {entry.url && <a className="button small" href={entry.url} target="_blank" rel="noreferrer">Open link</a>}
+            {entry.open.zuke && <Link className="button small" href={entry.open.zuke}>Open in Zuke</Link>}
+            {entry.open.site && <a className="button small" href={entry.open.site.url} target="_blank" rel="noreferrer">Open in {entry.open.site.name}</a>}
             <button type="button" className="button small" onClick={() => go("edit")}>Edit</button>
             <button
               type="button" className="button small danger" disabled={busy}
@@ -187,7 +190,7 @@ export function History({ entries, languages, places, timezone, filter, totals, 
       )}
       <div className="columns">
         {[...days].map(([day, list]) => (
-          <Card key={day} title={dayLabel(day, { weekday: "short", month: "short", day: "numeric", year: "numeric" })} aside={<span style={{ color: C.muted, fontVariantNumeric: "tabular-nums" }}>{duration(list[0]!.day_seconds)}</span>} style={{ paddingBottom: 8 }}>
+          <Card key={day} title={dayLabel(day, { weekday: "short", month: "short", day: "numeric", year: "numeric" })} aside={<span style={{ color: C.muted, fontVariantNumeric: "tabular-nums" }}>{minutesText(list[0]!.day_minutes, list[0]!.day_seconds > 0)}</span>} style={{ paddingBottom: 8 }}>
             <ul>{list.map((e) => <Row key={e.id} entry={e} languages={languages} places={places} timezone={timezone} />)}</ul>
           </Card>
         ))}

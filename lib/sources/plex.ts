@@ -40,7 +40,7 @@ type Metadata = {
   User?: { id?: string; title?: string };
   Player?: { state?: string; machineIdentifier?: string };
 };
-type Container = { MediaContainer: { generalDecisionCode?: number; generalDecisionText?: string; Metadata?: Metadata[]; Account?: { id: number; name: string }[]; Directory?: { title: string; type: string }[]; Hub?: { type: string; Metadata?: Metadata[] }[] } };
+type Container = { MediaContainer: { machineIdentifier?: string; generalDecisionCode?: number; generalDecisionText?: string; Metadata?: Metadata[]; Account?: { id: number; name: string }[]; Directory?: { title: string; type: string }[]; Hub?: { type: string; Metadata?: Metadata[] }[] } };
 
 const PLAYER = "zuke";
 const headers = (c: Connection) => ({ Accept: "application/json", "X-Plex-Token": c.secret, "X-Plex-Client-Identifier": PLAYER, "X-Plex-Product": "Zuke", "X-Plex-Device-Name": "Zuke", "X-Plex-Platform": "Safari" });
@@ -254,7 +254,9 @@ export const plex: Source = {
         },
       });
     }
-    return { playing };
+    // For links that open an item in Plex's own app, which finds the server by this id.
+    const machine = c.state.machine ? undefined : await get(c, "/identity").then((r) => r.MediaContainer.machineIdentifier, () => undefined);
+    return { playing, ...(machine && { state: { machine } }) };
   },
 
   /**

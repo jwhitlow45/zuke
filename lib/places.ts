@@ -79,7 +79,7 @@ const byName = new Map(PLACES.map((s) => [s.name.toLowerCase(), s]));
 export const placeNamed = (name: string | null | undefined): Site | null => byName.get(name?.trim().toLowerCase() ?? "") ?? null;
 
 /** These describe a show. Nobody watches it there. */
-const CATALOGS = ["anilist.co", "myanimelist.net", "themoviedb.org"];
+const CATALOGS: Record<string, string> = { "anilist.co": "AniList", "myanimelist.net": "MyAnimeList", "themoviedb.org": "TMDB" };
 
 const hostOf = (address: string) => (URL.canParse(address) ? new URL(address).hostname.toLowerCase().replace(/^www\./, "") : "");
 const on = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
@@ -94,8 +94,15 @@ export function knownSite(address: string): Site | null {
 /** What to call the site at an address: its host name when nothing better is known. */
 export function siteAt(address: string | null | undefined): string | null {
   const host = hostOf(address ?? "");
-  if (!host || CATALOGS.some((s) => on(host, s))) return null;
+  if (!host || Object.keys(CATALOGS).some((s) => on(host, s))) return null;
   return knownSite(address!)?.name ?? host;
+}
+
+/** What to call the page at an address in a link to it, catalogs included. */
+export function linkName(address: string): string | null {
+  const host = hostOf(address);
+  const catalog = Object.keys(CATALOGS).find((s) => on(host, s));
+  return catalog ? CATALOGS[catalog]! : siteAt(address);
 }
 
 export type Way = "browser" | "tv" | "app" | "zuke" | "music" | "podcasts" | "import" | "playlist" | "hand";

@@ -4,8 +4,12 @@
 export const together = (text: string) => text.replaceAll(" ", "\u00a0");
 
 export function duration(seconds: number): string {
-  const minutes = Math.round(seconds / 60);
-  if (seconds > 0 && minutes === 0) return "<1m";
+  return minutesText(Math.round(seconds / 60), seconds > 0);
+}
+
+/** Whole minutes rounded elsewhere, such as rows rounded to add up to their total. `some` says there was any time at all. */
+export function minutesText(minutes: number, some = minutes > 0): string {
+  if (some && minutes === 0) return "<1m";
   if (minutes < 60) return `${minutes}m`;
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
