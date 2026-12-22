@@ -250,6 +250,11 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .more > summary::after { width: 7px; height: 7px; border-color: currentColor; }
 .guide[open] > summary::after, .more[open] > summary::after { transform: rotate(225deg); margin-top: 4px; }
 .settings { display: grid; gap: 12px; }
+/* Places to go, not three choices, so none is filled in. The icon tells them apart at a glance. */
+.main-tile { position: relative; display: grid; justify-items: center; align-content: center; gap: 5px; min-height: 68px; padding: 8px 6px; border-radius: 14px; font-size: 14px; }
+.main-tile > svg { color: var(--accent); }
+.main-tile[aria-current="page"] { border-color: var(--accent); background: var(--accent-wash); }
+.main-tile > .count { position: absolute; top: 6px; right: 8px; }
 .settings-list { display: grid; gap: 14px; }
 .link { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; }
 /* A filled shape, because a change of text color alone was too easy to miss. */

@@ -7,6 +7,7 @@ import { plural } from "@/lib/format";
 import { WITH_DECKS } from "@/lib/sources/catalog";
 import { C } from "@/lib/theme";
 import { Reload, SignOut } from "./pages/Settings";
+import { ICON, Icon } from "./Icon";
 import { SaveFile } from "./SaveFile";
 import { Chevron, PageTitle } from "./ui";
 
@@ -45,15 +46,17 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
     [user.id, WITH_DECKS],
   ))!;
   const row = (href: string, label: string, value?: ReactNode) => <Row href={href} label={label} value={value} current={href === current} />;
-  const main = (href: string, label: ReactNode, inFront = false) => <Link href={href} className={inFront || href === current ? "button primary" : "button"} aria-current={href === current ? "page" : undefined}>{label}</Link>;
+  const main = (href: string, icon: string, label: string, extra?: ReactNode) => (
+    <Link href={href} className="button main-tile" aria-current={href === current ? "page" : undefined}><Icon d={icon} size={22} weight={2} /><span>{label}</span>{extra}</Link>
+  );
   return (
     <div className="settings" data-index={current === "/settings" || undefined}>
       <div className="settings-head">
         <PageTitle>Settings</PageTitle>
         <nav aria-label="Main settings" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
-          {main("/sources", <>Sources{s.broken && <span className="count">!<span className="sr-only"> {s.broken} has a problem</span></span>}</>, current === "/settings")}
-          {main("/import", "Import")}
-          <SaveFile path="/api/export.csv" name="zuke.csv" className="button" ask={{ title: "Export your log?", about: <>Everything in it, as a spreadsheet{"\u00a0"}file.</> }}>Export</SaveFile>
+          {main("/sources", ICON.plug, "Sources", s.broken && <span className="count">!<span className="sr-only"> {s.broken} has a problem</span></span>)}
+          {main("/import", ICON.import, "Import")}
+          <SaveFile path="/api/export.csv" name="zuke.csv" className="button main-tile" ask={{ title: "Export your log?", about: <>Everything in it, as a spreadsheet{"\u00a0"}file.</> }}><Icon d={ICON.share} size={22} weight={2} /><span>Export</span></SaveFile>
         </nav>
       </div>
       <div className="settings-page">{children}</div>
