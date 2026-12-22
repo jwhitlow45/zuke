@@ -10,7 +10,7 @@ import type { HistoryOptions, HistoryTotals } from "@/lib/history";
 import { filterParts, historyHref, searchOnly, subtitleOrder, wayName, without, type HistoryFilter } from "@/lib/historyFilter";
 import { NAMED_BY_LIBRARY, placeLabel, SPOTIFY_MUSIC, type Way } from "@/lib/places";
 import type { Opening } from "@/lib/opening";
-import { C, CATEGORY_COLOR, muted, R } from "@/lib/theme";
+import { C, CATEGORY_COLOR, muted } from "@/lib/theme";
 import { wallClock } from "@/lib/time";
 import { api } from "../api";
 import { BottomSheet } from "../BottomSheet";
@@ -347,18 +347,22 @@ function ReviewCard({ group: g, languages, skipped }: { group: Group; languages:
       </div>
       <p style={{ color: C.muted, fontSize: 14 }}>{[placeLabel(g), !NAMED_BY_LIBRARY.includes(g.source) && g.library, plural(g.count, "session")].filter(Boolean).join(" · ")}</p>
       {g.reason && <p style={{ marginTop: 6, fontSize: 15 }}>{g.reason}</p>}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
-        {ordered.map((l, i) => <button type="button" key={l} className={i === 0 ? "button primary" : "button"} disabled={busy} onClick={() => answer("count", l)}>Count as {languageName(l)}</button>)}
-        {!skipped && <button type="button" className="button" disabled={busy} onClick={() => answer("skip")}>Skip</button>}
+      {/* One row of answers. Skip is quiet and sits at the end, level with the time above it. */}
+      <div role="group" aria-label="Count as" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 12 }}>
+        <span aria-hidden style={{ color: C.muted, fontSize: 14, marginRight: 2, whiteSpace: "nowrap" }}>Count as</span>
+        {ordered.map((l, i) => <button type="button" key={l} className={i === 0 ? "button small primary" : "button small"} disabled={busy} aria-label={`Count as ${languageName(l)}`} onClick={() => answer("count", l)}>{languageName(l)}</button>)}
+        {!skipped && <button type="button" className="button small quiet" disabled={busy} style={{ marginLeft: "auto", marginRight: -10, paddingInline: 10 }} onClick={() => answer("skip")}>Skip</button>}
       </div>
-      <label style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", alignItems: "center", gap: 10, marginTop: 10, fontSize: 14 }}>
-        <span>Next time</span>
-        <select className="field" style={{ minHeight: 40, padding: "6px 36px 6px 12px", borderRadius: R.control }} value={remember} onChange={(e) => setRemember(e.target.value as typeof remember)}>
-          <option value="series">do the same for {g.name.length > 40 ? `${g.name.slice(0, 40)}…` : g.name}</option>
-          {/* One answer for all songs would count every later song as this language, even one titled in another script. */}
-          {g.library && g.library !== SPOTIFY_MUSIC && <option value="library">do the same for everything {g.source === "browser" ? "on" : "in"} {g.library}</option>}
-          <option value="none">ask again</option>
-        </select>
+      <label style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8, fontSize: 14, color: C.muted, minWidth: 0 }}>
+        <span style={{ flex: "none" }}>Next time</span>
+        <span className="plain-select" style={{ fontSize: 14 }}>
+          <select value={remember} onChange={(e) => setRemember(e.target.value as typeof remember)}>
+            <option value="series">do the same for {g.name.length > 40 ? `${g.name.slice(0, 40)}…` : g.name}</option>
+            {/* One answer for all songs would count every later song as this language, even one titled in another script. */}
+            {g.library && g.library !== SPOTIFY_MUSIC && <option value="library">do the same for everything {g.source === "browser" ? "on" : "in"} {g.library}</option>}
+            <option value="none">ask again</option>
+          </select>
+        </span>
       </label>
       {error && <div style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></div>}
     </Card>
