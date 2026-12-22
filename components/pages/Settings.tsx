@@ -470,5 +470,11 @@ export function Reload({ className }: { className?: string }) {
 export function SignOut({ username, className }: { username: string; className?: string }) {
   const router = useRouter();
   const { busy, run } = useAction();
-  return <button type="button" className={className} disabled={busy} onClick={() => void run(async () => { await api("logout", { body: {} }); clearStage(); router.replace("/login"); router.refresh(); })}>Sign out of {username}</button>;
+  return (
+    <button type="button" className={className} disabled={busy} onClick={() => void run(async () => { await api("logout", { body: {} }); clearStage(); router.replace("/login"); router.refresh(); })}>
+      <span>Sign out of {username}</span>
+      {/* The last column in a settings row, which lines it up with the icons above. A plain button ignores it. */}
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ color: C.muted, gridColumn: 3 }}><path d={ICON.signOut} /></svg>
+    </button>
+  );
 }

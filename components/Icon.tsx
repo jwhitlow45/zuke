@@ -10,6 +10,8 @@ export const ICON = {
   /** Turns back on itself, for doing something again. */
   again: "M4 12a8 8 0 1 0 2.4-5.7M4 3.5V9h5.5",
   back: "M15 5l-7 7 7 7",
+  /** Out through a door. */
+  signOut: "M9 20H5.5A1.5 1.5 0 0 1 4 18.5v-13A1.5 1.5 0 0 1 5.5 4H9M15 8l4 4-4 4M19 12H9",
   forward: "M9 5l7 7-7 7",
   copy: "M9 9h11v11H9zM5 15H4V4h11v1",
   share: "M12 15V3.5M7.5 8L12 3.5 16.5 8M5 12v8h14v-8",
