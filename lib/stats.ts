@@ -1,7 +1,7 @@
 import { one, query } from "./db";
 import { CATEGORIES, type Category, type Range } from "./categories";
 import type { User } from "./auth";
-import { addUpPlaces, NAMED_BY_LIBRARY, partOf, placeLabel, samePart, SPOTIFY_MUSIC, SPOTIFY_PODCASTS, type Part, type Origin, type PlaceTotals, type Totals, WAYS } from "./places";
+import { addUpPlaces, NAMED_BY_LIBRARY, partOf, placeLabel, placeOf, samePart, SPOTIFY_MUSIC, SPOTIFY_PODCASTS, type Part, type Origin, type PlaceTotals, type Totals, WAYS } from "./places";
 import { InvalidInput } from "./entries";
 import { addDays, localDay } from "./time";
 
@@ -119,6 +119,21 @@ export async function choices(userId: string): Promise<Choice[]> {
 /** The places somebody uses most, to offer first when they log by hand. */
 export async function placesUsed(userId: string, origins?: KeyedOrigin[]): Promise<string[]> {
   return addUpPlaces(origins ?? (await originsOf(userId)), Infinity).filter((p) => p.ways.length).slice(0, 8).map((p) => p.name);
+}
+
+export type SeriesUsed = { name: string; kind: Category; place: string | null };
+
+/** Every series or channel in somebody's history, newest first, with where they watched it last. Offered when they type one by hand. */
+export async function seriesUsed(userId: string): Promise<SeriesUsed[]> {
+  const rows = await query<Origin & { name: string; kind: Category }>(
+    `SELECT name, kind, source, site, library, url, played FROM (
+       SELECT DISTINCT ON (lower(btrim(series))) btrim(series) AS name, category AS kind, occurred_at, ${ORIGIN} FROM entries
+       WHERE user_id = $1 AND status = 'logged' AND btrim(series) <> ''
+       ORDER BY lower(btrim(series)), occurred_at DESC
+     ) latest ORDER BY occurred_at DESC LIMIT 400`,
+    [userId],
+  );
+  return rows.map(({ name, kind, ...origin }) => ({ name, kind, place: placeOf(origin).site }));
 }
 
 export async function dashboard(user: User, language: string | null, range: Range): Promise<Dashboard> {

@@ -21,7 +21,7 @@ import { recordWatching } from "@/lib/player";
 import { changeRule, resolve } from "@/lib/review";
 import { clearSessionCookie, clientInfo, currentUser, rememberVessel, sessionToken, setSessionCookie } from "@/lib/session";
 import { isVessel } from "@/lib/vessels";
-import { PLAYED, setCounting } from "@/lib/stats";
+import { PLAYED, seriesUsed, setCounting } from "@/lib/stats";
 import { isTimezone } from "@/lib/time";
 import { youtubeTranscript } from "@/lib/transcripts";
 import { deliverWords, knownWords, listWords, removeWord, saveWord } from "@/lib/words";
@@ -436,6 +436,8 @@ export async function GET(req: NextRequest, { params }: Context) {
         return json(await listConnections(user.id));
       case "decks":
         return json({ decks: await fromOutside(listDecks(user, route[1] ?? "")) });
+      case "series":
+        return json(await seriesUsed(user.id));
       case "word-decks": {
         const language = normalizeLanguage(search.get("language"));
         if (!language) throw new InvalidInput("Choose a language.");

@@ -7,7 +7,7 @@ const { pool, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { insertEntry } = await import("../lib/entries");
 const { readHistory } = await import("../lib/history");
-const { setCounting } = await import("../lib/stats");
+const { seriesUsed, setCounting } = await import("../lib/stats");
 type Filter = import("../lib/historyFilter").HistoryFilter;
 type NewEntry = import("../lib/entries").NewEntry;
 
@@ -102,5 +102,21 @@ describe("history with a database", { skip: !available && "no Postgres on localh
     assert.equal(counted.reduce((sum, r) => sum + r.minutes, 0), Math.round(totals.seconds / 60));
     assert.equal(rows.filter((r) => !r.counts).reduce((sum, r) => sum + r.minutes, 0), Math.round(totals.uncounted / 60));
     for (const r of rows) assert.ok(Math.abs(r.minutes - r.seconds / 60) < 1, r.title);
+  });
+
+  it("offers each series once, newest first, with where it was watched last", async () => {
+    await transaction(async (db) => {
+      // The same show typed by hand later, in other letters and somewhere else.
+      await insertEntry(db, user.id, { category: "watching", title: "S01E02", series: " polar bear cafe ", source: "manual", site: "Netflix", language: "ja", occurred_at: new Date("2026-12-17T00:00:00Z"), seconds: 600 });
+      await insertEntry(db, user.id, { status: "skipped", category: "watching", title: "Dubbed", series: "Skipped show", source: "plex", language: "en", occurred_at: new Date("2026-12-18T00:00:00Z"), seconds: 600 });
+    });
+    const offered = await seriesUsed(user.id);
+    assert.deepEqual(offered.slice(0, 3), [
+      { name: "polar bear cafe", kind: "watching", place: "Netflix" },
+      { name: "Core 2k", kind: "study", place: "Anki" },
+      { name: "Songs on Spotify", kind: "listening", place: "Spotify" },
+    ]);
+    assert.ok(!offered.some((s) => /bear cafe/i.test(s.name) && s.name !== "polar bear cafe"));
+    assert.ok(!offered.some((s) => s.name === "Skipped show"));
   });
 });

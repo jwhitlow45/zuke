@@ -39,7 +39,8 @@ export function PageTitle({ children, note, aside, back }: { children: ReactNode
   );
 }
 
-export function Field({ label, help, children }: { label: string; help?: ReactNode; children: ReactElement<{ "aria-describedby"?: string }> }) {
+/** `after` goes outside the label too, for what belongs to the field without naming it. */
+export function Field({ label, help, after, children }: { label: string; help?: ReactNode; after?: ReactNode; children: ReactElement<{ "aria-describedby"?: string }> }) {
   const id = useId();
   return (
     <div style={{ display: "grid", gap: 6, minWidth: 0 }}>
@@ -49,6 +50,7 @@ export function Field({ label, help, children }: { label: string; help?: ReactNo
       </label>
       {/* Outside the label, or screen readers read the whole hint as the field's name. */}
       {help && <span id={id} style={{ fontSize: 13, color: C.muted, textWrap: "pretty" }}>{help}</span>}
+      {after}
     </div>
   );
 }

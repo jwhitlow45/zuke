@@ -8,6 +8,7 @@ import { knownSite, placeNamed, siteAt } from "@/lib/places";
 import { fromWallClock } from "@/lib/time";
 import { LanguageSelect } from "./LanguageSelect";
 import { PlaceSelect } from "./PlaceSelect";
+import { SeriesField } from "./SeriesField";
 import { Field, Notice } from "./ui";
 import { useAction } from "./useAction";
 import { useFocusFirst } from "./useFocusFirst";
@@ -131,9 +132,14 @@ export function EntryForm({ draft, languages, places, timezone, submitLabel, onS
         </div>}
       </div>
 
-      <div className="pair">
+      {/* Positioned for the series suggestions, which span the row. */}
+      <div className="pair" style={{ position: "relative" }}>
         <Field label="Where"><PlaceSelect value={d.site} kind={d.category} used={places} onChange={(site) => place(site)} /></Field>
-        <Field label="Series or channel"><input className="field" value={d.series} onChange={(e) => set({ series: e.target.value })} maxLength={200} /></Field>
+        <SeriesField
+          value={d.series} kind={d.category} onChange={(series) => set({ series })}
+          // A place already chosen stays.
+          onPick={(s) => (d.site || !s.place ? set({ series: s.name }) : place(s.place, { series: s.name }))}
+        />
       </div>
 
       <div className={hasSubtitles ? "pair" : undefined}>

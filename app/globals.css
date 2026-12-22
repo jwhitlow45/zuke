@@ -695,6 +695,19 @@ a.place-row:active { transform: scale(.98); }
   84%, 100% { transform: none; }
 }
 
+/* Suggestions under a field. They span the row the field sits in, its nearest positioned box, so names have room on a phone. */
+.suggestions { position: absolute; z-index: 6; top: calc(100% + 6px); left: 0; right: 0; max-height: 272px; overflow-y: auto; overscroll-behavior: contain; padding: 5px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); box-shadow: 0 10px 28px rgb(0 0 0 / .16); transform-origin: top center; animation: suggest-in .26s var(--spring); }
+/* A dark card hides a light shadow, so the list lifts with a darker one. */
+@media (prefers-color-scheme: dark) { .suggestions { box-shadow: 0 12px 32px rgb(0 0 0 / .55); } }
+.suggestions [role="option"] { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 44px; padding: 8px 10px; border-radius: 10px; font-size: 15px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.suggestions [role="option"][aria-selected="true"] { background: var(--accent-wash); }
+@media (hover: hover) { .suggestions [role="option"]:not([aria-selected="true"]):hover { background: var(--sunken); } }
+.suggestions [role="option"]:active { background: var(--accent-wash); }
+.suggestions b { font-weight: 700; }
+.suggestions small { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.kind-dot { width: 10px; height: 10px; border-radius: 3px; }
+@keyframes suggest-in { from { opacity: 0; transform: translateY(-6px) scaleY(.96); } }
+
 @media (prefers-reduced-motion: reduce) {
   /* Except the faded edges, which follow a finger and do not move by themselves. */
   *:not(.scroll-x, .scroll-table), *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
