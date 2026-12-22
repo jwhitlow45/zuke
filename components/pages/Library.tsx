@@ -189,8 +189,6 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
     // A video this browser said it could play and then could not is converted instead.
     const hevc = failures.current.length === 0 && (el.canPlayType(HEVC) !== "" || (window.MediaSource?.isTypeSupported(HEVC) ?? false));
     const path = `media/${connection}/play/${item.id}?${new URLSearchParams({ stream: session, audio: track.id, hevc: hevc ? "1" : "0" })}`;
-    const from = place();
-
     let later: ReturnType<typeof setTimeout> | undefined;
     const again = () => { clearTimeout(later); setRestarts((n) => n + 1); };
     /** Leaves this stream. The next one continues from the same place. */
@@ -258,7 +256,10 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
     } else {
       import("hls.js/light").then(({ default: Light }) => {
         if (gone) return;
-        hls = new Light({ startPosition: from > 1 ? from : -1, maxBufferLength: 40, fragLoadPolicy: { default: { maxTimeToFirstByteMs: 30_000, maxLoadTimeMs: 120_000, timeoutRetry: null, errorRetry: { maxNumRetry: 2, retryDelayMs: 1000, maxRetryDelayMs: 4000 } } } });
+        // Always from the start, and `ready` moves on to the place after. hls.js sets its clock by the first
+        // piece it reads, and a piece Plex makes after a jump starts at the keyframe before its listed time,
+        // which put the transcript seconds ahead for the whole session.
+        hls = new Light({ startPosition: -1, maxBufferLength: 40, fragLoadPolicy: { default: { maxTimeToFirstByteMs: 30_000, maxLoadTimeMs: 120_000, timeoutRetry: null, errorRetry: { maxNumRetry: 2, retryDelayMs: 1000, maxRetryDelayMs: 4000 } } } });
         hls.on(Light.Events.ERROR, (_, data) => {
           if (!data.fatal) return;
           if (!loaded.current || data.type !== Light.ErrorTypes.NETWORK_ERROR) return fail();
