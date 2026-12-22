@@ -12,6 +12,7 @@ import { C, CATEGORY_COLOR, R } from "@/lib/theme";
 import { vesselInfo } from "@/lib/vessels";
 import { BarList, PlaceList, ShareBar, TimeChart, YearMap } from "../charts";
 import { Segmented } from "../Choice";
+import { Icon, ICON } from "../Icon";
 import { LivelyVessel } from "../Lively";
 import { Card, Chevron, Empty } from "../ui";
 
@@ -140,7 +141,7 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
           <>
             <div className="columns two">
               <Card title="Most time with">{data.titles.length ? <BarList items={data.titles.map((t) => ({ ...t, href: historyHref({ ...inRange, title: t.name }) }))} /> : <Empty>Nothing in this period.</Empty>}</Card>
-              <Card title="Where it came from" aside={<Link href="/settings/counting" className="link" style={{ fontSize: 14 }}>What counts</Link>}>{data.places.length ? <PlaceList places={data.places} hrefFor={(place, way) => historyHref({ ...inRange, place, way })} /> : <Empty>Nothing in this period.</Empty>}</Card>
+              <Card title="Where it came from" aside={<Link href="/settings/counting" className="go-link">What counts<Icon d={ICON.forward} size={15} weight={2.6} /></Link>}>{data.places.length ? <PlaceList places={data.places} hrefFor={(place, way) => historyHref({ ...inRange, place, way })} /> : <Empty>Nothing in this period.</Empty>}</Card>
             </div>
             <Card title="Past year"><YearMap year={data.year} hrefFor={days} /></Card>
           </>
