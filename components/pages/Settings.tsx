@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { User } from "@/lib/auth";
+import { RANGE_LABELS, RANGES, type Range } from "@/lib/categories";
 import { together } from "@/lib/format";
 import { languageName } from "@/lib/languages";
 import { samePart, WAYS } from "@/lib/places";
@@ -13,6 +14,7 @@ import { GoalSlider } from "../GoalSlider";
 import { Icon, ICON } from "../Icon";
 import { LanguageSelect } from "../LanguageSelect";
 import { TimezoneSelect } from "../TimezoneSelect";
+import { Segmented } from "../Choice";
 import { Card, Empty, Field, Notice } from "../ui";
 import { Quiet } from "../Lively";
 import { clearStage } from "../Stage";
@@ -164,6 +166,21 @@ export function Time({ user, timezones }: { user: User; timezones: string[] }) {
             {Array.from({ length: 7 }, (_, h) => <option key={h} value={h}>{h === 0 ? "Midnight" : together(`${h} am`)}</option>)}
           </select>
         </Field>
+        {error && <Notice tone="error">{error}</Notice>}
+      </div>
+    </Card>
+  );
+}
+
+export function TodayRange({ user }: { user: User }) {
+  const [range, setRange] = useState(user.today_range);
+  const { save, saved, error } = useSaver((body: { today_range: Range }) => api("settings", { body }));
+  return (
+    <Card>
+      <div style={stack}>
+        <Segmented fill label="Range Today opens with" value={range} onChange={(r) => { setRange(r); save({ today_range: r }); }} options={RANGES.map((r) => ({ value: r, label: RANGE_LABELS[r] }))} />
+        {/* Kept to its own line, so the control above does not move when it comes and goes. */}
+        <span role="status" style={{ fontSize: 13, color: C.good, minHeight: 20, marginTop: -6 }}>{saved && "Saved"}</span>
         {error && <Notice tone="error">{error}</Notice>}
       </div>
     </Card>

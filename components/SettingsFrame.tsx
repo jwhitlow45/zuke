@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { User } from "@/lib/auth";
+import { RANGE_LABELS } from "@/lib/categories";
 import { one } from "@/lib/db";
 import { plural } from "@/lib/format";
 import { WITH_DECKS } from "@/lib/sources/catalog";
@@ -63,6 +64,7 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
           {row("/settings/decks", "Flash card decks", s.decks ?? "None yet")}
           {row("/settings/shortcuts", "Phone shortcuts", s.shortcuts ? plural(s.shortcuts, "token") : "None yet")}
           {row("/settings/time", "Time zone", user.timezone.split("/").at(-1)!.replaceAll("_", " "))}
+          {row("/settings/today", "Today's range", RANGE_LABELS[user.today_range])}
         </Group>
         <Group title="Zuke">
           {row("/settings/security", "Signing in", user.mfa ? "Password and code" : "Password only")}

@@ -1,4 +1,5 @@
 import { randomInt } from "node:crypto";
+import type { Range } from "./categories";
 import { decrypt, encrypt, hashPassword, hashToken, newToken, verifyPassword } from "./crypto";
 import { one, query, transaction, type Queryable } from "./db";
 import { InvalidInput } from "./entries";
@@ -14,6 +15,8 @@ export type User = {
   is_admin: boolean;
   timezone: string;
   day_start_hour: number;
+  /** What Today shows when its address names no range. */
+  today_range: Range;
   mfa: boolean;
   vessel: string;
   onboarded: boolean;
@@ -248,7 +251,7 @@ export async function submitCode(pendingToken: string, code: string, userAgent: 
 
 export const signOut = (token: string) => query("DELETE FROM sessions WHERE token_hash = $1", [hashToken(token)]);
 
-const USER_COLUMNS = `u.id, u.username, u.is_admin, u.timezone, u.day_start_hour, u.totp_enabled_at IS NOT NULL AS mfa, u.vessel, u.onboarded_at IS NOT NULL AS onboarded,
+const USER_COLUMNS = `u.id, u.username, u.is_admin, u.timezone, u.day_start_hour, u.today_range, u.totp_enabled_at IS NOT NULL AS mfa, u.vessel, u.onboarded_at IS NOT NULL AS onboarded,
   COALESCE((SELECT json_agg(json_build_object('language', l.language, 'goal_minutes', l.goal_minutes) ORDER BY l.position)
             FROM user_languages l WHERE l.user_id = u.id), '[]') AS languages`;
 

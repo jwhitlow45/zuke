@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { Decks } from "@/components/pages/Decks";
-import { Counting, Password, People, Rules, SignOut, Time, Tokens, TwoFactor, type Member, type Rule, type Token } from "@/components/pages/Settings";
+import { Counting, Password, People, Rules, SignOut, Time, TodayRange, Tokens, TwoFactor, type Member, type Rule, type Token } from "@/components/pages/Settings";
 import { SettingsFrame } from "@/components/SettingsFrame";
 import { Shell } from "@/components/Shell";
 import { Card, Chevron, PageTitle } from "@/components/ui";
@@ -19,6 +19,7 @@ type Section = { title: string; note?: ReactNode; show: (user: User) => ReactNod
 
 const SECTIONS: Record<string, Section> = {
   time: { title: "Time zone", note: "Decides which day something counts for.", show: (user) => <Time user={user} timezones={Intl.supportedValuesOf("timeZone")} /> },
+  today: { title: "Today's range", note: "How far back Today looks when it opens.", show: (user) => <TodayRange user={user} /> },
   security: { title: "Signing in", show: (user) => <div className="columns"><TwoFactor user={user} required={mfaRequired()} must={false} /><Password /></div> },
   decks: {
     title: "Flash card decks",

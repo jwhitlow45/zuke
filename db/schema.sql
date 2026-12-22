@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS users (
 );
 -- Draw what is left out of the time in the graphs anyway, in muted colors.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS show_uncounted BOOLEAN NOT NULL DEFAULT false;
+-- How many days Today shows when its address names none.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS today_range INT NOT NULL DEFAULT 7 CHECK (today_range IN (7, 30, 90, 365));
 CREATE UNIQUE INDEX IF NOT EXISTS users_username_idx ON users (lower(username));
 
 CREATE TABLE IF NOT EXISTS user_languages (

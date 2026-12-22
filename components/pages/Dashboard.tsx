@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useTransition } from "react";
-import { CATEGORIES, CATEGORY_LABELS, RANGES, type Range } from "@/lib/categories";
+import { CATEGORIES, CATEGORY_LABELS, RANGE_LABELS, RANGES, type Range } from "@/lib/categories";
 import { clock, dayLabel, duration, plural, together } from "@/lib/format";
 import { historyHref, type HistoryFilter } from "@/lib/historyFilter";
 import { languageName } from "@/lib/languages";
@@ -15,8 +15,6 @@ import { Segmented } from "../Choice";
 import { LivelyVessel } from "../Lively";
 import { Card, Chevron, Empty } from "../ui";
 
-const RANGE_LABELS: Record<Range, string> = { 7: "7 days", 30: "30 days", 90: "90 days", 365: "Year" };
-
 function Stat({ label, value, note, href }: { label: string; value: string; note?: string; href?: string }) {
   return (
     <div>
@@ -27,7 +25,7 @@ function Stat({ label, value, note, href }: { label: string; value: string; note
   );
 }
 
-export function Dashboard({ data, languages, language, range, isNew, vessel }: { data: Data; vessel: string; languages: string[]; language: string | null; range: Range; isNew: boolean }) {
+export function Dashboard({ data, languages, language, range, usual, isNew, vessel }: { data: Data; vessel: string; languages: string[]; language: string | null; range: Range; usual: Range; isNew: boolean }) {
   const router = useRouter();
   const [loading, startTransition] = useTransition();
   const live = data.nowPlaying.length > 0;
@@ -43,7 +41,8 @@ export function Dashboard({ data, languages, language, range, isNew, vessel }: {
     const l = next.language === undefined ? language : next.language;
     const r = next.range ?? range;
     if (l && languages.length > 1) params.set("language", l);
-    if (r !== 30) params.set("range", String(r));
+    // The range chosen in Settings needs no address of its own.
+    if (r !== usual) params.set("range", String(r));
     startTransition(() => router.push(`/?${params}`, { scroll: false }));
   };
 

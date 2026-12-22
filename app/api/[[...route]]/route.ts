@@ -3,6 +3,7 @@ import * as auth from "@/lib/auth";
 import { iconPng } from "@/components/vesselIcon";
 import { recordBrowsing } from "@/lib/browser";
 import { ankiFile } from "@/lib/cards";
+import { isRange } from "@/lib/categories";
 import { beginSignIn, createConnection, deleteConnection, finishSignIn, listConnections, open, testConnection, updateConnection } from "@/lib/connections";
 import { hashToken, newToken } from "@/lib/crypto";
 import { DatabaseUnavailable, one, query, ready, transaction } from "@/lib/db";
@@ -285,6 +286,10 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       if (body.changes !== undefined) await auth.changeLanguages(user.id, body.changes);
       if (body.counting !== undefined) await setCounting(user.id, body.counting);
       if (typeof body.show_uncounted === "boolean") await query("UPDATE users SET show_uncounted = $2 WHERE id = $1", [user.id, body.show_uncounted]);
+      if (body.today_range !== undefined) {
+        if (!isRange(body.today_range)) throw new InvalidInput("Choose 7, 30, or 90 days, or a year.");
+        await query("UPDATE users SET today_range = $2 WHERE id = $1", [user.id, body.today_range]);
+      }
       if (body.timezone !== undefined || body.day_start_hour !== undefined) {
         const hour = Number(body.day_start_hour);
         if (!isTimezone(body.timezone)) throw new InvalidInput("Choose a time zone.");
