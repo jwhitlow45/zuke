@@ -5,6 +5,7 @@ import type { HistoryFilter } from "./historyFilter";
 import { opening, type OpenFrom, type Opening } from "./opening";
 import { addUpPlaces, partOf, type Origin, type Way } from "./places";
 import { DAY, leftOut, ORIGIN_KEY, originsOf, PLAYED, placesUsed } from "./stats";
+import { timeOfDay } from "./time";
 
 /** History's part of the database: a page of entries narrowed by a filter, and what there is to narrow by. */
 
@@ -23,6 +24,8 @@ export type HistoryRow = Origin & {
   title: string;
   series: string | null;
   occurred_at: Date;
+  /** When it started, as a time of day in the person's zone. */
+  at: string;
   seconds: number;
   estimated: boolean;
   subtitle_language: string | null;
@@ -81,7 +84,7 @@ export async function readHistory(user: User, filter: HistoryFilter, page: numbe
   const offset = add((page - 1) * PAGE);
 
   const [rows, subtitles, languages] = await Promise.all([
-    query<Omit<HistoryRow, "open" | "minutes" | "day_minutes"> & Pick<OpenFrom, "media_ref" | "connection"> & { before: number; day_before: number | null; total_count: number; total_seconds: number; total_uncounted: number }>(
+    query<Omit<HistoryRow, "open" | "minutes" | "day_minutes" | "at"> & Pick<OpenFrom, "media_ref" | "connection"> & { before: number; day_before: number | null; total_count: number; total_seconds: number; total_uncounted: number }>(
       `SELECT *, min(before) FILTER (WHERE counts) OVER (PARTITION BY day) AS day_before FROM (
        SELECT id, ${DAY}::text AS day, COALESCE(sum(seconds) FILTER (WHERE ${counts}) OVER (PARTITION BY ${DAY}), 0)::int AS day_seconds, ${counts} AS counts, language, category, title, series, source, library, site, ${PLAYED} AS played, url, occurred_at, seconds,
          estimated, subtitle_language, tagged_language, language_reason, units, unit_name, notes, media_ref,
@@ -98,7 +101,7 @@ export async function readHistory(user: User, filter: HistoryFilter, page: numbe
   const first = rows[0];
   return {
     rows: rows.slice(0, PAGE).map(({ media_ref, connection, before, day_before, ...row }) => ({
-      ...row, minutes: minutesBetween(before, row.seconds), day_minutes: minutesBetween(day_before ?? 0, row.day_seconds), open: opening({ ...row, media_ref, connection }),
+      ...row, at: timeOfDay(row.occurred_at, user.timezone), minutes: minutesBetween(before, row.seconds), day_minutes: minutesBetween(day_before ?? 0, row.day_seconds), open: opening({ ...row, media_ref, connection }),
     })),
     hasMore: rows.length > PAGE,
     totals: { count: first?.total_count ?? 0, seconds: first?.total_seconds ?? 0, uncounted: first?.total_uncounted ?? 0 },

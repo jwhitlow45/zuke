@@ -38,6 +38,8 @@ export type HistoryEntry = {
   from: string;
   url: string | null;
   occurred_at: string;
+  /** The time of day it started, such as "7:30 PM". */
+  at: string;
   seconds: number;
   estimated: boolean;
   subtitle_language: string | null;
@@ -84,7 +86,11 @@ function Row({ entry, languages, places, timezone }: { entry: HistoryEntry; lang
           <span className={mode === "closed" ? "one-line" : undefined} style={{ display: "block", overflowWrap: "anywhere" }}><strong style={{ fontWeight: 600 }}>{named ? entry.series : entry.title}</strong>{named && ` ${entry.title}`}</span>
           <span className={mode === "closed" ? "one-line" : undefined} style={{ display: "block", color: C.muted, fontSize: 13, overflowWrap: "anywhere" }}>{detail.join(" · ")}</span>
         </span>
-        <span style={{ alignSelf: "center", fontVariantNumeric: "tabular-nums", ...(entry.counts ? { fontWeight: 600 } : { color: C.muted }) }}>{minutesText(entry.minutes, entry.seconds > 0)}</span>
+        {/* Two lines, level with the title and the details beside them. */}
+        <span style={{ display: "grid", justifyItems: "end", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+          <span style={entry.counts ? { fontWeight: 600 } : { color: C.muted }}>{minutesText(entry.minutes, entry.seconds > 0)}</span>
+          <span style={{ color: C.muted, fontSize: 13 }}>{entry.at}</span>
+        </span>
       </button>
       {/* The top padding clears the row's hover highlight, which reaches the row's edge. */}
       {mode === "open" && (

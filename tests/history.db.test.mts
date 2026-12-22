@@ -44,6 +44,8 @@ describe("history with a database", { skip: !available && "no Postgres on localh
   it("narrows to days by the clock of the person", async () => {
     const day = await readHistory(user, { from: "2026-12-14", to: "2026-12-14" }, 1);
     assert.deepEqual(day.rows.map((r) => [r.title, r.day, r.day_seconds]), [["Late", "2026-12-14", 2100], ["Kitchen", "2026-12-14", 2100], ["S01E01", "2026-12-14", 2100]]);
+    // Times of day in Tokyo. The late one is after midnight, though it belongs to the 14th.
+    assert.deepEqual(day.rows.map((r) => r.at.replace(/\s/g, " ")), ["3:30 AM", "11:00 PM", "12:00 PM"]);
     assert.deepEqual((await readHistory(user, { from: "2026-12-15", to: "2026-12-15" }, 1)).totals, { count: 1, seconds: 0, uncounted: 900 });
     assert.deepEqual(await titles({ from: "2026-12-15" }), ["Reply 1988", "Core 2k", "Songs"]);
     assert.deepEqual(await titles({ to: "2026-12-14" }), ["Late", "Kitchen", "S01E01"]);
