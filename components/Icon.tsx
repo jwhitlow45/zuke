@@ -16,6 +16,8 @@ export const ICON = {
   timer: "M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.5 2.5M9.5 2.5h5",
   pause: "M9 5.5v13M15 5.5v13",
   plus: "M12 5v14M5 12h14",
+  /** A card with lines of writing, for saved words. */
+  words: "M5 4.5h14v15H5zM8.5 9h7M8.5 12.5h7M8.5 16h4",
 } as const;
 
 export function Icon({ d, size = 18, weight = 2.2 }: { d: string; size?: number; weight?: number }) {

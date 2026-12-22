@@ -1,10 +1,12 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { Decks } from "@/components/pages/Decks";
 import { Counting, Password, People, Rules, SignOut, Time, Tokens, TwoFactor, type Member, type Rule, type Token } from "@/components/pages/Settings";
 import { SettingsFrame } from "@/components/SettingsFrame";
 import { Shell } from "@/components/Shell";
-import { Card, PageTitle } from "@/components/ui";
+import { Card, Chevron, PageTitle } from "@/components/ui";
+import { C } from "@/lib/theme";
 import { mfaRequired, type User } from "@/lib/auth";
 import { listConnections } from "@/lib/connections";
 import { one, query } from "@/lib/db";
@@ -20,7 +22,19 @@ const SECTIONS: Record<string, Section> = {
   security: { title: "Signing in", show: (user) => <div className="columns"><TwoFactor user={user} required={mfaRequired()} must={false} /><Password /></div> },
   decks: {
     title: "Flash card decks",
-    show: async (user) => <Decks connections={(await listConnections(user.id)).filter((c) => WITH_DECKS.includes(c.type))} languages={user.languages.map((l) => l.language)} />,
+    show: async (user) => {
+      const [connections, saved] = await Promise.all([listConnections(user.id), one<{ n: number }>("SELECT count(*)::int AS n FROM saved_words WHERE user_id = $1", [user.id])]);
+      return (
+        <div style={{ display: "grid", gap: 16 }}>
+          {saved!.n > 0 && (
+            <ul className="settings-group">
+              <li><Link href="/words?from=decks" className="setting"><span>Saved words</span><span style={{ color: C.muted }}>{saved!.n.toLocaleString("en")}</span><Chevron /></Link></li>
+            </ul>
+          )}
+          <Decks connections={connections.filter((c) => WITH_DECKS.includes(c.type))} languages={user.languages.map((l) => l.language)} />
+        </div>
+      );
+    },
   },
   shortcuts: {
     title: "Phone shortcuts", note: "Open or log something from another app.",

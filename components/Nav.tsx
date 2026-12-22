@@ -1,7 +1,7 @@
 "use client";
 
 import Link, { useLinkStatus } from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { C } from "@/lib/theme";
 import { vesselInfo } from "@/lib/vessels";
@@ -36,7 +36,10 @@ function TabIcon({ children }: { children: ReactNode }) {
 let lastCount = 0;
 
 export function Nav({ reviewCount, account }: { reviewCount: number; account: string }) {
-  const path = usePathname();
+  // Saved words opened from the decks in Settings stay part of Settings.
+  const from = useSearchParams().get("from");
+  const pathname = usePathname();
+  const path = from === "decks" ? "/settings" : pathname;
   const today = icon(TAB_ICON[vesselInfo(useVessel()).id]);
   // Before the effects of a video opening on this page, which look up where it was left.
   useLayoutEffect(() => placesOf(account), [account]);

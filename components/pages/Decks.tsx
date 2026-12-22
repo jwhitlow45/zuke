@@ -24,11 +24,14 @@ const NESTING = <>Two colons put a deck inside another, as{"\u00a0"}in Japanese:
 
 /** What deleting does differs in each app, and none of them ask again. */
 function consequence(type: string, deck: DeckView, inside: number): string {
-  if (type === "mochi") return "It moves to the trash in Mochi, where it can be restored.";
-  if (type === "jpdb") return `jpdb deletes the deck and its list of ${plural(deck.cards ?? 0, "word")}. This cannot be undone.`;
+  if (type === "mochi") return `It moves to the trash in Mochi, where it can be restored.${kept(deck)}`;
+  if (type === "jpdb") return `jpdb deletes the deck and its list of ${plural(deck.cards ?? 0, "word")}. This cannot be undone.${kept(deck)}`;
   const cards = deck.cards === 0 ? "The deck" : `The deck${inside ? `, the ${plural(inside, "deck")} inside it,` : ""} and ${plural(deck.cards ?? 0, "card")} with all their reviews`;
-  return `${cards} will be gone from Anki on every device. This cannot be undone. Time already logged stays.`;
+  return `${cards} will be gone from Anki on every device. This cannot be undone. Time already logged stays.${kept(deck)}`;
 }
+
+const kept = (deck: DeckView) => (deck.words ? ` ${deck.words === 1 ? "Its saved word stays" : `Its ${plural(deck.words, "saved word")} stay`} in Zuke, without${"\u00a0"}cards.` : "");
+const wordsIn = (c: ConnectionView, deck: DeckView) => `/words?${new URLSearchParams({ c: c.id, deck: deck.id, from: "decks" })}`;
 
 /** `languages` is given for a new deck, whose reviews count from the start as the language it is for. */
 function NameForm({ anki, start = "", action, languages = [], around, onSave, onDone }: {
@@ -66,8 +69,9 @@ function Row({ connection: c, deck, inside, languages, onChange }: { connection:
   const depth = anki ? deck.name.split("::").length - 1 : 0;
   const facts = [
     // One that follows the deck around it needs no saying.
-    deck.language && !deck.follows && together(`Counts as ${languageName(deck.language)}`), deck.saved && together("Saved words"),
+    deck.language && !deck.follows && together(`Counts as ${languageName(deck.language)}`), deck.saved && together("Saved words go here"),
     deck.cards !== null && `${plural(deck.cards, anki ? "card" : "word")}${deck.due ? together(`, ${deck.due.toLocaleString("en")} due`) : ""}`,
+    deck.words > 0 && plural(deck.words, "saved word"),
   ].filter(Boolean);
   const count = (language: string) => {
     const { [deck.id]: _, ...others } = (c.config.decks as Record<string, string> | undefined) ?? {};
@@ -99,6 +103,9 @@ function Row({ connection: c, deck, inside, languages, onChange }: { connection:
             </>
           ) : (
             <>
+              {deck.words > 0 && (
+                <div><Link className="button small" href={wordsIn(c, deck)}><Icon d={ICON.words} size={16} />{deck.words === 1 ? "See its saved word" : `See its ${plural(deck.words, "saved word")}`}</Link></div>
+              )}
               {anki && (
                 <label style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: 12, alignItems: "center" }}>
                   <span style={{ fontSize: 14, fontWeight: 600 }}>Counts as</span>
