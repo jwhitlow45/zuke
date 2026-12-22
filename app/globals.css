@@ -212,6 +212,9 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .filter-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--text); font-size: 14px; font-weight: 600; white-space: nowrap; }
 .filter-chip[aria-pressed="true"] { padding-left: 8px; border-color: var(--accent); background: var(--accent-wash); }
 .filter-chip svg { color: var(--accent); animation: pop-in .28s var(--spring); }
+/* A chip with its own mark keeps its padding when chosen. Only a check needs the room. */
+.filter-chip.marked[aria-pressed="true"] { padding-left: 12px; }
+.filter-chip .kind-mark { flex: none; width: 10px; height: 10px; margin-right: 2px; border-radius: 3px; }
 
 /* Tall enough to tap, but drawn smaller, so a row of them stays light. */
 .token { position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 6px 0 11px; color: var(--text); font-size: 13.5px; font-weight: 600; text-decoration: none; white-space: nowrap; }

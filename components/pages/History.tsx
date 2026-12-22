@@ -209,8 +209,9 @@ export function History({ entries, languages, places, timezone, filter, totals, 
   );
 }
 
-const FilterChip = ({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) => (
-  <button type="button" className="filter-chip" aria-pressed={on} onClick={onClick}>{on && <Icon d={ICON.check} size={16} weight={2.6} />}{children}</button>
+/** A chip with a mark of its own, such as a kind's color, keeps it when chosen instead of showing a check. */
+const FilterChip = ({ on, onClick, mark, children }: { on: boolean; onClick: () => void; mark?: ReactNode; children: ReactNode }) => (
+  <button type="button" className={mark ? "filter-chip marked" : "filter-chip"} aria-pressed={on} onClick={onClick}>{mark ?? (on && <Icon d={ICON.check} size={16} weight={2.6} />)}{children}</button>
 );
 
 /**
@@ -252,12 +253,13 @@ function FilterSheet({ filter, totals, options, languages, onClose }: { filter: 
           </fieldset>
           <fieldset>
             <legend>Kind</legend>
-            <div className="kinds">
+            {/* Any is a choice of its own, so the group always shows what it lets through. */}
+            <div className="chip-wrap">
+              <FilterChip on={!draft.kind} onClick={() => change({ ...draft, kind: undefined })} mark={<span aria-hidden className="kind-mark" style={{ boxShadow: `inset 0 0 0 1.5px ${C.muted}` }} />}>Any</FilterChip>
               {CATEGORIES.map((c) => (
-                <button type="button" key={c} aria-pressed={draft.kind === c} onClick={() => change({ ...draft, kind: draft.kind === c ? undefined : c, ...(c !== "watching" && draft.kind !== c && { subs: undefined }) })}>
-                  <span aria-hidden style={{ width: 10, height: 10, borderRadius: 3, background: CATEGORY_COLOR[c] }} />
+                <FilterChip key={c} on={draft.kind === c} onClick={() => change({ ...draft, kind: draft.kind === c ? undefined : c, ...(c !== "watching" && draft.kind !== c && { subs: undefined }) })} mark={<span aria-hidden className="kind-mark" style={{ background: CATEGORY_COLOR[c] }} />}>
                   {CATEGORY_LABELS[c]}
-                </button>
+                </FilterChip>
               ))}
             </div>
           </fieldset>
