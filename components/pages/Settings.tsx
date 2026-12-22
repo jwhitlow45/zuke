@@ -78,8 +78,13 @@ export function Learning({ user }: { user: User }) {
             key={l.language} label={languageName(l.language)} minutes={l.goal_minutes}
             onChange={(minutes) => change(l.language, minutes)}
             aside={languages.length > 1 && (
-              <button type="button" className="link" aria-label={removing === l.language ? `Stop tracking? ${languageName(l.language)}` : `Remove ${languageName(l.language)}`} style={{ fontSize: 14, color: C.danger, minHeight: 32 }} onClick={() => { if (removing !== l.language) return setRemoving(l.language); setRemoving(null); change(l.language, null); }}>
-                {removing === l.language ? "Stop tracking?" : "Remove"}
+              <button
+                // Quiet until pressed, so two of them do not outshout the goals. The check takes the same spot, so the second tap lands on it.
+                type="button" className={removing === l.language ? "round goal-remove armed" : "round goal-remove"}
+                aria-label={removing === l.language ? `Stop tracking ${languageName(l.language)}` : `Remove ${languageName(l.language)}`} title={removing === l.language ? "Stop tracking" : "Remove"}
+                onClick={() => { if (removing !== l.language) return setRemoving(l.language); setRemoving(null); change(l.language, null); }}
+              >
+                <Icon d={removing === l.language ? ICON.check : ICON.trash} weight={removing === l.language ? 2.6 : 2.2} />
               </button>
             )}
           />
