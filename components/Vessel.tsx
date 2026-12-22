@@ -35,10 +35,11 @@ export const DRAWINGS: Record<VesselId, Drawing> = {
     body: "M36 90H124V168Q124 192 100 192H60Q36 192 36 168Z", top: 96, bottom: 192, view: [46, 152],
     over: () => <><g transform="translate(0 32)">{steam}</g>{handle("M125 112H130Q150 112 150 132V140Q150 160 130 160H125")}</>,
   },
+  // Three equal sides bowed out a little, with three equal corners, like one pressed by hand.
   onigiri: {
-    body: "M80 28C92 28 99 36 105 47L147 132C158 156 148 180 122 180H38C12 180 2 156 13 132L55 47C61 36 68 28 80 28Z", top: 28, bottom: 180, view: [22, 164],
-    // A fixed color, since seaweed that turned white in dark mode would read as a gap.
-    over: () => <path d="M54 180V130Q54 122 62 122H98Q106 122 106 130V180Z" {...line} fill="#24382e" />,
+    body: "M26.47 175.92A353.08 353.08 0 0 0 133.53 175.92A26.48 26.48 0 0 0 154.19 140.13A353.08 353.08 0 0 0 100.66 47.41A26.48 26.48 0 0 0 59.34 47.41A353.08 353.08 0 0 0 5.81 140.13A26.48 26.48 0 0 0 26.47 175.92Z", top: 37.49, bottom: 180, view: [31, 155],
+    // A fixed color, since seaweed that turned white in dark mode would read as a gap. Its bottom follows the curve of the base.
+    over: () => <path d="M54 179.04V134Q54 126 62 126H98Q106 126 106 134V179.04A353.08 353.08 0 0 1 54 179.04Z" {...line} fill="#24382e" />,
   },
   ramen: {
     body: "M10 94H150C150 138 126 172 104 178H56C34 172 10 138 10 94Z", top: 96, bottom: 178, view: [8, 188],
@@ -71,7 +72,7 @@ export const DRAWINGS: Record<VesselId, Drawing> = {
   "bubble-tea": {
     body: "M32 66H128L115 186Q114 196 104 196H56Q46 196 45 186Z", top: 70, bottom: 196,
     inside: <>{[[56, 184], [72, 187], [88, 184], [104, 187], [64, 171], [80, 173], [97, 170]].map(([x, y]) => dot(x!, y!, 7.5, "#2a1a14"))}</>,
-    over: () => <><path d="M37 66C37 42 56 32 80 32C104 32 123 42 123 66" {...line} /><path d="M26 66H134" {...line} strokeWidth={5} /><path d="M86 60L96 6" {...line} strokeWidth={9} /></>,
+    over: () => <><path d="M37 66C37 42 56 32 80 32C104 32 123 42 123 66" {...line} /><path d="M26 66H134" {...line} strokeWidth={5} /><path d="M85.35 63.5L96 6" {...line} strokeWidth={9} /></>,
   },
   phin: {
     body: "M36 104H124L115 188Q114 198 104 198H56Q46 198 45 188Z", top: 110, bottom: 198, view: [32, 172],
