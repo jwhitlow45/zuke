@@ -179,6 +179,19 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
   // Tapping a line while matching says "this is being spoken now", and moves every line by the difference.
   match.current = matching ? (line) => { const now = video.current?.currentTime; if (now !== undefined) changeShift(now - transcript!.lines[line]!.start); setMatching(false); } : null;
 
+  // iOS writes its own subtitles from the sound when a video's language differs from the phone's, and a stream
+  // that names no language gets English ones. The transcript and Zuke's subtitles already show the lines, and
+  // Zuke adds no tracks of its own, so any track that turns up is switched off.
+  useEffect(() => {
+    const tracks = video.current?.textTracks;
+    if (!tracks) return;
+    const off = () => { for (const t of Array.from(tracks)) if (t.mode !== "disabled") t.mode = "disabled"; };
+    off();
+    tracks.addEventListener("addtrack", off);
+    tracks.addEventListener("change", off);
+    return () => { tracks.removeEventListener("addtrack", off); tracks.removeEventListener("change", off); };
+  }, []);
+
   const failures = useRef<number[]>([]);
   useEffect(() => {
     const el = video.current!;
