@@ -680,8 +680,10 @@ a.place-row:active { transform: scale(.98); }
 .way-row { display: flex; align-items: center; gap: 6px; margin: 0 -6px; padding: 1px 6px; border-radius: 6px; color: inherit; text-decoration: none; }
 .readout { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
 .readout > svg { flex: none; margin-left: -2px; }
+/* Every row in Where it came from does something when clicked. */
+button.place-row { cursor: pointer; border-radius: 6px; }
 @media (hover: hover) {
-  a.place-row:hover, a.way-row:hover { background: var(--sunken); }
+  a.place-row:hover, a.way-row:hover, button.place-row:hover { background: var(--sunken); }
 }
 /* History's filters: a button beside the search, and what is on as tokens that take it off again. */
 .search-field { position: relative; flex: 1; min-width: 0; }

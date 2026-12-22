@@ -356,9 +356,10 @@ export function BarList({ items }: { items: ({ name: string; href?: string } & S
 const colorOf = (w: PlaceTotals["ways"][number]) => (w.seconds ? WAYS[w.way].color : muted(WAYS[w.way].color));
 
 /**
- * Time per place, each on one line however it got there. What came which way,
- * such as YouTube on a TV and in a browser, and how many entries, is in a small
- * card that opens on hover, or on a tap where nothing can hover.
+ * Time per place, each on one line however it got there. A click goes straight
+ * to the place's entries. A card that opened on hover got in the way of the
+ * rows below it, so what came which way, such as YouTube on a TV and in a
+ * browser, opens on a tap where nothing can hover.
  */
 export function PlaceList({ places, hrefFor }: { places: PlaceTotals[]; hrefFor?: (place: string, way?: Way) => string }) {
   const router = useRouter();
@@ -378,20 +379,16 @@ export function PlaceList({ places, hrefFor }: { places: PlaceTotals[]; hrefFor?
     <ol ref={list} style={{ display: "grid", gap: 4, gridTemplateColumns: "minmax(0,1fr)" }}>
       {places.map((p, i) => {
         const only = p.ways.length === 1 && p.ways[0]!.way !== "app" ? p.ways[0]!.way : null;
-        const mine = (e: PointerEvent) => e.pointerType === "mouse";
+        const goes = Boolean(hrefFor && !p.others);
         return (
-          <li
-            key={p.name} data-open={open === p.name || undefined} style={{ position: "relative" }}
-            onPointerEnter={(e) => { if (mine(e)) setOpen(p.name); }}
-            onPointerLeave={(e) => { if (mine(e)) setOpen((was) => (was === p.name ? null : was)); }}
-          >
+          <li key={p.name} data-open={open === p.name || undefined} style={{ position: "relative" }}>
             <button
               type="button" className="place-row" aria-expanded={open === p.name} aria-controls={`${id}-${i}`}
               onPointerDown={(e) => { pointer.current = e.pointerType; }}
-              // A mouse has it open already by hovering, so a click goes where the card leads instead.
+              // A mouse goes where the card leads. Everything else, and a row that leads nowhere, opens the card.
               onClick={() => {
-                if (pointer.current !== "mouse") setOpen((was) => (was === p.name ? null : p.name));
-                else if (hrefFor && !p.others) router.push(hrefFor(p.name));
+                if (pointer.current === "mouse" && goes) router.push(hrefFor!(p.name));
+                else setOpen((was) => (was === p.name ? null : p.name));
                 pointer.current = "";
               }}
             >
