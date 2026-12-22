@@ -7,6 +7,7 @@ import { CATEGORIES, CATEGORY_LABELS, type Category } from "@/lib/categories";
 import { dayLabel, duration, plural } from "@/lib/format";
 import { WAYS, type PlaceTotals, type Totals as Sum, type Way } from "@/lib/places";
 import { C, CATEGORY_COLOR, muted } from "@/lib/theme";
+import { Segmented } from "./Choice";
 import { Chevron } from "./ui";
 
 type Totals = Record<Category, number>;
@@ -73,6 +74,13 @@ function buckets(days: Day[]): Bucket[] {
 
 const BARS = "M5 20v-7M12 20V5M19 20v-10";
 const ROWS = "M4 6h16M4 12h16M4 18h16M10 6v12";
+/** An icon for a segment, named for screen readers and for a pointer resting on it. */
+const ViewIcon = ({ d, name }: { d: string; name: string }) => (
+  <span title={name} style={{ display: "grid", placeItems: "center" }}>
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
+    <span className="sr-only">{name}</span>
+  </span>
+);
 
 /**
  * `hrefFor` is where a bar leads. A mouse goes there with a click, since
@@ -114,17 +122,19 @@ export function TimeChart({ title, days, goalSeconds, hrefFor }: { title: string
   }, [isPicked]);
 
   return (
-    <figure ref={figure} className="time-chart" data-crowded={shown.length + Number(left.length > 0) + Number(goal > 0) > 6 || undefined}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 2 }}>
+    <figure ref={figure} className="time-chart" data-crowded={shown.length + Number(left.length > 0) + Number(goal > 0) > 6 || undefined} data-picked={(picked && !table) || undefined}>
+      {/* Clear of the key below, which would otherwise crowd the toggle. */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 10 }}>
         <h2 style={{ fontSize: 17, whiteSpace: "nowrap" }}>{title}</h2>
-        <span role="status" className="one-line" style={{ marginLeft: "auto", fontSize: 14 }}>
+        <span role="status" className="one-line chart-readout" style={{ fontSize: 14 }}>
           {picked && !table && (hrefFor ? (
             <Link href={hrefFor(picked.key, picked.last)} className="row-link readout"><strong>{duration(totalOf(picked))}</strong> <span style={{ color: C.muted }}>{picked.label}</span><Chevron /></Link>
           ) : <><strong>{duration(totalOf(picked))}</strong> <span style={{ color: C.muted }}>{picked.label}</span></>)}
         </span>
-        <button type="button" className="round" aria-label="Show as a table" aria-pressed={table} title={table ? "Show as a graph" : "Show as a table"} onClick={() => setTable(!table)} style={{ margin: "-6px -10px -6px 0", color: C.muted }}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={table ? BARS : ROWS} /></svg>
-        </button>
+        <Segmented
+          label="Show as" value={table} onChange={setTable} style={{ flex: "none" }}
+          options={[{ value: false, label: <ViewIcon d={BARS} name="Graph" /> }, { value: true, label: <ViewIcon d={ROWS} name="Table" /> }]}
+        />
       </div>
       {table ? (
         // Exactly as tall as the graph it stands in for, so nothing below it moves.
