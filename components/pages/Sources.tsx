@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { ConnectionView } from "@/lib/connections";
 import { plural } from "@/lib/format";
 import { LANGUAGE_CODES, languageName } from "@/lib/languages";
@@ -14,7 +14,7 @@ import { Segmented } from "../Choice";
 import { Icon, ICON } from "../Icon";
 import { LanguageSelect } from "../LanguageSelect";
 import { SaveFile } from "../SaveFile";
-import { Card, Field, Notice } from "../ui";
+import { Card, Chevron, Field, Notice } from "../ui";
 import { useAction } from "../useAction";
 import { useFocusFirst } from "../useFocusFirst";
 
@@ -223,6 +223,20 @@ function ConnectionCard({ connection: c, ...rest }: { connection: ConnectionView
   );
 }
 
+/** Thirteen of these in a row read as a list to pick from, like Settings, rather than thirteen of the same button. */
+function AddRow({ open, name, label, about, onToggle }: { open: boolean; name: string; label: string; about: string; onToggle: () => void }) {
+  const id = useId();
+  return (
+    <button type="button" className="tap-row add-row" aria-expanded={open} aria-label={name} aria-describedby={id} onClick={onToggle}>
+      <span style={{ minWidth: 0 }}>
+        <strong>{label}</strong>
+        <span id={id} style={{ display: "block", color: C.muted, fontSize: 14, lineHeight: 1.4 }}>{about}</span>
+      </span>
+      <Chevron />
+    </button>
+  );
+}
+
 export function Sources({ problem, browser, ...props }: Props & { problem?: string; browser?: string | null }) {
   const router = useRouter();
   const [adding, setAdding] = useState<string | null>(null);
@@ -235,25 +249,16 @@ export function Sources({ problem, browser, ...props }: Props & { problem?: stri
       <Card title={connections.length ? "Add another" : "Connect a source"}>
         <ul>
           {offered.map((entry, i) => (
-            <li key={entry.type} style={{ borderTop: i ? `1px solid ${C.line}` : 0, padding: "9px 0" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <strong>{entry.label}</strong>
-                  <p style={{ color: C.muted, fontSize: 14, lineHeight: 1.4 }}>{entry.summary}</p>
-                </div>
-                {adding !== entry.type && <button type="button" className="button small" onClick={() => setAdding(entry.type)} aria-label={`Connect ${entry.label}`}>Connect</button>}
-              </div>
-              {adding === entry.type && <ConnectionForm entry={entry} {...rest} onDone={() => { setAdding(null); router.refresh(); }} />}
+            <li key={entry.type} style={{ borderTop: i ? `1px solid ${C.line}` : 0 }}>
+              <AddRow open={adding === entry.type} name={`Connect ${entry.label}`} label={entry.label} about={entry.summary} onToggle={() => setAdding(adding === entry.type ? null : entry.type)} />
+              {adding === entry.type && <div style={{ paddingBottom: 12 }}><ConnectionForm entry={entry} {...rest} onDone={() => { setAdding(null); router.refresh(); }} /></div>}
             </li>
           ))}
-          <li style={{ borderTop: `1px solid ${C.line}`, paddingTop: 9 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <strong>Browser extension</strong>
-                <p style={{ color: C.muted, fontSize: 14, lineHeight: 1.4 }}>{browser ? `Installed. Last used ${browser.replace(" ", "\u00a0")}.` : "Counts YouTube, Netflix, Crunchyroll, and any site you add, on a\u00a0computer."}</p>
-              </div>
-              {adding !== "browser" && <button type="button" className="button small" onClick={() => setAdding("browser")} aria-label="Get the browser extension">Get</button>}
-            </div>
+          <li style={{ borderTop: `1px solid ${C.line}` }}>
+            <AddRow
+              open={adding === "browser"} name="Get the browser extension" label="Browser extension" onToggle={() => setAdding(adding === "browser" ? null : "browser")}
+              about={browser ? `Installed. Last used ${browser.replace(" ", "\u00a0")}.` : "Counts YouTube, Netflix, Crunchyroll, and any site you add, on a\u00a0computer."}
+            />
             {adding === "browser" && <GetExtension />}
           </li>
         </ul>

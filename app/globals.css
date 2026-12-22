@@ -271,6 +271,9 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 /* A row that opens something. What lights up reaches past the text on both sides, so it does not look cramped. */
 .tap-row { position: relative; isolation: isolate; }
 .tap-row::before { content: ""; position: absolute; z-index: -1; inset: 0 -8px; border-radius: 10px; }
+.add-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; width: 100%; padding: 9px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.add-row > svg { transition: rotate .22s var(--spring); }
+.add-row[aria-expanded="true"] > svg { rotate: 90deg; }
 
 @media (hover: hover) {
   .button:not(:disabled, [aria-pressed="true"]):hover { background: var(--sunken); }
