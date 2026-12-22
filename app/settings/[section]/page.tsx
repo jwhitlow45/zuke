@@ -34,7 +34,7 @@ const SECTIONS: Record<string, Section> = {
     },
   },
   choices: {
-    title: "Language choices", note: "When a show or library does not say what language it is in, Zuke goes by the choice here. A dub picked on purpose is not counted.",
+    title: "Language choices", note: "The language Zuke uses when a show does not say what language it is in.",
     show: async (user) => (
       <Rules rules={await query<Rule>(
         `SELECT r.id, r.scope, r.value, r.action, r.language, c.name AS connection FROM language_rules r LEFT JOIN connections c ON c.id = r.connection_id
