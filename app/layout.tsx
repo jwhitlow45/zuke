@@ -1,18 +1,21 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { chosenVessel } from "@/lib/session";
+import { iconVersion } from "@/components/vesselIcon";
 import { Stage } from "@/components/Stage";
 import "./globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const icons = `/icons/${await chosenVessel()}`;
+  const vessel = await chosenVessel();
+  const icons = `/icons/${vessel}`;
+  const v = `?v=${await iconVersion(vessel)}`;
   return {
     title: "Zuke",
     // The browser extension recognizes a Zuke by this.
     applicationName: "Zuke",
     description: "Immersion tracking for language learners",
     appleWebApp: { capable: true, title: "Zuke", statusBarStyle: "default" },
-    icons: { icon: { url: `${icons}/icon.svg`, type: "image/svg+xml" }, apple: `${icons}/180.png` },
+    icons: { icon: { url: `${icons}/icon.svg${v}`, type: "image/svg+xml" }, apple: `${icons}/180.png${v}` },
   };
 }
 

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { ImageResponse } from "next/og";
 import { C, CATEGORY_COLOR } from "@/lib/theme";
 import type { VesselId } from "@/lib/vessels";
@@ -42,4 +43,20 @@ export async function iconSvg(id: VesselId, place: "tab" | "phone"): Promise<str
 export async function iconPng(id: VesselId, place: "tab" | "phone", size: number, headers?: HeadersInit): Promise<Response> {
   const svg = await iconSvg(id, place);
   return new ImageResponse(<img alt="" width={size} height={size} src={`data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`} />, { width: size, height: size, headers });
+}
+
+const versions = new Map<VesselId, Promise<string>>();
+
+/**
+ * A short fingerprint of the drawing, added to icon addresses. Phones and
+ * browsers keep an icon for as long as its address stays the same, so a new
+ * drawing needs a new address to be fetched at all.
+ */
+export function iconVersion(id: VesselId): Promise<string> {
+  let version = versions.get(id);
+  if (!version) {
+    version = Promise.all([iconSvg(id, "tab"), iconSvg(id, "phone")]).then((drawn) => createHash("sha256").update(drawn.join("")).digest("hex").slice(0, 10));
+    versions.set(id, version);
+  }
+  return version;
 }
