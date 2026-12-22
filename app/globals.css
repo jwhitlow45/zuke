@@ -515,6 +515,11 @@ html:has(.screen[data-full="window"]) { overflow: hidden; }
 .text-size > button + button::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 1px; background: var(--line-strong); }
 .text-size > button:not(:disabled):active { background: var(--sunken); }
 .text-size > button:disabled { color: color-mix(in srgb, var(--text) 35%, transparent); }
+/* Earlier, how far, later: one control, so the value reads as what the buttons change. */
+.stepper { display: inline-flex; align-items: stretch; height: 40px; border: 1px solid var(--line-strong); border-radius: 12px; overflow: hidden; background: var(--surface); }
+.stepper > button { display: grid; place-items: center; width: 46px; padding: 0; border: 0; background: none; color: var(--text); }
+.stepper > button:active { background: var(--sunken); }
+.stepper > [role="status"] { display: grid; place-items: center; min-width: 66px; padding: 0 8px; border-inline: 1px solid var(--line); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .line { display: grid; grid-template-columns: var(--time) minmax(0, 1fr); gap: 6px; padding: 5px 8px 5px 0; border-radius: 10px; }
 .line[data-current] { background: var(--accent-wash); }
 /* As tall as one row of text, so the time sits level with the first one at every size. */

@@ -6,6 +6,7 @@ import type { SubtitleFile } from "@/lib/sources/jimaku";
 import { C } from "@/lib/theme";
 import type { Transcript } from "@/lib/transcripts";
 import { api } from "./api";
+import { Icon, ICON } from "./Icon";
 import { Filling, Soon } from "./Lively";
 import { Notice } from "./ui";
 import { useAction } from "./useAction";
@@ -41,11 +42,17 @@ export function SubtitleOptions({ connection, item, language, transcript, shift,
       {transcript && (
         <section>
           <h3 style={{ fontSize: 16, minHeight: 42, display: "flex", alignItems: "center", paddingRight: 46 }}>Timing</h3>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <button type="button" className="button small" aria-label="Show the lines half a second earlier" onClick={() => onShift(shift - STEP)}>Earlier</button>
-            <span role="status" style={{ minWidth: 62, textAlign: "center", fontSize: 14, fontVariantNumeric: "tabular-nums", color: C.muted }}>{signed(shift)}</span>
-            <button type="button" className="button small" aria-label="Show the lines half a second later" onClick={() => onShift(shift + STEP)}>Later</button>
-            <button type="button" className="button small" aria-pressed={matching} onClick={() => onMatch(!matching)} style={{ marginLeft: "auto" }}>By ear</button>
+          <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+            <span className="stepper" role="group" aria-label="Subtitle timing">
+              <button type="button" aria-label="Show the lines half a second earlier" title="Earlier" onClick={() => onShift(shift - STEP)}><Icon d={ICON.minus} size={18} weight={2.4} /></button>
+              <span role="status">{signed(shift)}</span>
+              <button type="button" aria-label="Show the lines half a second later" title="Later" onClick={() => onShift(shift + STEP)}><Icon d={ICON.plus} size={18} weight={2.4} /></button>
+            </span>
+            {/* Beside the stepper when there is room. On a narrow phone it takes a row of its own, laid out like a setting. */}
+            <label className="switch-row" style={{ flex: "1 1 170px", gap: 10, fontSize: 15 }}>
+              Sync by tapping
+              <input type="checkbox" role="switch" className="switch" checked={matching} onChange={(e) => onMatch(e.target.checked)} />
+            </label>
           </div>
           {matching && <p style={{ fontSize: 14, color: C.muted, marginTop: 6 }}>Play the video, and tap each line's time as it{"\u00a0"}starts.</p>}
         </section>
