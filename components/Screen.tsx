@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { flushSync } from "react-dom";
 
 /**
@@ -19,12 +19,21 @@ type Doc = Document & { webkitFullscreenEnabled?: boolean; webkitFullscreenEleme
 type Lockable = ScreenOrientation & { lock?: (to: string) => Promise<void> };
 type Keyboard = { lock?: (keys: string[]) => Promise<void>; unlock?: () => void };
 
+const UPRIGHT = "(orientation: portrait)";
+/** The short side of the largest phones, in CSS pixels, and less than any tablet's. */
+const PHONE_WIDTH = 600;
+
 const fullscreenElement = () => document.fullscreenElement ?? (document as Doc).webkitFullscreenElement ?? null;
 const keyboard = () => (navigator as Navigator & { keyboard?: Keyboard }).keyboard;
 
-/** `holdEscape` keeps Escape for closing a word first, where the page itself gets the keys. */
-export function useFullScreen(frame: RefObject<HTMLElement | null>, holdEscape: boolean) {
+/**
+ * `holdEscape` keeps Escape for closing a word first, where the page itself gets the keys.
+ * `followTurns` fills the screen when a phone turns sideways and leaves when it turns upright again.
+ */
+export function useFullScreen(frame: RefObject<HTMLElement | null>, holdEscape: boolean, followTurns: boolean) {
   const [full, setFull] = useState<Full>(null);
+  const fullNow = useRef(full);
+  fullNow.current = full;
   useEffect(() => {
     const changed = () => {
       const on = fullscreenElement() === frame.current && frame.current !== null;
@@ -36,7 +45,7 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, holdEscape: 
     return () => { document.removeEventListener("fullscreenchange", changed); document.removeEventListener("webkitfullscreenchange", changed); };
   }, [frame]);
 
-  const enter = useCallback(async () => {
+  const enter = useCallback(async (byTurning = false) => {
     const el = frame.current as (HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void }) | null;
     if (!el) return;
     const doc = document as Doc;
@@ -47,8 +56,9 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, holdEscape: 
     } catch {
       return setFull("window");
     }
-    // A phone turns sideways. A computer refuses, which changes nothing.
-    (screen.orientation as Lockable | undefined)?.lock?.("landscape").catch(() => {});
+    // A phone held upright turns sideways. One already sideways is left free, so turning it upright leaves again.
+    // A computer refuses, which changes nothing.
+    if (!byTurning && matchMedia(UPRIGHT).matches) (screen.orientation as Lockable | undefined)?.lock?.("landscape").catch(() => {});
     if (holdEscape) keyboard()?.lock?.(["Escape"]).catch(() => {});
   }, [frame, holdEscape]);
 
@@ -67,6 +77,19 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, holdEscape: 
     for (const t of tags) t.content = "#000000";
     return () => tags.forEach((t, i) => { t.content = was[i]!; });
   }, [full]);
+
+  // Read from the screen rather than the page's shape, which a keyboard coming up also changes. Only on a phone:
+  // a tablet held sideways has room for the transcript beside the video.
+  useEffect(() => {
+    const orientation = screen.orientation as ScreenOrientation | undefined;
+    if (!followTurns || !orientation || Math.min(screen.width, screen.height) >= PHONE_WIDTH) return;
+    const turned = () => {
+      if (!orientation.type.startsWith("portrait")) { if (!fullNow.current) void enter(true); }
+      else if (fullNow.current) exit();
+    };
+    orientation.addEventListener("change", turned);
+    return () => orientation.removeEventListener("change", turned);
+  }, [followTurns, enter, exit]);
 
   const toggle = useCallback(() => { if (full) exit(); else void enter(); }, [full, enter, exit]);
   return { full, toggle, exit };
@@ -92,7 +115,6 @@ export function useSubtitlePrefs() {
 }
 
 const BIG_KEY = "zuke-video-big";
-const UPRIGHT = "(orientation: portrait)";
 let bigListeners: (() => void)[] = [];
 const subscribeBig = (listen: () => void) => {
   bigListeners = [...bigListeners, listen];

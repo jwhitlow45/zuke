@@ -381,8 +381,8 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
   }, [controls]);
 
   const screenFrame = useRef<HTMLDivElement>(null);
-  const { full, toggle: toggleFull, exit: exitFull } = useFullScreen(screenFrame, drawOver);
   const showing = useShown();
+  const { full, toggle: toggleFull, exit: exitFull } = useFullScreen(screenFrame, drawOver, showing);
   useEffect(() => { if (!showing) exitFull(); }, [showing, exitFull]);
   const subtitles = useSubtitlePrefs();
   const bigVideo = useBigVideo();
