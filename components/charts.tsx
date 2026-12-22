@@ -344,7 +344,7 @@ export function BarList({ items }: { items: ({ name: string; href?: string } & S
           </>
         );
         return (
-          <li key={i.name} title={plural(i.count, "entry", "entries")}>
+          <li key={i.name}>
             {i.href ? <Link href={i.href} className="place-row">{row}</Link> : <div className="place-row">{row}</div>}
           </li>
         );
