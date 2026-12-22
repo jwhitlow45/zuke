@@ -179,7 +179,7 @@ export async function startStream(user: User, id: string, itemId: string, search
   const session = search.get("stream") ?? "";
   if (!SESSION.test(session)) throw new InvalidInput("Missing session.");
   try {
-    return await playlist(opened, await opened.library.play(opened.connection, itemId, { audio: search.get("audio") || null, session, hevc: search.get("hevc") === "1" }));
+    return await playlist(opened, await opened.library.play(opened.connection, itemId, { audio: search.get("audio") || null, session, hevc: search.get("hevc") === "1", exact: search.get("exact") === "1" }));
   } catch (err) {
     throw err instanceof InvalidInput ? err : new InvalidInput(explainError(err));
   }

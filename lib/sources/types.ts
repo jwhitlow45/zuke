@@ -100,8 +100,12 @@ export type Library = {
   video(connection: Connection, id: string): Promise<LibraryVideo>;
   /** Pictures to try, best first. */
   pictures(id: string, kind: LibraryItem["kind"], width: number): string[];
-  /** The path of an HLS playlist. `hevc` says the browser can play it, which spares the server from converting. */
-  play(connection: Connection, id: string, options: { audio: string | null; session: string; hevc: boolean }): Promise<string>;
+  /**
+   * The path of an HLS playlist. `hevc` says the browser can play it, which spares the server from converting.
+   * `exact` asks for pieces that start exactly where the playlist says, for Safari's own player, which places
+   * the first piece after a jump by the playlist rather than by the times inside it.
+   */
+  play(connection: Connection, id: string, options: { audio: string | null; session: string; hevc: boolean; exact: boolean }): Promise<string>;
   /** The paths a playlist may lead to. Nothing else is ever passed through. */
   streamable: RegExp;
   headers(connection: Connection): Record<string, string>;

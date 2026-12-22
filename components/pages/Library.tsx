@@ -189,7 +189,8 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
     let hls: Hls | null = null;
     // A video this browser said it could play and then could not is converted instead.
     const hevc = failures.current.length === 0 && (el.canPlayType(HEVC) !== "" || (window.MediaSource?.isTypeSupported(HEVC) ?? false));
-    const path = `media/${connection}/play/${item.id}?${new URLSearchParams({ stream: session, audio: track.id, hevc: hevc ? "1" : "0" })}`;
+    const native = isApple() || !window.MediaSource;
+    const path = `media/${connection}/play/${item.id}?${new URLSearchParams({ stream: session, audio: track.id, hevc: hevc ? "1" : "0", exact: native ? "1" : "0" })}`;
     let later: ReturnType<typeof setTimeout> | undefined;
     const again = () => { clearTimeout(later); setRestarts((n) => n + 1); };
     /** Leaves this stream. The next one continues from the same place. */
@@ -251,7 +252,7 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
     }, 1000);
     el.addEventListener("loadedmetadata", ready);
     el.addEventListener("error", fail);
-    if (isApple() || !window.MediaSource) {
+    if (native) {
       if (el.canPlayType(NATIVE)) el.src = `/api/${path}`;
       else setProblem("This browser cannot play streams.");
     } else {

@@ -30,7 +30,7 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
   };
   const item = {
     ratingKey: "7", type: "episode", title: "The Cafe", grandparentTitle: "Polar Bear Cafe", grandparentRatingKey: "1", parentIndex: 1, index: 3, duration: 760_000,
-    Media: [{ Part: [{ id: 5, key: "/library/parts/5/file.mp4", container: "mp4", Stream: [
+    Media: [{ bitrate: 4000, Part: [{ id: 5, key: "/library/parts/5/file.mp4", container: "mp4", Stream: [
       { id: 50, streamType: 1, codec: "h264" }, { id: 51, streamType: 2, languageCode: "eng", selected: true, displayTitle: "English" }, { id: 52, streamType: 3, codec: "srt", key: "/library/streams/52", languageCode: "eng", title: "Signs" }, { id: 53, streamType: 3, codec: "srt", key: "/library/streams/53", languageCode: "eng" },
     ] }] }],
   };
@@ -51,6 +51,8 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
       if (path?.endsWith("/00001.ts")) return res.end(Buffer.from("a short piece"));
       if (path?.endsWith("/00002.ts")) { res.write(Buffer.alloc(60 * 1024 * 1024, 1)); res.write(Buffer.alloc(50 * 1024 * 1024, 2)); return res.end("end"); }
       if (path === "/accounts") return send({ Account: [{ id: 1, name: "owner" }] });
+      if (path === "/video/:/transcode/universal/decision") return send({ generalDecisionCode: 1000 });
+      if (path === "/video/:/transcode/universal/start.m3u8") return res.end("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nsession/a/base/index.m3u8\n");
       res.statusCode = path === "/library/sections" ? 200 : 404;
       res.end("{}");
     });
@@ -145,6 +147,19 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
     const since = asked.slice(before);
     assert.ok(since.some((a) => a.includes("/transcode/universal/ping")));
     assert.ok(!since.some((a) => a.includes("/:/timeline")));
+  });
+
+  it("asks Plex for pieces that start on time for Safari's own player, and copies the video for the rest", async () => {
+    const started = async (exact: string) => {
+      const before = asked.length;
+      const reply = await media.startStream(user, plexId, "7", new URLSearchParams({ stream: "pieces-on-time", audio: "", exact }));
+      assert.match(await reply.text(), /\/api\/media\/.+\/hls\/video\/:\/transcode\/universal\/session\/a\/base\/index\.m3u8/);
+      const start = asked.slice(before).find((a) => a.includes("/start.m3u8"))!;
+      const q = new URL(start.split(" ")[1]!, "http://plex").searchParams;
+      return [q.get("directStream"), q.get("fastSeek"), q.get("maxVideoBitrate")];
+    };
+    assert.deepEqual(await started("1"), ["0", "0", "6000"]);
+    assert.deepEqual(await started("0"), ["1", "1", null]);
   });
 
   it("answers an address no server could have with nothing found", async () => {

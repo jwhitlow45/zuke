@@ -36,7 +36,7 @@ type Metadata = {
   lastViewedAt?: number;
   Genre?: Tag[];
   Country?: Tag[];
-  Media?: { selected?: boolean; Part?: { id: number; key: string; container?: string; selected?: boolean; Stream?: Stream[] }[] }[];
+  Media?: { selected?: boolean; bitrate?: number; Part?: { id: number; key: string; container?: string; selected?: boolean; Stream?: Stream[] }[] }[];
   User?: { id?: string; title?: string };
   Player?: { state?: string; machineIdentifier?: string };
 };
@@ -168,16 +168,21 @@ const library: Library = {
       audio: streams(item).filter((x) => x.streamType === 2).map((x) => ({ id: String(x.id), label: x.title || x.displayTitle || "Audio" })),
     };
   },
-  async play(c, id, { audio, session, hevc }) {
+  async play(c, id, { audio, session, hevc, exact }) {
     const item = (await get(c, `/library/metadata/${numeric(id)}`)).MediaContainer.Metadata?.[0];
     const part = partOf(item);
     // Plex has no way to ask for a track just once. It remembers the choice, as it does in its own apps.
     if (audio && part && streams(item).some((x) => x.streamType === 2 && String(x.id) === audio && !x.selected))
       await requestBytes(address(c, `/library/parts/${part.id}?audioStreamID=${numeric(audio)}&allParts=1`), { allowPrivate: c.allow_private, headers: headers(c), method: "PUT" });
     // Everything else goes in the older container, which every browser plays without fuss.
-    const codecs = hevc && streams(item).some((x) => x.streamType === 1 && x.codec === "hevc") ? "container=mp4&videoCodec=h264,hevc" : "container=mpegts&videoCodec=h264";
+    const codecs = hevc && !exact && streams(item).some((x) => x.streamType === 1 && x.codec === "hevc") ? "container=mp4&videoCodec=h264,hevc" : "container=mpegts&videoCodec=h264";
+    // Video copied as it is can only be cut where the file has a keyframe, so a piece Plex starts after a jump begins
+    // up to ten seconds before its place in the playlist. Converted video gets a keyframe at the start of every piece,
+    // at about the bitrate it had. Plex's seek straight to a keyframe would undo that.
+    const bitrate = (item?.Media?.find((m) => m.selected) ?? item?.Media?.[0])?.bitrate;
+    const converted = exact ? { directStream: "0", fastSeek: "0", ...(bitrate ? { maxVideoBitrate: String(Math.min(20_000, Math.max(3000, Math.round(bitrate * 1.5)))) } : {}) } : {};
     const query = new URLSearchParams({
-      path: `/library/metadata/${id}`, mediaIndex: "0", partIndex: "0", protocol: "hls", fastSeek: "1", directPlay: "0", directStream: "1", directStreamAudio: "1", subtitles: "none", videoQuality: "100",
+      path: `/library/metadata/${id}`, mediaIndex: "0", partIndex: "0", protocol: "hls", fastSeek: "1", directPlay: "0", directStream: "1", directStreamAudio: "1", subtitles: "none", videoQuality: "100", ...converted,
       session, "X-Plex-Session-Identifier": session, "X-Plex-Client-Profile-Extra": `add-transcode-target(type=videoProfile&context=streaming&protocol=hls&${codecs}&audioCodec=aac&replace=true)`,
     });
     // Newer servers refuse a stream nobody asked about first. The answer also says why, when there can be none.
