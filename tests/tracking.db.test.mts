@@ -9,8 +9,8 @@ import { available, body, finish, serve } from "./helpers.mts";
 
 const { pool, query, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
-const { observe } = await import("../lib/live");
-const { insertEntry } = await import("../lib/entries");
+const { alreadyHeard, observe } = await import("../lib/live");
+const { deleteEntry, insertEntry } = await import("../lib/entries");
 const { changeRule, resolve } = await import("../lib/review");
 const { choices, DAY, dashboard, setCounting } = await import("../lib/stats");
 const { localDay } = await import("../lib/time");
@@ -73,6 +73,27 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     const { songLanguage } = await import("../lib/sources/spotify");
     assert.deepEqual(songLanguage({ name: "Lemon", artists: [{ id: null, name: "Kenshi Yonezu" }], album: { name: "Lemon" }, external_ids: { isrc: "JPU901800001" } }, rules, ["ja"]), { language: "ja" });
   });
+  it("logs a song from the recently played list only where nothing else heard it", async () => {
+    const [row] = await query<{ id: string }>("INSERT INTO connections (user_id, type, name) VALUES ($1, 'spotify', 'Spotify') RETURNING id", [userId]);
+    const spotify = { id: row!.id, user_id: userId, type: "spotify" };
+    const at = (minute: number) => new Date(Date.parse("2026-12-21T22:00:00Z") + minute * 60_000);
+    const song = (key: string, minute: number, seconds: number) => ({ key, entry: { category: "listening" as const, title: key, source: "spotify", occurred_at: at(minute), seconds } });
+    const live = (key: string, minute: number, seconds: number) => ({ category: "listening" as const, title: key, source: "spotify", occurred_at: at(minute), seconds, connection_id: spotify.id, external_id: `spotify:${spotify.id}:${key}:${at(minute).getTime()}` });
+    const id = await transaction(async (db) => {
+      // From before songs were logged one at a time: a stretch of them.
+      await insertEntry(db, userId, live("songs/ja", 0, 140));
+      await insertEntry(db, userId, live("track/x", 10, 200));
+      return insertEntry(db, userId, live("track/y", 30, 200));
+    });
+    assert.ok(await deleteEntry(userId, id!));
+    const heard = (play: ReturnType<typeof song>) => transaction((db) => alreadyHeard(db, spotify, play));
+    assert.equal(await heard(song("track/a", -1.5, 200)), true, "inside the stretch");
+    assert.equal(await heard(song("track/x", 25, 200)), true, "the same song, ending long after a pause");
+    assert.equal(await heard(song("track/y", 30, 200)), true, "deleted from History");
+    assert.equal(await heard(song("track/z", 2.1, 200)), false, "only touching the stretch");
+    assert.equal(await heard(song("track/x", 50, 200)), false, "the same song played again later");
+  });
+
   it("changes a remembered answer, moving the time it counted from one language to the other", async () => {
     const id = await auth.createAccount({ username: "switching", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }, { language: "ko", goal_minutes: 30 }], invite: await auth.createInvite(userId, null) });
     const add = (series: string, language: string) => transaction((db) => insertEntry(db, id, { category: "watching", title: "E1", series, source: "plex", occurred_at: new Date(), seconds: 600, language }));

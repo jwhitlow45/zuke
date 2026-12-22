@@ -1,9 +1,10 @@
+import { judge, type Observed } from "../entries";
 import { languageOfCountry, languageOfScript, normalizeLanguage } from "../languages";
 import { pickRule, type Rule } from "../decide";
-import type { Playing } from "../live";
+import { MIN_SECONDS, type Playing } from "../live";
 import { request, requestJson } from "../net";
 import { SPOTIFY_MUSIC, SPOTIFY_PODCASTS } from "../places";
-import { str, type Connection, type Source } from "./types";
+import { str, type Connection, type Heard, type Source } from "./types";
 
 /**
  * Spotify, by asking the account what is playing on any of its devices.
@@ -13,10 +14,13 @@ import { str, type Connection, type Source } from "./types";
  * in a script that settles the language, or a rule names the artist's language.
  * Otherwise the country in the song's ISRC, where its label registered it, is
  * taken as a guess that waits in To check.
+ *
+ * Every few minutes the list of recently played songs is read as well, for songs
+ * the live check missed, such as ones played offline.
  */
 
 export const SPOTIFY_SONGS = "Songs on Spotify";
-export const SPOTIFY_SCOPE = "user-read-currently-playing user-read-playback-state";
+export const SPOTIFY_SCOPE = "user-read-currently-playing user-read-playback-state user-read-recently-played";
 const ACCOUNTS = "https://accounts.spotify.com";
 
 /** Both parts are needed for every refresh, so they are encrypted together as the connection's secret. */
@@ -48,19 +52,21 @@ export async function finishSpotify(clientId: string, clientSecret: string, code
 export const spotifyAuthorizeUrl = (clientId: string, redirect: string, state: string) =>
   `${ACCOUNTS}/authorize?${new URLSearchParams({ client_id: clientId, response_type: "code", redirect_uri: redirect, scope: SPOTIFY_SCOPE, state })}`;
 
-const access = new Map<string, { token: string; until: number }>();
+/** `from` holds the refresh tokens it is good for: the one it came from, and any Spotify handed back in its place. */
+const access = new Map<string, { token: string; until: number; from: string[] }>();
 
 async function accessToken(c: Connection): Promise<{ token: string; secret?: string }> {
-  const known = access.get(c.id);
-  if (known && known.until > Date.now()) return { token: known.token };
   const saved = JSON.parse(c.secret) as Credentials;
+  const known = access.get(c.id);
+  // A new sign-in can grant more, such as the recently played list, so a token from before it is not reused.
+  if (known && known.until > Date.now() && known.from.includes(saved.refreshToken)) return { token: known.token };
   const t = await tokens(str(c.config, "clientId"), saved.clientSecret, { grant_type: "refresh_token", refresh_token: saved.refreshToken });
-  access.set(c.id, { token: t.access_token, until: Date.now() + (t.expires_in - 60) * 1000 });
+  access.set(c.id, { token: t.access_token, until: Date.now() + (t.expires_in - 60) * 1000, from: [saved.refreshToken, t.refresh_token ?? saved.refreshToken] });
   const changed = t.refresh_token && t.refresh_token !== saved.refreshToken;
   return { token: t.access_token, secret: changed ? JSON.stringify({ ...saved, refreshToken: t.refresh_token! }) : undefined };
 }
 
-type Track = { type: "track"; id: string | null; name: string; artists: { id: string | null; name: string }[]; album: { name: string }; external_ids?: { isrc?: string }; external_urls?: { spotify?: string } };
+type Track = { type: "track"; id: string | null; name: string; duration_ms?: number; artists: { id: string | null; name: string }[]; album: { name: string }; external_ids?: { isrc?: string }; external_urls?: { spotify?: string } };
 type Episode = { type: "episode"; id: string; name: string; languages?: string[]; language?: string; show: { id: string; name: string; languages?: string[] }; external_urls?: { spotify?: string } };
 type NowPlaying = { is_playing: boolean; item: Track | Episode | null };
 
@@ -83,6 +89,59 @@ export function songLanguage(track: Pick<Track, "name" | "artists" | "album" | "
   return label && targets.includes(label) ? { language: label, guessedFrom: regions.of(country) ?? country } : null;
 }
 
+type Song = Pick<Track, "id" | "name" | "artists" | "album" | "external_ids" | "external_urls">;
+type Found = NonNullable<ReturnType<typeof songLanguage>>;
+
+/** One song, named by its first artist, since that is who an answer in To check is remembered for. */
+function songItem(track: Song, found: Found): Observed {
+  return {
+    category: "listening", library: SPOTIFY_MUSIC, title: track.name, series: track.artists[0]?.name || "Unknown artist",
+    url: track.external_urls?.spotify ?? null, mediaRef: track.id ? { spotify: track.id } : {}, subtitleLanguage: null,
+    // A guess is never counted without an answer.
+    tracks: [{ language: found.guessedFrom ? null : found.language, title: null, selected: true }],
+    originalLanguage: found.guessedFrom ? found.language : null,
+    reviewReason: found.guessedFrom && `Guessed from the label, which is in ${found.guessedFrom}.`,
+  };
+}
+
+export type Played = { track: Track | null; played_at: string };
+
+/** The live check and the recently played list name a song the same way, so one can tell what the other already heard. */
+const songKey = (track: Song) => `track/${track.id ?? track.name}`;
+
+/**
+ * Songs from the recently played list that ended after `after` and before
+ * `before`, and how far the list has been read. Spotify gives only the time
+ * each song ended, so a song counts back from then to the end of the one
+ * before it, and never longer than the song.
+ */
+export function playedSongs(items: Played[], after: number, before: number, connectionId: string, context: { rules: Rule[]; targets: string[] }): { played: Heard[]; until: number } {
+  const plays = items.flatMap((i) => (i.track?.type === "track" && Number.isFinite(Date.parse(i.played_at)) ? [{ track: i.track, end: Date.parse(i.played_at) }] : [])).sort((a, b) => a.end - b.end);
+  const played: Heard[] = [];
+  let until = after;
+  plays.forEach(({ track, end }, i) => {
+    if (end <= after || end > before) return;
+    until = end;
+    const found = songLanguage(track, context.rules, context.targets);
+    const start = Math.max(end - (track.duration_ms ?? 0), plays[i - 1]?.end ?? -Infinity);
+    if (!found || end - start < MIN_SECONDS * 1000) return;
+    played.push({
+      key: songKey(track),
+      entry: {
+        ...judge(songItem(track, found), context), category: "listening", title: track.name, source: "spotify",
+        occurred_at: new Date(start), seconds: (end - start) / 1000, estimated: true, connection_id: connectionId,
+        external_id: `spotify:${connectionId}:played:${songKey(track)}:${end}`,
+      },
+    });
+  });
+  return { played, until };
+}
+
+/** How often the recently played list is read. Spotify keeps the last 50 songs, a few hours of music. */
+const HEARD_EVERY_MS = 5 * 60_000;
+/** The live check logs a song a minute or so after it ends, so newer ones wait for the next read. */
+const SETTLED_MS = 5 * 60_000;
+
 export const spotify: Source = {
   intervalSeconds: 20,
 
@@ -100,7 +159,9 @@ export const spotify: Source = {
     // 204 means nothing is playing.
     if (reply.status !== 204 && reply.status !== 200) throw new Error(`Spotify answered with status ${reply.status}.`);
     const now = reply.status === 200 && reply.text ? (JSON.parse(reply.text) as NowPlaying) : null;
-    if (!now?.item) return { playing: [], secret };
+    const counting = str(c.config, "songs") === "count";
+    const heard = counting ? await recentlyPlayed(c, token, { rules, targets }) : {};
+    if (!now?.item) return { playing: [], secret, ...heard };
 
     const item = now.item;
     const common = { category: "listening" as const, originalLanguage: null, subtitleLanguage: null, url: item.external_urls?.spotify ?? null };
@@ -111,22 +172,21 @@ export const spotify: Source = {
         key: `episode/${item.id}`, playing: now.is_playing,
         item: { ...common, library: SPOTIFY_PODCASTS, title: item.name, series: item.show.name, tracks: [{ language, title: null, selected: true }], originalLanguage: languageOfScript(item.name) ?? languageOfScript(item.show.name), mediaRef: { spotify: item.id } },
       };
-    } else if (str(c.config, "songs") === "count") {
+    } else if (counting) {
+      // A song in no known language is left out quietly, since asking about every one would be worse.
       const found = songLanguage(item, rules, targets);
-      const songs = { ...common, library: SPOTIFY_MUSIC, url: null, title: "Songs", mediaRef: {} };
-      // One entry for a stretch of songs, not one for each. A song in no known
-      // language is left out quietly, since asking about every one would be worse.
-      if (found && !found.guessedFrom) {
-        playing = { key: `songs/${found.language}`, playing: now.is_playing, item: { ...songs, series: SPOTIFY_SONGS, tracks: [{ language: found.language, title: null, selected: true }] } };
-      } else if (found) {
-        // A guess is kept apart for each artist, so one answer that is remembered settles the artist for good.
-        const artist = item.artists[0]?.name || "Unknown artist";
-        playing = {
-          key: `label/${found.language}/${artist}`, playing: now.is_playing,
-          item: { ...songs, series: artist, tracks: [{ language: null, title: null, selected: true }], originalLanguage: found.language, reviewReason: `Guessed from the label, which is in ${found.guessedFrom}.` },
-        };
-      }
+      if (found) playing = { key: songKey(item), playing: now.is_playing, item: songItem(item, found) };
     }
-    return { playing: playing ? [playing] : [], secret };
+    return { playing: playing ? [playing] : [], secret, ...heard };
   },
 };
+
+async function recentlyPlayed(c: Connection, token: string, context: { rules: Rule[]; targets: string[] }): Promise<{ played?: Heard[]; state?: Record<string, unknown> }> {
+  if (Date.now() - Number(c.state.heardAt ?? 0) < HEARD_EVERY_MS) return {};
+  const reply = await request("https://api.spotify.com/v1/me/player/recently-played?limit=50", { allowPrivate: false, headers: { Authorization: `Bearer ${token}` } });
+  // A sign-in from before Zuke asked to read this list is refused, and the live check goes on without it.
+  if (reply.status !== 200) return { state: { heardAt: Date.now() } };
+  const after = Number(c.state.heardUntil ?? c.created_at?.getTime() ?? Date.now());
+  const { played, until } = playedSongs((JSON.parse(reply.text) as { items: Played[] }).items ?? [], after, Date.now() - SETTLED_MS, c.id, context);
+  return { played, state: { heardAt: Date.now(), heardUntil: until } };
+}

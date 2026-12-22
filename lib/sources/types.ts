@@ -17,7 +17,11 @@ export type Connection = {
   secret: string;
   state: Record<string, unknown>;
   allow_private: boolean;
+  created_at?: Date;
 };
+
+/** A finished play read later from a player's own list of them. `key` is the one the live check would have used for it. */
+export type Heard = { key: string; entry: NewEntry };
 
 /** What a source hands back. The worker stores all of it in one transaction. */
 export type PollResult = {
@@ -25,6 +29,8 @@ export type PollResult = {
   playing?: Playing[];
   /** For logs: finished activity to record. */
   entries?: { entry: NewEntry; onDuplicate: OnDuplicate }[];
+  /** For players: plays the live check may have missed. Each is logged only where it did. */
+  played?: Heard[];
   /** External ids of entries whose time is now part of another one. */
   gone?: string[];
   /** What it is called where it comes from, for sources that can be renamed there. */

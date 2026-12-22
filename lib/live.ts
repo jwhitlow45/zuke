@@ -1,5 +1,5 @@
-import { transaction } from "./db";
-import { insertEntry, judge, languageContext, type Observed } from "./entries";
+import { transaction, type Queryable } from "./db";
+import { insertEntry, judge, languageContext, type NewEntry, type Observed } from "./entries";
 
 /**
  * Turns repeated "what is playing right now?" snapshots into watched time.
@@ -29,6 +29,30 @@ export type Playing = {
 };
 
 type Row = { key: string; started_at: Date; last_seen_at: Date; playing: boolean; seconds: number; item: Observed };
+
+/** What every entry the live check makes from one key begins with. */
+const liveKey = (connection: { id: string; type: string }, key: string) => `${connection.type}:${connection.id}:${key}:`;
+
+/**
+ * Whether a play read later from a player's own list was heard already: logged
+ * live, deleted after it was, or inside a longer entry. After a pause, the live
+ * entry may begin long before the list says the play ended.
+ */
+export async function alreadyHeard(db: Queryable, connection: { id: string; user_id: string; type: string }, { key, entry }: { key: string; entry: NewEntry }): Promise<boolean> {
+  const start = entry.occurred_at;
+  const end = new Date(start.getTime() + entry.seconds * 1000);
+  const found = await db.query(
+    `SELECT 1 FROM entries WHERE user_id = $1 AND connection_id = $2 AND (
+       starts_with(external_id, $3) AND occurred_at BETWEEN $4::timestamptz - interval '30 minutes' AND $5
+       OR occurred_at < $5::timestamptz - interval '30 seconds' AND occurred_at + seconds * interval '1 second' > $4::timestamptz + interval '30 seconds')
+     UNION ALL
+     SELECT 1 FROM deleted_viewings WHERE user_id = $1 AND starts_with(external_id, $3)
+       AND to_timestamp(substring(external_id from '(\\d+)$')::bigint / 1000.0) BETWEEN $4::timestamptz - interval '30 minutes' AND $5
+     LIMIT 1`,
+    [connection.user_id, connection.id, liveKey(connection, key), start, end],
+  );
+  return found.rows.length > 0;
+}
 
 export function creditSeconds(wasPlaying: boolean, lastSeen: Date, now: Date): number {
   if (!wasPlaying) return 0;
@@ -69,7 +93,7 @@ export async function observe(
         occurred_at: row.started_at,
         seconds: row.seconds,
         connection_id: connection.id,
-        external_id: `${connection.type}:${connection.id}:${row.key}:${row.started_at.getTime()}`,
+        external_id: `${liveKey(connection, row.key)}${row.started_at.getTime()}`,
       });
     }
   });

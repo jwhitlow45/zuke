@@ -106,7 +106,8 @@ export async function insertEntry(db: Queryable, userId: string, entry: NewEntry
 /** What a player hears back. `renew` asks it to count from here as a new viewing. */
 export type Counted = { tracked: boolean; reason?: string; renew?: boolean };
 
-const PLAYERS = ["player", "browser"];
+/** Sources that would bring a deleted entry back: a player still open, or Spotify's recently played list. */
+const REPLAYED = ["player", "browser", "spotify"];
 
 /** Logs the running total of a player, which goes on reporting whatever the person does with the entry meanwhile. */
 export async function countViewing(user: User, entry: NewEntry & { external_id: string }): Promise<Counted> {
@@ -127,7 +128,7 @@ export async function deleteEntry(userId: string, id: string): Promise<boolean> 
   return transaction(async (db) => {
     const gone = (await db.query<{ source: string; external_id: string | null }>("DELETE FROM entries WHERE id::text = $1 AND user_id = $2 RETURNING source, external_id", [id, userId])).rows[0];
     // Its page may still be open, and the next report would bring the entry back.
-    if (gone?.external_id && PLAYERS.includes(gone.source)) await db.query("INSERT INTO deleted_viewings (user_id, external_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [userId, gone.external_id]);
+    if (gone?.external_id && REPLAYED.includes(gone.source)) await db.query("INSERT INTO deleted_viewings (user_id, external_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [userId, gone.external_id]);
     return Boolean(gone);
   });
 }

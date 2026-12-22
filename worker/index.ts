@@ -4,7 +4,7 @@ import { open, pollContext } from "../lib/connections";
 import { pool, query, ready, transaction } from "../lib/db";
 import { dictionaryReady, loadDictionary } from "../lib/dictionary";
 import { insertEntry, judge, mediaAlreadyLogged, videoAlreadyLogged } from "../lib/entries";
-import { observe } from "../lib/live";
+import { alreadyHeard, observe } from "../lib/live";
 import { hasDictionary } from "../lib/languages";
 import { explainError } from "../lib/net";
 import { SOURCES } from "../lib/sources";
@@ -48,6 +48,7 @@ async function poll(row: Due) {
         return false;
       }
       for (const { entry, onDuplicate } of result.entries ?? []) await insertEntry(db, connection.user_id, entry, onDuplicate);
+      for (const play of result.played ?? []) if (!(await alreadyHeard(db, connection, play))) await insertEntry(db, connection.user_id, play.entry);
       if (result.gone?.length) await db.query("DELETE FROM entries WHERE user_id = $1 AND external_id = ANY($2::text[])", [connection.user_id, result.gone]);
       await db.query("UPDATE connections SET last_polled_at = now(), last_ok_at = now(), last_error = NULL, state = state || COALESCE($2::jsonb, '{}'), secret = COALESCE($3, secret), name = COALESCE($4, name) WHERE id = $1", [
         connection.id, result.state ? JSON.stringify(result.state) : null, secret, result.name?.trim().slice(0, 80) || null,
