@@ -2,13 +2,14 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { User } from "@/lib/auth";
 import { one } from "@/lib/db";
+import { plural } from "@/lib/format";
 import { WITH_DECKS } from "@/lib/sources/catalog";
 import { C } from "@/lib/theme";
 import { Reload, SignOut } from "./pages/Settings";
 import { SaveFile } from "./SaveFile";
 import { Chevron, PageTitle } from "./ui";
 
-type Summary = { broken: string | null; choices: number; shortcuts: string | null; decks: string | null; people: number; uncounted: number };
+type Summary = { broken: string | null; choices: number; shortcuts: number; decks: string | null; people: number; uncounted: number };
 
 const Row = ({ href, label, value, current }: { href: string; label: string; value?: ReactNode; current: boolean }) => (
   <li>
@@ -36,7 +37,7 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
   const s = (await one<Summary>(
     `SELECT (SELECT name FROM connections WHERE user_id = $1 AND enabled AND last_error IS NOT NULL ORDER BY created_at LIMIT 1) AS broken,
             (SELECT count(*)::int FROM language_rules WHERE user_id = $1) AS choices,
-            (SELECT string_agg(name, ', ' ORDER BY created_at) FROM api_tokens WHERE user_id = $1) AS shortcuts,
+            (SELECT count(*)::int FROM api_tokens WHERE user_id = $1) AS shortcuts,
             (SELECT string_agg(name, ', ' ORDER BY created_at) FROM connections WHERE user_id = $1 AND type = ANY($2::text[])) AS decks,
             (SELECT count(*)::int FROM uncounted WHERE user_id = $1) AS uncounted,
             (SELECT count(*)::int FROM users) AS people`,
@@ -60,7 +61,7 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
           {row("/settings/counting", "What counts", s.uncounted ? `${s.uncounted} left out` : "Everything")}
           {row("/settings/choices", "Language choices", s.choices ? `${s.choices} remembered` : "None yet")}
           {row("/settings/decks", "Flash card decks", s.decks ?? "None yet")}
-          {row("/settings/shortcuts", "Phone shortcuts", s.shortcuts ?? "None yet")}
+          {row("/settings/shortcuts", "Phone shortcuts", s.shortcuts ? plural(s.shortcuts, "token") : "None yet")}
           {row("/settings/time", "Time zone", user.timezone.split("/").at(-1)!.replaceAll("_", " "))}
         </Group>
         <Group title="Zuke">
