@@ -72,7 +72,7 @@ export const DRAWINGS: Record<VesselId, Drawing> = {
   "bubble-tea": {
     body: "M32 66H128L115 186Q114 196 104 196H56Q46 196 45 186Z", top: 70, bottom: 196,
     inside: <>{[[56, 184], [72, 187], [88, 184], [104, 187], [64, 171], [80, 173], [97, 170]].map(([x, y]) => dot(x!, y!, 7.5, "#2a1a14"))}</>,
-    over: () => <><path d="M37 66C37 42 56 32 80 32C104 32 123 42 123 66" {...line} /><path d="M26 66H134" {...line} strokeWidth={5} /><path d="M85.35 63.5L96 6" {...line} strokeWidth={9} /></>,
+    over: () => <><path d="M32 66C32 41 54 30 80 30C106 30 128 41 128 66" {...line} /><path d="M26 66H134" {...line} strokeWidth={5} /><path d="M85.35 63.5L96 6" {...line} strokeWidth={9} /></>,
   },
   phin: {
     body: "M36 104H124L115 188Q114 198 104 198H56Q46 198 45 188Z", top: 110, bottom: 198, view: [32, 172],
