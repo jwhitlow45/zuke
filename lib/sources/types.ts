@@ -124,7 +124,8 @@ export type Deck = {
 };
 
 /** `card` is null for cards from before their names were kept. */
-export type SentCard = { card: string | null; word: string; reading: string | null };
+/** `deck` is where it went, as the app knows it. Null for cards from before Zuke kept that. */
+export type SentCard = { card: string | null; word: string; reading: string | null; deck: string | null };
 
 /** Decks that can be looked after from inside Zuke. */
 export type DeckShelf = {
@@ -148,7 +149,7 @@ export type Source = {
    * Adds one saved word as a flashcard, and says what the app calls it. Null when somebody else's card was there already.
    * `making` is told about a deck before it is made, so one that comes to be always counts, whatever fails after.
    */
-  send?(connection: Connection, word: SavedWord, making: (deck: string) => Promise<void>): Promise<string | null>;
+  send?(connection: Connection, word: SavedWord, deck: string, making: (deck: string) => Promise<void>): Promise<string | null>;
   /** Removes that card again. Does nothing when it is gone. */
   unsend?(connection: Connection, card: SentCard): Promise<void>;
   /** Called once a connection is removed or paused, for sources that hold something open. */

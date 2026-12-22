@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import type { DeckChoice } from "@/lib/decks";
 import type { LookupResult } from "@/lib/dictionary";
 import { clock } from "@/lib/format";
 import { cut, matchedRange } from "@/lib/matched";
@@ -147,10 +148,12 @@ const posName = (p: string) => POS[p] ?? (p.startsWith("v1") ? "ichidan verb" : 
 const NOTES: Record<string, string> = { uk: "usually written in kana", col: "colloquial", sl: "slang", arch: "archaic", hon: "honorific", hum: "humble", pol: "polite", vulg: "vulgar", derog: "derogatory", abbr: "abbreviation", fam: "familiar", fem: "feminine", male: "masculine", dated: "dated", form: "formal", obs: "obsolete", rare: "rare", "on-mim": "onomatopoeia", id: "idiom", net: "internet slang", chn: "children's language" };
 
 /** The best match comes first in full view. Everything else is a scroll away. */
-function Definition({ results, ready, error, language, known, onSave, room = 0 }: {
+function Definition({ results, ready, error, language, known, onSave, room = 0, below = false }: {
   results: LookupResult[] | null; ready: boolean; error?: string; language: string; known: KnownWord[]; onSave: (result: LookupResult) => void;
   /** Space kept clear at the top right, for a close button. */
   room?: number;
+  /** Whether something above takes the line beside the close button. */
+  below?: boolean;
 }) {
   // Removing also forgets the sentences it was saved from earlier, so that takes a second tap.
   const [removing, setRemoving] = useState<number | null>(null);
@@ -162,7 +165,7 @@ function Definition({ results, ready, error, language, known, onSave, room = 0 }
     <ol style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
       {results.map((r, first) => { const saved = known.some((k) => sameWord(k, r)); return (
         <li key={r.id} style={first ? { borderTop: `1px solid ${C.line}`, paddingTop: 8 } : undefined}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40, paddingRight: first ? room : 48 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40, paddingRight: first || below ? room : 48 }}>
             <strong lang={language} style={{ fontSize: 24, lineHeight: 1.25, letterSpacing: 0, flex: "none", maxWidth: "60%", overflowWrap: "anywhere" }}>{r.word}</strong>
             {r.reading && <span lang={language} className="one-line" style={{ fontSize: 16, color: C.muted }}>{r.reading}</span>}
             <button type="button" className="button small" aria-pressed={saved} onClick={() => { const ask = saved && removing !== r.id; setRemoving(ask ? r.id : null); if (!ask) onSave(r); }} style={{ marginLeft: "auto", flex: "none", minWidth: 74, ...(saved ? { color: removing === r.id ? C.danger : C.good } : null) }}>{!saved ? "Save" : removing === r.id ? "Remove?" : "Saved"}</button>
@@ -214,6 +217,50 @@ function useKnownWords(language: string) {
   return { known, change, load, marks, toggleMarks };
 }
 
+/** Says which app and deck, in a select's value. */
+const deckKey = (connection: string, deck: string) => `${connection}\n${deck}`;
+const deckLabel = (name: string) => name.split("::").join(" \u203a ");
+
+/**
+ * Where a saved word of this language can go, when there is more than one deck
+ * for it. Starts on the deck of the last word saved, so a run of words from one
+ * show lands together without picking each time.
+ */
+function useWordDecks(language: string, wanted: boolean) {
+  const [apps, setApps] = useState<DeckChoice[]>([]);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const shown = useShown();
+  useEffect(() => {
+    if (!shown || !wanted) return;
+    let current = true;
+    // Saving still works without it, into each app's usual deck, so a failure is not worth a message.
+    api<{ apps: DeckChoice[]; last: { connection: string; deck: string } | null }>(`word-decks?language=${language}`).then((r) => {
+      if (!current) return;
+      setApps(r.apps);
+      const keys = r.apps.flatMap((a) => a.decks.map((d) => deckKey(a.connection, d.id)));
+      setChosen((before) => (before && keys.includes(before) ? before : [r.last && deckKey(r.last.connection, r.last.deck), r.apps[0] && deckKey(r.apps[0].connection, r.apps[0].usual)].find((k) => k && keys.includes(k)) ?? null));
+    }, () => {});
+    return () => { current = false; };
+  }, [language, wanted, shown]);
+  const many = apps.reduce((n, a) => n + a.decks.length, 0) > 1;
+  const [connection, deck] = chosen?.split("\n") ?? [];
+  return { apps, chosen: many ? chosen : null, choose: setChosen, deck: many && connection && deck ? { connection, deck } : null };
+}
+
+function DeckPicker({ apps, chosen, onChoose, room }: { apps: DeckChoice[]; chosen: string; onChoose: (key: string) => void; room: number }) {
+  const options = (a: DeckChoice) => a.decks.map((d) => <option key={d.id} value={deckKey(a.connection, d.id)}>{deckLabel(d.name)}</option>);
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 40, paddingRight: room, fontSize: 15 }}>
+      <span style={{ color: C.muted, flex: "none" }}>Save{"\u00a0"}to</span>
+      <span className="plain-select">
+        <select aria-label="Deck for saved words" value={chosen} onChange={(e) => onChoose(e.target.value)}>
+          {apps.length === 1 ? options(apps[0]!) : apps.map((a) => <optgroup key={a.connection} label={a.app}>{options(a)}</optgroup>)}
+        </select>
+      </span>
+    </div>
+  );
+}
+
 const HOLD_AFTER_SCROLL = 5000;
 
 /** `line` is the number of the line that was tapped, when that is what moved the video. */
@@ -247,6 +294,7 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
   const text = useTextSize();
   const canLookUp = hasDictionary(language);
   const { known, change: changeKnown, load: loadKnown, marks, toggleMarks } = useKnownWords(language);
+  const decks = useWordDecks(language, canLookUp);
   const marker = useMemo(() => (marks && known.length ? markerFor(known, language) : null), [marks, known, language]);
   const segmenter = useMemo(() => (typeof Intl.Segmenter === "function" ? new Intl.Segmenter(language, { granularity: "word" }) : null), [language]);
   const current = lines ? lines.findLastIndex((l) => l.start <= position + 0.15) : -1;
@@ -421,7 +469,7 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
       }
       const line = lines![picked!.line]!;
       const meaning = r.senses.slice(0, 3).map((s) => s.glosses.join("; ")).join("\n");
-      const { id } = await api<{ id: string }>("words", { body: { language, word: r.word, reading: r.reading, meaning, sentence: line.text, matched: r.matched, ...cite(line) } });
+      const { id } = await api<{ id: string }>("words", { body: { language, word: r.word, reading: r.reading, meaning, sentence: line.text, matched: r.matched, ...cite(line), deck: decks.deck } });
       changeKnown((all) => [...all, { ids: [id], word: r.word, reading: r.reading, kana: writtenInKana(r.matched), pos: r.senses.flatMap((s) => s.pos), forms: [] }]);
       // The rules for Japanese are here already. For the rest, only the server knows the other forms of a word.
       if (language !== "ja") loadKnown();
@@ -443,8 +491,9 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
   // A new element for each word, so it always starts at the top.
   const word = picked && (
     <div key={`${picked.line}/${picked.index}`}>
+      {decks.chosen && definition.results?.length ? <DeckPicker apps={decks.apps} chosen={decks.chosen} onChoose={decks.choose} room={48} /> : null}
       {saveError && <Notice tone="error">{saveError}</Notice>}
-      <Definition {...definition} language={language} known={known} onSave={(r) => void toggleSaved(r)} room={full ? 48 : 0} />
+      <Definition {...definition} language={language} known={known} onSave={(r) => void toggleSaved(r)} room={full ? 48 : 0} below={Boolean(decks.chosen && definition.results?.length)} />
     </div>
   );
   const subtitleText = explaining

@@ -1,11 +1,12 @@
-import { loadConnection } from "./connections";
-import { transaction } from "./db";
+import { loadConnection, open } from "./connections";
+import { one, query, transaction } from "./db";
 import { InvalidInput } from "./entries";
 import { normalizeLanguage } from "./languages";
 import { SOURCES } from "./sources";
 import { deckAround, deckMap, isInside } from "./sources/anki";
+import { CATALOG, WITH_DECKS } from "./sources/catalog";
 import { AUTOMATIC, str, type Connection, type Deck, type DeckShelf } from "./sources/types";
-import { countDeck, noteRemoval } from "./words";
+import { countDeck, deckFor, noteRemoval, receivesWords, type DeckFilter } from "./words";
 
 /** Looking after the decks of connected flash card apps, and keeping what Zuke knows about them in step. */
 
@@ -20,6 +21,8 @@ export type DeckView = Deck & {
   saved: boolean;
   /** Not to be deleted, because saved words arrive in it or in a deck inside it. */
   needed: boolean;
+  /** Saved words whose cards are in it, or in a deck inside it. */
+  words: number;
 };
 
 async function shelfOf(actor: Actor, id: string): Promise<{ connection: Connection; shelf: DeckShelf }> {
@@ -47,9 +50,15 @@ function compare(a: Deck, b: Deck): number {
   return at < 0 || at >= y.length ? x.length - y.length : byName.compare(x[at]!, y[at]!);
 }
 
+/** Whether a card sent to `deck` is in `holder`, the way each app keeps decks. */
+const holds = (type: string, holder: Deck, deck: string) => (type === "anki" ? isPartOf(deck, holder.name) : deck === holder.id);
+
 export async function listDecks(actor: Actor, id: string): Promise<DeckView[]> {
   const { connection, shelf } = await shelfOf(actor, id);
-  const decks = (await shelf.list(connection)).sort(compare);
+  const [decks, saved] = await Promise.all([
+    shelf.list(connection).then((list) => list.sort(compare)),
+    query<{ deck: string; words: number }>("SELECT deck, count(*)::int AS words FROM word_deliveries WHERE connection_id = $1 AND error IS NULL AND deck IS NOT NULL GROUP BY deck", [connection.id]),
+  ]);
   const languages = deckMap(connection.config);
   return decks.map((d) => {
     const around = deckAround(d.name, languages);
@@ -57,8 +66,36 @@ export async function listDecks(actor: Actor, id: string): Promise<DeckView[]> {
     return {
       ...d, ...destination(connection, d), cards: d.cards === null ? null : inside.reduce((sum, o) => sum + (o.cards ?? 0), d.cards),
       language: languages[d.name] ?? (around && languages[around]!) ?? null, follows: languages[d.name] ? null : around,
+      words: saved.filter((s) => holds(connection.type, d, s.deck)).reduce((sum, s) => sum + s.words, 0),
     };
   });
+}
+
+export type DeckChoice = { connection: string; app: string; decks: { id: string; name: string }[]; usual: string };
+
+/**
+ * The decks a word of this language can be saved into, in each app that receives
+ * saved words, and the one picked for the last word of this language. In Anki,
+ * a deck is offered when it counts as this language. The other apps do not say,
+ * so there it is every deck of one's own. An app that cannot be reached is left out.
+ */
+export async function wordDeckChoices(userId: string, language: string): Promise<{ apps: DeckChoice[]; last: DeckFilter | null }> {
+  const rows = await query<Parameters<typeof open>[0]>("SELECT * FROM connections WHERE user_id = $1 AND enabled AND type = ANY($2::text[]) ORDER BY created_at", [userId, WITH_DECKS]);
+  const takers = rows.map(open).filter((c) => receivesWords(c) && [null, undefined, language].includes(CATALOG.find((k) => k.type === c.type)?.language));
+  const apps = await Promise.all(takers.map(async (c): Promise<DeckChoice | null> => {
+    const decks = await SOURCES[c.type]!.decks!.list(c).catch(() => null);
+    if (!decks) return null;
+    const languages = deckMap(c.config);
+    const usual = deckFor(c, { language });
+    const fits = decks.filter((d) => d.id === usual || (c.type === "anki" ? (languages[d.name] ?? languages[deckAround(d.name, languages) ?? ""]) === language : !d.builtIn));
+    // Anki makes the deck for each language with its first word.
+    if (!fits.some((d) => d.id === usual)) fits.push({ id: usual, name: usual, cards: 0, builtIn: false });
+    return { connection: c.id, app: c.name, decks: fits.sort(compare).map(({ id, name }) => ({ id, name })), usual };
+  }));
+  const last = await one<{ connection: string | null; deck: string | null }>(
+    "SELECT deck_connection::text AS connection, deck FROM saved_words WHERE user_id = $1 AND language = $2 ORDER BY created_at DESC LIMIT 1", [userId, language],
+  );
+  return { apps: apps.filter((a) => a !== null), last: last?.connection && last.deck ? { connection: last.connection, deck: last.deck } : null };
 }
 
 const MAX_NAME = 120;
@@ -98,6 +135,7 @@ export async function renameDeck(actor: Actor, id: string, input: { deck?: unkno
   await shelf.rename(connection, deck.id, name);
   // Everywhere else a deck keeps its id.
   if (connection.type === "anki") await followRename(connection, deck.name, name);
+  else await query("UPDATE word_deliveries SET deck_name = $3 WHERE connection_id = $1 AND deck = $2", [connection.id, deck.id, name]);
 }
 
 type Remembered = { config: Record<string, unknown>; state: Record<string, unknown> };
@@ -115,16 +153,19 @@ const remember = (c: Connection, change: (name: string) => string | null, also?:
 
 /** Reviews are stored under the deck's name. Left under the old one, the last two weeks would be logged again under the new one. */
 const followRename = (c: Connection, from: string, to: string) =>
-  remember(c, (name) => (isPartOf(name, from) ? to + name.slice(from.length) : name), (db) =>
-    db.query(
+  remember(c, (name) => (isPartOf(name, from) ? to + name.slice(from.length) : name), async (db) => {
+    const moved = "CASE WHEN deck = $2 OR starts_with(deck, $2 || '::') THEN $3 || substr(deck, length($2) + 1) ELSE deck END";
+    await db.query(`UPDATE word_deliveries SET deck = ${moved}, deck_name = ${moved} WHERE connection_id = $1`, [c.id, from, to]);
+    await db.query(`UPDATE saved_words SET deck = ${moved} WHERE deck_connection = $1`, [c.id, from, to]);
+    await db.query(
       `UPDATE entries e SET external_id = $3 || substr(e.external_id, length($2) + 1),
          series = CASE WHEN e.series = $4 OR starts_with(e.series, $4 || '::') THEN $5 || substr(e.series, length($4) + 1) ELSE e.series END
        WHERE e.user_id = $1 AND starts_with(e.external_id, $2) AND substr(e.external_id, length($2) + 1) ~ '^(::.*)?:\\d{4}-\\d{2}-\\d{2}$'
          -- A deck that had this name before may have been studied on the same day.
          AND NOT EXISTS (SELECT 1 FROM entries o WHERE o.user_id = e.user_id AND o.external_id = $3 || substr(e.external_id, length($2) + 1))`,
       [c.user_id, `anki:${c.id}:${from}`, `anki:${c.id}:${to}`, from, to],
-    ),
-  );
+    );
+  });
 
 export async function removeDeck(actor: Actor, id: string, input: { deck?: unknown }): Promise<void> {
   const { connection, shelf } = await shelfOf(actor, id);
@@ -134,4 +175,8 @@ export async function removeDeck(actor: Actor, id: string, input: { deck?: unkno
   if (connection.type === "anki") await noteRemoval(connection.id);
   await shelf.remove(connection, deck.id);
   if (connection.type === "anki") await remember(connection, (name) => (isPartOf(name, deck.name) ? null : name));
+  // The cards went with it. Their words stay in the list, marked as having none, and words still on their way go where saved words go.
+  const inIt = connection.type === "anki" ? "(deck = $2 OR starts_with(deck, $2 || '::'))" : "deck = $2";
+  await query(`UPDATE word_deliveries SET error = 'Its deck was deleted.', card = NULL WHERE connection_id = $1 AND error IS NULL AND ${inIt}`, [connection.id, deck.id]);
+  await query(`UPDATE saved_words SET deck_connection = NULL, deck = NULL WHERE deck_connection = $1 AND ${inIt}`, [connection.id, deck.id]);
 }

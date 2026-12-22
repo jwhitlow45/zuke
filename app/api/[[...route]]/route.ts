@@ -6,7 +6,7 @@ import { ankiFile } from "@/lib/cards";
 import { beginSignIn, createConnection, deleteConnection, finishSignIn, listConnections, open, testConnection, updateConnection } from "@/lib/connections";
 import { hashToken, newToken } from "@/lib/crypto";
 import { DatabaseUnavailable, one, query, ready, transaction } from "@/lib/db";
-import { createDeck, listDecks, removeDeck, renameDeck } from "@/lib/decks";
+import { createDeck, listDecks, removeDeck, renameDeck, wordDeckChoices } from "@/lib/decks";
 import { dictionaryReady, lookup } from "@/lib/dictionary";
 import { deleteEntry, insertEntry, InvalidInput, languageContext, parseEntry, type NewEntry } from "@/lib/entries";
 import { EXTENSION_TOKEN, packExtension, type Recipient } from "@/lib/extension";
@@ -436,6 +436,11 @@ export async function GET(req: NextRequest, { params }: Context) {
         return json(await listConnections(user.id));
       case "decks":
         return json({ decks: await fromOutside(listDecks(user, route[1] ?? "")) });
+      case "word-decks": {
+        const language = normalizeLanguage(search.get("language"));
+        if (!language) throw new InvalidInput("Choose a language.");
+        return json(await wordDeckChoices(user.id, language));
+      }
       case "lookup": {
         const language = normalizeLanguage(search.get("language"));
         if (!language || !hasDictionary(language)) throw new InvalidInput("There is no dictionary for that language.");

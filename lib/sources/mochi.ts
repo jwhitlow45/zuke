@@ -1,5 +1,5 @@
 import { Missing, requestJson } from "../net";
-import { str, type Connection, type Source } from "./types";
+import { type Connection, type Source } from "./types";
 
 /** Mochi, a flashcard app with an official API. Cards are written in Markdown. */
 
@@ -53,12 +53,12 @@ export const mochi: Source = {
     return {};
   },
 
-  async send(c, w) {
+  async send(c, w, deck) {
     const at = w.matched ? w.sentence.indexOf(w.matched) : -1;
     const sentence = at < 0 ? escape(w.sentence) : `${escape(w.sentence.slice(0, at))}**${escape(w.matched!)}**${escape(w.sentence.slice(at + w.matched!.length))}`;
     const front = [`# ${escape(w.word)}`, sentence];
     const back = [w.reading && escape(w.reading), escape(w.meaning), w.url ? `[${escape(w.title ?? "Source")}](${w.url})` : w.title && escape(w.title)];
-    const { id } = await call<{ id: string }>(c, "cards/", { "deck-id": str(c.config, "wordDeck"), content: `${front.filter(Boolean).join("\n\n")}\n\n---\n\n${back.filter(Boolean).join("\n\n")}`, "manual-tags": ["zuke"] });
+    const { id } = await call<{ id: string }>(c, "cards/", { "deck-id": deck, content: `${front.filter(Boolean).join("\n\n")}\n\n---\n\n${back.filter(Boolean).join("\n\n")}`, "manual-tags": ["zuke"] });
     return id;
   },
 

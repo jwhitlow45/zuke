@@ -8,7 +8,7 @@ const { encrypt } = await import("../lib/crypto");
 const { open } = await import("../lib/connections");
 const { ankiFile, sentenceHtml } = await import("../lib/cards");
 const { deliverWords, knownWords, listWords, removeWord, saveWord } = await import("../lib/words");
-const { createDeck, listDecks, removeDeck, renameDeck } = await import("../lib/decks");
+const { createDeck, listDecks, removeDeck, renameDeck, wordDeckChoices } = await import("../lib/decks");
 const { insertEntry } = await import("../lib/entries");
 const { anki, fillFields } = await import("../lib/sources/anki");
 const { wanikani } = await import("../lib/sources/wanikani");
@@ -221,6 +221,51 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     await query("DELETE FROM connections WHERE id = $1", [c.id]);
   });
 
+  it("puts each word in the deck picked for it, and finds words by deck", async () => {
+    const a = await pretendAnki();
+    const me = { id: userId, is_admin: true };
+    const c = await connect("anki", { url: a.url, wordDeck: "zuke:automatic", decks: { Japanese: "ja", Korean: "ko" } });
+    const save = (word: string, deck?: string, connection = c.id) => saveWord(userId, { language: "ja", word, meaning: "x", sentence: `${word}。`, ...(deck && { deck: { connection, deck } }) });
+    const deckOf = (word: string) => [...a.notes.values()].find((n) => n.word === word)?.deck;
+    const delivery = async (id: string) => (await query<{ deck: string | null; deck_name: string | null; error: string | null }>("SELECT deck, deck_name, error FROM word_deliveries WHERE word_id = $1 AND connection_id = $2", [id, c.id]))[0];
+    const byDeck = async (deck: string) => (await listWords(userId, 500, { connection: c.id, deck })).map((w) => w.word).sort();
+    const choices = async () => { const all = await wordDeckChoices(userId, "ja"); return { app: all.apps.find((x) => x.connection === c.id)!, last: all.last }; };
+
+    // From before Zuke kept the deck of each card.
+    const old = await save("古い");
+    await query("INSERT INTO word_deliveries (word_id, connection_id, card) VALUES ($1, $2, '7')", [old, c.id]);
+    const { app } = await choices();
+    assert.deepEqual(app.decks.map((d) => d.name), ["Japanese", "Japanese::Verbs", "Zuke::Japanese"], "the decks that count as Japanese, and the one Zuke makes");
+    assert.equal(app.usual, "Zuke::Japanese");
+
+    await save("普通");
+    await save("他", "Korean", "00000000-0000-0000-0000-000000000000");
+    const picked = await save("動詞", "Japanese::Verbs");
+    assert.deepEqual((await choices()).last, { connection: c.id, deck: "Japanese::Verbs" });
+    await deliverWords(c);
+    assert.deepEqual([deckOf("普通"), deckOf("他"), deckOf("動詞")], ["Zuke::Japanese", "Zuke::Japanese", "Japanese::Verbs"], "only a deck app of one's own can be picked");
+    assert.deepEqual(await delivery(old), { deck: "Zuke::Japanese", deck_name: "Zuke::Japanese", error: null }, "filled in from where words go now");
+    assert.deepEqual(await byDeck("Japanese::Verbs"), ["動詞"]);
+    assert.deepEqual(await byDeck("Japanese"), ["動詞"], "a deck holds the decks inside it");
+    const counts = Object.fromEntries((await listDecks(me, c.id)).map((d) => [d.name, d.words]));
+    assert.deepEqual([counts.Japanese, counts["Japanese::Verbs"], counts.Korean], [1, 1, 0]);
+    assert.ok(counts["Zuke::Japanese"]! >= 3);
+
+    await renameDeck(me, c.id, { deck: "Japanese", name: "日本語" });
+    assert.deepEqual(await byDeck("日本語::Verbs"), ["動詞"]);
+    assert.deepEqual((await choices()).last, { connection: c.id, deck: "日本語::Verbs" }, "the pick follows the deck");
+
+    // The cards go with a deleted deck. A word still on its way goes where saved words go instead.
+    const waiting = await save("待つ", "日本語::Verbs");
+    await removeDeck(me, c.id, { deck: "日本語::Verbs" });
+    assert.equal((await delivery(picked))!.error, "Its deck was deleted.");
+    assert.deepEqual(await byDeck("日本語"), []);
+    await deliverWords(c);
+    assert.equal((await delivery(waiting))!.deck, "Zuke::Japanese");
+    await query("DELETE FROM saved_words WHERE user_id = $1 AND word = ANY($2::text[])", [userId, ["古い", "普通", "他", "動詞", "待つ"]]);
+    await query("DELETE FROM connections WHERE id = $1", [c.id]);
+  });
+
   it("looks after decks and cards on jpdb and Mochi", async () => {
     const calls: string[] = [];
     const restore = await standInFor((host, path, req, text) => {
@@ -250,6 +295,7 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
       await query("INSERT INTO word_deliveries (word_id, connection_id, card) SELECT id, $1, 'x' FROM saved_words WHERE id <> $2", [mochi.id, id]);
       await deliverWords(jpdb);
       await deliverWords(mochi);
+      assert.deepEqual(await query("SELECT deck, deck_name FROM word_deliveries WHERE word_id = $1 AND connection_id = $2", [id, jpdb.id]), [{ deck: "7", deck_name: "Anime" }]);
       await removeWord(userId, id);
       calls.length = 0;
       await deliverWords(jpdb);
@@ -281,6 +327,8 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
       assert.equal(req.headers.authorization, "Bearer key");
       const input = JSON.parse(text) as { text: string };
       seen.push([path, input]);
+      // Asked once, to keep the name of the deck each card went into.
+      if (path === "/api/v1/list-user-decks") return { json: { decks: [[7, "Anime", 0, false]] } };
       if (path === "/api/v1/parse") return { json: { tokens: [], vocabulary: input.text === "食べる" ? [[1358280, 1, "食べる", "たべる"]] : [] } };
       return { json: {} };
     });
@@ -288,7 +336,7 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
       await saveWord(userId, { language: "ja", word: "ズケ", sentence: "" });
       const c = await connect("jpdb", { wordDeck: "7" });
       await deliverWords(c);
-      assert.deepEqual(seen.filter(([p]) => p !== "/api/v1/parse"), [
+      assert.deepEqual(seen.filter(([p]) => p !== "/api/v1/parse" && p !== "/api/v1/list-user-decks"), [
         ["/api/v1/deck/add-vocabulary", { id: 7, vocabulary: [[1358280, 1]] }],
         ["/api/v1/set-card-sentence", { vid: 1358280, sid: 1, sentence: "りんごを食べたい <b>。" }],
       ]);
@@ -299,6 +347,7 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
   it("writes Mochi cards in Markdown", async () => {
     const cards: { content: string }[] = [];
     const restore = await standInFor((host, path, req, text) => {
+      if (path.startsWith("/api/decks/")) return { json: { docs: path.includes("bookmark") ? [] : [{ id: "abc", name: "Shows" }], bookmark: "b" } };
       assert.equal(`${host}${path}`, "app.mochi.cards/api/cards/");
       assert.equal(req.headers.authorization, `Basic ${Buffer.from("key:").toString("base64")}`);
       cards.push(JSON.parse(text));

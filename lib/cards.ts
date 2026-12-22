@@ -12,6 +12,9 @@ export type SavedWord = {
   url: string | null;
   image_url: string | null;
   created_at: Date;
+  /** The app and deck picked for it on saving, when one was. */
+  deck_connection?: string | null;
+  deck?: string | null;
 };
 
 export const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

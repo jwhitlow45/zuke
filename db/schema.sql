@@ -340,3 +340,11 @@ CREATE TABLE IF NOT EXISTS card_removals (
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS card_removals_connection_idx ON card_removals (connection_id, id);
+
+-- The deck picked for a word when it was saved, in one app. Null means that app's own choice.
+ALTER TABLE saved_words ADD COLUMN IF NOT EXISTS deck_connection UUID REFERENCES connections(id) ON DELETE SET NULL;
+ALTER TABLE saved_words ADD COLUMN IF NOT EXISTS deck TEXT;
+-- The deck a card went into, as the app knows it, and its name then. Null for cards from before this was kept, until the next round fills it in.
+ALTER TABLE word_deliveries ADD COLUMN IF NOT EXISTS deck TEXT;
+ALTER TABLE word_deliveries ADD COLUMN IF NOT EXISTS deck_name TEXT;
+ALTER TABLE card_removals ADD COLUMN IF NOT EXISTS deck TEXT;

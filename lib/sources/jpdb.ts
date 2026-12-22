@@ -46,10 +46,10 @@ export const jpdb: Source = {
     return {};
   },
 
-  async send(c, word) {
+  async send(c, word, to) {
     const found = await find(c, word);
     if (!found) throw new WordRefused("jpdb does not have this word.");
-    const deck = Number(str(c.config, "wordDeck"));
+    const deck = Number(to);
     const [vid, sid] = found;
     await call(c, "deck/add-vocabulary", { id: deck, vocabulary: [[vid, sid]] });
     if (word.sentence) await call(c, "set-card-sentence", { vid, sid, sentence: word.sentence });
@@ -59,7 +59,7 @@ export const jpdb: Source = {
   async unsend(c, sent) {
     let [deck, vid, sid] = sent.card?.split(":").map(Number) ?? [];
     if (deck === undefined) {
-      deck = Number(str(c.config, "wordDeck"));
+      deck = Number(sent.deck ?? str(c.config, "wordDeck"));
       [vid, sid] = (await find(c, sent)) ?? [];
     }
     if (deck && vid !== undefined) await call(c, "deck/remove-vocabulary", { id: deck, vocabulary: [[vid, sid]] });

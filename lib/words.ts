@@ -3,11 +3,11 @@ import { query, one, transaction } from "./db";
 import { InvalidInput, webUrl } from "./entries";
 import { writtenInKana, type KnownWord } from "./known";
 import { normalizeLanguage } from "./languages";
-import { CATALOG } from "./sources/catalog";
+import { CATALOG, WITH_DECKS } from "./sources/catalog";
 import { SOURCES } from "./sources";
 import { deckAround, deckMap } from "./sources/anki";
 import { lookupKey } from "./spelling";
-import { str, WordRefused, type Connection, type SentCard } from "./sources/types";
+import { AUTOMATIC, automaticDeck, str, WordRefused, type Connection, type SentCard } from "./sources/types";
 
 /** Words saved from transcripts, and getting them into flashcard apps. */
 
@@ -19,26 +19,58 @@ export async function saveWord(userId: string, input: Record<string, unknown>): 
   const word = text(input.word, 200);
   if (!language || !word) throw new InvalidInput("There is no word to save.");
   const sentence = text(input.sentence, 1000) ?? "";
+  const picked = input.deck && typeof input.deck === "object" ? (input.deck as Record<string, unknown>) : {};
+  const deck = text(picked.deck, 200);
+  // Only a deck app of this person's own. Whether the deck is still there is for the app to say when the card goes.
+  const app = deck && typeof picked.connection === "string"
+    ? (await one<{ id: string }>("SELECT id FROM connections WHERE id::text = $1 AND user_id = $2 AND type = ANY($3::text[])", [picked.connection, userId, WITH_DECKS]))?.id ?? null
+    : null;
   const row = await one<{ id: string }>(
-    `INSERT INTO saved_words (user_id, language, word, reading, meaning, sentence, matched, title, url, image_url)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+    `INSERT INTO saved_words (user_id, language, word, reading, meaning, sentence, matched, title, url, image_url, deck_connection, deck)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
      -- An update that changes nothing, because only then is the id of the first one returned.
      ON CONFLICT (user_id, language, word, md5(sentence)) DO UPDATE SET word = EXCLUDED.word RETURNING id`,
-    [userId, language, word, text(input.reading, 200), text(input.meaning, 1000) ?? "", sentence, text(input.matched, 200), text(input.title, 300), webUrl(input.url), webUrl(input.image_url)],
+    [userId, language, word, text(input.reading, 200), text(input.meaning, 1000) ?? "", sentence, text(input.matched, 200), text(input.title, 300), webUrl(input.url), webUrl(input.image_url), app, app && deck],
   );
   return row!.id;
 }
 
-const COLUMNS = "w.id, w.language, w.word, w.reading, w.meaning, w.sentence, w.matched, w.title, w.url, w.image_url, w.created_at";
+/** Where a word's card goes in one app: the deck picked on saving it, or else where that app puts saved words. */
+export function deckFor(connection: Pick<Connection, "id" | "config">, word: Pick<SavedWord, "language" | "deck_connection" | "deck">): string {
+  if (word.deck_connection === connection.id && word.deck) return word.deck;
+  const chosen = str(connection.config, "wordDeck");
+  return chosen === AUTOMATIC ? automaticDeck(word.language) : chosen;
+}
 
-export type WordView = SavedWord & { sent: { name: string; error: string | null }[] };
+const COLUMNS = "w.id, w.language, w.word, w.reading, w.meaning, w.sentence, w.matched, w.title, w.url, w.image_url, w.created_at, w.deck_connection, w.deck";
 
-export const listWords = (userId: string, limit = 500) =>
+export type WordView = SavedWord & { sent: { name: string; error: string | null; deck: string | null }[] };
+
+/** One deck of one app. In Anki a deck holds the decks inside it too. */
+export type DeckFilter = { connection: string; deck: string };
+
+export const listWords = (userId: string, limit = 500, only: DeckFilter | null = null) =>
   query<WordView>(
-    `SELECT ${COLUMNS}, COALESCE((SELECT json_agg(json_build_object('name', c.name, 'error', d.error) ORDER BY d.sent_at)
+    `SELECT ${COLUMNS}, COALESCE((SELECT json_agg(json_build_object('name', c.name, 'error', d.error, 'deck', d.deck_name) ORDER BY d.sent_at)
        FROM word_deliveries d JOIN connections c ON c.id = d.connection_id WHERE d.word_id = w.id), '[]') AS sent
-     FROM saved_words w WHERE w.user_id = $1 ORDER BY w.created_at DESC LIMIT $2`,
-    [userId, limit],
+     FROM saved_words w WHERE w.user_id = $1
+       AND ($3::text IS NULL OR EXISTS (
+         SELECT 1 FROM word_deliveries d JOIN connections c ON c.id = d.connection_id
+         WHERE d.word_id = w.id AND d.connection_id::text = $3 AND d.error IS NULL AND (d.deck = $4 OR (c.type = 'anki' AND starts_with(d.deck, $4 || '::')))))
+     ORDER BY w.created_at DESC LIMIT $2`,
+    [userId, limit, only?.connection ?? null, only?.deck ?? null],
+  );
+
+export type WordDeck = DeckFilter & { app: string; name: string; words: number };
+
+/** The decks saved words went into, to pick one from. */
+export const wordDecks = (userId: string) =>
+  query<WordDeck>(
+    `SELECT d.connection_id::text AS connection, c.name AS app, d.deck, (array_agg(d.deck_name ORDER BY d.sent_at DESC))[1] AS name, count(*)::int AS words
+     FROM word_deliveries d JOIN connections c ON c.id = d.connection_id
+     WHERE c.user_id = $1 AND d.error IS NULL AND d.deck IS NOT NULL
+     GROUP BY 1, 2, 3 ORDER BY lower(c.name), lower((array_agg(d.deck_name ORDER BY d.sent_at DESC))[1])`,
+    [userId],
   );
 
 /** Everything needed to recognize the saved words of one language in a transcript. */
@@ -80,8 +112,8 @@ export async function removeWord(userId: string, id: string): Promise<boolean> {
     // Waits for one that is being sent right now, so that its card is known below.
     if (!(await db.query("SELECT 1 FROM saved_words WHERE id::text = $1 AND user_id = $2 FOR UPDATE", [id, userId])).rowCount) return false;
     await db.query(
-      `INSERT INTO card_removals (connection_id, card, word, reading)
-       SELECT d.connection_id, d.card, w.word, w.reading FROM word_deliveries d JOIN saved_words w ON w.id = d.word_id
+      `INSERT INTO card_removals (connection_id, card, word, reading, deck)
+       SELECT d.connection_id, d.card, w.word, w.reading, d.deck FROM word_deliveries d JOIN saved_words w ON w.id = d.word_id
        WHERE w.id = $1 AND d.error IS NULL
          -- The same word saved from another sentence can share the card.
          AND NOT EXISTS (
@@ -104,7 +136,7 @@ async function removeCards(connection: Connection): Promise<void> {
   for (const { id } of waiting) {
     await transaction(async (db) => {
       // Whoever comes second waits here, or it could send the same word again before its old card is gone.
-      const row = (await db.query<SentCard>("SELECT card, word, reading FROM card_removals WHERE id = $1 FOR UPDATE", [id])).rows[0];
+      const row = (await db.query<SentCard>("SELECT card, word, reading, deck FROM card_removals WHERE id = $1 FOR UPDATE", [id])).rows[0];
       if (!row) return;
       await unsend(connection, row);
       await db.query("DELETE FROM card_removals WHERE id = $1", [id]);
@@ -122,6 +154,14 @@ export async function countDeck(connection: Connection, deck: string, language: 
 /** Kept before cards are deleted, because their reviews vanish with them and the time already logged should stay. */
 export const noteRemoval = (connectionId: string) => query("UPDATE connections SET state = state || jsonb_build_object('removed', $2::text) WHERE id = $1", [connectionId, new Date().toISOString()]);
 
+/** What each deck is called. An Anki deck is known by its name already. The other apps are asked. */
+async function deckNames(connection: Connection): Promise<(deck: string) => string> {
+  const shelf = SOURCES[connection.type]?.decks;
+  if (connection.type === "anki" || !shelf) return (deck) => deck;
+  const names = new Map((await shelf.list(connection)).map((d) => [d.id, d.name]));
+  return (deck) => names.get(deck) ?? deck;
+}
+
 /** Removes the cards of removed words, then sends what this connection does not have yet, oldest first. Throws when the app cannot be reached, leaving the rest for next time. */
 export async function deliverWords(connection: Connection): Promise<number> {
   const source = SOURCES[connection.type];
@@ -135,6 +175,21 @@ export async function deliverWords(connection: Connection): Promise<number> {
      ORDER BY w.created_at LIMIT ${PER_ROUND}`,
     [connection.user_id, connection.id, only],
   );
+  const unplaced = await query<{ language: string }>(
+    "SELECT DISTINCT w.language FROM word_deliveries d JOIN saved_words w ON w.id = d.word_id WHERE d.connection_id = $1 AND d.deck IS NULL AND d.error IS NULL",
+    [connection.id],
+  );
+  if (waiting.length === 0 && unplaced.length === 0) return 0;
+  const nameOf = await deckNames(connection);
+  // Cards sent before Zuke kept their deck went where saved words went then, which is most likely where they go now.
+  for (const { language } of unplaced) {
+    const deck = deckFor(connection, { language });
+    await query(
+      `UPDATE word_deliveries d SET deck = $3, deck_name = $4 FROM saved_words w
+       WHERE w.id = d.word_id AND d.connection_id = $1 AND w.language = $2 AND d.deck IS NULL AND d.error IS NULL`,
+      [connection.id, language, deck, nameOf(deck)],
+    );
+  }
   for (const word of waiting) {
     // The worker and a page can both try at the same moment. Whoever holds the
     // lock sends, and the other finds it done.
@@ -142,15 +197,19 @@ export async function deliverWords(connection: Connection): Promise<number> {
       await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`${connection.id}:${word.id}`]);
       if ((await db.query("SELECT 1 FROM word_deliveries WHERE word_id = $1 AND connection_id = $2", [word.id, connection.id])).rowCount) return;
       let refused: string | null = null, card: string | null = null;
+      const deck = deckFor(connection, word);
       try {
-        card = await source.send!(connection, word, (deck) => countDeck(connection, deck, word.language));
+        card = await source.send!(connection, word, deck, (made) => countDeck(connection, made, word.language));
       } catch (err) {
         if (!(err instanceof WordRefused)) throw err;
         refused = err.message;
       }
-      const kept = await db.query("INSERT INTO word_deliveries (word_id, connection_id, error, card) SELECT id, $2, $3, $4 FROM saved_words WHERE id = $1 FOR KEY SHARE", [word.id, connection.id, refused, card]);
+      const kept = await db.query(
+        "INSERT INTO word_deliveries (word_id, connection_id, error, card, deck, deck_name) SELECT id, $2, $3, $4, $5, $6 FROM saved_words WHERE id = $1 FOR KEY SHARE",
+        [word.id, connection.id, refused, card, deck, nameOf(deck)],
+      );
       // Removed while it was on its way.
-      if (!kept.rowCount && !refused) await db.query("INSERT INTO card_removals (connection_id, card, word, reading) VALUES ($1, $2, $3, $4)", [connection.id, card, word.word, word.reading]);
+      if (!kept.rowCount && !refused) await db.query("INSERT INTO card_removals (connection_id, card, word, reading, deck) VALUES ($1, $2, $3, $4, $5)", [connection.id, card, word.word, word.reading, deck]);
     });
   }
   return waiting.length;

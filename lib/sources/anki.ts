@@ -4,7 +4,7 @@ import { normalizeLanguage } from "../languages";
 import { requestJson } from "../net";
 import { dayStart, localDay } from "../time";
 import { cardFields, escapeHtml, type CardField, type SavedWord } from "../cards";
-import { AUTOMATIC, automaticDeck, join, str, WordRefused, type Connection, type DeckShelf, type PollResult, type Source } from "./types";
+import { AUTOMATIC, join, str, WordRefused, type Connection, type DeckShelf, type PollResult, type Source } from "./types";
 
 /**
  * Anki, through the AnkiConnect add-on.
@@ -201,9 +201,7 @@ export const anki: Source = {
     return { entries, gone: [...elsewhere].filter((key) => !totals.has(key)).map((key) => `anki:${c.id}:${key}`), state: { synced: present } };
   },
 
-  async send(c, word, making) {
-    const wanted = str(c.config, "wordDeck");
-    const deck = wanted === AUTOMATIC ? automaticDeck(word.language) : wanted;
+  async send(c, word, deck, making) {
     const noteType = str(c.config, "noteType") || NOTE_TYPE;
     if (noteType === NOTE_TYPE && !(await call<string[]>(c, "modelNames")).includes(NOTE_TYPE)) await createNoteType(c);
     if (!(await call<string[]>(c, "deckNames")).includes(deck)) {
