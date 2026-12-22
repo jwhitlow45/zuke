@@ -21,6 +21,7 @@ export const C = {
   onAccent: "var(--on-accent)",
   accentWash: "var(--accent-wash)",
   bar: "var(--bar)",
+  barPlace: "var(--bar-place)",
   danger: "var(--danger)",
   good: "var(--good)",
 } as const;

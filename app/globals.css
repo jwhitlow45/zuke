@@ -14,6 +14,8 @@
   --on-accent: #ffffff;
   --accent-wash: #eceefb;
   --bar: #d5daf6;
+  /* The same lightness as --bar in kyuri's green, so the two lists under the graph tell apart and read the same. */
+  --bar-place: #cee3cb;
   --danger: #b3263f;
   --good: #2c6e28;
   --badge: #c22f4b;
@@ -52,6 +54,7 @@
     --accent-wash: #262a47;
     --marker: #7a5a12;
     --bar: #343c70;
+    --bar-place: #214d1e;
     --danger: #ff8b9c;
     --good: #7ccb74;
 

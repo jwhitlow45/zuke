@@ -377,10 +377,10 @@ const GAP = 4;
 const SETTLE = "cubic-bezier(.3, 1.25, .5, 1)";
 
 /** Behind the text rather than under it, which halves the height of the list. What does not count is the paler end of it. */
-function Bar({ of, max, children }: { of: Sum; max: number; children?: ReactNode }) {
+function Bar({ of, max, color = C.bar, children }: { of: Sum; max: number; color?: string; children?: ReactNode }) {
   const counted = `${(of.seconds / Math.max(1, wholeOf(of))) * 100}%`;
   return (
-    <span aria-hidden className="grow-across bar-fill" style={{ position: "absolute", inset: 0, width: `${Math.max(1, (wholeOf(of) / max) * 100)}%`, borderRadius: "0 6px 6px 0", background: `linear-gradient(to right, ${C.bar} ${counted}, ${muted(C.bar)} ${counted})`, overflow: "hidden", display: "flex", alignItems: "end", gap: 2 }}>{children}</span>
+    <span aria-hidden className="grow-across bar-fill" style={{ position: "absolute", inset: 0, width: `${Math.max(1, (wholeOf(of) / max) * 100)}%`, borderRadius: "0 6px 6px 0", background: `linear-gradient(to right, ${color} ${counted}, ${muted(color)} ${counted})`, overflow: "hidden", display: "flex", alignItems: "end", gap: 2 }}>{children}</span>
   );
 }
 
@@ -464,7 +464,7 @@ export function PlaceList({ places, hrefFor, keep = places.length, empty }: { pl
                 pointer.current = "";
               }}
             >
-              <Bar of={p} max={max} />
+              <Bar of={p} max={max} color={C.barPlace} />
               <span className="one-line" style={{ position: "relative", color: p.seconds ? undefined : C.muted }}>{p.name}{only && <span style={{ color: C.muted }}> ({WAYS[only].label})</span>}</span>
               <Time of={p} />
             </button>
