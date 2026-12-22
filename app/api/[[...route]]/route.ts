@@ -8,7 +8,7 @@ import { beginSignIn, createConnection, deleteConnection, finishSignIn, listConn
 import { hashToken, newToken } from "@/lib/crypto";
 import { DatabaseUnavailable, one, query, ready, transaction } from "@/lib/db";
 import { createDeck, listDecks, removeDeck, renameDeck, wordDeckChoices } from "@/lib/decks";
-import { dictionaryReady, lookup } from "@/lib/dictionary";
+import { dictionaryReady, lookupAt } from "@/lib/dictionary";
 import { deleteEntry, insertEntry, InvalidInput, languageContext, parseEntry, type NewEntry } from "@/lib/entries";
 import { EXTENSION_TOKEN, packExtension, type Recipient } from "@/lib/extension";
 import { duration } from "@/lib/format";
@@ -452,7 +452,7 @@ export async function GET(req: NextRequest, { params }: Context) {
         const language = normalizeLanguage(search.get("language"));
         if (!language || !hasDictionary(language)) throw new InvalidInput("There is no dictionary for that language.");
         if (!(await dictionaryReady(language))) return json({ ready: false, results: [] });
-        return json({ ready: true, results: await lookup((search.get("text") ?? "").slice(0, 80), language) });
+        return json({ ready: true, ...(await lookupAt((search.get("text") ?? "").slice(0, 80), (search.get("before") ?? "").slice(-20), language)) });
       }
       case "transcript": {
         const language = normalizeLanguage(search.get("language"));

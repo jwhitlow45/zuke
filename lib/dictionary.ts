@@ -4,6 +4,7 @@ import { createGunzip } from "node:zlib";
 import type { ReadableStream } from "node:stream/web";
 import { one, query, transaction } from "./db";
 import { classMatches, deinflect, isJapanese, toHiragana } from "./japanese";
+import { lost, standsAlone, tokenizeLines, units, type Token, type Unit } from "./japaneseWords";
 import { loadWiktionary, lookupWiktionary } from "./wiktionary";
 
 /**
@@ -46,8 +47,19 @@ export async function loadDictionary(language: string, log: (message: string) =>
   await (language === "ja" ? loadJapaneseDictionary(log) : loadWiktionary(language, log));
 }
 
-/** Looks up the word at the start of `text`, whatever follows it. */
-export const lookup = (text: string, language: string): Promise<LookupResult[]> => (language === "ja" ? lookupJapanese(text) : lookupWiktionary(text, language));
+/** `back` is how many characters before the tapped point the word that was looked up begins, as the line is written. */
+export type Lookup = { results: LookupResult[]; back: number };
+
+/**
+ * Looks up the word at the start of `text`, whatever follows it. `before` is
+ * the line up to there: in Japanese a tap can land in the middle of a word, on
+ * the わ of 使わない, and the word is looked up from where it begins.
+ */
+export async function lookupAt(text: string, before: string, language: string): Promise<Lookup> {
+  return language === "ja" ? lookupJapanese(text, before) : { results: await lookupWiktionary(text, language), back: 0 };
+}
+
+export const lookup = async (text: string, language: string): Promise<LookupResult[]> => (await lookupAt(text, "", language)).results;
 
 export async function dictionaryReady(language: string): Promise<boolean> {
   return (await one("SELECT 1 FROM dictionary_versions WHERE language = $1", [language])) !== null;
@@ -155,13 +167,317 @@ const GRAMMAR = new Set(["prt", "aux", "aux-v", "aux-adj", "cop"]);
 /** The most used come first. 今日 has five, and the rest would only be noise on a flashcard. */
 const READINGS_SHOWN = 2;
 
-async function lookupJapanese(text: string): Promise<LookupResult[]> {
-  const start = [...text.normalize("NFKC").trimStart()].slice(0, LONGEST_WORD);
-  const end = start.findIndex((c) => !isJapanese(c));
+type Analysis = { tokens: Token[]; units: Unit[]; ends: Set<number> };
+
+/**
+ * `from` is where the tap landed, and `breaks` where caption lines meet. Only
+ * text from the tap on is read again when kuromoji loses its way.
+ */
+async function analyze(line: string, from: number, breaks: number[]): Promise<Analysis | null> {
+  const near = (t: Token) => t.end > from && t.start < from + LONGEST_WORD;
+  try {
+    let tokens = await tokenizeLines(line, breaks);
+    // Read without what came before, which is often what led it astray.
+    if (tokens.some((t) => near(t) && lost(t))) {
+      const rest = await tokenizeLines(line.slice(from), breaks.filter((b) => b > from).map((b) => b - from));
+      tokens = rest.map((t) => ({ ...t, start: t.start + from, end: t.end + from }));
+    }
+    if (tokens.some((t) => near(t) && lost(t))) return null;
+    return { tokens, units: units(tokens), ends: new Set(tokens.map((t) => t.end)) };
+  } catch (err) {
+    // Lookups still work without it, only less sure of where words end.
+    console.error("Japanese word analysis unavailable:", err);
+    return null;
+  }
+}
+
+/** Taken in by a longer match only alongside one another: お茶, あの方, 日本語. */
+const NOMINAL = new Set(["名詞", "接頭詞", "連体詞"]);
+/** Entries that are allowed to run across words: という, なので, 一緒に, そういう. */
+const PHRASES = new Set(["exp", "conj", "adv", "pn", "adj-pn"]);
+/** Words that only hold a sentence together: the な, の, and で of なので. */
+const linking = (t: Token) => t.pos === "助詞" || t.pos === "助動詞" || (t.detail === "非自立" && (t.surface === "の" || t.surface === "ん"));
+
+/**
+ * Whether a match reads the line the way kuromoji does. It has to end where a
+ * word ends, which rules out the 猫 in ね|これ. A match longer than the word
+ * tapped has to be a set phrase, particles, or nouns that run together, and
+ * never run past an うん or a ね, which rules out 運送 for うん|そう and 海豚
+ * for いる|か.
+ */
+function fits(analysis: Analysis, from: number, matched: string, senses: Sense[], common: boolean, spelled: boolean): boolean {
+  const end = from + matched.length;
+  if (!analysis.ends.has(end)) return false;
+  const unit = analysis.units.find((u) => u.start <= from && from < u.end);
+  if (unit && end <= unit.end) return true;
+  // Not into the middle of a word: the もし of 病気もして is も and して.
+  if (!analysis.units.some((u) => u.end === end)) return false;
+  const spanned = analysis.tokens.filter((t) => t.start >= from && t.end <= end);
+  // Nor past the か of かな, which ends the sentence: the どう, か, な of どうかな is not どうか, please.
+  if (spanned.length > 1 && spanned.at(-1)!.surface === "か" && analysis.tokens.find((t) => t.start === end)?.detail === "終助詞") return false;
+  // Particles that make one together: the よね and かな that end a sentence, the には of 日本には.
+  if (spanned.every((t) => t.pos === "助詞")) return senses.some((s) => s.pos.includes("prt") && !s.notes.includes("arch"));
+  if (spanned.some(standsAlone)) return false;
+  // Nouns run together into one, like 日本人 and お茶, but two nouns side by side are
+  // not always a word: the 中, 英語 of シェアハウスの中英語に is not Middle English.
+  if (spanned.every((t) => NOMINAL.has(t.pos))) return common || spanned.some((t) => t.pos !== "名詞" || t.detail === "接尾") || /^[\p{Script=Katakana}ー]+$/u.test(matched);
+  // Not from the end of another word: the 時に of 3時に is not "by the way".
+  const first = spanned[0];
+  if (!first || first.detail === "接尾") return false;
+  // A rare phrase is more likely words that happen to meet: それを is "that" and を, not "even so".
+  // Only grammar is taken on its own say-so, like the なので of な|の|で.
+  const phrase = (p: string) => PHRASES.has(p) && (p !== "pn" || first.detail === "代名詞");
+  if (common) return senses.some((s) => s.pos.some(phrase));
+  // Sayings that end in the verb said, spelled as they usually are: 喉が乾く, 気になる, but not the よくする of 僕もよくする.
+  const last = analysis.units.find((u) => u.start < end && end <= u.end)?.tokens[0];
+  if (spelled && (first.pos === "名詞" || first.pos === "形容詞") && (last?.pos === "動詞" || last?.pos === "形容詞") && senses.some((s) => s.pos.some((p) => /^(v|adj-i)/.test(p)))) return true;
+  // Adverbs made from a describing word, such as 確かに and 気軽に.
+  if (first.detail === "形容動詞語幹" || first.pos === "副詞" || first.pos === "形容詞") return senses.some((s) => s.pos.some((p) => p === "adv" || p === "conj"));
+  return spanned.every(linking) && senses.some((s) => s.pos.some((p) => p === "conj" || p === "prt" || p.startsWith("aux")));
+}
+
+/** JMdict's parts of speech that each of IPAdic's can be, by its part of speech and then by that and its kind. */
+const SAME_KIND: Record<string, (pos: string) => boolean> = {
+  名詞: (p) => /^(n|pn|adj-na|adj-no|vs|ctr|suf|num|exp)/.test(p),
+  // What follows a number or a word: the 代 of 20代, the 長 of 編集長. JMdict files some
+  // as plain nouns, so the reading decides: 代 is だい, not よ, the world. And the そう of
+  // 楽しそう, seeming, which JMdict files with the endings.
+  "名詞/接尾": (p) => /^(suf|ctr|n|aux)/.test(p),
+  // Not a suffix: the えい of 私もえい！, hyah!, which kuromoji takes for a name, is not the えい of 良い.
+  "名詞/固有名詞": (p) => /^(n|pn|adj-no|exp)/.test(p),
+  "名詞/非自立": (p) => /^(n|pn|adj-na|adj-no|suf|exp|prt|aux)/.test(p),
+  動詞: (p) => /^v(?!s$)/.test(p) || p === "aux-v",
+  形容詞: (p) => p.startsWith("adj-i") || p === "aux-adj",
+  助動詞: (p) => p.startsWith("aux") || p === "cop" || p === "exp",
+  助詞: (p) => p === "prt" || p === "conj",
+  副詞: (p) => p.startsWith("adv") || p === "n-adv",
+  連体詞: (p) => p === "adj-pn" || p === "adj-f",
+  // The で or でも that starts a sentence, which JMdict files under its particle.
+  接続詞: (p) => p === "conj" || p === "prt" || p === "int",
+  感動詞: (p) => p === "int",
+  フィラー: (p) => p === "int",
+  接頭詞: (p) => p === "pref",
+};
+
+const kindOf = (t: Token): ((pos: string) => boolean) | undefined => SAME_KIND[`${t.pos}/${t.detail}`] ?? SAME_KIND[t.pos];
+
+/**
+ * The senses to show first for words that hold a sentence together, by what
+ * kuromoji took them for: "so" for the で that starts a sentence, "no" for いや.
+ * Only these, since a noun's senses are all nouns anyway. Not fillers: JMdict's
+ * interjection senses for まあ and なんか are "oh dear!" and "so what?".
+ */
+const SENSE_FIRST: Record<string, (pos: string) => boolean> = {
+  接続詞: (p) => p === "conj" || p === "int",
+  "助詞/接続助詞": (p) => p === "conj",
+  助詞: (p) => p === "prt",
+  感動詞: (p) => p === "int",
+  副詞: (p) => p.startsWith("adv"),
+  連体詞: (p) => p === "adj-pn",
+  助動詞: (p) => p.startsWith("aux") || p === "cop",
+};
+
+/** The senses that pass `test` first, the rest after, each in JMdict's order. */
+const front = (senses: Sense[], test: (s: Sense) => boolean) => [...senses.filter(test), ...senses.filter((s) => !test(s))];
+
+/**
+ * Senses in the order to show them. `kind` puts the kind kuromoji took the word
+ * for first, as SENSE_FIRST has it. A particle that ends a sentence shows what it
+ * does there: the な of 違うな wonders, and only after a verb can it be "don't".
+ * An interjection asked shows its question: the ん of ん？ is "huh?", not "yes".
+ */
+function orderSenses(senses: Sense[], kanji: string[], token: Token | undefined, prev: Token | undefined, next: Token | undefined, kind?: (pos: string) => boolean): Sense[] {
+  const lead = kanji.map((k) => SENSE_LEAD[k]).find((i) => i !== undefined);
+  let ordered = lead !== undefined && senses[lead] ? front(senses, (s) => s === senses[lead]) : senses;
+  if (kind) ordered = front(ordered, (s) => s.pos.some(kind));
+  if (token?.pos === "感動詞" && next && /^[？?]/.test(next.surface)) ordered = front(ordered, (s) => s.pos.includes("int") && s.glosses.some((g) => g.endsWith("?")));
+  if (token?.detail === "終助詞") {
+    const forbids = token.surface === "な" && prev?.pos === "動詞" && prev.detail === "自立" && prev.form === "基本形" && !UNBIDDEN.has(prev.base);
+    ordered = front(ordered, (s) => s.notes.some((n) => (forbids ? /prohibitive/ : /sentence[- ]end/).test(n)));
+  }
+  // The の of 行くのが and the ん of 思ってるんです make what comes before a thing, or explain.
+  // Neither is the の of 僕の, mine.
+  if (token?.pos === "名詞" && token.detail === "非自立" && token.base === "の") ordered = front(ordered, (s) => s.glosses.some((g) => g.startsWith("nominaliz")) || s.notes.some((n) => /sentence[- ]end/.test(n)));
+  return ordered;
+}
+
+/** Verbs nobody is told not to do, so the な after them wonders: 違うな, あるな. */
+const UNBIDDEN = new Set(["ある", "いる", "違う", "思う", "分かる", "できる", "見える", "聞こえる", "要る"]);
+
+/** JMdict's verb classes for IPAdic's: 居る, not 要る, for the いる of 人がいる. */
+const VERB_CLASS: [string, string][] = [["一段", "v1"], ["五段", "v5"], ["サ変", "vs"], ["カ変", "vk"]];
+
+/**
+ * Whether an entry is the word kuromoji took it for, in spelling or sound and
+ * in kind: the particle で rather than 出, the filler あの rather than あの the
+ * pronoun, 人 read にん after a number, 辛かった read つらかった. It only decides
+ * between entries that are otherwise as likely, since kuromoji is not always
+ * right: it reads the 方 of 有名な方 as ほう.
+ */
+function agrees(analysis: Analysis, from: number, matched: string, kanji: string[], kana: string[], senses: Sense[]): boolean {
+  const first = analysis.tokens.find((t) => t.start === from);
+  if (!first) return false;
+  const kind = kindOf(first);
+  const pos = senses.flatMap((s) => s.pos);
+  if (!kind || !pos.some(kind)) return false;
+  const conjugates = VERB_CLASS.find(([type]) => first.pos === "動詞" && first.type.startsWith(type));
+  if (conjugates && !pos.some((p) => p.startsWith(conjugates[1]))) return false;
+  const base = first.base === "*" ? first.surface : first.base;
+  // A match of several words, read as kuromoji heard them together: 何時 as なんじ in 今何時ですか, not いつ.
+  const across = analysis.tokens.filter((t) => t.start >= from && t.end <= from + matched.length);
+  if (across.length > 1 && across.every((t) => NOMINAL.has(t.pos)) && /\p{Script=Han}/u.test(matched)) return kana.map(toHiragana).includes(toHiragana(across.map((t) => t.reading).join("")));
+  const heard = soundsLike(first, kanji, kana);
+  if (heard !== null) return heard;
+  if (kanji.includes(base)) return true;
+  // A word written in kana is only a kanji entry's if that is how the entry is usually written: こと is 事, but the の of 行くの is not 野.
+  return kana.includes(base) && (kanji.length === 0 || inKana(kanji, senses));
+}
+
+/** Whether an entry with kanji is usually written in kana anyway: こと for 事, or とき for 時. */
+const inKana = (kanji: string[], senses: Sense[]) => senses.some((s) => s.notes.includes("uk")) || kanji.some((k) => OFTEN_IN_KANA.has(k));
+
+/**
+ * Whether an entry spelled with the kanji kuromoji read is read the way it
+ * heard them, which for a word with an ending is only as far as the ending:
+ * the つら of 辛かっ. Null when there is nothing to go by.
+ */
+function soundsLike(token: Token | undefined, kanji: string[], kana: string[]): boolean | null {
+  if (!token?.reading || !/\p{Script=Han}/u.test(token.surface)) return null;
+  const base = token.base === "*" ? token.surface : token.base;
+  if (!kanji.includes(base)) return null;
+  const reading = toHiragana(token.reading);
+  const ending = /\p{Script=Hiragana}*$/u.exec(base)![0];
+  return kana.map(toHiragana).some((k) => (token.surface === base ? k === reading : k.endsWith(ending) && reading.startsWith(k.slice(0, k.length - ending.length))));
+}
+
+/**
+ * Words usually written in kanji that JMdict does not mark as often written in
+ * kana, but that speech and captions write in kana all the time: the いう of
+ * という, the しれ of かもしれない.
+ */
+const OFTEN_IN_KANA = new Set(["言う", "知れる", "時", "後", "方", "中", "今", "本当", "多分", "何", "何で", "何か", "良い", "思う", "全部", "普通", "訳", "内", "所", "頃", "皆", "来る", "取る"]);
+
+/**
+ * What to show when nothing fits kuromoji's reading. Mostly it misread the
+ * speech, calling the うんそう of うん, そう one noun, and the dictionary's own
+ * answer is the better one. But a piece of a name is no answer at all: the マイ
+ * of マイケル is not "my", nor the オケ of オケジャパニーズ an orchestra. In an
+ * unknown katakana word, a long enough part is kept, like the イマーシブ of
+ * イマーシブリスニング and the パフェ of パンダパフェ.
+ */
+function unfitting<T extends LookupResult>(analysis: Analysis, from: number, all: T[]): T[] {
+  const token = analysis.tokens.find((t) => t.start <= from && from < t.end);
+  if (!token) return all;
+  if (aName(analysis, token)) return [];
+  if (!token.known && /^[\p{Script=Katakana}ー]+$/u.test(token.surface)) return all.filter((r) => r.matched.length >= 3);
+  return all;
+}
+
+/**
+ * Whether kuromoji is right to read a word as a name. Not a word it does not
+ * know, which it calls a name too, like イマーシブラーニング. In hiragana, kuromoji
+ * often mistakes speech for names: the ますよ of ありますよ, or the うま and いね
+ * of おうまいね. So a name in hiragana has to be long enough, alone, and not
+ * follow a word with an ending or a prefix, as with the けいすけ of けいすけです.
+ */
+function aName(analysis: Analysis, token: Token): boolean {
+  if (token.pos !== "名詞" || token.detail !== "固有名詞" || !token.known) return false;
+  if (!/^[\p{Script=Hiragana}ー]+$/u.test(token.surface)) return true;
+  const at = analysis.tokens.indexOf(token);
+  const [previous, next] = [analysis.tokens[at - 1], analysis.tokens[at + 1]];
+  const named = (t: Token | undefined) => t?.detail === "固有名詞";
+  return token.surface.length >= 3 && !named(previous) && !named(next) && !["動詞", "助動詞", "形容詞", "接頭詞"].includes(previous?.pos ?? "");
+}
+
+/** How many characters at the end of `before` are, once tidied, `lead`. */
+function writtenLength(before: string, lead: string): number {
+  for (let k = 1; k <= before.length; k++) if (before.slice(-k).normalize("NFKC") === lead) return k;
+  return 0;
+}
+
+/**
+ * The forms of ます, です, and だ, which the endings for verbs do not cover:
+ * ません would otherwise be ませ, a command, and だったら plain だ.
+ */
+const POLITE_AND_PLAIN: Record<string, string[]> = {
+  ません: ["negative"], ませんでした: ["negative", "past"], ました: ["past"], ましょう: ["volitional"],
+  でした: ["past"], でしょう: ["probably"], でしょ: ["probably"],
+  だった: ["past"], だろう: ["probably"], だろ: ["probably"], なら: ["if"], ならば: ["if"], だったら: ["if/when"], であれば: ["if"],
+  でない: ["negative"], でなく: ["negative"], ではない: ["negative"], ではなく: ["negative"], でなければ: ["negative", "if"],
+};
+
+/** Words whose first sense in JMdict is the rarest one in speech: すごい is amazing far more than terrible. */
+const SENSE_LEAD: Record<string, number> = { 凄い: 1 };
+
+const WIDE_DIGITS = "０１２３４５６７８９";
+/** Words kuromoji knows in a spoken form that JMdict files under another: the ていう of 何ていうか. */
+const SPOKEN: Record<string, string> = { ていう: "っていう" };
+
+async function lookupJapanese(text: string, before = ""): Promise<Lookup> {
+  const ahead = text.normalize("NFKC");
+  // Space in front means the tap was not on a word, so what came before says nothing about it.
+  const behind = /^\s/u.test(ahead) ? "" : before.normalize("NFKC");
+  // Caption lines come with a line break between them. It is taken out, and where it was is kept.
+  let line = "";
+  let tap = 0;
+  const breaks: number[] = [];
+  for (const c of behind + "\0" + ahead.trimStart()) {
+    if (c === "\n") breaks.push(line.length);
+    else if (c === "\0") tap = line.length;
+    else line += c;
+  }
+  const written = before.replaceAll("\n", "");
+  const analysis = isJapanese(line) ? await analyze(line, tap, breaks) : null;
+  const shown = (found: Ranked[], back: number): Lookup => ({ results: found.slice(0, 12).map(({ id, word, reading, matched, steps, common, senses }) => ({ id, word, reading, matched, steps, common, senses })), back });
+
+  // A counter after a number goes with it: 2人 is ふたり, and 5日 いつか. JMdict spells these with wide digits.
+  const digits = /[0-9]+$/.exec(behind)?.[0];
+  if (digits && /^[\p{Script=Han}つ]/u.test(ahead)) {
+    const at = tap - digits.length;
+    const wide = line.slice(0, at) + [...digits].map((d) => WIDE_DIGITS[Number(d)]).join("") + line.slice(tap);
+    const found = (await searchJapanese(wide, at, analysis)).filter((r) => r.matched.length > digits.length && !r.doubtful);
+    if (found.length) return shown(found.map((r) => ({ ...r, matched: digits + r.matched.slice(digits.length) })), writtenLength(written, digits));
+  }
+
+  // A tap inside a word looks it up from where it starts. Only what reaches the word tapped
+  // counts, and not a guess in kana at a word written in kanji. When nothing does, the word
+  // starts later than kuromoji thought: the させて of 仕事もねさせて, not the 寝 it read.
+  const word = analysis?.units.find((u) => u.start < tap && tap < u.end);
+  for (const start of word?.tokens.map((t) => t.start).filter((at) => at < tap) ?? []) {
+    const found = (await searchJapanese(line, start, analysis)).filter((r) => start + r.matched.length > tap && !r.doubtful);
+    if (found.length) return shown(found, writtenLength(written, line.slice(start, tap)));
+  }
+  // A suffix tapped on its own goes with the word before it when the two are one word:
+  // the 長 of 編集長, not 長 the height. A number's counter has its own way, above.
+  const at = analysis?.tokens.findIndex((t) => t.start === tap) ?? -1;
+  const suffix = analysis?.tokens[at];
+  const stem = analysis?.tokens[at - 1];
+  if (suffix?.detail === "接尾" && suffix.pos === "名詞" && stem?.pos === "名詞" && stem.detail !== "数" && stem.detail !== "非自立") {
+    // After another suffix, only a noun: the 階建て of 3階建て, but not 注す, to pour, for the さそう of 良さそう.
+    // After a word, anything, as kuromoji sometimes takes a verb for a noun: the 始め|よう of 始めよう.
+    const nominal = (r: Ranked) => stem.detail !== "接尾" || r.senses.some((s) => s.pos.some((p) => /^(n|pn|adj-na|adj-no|suf)$/.test(p)));
+    const found = (await searchJapanese(line, stem.start, analysis)).filter((r) => stem.start + r.matched.length === suffix.end && !r.doubtful && nominal(r));
+    if (found.length) return shown(found, writtenLength(written, line.slice(stem.start, tap)));
+  }
+  // Nor is the middle of a name in kana a word of its own: the すけ of けいすけ is not 助, help. One in
+  // kanji may be kuromoji's mistake, as with the 春野 of 春野菜, so the 野 there is still looked up.
+  const inside = analysis?.tokens.find((t) => t.start < tap && tap < t.end);
+  if (inside && !/\p{Script=Han}/u.test(inside.surface) && aName(analysis!, inside)) return shown([], 0);
+  return shown(await searchJapanese(line, tap, analysis), 0);
+}
+
+type Ranked = LookupResult & { exact: boolean; otherScript: boolean; grammar: boolean; fits: boolean; agrees: boolean; doubtful: boolean; counter: boolean; linking: boolean; partial: boolean; searchOnly: boolean; primary: boolean };
+
+/** The words that `line` could start with at `from`, best first. */
+async function searchJapanese(line: string, from: number, analysis: Analysis | null): Promise<Ranked[]> {
+  const start = [...line.slice(from)].slice(0, LONGEST_WORD);
+  const end = start.findIndex((c) => !isJapanese(c) && !WIDE_DIGITS.includes(c));
   const run = start.slice(0, end < 0 ? undefined : end);
   if (run.length === 0) return [];
 
-  const candidates = run.flatMap((_, i) => {
+  /** `partial` when the steps only reach part of what matched. */
+  type Candidate = { matched: string; class: ReturnType<typeof deinflect>[number]["class"]; steps: string[]; term: string; converted: boolean; partial?: boolean };
+  const candidates: Candidate[] = run.flatMap((_, i) => {
     const matched = run.slice(0, run.length - i).join("");
     return deinflect(matched).flatMap((c) => {
       const hiragana = toHiragana(c.term);
@@ -169,38 +485,129 @@ async function lookupJapanese(text: string): Promise<LookupResult[]> {
       return hiragana === c.term ? [{ ...base, term: c.term, converted: false }] : [{ ...base, term: c.term, converted: false }, { ...base, term: hiragana, converted: true }];
     });
   });
+  // kuromoji's own dictionary form of the word, which the endings above cannot always
+  // reach: です from でした, or 聞く from a 聞い the caption cut off. Tried after the
+  // dictionary's own ways to the same length, so their steps are kept when they get there.
+  const unit = analysis?.units.find((u) => u.start === from);
+  const base = unit && (SPOKEN[unit.tokens[0]!.base] ?? unit.tokens[0]!.base);
+  const whole = unit && line.slice(from, unit.end);
+  if (base && whole && base !== "*" && isJapanese(base) && run.join("").startsWith(whole)) {
+    const at = candidates.findIndex((c) => c.matched.length < whole.length);
+    // The steps of the longest part the endings do reach: negative, from the 使わない of 使わないで.
+    const parts = unit.tokens.map((t) => line.slice(from, t.end)).reverse();
+    const reached = ["ます", "です", "だ"].includes(base) && POLITE_AND_PLAIN[whole] ? { part: whole, steps: POLITE_AND_PLAIN[whole] } : parts.map((part) => ({ part, steps: deinflect(part).find((c) => c.term === base)?.steps })).find((r) => r.steps);
+    const steps = reached?.steps ?? [];
+    // Partial when the steps fall short of the whole, as for 長い in 長すぎた, or nothing explains a verb or
+    // adjective said in its dictionary form, like the よし kuromoji reads as an old form of よい. A caption
+    // that cuts off 明る|い is not.
+    const head = unit.tokens[0]!;
+    const partial = reached ? reached.part !== whole && unit.tokens.length > 1 : unit.tokens.length > 1 || (whole !== base && (head.pos === "動詞" || head.pos === "形容詞") && ["基本形", "文語基本形"].includes(head.form));
+    candidates.splice(at < 0 ? candidates.length : at, 0, { matched: whole, class: null, steps, term: base, converted: false, partial });
+  }
   const rows = await query<{ term: string; id: number; common: boolean; data: DictionaryData }>(
     `SELECT t.term, e.id, e.common, e.data FROM dictionary_terms t JOIN dictionary_entries e ON e.id = t.entry_id WHERE t.term = ANY($1::text[])`,
     [[...new Set(candidates.map((c) => c.term))]],
   );
   const byTerm = Map.groupBy(rows, (r) => r.term);
 
-  const results = new Map<number, LookupResult & { exact: boolean; otherScript: boolean; grammar: boolean }>();
+  const results = new Map<number, Ranked>();
+  const at = analysis?.tokens.findIndex((t) => t.start === from) ?? -1;
+  const token = analysis?.tokens[at];
+  const helper = token?.detail === "非自立" || token?.detail === "接尾";
+  // A word kuromoji knows and read whole, such as the やむ of 吹雪がやむ or the ぜひ of ぜひ紹介して,
+  // is not a guess in kana at a word written in kanji, even when short.
+  const said = (term: string, matched: string) =>
+    token !== undefined && token.known && term === token.base && from + matched.length >= token.end &&
+    (["動詞", "形容詞", "副詞", "連体詞", "接続詞", "感動詞"].includes(token.pos) ? token.surface.length >= 2 : token.pos === "名詞" && token.surface.length >= 3);
+  // What follows a number counts it: the 杯 of 100杯 is はい, not さかずき, a sake cup.
+  const counting = token?.detail === "接尾" && analysis?.tokens[at - 1]?.detail === "数";
+  // A suffix right after a noun, where kuromoji's reading of it can be trusted. After いちばん, the 下 it reads か is した.
+  const suffixed = token?.detail === "接尾" && analysis?.tokens[at - 1]?.pos === "名詞" && !["副詞可能", "非自立"].includes(analysis.tokens[at - 1]!.detail);
+  const first = token && (SENSE_FIRST[`${token.pos}/${token.detail}`] ?? SENSE_FIRST[token.pos]);
+  const unitAt = analysis?.units.find((u) => u.start <= from && from < u.end);
+  // The で that joins two sentences, "and so", rather than the で of 家で, "at".
+  const joiningWords = token?.pos === "接続詞" || token?.detail === "接続助詞";
   // Candidates run from longest to shortest and from least to most unwound, so
-  // the first way of reaching an entry is the best one.
+  // the first way of reaching an entry is the best one, unless it does not fit
+  // and a shorter one does: the ね of ね|え|あとは, first reached as ねえ.
   for (const c of candidates) {
     for (const row of byTerm.get(c.term) ?? []) {
-      if (results.has(row.id) || !classMatches(c.class, row.data.senses.flatMap((s) => s.pos))) continue;
-      const exact = row.data.kanji.length === 0 || row.data.kanji.includes(c.term) || row.data.senses.some((s) => s.notes.includes("uk"));
+      if (!classMatches(c.class, row.data.senses.flatMap((s) => s.pos))) continue;
       const { kanji, kana, senses } = row.data;
+      // Usually written in kana, and not only as an ending: 兼ねる is かねる after a verb, but the かね of とかね is not 兼ねる.
+      // Also the words speech writes in kana, and katakana as the entry spells it, as with the サケ of salmon.
+      const exact = kanji.length === 0 || kanji.includes(c.term) || senses.some((s) => s.notes.includes("uk") && (helper || !s.pos.some((p) => p === "suf" || p.startsWith("aux")))) ||
+        (kana.includes(c.term) && (kanji.some((k) => OFTEN_IN_KANA.has(k)) || /^[\p{Script=Katakana}ー]+$/u.test(c.term)));
+      // A short word in kana that is written in kanji is nearly always something
+      // else run together: not 寝る but the ね of 仕事もね, not 跳ねる but the は
+      // and ね of 日本はね. Captions and subtitles write such words in kanji. Not
+      // so the helpers, such as the みる of 食べてみる.
       // Katakana words are also filed under hiragana, so katakana in the text finds
       // words written in hiragana. The other way round it mostly finds nonsense: the
-      // は and です of 今日はですね read as ハデス, Hades. Kept, but last.
+      // は and です of 今日はですね read as ハデス, Hades, or the ね of 寝る as ネル, flannel.
       const otherScript = !c.converted && !kanji.includes(c.term) && !kana.includes(c.term) && kana.some((k) => k !== c.term && toHiragana(k) === c.term);
+      // Found only through a spelling the entry keeps for searches. In kana that is a guess, unless kuromoji
+      // read the word so too: the け of けいすけ reaches が through the ケ of 関ケ原, and the そっ of そっか
+      // reaches the そう of seeming, but the あぁ of あぁ, そう is ああ. In kanji it is a rare spelling,
+      // like 閉込める, and comes after the usual one: 行けなく is 行く before いけない.
+      const searched = !kanji.includes(c.term) && !kana.some((k) => k === c.term || toHiragana(k) === c.term);
+      const hidden = searched && !/\p{Script=Han}/u.test(c.term) && !said(c.term, c.matched);
+      const doubtful = otherScript || hidden || (!exact && !helper && !said(c.term, c.matched) && /^[\p{Script=Hiragana}ー]+$/u.test(c.matched + c.term) && [...c.term].length <= 3);
+      const fit = (analysis ? fits(analysis, from, c.matched, senses, row.common, exact) : true) && !doubtful;
+      const prior = results.get(row.id);
+      if (prior && (prior.fits || !fit)) continue;
       // Grammar words count as common: JMdict leaves some unmarked, so the ます of
       // 思います came after 鱒, trout. 事 and 物 are marked, so こと and もの stay nouns.
       // Only as spelled in the text, or the つ of この2つ would be っつ, and バイ in
       // katakana a dialect particle rather than bye. Not archaic ones either.
       const grammar = !c.converted && kana.includes(c.term) && senses.some((s) => !s.notes.includes("arch") && s.pos.some((p) => GRAMMAR.has(p)));
       // The spelling and reading in the text come before the usual ones, since that is what is being learned.
-      const word = kanji.includes(c.term) ? c.term : (kanji[0] ?? kana[0]!);
-      const readings = [...new Set([...kana.filter((k) => k === c.term), ...kana])].slice(0, READINGS_SHOWN);
-      results.set(row.id, { id: row.id, word, reading: kanji.length ? readings.join("、") : null, matched: c.matched, steps: c.steps, common: row.common, senses, exact, otherScript, grammar });
+      // But not the wide digits of a number looked up with its counter: 2人 is 二人.
+      const word = kanji.includes(c.term) && !/[０-９]/.test(c.term) ? c.term : (kanji[0] ?? kana[0]!);
+      // And the reading kuromoji heard first, such as なんじ for the 何時 of 今何時ですか, rather than いつ.
+      const heard = analysis && toHiragana(analysis.tokens.filter((t) => t.start >= from && t.end <= from + c.matched.length).map((t) => t.reading).join(""));
+      const readings = [...new Set([...kana.filter((k) => k === c.term || toHiragana(k) === heard), ...kana])].slice(0, READINGS_SHOWN);
+      const ordered = orderSenses(senses, kanji, token, analysis?.tokens[at - 1], analysis?.tokens[at + 1], first && from + c.matched.length <= (unitAt?.end ?? 0) ? first : undefined);
+      results.set(row.id, {
+        id: row.id, word, reading: kanji.length ? readings.join("、") : null, matched: c.matched, steps: c.steps, common: row.common, senses: ordered, exact, otherScript, grammar,
+        fits: fit, doubtful,
+        agrees: analysis ? agrees(analysis, from, c.matched, kanji, kana, senses) : false,
+        // And a suffix read as kuromoji heard it: the 長 of 編集長 is ちょう, not たけ.
+        counter: (counting && senses.some((s) => s.pos.some((p) => /^(ctr|suf|n-suf)/.test(p))) && soundsLike(token, kanji, kana) !== false) || (suffixed && soundsLike(token, kanji, kana) === true),
+        linking: joiningWords && senses.some((s) => s.pos.includes("conj")),
+        partial: c.partial ?? false,
+        searchOnly: searched,
+        primary: kana[0] === c.term,
+      });
     }
   }
   const usual = (r: { common: boolean; grammar: boolean }) => r.common || r.grammar;
-  const sorted = [...results.values()].sort((a, b) => Number(a.otherScript) - Number(b.otherScript) || b.matched.length - a.matched.length || Number(b.exact) - Number(a.exact) || Number(usual(b)) - Number(usual(a)) || Number(b.common) - Number(a.common) || a.steps.length - b.steps.length);
-  return particleFirst(run.join(""), sorted)
-    .slice(0, 12)
-    .map(({ exact: _, otherScript: __, grammar: ___, ...r }) => r);
+  const kana = (r: Ranked) => /^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(r.matched);
+  const all = [...results.values()];
+  // What does not fit is dropped when anything does: under ね, 猫 would only mislead.
+  const kept = all.some((r) => r.fits) ? all.filter((r) => r.fits) : analysis ? unfitting(analysis, from, all) : all;
+  const sorted = kept.sort((a, b) =>
+    Number(a.otherScript) - Number(b.otherScript) || Number(a.doubtful) - Number(b.doubtful) || b.matched.length - a.matched.length || Number(a.partial) - Number(b.partial) || Number(a.searchOnly) - Number(b.searchOnly) || Number(b.exact) - Number(a.exact) ||
+    Number(b.counter) - Number(a.counter) || Number(usual(b)) - Number(usual(a)) || Number(b.linking) - Number(a.linking) || Number(b.agrees) - Number(a.agrees) ||
+    // A set phrase as said, だった, before だ with endings. Only after the rest, as JMdict has
+    // entries for forms with meanings of their own, such as あったら, alas, and 知らない, unknown.
+    Number(b.steps.length === 0) - Number(a.steps.length === 0) || Number(b.common) - Number(a.common) || a.steps.length - b.steps.length ||
+    // Last, between words in kana, the one spelled that way first, so ママ is mom before 儘, and then
+    // the one with more meanings, the everyday one: とる is 取る, to take, before 摂る, to take vitamins.
+    // Not for kanji, where it would take the 上 of 木の上 for じょう and the 1日 of 1日100杯 for ついたち.
+    (kana(a) ? Number(b.primary) - Number(a.primary) || b.senses.length - a.senses.length : 0));
+  // A set phrase goes just ahead of the word it is a form of: 良かったら is "if you like" more than
+  // 良い [if], and お願いします is "please". Only phrases, since interjections such as 頑張って, "go for
+  // it!", are as often the plain verb, and not a plain past: the できた of ゴムでできた is not "of fine
+  // character". Nor where the word helps the one before it, the いただきます of 教えていただきます.
+  const stemOf = (word: string) => word.replace(/\p{Script=Hiragana}+$/u, "");
+  const formOf = (phrase: Ranked, word: Ranked) =>
+    word.matched === phrase.matched && word.steps.length > 0 && word.steps.join() !== "past" &&
+    /\p{Script=Han}/u.test(stemOf(word.word)) && phrase.word.startsWith(stemOf(word.word)) && phrase.word.length > stemOf(word.word).length;
+  for (const phrase of helper ? [] : sorted.filter((r) => r.steps.length === 0 && r.senses.some((s) => s.pos.includes("exp")))) {
+    const word = sorted.findIndex((r) => formOf(phrase, r));
+    if (word >= 0 && word < sorted.indexOf(phrase)) sorted.splice(word, 0, ...sorted.splice(sorted.indexOf(phrase), 1));
+  }
+  // Without kuromoji, the browser's idea of a word is the next best guide.
+  return analysis ? sorted : particleFirst(run.join(""), sorted);
 }

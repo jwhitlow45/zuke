@@ -131,7 +131,7 @@ export function Watch({ videoId, title, channel, language, tracked, startAt }: {
       }
       lines={transcript === undefined ? undefined : (transcript?.lines ?? null)}
       missing={transcriptError ?? `This video has no ${languageName(language)} transcript.`}
-      note={transcript?.automatic ? "Automatic" : undefined}
+      note={transcript?.automatic ? "Automatic" : undefined} automatic={transcript?.automatic}
       language={language} position={position} playing={playing} controls={controls} cite={cite}
     />
   );

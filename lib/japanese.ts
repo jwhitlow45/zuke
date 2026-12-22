@@ -25,10 +25,12 @@ const godan = (index: number, ending: string) => Object.entries(rows).map(([u, k
 const teForms = (te: string, de: string) =>
   `行っ${te}>行く いっ${te}>いく っ${te}>う っ${te}>つ っ${te}>る い${te}>く い${de}>ぐ し${te}>す ん${de}>ぬ ん${de}>ぶ ん${de}>む`;
 
+// Where two ways unwind to the same word, the first rule wins, so the rarer reading
+// goes last: the きます of 出てきます is てくる, coming to, before it is the てく of going on.
 const verb = (name: string, needs: WordClass[], ichidan: string, stem: number, ending: string, kuru: string, suru: string) => {
   add(name, needs, "v1", `${ichidan}>る`);
-  add(name, needs, "v5", godan(stem, ending));
   add(name, needs, "vk", `${kuru}>くる ${kuru.replace(/^./, "来")}>来る`);
+  add(name, needs, "v5", godan(stem, ending));
   add(name, needs, "vs", `${suru}>する`);
 };
 
@@ -67,8 +69,9 @@ add("stem", [], "v1", ">る");
 for (const [name, te, de, needs] of [
   ["te form", "て", "で", ["te"]], ["past", "た", "だ", []], ["if/when", "たら", "だら", []], ["doing things like", "たり", "だり", []],
 ] as [string, string, string, WordClass[]][]) {
-  add(name, needs, "v5", teForms(te, de));
+  // The ていて of 食べていて is ている before it is the てく of going on.
   add(name, needs, "v1", `${te}>る`);
+  add(name, needs, "v5", teForms(te, de));
   add(name, needs, "vk", `き${te}>くる 来${te}>来る`);
   add(name, needs, "vs", `し${te}>する`);
 }

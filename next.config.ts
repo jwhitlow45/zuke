@@ -27,6 +27,9 @@ const policy = [
 const config: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  // kuromoji reads its dictionary from files at run time, which tracing imports cannot find.
+  serverExternalPackages: ["kuromoji"],
+  outputFileTracingIncludes: { "/api/[[...route]]": ["./node_modules/kuromoji/dict/*.dat.gz"] },
   async headers() {
     return [
       {

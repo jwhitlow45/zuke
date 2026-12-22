@@ -39,6 +39,9 @@ type PickInLine = (line: number, index: number, from?: HTMLElement) => void;
  * word closest to it. `turned` is for a video turned on its side, where rows of
  * text run up and down the screen.
  */
+/** The line after `line`, as far as a word tapped at the end of `line` can run on into it, when words run across lines at all. */
+const following = (lines: Line[], line: number, across: boolean) => (across ? (lines[line + 1]?.text ?? "") : "");
+
 function nearestWord(e: MouseEvent<HTMLElement>, turned = false): HTMLElement | null {
   const hit = (e.target as HTMLElement).closest<HTMLElement>(".word");
   if (hit) return hit;
@@ -270,7 +273,7 @@ export type Controls = {
   time?(): number | null;
 };
 
-export function Reader({ video, overlay, drawOver = true, about, tools, panel, lines, missing, note, language, position, playing, controls, cite }: {
+export function Reader({ video, overlay, drawOver = true, about, tools, panel, lines, missing, note, automatic = false, language, position, playing, controls, cite }: {
   video: ReactNode;
   /** The player's own buttons, drawn over the video. */
   overlay?: ReactNode;
@@ -283,13 +286,21 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
   panel?: { label: string; content: ReactNode; onClose: () => void } | null;
   /** Undefined while loading, null when there is none. */
   lines: Line[] | null | undefined; missing: ReactNode; note?: string;
+  /**
+   * Whether the lines are automatic captions, which are cut by time, often in
+   * the middle of a word. Lines people wrote end where a phrase does, and a
+   * word looked up there stays on its line.
+   */
+  automatic?: boolean;
   language: string; position: number; playing: boolean; controls: Controls;
   /** What a saved word remembers about where it came from. */
   cite: (line: Line) => { title: string; url: string | null; image_url: string | null };
 }) {
   const list = useRef<HTMLUListElement>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
-  const [definition, setDefinition] = useState<{ ready: boolean; results: LookupResult[] | null; error?: string }>({ ready: true, results: null });
+  /** `back` is how far before the tapped point the word begins, which can be on the line before. */
+  const [definition, setDefinition] = useState<{ ready: boolean; results: LookupResult[] | null; back?: number; error?: string }>({ ready: true, results: null });
+  const back = definition.back ?? 0;
   const [saveError, setSaveError] = useState<string | null>(null);
   const text = useTextSize();
   const canLookUp = hasDictionary(language);
@@ -331,6 +342,8 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
   /** Whether looking something up is what stopped the video, so closing starts it again. */
   const interrupted = useRef(false);
   const isOpen = useRef(false);
+  // Only Japanese runs words together with no space between, so only there can one run across lines.
+  const across = automatic && language === "ja";
   /** The word a key opened, so focus can go into what opened and come back to it after. */
   const keyedFrom = useRef<{ word: HTMLElement; line: Element | null; index: number } | null>(null);
   const pick = useCallback<PickInLine>((line, index, from) => {
@@ -343,10 +356,16 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
     setDefinition({ ready: true, results: null });
     setSaveError(null);
     const request = ++latest.current;
-    const words = lines![line]!.text.slice(index, index + 60);
+    const text = lines![line]!.text;
+    // What leads up to the tap, so a tap on the わ of 使わない finds 使う. Automatic
+    // captions break lines mid-word, so the lines before and after count too, with a
+    // line break between, since that is often where a word ends as well.
+    const after = following(lines!, line, across);
+    const words = (text.slice(index) + (after && `\n${after}`)).slice(0, 60);
+    const before = ((across && line > 0 ? `${lines![line - 1]!.text}\n` : "") + text.slice(0, index)).slice(-20);
     // A slow answer for an earlier word must not replace the one just tapped.
-    api<{ ready: boolean; results: LookupResult[] }>(`lookup?language=${language}&text=${encodeURIComponent(words)}`).then((r) => { if (request === latest.current) setDefinition(r); }, (err: Error) => { if (request === latest.current) setDefinition({ ready: true, results: null, error: err.message }); });
-  }, [lines, language, controls]);
+    api<{ ready: boolean; results: LookupResult[]; back?: number }>(`lookup?language=${language}&text=${encodeURIComponent(words)}&before=${encodeURIComponent(before)}`).then((r) => { if (request === latest.current) setDefinition(r); }, (err: Error) => { if (request === latest.current) setDefinition({ ready: true, results: null, error: err.message }); });
+  }, [lines, language, across, controls]);
   const close = useCallback(() => {
     isOpen.current = false;
     setPicked(null);
@@ -469,8 +488,11 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
         return;
       }
       const line = lines![picked!.line]!;
+      // A word that began on the line before or ends on the next takes that line along, so the card has all of it.
+      const runsOn = picked!.index - back + r.matched.length > line.text.length;
+      const sentence = (picked!.index < back ? (lines![picked!.line - 1]?.text ?? "") : "") + line.text + (runsOn ? following(lines!, picked!.line, across) : "");
       const meaning = r.senses.slice(0, 3).map((s) => s.glosses.join("; ")).join("\n");
-      const { id } = await api<{ id: string }>("words", { body: { language, word: r.word, reading: r.reading, meaning, sentence: line.text, matched: r.matched, ...cite(line), deck: decks.deck } });
+      const { id } = await api<{ id: string }>("words", { body: { language, word: r.word, reading: r.reading, meaning, sentence, matched: r.matched, ...cite(line), deck: decks.deck } });
       changeKnown((all) => [...all, { ids: [id], word: r.word, reading: r.reading, kana: writtenInKana(r.matched), pos: r.senses.flatMap((s) => s.pos), forms: [] }]);
       // The rules for Japanese are here already. For the rest, only the server knows the other forms of a word.
       if (language !== "ja") loadKnown();
@@ -488,7 +510,16 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
   }, [picked, full]);
 
   const best = definition.results?.[0];
-  const matched = useMemo(() => (picked && best && lines?.[picked.line] ? matchedRange(lines[picked.line]!.text, picked.index, best.matched) : null), [picked, best, lines]);
+  const matched = useMemo((): [number, number] | null => {
+    const text = picked && best && lines?.[picked.line]?.text;
+    if (!text) return null;
+    // The word can begin on the line before or end on the next. Only the part on this line is marked.
+    const earlier = picked.index < back ? (lines[picked.line - 1]?.text ?? "") : "";
+    const range = matchedRange(earlier + text + following(lines, picked.line, across), earlier.length + picked.index - back, best.matched);
+    if (!range) return null;
+    const [from, to] = [Math.max(range[0], earlier.length) - earlier.length, Math.min(range[1], earlier.length + text.length) - earlier.length];
+    return to > from ? [from, to] : null;
+  }, [picked, best, back, lines, across]);
   // A new element for each word, so it always starts at the top.
   const word = picked && (
     <div key={`${picked.line}/${picked.index}`}>
