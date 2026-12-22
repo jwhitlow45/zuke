@@ -91,11 +91,11 @@ function Row({ entry, languages, places, timezone }: { entry: HistoryEntry; lang
           {entry.language_reason && <p style={{ color: C.muted }}>Counted as {languageName(entry.language)}. {entry.language_reason}</p>}
           {entry.notes && <p style={{ whiteSpace: "pre-wrap" }}>{entry.notes}</p>}
           {error && <Notice tone="error">{error}</Notice>}
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            {entry.open.zuke && <Link className="button small" href={entry.open.zuke}><Icon d={ICON.play} size={15} />Open in Zuke</Link>}
-            {entry.open.site && <a className="button small" href={entry.open.site.url} target="_blank" rel="noreferrer">Open in {entry.open.site.name}<Icon d={ICON.away} size={15} /></a>}
+          <div className="entry-actions">
+            {entry.open.zuke && <Link className="button small" href={entry.open.zuke}><Icon d={ICON.play} size={15} /><span><span className="wide-text">Open in </span>Zuke</span></Link>}
+            {entry.open.site && <a className="button small" href={entry.open.site.url} target="_blank" rel="noreferrer"><span><span className="wide-text">Open in </span>{entry.open.site.name}</span><Icon d={ICON.away} size={15} /></a>}
             {/* Changing the entry sits apart from going to what it was, at the end of the row. */}
-            <span style={{ display: "flex", gap: 8, marginLeft: "auto" }}>
+            <span style={{ display: "flex", gap: "inherit", marginLeft: "auto" }}>
               <button type="button" className="button small bare" aria-label="Edit" title="Edit" onClick={() => go("edit")}><Icon d={ICON.edit} /></button>
               <button
                 type="button" className={confirming ? "button small danger" : "button small danger bare"} disabled={busy} aria-label={confirming ? undefined : "Delete"} title="Delete"
