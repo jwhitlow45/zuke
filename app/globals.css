@@ -183,6 +183,9 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .button.quiet { background: none; border-color: transparent; color: var(--accent); }
 .button.danger { color: var(--danger); }
+/* Asking to be pressed again: the same size, so the second tap lands on it. */
+.button.danger.armed { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, var(--surface)); }
+.button.danger.armed svg { animation: pop-in .28s var(--spring); }
 .button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-wash); }
 
 /*

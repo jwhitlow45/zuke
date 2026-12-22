@@ -86,8 +86,9 @@ function Row({ entry, languages, places, timezone }: { entry: HistoryEntry; lang
         </span>
         <span style={{ alignSelf: "center", fontVariantNumeric: "tabular-nums", ...(entry.counts ? { fontWeight: 600 } : { color: C.muted }) }}>{minutesText(entry.minutes, entry.seconds > 0)}</span>
       </button>
+      {/* The top padding clears the row's hover highlight, which reaches the row's edge. */}
       {mode === "open" && (
-        <div style={{ padding: "0 0 16px 20px", display: "grid", gap: 12, fontSize: 15 }}>
+        <div style={{ padding: "10px 0 16px 20px", display: "grid", gap: 12, fontSize: 15 }}>
           {entry.language_reason && <p style={{ color: C.muted }}>Counted as {languageName(entry.language)}. {entry.language_reason}</p>}
           {entry.notes && <p style={{ whiteSpace: "pre-wrap" }}>{entry.notes}</p>}
           {error && <Notice tone="error">{error}</Notice>}
@@ -98,10 +99,12 @@ function Row({ entry, languages, places, timezone }: { entry: HistoryEntry; lang
             <span style={{ display: "flex", gap: "inherit", marginLeft: "auto" }}>
               <button type="button" className="button small bare" aria-label="Edit" title="Edit" onClick={() => go("edit")}><Icon d={ICON.edit} /></button>
               <button
-                type="button" className={confirming ? "button small danger" : "button small danger bare"} disabled={busy} aria-label={confirming ? undefined : "Delete"} title="Delete"
+                // The check takes the trash can's place at the same width, so the second tap lands where the first did.
+                type="button" className={confirming ? "button small danger bare armed" : "button small danger bare"} disabled={busy}
+                aria-label={confirming ? "Confirm delete" : "Delete"} title={confirming ? "Confirm delete" : "Delete"}
                 onClick={() => (confirming ? run(async () => { await api(`entries/${entry.id}`, { method: "DELETE" }); router.refresh(); }) : setConfirming(true))}
               >
-                <Icon d={ICON.trash} />{confirming && "Really?"}
+                <Icon d={confirming ? ICON.check : ICON.trash} weight={confirming ? 2.6 : 2.2} />
               </button>
             </span>
           </div>

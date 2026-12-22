@@ -215,7 +215,7 @@ function ConnectionCard({ connection: c, ...rest }: { connection: ConnectionView
           {entry.words && <Link href="/settings/decks" className="button small">Decks</Link>}
           <button type="button" className="button small" disabled={busy} onClick={() => run(async () => { await api(`connections/${c.id}`, { method: "PATCH", body: { enabled: !c.enabled } }); refresh(); })}><Icon d={c.enabled ? ICON.pause : ICON.play} size={16} />{c.enabled ? "Pause" : "Resume"}</button>
           <button type="button" className="button small danger" disabled={busy} onClick={() => (confirming ? run(async () => { await api(`connections/${c.id}`, { method: "DELETE" }); refresh(); }) : setConfirming(true))}>
-            <Icon d={ICON.trash} size={16} />{confirming ? "Really?" : "Remove"}
+            <Icon d={ICON.trash} size={16} />{confirming ? "Confirm?" : "Remove"}
           </button>
         </div>
       )}

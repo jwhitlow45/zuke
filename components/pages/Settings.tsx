@@ -389,7 +389,7 @@ export function People({ members, me }: { members: Member[]; me: string }) {
                 <span style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                   <button type="button" className="button small" disabled={busy} onClick={() => make(`users/${m.id}/reset-link`, `Password reset link for ${m.username}`)}>Password reset link</button>
                   <button type="button" className="button small danger" disabled={busy} onClick={() => (confirming === m.id ? run(async () => { await api(`users/${m.id}`, { method: "DELETE" }); setConfirming(null); router.refresh(); }) : setConfirming(m.id))}>
-                    {confirming === m.id ? "Really?" : "Delete"}
+                    {confirming === m.id ? "Confirm?" : "Delete"}
                   </button>
                 </span>
               )}
