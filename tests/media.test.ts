@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import { rewritePlaylist } from "../lib/media";
 import { jellyfin } from "../lib/sources/jellyfin";
@@ -45,4 +47,28 @@ test("only streams pass through", () => {
   for (const path of ["/library/sections", "/:/prefs", "/video/:/transcode/universal/session/../../x", "/video/:/transcode/universal/session/a/b/c/d", "/video/:/transcode/universal/start.m3u8"]) assert.ok(!allowed(plex, path), path);
   for (const path of ["/Videos/ab12/main.m3u8", "/Videos/ab12/hls1/main/-1.mp4", "/Videos/18/hls1/main/21.ts", "/emby/Videos/18/main.m3u8"]) assert.ok(allowed(jellyfin, path), path);
   for (const path of ["/Users", "/System/Info", "/Videos/1/stream", "/Videos/1/../../Users/x.json", "/Items/1/Download"]) assert.ok(!allowed(jellyfin, path), path);
+});
+
+test("jellyfin and emby convert for safari's own player and copy for the rest", async () => {
+  const server = http.createServer((req, res) => {
+    res.setHeader("Content-Type", "application/json");
+    if (req.url === "/Users") return res.end(JSON.stringify([{ Id: "u1", Name: "aki" }]));
+    res.end(JSON.stringify({ Id: "18", Name: "Episode", Type: "Episode", MediaSources: [{ Id: "ms18" }], MediaStreams: [{ Index: 0, Type: "Video", Codec: "hevc" }] }));
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const c = { id: "jf-play", user_id: "u", type: "jellyfin", name: "Jellyfin", config: { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, account: "aki" }, secret: "s", state: {}, allow_private: true };
+  const query = async (exact: boolean) => new URL(await jellyfin.library!.play(c, "18", { audio: null, session: "s1", hevc: true, exact }), "http://x").searchParams;
+  try {
+    const safari = await query(true);
+    assert.equal(safari.get("AllowVideoStreamCopy"), "false");
+    assert.equal(safari.get("AllowAudioStreamCopy"), "false");
+    assert.equal(safari.get("VideoCodec"), "h264");
+    assert.equal(safari.get("SegmentContainer"), "ts");
+    const other = await query(false);
+    assert.equal(other.get("AllowVideoStreamCopy"), null);
+    assert.equal(other.get("AllowAudioStreamCopy"), null);
+    assert.equal(other.get("VideoCodec"), "h264,hevc");
+  } finally {
+    server.close();
+  }
 });

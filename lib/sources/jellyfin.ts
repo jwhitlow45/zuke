@@ -142,13 +142,17 @@ const library: Library = {
       next: at >= 0 && siblings[at + 1] ? libraryItem(siblings[at + 1]!) : null, audio: sound.map((x) => ({ id: String(x.Index), label: x.DisplayTitle || x.Title || "Audio" })),
     };
   },
-  async play(c, id, { audio, session, hevc }) {
+  async play(c, id, { audio, session, hevc, exact }) {
     const item = await get<Item>(c, `/Users/${await userId(c)}/Items/${safe(id)}`);
     // Everything else goes in the older container, which every browser plays without fuss.
-    const keep = hevc && (item.MediaStreams ?? []).some((x) => x.Type === "Video" && x.Codec === "hevc");
+    const keep = hevc && !exact && (item.MediaStreams ?? []).some((x) => x.Type === "Video" && x.Codec === "hevc");
+    // Copied video can only be cut at the file's keyframes, so after a jump both servers start a piece up to a
+    // keyframe gap before its place in the playlist. Converted video starts on time. Emby still copies audio from
+    // that earlier keyframe, so the audio is converted too.
+    const converted: Record<string, string> = exact ? { AllowVideoStreamCopy: "false", AllowAudioStreamCopy: "false" } : {};
     return `/Videos/${id}/master.m3u8?${new URLSearchParams({
       MediaSourceId: item.MediaSources?.[0]?.Id ?? id, PlaySessionId: session, DeviceId: deviceOf(session), VideoCodec: keep ? "h264,hevc" : "h264", AudioCodec: "aac", ...(audio ? { AudioStreamIndex: audio } : {}),
-      SegmentContainer: keep ? "mp4" : "ts", TranscodingMaxAudioChannels: "2", VideoBitrate: "20000000", AudioBitrate: "192000", MinSegments: "1", BreakOnNonKeyFrames: "true",
+      SegmentContainer: keep ? "mp4" : "ts", TranscodingMaxAudioChannels: "2", VideoBitrate: "20000000", AudioBitrate: "192000", MinSegments: "1", BreakOnNonKeyFrames: "true", ...converted,
     })}`;
   },
   async report(c, id, { session, state, position, seconds }) {
