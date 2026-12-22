@@ -239,7 +239,7 @@ function FilterSheet({ filter, totals, options, languages, onClose }: { filter: 
     <BottomSheet modal label="Filters" onClose={onClose}>
       {(leave) => (
         <div className="filters">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: 36 }}>
+          <div className="filters-head" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: 36 }}>
             {/* The sheet opens with this in focus. The first field would be the date, and a phone would open its picker. */}
             <h2 tabIndex={-1} ref={(el) => el?.setAttribute("autofocus", "")} style={{ fontSize: 19, outline: "none" }}>Filters</h2>
             {on && <button type="button" className="button quiet small" style={{ marginRight: -14 }} onClick={() => change(searchOnly(draft))}>Clear</button>}
