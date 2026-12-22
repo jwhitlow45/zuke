@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore, type RefObject } from "react";
+import { flushSync } from "react-dom";
 
 /**
  * Full screen for a video together with its subtitles and a word looked up.
@@ -88,6 +89,56 @@ export function useSubtitlePrefs() {
   const toggle = useCallback(() => setOn((was) => { localStorage.setItem(SUBTITLES_KEY, was ? "off" : "on"); return !was; }), []);
   const cycleSize = useCallback(() => setStep((s) => { const next = (s + 1) % SIZES.length; localStorage.setItem(SIZE_KEY, String(next)); return next; }), []);
   return { on, toggle, size: SIZES[step]!, sizeName: SIZE_NAMES[step]!, cycleSize };
+}
+
+const BIG_KEY = "zuke-video-big";
+const UPRIGHT = "(orientation: portrait)";
+let bigListeners: (() => void)[] = [];
+const subscribeBig = (listen: () => void) => {
+  bigListeners = [...bigListeners, listen];
+  return () => { bigListeners = bigListeners.filter((l) => l !== listen); };
+};
+const subscribeUpright = (listen: () => void) => {
+  const query = matchMedia(UPRIGHT);
+  query.addEventListener("change", listen);
+  return () => query.removeEventListener("change", listen);
+};
+
+/**
+ * The video edge to edge, with the transcript right under it and the title out
+ * of the way. Only while the screen is upright: held sideways, the video and
+ * its lines already sit side by side, or the video fills the screen. Kept on
+ * the device, like the subtitle size, because a phone wants it and a computer
+ * does not. Read straight from storage, since the video only ever draws in the
+ * browser, so the page never opens one size and jumps to the other.
+ */
+export function useBigVideo() {
+  const wanted = useSyncExternalStore(subscribeBig, () => localStorage.getItem(BIG_KEY) === "on", () => false);
+  const upright = useSyncExternalStore(subscribeUpright, () => matchMedia(UPRIGHT).matches, () => false);
+  /** Changed here rather than found that way, so the button's icon pops only when pressed. */
+  const [pressed, setPressed] = useState(false);
+  const toggle = useCallback(() => {
+    const change = () => {
+      setPressed(true);
+      localStorage.setItem(BIG_KEY, wanted ? "off" : "on");
+      for (const listen of bigListeners) listen();
+    };
+    const root = document.documentElement;
+    if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return change();
+    // Names the video and the transcript only for this, so they grow and slide into place instead of jumping.
+    root.toggleAttribute("data-resizing", true);
+    document.startViewTransition(() => flushSync(change)).finished.finally(() => root.toggleAttribute("data-resizing", false));
+  }, [wanted]);
+  return { big: wanted && upright, upright, pressed, toggle };
+}
+
+export function BigVideoIcon({ big }: { big: boolean }) {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="2.5" y="5.5" width="19" height="13" rx="2.5" />
+      {big ? <path d="M5.5 12h4.7M8 9.8l2.2 2.2L8 14.2M18.5 12h-4.7M16 9.8L13.8 12l2.2 2.2" /> : <path d="M7.5 12h9M9.7 9.8L7.5 12l2.2 2.2M14.3 9.8l2.2 2.2-2.2 2.2" />}
+    </svg>
+  );
 }
 
 export type ScreenState = {

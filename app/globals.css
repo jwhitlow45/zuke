@@ -410,6 +410,24 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
 .watch-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; flex: none; }
 
 /*
+ * A big video, with the screen upright: the video meets both edges, the title
+ * goes away, and the transcript fills the rest down to the tab bar, tucked a
+ * little under it so no strip of page shows between them. A problem with the
+ * video still shows, since without it the black box explains nothing.
+ */
+.watch[data-big] { --below: calc(64px + env(safe-area-inset-bottom)); gap: 0; }
+.stage:has(> .watch[data-big]) { padding-inline: 0; padding-bottom: 0; }
+.watch[data-big] .screen { border-radius: 0; }
+.watch[data-big] .about { padding-inline: 14px; }
+.watch[data-big] .about:not(:has([role="alert"])), .watch[data-big] .about > :not(:has([role="alert"])) { display: none; }
+[data-resizing] .watch .screen { view-transition-name: watch-video; }
+[data-resizing] .watch > section { view-transition-name: watch-lines; }
+::view-transition-group(watch-video), ::view-transition-group(watch-lines) { animation-duration: .34s; animation-timing-function: cubic-bezier(.3, 1.25, .5, 1); }
+::view-transition-group(watch-lines) { overflow: clip; }
+/* The transcript's lines slide with it instead of being stretched to its new size. */
+::view-transition-old(watch-lines), ::view-transition-new(watch-lines) { height: 100%; object-fit: none; object-position: 50% 0; }
+
+/*
  * The video's frame. It is what goes full screen, so the subtitles and a word
  * looked up go with the video. Where only a bare video may fill the display, as
  * on an iPhone, it fills the page instead, turned on its side while the phone is
@@ -526,6 +544,7 @@ html:has(.screen[data-full="window"]) { overflow: hidden; }
 }
 .transcript { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .transcript-head { display: flex; align-items: center; gap: 10px; padding-left: 8px; margin-bottom: 6px; }
+.transcript-title { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; min-width: 0; }
 /* Pressed shows as a filled circle, drawn inside the button so it stays clear of the line below. */
 .transcript-head .round[aria-pressed="true"] { padding: 2px; background: var(--accent-wash) content-box; color: var(--accent); }
 .text-size { display: inline-flex; align-items: center; height: 36px; margin: 0 4px; border: 1px solid var(--line-strong); border-radius: 999px; overflow: hidden; }
@@ -624,6 +643,8 @@ html:has(.screen[data-full="window"]) { overflow: hidden; }
   .stage { max-width: 1320px; }
   .watch { --above: 88px; }
   .watch { --below: calc(24px + env(safe-area-inset-bottom)); }
+  /* No tab bar to meet. */
+  .watch[data-big] { --below: env(safe-area-inset-bottom, 0px); }
 }
 
 @media (min-width: 1000px) {

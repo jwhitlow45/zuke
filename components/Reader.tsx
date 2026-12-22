@@ -12,7 +12,7 @@ import type { Line } from "@/lib/transcripts";
 import { api, type ApiError } from "./api";
 import { BottomSheet } from "./BottomSheet";
 import { Filling, Quiet, Soon } from "./Lively";
-import { FullScreenIcon, ScreenContext, SubtitlesIcon, typing, useFullScreen, useSubtitlePrefs, type ScreenState } from "./Screen";
+import { BigVideoIcon, FullScreenIcon, ScreenContext, SubtitlesIcon, typing, useBigVideo, useFullScreen, useSubtitlePrefs, type ScreenState } from "./Screen";
 import { useShown } from "./Stage";
 import { Card, Empty, Notice } from "./ui";
 
@@ -366,6 +366,7 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
   const showing = useShown();
   useEffect(() => { if (!showing) exitFull(); }, [showing, exitFull]);
   const subtitles = useSubtitlePrefs();
+  const bigVideo = useBigVideo();
   const available = Boolean(lines?.length);
   // Said for a moment where the subtitles go, since a button that does nothing explains nothing on a phone.
   const [explaining, setExplaining] = useState(false);
@@ -506,7 +507,7 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
 
   return (
     <ScreenContext.Provider value={screenState}>
-    <div ref={frame} className="watch" data-lookup={(picked && !full) || panel ? true : undefined}>
+    <div ref={frame} className="watch" data-lookup={(picked && !full) || panel ? true : undefined} data-big={bigVideo.big || undefined}>
       <div className="watch-main">
         <div
           ref={screenFrame} className="screen" data-full={full ?? undefined} data-over={drawOver || undefined}
@@ -544,11 +545,15 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
         )}
         {!picked && panel && <BottomSheet label={panel.label} onSlide={followSheet} onClose={panel.onClose}>{panel.content}</BottomSheet>}
       </div>
-      <Card style={{ padding: "6px 4px 4px 8px" }}>
+      {/* Edge to edge under a big video, with the lines kept where they were. */}
+      <Card style={bigVideo.big ? { padding: "6px 19px 4px 23px", border: 0, borderRadius: 0 } : { padding: "6px 4px 4px 8px" }}>
         <div className="transcript-head">
-          <h2 style={{ fontSize: 16 }}>Transcript</h2>
-          {note && <span style={{ fontSize: 13, color: C.muted }}>{note}</span>}
-          <span style={{ marginLeft: "auto", display: "flex", alignItems: "center" }}>
+          {/* The note goes under the title when the buttons need the room. */}
+          <div className="transcript-title">
+            <h2 style={{ fontSize: 16 }}>Transcript</h2>
+            {note && <span style={{ fontSize: 13, color: C.muted }}>{note}</span>}
+          </div>
+          <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", flex: "none" }}>
             {tools}
             {known.length > 0 && lines && (
               <button type="button" className="round" aria-label="Highlight saved words" title="Highlight saved words" aria-pressed={marks} onClick={toggleMarks}>
@@ -560,6 +565,11 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
               <button type="button" aria-label="Smaller text" title="Smaller text" disabled={text.smallest} onClick={() => resize(-1)} style={{ fontSize: 13 }}>A</button>
               <button type="button" aria-label="Larger text" title="Larger text" disabled={text.largest} onClick={() => resize(1)} style={{ fontSize: 19 }}>A</button>
             </span>
+            {bigVideo.upright && (
+              <button type="button" className="round" aria-label="Maximize video" title="Maximize video" aria-pressed={bigVideo.big} onClick={bigVideo.toggle}>
+                <span key={String(bigVideo.big)} className={bigVideo.pressed ? "pop-in" : undefined} style={{ display: "grid" }}><BigVideoIcon big={bigVideo.big} /></span>
+              </button>
+            )}
           </span>
         </div>
         {lines === undefined ? <Filling label="Getting the transcript" /> : lines === null ? <div style={{ padding: "4px 8px 8px" }}><Quiet>{missing}</Quiet></div> : (
