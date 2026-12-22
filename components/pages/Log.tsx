@@ -57,8 +57,15 @@ function Timer({ onStop, onDiscard }: { onStop: (minutes: number) => void; onDis
   if (!timer) return <button type="button" className="button small" onClick={() => change({ started: Date.now() })}><Icon d={ICON.timer} size={16} />Start a timer</button>;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+      {/* Says the time is still going, even when the seconds are out of sight. */}
+      {!timer.stopped && <span aria-hidden className="live-dot" />}
       <strong role="timer" style={{ fontSize: 20, marginRight: 6, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.02em" }}>{timer.stopped ? duration(minutesOf(timer) * 60) : clock((now - timer.started) / 1000)}</strong>
-      {!timer.stopped && <button type="button" className="button small primary" onClick={() => { const done = { ...timer, stopped: Date.now() }; change(done); onStop(minutesOf(done)); }}>Stop</button>}
+      {!timer.stopped && (
+        <button type="button" className="button small primary" onClick={() => { const done = { ...timer, stopped: Date.now() }; change(done); onStop(minutesOf(done)); }}>
+          <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden style={{ flex: "none" }}><rect x="4" y="4" width="16" height="16" rx="3" fill="currentColor" /></svg>
+          Stop
+        </button>
+      )}
       <button type="button" className="button small quiet" onClick={() => { change(null); if (timer.stopped) onDiscard(); }}>Discard</button>
     </div>
   );

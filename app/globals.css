@@ -640,6 +640,8 @@ html:has(.screen[data-full="window"]) { overflow: hidden; }
 @keyframes hop { 0% { transform: scale(.7); } 35% { transform: translateY(-6px) scale(.94, 1.1); } 60% { transform: scale(1.08, .92); } 80% { transform: scale(.98, 1.03); } }
 @keyframes sway { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
 @keyframes pop { 30% { transform: scale(1.16); } 60% { transform: scale(.95); } }
+.live-dot { flex: none; width: 9px; height: 9px; margin: 0 4px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 25%, transparent); animation: live 1.8s ease-in-out infinite; }
+@keyframes live { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--danger) 45%, transparent); } 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--danger) 0%, transparent); } }
 @keyframes pop-in { from { transform: scale(.92); opacity: 0; } }
 /* A place's row, whole as a button so a tap or a key opens what is behind its number. */
 .place-row { position: relative; display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 5px 10px; border: 0; background: none; color: inherit; font-size: 15px; text-align: left; cursor: default; }
