@@ -2,19 +2,21 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { CATEGORIES, CATEGORY_LABELS, RANGE_LABELS, RANGES, type Range } from "@/lib/categories";
 import { clock, dayLabel, duration, plural, together } from "@/lib/format";
 import { historyHref, type HistoryFilter } from "@/lib/historyFilter";
 import { languageName } from "@/lib/languages";
-import type { Dashboard as Data } from "@/lib/stats";
+import type { Dashboard as Data, Slice } from "@/lib/stats";
 import { C, CATEGORY_COLOR, R } from "@/lib/theme";
 import { vesselInfo } from "@/lib/vessels";
-import { BarList, PlaceList, ShareBar, TimeChart, YearMap } from "../charts";
+import { BarList, PlaceList, ShareBar, TimeChart, YearMap, type PickedBar } from "../charts";
 import { Segmented } from "../Choice";
 import { Icon, ICON } from "../Icon";
 import { LivelyVessel } from "../Lively";
 import { Card, Chevron, Empty } from "../ui";
+
+const NOTHING: Slice = { places: [], titles: [], subtitles: [] };
 
 function Stat({ label, value, note, href }: { label: string; value: string; note?: string; href?: string }) {
   return (
@@ -29,6 +31,8 @@ function Stat({ label, value, note, href }: { label: string; value: string; note
 export function Dashboard({ data, languages, language, range, usual, isNew, vessel }: { data: Data; vessel: string; languages: string[]; language: string | null; range: Range; usual: Range; isNew: boolean }) {
   const router = useRouter();
   const [loading, startTransition] = useTransition();
+  // Hovering a bar of the graph, or tapping one, narrows the cards under it to that bar's days.
+  const [bar, setBar] = useState<PickedBar | null>(null);
   const live = data.nowPlaying.length > 0;
 
   // Keeps a dashboard left open on a tablet current, without polling a hidden tab.
@@ -60,6 +64,10 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
   const mine: HistoryFilter = language ? { language } : {};
   const inRange: HistoryFilter = { ...mine, from: data.since ?? data.days[0]?.day, to: today };
   const days = (from: string, to = from) => historyHref({ ...mine, from, to });
+  const slice = bar ? (data.slices[bar.key] ?? NOTHING) : data;
+  const scope: HistoryFilter = bar ? { ...mine, from: bar.key, to: bar.last } : inRange;
+  const nothing = bar && (bar.key === bar.last ? "Nothing on this day." : "Nothing this week.");
+  const note = bar && <span className="pick-note">{bar.label}</span>;
 
   return (
     <div className="columns">
@@ -127,12 +135,13 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
                 <Stat label="Streak" value={plural(data.streak, "day")} note={`Longest: ${plural(data.longestStreak, "day")}`} />
                 <Stat label="All time" value={duration(data.allTimeSeconds)} href={historyHref(mine)} />
               </dl>
-              <TimeChart title={range <= 30 ? "Time per day" : "Time per week"} days={data.days} goalSeconds={data.goalSeconds} hrefFor={days} />
+              <TimeChart title={range <= 30 ? "Time per day" : "Time per week"} days={data.days} goalSeconds={data.goalSeconds} hrefFor={days} onPick={setBar} />
             </Card>
           )}
           {!isNew && (
-            <Card title="Subtitles while watching">
-              {data.subtitles.length ? <ShareBar parts={data.subtitles.map((s) => ({ name: subtitleName(s.name), seconds: s.seconds, color: subtitleColor(s.name), href: historyHref({ ...inRange, subs: s.name }) }))} /> : <Empty>Nothing watched in this period.</Empty>}
+            <Card title="Subtitles while watching" aside={note}>
+              {/* Every row of the whole range stays, at 0 when the picked bar has none, so nothing jumps. */}
+              {data.subtitles.length ? <ShareBar parts={data.subtitles.map((s) => ({ name: subtitleName(s.name), seconds: slice.subtitles.find((p) => p.name === s.name)?.seconds ?? 0, color: subtitleColor(s.name), href: historyHref({ ...scope, subs: s.name }) }))} /> : <Empty>Nothing watched in this period.</Empty>}
             </Card>
           )}
         </div>
@@ -140,8 +149,15 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
         {!isNew && (
           <>
             <div className="columns two">
-              <Card title="Most time with">{data.titles.length ? <BarList items={data.titles.map((t) => ({ ...t, href: historyHref({ ...inRange, title: t.name }) }))} /> : <Empty>Nothing in this period.</Empty>}</Card>
-              <Card title="Where it came from" aside={<Link href="/settings/counting" className="go-link">What counts<Icon d={ICON.forward} size={15} weight={2.6} /></Link>}>{data.places.length ? <PlaceList places={data.places} hrefFor={(place, way) => historyHref({ ...inRange, place, way })} /> : <Empty>Nothing in this period.</Empty>}</Card>
+              {/* A bar's days are some of the range's, so its rows are never more than the range's and fit in their room. */}
+              <Card title="Most time with" aside={note}>{data.titles.length ? <BarList items={slice.titles.map((t) => ({ ...t, href: historyHref({ ...scope, title: t.name }) }))} keep={data.titles.length} empty={nothing ?? undefined} /> : <Empty>Nothing in this period.</Empty>}</Card>
+              <Card title="Where it came from" aside={
+                // The day takes the link's place without changing the size of the heading.
+                <span className="aside-swap">
+                  <Link href="/settings/counting" className="go-link" inert={Boolean(bar)} style={bar ? { visibility: "hidden" } : undefined}>What counts<Icon d={ICON.forward} size={15} weight={2.6} /></Link>
+                  {note}
+                </span>
+              }>{data.places.length ? <PlaceList places={slice.places} hrefFor={(place, way) => historyHref({ ...scope, place, way })} keep={data.places.length} empty={nothing ?? undefined} /> : <Empty>Nothing in this period.</Empty>}</Card>
             </div>
             <Card title="Past year"><YearMap year={data.year} hrefFor={days} /></Card>
           </>

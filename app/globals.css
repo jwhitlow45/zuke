@@ -674,6 +674,8 @@ html:has(.screen[data-full="window"]) { overflow: hidden; }
  * edge, so the whole app feels made of the same soft stuff.
  */
 :root { --spring: cubic-bezier(.3, 1.7, .5, 1); }
+/* A smaller bounce, for things that move a long way or sit close to others. */
+:root { --settle: cubic-bezier(.3, 1.25, .5, 1); }
 .button, .tile, .round, .tab-icon, .setting, .vessel, .filter-chip, .token, .preset, .shortcut { transition: transform .22s var(--spring), background .12s; }
 .segmented > button, .tabs > a, .tabs > button { transition: color .15s, transform .22s var(--spring); }
 .button:not(:disabled):active, .round:not(:disabled):active, .filter-chip:active, .token:active, .preset:active, .segmented > button:active { transform: scale(.94); }
@@ -739,6 +741,17 @@ button.place-row { cursor: pointer; border-radius: 6px; }
 @keyframes grow-across { from { transform: scaleX(0); } 75% { transform: scaleX(1.015); } }
 .grow-up { animation: grow-up .5s ease-out backwards; transform-origin: 50% 100%; }
 .grow-across { animation: grow-across .55s ease-out backwards; transform-origin: 0 50%; }
+/* The cards under the graph follow the bar picked in it. Their bars slide to their new sizes rather than jump. */
+.bar-fill { max-width: 100%; transition: width .4s var(--settle); }
+/* Each part's gap is its own margin, so a part shrinking to nothing takes its gap with it. */
+.share-bar { display: flex; height: 12px; margin: 0 -1px; border-radius: 3px; }
+.share-bar[data-empty] { background: var(--sunken); }
+.share-bar > span { flex: 0 0 0; overflow: hidden; transition: flex-grow .4s var(--settle), min-width .4s var(--settle); }
+.share-bar > span > span { display: block; height: 100%; margin: 0 1px; border-radius: 3px; }
+.pick-note { color: var(--muted); font-size: 14px; line-height: 1; white-space: nowrap; animation: pick-note .2s ease-out; }
+@keyframes pick-note { from { opacity: 0; transform: translateY(-3px); } }
+.aside-swap { display: grid; justify-items: end; align-items: center; }
+.aside-swap > * { grid-area: 1 / 1; }
 
 .poke { position: relative; display: block; max-width: 168px; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .pour { animation: pour .95s ease-out backwards; }

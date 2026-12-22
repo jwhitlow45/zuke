@@ -145,6 +145,11 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     const all = await look();
     assert.deepEqual(numbers(all), [1500, 2400, 2400, 2, 900]);
     assert.equal(all.since, all.days.at(-2)!.day, "the days before the first one say nothing about somebody");
+    const [yesterday, today] = [all.days.at(-2)!.day, all.days.at(-1)!.day];
+    assert.deepEqual(Object.keys(all.slices).sort(), [yesterday, today], "only bars with something in them");
+    assert.deepEqual(all.slices[yesterday]!.titles, [{ name: "Songs on Spotify", seconds: 900, uncounted: 0, count: 1 }], "a bar has only its own days");
+    assert.deepEqual(all.slices[today]!.places[0]!.ways.map((w) => [w.way, w.seconds]), [["music", 900], ["podcasts", 600]]);
+    assert.deepEqual(all.titles[0], { name: "Songs on Spotify", seconds: 1800, uncounted: 0, count: 2 }, "the whole range adds its days up");
 
     await setCounting(id, [{ place: "Spotify", way: "music", counts: false }]);
     const hidden = await look();

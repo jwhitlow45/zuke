@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { bars } from "@/lib/bars";
 import { CATEGORIES, CATEGORY_LABELS, type Category } from "@/lib/categories";
 import { dayLabel, duration, plural } from "@/lib/format";
 import { WAYS, type PlaceTotals, type Totals as Sum, type Way } from "@/lib/places";
@@ -50,10 +51,10 @@ function scale(max: number) {
   return { top: step * count, ticks: Array.from({ length: count + 1 }, (_, i) => i * step) };
 }
 
-/** `key` is the first day in the bar and `last` the final one. */
-type Bucket = { key: string; last: string; label: string; short: string } & Totals & Uncounted;
+/** A bar of the graph: `key` is the first day under it and `last` the final one. */
+export type PickedBar = { key: string; last: string; label: string };
+type Bucket = PickedBar & { short: string } & Totals & Uncounted;
 
-/** Daily bars up to a month. Beyond that a bar per day would be thinner than a finger, so weeks. */
 function buckets(days: Day[]): Bucket[] {
   if (days.length <= 31) {
     return days.map((d) => ({
@@ -61,15 +62,11 @@ function buckets(days: Day[]): Bucket[] {
       short: days.length <= 7 ? dayLabel(d.day, { weekday: "short" }) : dayLabel(d.day),
     }));
   }
-  const out: Bucket[] = [];
-  // Counted back from today, so the last bar is always a full week.
-  for (let end = days.length; end > 0; end -= 7) {
-    const week = days.slice(Math.max(0, end - 7), end);
+  return bars(days).map((week) => {
     const sum = Object.fromEntries(CATEGORIES.map((c) => [c, week.reduce((s, d) => s + d[c], 0)])) as Totals;
     const uncounted = Object.fromEntries(CATEGORIES.map((c) => [c, week.reduce((s, d) => s + (d.uncounted?.[c] ?? 0), 0)]));
-    out.unshift({ ...sum, uncounted, key: week[0]!.day, last: week.at(-1)!.day, label: `Week of ${dayLabel(week[0]!.day)}`, short: dayLabel(week[0]!.day) });
-  }
-  return out;
+    return { ...sum, uncounted, key: week[0]!.day, last: week.at(-1)!.day, label: `Week of ${dayLabel(week[0]!.day)}`, short: dayLabel(week[0]!.day) };
+  });
 }
 
 const BARS = "M5 20v-7M12 20V5M19 20v-10";
@@ -86,11 +83,15 @@ const ViewIcon = ({ d, name }: { d: string; name: string }) => (
  * `hrefFor` is where a bar leads. A mouse goes there with a click, since
  * hovering already shows the numbers. A finger first picks a bar to read, and
  * then goes there with a second tap on it, or on the numbers. A drag never goes.
+ * `onPick` hears which bar is picked, for other cards to show its days.
  */
-export function TimeChart({ title, days, goalSeconds, hrefFor }: { title: string; days: Day[]; goalSeconds: number; hrefFor?: (from: string, to: string) => string }) {
+export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title: string; days: Day[]; goalSeconds: number; hrefFor?: (from: string, to: string) => string; onPick?: (bar: PickedBar | null) => void }) {
   const router = useRouter();
-  const [active, setActive] = useState<number | null>(null);
+  const [active, setPicked] = useState<number | null>(null);
   const press = useRef<{ x: number; was: number | null; moved: boolean; type: string } | null>(null);
+  // Only a bar a mouse is resting on lets go when the mouse leaves. After a tap, Safari can tell a scroll as a mouse
+  // leaving, and the bar picked by the finger should stay while its cards are read.
+  const hovered = useRef(false);
   const [table, setTable] = useState(false);
   const data = buckets(days);
   const daily = days.length <= 31;
@@ -105,6 +106,15 @@ export function TimeChart({ title, days, goalSeconds, hrefFor }: { title: string
   const skipped = totalOf(picked?.uncounted);
   const HEIGHT = 190;
   const LABELS = 24;
+  // A drag calls this on every move, and the cards that follow only need to hear when the bar changes.
+  const told = useRef<string | null>(null);
+  const setActive = (i: number | null) => {
+    setPicked(i);
+    const bar = i === null ? null : data[i] ?? null;
+    if ((bar?.key ?? null) === told.current) return;
+    told.current = bar?.key ?? null;
+    onPick?.(bar && { key: bar.key, last: bar.last, label: bar.label });
+  };
 
   // Worked out from the position, because a finger keeps talking to the bar it first landed on, however far it moves.
   const follow = (e: PointerEvent<HTMLElement>) => {
@@ -112,13 +122,16 @@ export function TimeChart({ title, days, goalSeconds, hrefFor }: { title: string
     setActive(Math.min(data.length - 1, Math.max(0, Math.floor(((e.clientX - left) / width) * data.length))));
   };
   const figure = useRef<HTMLElement>(null);
-  // A lifted finger leaves the numbers up to be read. Touching anything else puts the legend back.
+  // A lifted finger leaves the numbers up to be read, and scrolling to the cards that follow the bar keeps it.
+  // A tap anywhere but those cards puts the legend back.
   const isPicked = active !== null;
+  const unpick = useRef(() => {});
+  unpick.current = () => setActive(null);
   useEffect(() => {
     if (!isPicked) return;
-    const away = (e: Event) => { if (!figure.current?.contains(e.target as Node)) setActive(null); };
-    document.addEventListener("pointerdown", away);
-    return () => document.removeEventListener("pointerdown", away);
+    const away = (e: Event) => { if (!figure.current?.contains(e.target as Node) && !(e.target as Element).closest?.("[data-follows-pick]")) unpick.current(); };
+    document.addEventListener("click", away);
+    return () => document.removeEventListener("click", away);
   }, [isPicked]);
 
   return (
@@ -132,7 +145,7 @@ export function TimeChart({ title, days, goalSeconds, hrefFor }: { title: string
           ) : <><strong>{duration(totalOf(picked))}</strong> <span style={{ color: C.muted }}>{picked.label}</span></>)}
         </span>
         <Segmented
-          label="Show as" value={table} onChange={setTable} style={{ flex: "none" }}
+          label="Show as" value={table} onChange={(t) => { setTable(t); setActive(null); }} style={{ flex: "none" }}
           options={[{ value: false, label: <ViewIcon d={BARS} name="Graph" /> }, { value: true, label: <ViewIcon d={ROWS} name="Table" /> }]}
         />
       </div>
@@ -180,7 +193,7 @@ export function TimeChart({ title, days, goalSeconds, hrefFor }: { title: string
             <Legend shown={shown.length || left.length ? shown : ["watching"]} left={left} goal={goal} />
           )}
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", columnGap: 8 }} onPointerLeave={(e) => { if (e.pointerType === "mouse") setActive(null); }}>
+        <div style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", columnGap: 8 }} onPointerLeave={(e) => { if (e.pointerType === "mouse" && hovered.current) setActive(null); }}>
           <div style={{ position: "relative", width: 32, height: HEIGHT, fontSize: 12, color: C.muted, fontVariantNumeric: "tabular-nums" }}>
             {/* The lines between hours need no label once there is an hour to read them against. */}
             {ticks.filter((t) => top < 3600 || t % 3600 === 0).map((t) => (
@@ -194,8 +207,8 @@ export function TimeChart({ title, days, goalSeconds, hrefFor }: { title: string
             {/* Up and down still scrolls the page. Sideways belongs to the bars. */}
             <div
               style={{ position: "absolute", inset: 0, display: "flex", touchAction: "pan-y" }}
-              onPointerDown={(e) => { press.current = { x: e.clientX, was: active, moved: false, type: e.pointerType }; follow(e); }}
-              onPointerMove={(e) => { if (press.current && Math.abs(e.clientX - press.current.x) > 8) press.current.moved = true; follow(e); }}
+              onPointerDown={(e) => { press.current = { x: e.clientX, was: active, moved: false, type: e.pointerType }; hovered.current = e.pointerType === "mouse"; follow(e); }}
+              onPointerMove={(e) => { if (press.current && Math.abs(e.clientX - press.current.x) > 8) press.current.moved = true; if (!press.current) hovered.current = e.pointerType === "mouse"; follow(e); }}
             >
               {data.map((d, i) => (
                 <button
@@ -318,23 +331,75 @@ export function YearMap({ year, hrefFor }: { year: { day: string; seconds: numbe
 
 const wholeOf = (s: Sum) => s.seconds + s.uncounted;
 
+/**
+ * Rows that change places slide there instead of jumping, as when the graph above
+ * picks another day and its list replaces the last one. New rows fade in. A row
+ * caught halfway by the next change starts again from where it is on screen.
+ * `keep` is how many rows to leave room for, so the cards below never move.
+ */
+function useGlide(list: RefObject<HTMLElement | null>, keep: number) {
+  const was = useRef(new Map<string, number>());
+  const first = useRef(true);
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const rows = [...el.children].filter((r): r is HTMLElement => r instanceof HTMLElement && r.dataset.key !== undefined);
+    const still = first.current || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const now = new Map<string, number>();
+    for (const row of rows) {
+      const at = row.offsetTop;
+      now.set(row.dataset.key!, at);
+      if (still) continue;
+      const before = was.current.get(row.dataset.key!);
+      if (before === undefined) {
+        for (const a of row.getAnimations()) a.cancel();
+        row.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "ease-out" });
+        continue;
+      }
+      // Read before the old slide is cancelled, which puts the row back where the layout has it.
+      const style = getComputedStyle(row);
+      const from = before + new DOMMatrix(style.transform).m42 - at;
+      const opacity = Number(style.opacity);
+      if (Math.abs(from) <= 0.5) continue;
+      for (const a of row.getAnimations()) a.cancel();
+      row.animate([{ transform: `translateY(${from}px)`, opacity }, { transform: "none", opacity: 1 }], { duration: 420, easing: SETTLE });
+    }
+    was.current = now;
+    first.current = false;
+    // Every row is one line, so one row's height gives the room for all of them.
+    const row = rows.find((r) => r.dataset.key)?.getBoundingClientRect().height;
+    if (row) el.style.minHeight = `${keep * row + (keep - 1) * GAP}px`;
+  });
+}
+
+const GAP = 4;
+/** --settle in app/globals.css, for slides made in script. */
+const SETTLE = "cubic-bezier(.3, 1.25, .5, 1)";
+
 /** Behind the text rather than under it, which halves the height of the list. What does not count is the paler end of it. */
 function Bar({ of, max, children }: { of: Sum; max: number; children?: ReactNode }) {
   const counted = `${(of.seconds / Math.max(1, wholeOf(of))) * 100}%`;
   return (
-    <span aria-hidden className="grow-across" style={{ position: "absolute", inset: 0, width: `${Math.max(1, (wholeOf(of) / max) * 100)}%`, borderRadius: "0 6px 6px 0", background: `linear-gradient(to right, ${C.bar} ${counted}, ${muted(C.bar)} ${counted})`, overflow: "hidden", display: "flex", alignItems: "end", gap: 2 }}>{children}</span>
+    <span aria-hidden className="grow-across bar-fill" style={{ position: "absolute", inset: 0, width: `${Math.max(1, (wholeOf(of) / max) * 100)}%`, borderRadius: "0 6px 6px 0", background: `linear-gradient(to right, ${C.bar} ${counted}, ${muted(C.bar)} ${counted})`, overflow: "hidden", display: "flex", alignItems: "end", gap: 2 }}>{children}</span>
   );
 }
+
+/** Stands in for the rows when the bar picked in the graph has none. */
+const NoRows = ({ children }: { children?: string }) => (children ? <li data-key="" style={{ padding: "5px 10px", color: C.muted, fontSize: 15 }}>{children}</li> : null);
 
 const Time = ({ of }: { of: Sum }) => (
   <span style={{ position: "relative", fontVariantNumeric: "tabular-nums", ...(of.seconds ? { fontWeight: 600 } : { color: C.muted }) }}>{duration(of.seconds || of.uncounted)}{!of.seconds && <span className="sr-only"> not counted</span>}</span>
 );
 
-export function BarList({ items }: { items: ({ name: string; href?: string } & Sum)[] }) {
+/** `keep` and `empty` are for showing one bar of the graph: the rows to leave room for, and what to say when it has none. */
+export function BarList({ items, keep = items.length, empty }: { items: ({ name: string; href?: string } & Sum)[]; keep?: number; empty?: string }) {
   const max = Math.max(...items.map(wholeOf), 1);
+  const list = useRef<HTMLOListElement>(null);
+  useGlide(list, keep);
   return (
     // Without a least width of 0, one long name makes the whole card wider than the phone.
-    <ol style={{ display: "grid", gap: 4, gridTemplateColumns: "minmax(0,1fr)" }}>
+    <ol ref={list} data-follows-pick style={{ position: "relative", display: "grid", alignContent: "start", gap: GAP, gridTemplateColumns: "minmax(0,1fr)" }}>
+      {items.length === 0 && <NoRows>{empty}</NoRows>}
       {items.map((i) => {
         const row = (
           <>
@@ -344,7 +409,7 @@ export function BarList({ items }: { items: ({ name: string; href?: string } & S
           </>
         );
         return (
-          <li key={i.name}>
+          <li key={i.name} data-key={i.name}>
             {i.href ? <Link href={i.href} className="place-row">{row}</Link> : <div className="place-row">{row}</div>}
           </li>
         );
@@ -361,7 +426,7 @@ const colorOf = (w: PlaceTotals["ways"][number]) => (w.seconds ? WAYS[w.way].col
  * rows below it, so what came which way, such as YouTube on a TV and in a
  * browser, opens on a tap where nothing can hover.
  */
-export function PlaceList({ places, hrefFor }: { places: PlaceTotals[]; hrefFor?: (place: string, way?: Way) => string }) {
+export function PlaceList({ places, hrefFor, keep = places.length, empty }: { places: PlaceTotals[]; hrefFor?: (place: string, way?: Way) => string; keep?: number; empty?: string }) {
   const router = useRouter();
   const max = Math.max(...places.map(wholeOf), 1);
   const [open, setOpen] = useState<string | null>(null);
@@ -375,8 +440,10 @@ export function PlaceList({ places, hrefFor }: { places: PlaceTotals[]; hrefFor?
     return () => document.removeEventListener("pointerdown", away);
   }, [open]);
   const id = useId();
+  useGlide(list, keep);
   return (
-    <ol ref={list} style={{ display: "grid", gap: 4, gridTemplateColumns: "minmax(0,1fr)" }}>
+    <ol ref={list} data-follows-pick style={{ position: "relative", display: "grid", alignContent: "start", gap: GAP, gridTemplateColumns: "minmax(0,1fr)" }}>
+      {places.length === 0 && <NoRows>{empty}</NoRows>}
       {places.map((p, i) => {
         const only = p.ways.length === 1 && p.ways[0]!.way !== "app" ? p.ways[0]!.way : null;
         const goes = Boolean(hrefFor && !p.others);
@@ -384,7 +451,8 @@ export function PlaceList({ places, hrefFor }: { places: PlaceTotals[]; hrefFor?
         const split = p.ways.length > 1;
         const opens = !goes || split;
         return (
-          <li key={p.name} data-open={open === p.name || undefined} style={{ position: "relative" }}>
+          // The smallest places told as one keep a key, though their name counts them.
+          <li key={p.others ? "" : p.name} data-key={p.others ? "others" : p.name} data-open={open === p.name || undefined} style={{ position: "relative" }}>
             <button
               type="button" className="place-row" aria-expanded={opens ? open === p.name : undefined} aria-controls={opens ? `${id}-${i}` : undefined}
               onPointerDown={(e) => { pointer.current = e.pointerType; }}
@@ -435,23 +503,26 @@ function PlaceCard({ place, id, hrefFor }: { place: PlaceTotals; id: string; hre
   );
 }
 
-/** One whole split into parts. Shares are printed in the legend because narrow parts have no room. */
+/**
+ * One whole split into parts. Shares are printed in the legend because narrow parts have no room.
+ * A part can be 0 while the graph shows one bar, which keeps every row in place and lets the parts slide.
+ */
 export function ShareBar({ parts }: { parts: { name: string; seconds: number; color: string; href?: string }[] }) {
   const total = parts.reduce((s, p) => s + p.seconds, 0);
-  if (total === 0) return null;
+  const share = (p: { seconds: number }) => (total ? `${Math.round((p.seconds / total) * 100)}%` : "");
   return (
-    <figure>
-      <div role="img" aria-label={parts.map((p) => `${p.name}: ${duration(p.seconds)}, ${Math.round((p.seconds / total) * 100)}%`).join(". ")} className="grow-across" style={{ display: "flex", gap: 2, height: 12 }}>
-        {parts.map((p) => <span key={p.name} style={{ flex: `${p.seconds} 0 0`, minWidth: 3, borderRadius: 3, background: p.color }} />)}
+    <figure data-follows-pick>
+      <div role="img" aria-label={total ? parts.filter((p) => p.seconds).map((p) => `${p.name}: ${duration(p.seconds)}, ${share(p)}`).join(". ") : "Nothing"} className="grow-across share-bar" data-empty={!total || undefined}>
+        {parts.map((p) => <span key={p.name} style={{ flexGrow: p.seconds, minWidth: p.seconds ? 5 : 0 }}><span style={{ background: p.color }} /></span>)}
       </div>
       <ul style={{ display: "grid", gap: 4, marginTop: 10 }}>
         {parts.map((p) => {
           const row = (
             <>
               <span aria-hidden style={{ width: 10, height: 10, borderRadius: 3, background: p.color }} />
-              <span style={{ flex: 1 }}>{p.name}</span>
-              <span style={{ color: C.muted, fontVariantNumeric: "tabular-nums" }}>{Math.round((p.seconds / total) * 100)}%</span>
-              <strong style={{ fontVariantNumeric: "tabular-nums", minWidth: 58, textAlign: "right" }}>{duration(p.seconds)}</strong>
+              <span style={{ flex: 1, color: p.seconds ? undefined : C.muted }}>{p.name}</span>
+              <span style={{ color: C.muted, fontVariantNumeric: "tabular-nums" }}>{share(p)}</span>
+              <strong style={{ fontVariantNumeric: "tabular-nums", minWidth: 58, textAlign: "right", ...(p.seconds ? {} : { fontWeight: 400, color: C.muted }) }}>{duration(p.seconds)}</strong>
             </>
           );
           const style = { display: "flex", alignItems: "center", gap: 8, fontSize: 15 } as const;

@@ -4,6 +4,7 @@ import type { User } from "./auth";
 import { addUpPlaces, NAMED_BY_LIBRARY, partOf, placeLabel, placeOf, samePart, SPOTIFY_MUSIC, SPOTIFY_PODCASTS, type Part, type Origin, type PlaceTotals, type Totals, WAYS } from "./places";
 import { InvalidInput } from "./entries";
 import { addDays, localDay } from "./time";
+import { bars } from "./bars";
 
 /** Everything the dashboard shows, computed from the entries table on each request. */
 
@@ -11,6 +12,8 @@ export type DayTotals = { day: string } & Record<Category, number>;
 /** `uncounted` holds what was left out of the time, when it should be shown anyway. */
 export type ShownDay = DayTotals & { uncounted?: Partial<Record<Category, number>> };
 export type Named = { name: string } & Totals;
+/** What the cards under the graph show, for the whole range or for the days under one of its bars. */
+export type Slice = { places: PlaceTotals[]; titles: Named[]; subtitles: Named[] };
 
 export type Dashboard = {
   today: DayTotals;
@@ -30,6 +33,8 @@ export type Dashboard = {
   titles: Named[];
   /** Watching time only, by subtitle language: a code, "none", or "unknown". */
   subtitles: Named[];
+  /** The same for each bar of the graph with anything in it, by the first day under the bar. */
+  slices: Record<string, Slice>;
   reviewCount: number;
   nowPlaying: { title: string; series: string | null; place: string; seconds: number; playing: boolean }[];
 };
@@ -145,10 +150,11 @@ export async function dashboard(user: User, language: string | null, range: Rang
   const yearStart = addDays(today, -364);
   const rangeStart = addDays(today, 1 - range);
 
+  // By day as well, so hovering a bar of the graph can show its own days without asking again.
   const named = (column: string, extra: string) =>
-    query<Named>(
-      `SELECT ${column} AS name, ${SUMS} FROM entries
-       WHERE ${MINE} AND ${DAY} >= $6::date ${extra} GROUP BY 1 HAVING sum(seconds) > 0 ORDER BY sum(seconds) DESC LIMIT 8`,
+    query<Named & { day: string }>(
+      `SELECT ${DAY}::text AS day, ${column} AS name, ${SUMS} FROM entries
+       WHERE ${MINE} AND ${DAY} >= $6::date ${extra} GROUP BY 1, 2 HAVING sum(seconds) > 0`,
       [...params, rangeStart],
     );
 
@@ -167,9 +173,9 @@ export async function dashboard(user: User, language: string | null, range: Rang
       [user.id, counted, out],
     ),
     query<{ day: string }>(`SELECT DISTINCT ${DAY}::text AS day FROM entries WHERE ${MINE} AND ${COUNTS} AND seconds > 0`, params),
-    query<Origin & Totals>(
-      `SELECT ${ORIGIN}, ${SUMS} FROM entries
-       WHERE ${MINE} AND ${DAY} >= $6::date ${shown} GROUP BY 1, 2, 3, 4, 5 HAVING sum(seconds) > 0`,
+    query<Origin & Totals & { day: string }>(
+      `SELECT ${ORIGIN}, ${DAY}::text AS day, ${SUMS} FROM entries
+       WHERE ${MINE} AND ${DAY} >= $6::date ${shown} GROUP BY 1, 2, 3, 4, 5, 6 HAVING sum(seconds) > 0`,
       [...params, rangeStart],
     ),
     named("COALESCE(series, title)", shown),
@@ -192,6 +198,13 @@ export async function dashboard(user: User, language: string | null, range: Rang
   const lastDays = (count: number) => Array.from({ length: count }, (_, i) => addDays(today, i + 1 - count)).map((d) => byDay.get(d) ?? emptyDay(d));
   const days = lastDays(range);
   const { current, longest } = streaks(activeDays.map((d) => d.day), today);
+  const sliceOf = (keep: (day: string) => boolean): Slice => ({
+    places: addUpPlaces(places.filter((r) => keep(r.day))),
+    titles: mostNamed(titles.filter((r) => keep(r.day))),
+    subtitles: mostNamed(subtitles.filter((r) => keep(r.day))),
+  });
+  const barOf = new Map(bars(days.map((d) => d.day)).flatMap((under) => under.map((day) => [day, under[0]!] as const)));
+  const used = new Set([...places, ...titles, ...subtitles].map((r) => barOf.get(r.day)).filter((key) => key !== undefined));
   const goals = user.languages.filter((l) => language === null || l.language === language);
 
   return {
@@ -205,10 +218,19 @@ export async function dashboard(user: User, language: string | null, range: Rang
     allTimeSeconds: allTime?.seconds ?? 0,
     streak: current,
     longestStreak: longest,
-    places: addUpPlaces(places),
-    titles,
-    subtitles,
+    ...sliceOf(() => true),
+    slices: Object.fromEntries([...used].map((key) => [key, sliceOf((day) => barOf.get(day) === key)])),
     reviewCount: review?.n ?? 0,
     nowPlaying: live.map((l) => ({ title: l.item.title, series: l.item.series, place: placeLabel({ source: l.source, library: l.item.library }), seconds: Math.round(l.seconds), playing: l.playing })),
   };
+}
+
+/** Adds up rows of the same name, longest first, as many as a card has room for. */
+function mostNamed(rows: Named[]): Named[] {
+  const byName = new Map<string, Named>();
+  for (const { name, seconds, uncounted, count } of rows) {
+    const sum = byName.get(name) ?? { name, seconds: 0, uncounted: 0, count: 0 };
+    byName.set(name, { name, seconds: sum.seconds + seconds, uncounted: sum.uncounted + uncounted, count: sum.count + count });
+  }
+  return [...byName.values()].sort((a, b) => b.seconds + b.uncounted - a.seconds - a.uncounted).slice(0, 8);
 }
