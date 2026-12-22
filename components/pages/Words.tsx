@@ -55,9 +55,16 @@ function Row({ word: w, showLanguage, phone, deckName }: { word: WordView; showL
             {w.url && <Link className="button small" href={w.url.replace("https://www.youtube.com/watch?v=", "/watch?v=")}><Icon d={ICON.play} size={15} />Watch again</Link>}
             {phone === "ios" && <a className="button small" href={ankiMobile(w)}>AnkiMobile</a>}
             {phone && <button type="button" className="button small" onClick={() => void navigator.share({ title: w.word, text: [w.reading, w.meaning, w.sentence].filter(Boolean).join("\n") }).catch(() => {})}><Icon d={ICON.share} size={16} />Share</button>}
-            {/* A card can have years of reviews, so losing one takes a second tap. */}
-            <button type="button" className="button small danger" disabled={busy} onClick={() => (done.length && !removing ? setRemoving(true) : run(async () => { await api(`words/${w.id}`, { method: "DELETE" }); router.refresh(); }))}>{removing ? `Also from ${done.join(" and ")}?` : "Remove"}</button>
+            {/* A card can have years of reviews, so losing one takes a second tap. The check takes the trash can's place at the same size, so that tap lands where the first did. */}
+            <button
+              type="button" className={removing ? "button small danger bare armed" : "button small danger bare"} disabled={busy} style={{ marginLeft: "auto" }}
+              aria-label={removing ? "Confirm remove" : "Remove"} title={removing ? "Confirm remove" : "Remove"}
+              onClick={() => (done.length && !removing ? setRemoving(true) : run(async () => { await api(`words/${w.id}`, { method: "DELETE" }); router.refresh(); }))}
+            >
+              <Icon d={removing ? ICON.check : ICON.trash} weight={removing ? 2.6 : 2.2} />
+            </button>
           </div>
+          {removing && <p role="status" style={{ fontSize: 14, color: C.muted }}>Removes its card from {done.join(" and ")}{" "}too.</p>}
         </div>
       )}
     </li>
@@ -103,7 +110,7 @@ export function Words({ words, decks, only, fromDecks }: { words: WordView[]; de
     <>
       <PageTitle back={fromDecks ? "/settings/decks" : "/watch"} aside={(decks.length > 1 || only) && <DeckSelect decks={decks} only={only} fromDecks={fromDecks} deckName={deckName} />} note={<>Save a word from a transcript and it lands here with its sentence. Connect a flash card app in <Link href="/sources">Sources</Link>, and manage its cards in{"\u00a0"}<Link href="/settings/decks">Decks</Link>.</>}>Saved words</PageTitle>
       {words.length === 0 ? <Card><Quiet>{only ? "No saved words in this deck." : <>Nothing saved yet. Open a video in <Link href="/watch">Watch</Link>, tap a word, then{"\u00a0"}Save.</>}</Quiet></Card> : (
-        <Card style={{ paddingBottom: 8 }} title={words.length === 500 ? together("500 newest") : plural(words.length, "word")} aside={<span style={{ display: "flex", gap: 14, fontSize: 14, fontWeight: 600 }}><SaveFile path="/api/words.txt" name="zuke-anki.txt" className="link" ask={{ title: "Save an Anki file?", about: <>All saved words, ready to import into{"\u00a0"}Anki.</> }}>Anki file</SaveFile><SaveFile path="/api/words.csv" name="zuke-words.csv" className="link" ask={{ title: "Save a spreadsheet?", about: <>All saved words, as a CSV{"\u00a0"}file.</> }}>Spreadsheet</SaveFile></span>}>
+        <Card style={{ paddingBottom: 8 }} title={words.length === 500 ? together("500 newest") : plural(words.length, "word")} aside={<span style={{ display: "flex", gap: 14, fontSize: 14, fontWeight: 600 }}><SaveFile path="/api/words.txt" name="zuke-anki.txt" className="file-link" ask={{ title: "Save an Anki file?", about: <>All saved words, ready to import into{"\u00a0"}Anki.</> }}><Icon d={ICON.download} size={16} weight={2.4} />Anki file</SaveFile><SaveFile path="/api/words.csv" name="zuke-words.csv" className="file-link" ask={{ title: "Save a spreadsheet?", about: <>All saved words, as a CSV{"\u00a0"}file.</> }}><Icon d={ICON.download} size={16} weight={2.4} />Spreadsheet</SaveFile></span>}>
           <ul>{words.map((w) => <Row key={w.id} word={w} showLanguage={languages.size > 1} phone={phone} deckName={deckName} />)}</ul>
         </Card>
       )}

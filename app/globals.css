@@ -266,6 +266,8 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 /* Goes somewhere else in Zuke: the chevron says so, as in the settings list, so it needs no underline. */
 .go-link { display: inline-flex; align-items: center; gap: 2px; color: var(--accent); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .go-link svg { margin-right: -3px; }
+/* Saves a file. The icon says what pressing it does, so it needs no underline either. */
+.file-link { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; white-space: nowrap; }
 /* A filled shape, because a change of text color alone was too easy to miss. */
 .topbar .nav-link { border-radius: 999px; }
 /* No bolder than the others, since a wider word would push its neighbors along. */

@@ -19,6 +19,8 @@ export const ICON = {
   import: "M12 4v10.5M7.5 10L12 14.5 16.5 10M5 14.5V20h14v-5.5",
   /** A plug, for the apps Zuke connects to. */
   plug: "M9 3v5M15 3v5M6.5 8h11v3a5.5 5.5 0 0 1-11 0zM12 16.5V21",
+  /** Saves a file, the arrow coming down onto the ground. */
+  download: "M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14",
   timer: "M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.5 2.5M9.5 2.5h5",
   pause: "M9 5.5v13M15 5.5v13",
   plus: "M12 5v14M5 12h14",
