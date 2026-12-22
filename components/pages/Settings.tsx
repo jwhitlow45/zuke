@@ -143,7 +143,7 @@ export function Counting({ choices, show }: { choices: Choice[]; show: boolean }
       </Card>
       <Card style={{ padding: "6px 16px" }}>
         <label className="switch-row">
-          <span>Show the rest in{"\u00a0"}graphs<span style={{ display: "block", fontSize: 13, color: C.muted }}>In muted colors, never in{"\u00a0"}totals</span></span>
+          <span>Show uncounted sources in{"\u00a0"}graphs<span style={{ display: "block", fontSize: 13, color: C.muted }}>In muted colors, never in{"\u00a0"}totals</span></span>
           <input type="checkbox" role="switch" className="switch" checked={shown} onChange={(e) => { setShown(e.target.checked); save({ show_uncounted: e.target.checked }); }} />
         </label>
       </Card>
