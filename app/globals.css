@@ -100,7 +100,7 @@ summary { cursor: pointer; }
 /* Avoids one word alone on the last line. */
 p, li, summary, label, dd { text-wrap: pretty; }
 h1, h2, h3 { text-wrap: balance; }
-.button, .chip { white-space: nowrap; }
+.button { white-space: nowrap; }
 table { border-collapse: collapse; width: 100%; }
 
 /*
@@ -111,7 +111,7 @@ table { border-collapse: collapse; width: 100%; }
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 p, h1, h2, h3, dd, td, pre, code, input, textarea, .sheet-body li, .selectable { -webkit-user-select: text; user-select: text; }
 p a { -webkit-touch-callout: default; }
-button, .button, .chip, summary, label, select, svg, img { -webkit-user-select: none; user-select: none; }
+button, .button, .token, summary, label, select, svg, img { -webkit-user-select: none; user-select: none; }
 img, svg { -webkit-user-drag: none; }
 ::selection { background: var(--accent); color: var(--on-accent); }
 
@@ -172,28 +172,51 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
   font-weight: 600;
   text-decoration: none;
 }
-.button.small { min-height: 40px; padding: 6px 14px; font-size: 14px; }
+.button.small { min-height: 40px; padding: 6px 14px; gap: 6px; font-size: 14px; }
+/* An action plain enough to need no words, such as edit or delete. */
+.button.small.bare { min-width: 40px; padding: 6px 10px; }
 .button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .button.quiet { background: none; border-color: transparent; color: var(--accent); }
 .button.danger { color: var(--danger); }
 .button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-wash); }
 
-.chip {
-  min-height: 40px;
-  padding: 6px 14px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 14px;
-  font-weight: 600;
-  white-space: nowrap;
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-.chip[aria-pressed="true"], .chip[aria-current="true"] { background: var(--text); border-color: var(--text); color: var(--ground); }
+/*
+ * Each way of choosing has its own look, so what a control does shows before
+ * it is tapped. A segmented control sets how a page is shown, tabs switch
+ * between its parts, filter chips narrow a list, a token is a filter that is
+ * on, a preset fills in a field, and a shortcut does something again.
+ */
+.segmented { position: relative; display: inline-flex; max-width: 100%; padding: 3px; border-radius: 12px; background: var(--sunken); overflow-x: auto; scrollbar-width: none; }
+.segmented.fill { display: flex; }
+.segmented.fill > button { flex: 1 1 auto; }
+.segmented > button { position: relative; z-index: 1; flex: none; min-height: 36px; padding: 6px 14px; border: 0; border-radius: 9px; background: none; color: var(--muted); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.segmented > button[aria-checked="true"] { color: var(--text); }
+.segmented > button:focus-visible { outline-offset: -2px; }
+.segmented > .mark { position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 9px; background: var(--raised); box-shadow: 0 1px 3px rgb(0 0 0 / .16); }
+
+.tabs { position: relative; display: flex; gap: 22px; overflow-x: auto; scrollbar-width: none; box-shadow: inset 0 -1px var(--line); }
+.tabs > a, .tabs > button { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 2px; border: 0; background: none; color: var(--muted); font-size: 15px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.tabs > [data-on] { color: var(--text); }
+.tabs > :focus-visible { outline-offset: -3px; border-radius: 6px; }
+.tabs > .mark { position: absolute; bottom: 0; left: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--accent); }
+.segmented[data-ready] > .mark, .tabs[data-ready] > .mark { transition: translate .4s var(--spring), width .4s var(--spring); }
+
+.filter-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--text); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.filter-chip[aria-pressed="true"] { padding-left: 8px; border-color: var(--accent); background: var(--accent-wash); }
+.filter-chip svg { color: var(--accent); animation: pop-in .28s var(--spring); }
+
+/* Tall enough to tap, but drawn smaller, so a row of them stays light. */
+.token { position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 6px 0 11px; color: var(--text); font-size: 13.5px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.token::before { content: ""; position: absolute; inset: 4px 0; z-index: -1; border-radius: 9px; background: var(--accent-wash); }
+.token-x { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: color-mix(in oklab, var(--accent) 24%, transparent); color: var(--accent); }
+
+.preset { flex: none; display: inline-flex; align-items: center; min-height: 40px; padding: 6px 13px; border: 0; border-radius: 10px; background: var(--sunken); color: var(--text); font-size: 14px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.preset[aria-pressed="true"] { background: var(--accent-wash); color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+
+.shortcut { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 10px; min-width: 148px; max-width: 220px; padding: 7px 14px 7px 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text); text-align: left; line-height: 1.3; }
+.shortcut > .badge { grid-row: span 2; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--accent-wash); color: var(--accent); }
+.shortcut > strong { font-size: 14px; font-weight: 600; }
+.shortcut > small { font-size: 12.5px; color: var(--muted); }
 
 .nav-link { color: var(--muted); text-decoration: none; font-weight: 600; }
 .nav-link[aria-current="page"] { color: var(--text); font-weight: 700; }
@@ -239,7 +262,9 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 @media (hover: hover) {
   .button:not(:disabled, [aria-pressed="true"]):hover { background: var(--sunken); }
   .button.primary:not(:disabled):hover { background: var(--accent); filter: brightness(1.08); }
-  .chip:hover { border-color: var(--line-strong); }
+  .filter-chip:not([aria-pressed="true"]):hover, .shortcut:hover { border-color: var(--line-strong); }
+  .segmented > button:not([aria-checked="true"]):hover, .tabs > :not([data-on]):hover { color: var(--text); }
+  .preset:not([aria-pressed="true"]):hover { background: var(--line); }
   .nav-link:hover { color: var(--text); }
   .row-link:not(.tap-row):hover { text-decoration: underline; }
   .tap-row:hover::before { background: var(--sunken); }
@@ -286,9 +311,8 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
   animation-timeline: scroll(self x);
 }
 /* Inside the edge here too, where a row that scrolls would cut it off. */
-.scroll-x > .chip:focus-visible, .vessels.row .vessel:has(:focus-visible) { outline-offset: -4px; }
+.scroll-x > :is(.preset, .shortcut, .token):focus-visible, .vessels.row .vessel:has(:focus-visible) { outline-offset: -4px; }
 .tiles.row { padding: 4px; margin: -4px; }
-.chip[aria-pressed="true"]:focus-visible, .chip[aria-current="true"]:focus-visible { outline-color: var(--ground); }
 .chips { display: flex; gap: 8px; }
 
 /* The names of the rows and columns stay put, and only the open sides fade. */
@@ -572,8 +596,10 @@ html:has(.screen[data-full="window"]) { overflow: hidden; }
  * edge, so the whole app feels made of the same soft stuff.
  */
 :root { --spring: cubic-bezier(.3, 1.7, .5, 1); }
-.button, .chip, .tile, .round, .tab-icon, .setting, .vessel { transition: transform .22s var(--spring), background .12s; }
-.button:not(:disabled):active, .chip:active, .round:not(:disabled):active { transform: scale(.94); }
+.button, .tile, .round, .tab-icon, .setting, .vessel, .filter-chip, .token, .preset, .shortcut { transition: transform .22s var(--spring), background .12s; }
+.segmented > button, .tabs > a, .tabs > button { transition: color .15s, transform .22s var(--spring); }
+.button:not(:disabled):active, .round:not(:disabled):active, .filter-chip:active, .token:active, .preset:active, .segmented > button:active { transform: scale(.94); }
+.shortcut:active { transform: scale(.97); }
 .tile:active, .vessel:active { transform: scale(.97); }
 .tabbar a:active .tab-icon { transform: scale(.86); }
 
@@ -600,13 +626,12 @@ a.place-row:active { transform: scale(.98); }
 @media (hover: hover) {
   a.place-row:hover, a.way-row:hover { background: var(--sunken); }
 }
-/* History's filters: a button beside the search, and what is on as chips that take it off again. */
+/* History's filters: a button beside the search, and what is on as tokens that take it off again. */
 .search-field { position: relative; flex: 1; min-width: 0; }
 .search-field .field { padding-left: 42px; }
 .search-field .round { position: absolute; top: 3px; left: 3px; color: var(--muted); }
 .icon-button { flex: none; gap: 4px; min-width: 46px; padding: 10px 12px; }
 .icon-button[data-on] { border-color: var(--accent); background: var(--accent-wash); color: var(--accent); }
-.chip.on { gap: 6px; padding-right: 11px; background: var(--text); border-color: var(--text); color: var(--ground); }
 .filters { display: grid; gap: 14px; }
 .filters fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .filters legend, .filters .legend { padding: 0; margin-bottom: 6px; font-size: 14px; font-weight: 600; }

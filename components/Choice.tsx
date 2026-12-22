@@ -1,0 +1,111 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+
+/**
+ * Two ways of choosing one thing, each with its own look: a segmented control
+ * for how a page is shown, and tabs for which part of it is shown. Both move a
+ * mark to the choice at once, before the page catches up.
+ */
+
+/** Where the mark goes: over whichever child says it is chosen, measured, since labels differ in width. */
+function useMark(box: RefObject<HTMLElement | null>, chosen: unknown) {
+  const [mark, setMark] = useState<{ x: number; width: number } | null>(null);
+  const [ready, setReady] = useState(false);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => {
+      const on = el.querySelector<HTMLElement>(":scope > [data-on]");
+      setMark(on ? { x: on.offsetLeft, width: on.offsetWidth } : null);
+      // A row that scrolls brings the choice into view, without moving the page.
+      if (on && (on.offsetLeft < el.scrollLeft || on.offsetLeft + on.offsetWidth > el.scrollLeft + el.clientWidth)) el.scrollTo({ left: on.offsetLeft - 24 });
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [box, chosen]);
+  // Slides only once it has been placed, so it never flies in from the edge on the first paint.
+  useEffect(() => {
+    if (!mark || ready) return;
+    const frame = requestAnimationFrame(() => setReady(true));
+    return () => cancelAnimationFrame(frame);
+  }, [mark, ready]);
+  return { mark, ready };
+}
+
+const Mark = ({ mark }: { mark: { x: number; width: number } | null }) => (mark ? <span className="mark" aria-hidden style={{ translate: `${mark.x}px 0`, width: mark.width }} /> : null);
+
+/** Follows `value` from the page, but moves as soon as it is tapped. */
+function useShown<T>(value: T) {
+  const [shown, setShown] = useState(value);
+  useEffect(() => setShown(value), [value]);
+  return [shown, setShown] as const;
+}
+
+/** For one setting with a few answers, such as a time range. `fill` spreads it across the row. */
+export function Segmented<T extends string | number | boolean | null>({ label, options, value, onChange, fill = false, style }: {
+  label: string;
+  options: { value: T; label: ReactNode }[];
+  value: T;
+  onChange: (value: T) => void;
+  fill?: boolean;
+  style?: CSSProperties;
+}) {
+  const [shown, setShown] = useShown(value);
+  const box = useRef<HTMLDivElement>(null);
+  const { mark, ready } = useMark(box, shown);
+  const choose = (next: T) => {
+    setShown(next);
+    if (next !== value) onChange(next);
+  };
+  // Arrow keys move the choice, as in any group of radio buttons.
+  const move = (e: KeyboardEvent, i: number) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const next = (i + step + options.length) % options.length;
+    choose(options[next]!.value);
+    box.current?.querySelectorAll<HTMLElement>(":scope > button")[next]?.focus();
+  };
+  return (
+    <div ref={box} role="radiogroup" aria-label={label} className={fill ? "segmented fill" : "segmented"} data-ready={ready || undefined} style={style}>
+      <Mark mark={mark} />
+      {options.map((o, i) => {
+        const on = o.value === shown;
+        return (
+          <button key={String(o.value)} type="button" role="radio" aria-checked={on} data-on={on || undefined} tabIndex={on ? 0 : -1} onClick={() => choose(o.value)} onKeyDown={(e) => move(e, i)}>
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export type Tab = { id: string; label: ReactNode; href?: string; badge?: ReactNode };
+
+/** Parts of a page, or pages of one place. With `href`s they are links, otherwise buttons that call `onSelect`. */
+export function TabStrip({ label, tabs, current, onSelect, style }: { label: string; tabs: Tab[]; current: string; onSelect?: (id: string) => void; style?: CSSProperties }) {
+  const [shown, setShown] = useShown(current);
+  const box = useRef<HTMLElement>(null);
+  const { mark, ready } = useMark(box, shown);
+  const links = tabs.some((t) => t.href);
+  const inside = (t: Tab) => <>{t.label}{t.badge}</>;
+  const row = tabs.map((t) => {
+    const on = t.id === shown;
+    return t.href ? (
+      <Link key={t.id} href={t.href} aria-current={on ? "page" : undefined} data-on={on || undefined} onClick={() => setShown(t.id)}>{inside(t)}</Link>
+    ) : (
+      <button key={t.id} type="button" aria-pressed={on} data-on={on || undefined} onClick={() => { setShown(t.id); onSelect?.(t.id); }}>{inside(t)}</button>
+    );
+  });
+  const props = { className: "tabs", "data-ready": ready || undefined, style };
+  return links ? (
+    <nav ref={box} aria-label={label} {...props}><Mark mark={mark} />{row}</nav>
+  ) : (
+    <div ref={box as RefObject<HTMLDivElement>} role="group" aria-label={label} {...props}><Mark mark={mark} />{row}</div>
+  );
+}

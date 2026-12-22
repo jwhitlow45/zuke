@@ -10,6 +10,7 @@ import type { LinkInfo } from "@/lib/links";
 import { C } from "@/lib/theme";
 import { api } from "../api";
 import { EntryForm, emptyDraft, type Draft } from "../EntryForm";
+import { Icon, ICON } from "../Icon";
 import { Tiny } from "../Lively";
 import { Card, Notice, PageTitle } from "../ui";
 import { useAction } from "../useAction";
@@ -53,7 +54,7 @@ function Timer({ onStop, onDiscard }: { onStop: (minutes: number) => void; onDis
     addEventListener("storage", follow);
     return () => { clearInterval(tick); removeEventListener("storage", follow); };
   }, []);
-  if (!timer) return <button type="button" className="button small" onClick={() => change({ started: Date.now() })}>Start a timer</button>;
+  if (!timer) return <button type="button" className="button small" onClick={() => change({ started: Date.now() })}><Icon d={ICON.timer} size={16} />Start a timer</button>;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
       <strong role="timer" style={{ fontSize: 20, marginRight: 6, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.02em" }}>{timer.stopped ? duration(minutesOf(timer) * 60) : clock((now - timer.started) / 1000)}</strong>
@@ -217,14 +218,15 @@ export function Log({ languages, places, timezone, recent, shared }: { languages
             )}
           </Card>
           {recent.length > 0 && (
-            <div className="scroll-x chips" role="group" aria-label="Log again" style={{ alignItems: "center" }}>
-              <span style={{ fontSize: 13, color: C.muted, flex: "none" }}>Again:</span>
+            <div className="scroll-x chips" role="group" aria-label="Log again">
               {recent.map((r, i) => (
                 <button
-                  type="button" key={i} className="chip" style={{ flex: "none", maxWidth: 220 }}
+                  type="button" key={i} className="shortcut"
                   onClick={() => { setInfo(null); fill({ title: r.title, series: r.series ?? "", category: r.category, language: r.language, minutes: String(Math.round(r.seconds / 60)), subtitle_language: r.subtitle_language ?? "", url: r.url ?? "", site: r.place ?? "" }, ["when", "notes"]); }}
                 >
-                  <span className="one-line">{r.series ?? r.title}</span>
+                  <span className="badge"><Icon d={ICON.again} size={16} /></span>
+                  <strong className="one-line">{r.series ?? r.title}</strong>
+                  <small className="one-line">{[duration(r.seconds), languages.length > 1 && r.language ? languageName(r.language) : null, r.place].filter(Boolean).join(" · ")}</small>
                 </button>
               ))}
             </div>

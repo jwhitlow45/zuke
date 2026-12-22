@@ -1,0 +1,27 @@
+/** Line icons on a 24 grid, drawn in the color of the text beside them, like the tab bar's. */
+export const ICON = {
+  play: "M8 5.5v13l10.5-6.5z",
+  /** Leaves Zuke. Goes after the words, where people look for it. */
+  away: "M14 4h6v6M20 4l-9 9M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10",
+  edit: "M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17zM14.5 7.5l2 2",
+  trash: "M4.5 7h15M10 7V4.5h4V7M6.5 7l1 13h9l1-13M10 11v5M14 11v5",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  cross: "M7 7l10 10M17 7L7 17",
+  /** Turns back on itself, for doing something again. */
+  again: "M4 12a8 8 0 1 0 2.4-5.7M4 3.5V9h5.5",
+  back: "M15 5l-7 7 7 7",
+  forward: "M9 5l7 7-7 7",
+  copy: "M9 9h11v11H9zM5 15H4V4h11v1",
+  share: "M12 15V3.5M7.5 8L12 3.5 16.5 8M5 12v8h14v-8",
+  timer: "M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.5 2.5M9.5 2.5h5",
+  pause: "M9 5.5v13M15 5.5v13",
+  plus: "M12 5v14M5 12h14",
+} as const;
+
+export function Icon({ d, size = 18, weight = 2.2 }: { d: string; size?: number; weight?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={weight} strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ flex: "none" }}>
+      <path d={d} />
+    </svg>
+  );
+}

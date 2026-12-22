@@ -10,6 +10,7 @@ import { languageName } from "@/lib/languages";
 import { AUTOMATIC } from "@/lib/sources/types";
 import { C } from "@/lib/theme";
 import { api } from "../api";
+import { Icon, ICON } from "../Icon";
 import { LanguageSelect } from "../LanguageSelect";
 import { Filling, Quiet, Soon } from "../Lively";
 import { Card, Field, Notice } from "../ui";
@@ -106,8 +107,8 @@ function Row({ connection: c, deck, inside, languages, onChange }: { connection:
               )}
               {!deck.builtIn && (
                 <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <button type="button" className="button small" onClick={() => setDoing("rename")}>Rename</button>
-                  {deck.needed ? <span style={{ fontSize: 14, color: C.muted, textWrap: "pretty" }}>Saved words go here, so it cannot be{"\u00a0"}deleted.</span> : <button type="button" className="button small danger" onClick={() => setDoing("delete")}>Delete</button>}
+                  <button type="button" className="button small" onClick={() => setDoing("rename")}><Icon d={ICON.edit} size={16} />Rename</button>
+                  {deck.needed ? <span style={{ fontSize: 14, color: C.muted, textWrap: "pretty" }}>Saved words go here, so it cannot be{"\u00a0"}deleted.</span> : <button type="button" className="button small danger" onClick={() => setDoing("delete")}><Icon d={ICON.trash} size={16} />Delete</button>}
                 </div>
               )}
             </>
@@ -139,7 +140,7 @@ function Shelf({ connection: c, languages, alone }: { connection: ConnectionView
     <Card style={{ paddingBottom: decks?.length ? 8 : 16 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 40 }}>
         <h2 style={{ fontSize: 17, flex: 1, minWidth: 0 }} className="one-line">{c.mine || alone ? c.name : `${c.name}, ${c.username}`}</h2>
-        {decks && !adding && <button type="button" className="button small" onClick={() => setAdding(true)}>New deck</button>}
+        {decks && !adding && <button type="button" className="button small" onClick={() => setAdding(true)}><Icon d={ICON.plus} size={16} />New deck</button>}
       </div>
       {!decks && !problem && <Soon><Filling size={56} label={`Asking ${c.name}`} /></Soon>}
       {problem && (

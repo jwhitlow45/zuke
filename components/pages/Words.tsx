@@ -8,6 +8,7 @@ import { languageName } from "@/lib/languages";
 import { C } from "@/lib/theme";
 import type { WordView } from "@/lib/words";
 import { api } from "../api";
+import { Icon, ICON } from "../Icon";
 import { SaveFile } from "../SaveFile";
 import { Quiet } from "../Lively";
 import { Card, Notice, PageTitle } from "../ui";
@@ -49,9 +50,9 @@ function Row({ word: w, showLanguage, phone }: { word: WordView; showLanguage: b
           {failed && <Notice tone="error">{failed.name}: {failed.error}</Notice>}
           {error && <Notice tone="error">{error}</Notice>}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            {w.url && <Link className="button small" href={w.url.replace("https://www.youtube.com/watch?v=", "/watch?v=")}>Watch again</Link>}
+            {w.url && <Link className="button small" href={w.url.replace("https://www.youtube.com/watch?v=", "/watch?v=")}><Icon d={ICON.play} size={15} />Watch again</Link>}
             {phone === "ios" && <a className="button small" href={ankiMobile(w)}>AnkiMobile</a>}
-            {phone && <button type="button" className="button small" onClick={() => void navigator.share({ title: w.word, text: [w.reading, w.meaning, w.sentence].filter(Boolean).join("\n") }).catch(() => {})}>Share</button>}
+            {phone && <button type="button" className="button small" onClick={() => void navigator.share({ title: w.word, text: [w.reading, w.meaning, w.sentence].filter(Boolean).join("\n") }).catch(() => {})}><Icon d={ICON.share} size={16} />Share</button>}
             {/* A card can have years of reviews, so losing one takes a second tap. */}
             <button type="button" className="button small danger" disabled={busy} onClick={() => (done.length && !removing ? setRemoving(true) : run(async () => { await api(`words/${w.id}`, { method: "DELETE" }); router.refresh(); }))}>{removing ? `Also from ${done.join(" and ")}?` : "Remove"}</button>
           </div>

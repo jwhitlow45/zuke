@@ -11,6 +11,7 @@ import { C } from "@/lib/theme";
 import type { Line, Transcript } from "@/lib/transcripts";
 import { api, beacon, type ApiError } from "../api";
 import { Back } from "../Back";
+import { TabStrip } from "../Choice";
 import { Filling, Quiet, Soon } from "../Lively";
 import { placeIn } from "../places";
 import { PlayerControls } from "../PlayerControls";
@@ -104,9 +105,7 @@ export function Episodes({ connection, items }: { connection: string; items: Lib
         {next && next !== items[0] && <Card title="Up next"><ul className="episodes"><li><Row connection={connection} item={next} /></li></ul></Card>}
         <Card>
           {seasons.length > 1 && (
-            <div className="scroll-x chips" style={{ marginBottom: 14 }} role="group" aria-label="Season">
-              {seasons.map((s) => <button type="button" key={s} className="chip" aria-pressed={s === season} onClick={() => setSeason(s)}>{s ?? "Other"}</button>)}
-            </div>
+            <TabStrip label="Season" tabs={seasons.map((s) => ({ id: s ?? "", label: s ?? "Other" }))} current={season ?? ""} onSelect={(id) => setSeason(seasons.find((s) => (s ?? "") === id) ?? null)} style={{ marginTop: -6, marginBottom: 8 }} />
           )}
           <ul className="episodes">{items.filter((i) => i.season === season).map((i) => <li key={i.id}><Row connection={connection} item={i} /></li>)}</ul>
         </Card>

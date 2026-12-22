@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState, useTransition, type ReactNode } from "react";
 import { CATEGORIES, CATEGORY_LABELS, type Category } from "@/lib/categories";
 import { dayLabel, duration, minutesText, plural } from "@/lib/format";
 import { languageName } from "@/lib/languages";
@@ -14,7 +14,9 @@ import { C, CATEGORY_COLOR, muted, R } from "@/lib/theme";
 import { wallClock } from "@/lib/time";
 import { api } from "../api";
 import { BottomSheet } from "../BottomSheet";
+import { TabStrip } from "../Choice";
 import { EntryForm, type Draft } from "../EntryForm";
+import { Icon, ICON } from "../Icon";
 import { Quiet } from "../Lively";
 import { Card, Notice } from "../ui";
 import { useAction } from "../useAction";
@@ -90,15 +92,18 @@ function Row({ entry, languages, places, timezone }: { entry: HistoryEntry; lang
           {entry.notes && <p style={{ whiteSpace: "pre-wrap" }}>{entry.notes}</p>}
           {error && <Notice tone="error">{error}</Notice>}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            {entry.open.zuke && <Link className="button small" href={entry.open.zuke}>Open in Zuke</Link>}
-            {entry.open.site && <a className="button small" href={entry.open.site.url} target="_blank" rel="noreferrer">Open in {entry.open.site.name}</a>}
-            <button type="button" className="button small" onClick={() => go("edit")}>Edit</button>
-            <button
-              type="button" className="button small danger" disabled={busy}
-              onClick={() => (confirming ? run(async () => { await api(`entries/${entry.id}`, { method: "DELETE" }); router.refresh(); }) : setConfirming(true))}
-            >
-              {confirming ? "Really?" : "Delete"}
-            </button>
+            {entry.open.zuke && <Link className="button small" href={entry.open.zuke}><Icon d={ICON.play} size={15} />Open in Zuke</Link>}
+            {entry.open.site && <a className="button small" href={entry.open.site.url} target="_blank" rel="noreferrer">Open in {entry.open.site.name}<Icon d={ICON.away} size={15} /></a>}
+            {/* Changing the entry sits apart from going to what it was, at the end of the row. */}
+            <span style={{ display: "flex", gap: 8, marginLeft: "auto" }}>
+              <button type="button" className="button small bare" aria-label="Edit" title="Edit" onClick={() => go("edit")}><Icon d={ICON.edit} /></button>
+              <button
+                type="button" className={confirming ? "button small danger" : "button small danger bare"} disabled={busy} aria-label={confirming ? undefined : "Delete"} title="Delete"
+                onClick={() => (confirming ? run(async () => { await api(`entries/${entry.id}`, { method: "DELETE" }); router.refresh(); }) : setConfirming(true))}
+              >
+                <Icon d={ICON.trash} />{confirming && "Really?"}
+              </button>
+            </span>
           </div>
         </div>
       )}
@@ -123,19 +128,14 @@ function Row({ entry, languages, places, timezone }: { entry: HistoryEntry; lang
 export function Tabs({ current, reviewCount }: { current: "history" | "review" | "skipped"; reviewCount: number }) {
   const tabs = [
     { id: "history", href: "/history", label: "Logged" },
-    { id: "review", href: "/review", label: reviewCount ? `To check (${reviewCount})` : "To check" },
+    { id: "review", href: "/review", label: "To check", badge: reviewCount > 0 && <span className="count">{reviewCount > 99 ? "99+" : reviewCount}</span> },
     { id: "skipped", href: "/review?show=skipped", label: "Skipped" },
   ];
-  return (
-    <nav aria-label="Entries" className="scroll-x chips" style={{ marginBottom: 12 }}>
-      {tabs.map((t) => <Link key={t.id} href={t.href} className="chip" aria-current={t.id === current ? "true" : undefined}>{t.label}</Link>)}
-    </nav>
-  );
+  return <TabStrip label="Entries" tabs={tabs} current={current} style={{ marginBottom: 12 }} />;
 }
 
 const FILTER = "M4 6h16M7 12h10M10 18h4";
 const MAGNIFIER = "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20";
-const CROSS = "M7 7l10 10M17 7L7 17";
 
 export function History({ entries, languages, places, timezone, filter, totals, options, page, hasMore }: {
   entries: HistoryEntry[]; languages: string[]; places: string[]; timezone: string;
@@ -166,9 +166,9 @@ export function History({ entries, languages, places, timezone, filter, totals, 
       {parts.length > 0 && (
         <div className="scroll-x chips" style={{ gap: 6, marginBottom: 6 }} aria-label="Filters on">
           {parts.map((p) => (
-            <Link key={p.part} href={historyHref(without(filter, p.part))} scroll={false} className="chip on pop-in" aria-label={`Remove filter: ${p.label}`}>
+            <Link key={p.part} href={historyHref(without(filter, p.part))} scroll={false} className="token pop-in" aria-label={`Remove filter: ${p.label}`}>
               {p.label}
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden><path d={CROSS} /></svg>
+              <span className="token-x"><Icon d={ICON.cross} size={12} weight={2.8} /></span>
             </Link>
           ))}
         </div>
@@ -197,14 +197,18 @@ export function History({ entries, languages, places, timezone, filter, totals, 
       </div>
       {(page > 1 || hasMore) && (
         <div style={{ display: "flex", justifyContent: "space-between", marginTop: 18 }}>
-          {page > 1 ? <Link className="button" href={historyHref(filter, page - 1)}>Newer</Link> : <span />}
-          {hasMore && <Link className="button" href={historyHref(filter, page + 1)}>Older</Link>}
+          {page > 1 ? <Link className="button" href={historyHref(filter, page - 1)}><Icon d={ICON.back} />Newer</Link> : <span />}
+          {hasMore && <Link className="button" href={historyHref(filter, page + 1)}>Older<Icon d={ICON.forward} /></Link>}
         </div>
       )}
       {choosing && <FilterSheet filter={filter} totals={totals} options={options} languages={languages} onClose={() => { setChoosing(false); opener.current?.focus(); }} />}
     </>
   );
 }
+
+const FilterChip = ({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) => (
+  <button type="button" className="filter-chip" aria-pressed={on} onClick={onClick}>{on && <Icon d={ICON.check} size={16} weight={2.6} />}{children}</button>
+);
 
 /**
  * Every change shows at once, so the count on the button below is always what
@@ -272,7 +276,7 @@ function FilterSheet({ filter, totals, options, languages, onClose }: { filter: 
             <fieldset>
               <legend>Subtitles</legend>
               <div className="chip-wrap">
-                {subtitles.map((s) => <button type="button" key={s} className="chip" aria-pressed={draft.subs === s} onClick={() => pick("subs", s)}>{s === "none" ? "None" : s === "unknown" ? "Not known" : languageName(s)}</button>)}
+                {subtitles.map((s) => <FilterChip key={s} on={draft.subs === s} onClick={() => pick("subs", s)}>{s === "none" ? "None" : s === "unknown" ? "Not known" : languageName(s)}</FilterChip>)}
               </div>
             </fieldset>
           )}
@@ -280,7 +284,7 @@ function FilterSheet({ filter, totals, options, languages, onClose }: { filter: 
             <fieldset>
               <legend>Language</legend>
               <div className="chip-wrap">
-                {options.languages.map((l) => <button type="button" key={l} className="chip" aria-pressed={draft.language === l} onClick={() => pick("language", l)}>{languageName(l)}</button>)}
+                {options.languages.map((l) => <FilterChip key={l} on={draft.language === l} onClick={() => pick("language", l)}>{languageName(l)}</FilterChip>)}
               </div>
             </fieldset>
           )}
@@ -288,8 +292,8 @@ function FilterSheet({ filter, totals, options, languages, onClose }: { filter: 
             <fieldset>
               <legend>Time</legend>
               <div className="chip-wrap">
-                <button type="button" className="chip" aria-pressed={draft.counted === "yes"} onClick={() => pick("counted", "yes")}>Counted</button>
-                <button type="button" className="chip" aria-pressed={draft.counted === "no"} onClick={() => pick("counted", "no")}>Not counted</button>
+                <FilterChip on={draft.counted === "yes"} onClick={() => pick("counted", "yes")}>Counted</FilterChip>
+                <FilterChip on={draft.counted === "no"} onClick={() => pick("counted", "no")}>Not counted</FilterChip>
               </div>
             </fieldset>
           )}

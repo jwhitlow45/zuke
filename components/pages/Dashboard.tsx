@@ -11,6 +11,7 @@ import type { Dashboard as Data } from "@/lib/stats";
 import { C, CATEGORY_COLOR, R } from "@/lib/theme";
 import { vesselInfo } from "@/lib/vessels";
 import { BarList, PlaceList, ShareBar, TimeChart, YearMap } from "../charts";
+import { Segmented } from "../Choice";
 import { LivelyVessel } from "../Lively";
 import { Card, Chevron, Empty } from "../ui";
 
@@ -71,10 +72,7 @@ export function Dashboard({ data, languages, language, range, isNew, vessel }: {
       )}
 
       {languages.length > 1 && (
-        <div className="scroll-x chips" role="group" aria-label="Language">
-          <button type="button" className="chip" aria-pressed={language === null} onClick={() => go({ language: null })}>All languages</button>
-          {languages.map((l) => <button type="button" key={l} className="chip" aria-pressed={language === l} onClick={() => go({ language: l })}>{languageName(l)}</button>)}
-        </div>
+        <Segmented fill label="Language" value={language} onChange={(l) => go({ language: l })} options={[{ value: null, label: "All languages" }, ...languages.map((l) => ({ value: l, label: languageName(l) }))]} />
       )}
 
       <div className="columns" style={{ opacity: loading ? 0.55 : 1, transition: "opacity .15s" }}>
@@ -122,9 +120,7 @@ export function Dashboard({ data, languages, language, range, isNew, vessel }: {
             </Card>
           ) : (
             <Card style={{ containerType: "inline-size" }}>
-              <div className="scroll-x chips" style={{ marginBottom: 14 }} role="group" aria-label="Time range">
-                {RANGES.map((r) => <button type="button" key={r} className="chip" aria-pressed={range === r} onClick={() => go({ range: r })}>{RANGE_LABELS[r]}</button>)}
-              </div>
+              <Segmented fill label="Time range" value={range} onChange={(r) => go({ range: r })} options={RANGES.map((r) => ({ value: r, label: RANGE_LABELS[r] }))} style={{ marginBottom: 14 }} />
               <dl className="figures" style={{ marginBottom: 16 }}>
                 <Stat label={data.since ? together(`Since ${dayLabel(data.since)}`) : range === 365 ? "Past year" : `Past ${range} days`} value={duration(data.rangeSeconds)} href={historyHref(inRange)} note={change === null ? undefined : `${change >= 0 ? "Up" : "Down"} ${Math.abs(change)}% from before`} />
                 <Stat label="Average per day" value={duration(data.rangeSeconds / counted)} />

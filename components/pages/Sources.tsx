@@ -10,6 +10,8 @@ import { CATALOG, type CatalogEntry } from "@/lib/sources/catalog";
 import { automaticDeck, type Discovery } from "@/lib/sources/types";
 import { C } from "@/lib/theme";
 import { api } from "../api";
+import { Segmented } from "../Choice";
+import { Icon, ICON } from "../Icon";
 import { LanguageSelect } from "../LanguageSelect";
 import { SaveFile } from "../SaveFile";
 import { Card, Field, Notice } from "../ui";
@@ -209,11 +211,11 @@ function ConnectionCard({ connection: c, ...rest }: { connection: ConnectionView
         <ConnectionForm entry={entry} existing={c} {...rest} onDone={() => { setEditing(false); refresh(); }} />
       ) : (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
-          {entry.type !== "youtube-tv" && <button type="button" className="button small" onClick={() => setEditing(true)}>Change</button>}
+          {entry.type !== "youtube-tv" && <button type="button" className="button small" onClick={() => setEditing(true)}><Icon d={ICON.edit} size={16} />Change</button>}
           {entry.words && <Link href="/settings/decks" className="button small">Decks</Link>}
-          <button type="button" className="button small" disabled={busy} onClick={() => run(async () => { await api(`connections/${c.id}`, { method: "PATCH", body: { enabled: !c.enabled } }); refresh(); })}>{c.enabled ? "Pause" : "Resume"}</button>
+          <button type="button" className="button small" disabled={busy} onClick={() => run(async () => { await api(`connections/${c.id}`, { method: "PATCH", body: { enabled: !c.enabled } }); refresh(); })}><Icon d={c.enabled ? ICON.pause : ICON.play} size={16} />{c.enabled ? "Pause" : "Resume"}</button>
           <button type="button" className="button small danger" disabled={busy} onClick={() => (confirming ? run(async () => { await api(`connections/${c.id}`, { method: "DELETE" }); refresh(); }) : setConfirming(true))}>
-            {confirming ? "Really?" : "Remove"}
+            <Icon d={ICON.trash} size={16} />{confirming ? "Really?" : "Remove"}
           </button>
         </div>
       )}
@@ -265,10 +267,7 @@ function GetExtension() {
   const [firefox, setFirefox] = useState(() => navigator.userAgent.includes("Firefox/"));
   return (
     <div style={{ marginTop: 10, display: "grid", gap: 10 }}>
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-        <button type="button" className="chip" aria-pressed={!firefox} onClick={() => setFirefox(false)}>Chrome, Edge, Brave</button>
-        <button type="button" className="chip" aria-pressed={firefox} onClick={() => setFirefox(true)}>Firefox</button>
-      </div>
+      <Segmented label="Browser" value={firefox} onChange={setFirefox} options={[{ value: false, label: "Chrome, Edge, Brave" }, { value: true, label: "Firefox" }]} style={{ justifySelf: "start" }} />
       {firefox ? (
         <>
           <ol className="steps">
