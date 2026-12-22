@@ -101,7 +101,7 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone }: { e
         </Field>
       )}
       {found && entry.history && (
-        <Field label="What you watched before" help="Counts at full length. The server does not keep watch time.">
+        <Field label="What you watched before" help="Counts at full length, because the server does not keep watch time.">
           <span style={{ display: "flex", gap: 8 }}>
             <select className="field" aria-label="What you watched before" value={history === "" || history === "all" ? history : "date"} onChange={(e) => setHistory(e.target.value === "date" ? new Date().toISOString().slice(0, 8) + "01" : e.target.value)}>
               <option value="all">Bring in everything</option>

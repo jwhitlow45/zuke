@@ -27,7 +27,7 @@ const SECTIONS: Record<string, Section> = {
     show: async (user) => <Tokens tokens={await query<Token>("SELECT id, name, to_char(last_used_at AT TIME ZONE $2, 'Mon FMDD') AS last_used FROM api_tokens WHERE user_id = $1 ORDER BY created_at", [user.id, user.timezone])} />,
   },
   counting: {
-    title: "What counts", note: <>Turn off what should not count, such as{"\u00a0"}music. It{"\u00a0"}stays in{"\u00a0"}History.</>,
+    title: "What counts", note: <>Turn off what should not count towards your goal and totals, such as{"\u00a0"}music. It{"\u00a0"}stays in{"\u00a0"}History.</>,
     show: async (user) => {
       const [list, settings] = await Promise.all([choices(user.id), one<{ show_uncounted: boolean }>("SELECT show_uncounted FROM users WHERE id = $1", [user.id])]);
       return <Counting choices={list} show={settings!.show_uncounted} />;

@@ -182,7 +182,7 @@ export function TwoFactor({ user, required, must, onDone }: { user: User; requir
     return (
       <Card title="Save your recovery codes">
         <div style={stack}>
-          <p>Each works once if your phone is lost. Keep them in a password manager. They are not shown again.</p>
+          <p>Each one signs you in once if your phone is lost. Keep them in a password manager. They are not shown again.</p>
           <pre style={{ padding: 14, borderRadius: 12, background: C.sunken, fontSize: 16, lineHeight: 1.8, overflowX: "auto", margin: 0 }}>{codes.join("\n")}</pre>
           <button type="button" className="button primary" onClick={() => { setCodes(null); setSetup(null); setInput(""); if (onDone) onDone(); else { router.replace("/settings"); router.refresh(); } }}>I saved them</button>
         </div>
@@ -293,7 +293,7 @@ export function Tokens({ tokens }: { tokens: Token[] }) {
             <>
               {add}
               <Recipe text={`Make a shortcut named Log to Zuke. ${FROM_SHARE_SHEET} Then use Get Contents of URL on ${origin}/api/ingest with the method POST, a header named Authorization with the value Bearer ${shortcut}, and a JSON request body with one text field named url set to that link. From the dictionary it returns, get the value for message and show it as a notification. Do not ask me anything.`} />
-              <p>Its key can only add to your log. Copy it now. It is not shown{"\u00a0"}again.</p>
+              <p>It includes a key that can only add to your log. Copy it now, because it is not shown{"\u00a0"}again.</p>
             </>
           ) : (
             <>
