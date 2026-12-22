@@ -555,8 +555,11 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 11l7.5-7.5a1.8 1.8 0 0 1 2.5 0l1.5 1.5a1.8 1.8 0 0 1 0 2.5L13 15M9 11l4 4M9 11l-1.5 3.5 2 2L13 15" /><path className="marker-line" d="M4 21h16" /></svg>
               </button>
             )}
-            <button type="button" className="round" aria-label="Smaller text" disabled={text.smallest} onClick={() => resize(-1)} style={{ fontSize: 14 }}>A</button>
-            <button type="button" className="round" aria-label="Larger text" disabled={text.largest} onClick={() => resize(1)} style={{ fontSize: 21 }}>A</button>
+            {/* One control in two halves, so the two letters read as a pair and not as stray text. */}
+            <span className="text-size" role="group" aria-label="Text size">
+              <button type="button" aria-label="Smaller text" title="Smaller text" disabled={text.smallest} onClick={() => resize(-1)} style={{ fontSize: 13 }}>A</button>
+              <button type="button" aria-label="Larger text" title="Larger text" disabled={text.largest} onClick={() => resize(1)} style={{ fontSize: 19 }}>A</button>
+            </span>
           </span>
         </div>
         {lines === undefined ? <Filling label="Getting the transcript" /> : lines === null ? <div style={{ padding: "4px 8px 8px" }}><Quiet>{missing}</Quiet></div> : (

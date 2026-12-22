@@ -506,7 +506,15 @@ html:has(.screen[data-full="window"]) { overflow: hidden; }
   .screen[data-full="screen"]:not([data-over]) .screen-lookup { width: auto; padding: 10px 12px calc(12px + var(--inset-b)); border: 0; border-radius: 16px 16px 0 0; animation-name: panel-up; }
 }
 .transcript { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.transcript-head { display: flex; align-items: center; gap: 10px; padding-left: 8px; }
+.transcript-head { display: flex; align-items: center; gap: 10px; padding-left: 8px; margin-bottom: 6px; }
+/* Pressed shows as a filled circle, drawn inside the button so it stays clear of the line below. */
+.transcript-head .round[aria-pressed="true"] { padding: 2px; background: var(--accent-wash) content-box; color: var(--accent); }
+.text-size { display: inline-flex; align-items: center; height: 36px; margin: 0 4px; border: 1px solid var(--line-strong); border-radius: 999px; overflow: hidden; }
+.text-size > button { display: grid; place-items: center; width: 40px; height: 100%; padding: 0; border: 0; background: none; color: var(--text); font-weight: 700; }
+.text-size > button + button { position: relative; }
+.text-size > button + button::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 1px; background: var(--line-strong); }
+.text-size > button:not(:disabled):active { background: var(--sunken); }
+.text-size > button:disabled { color: color-mix(in srgb, var(--text) 35%, transparent); }
 .line { display: grid; grid-template-columns: var(--time) minmax(0, 1fr); gap: 6px; padding: 5px 8px 5px 0; border-radius: 10px; }
 .line[data-current] { background: var(--accent-wash); }
 /* As tall as one row of text, so the time sits level with the first one at every size. */
