@@ -217,7 +217,13 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
                 // A drag carries the pick along, even off a pinned bar. A mouse only passing over leaves a pinned bar be.
                 if (p ? p.moved || !pinned : !pinned) follow(e);
               }}
-              onPointerUp={() => { if (press.current?.moved) { press.current = null; setPinned(true); } }}
+              // Pinned as the pointer lifts, not on the click that follows. iOS takes a tap that changed the page as a
+              // hover and sends no click, so a first tap that waited for its click would leave the bar unpinned.
+              onPointerUp={() => {
+                if (!press.current) return;
+                setPinned(true);
+                if (press.current.moved) press.current = null;
+              }}
               // The page scrolled instead. A bar picked only by landing on it is let go.
               onPointerCancel={() => { press.current = null; if (!pinned) setActive(null); }}
             >
