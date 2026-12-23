@@ -59,8 +59,10 @@ export async function youtubeTranscript(videoId: string, language: string): Prom
   const track = chooseTrack(info.subtitles ?? {}, info.automatic_captions ?? {}, language);
   if (!track) return null;
   const res = await fetch(track.url, { signal: AbortSignal.timeout(20_000) });
-  if (!res.ok) throw new InvalidInput("YouTube did not send the transcript. Try again in a few minutes.");
-  const lines = readJson3((await res.json()) as Json3);
+  // When it wants fewer requests it can also answer as if all were well, with nothing in the answer.
+  const data = res.ok ? ((await res.json().catch(() => null)) as Json3 | null) : null;
+  if (!data) throw new InvalidInput("YouTube did not send the transcript. Try again in a few minutes.");
+  const lines = readJson3(data);
   if (lines.length === 0) return null;
   await query("INSERT INTO transcripts (media_key, language, automatic, lines) VALUES ($1, $2, $3, $4) ON CONFLICT (media_key) DO NOTHING", [key, language, track.automatic, JSON.stringify(lines)]);
   return { language, automatic: track.automatic, lines };

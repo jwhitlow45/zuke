@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { available, finish, serve, standInFor } from "./helpers.mts";
 
@@ -6,6 +9,7 @@ const { pool, query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { encrypt } = await import("../lib/crypto");
 const media = await import("../lib/media");
+const { youtubeTranscript } = await import("../lib/transcripts");
 const { recordWatching } = await import("../lib/player");
 const { deleteEntry } = await import("../lib/entries");
 const { chooseEntries, findFiles, likeness, seasonIn } = await import("../lib/sources/jimaku");
@@ -106,6 +110,22 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
     const logged = await query("SELECT status, language, tagged_language, seconds, subtitle_language, media_ref FROM entries WHERE user_id = $1", [user.id]);
     assert.deepEqual(logged, [{ status: "review", language: "ja", tagged_language: "en", seconds: 95, subtitle_language: "ja", media_ref: { plex: "7" } }]);
     assert.ok(asked.some((a) => a.startsWith("GET /:/timeline?") && a.includes("time=200000")), "the place was not passed on");
+  });
+
+  it("says that YouTube sent no transcript when it answers with nothing", async () => {
+    const bin = await mkdtemp(path.join(tmpdir(), "zuke-yt-dlp-"));
+    const { PATH } = process.env, { fetch } = globalThis;
+    try {
+      await writeFile(path.join(bin, "yt-dlp"), `#!/bin/sh\necho '{"subtitles":{"ja":[{"ext":"json3","url":"https://www.youtube.com/api/timedtext"}]}}'\n`);
+      await chmod(path.join(bin, "yt-dlp"), 0o755);
+      process.env.PATH = `${bin}:${PATH}`;
+      globalThis.fetch = async () => new Response("");
+      await assert.rejects(youtubeTranscript("aaaaaaaaaaa", "ja"), /YouTube did not send the transcript/);
+    } finally {
+      globalThis.fetch = fetch;
+      process.env.PATH = PATH;
+      await rm(bin, { recursive: true });
+    }
   });
 
   it("goes back to the video's own subtitles when a file is removed", async () => {
