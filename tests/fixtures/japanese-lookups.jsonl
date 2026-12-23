@@ -1,0 +1,380 @@
+{"line":"雨が降りそうだから傘を持っていったほうがいいよ。","at":2,"word":"降りそう","head":"降る","reading":"ふる","meaning":"fall","note":"降りる is read おりる, and rain falls with 降る"}
+{"line":"彼の言うことは信じられない。","at":0,"word":"彼","head":"彼","reading":"かれ","meaning":"he","note":"not 彼の read あの"}
+{"line":"彼の下で働いている。","at":0,"word":"彼","head":"彼","reading":"かれ","meaning":"he","note":"not 彼の read あの"}
+{"line":"彼の下で働いている。","at":2,"word":"下","head":"下","reading":"もと","meaning":"under","note":"under a person is もと, not した"}
+{"line":"やっぱり日本の夏は蒸し暑いなあ。","at":4,"word":"日本","head":"日本","reading":"にほん","meaning":"Japan","note":"にほん is said far more than にっぽん"}
+{"line":"日本人の友達がいるんだ。","at":0,"word":"日本人","head":"日本人","reading":"にほんじん","meaning":"Japanese","note":"にほんじん is said far more than にっぽんじん"}
+{"line":"この間はどうも。","at":0,"word":"この間","head":"この間","reading":"このあいだ","meaning":"other day","note":"このかん is formal"}
+{"line":"明後日また来ます。","at":0,"word":"明後日","head":"明後日","reading":"あさって","meaning":"day after tomorrow","note":"みょうごにち is formal"}
+{"line":"二人で行こうよ。","at":0,"word":"二人","head":"二人","reading":"ふたり","meaning":"two","note":"a count of people, not ににん"}
+{"line":"あと一人です。","at":2,"word":"一人","head":"一人","reading":"ひとり","meaning":"one person","note":"a count of people, not いちにん"}
+{"line":"五日に帰る。","at":0,"word":"五日","head":"五日","reading":"いつか","meaning":"5th","note":"a date, not ごにち"}
+{"line":"四月一日に入社しました。","at":2,"word":"一日","head":"一日","reading":"ついたち","meaning":"first","note":"after a month it is a date"}
+{"line":"4月1日に会おう。","at":2,"word":"1日","head":"一日","reading":"ついたち","meaning":"first","note":"after a month it is a date"}
+{"line":"二十日の夜に会いましょう。","at":0,"word":"二十日","head":"二十日","reading":"はつか","meaning":"20","note":"a date, not にじゅうにち"}
+{"line":"三日間休んだ。","at":1,"word":"三日","head":"三日","reading":"みっか","meaning":"three days","note":"tapping 日 must not find 日間 \"daytime\""}
+{"line":"二十日に会いましょう。","at":2,"word":"二十日","head":"二十日","reading":"はつか","meaning":"20","note":"tapping 日 must not find Sunday"}
+{"line":"二十年前の話だ。","at":0,"word":"二十","head":"二十","reading":"にじゅう","meaning":"twenty","note":"not はたとせ"}
+{"line":"十分後に出発します。","at":0,"word":"十分","head":"十分","reading":"じゅっぷん","meaning":"ten minutes","note":"before 後 it is a length of time"}
+{"line":"あと五分で着くよ。","at":2,"word":"五分","head":"五分","reading":"ごふん","meaning":"five minutes","note":"a length of time, not ごぶ"}
+{"line":"あと一分だけ待って。","at":3,"word":"分","head":"分","reading":"ふん","meaning":"minute","note":"a length of time"}
+{"line":"今、何分ですか。","at":2,"word":"何分","head":"何分","reading":"なんぷん","meaning":"minutes","note":"なにぶん is a formal phrase"}
+{"line":"辛いカレーが食べたい。","at":0,"word":"辛い","head":"辛い","reading":"からい","meaning":"spicy","note":"about food it is からい"}
+{"line":"一人で暮らすのは辛い。","at":8,"word":"辛い","head":"辛い","reading":"つらい","meaning":"painful","note":"about life it is つらい"}
+{"line":"人気のない道を歩いた。","at":0,"word":"人気","head":"人気","reading":"ひとけ","meaning":"presence","note":"人気のない道 is a road with nobody on it"}
+{"line":"空の箱が一つある。","at":0,"word":"空","head":"空","reading":"から","meaning":"empty","note":"空の before a container"}
+{"line":"空が青いね。","at":0,"word":"空","head":"空","reading":"そら","meaning":"sky","note":""}
+{"line":"市場で魚を買う。","at":0,"word":"市場","head":"市場","reading":"いちば","meaning":"market","note":"a place where fish is bought is いちば"}
+{"line":"来るの？","at":2,"word":"の","head":"の","reading":"の","meaning":"question","note":"at the end of a sentence it asks or explains"}
+{"line":"もう来たの？","at":4,"word":"の","head":"の","reading":"の","meaning":"question","note":"at the end of a sentence it asks or explains"}
+{"line":"お茶でも飲もっか。","at":2,"word":"でも","head":"でも","reading":"でも","meaning":"or something","note":"after a noun, before an offer"}
+{"line":"角を曲がるとコンビニがある。","at":0,"word":"角","head":"角","reading":"かど","meaning":"corner","note":"with 曲がる"}
+{"line":"鹿の角って毎年生え変わるんだって。","at":2,"word":"角","head":"角","reading":"つの","meaning":"horn","note":"an animal's"}
+{"line":"大勢の人がいた。","at":0,"word":"大勢","head":"大勢","reading":"おおぜい","meaning":"crowd","note":"たいせい is \"general trend\""}
+{"line":"私の後についてきて。","at":2,"word":"後","head":"後","reading":"あと","meaning":"behind","note":"のち is formal"}
+{"line":"ちゃんとついてきてよ。","at":4,"word":"ついてきて","head":"ついて来る","reading":"ついてくる","meaning":"follow","note":"not 吐く"}
+{"line":"三時間の間、ずっと寝てた。","at":4,"word":"間","head":"間","reading":"あいだ","meaning":"during","note":"not ま"}
+{"line":"開いた窓から風が入る。","at":0,"word":"開いた","head":"開く","reading":"あく","meaning":"open","note":"a window that is open is 開いた(あいた)"}
+{"line":"もう店開いてる？","at":3,"word":"開いてる","head":"開く","reading":"あく","meaning":"open","note":"a shop opens with あく in speech"}
+{"line":"質がいい服だね。","at":0,"word":"質","head":"質","reading":"しつ","meaning":"quality","note":"not たちがいい \"good-natured\""}
+{"line":"電車が空いてるね。","at":3,"word":"空いてる","head":"空く","reading":"すく","meaning":"less crowded","note":"a train is すいている"}
+{"line":"お腹が空いた。","at":3,"word":"空いた","head":"空く","reading":"すく","meaning":"hungry","note":"with お腹"}
+{"line":"この席、空いてますか。","at":4,"word":"空いてます","head":"空く","reading":"あく","meaning":"vacant","note":"a seat is あいている"}
+{"line":"もうすぐ夜が明ける。","at":6,"word":"明ける","head":"明ける","reading":"あける","meaning":"dawn","note":"with 夜"}
+{"line":"山田家の人たち。","at":2,"word":"家","head":"家","reading":"け","meaning":"family","note":"after a family name"}
+{"line":"水の上を歩く夢を見た。","at":0,"word":"水","head":"水","reading":"みず","meaning":"water","note":"水の上 is not one word here"}
+{"line":"昨日から熱がある。","at":4,"word":"熱","head":"熱","reading":"ねつ","meaning":"fever","note":"somebody who has 熱 has a fever"}
+{"line":"電気を消して。","at":3,"word":"消して","head":"消す","reading":"けす","meaning":"turn off","note":"with 電気"}
+{"line":"うちの主人がお世話になっております。","at":3,"word":"主人","head":"主人","reading":"しゅじん","meaning":"husband","note":"with うちの"}
+{"line":"旅行の予定を立てる。","at":6,"word":"立てる","head":"立てる","reading":"たてる","meaning":"make","note":"make a plan, not stand up"}
+{"line":"そろそろうちに帰ろう。","at":4,"word":"うち","head":"家","reading":"うち","meaning":"home","note":"with 帰る"}
+{"line":"いってきます。","at":0,"word":"いってきます","head":"行ってきます","reading":"いってきます","meaning":"off","note":"the set phrase, not 言う"}
+{"line":"とんでもない！","at":0,"word":"とんでもない","head":"とんでもない","reading":"とんでもない","meaning":"unthinkable","note":"not トンデモ"}
+{"line":"勝てるわけない。","at":3,"word":"わけ","head":"訳","reading":"わけ","meaning":"reason","note":"not わけない \"easy\""}
+{"line":"それでいいの？","at":0,"word":"それ","head":"それ","reading":"それ","meaning":"that","note":"not the conjunction それで"}
+{"line":"もう行くべきだ。","at":4,"word":"べき","head":"べき","reading":"べき","meaning":"should","note":"its own word after the verb"}
+{"line":"彼も行くらしいよ。","at":4,"word":"らしい","head":"らしい","reading":"らしい","meaning":"seem","note":"its own word after the verb"}
+{"line":"変な本を読まされた。","at":7,"word":"読まされた","head":"読む","reading":"よむ","meaning":"read","note":"tapping れ must not find する"}
+{"line":"あんまりおいしくなさそう。","at":9,"word":"おいしくなさそう","head":"美味しい","reading":"おいしい","meaning":"delicious","note":"tapping さ must not find 注す"}
+{"line":"晴れ時々曇りでしょう。","at":4,"word":"曇り","head":"曇り","reading":"くもり","meaning":"cloud","note":"a noun in a forecast"}
+{"line":"すげえな、それ。","at":0,"word":"すげえ","head":"凄い","reading":"すごい","meaning":"amazing","note":"slang for すごい, not 挿げる"}
+{"line":"うわ、すげえ！","at":3,"word":"すげえ","head":"凄い","reading":"すごい","meaning":"amazing","note":"slang for すごい, not 挿げる"}
+{"line":"やべー、遅刻だ。","at":0,"word":"やべー","head":"やばい","reading":"やばい","meaning":"dangerous","note":"slang for やばい"}
+{"line":"やべえよ、マジで。","at":0,"word":"やべえ","head":"やばい","reading":"やばい","meaning":"dangerous","note":"slang for やばい"}
+{"line":"うるせーな。","at":0,"word":"うるせー","head":"うるさい","reading":"うるさい","meaning":"noisy","note":"slang for うるさい, not 売る"}
+{"line":"うるせえ！","at":0,"word":"うるせえ","head":"うるさい","reading":"うるさい","meaning":"noisy","note":"slang for うるさい, not 売る"}
+{"line":"うっせーな、もう。","at":0,"word":"うっせー","head":"うるさい","reading":"うるさい","meaning":"noisy","note":"slang for うるさい, not 鬱"}
+{"line":"そんなの知らねーよ。","at":4,"word":"知らねー","head":"知る","reading":"しる","meaning":"know","note":"slang for 知らない"}
+{"line":"全然わかんねー。","at":2,"word":"わかんねー","head":"分かる","reading":"わかる","meaning":"understand","note":"slang for わからない, not 枠"}
+{"line":"わかんねえよ、そんなの。","at":0,"word":"わかんねえ","head":"分かる","reading":"わかる","meaning":"understand","note":"slang for わからない"}
+{"line":"わかんないよ。","at":0,"word":"わかんない","head":"分かる","reading":"わかる","meaning":"understand","note":"slang for わからない"}
+{"line":"いてえ！","at":0,"word":"いてえ","head":"痛い","reading":"いたい","meaning":"painful","note":"slang for 痛い, not 居る"}
+{"line":"いてー、足踏んだ。","at":0,"word":"いてー","head":"痛い","reading":"いたい","meaning":"painful","note":"slang for 痛い, not 居る"}
+{"line":"肉食いてえ。","at":1,"word":"食いてえ","head":"食う","reading":"くう","meaning":"eat","note":"slang for 食いたい"}
+{"line":"海行きてーな。","at":1,"word":"行きてー","head":"行く","reading":"いく","meaning":"go","note":"slang for 行きたい"}
+{"line":"めんどくせえな。","at":0,"word":"めんどくせえ","head":"面倒くさい","reading":"めんどくさい","meaning":"bother","note":"slang for めんどくさい"}
+{"line":"めんどくせー。","at":0,"word":"めんどくせー","head":"面倒くさい","reading":"めんどくさい","meaning":"bother","note":"slang for めんどくさい"}
+{"line":"あいつ、つええな。","at":4,"word":"つええ","head":"強い","reading":"つよい","meaning":"strong","note":"slang for 強い"}
+{"line":"もう終わったの？はええよ。","at":8,"word":"はええ","head":"早い","reading":"はやい","meaning":"early","note":"slang for 早い"}
+{"line":"わりい、遅れた。","at":0,"word":"わりい","head":"悪い","reading":"わるい","meaning":"sorry","note":"slang for 悪い"}
+{"line":"わりぃな、いつも。","at":0,"word":"わりぃ","head":"悪い","reading":"わるい","meaning":"sorry","note":"slang for 悪い"}
+{"line":"その車、かっけー。","at":4,"word":"かっけー","head":"格好いい","reading":"かっこいい","meaning":"cool","note":"slang for かっこいい"}
+{"line":"マジかっけえ。","at":2,"word":"かっけえ","head":"格好いい","reading":"かっこいい","meaning":"cool","note":"slang for かっこいい"}
+{"line":"もう信じらんない。","at":2,"word":"信じらんない","head":"信じる","reading":"しんじる","meaning":"believe","note":"slang for 信じられない"}
+{"line":"やってらんねえよ。","at":0,"word":"やってらんねえ","head":"やる","reading":"やる","meaning":"do","note":"slang for やっていられない"}
+{"line":"そろそろ行こっか。","at":4,"word":"行こっか","head":"行く","reading":"いく","meaning":"go","note":"行こう and か run together"}
+{"line":"もう帰ろっか。","at":2,"word":"帰ろっか","head":"帰る","reading":"かえる","meaning":"return","note":"帰ろう and か run together"}
+{"line":"ご飯食べよっか。","at":2,"word":"食べよっか","head":"食べる","reading":"たべる","meaning":"eat","note":"食べよう and か run together"}
+{"line":"お茶でも飲もっか。","at":4,"word":"飲もっか","head":"飲む","reading":"のむ","meaning":"drink","note":"飲もう and か run together"}
+{"line":"じゃあ、そうしよっか。","at":6,"word":"しよっか","head":"為る","reading":"する","meaning":"do","note":"しよう and か run together"}
+{"line":"つーか、眠い。","at":0,"word":"つーか","head":"というか","reading":"というか","meaning":"rather","note":"slang for というか"}
+{"line":"っていうか、誰？","at":0,"word":"っていうか","head":"っていうか","reading":"っていうか","meaning":"rather","note":""}
+{"line":"ていうか、もう無理。","at":0,"word":"ていうか","head":"ていうか","reading":"ていうか","meaning":"rather","note":"not only ていう"}
+{"line":"とりま、駅で。","at":0,"word":"とりま","head":"とりま","reading":"とりま","meaning":"for now","note":"not 取る"}
+{"line":"そうじゃねえよ。","at":2,"word":"じゃねえ","head":"じゃない","reading":"じゃない","meaning":"not","note":"slang for じゃない"}
+{"line":"うっそー、ほんとに？","at":0,"word":"うっそー","head":"嘘","reading":"うそ","meaning":"lie","note":"a drawn out うそ"}
+{"line":"ほんっとにごめん。","at":0,"word":"ほんっとに","head":"本当に","reading":"ほんとうに","meaning":"really","note":"a drawn out ほんとに, not 本"}
+{"line":"わたしのこと好き？","at":0,"word":"わたし","head":"私","reading":"わたし","meaning":"I","note":"in kana, not 渡し"}
+{"line":"それ、おれのもの。","at":3,"word":"おれ","head":"俺","reading":"おれ","meaning":"I","note":"in kana, not 居る"}
+{"line":"だれだ？","at":0,"word":"だれ","head":"誰","reading":"だれ","meaning":"who","note":"in kana, not 垂れ"}
+{"line":"キミが好きだ。","at":0,"word":"キミ","head":"君","reading":"きみ","meaning":"you","note":"in katakana, not \"millet\""}
+{"line":"すべて君のせいだ。","at":3,"word":"君","head":"君","reading":"きみ","meaning":"you","note":"on its own, not くん after a name"}
+{"line":"きのう、うちにきた。","at":0,"word":"きのう","head":"昨日","reading":"きのう","meaning":"yesterday","note":"in kana, not 機能"}
+{"line":"この映画、こわい。","at":5,"word":"こわい","head":"怖い","reading":"こわい","meaning":"scary","note":"in kana, not 強い"}
+{"line":"うそでしょ？","at":0,"word":"うそ","head":"嘘","reading":"うそ","meaning":"lie","note":"in kana, not \"otter\""}
+{"line":"あめが降ってきた。","at":0,"word":"あめ","head":"雨","reading":"あめ","meaning":"rain","note":"with 降る"}
+{"line":"あめを舐める。","at":0,"word":"あめ","head":"飴","reading":"あめ","meaning":"candy","note":"with 舐める"}
+{"line":"はしを渡る。","at":0,"word":"はし","head":"橋","reading":"はし","meaning":"bridge","note":"with 渡る"}
+{"line":"はしで食べる。","at":0,"word":"はし","head":"箸","reading":"はし","meaning":"chopsticks","note":"with 食べる"}
+{"line":"いすに座る。","at":0,"word":"いす","head":"椅子","reading":"いす","meaning":"chair","note":""}
+{"line":"かみさまにお願いした。","at":0,"word":"かみさま","head":"神様","reading":"かみさま","meaning":"God","note":"not 擤む"}
+{"line":"そらがきれい。","at":0,"word":"そら","head":"空","reading":"そら","meaning":"sky","note":"not \"look!\""}
+{"line":"とりがとんでいる。","at":0,"word":"とり","head":"鳥","reading":"とり","meaning":"bird","note":"not 取る"}
+{"line":"とりがとんでいる。","at":3,"word":"とんでいる","head":"飛ぶ","reading":"とぶ","meaning":"fly","note":""}
+{"line":"かぜをひいた。","at":0,"word":"かぜをひいた","head":"風邪をひく","reading":"かぜをひく","meaning":"catch a cold","note":"the whole phrase is an entry"}
+{"line":"かぜをひいた。","at":3,"word":"ひいた","head":"引く","reading":"ひく","meaning":"catch","note":"catch a cold, not 轢く"}
+{"line":"いえをでた。","at":0,"word":"いえ","head":"家","reading":"いえ","meaning":"house","note":"not いいえ"}
+{"line":"いえをでた。","at":3,"word":"でた","head":"出る","reading":"でる","meaning":"leave","note":""}
+{"line":"みちにまよった。","at":0,"word":"みちにまよった","head":"道に迷う","reading":"みちにまよう","meaning":"lose","note":"the whole phrase is an entry"}
+{"line":"みちにまよった。","at":3,"word":"まよった","head":"迷う","reading":"まよう","meaning":"lose","note":""}
+{"line":"てをあらって。","at":0,"word":"て","head":"手","reading":"て","meaning":"hand","note":"not the particle て"}
+{"line":"あしたはれるかな。","at":3,"word":"はれる","head":"晴れる","reading":"はれる","meaning":"clear","note":"not は and れる"}
+{"line":"あたまがいたい。","at":0,"word":"あたま","head":"頭","reading":"あたま","meaning":"head","note":""}
+{"line":"あたまがいたい。","at":4,"word":"いたい","head":"痛い","reading":"いたい","meaning":"painful","note":"not 居る"}
+{"line":"ねむいからもうねる。","at":7,"word":"ねる","head":"寝る","reading":"ねる","meaning":"sleep","note":"not うねる"}
+{"line":"あさだよ、おきて。","at":0,"word":"あさ","head":"朝","reading":"あさ","meaning":"morning","note":""}
+{"line":"あさだよ、おきて。","at":5,"word":"おきて","head":"起きる","reading":"おきる","meaning":"wake","note":""}
+{"line":"だって、しょうがないじゃん。","at":4,"word":"しょうがない","head":"しょうがない","reading":"しょうがない","meaning":"cannot be helped","note":"not 生姜"}
+{"line":"ああいう人は苦手。","at":0,"word":"ああいう","head":"ああいう","reading":"ああいう","meaning":"like that","note":"not \"ah!\""}
+{"line":"まるで夢みたいだ。","at":3,"word":"夢","head":"夢","reading":"ゆめ","meaning":"dream","note":"not 夢みる"}
+{"line":"まるで夢みたいだ。","at":4,"word":"みたい","head":"みたい","reading":"みたい","meaning":"like","note":"after a noun"}
+{"line":"みたい映画がある。","at":0,"word":"みたい","head":"見る","reading":"みる","meaning":"see","note":"before a noun, \"want to see\""}
+{"line":"どうりで静かなわけだ。","at":0,"word":"どうりで","head":"道理で","reading":"どうりで","meaning":"no wonder","note":""}
+{"line":"おっと、危ない。","at":0,"word":"おっと","head":"おっと","reading":"おっと","meaning":"oops","note":"not 居る"}
+{"line":"とまれ！","at":0,"word":"とまれ","head":"止まる","reading":"とまる","meaning":"stop","note":"a command"}
+{"line":"雨ならいいけど。","at":1,"word":"なら","head":"なら","reading":"なら","meaning":"if","note":"not 倣う"}
+{"line":"にげろ！","at":0,"word":"にげろ","head":"逃げる","reading":"にげる","meaning":"run away","note":"a command"}
+{"line":"にほんごがはなせます。","at":0,"word":"にほんご","head":"日本語","reading":"にほんご","meaning":"Japanese","note":""}
+{"line":"にほんごがはなせます。","at":5,"word":"はなせます","head":"話せる","reading":"はなせる","meaning":"able to speak","note":"not 放す"}
+{"line":"うわ、はやっ！","at":3,"word":"はやっ","head":"早い","reading":"はやい","meaning":"fast","note":"the stem of 早い with a short stop"}
+{"line":"むり。","at":0,"word":"むり","head":"無理","reading":"むり","meaning":"impossible","note":""}
+{"line":"またね。","at":0,"word":"またね","head":"またね","reading":"またね","meaning":"see you","note":"not \"in addition\""}
+{"line":"また来てね。","at":0,"word":"また","head":"又","reading":"また","meaning":"again","note":"not \"in addition\""}
+{"line":"今なんて言ったの？","at":1,"word":"なんて","head":"何て","reading":"なんて","meaning":"what","note":"before 言う it asks"}
+{"line":"どんどん食べて。","at":0,"word":"どんどん","head":"どんどん","reading":"どんどん","meaning":"rapidly","note":"not drumming"}
+{"line":"みんなと仲いいね。","at":4,"word":"仲いい","head":"仲いい","reading":"なかいい","meaning":"close","note":""}
+{"line":"マジで眠いんだけど。","at":0,"word":"マジ","head":"まじ","reading":"まじ","meaning":"serious","note":""}
+{"line":"マジで眠いんだけど。","at":3,"word":"眠い","head":"眠い","reading":"ねむい","meaning":"sleepy","note":""}
+{"line":"ちょっと待ってよ。","at":0,"word":"ちょっと","head":"ちょっと","reading":"ちょっと","meaning":"a little","note":""}
+{"line":"ちょっと待ってよ。","at":4,"word":"待って","head":"待つ","reading":"まつ","meaning":"wait","note":""}
+{"line":"なんか変じゃない？","at":0,"word":"なんか","head":"なんか","reading":"なんか","meaning":"somehow","note":"not \"things like\" at the start"}
+{"line":"なんか変じゃない？","at":3,"word":"変","head":"変","reading":"へん","meaning":"strange","note":""}
+{"line":"やばい、寝坊した。","at":0,"word":"やばい","head":"やばい","reading":"やばい","meaning":"dangerous","note":""}
+{"line":"やばい、寝坊した。","at":4,"word":"寝坊した","head":"寝坊","reading":"ねぼう","meaning":"oversleep","note":""}
+{"line":"昨日全然寝てないんだ。","at":4,"word":"寝てない","head":"寝る","reading":"ねる","meaning":"sleep","note":""}
+{"line":"昨日全然寝てないんだ。","at":2,"word":"全然","head":"全然","reading":"ぜんぜん","meaning":"at all","note":""}
+{"line":"昨日全然寝てないんだ。","at":0,"word":"昨日","head":"昨日","reading":"きのう","meaning":"yesterday","note":"not さくじつ"}
+{"line":"今日めっちゃ暑くない？","at":2,"word":"めっちゃ","head":"めっちゃ","reading":"めっちゃ","meaning":"very","note":""}
+{"line":"今日めっちゃ暑くない？","at":6,"word":"暑くない","head":"暑い","reading":"あつい","meaning":"hot","note":""}
+{"line":"今日めっちゃ暑くない？","at":0,"word":"今日","head":"今日","reading":"きょう","meaning":"today","note":"not こんにち"}
+{"line":"それ食べちゃったの？","at":2,"word":"食べちゃった","head":"食べる","reading":"たべる","meaning":"eat","note":"食べてしまった"}
+{"line":"もう忘れちゃった。","at":2,"word":"忘れちゃった","head":"忘れる","reading":"わすれる","meaning":"forget","note":""}
+{"line":"早くしないと遅れちゃうよ。","at":6,"word":"遅れちゃう","head":"遅れる","reading":"おくれる","meaning":"late","note":""}
+{"line":"早くしないと遅れちゃうよ。","at":0,"word":"早く","head":"早い","reading":"はやい","meaning":"early","note":""}
+{"line":"もう帰んなきゃ。","at":2,"word":"帰んなきゃ","head":"帰る","reading":"かえる","meaning":"return","note":"帰らなければ"}
+{"line":"宿題やんなきゃ。","at":2,"word":"やんなきゃ","head":"やる","reading":"やる","meaning":"do","note":"やらなければ"}
+{"line":"宿題やんなきゃ。","at":0,"word":"宿題","head":"宿題","reading":"しゅくだい","meaning":"homework","note":""}
+{"line":"勉強しなくちゃ。","at":0,"word":"勉強しなくちゃ","head":"勉強","reading":"べんきょう","meaning":"study","note":""}
+{"line":"何してんの？","at":1,"word":"してん","head":"為る","reading":"する","meaning":"do","note":"しているの"}
+{"line":"何してんの？","at":0,"word":"何","head":"何","reading":"なに","meaning":"what","note":""}
+{"line":"どこ行ってたの？","at":2,"word":"行ってた","head":"行く","reading":"いく","meaning":"go","note":"not おこなう"}
+{"line":"どこ行ってたの？","at":0,"word":"どこ","head":"何処","reading":"どこ","meaning":"where","note":""}
+{"line":"見てらんないよ。","at":0,"word":"見てらんない","head":"見る","reading":"みる","meaning":"see","note":"見ていられない"}
+{"line":"聞いてんのか？","at":0,"word":"聞いてん","head":"聞く","reading":"きく","meaning":"hear","note":"聞いているの"}
+{"line":"知ってるって。","at":0,"word":"知ってる","head":"知る","reading":"しる","meaning":"know","note":""}
+{"line":"だから言ったじゃん。","at":0,"word":"だから","head":"だから","reading":"だから","meaning":"so","note":""}
+{"line":"置いといて。","at":0,"word":"置いといて","head":"置く","reading":"おく","meaning":"put","note":"置いておいて"}
+{"line":"とっといてくれた？","at":0,"word":"とっといてくれた","head":"取る","reading":"とる","meaning":"take","note":"とっておいて"}
+{"line":"持ってきたよ。","at":0,"word":"持ってきた","head":"持ってくる","reading":"もってくる","meaning":"bring","note":""}
+{"line":"連れてってよ。","at":0,"word":"連れてって","head":"連れる","reading":"つれる","meaning":"take","note":"連れていって"}
+{"line":"任せとけ。","at":0,"word":"任せとけ","head":"任せとけ","reading":"まかせとけ","meaning":"leave it to me","note":""}
+{"line":"やっちまった。","at":0,"word":"やっちまった","head":"やる","reading":"やる","meaning":"do","note":"やってしまった"}
+{"line":"死ぬかと思った。","at":0,"word":"死ぬ","head":"死ぬ","reading":"しぬ","meaning":"die","note":""}
+{"line":"死ぬかと思った。","at":4,"word":"思った","head":"思う","reading":"おもう","meaning":"think","note":""}
+{"line":"ふざけんなよ！","at":0,"word":"ふざけんな","head":"ふざける","reading":"ふざける","meaning":"joke","note":"ふざけるな"}
+{"line":"なめんなよ。","at":0,"word":"なめんな","head":"舐める","reading":"なめる","meaning":"underestimate","note":"なめるな"}
+{"line":"やめてくれよ。","at":0,"word":"やめてくれ","head":"止める","reading":"やめる","meaning":"stop","note":""}
+{"line":"いい加減にしろ！","at":0,"word":"いい加減にしろ","head":"いい加減にしろ","reading":"いいかげんにしろ","meaning":"enough","note":""}
+{"line":"しっかりしろ！","at":0,"word":"しっかりしろ","head":"しっかり","reading":"しっかり","meaning":"firm","note":""}
+{"line":"頑張れ！","at":0,"word":"頑張れ","head":"頑張る","reading":"がんばる","meaning":"best","note":""}
+{"line":"もう無理だって。","at":2,"word":"無理","head":"無理","reading":"むり","meaning":"impossible","note":""}
+{"line":"もう無理だって。","at":0,"word":"もう","head":"もう","reading":"もう","meaning":"already","note":""}
+{"line":"あいつ、ムカつく。","at":4,"word":"ムカつく","head":"むかつく","reading":"むかつく","meaning":"irritated","note":""}
+{"line":"あいつ、ムカつく。","at":0,"word":"あいつ","head":"彼奴","reading":"あいつ","meaning":"he","note":""}
+{"line":"お前、バカか？","at":0,"word":"お前","head":"お前","reading":"おまえ","meaning":"you","note":""}
+{"line":"お前、バカか？","at":3,"word":"バカ","head":"馬鹿","reading":"ばか","meaning":"idiot","note":""}
+{"line":"俺も行きたい。","at":0,"word":"俺","head":"俺","reading":"おれ","meaning":"I","note":""}
+{"line":"俺も行きたい。","at":2,"word":"行きたい","head":"行く","reading":"いく","meaning":"go","note":""}
+{"line":"私もそう思う。","at":0,"word":"私","head":"私","reading":"わたし","meaning":"I","note":"not わたくし"}
+{"line":"私もそう思う。","at":2,"word":"そう","head":"そう","reading":"そう","meaning":"so","note":""}
+{"line":"君の名前は？","at":0,"word":"君","head":"君","reading":"きみ","meaning":"you","note":""}
+{"line":"君の名前は？","at":2,"word":"名前","head":"名前","reading":"なまえ","meaning":"name","note":""}
+{"line":"先生に怒られた。","at":3,"word":"怒られた","head":"怒る","reading":"おこる","meaning":"angry","note":"not いかる"}
+{"line":"先生に怒られた。","at":0,"word":"先生","head":"先生","reading":"せんせい","meaning":"teacher","note":""}
+{"line":"腹減ったなあ。","at":0,"word":"腹減った","head":"腹が減る","reading":"はらがへる","meaning":"hungry","note":"が is left out in speech"}
+{"line":"お腹すいた。","at":0,"word":"お腹","head":"お腹","reading":"おなか","meaning":"stomach","note":""}
+{"line":"喉乾いた。","at":0,"word":"喉","head":"喉","reading":"のど","meaning":"throat","note":""}
+{"line":"喉乾いた。","at":1,"word":"乾いた","head":"乾く","reading":"かわく","meaning":"dry","note":""}
+{"line":"トイレ行ってくる。","at":0,"word":"トイレ","head":"トイレ","reading":"トイレ","meaning":"toilet","note":""}
+{"line":"トイレ行ってくる。","at":3,"word":"行ってくる","head":"行ってくる","reading":"いってくる","meaning":"go","note":""}
+{"line":"電話出てよ。","at":0,"word":"電話","head":"電話","reading":"でんわ","meaning":"telephone","note":""}
+{"line":"電話出てよ。","at":2,"word":"出て","head":"出る","reading":"でる","meaning":"answer","note":"answer the phone"}
+{"line":"風呂入ってくる。","at":0,"word":"風呂","head":"風呂","reading":"ふろ","meaning":"bath","note":""}
+{"line":"風呂入ってくる。","at":2,"word":"入ってくる","head":"入る","reading":"はいる","meaning":"enter","note":"not いる"}
+{"line":"この店、入ったことある？","at":4,"word":"入った","head":"入る","reading":"はいる","meaning":"enter","note":""}
+{"line":"この店、入ったことある？","at":2,"word":"店","head":"店","reading":"みせ","meaning":"store","note":""}
+{"line":"もう一回言って。","at":0,"word":"もう一回","head":"もう一回","reading":"もういっかい","meaning":"again","note":""}
+{"line":"もう一回言って。","at":4,"word":"言って","head":"言う","reading":"いう","meaning":"say","note":""}
+{"line":"何時に着くの？","at":0,"word":"何時","head":"何時","reading":"なんじ","meaning":"time","note":"not いつ"}
+{"line":"何時に着くの？","at":3,"word":"着く","head":"着く","reading":"つく","meaning":"arrive","note":""}
+{"line":"明日暇？","at":0,"word":"明日","head":"明日","reading":"あした","meaning":"tomorrow","note":"not みょうにち"}
+{"line":"明日暇？","at":2,"word":"暇","head":"暇","reading":"ひま","meaning":"free","note":""}
+{"line":"今年は寒いね。","at":0,"word":"今年","head":"今年","reading":"ことし","meaning":"this year","note":""}
+{"line":"今年は寒いね。","at":3,"word":"寒い","head":"寒い","reading":"さむい","meaning":"cold","note":""}
+{"line":"一昨日届いたよ。","at":0,"word":"一昨日","head":"一昨日","reading":"おととい","meaning":"day before yesterday","note":"not いっさくじつ"}
+{"line":"一昨日届いたよ。","at":3,"word":"届いた","head":"届く","reading":"とどく","meaning":"arrive","note":""}
+{"line":"大人になりたくない。","at":0,"word":"大人になりたくない","head":"大人になる","reading":"おとなになる","meaning":"grow up","note":"not だいにん"}
+{"line":"大人になりたくない。","at":3,"word":"なりたくない","head":"成る","reading":"なる","meaning":"become","note":""}
+{"line":"今朝、地震があった。","at":0,"word":"今朝","head":"今朝","reading":"けさ","meaning":"morning","note":"not こんちょう"}
+{"line":"今朝、地震があった。","at":3,"word":"地震","head":"地震","reading":"じしん","meaning":"earthquake","note":""}
+{"line":"上手だね。","at":0,"word":"上手","head":"上手","reading":"じょうず","meaning":"skill","note":"not うわて"}
+{"line":"下手くそだな。","at":0,"word":"下手くそ","head":"下手くそ","reading":"へたくそ","meaning":"poor","note":""}
+{"line":"その人、誰？","at":2,"word":"人","head":"人","reading":"ひと","meaning":"person","note":"not じん"}
+{"line":"その人、誰？","at":4,"word":"誰","head":"誰","reading":"だれ","meaning":"who","note":""}
+{"line":"三人で遊んだ。","at":0,"word":"三人","head":"三人","reading":"さんにん","meaning":"three","note":""}
+{"line":"三人で遊んだ。","at":3,"word":"遊んだ","head":"遊ぶ","reading":"あそぶ","meaning":"play","note":""}
+{"line":"一つください。","at":0,"word":"一つ","head":"一つ","reading":"ひとつ","meaning":"one","note":""}
+{"line":"一日中寝てた。","at":0,"word":"一日中","head":"一日中","reading":"いちにちじゅう","meaning":"all day","note":""}
+{"line":"一日中寝てた。","at":3,"word":"寝てた","head":"寝る","reading":"ねる","meaning":"sleep","note":""}
+{"line":"八百屋で大根を買った。","at":0,"word":"八百屋","head":"八百屋","reading":"やおや","meaning":"greengrocer","note":""}
+{"line":"八百屋で大根を買った。","at":7,"word":"買った","head":"買う","reading":"かう","meaning":"buy","note":""}
+{"line":"時計が止まってる。","at":0,"word":"時計","head":"時計","reading":"とけい","meaning":"clock","note":""}
+{"line":"時計が止まってる。","at":3,"word":"止まってる","head":"止まる","reading":"とまる","meaning":"stop","note":"not とどまる"}
+{"line":"部屋、片付けなさい。","at":0,"word":"部屋","head":"部屋","reading":"へや","meaning":"room","note":""}
+{"line":"部屋、片付けなさい。","at":3,"word":"片付けなさい","head":"片付ける","reading":"かたづける","meaning":"tidy","note":""}
+{"line":"眼鏡どこだっけ。","at":0,"word":"眼鏡","head":"眼鏡","reading":"めがね","meaning":"glasses","note":"not がんきょう"}
+{"line":"眼鏡どこだっけ。","at":4,"word":"だっけ","head":"だっけ","reading":"だっけ","meaning":"was","note":""}
+{"line":"息子が生まれた。","at":0,"word":"息子","head":"息子","reading":"むすこ","meaning":"son","note":""}
+{"line":"息子が生まれた。","at":3,"word":"生まれた","head":"生まれる","reading":"うまれる","meaning":"born","note":""}
+{"line":"友達と喧嘩した。","at":0,"word":"友達","head":"友達","reading":"ともだち","meaning":"friend","note":""}
+{"line":"友達と喧嘩した。","at":3,"word":"喧嘩した","head":"喧嘩","reading":"けんか","meaning":"quarrel","note":""}
+{"line":"彼女、怒ってるよ。","at":0,"word":"彼女","head":"彼女","reading":"かのじょ","meaning":"she","note":""}
+{"line":"彼女、怒ってるよ。","at":3,"word":"怒ってる","head":"怒る","reading":"おこる","meaning":"angry","note":""}
+{"line":"お兄ちゃんのバカ！","at":0,"word":"お兄ちゃん","head":"お兄ちゃん","reading":"おにいちゃん","meaning":"brother","note":""}
+{"line":"お母さん、ご飯まだ？","at":0,"word":"お母さん","head":"お母さん","reading":"おかあさん","meaning":"mother","note":""}
+{"line":"お母さん、ご飯まだ？","at":5,"word":"ご飯","head":"ご飯","reading":"ごはん","meaning":"meal","note":""}
+{"line":"お母さん、ご飯まだ？","at":7,"word":"まだ","head":"未だ","reading":"まだ","meaning":"still","note":""}
+{"line":"いただきます。","at":0,"word":"いただきます","head":"頂きます","reading":"いただきます","meaning":"thank","note":"before a meal"}
+{"line":"ごちそうさまでした。","at":0,"word":"ごちそうさまでした","head":"ご馳走様でした","reading":"ごちそうさまでした","meaning":"meal","note":""}
+{"line":"お疲れ様です。","at":0,"word":"お疲れ様","head":"お疲れ様","reading":"おつかれさま","meaning":"thank","note":""}
+{"line":"行ってらっしゃい。","at":0,"word":"行ってらっしゃい","head":"行ってらっしゃい","reading":"いってらっしゃい","meaning":"have a","note":""}
+{"line":"ただいま。","at":0,"word":"ただいま","head":"只今","reading":"ただいま","meaning":"home","note":"at the door"}
+{"line":"おかえり。","at":0,"word":"おかえり","head":"お帰り","reading":"おかえり","meaning":"welcome","note":""}
+{"line":"ごめん、遅くなった。","at":0,"word":"ごめん","head":"御免","reading":"ごめん","meaning":"sorry","note":""}
+{"line":"ごめん、遅くなった。","at":4,"word":"遅く","head":"遅い","reading":"おそい","meaning":"late","note":""}
+{"line":"しょうがないな。","at":0,"word":"しょうがない","head":"しょうがない","reading":"しょうがない","meaning":"cannot be helped","note":""}
+{"line":"しかたないよ。","at":0,"word":"しかたない","head":"仕方がない","reading":"しかたがない","meaning":"cannot be helped","note":"in kana and without が"}
+{"line":"気にしないで。","at":0,"word":"気にしない","head":"気にする","reading":"きにする","meaning":"mind","note":""}
+{"line":"気をつけてね。","at":0,"word":"気をつけて","head":"気をつける","reading":"きをつける","meaning":"careful","note":""}
+{"line":"気になるなあ。","at":0,"word":"気になる","head":"気になる","reading":"きになる","meaning":"bother","note":""}
+{"line":"気が付かなかった。","at":0,"word":"気が付かなかった","head":"気がつく","reading":"きがつく","meaning":"notice","note":""}
+{"line":"頭にくるなあ。","at":0,"word":"頭にくる","head":"頭に来る","reading":"あたまにくる","meaning":"angry","note":""}
+{"line":"嘘つくなよ。","at":0,"word":"嘘","head":"嘘","reading":"うそ","meaning":"lie","note":""}
+{"line":"嘘つくなよ。","at":1,"word":"つく","head":"吐く","reading":"つく","meaning":"lie","note":"tell a lie, not 付く"}
+{"line":"冗談だよ。","at":0,"word":"冗談","head":"冗談","reading":"じょうだん","meaning":"joke","note":""}
+{"line":"どうしよう。","at":0,"word":"どうしよう","head":"どうしよう","reading":"どうしよう","meaning":"what","note":""}
+{"line":"なんで泣いてるの？","at":0,"word":"なんで","head":"何で","reading":"なんで","meaning":"why","note":""}
+{"line":"なんで泣いてるの？","at":3,"word":"泣いてる","head":"泣く","reading":"なく","meaning":"cry","note":""}
+{"line":"どうせ来ないよ。","at":0,"word":"どうせ","head":"どうせ","reading":"どうせ","meaning":"anyway","note":""}
+{"line":"どうせ来ないよ。","at":3,"word":"来ない","head":"来る","reading":"くる","meaning":"come","note":""}
+{"line":"たぶん大丈夫。","at":0,"word":"たぶん","head":"多分","reading":"たぶん","meaning":"perhaps","note":""}
+{"line":"たぶん大丈夫。","at":3,"word":"大丈夫","head":"大丈夫","reading":"だいじょうぶ","meaning":"all right","note":""}
+{"line":"やっと終わった。","at":0,"word":"やっと","head":"やっと","reading":"やっと","meaning":"at last","note":""}
+{"line":"やっと終わった。","at":3,"word":"終わった","head":"終わる","reading":"おわる","meaning":"end","note":""}
+{"line":"とりあえずビール。","at":0,"word":"とりあえず","head":"取り敢えず","reading":"とりあえず","meaning":"for now","note":""}
+{"line":"とりあえずビール。","at":5,"word":"ビール","head":"ビール","reading":"ビール","meaning":"beer","note":""}
+{"line":"せっかく来たのに。","at":0,"word":"せっかく","head":"折角","reading":"せっかく","meaning":"trouble","note":""}
+{"line":"せっかく来たのに。","at":6,"word":"のに","head":"のに","reading":"のに","meaning":"although","note":""}
+{"line":"さっさとしろよ。","at":0,"word":"さっさと","head":"さっさと","reading":"さっさと","meaning":"quick","note":""}
+{"line":"ずっと好きだった。","at":0,"word":"ずっと","head":"ずっと","reading":"ずっと","meaning":"time","note":""}
+{"line":"ずっと好きだった。","at":3,"word":"好き","head":"好き","reading":"すき","meaning":"like","note":""}
+{"line":"もっとちょうだい。","at":0,"word":"もっと","head":"もっと","reading":"もっと","meaning":"more","note":""}
+{"line":"もっとちょうだい。","at":3,"word":"ちょうだい","head":"頂戴","reading":"ちょうだい","meaning":"please","note":""}
+{"line":"あんた、誰？","at":0,"word":"あんた","head":"貴方","reading":"あんた","meaning":"you","note":""}
+{"line":"こっち来て。","at":0,"word":"こっち","head":"此方","reading":"こっち","meaning":"this","note":""}
+{"line":"こっち来て。","at":3,"word":"来て","head":"来る","reading":"くる","meaning":"come","note":""}
+{"line":"そっちはどう？","at":0,"word":"そっち","head":"其方","reading":"そっち","meaning":"that","note":""}
+{"line":"そっちはどう？","at":4,"word":"どう","head":"如何","reading":"どう","meaning":"how","note":""}
+{"line":"危ないから下がって。","at":0,"word":"危ない","head":"危ない","reading":"あぶない","meaning":"dangerous","note":""}
+{"line":"危ないから下がって。","at":5,"word":"下がって","head":"下がる","reading":"さがる","meaning":"step back","note":""}
+{"line":"窓開けてくれない？","at":0,"word":"窓","head":"窓","reading":"まど","meaning":"window","note":""}
+{"line":"窓開けてくれない？","at":1,"word":"開けてくれない","head":"開ける","reading":"あける","meaning":"open","note":"not ひらける"}
+{"line":"鍵閉めた？","at":0,"word":"鍵","head":"鍵","reading":"かぎ","meaning":"key","note":""}
+{"line":"鍵閉めた？","at":1,"word":"閉めた","head":"閉める","reading":"しめる","meaning":"close","note":""}
+{"line":"寒いからドア閉めて。","at":6,"word":"閉めて","head":"閉める","reading":"しめる","meaning":"close","note":""}
+{"line":"車で送ってくよ。","at":0,"word":"車","head":"車","reading":"くるま","meaning":"car","note":""}
+{"line":"車で送ってくよ。","at":2,"word":"送ってく","head":"送る","reading":"おくる","meaning":"take","note":"送っていく"}
+{"line":"電車止まってるんだって。","at":0,"word":"電車","head":"電車","reading":"でんしゃ","meaning":"train","note":""}
+{"line":"会社辞めたい。","at":0,"word":"会社","head":"会社","reading":"かいしゃ","meaning":"company","note":""}
+{"line":"会社辞めたい。","at":2,"word":"辞めたい","head":"辞める","reading":"やめる","meaning":"quit","note":""}
+{"line":"給料上がんないかなあ。","at":0,"word":"給料","head":"給料","reading":"きゅうりょう","meaning":"salary","note":""}
+{"line":"給料上がんないかなあ。","at":2,"word":"上がんない","head":"上がる","reading":"あがる","meaning":"rise","note":"上がらない"}
+{"line":"金がねえんだよ。","at":0,"word":"金がねえ","head":"金がない","reading":"かねがない","meaning":"broke","note":"slang for 金がない"}
+{"line":"金がねえんだよ。","at":2,"word":"ねえ","head":"無い","reading":"ない","meaning":"not","note":"slang for ない"}
+{"line":"歌がうまいね。","at":2,"word":"うまい","head":"上手い","reading":"うまい","meaning":"skill","note":""}
+{"line":"歌がうまいね。","at":0,"word":"歌","head":"歌","reading":"うた","meaning":"song","note":""}
+{"line":"このラーメン、うまい！","at":7,"word":"うまい","head":"美味い","reading":"うまい","meaning":"delicious","note":""}
+{"line":"犬がほえてる。","at":0,"word":"犬","head":"犬","reading":"いぬ","meaning":"dog","note":""}
+{"line":"犬がほえてる。","at":2,"word":"ほえてる","head":"吠える","reading":"ほえる","meaning":"bark","note":""}
+{"line":"猫かわいいな。","at":0,"word":"猫","head":"猫","reading":"ねこ","meaning":"cat","note":""}
+{"line":"猫かわいいな。","at":1,"word":"かわいい","head":"可愛い","reading":"かわいい","meaning":"cute","note":""}
+{"line":"写真撮ってもいい？","at":0,"word":"写真","head":"写真","reading":"しゃしん","meaning":"photo","note":""}
+{"line":"写真撮ってもいい？","at":2,"word":"撮って","head":"撮る","reading":"とる","meaning":"take","note":""}
+{"line":"写真撮ってもいい？","at":6,"word":"いい","head":"いい","reading":"いい","meaning":"good","note":""}
+{"line":"足が痛くて歩けない。","at":0,"word":"足","head":"足","reading":"あし","meaning":"foot","note":""}
+{"line":"足が痛くて歩けない。","at":5,"word":"歩けない","head":"歩く","reading":"あるく","meaning":"walk","note":""}
+{"line":"足が痛くて歩けない。","at":2,"word":"痛くて","head":"痛い","reading":"いたい","meaning":"painful","note":""}
+{"line":"手伝ってくれてありがとう。","at":0,"word":"手伝ってくれて","head":"手伝う","reading":"てつだう","meaning":"help","note":""}
+{"line":"手伝ってくれてありがとう。","at":7,"word":"ありがとう","head":"有難う","reading":"ありがとう","meaning":"thank","note":""}
+{"line":"何か飲む？","at":0,"word":"何か","head":"何か","reading":"なにか","meaning":"something","note":""}
+{"line":"何か飲む？","at":2,"word":"飲む","head":"飲む","reading":"のむ","meaning":"drink","note":""}
+{"line":"誰もいないよ。","at":0,"word":"誰も","head":"誰も","reading":"だれも","meaning":"nobody","note":""}
+{"line":"誰もいないよ。","at":2,"word":"いない","head":"居る","reading":"いる","meaning":"exist","note":""}
+{"line":"ここ座っていい？","at":0,"word":"ここ","head":"此処","reading":"ここ","meaning":"here","note":""}
+{"line":"ここ座っていい？","at":2,"word":"座って","head":"座る","reading":"すわる","meaning":"sit","note":""}
+{"line":"黙ってろ。","at":0,"word":"黙ってろ","head":"黙る","reading":"だまる","meaning":"silent","note":"黙っていろ"}
+{"line":"触んないで。","at":0,"word":"触んないで","head":"触る","reading":"さわる","meaning":"touch","note":"触らない"}
+{"line":"助けて！","at":0,"word":"助けて","head":"助ける","reading":"たすける","meaning":"help","note":""}
+{"line":"逃げろ！","at":0,"word":"逃げろ","head":"逃げる","reading":"にげる","meaning":"run away","note":""}
+{"line":"行くぞ！","at":0,"word":"行く","head":"行く","reading":"いく","meaning":"go","note":"not ゆく"}
+{"line":"行くぞ！","at":2,"word":"ぞ","head":"ぞ","reading":"ぞ","meaning":"adds force","note":""}
+{"line":"やるじゃん。","at":0,"word":"やるじゃん","head":"やるじゃん","reading":"やるじゃん","meaning":"way to go","note":""}
+{"line":"絶対負けないからな。","at":0,"word":"絶対","head":"絶対","reading":"ぜったい","meaning":"absolutely","note":""}
+{"line":"絶対負けないからな。","at":2,"word":"負けない","head":"負ける","reading":"まける","meaning":"lose","note":""}
+{"line":"期待してるよ。","at":0,"word":"期待してる","head":"期待","reading":"きたい","meaning":"expect","note":""}
+{"line":"卵が三つある。","at":0,"word":"卵","head":"卵","reading":"たまご","meaning":"egg","note":""}
+{"line":"卵が三つある。","at":2,"word":"三つ","head":"三つ","reading":"みっつ","meaning":"three","note":""}
+{"line":"雪が降ってる！","at":0,"word":"雪","head":"雪","reading":"ゆき","meaning":"snow","note":""}
+{"line":"雪が降ってる！","at":2,"word":"降ってる","head":"降る","reading":"ふる","meaning":"fall","note":""}
+{"line":"星がきれいだね。","at":0,"word":"星","head":"星","reading":"ほし","meaning":"star","note":""}
+{"line":"星がきれいだね。","at":2,"word":"きれい","head":"綺麗","reading":"きれい","meaning":"beautiful","note":""}
+{"line":"風が強い。","at":0,"word":"風が強い","head":"風が強い","reading":"かぜがつよい","meaning":"windy","note":""}
+{"line":"風が強い。","at":2,"word":"強い","head":"強い","reading":"つよい","meaning":"strong","note":"not こわい"}
+{"line":"魚は苦手なんだ。","at":0,"word":"魚","head":"魚","reading":"さかな","meaning":"fish","note":""}
+{"line":"魚は苦手なんだ。","at":2,"word":"苦手","head":"苦手","reading":"にがて","meaning":"poor","note":""}
+{"line":"薬飲んだ？","at":0,"word":"薬","head":"薬","reading":"くすり","meaning":"medicine","note":""}
+{"line":"薬飲んだ？","at":1,"word":"飲んだ","head":"飲む","reading":"のむ","meaning":"take","note":""}
+{"line":"道に迷ったみたい。","at":0,"word":"道に迷った","head":"道に迷う","reading":"みちにまよう","meaning":"lose","note":""}
+{"line":"道に迷ったみたい。","at":2,"word":"迷った","head":"迷う","reading":"まよう","meaning":"lose","note":""}
+{"line":"荷物重くない？","at":0,"word":"荷物","head":"荷物","reading":"にもつ","meaning":"luggage","note":""}
+{"line":"荷物重くない？","at":2,"word":"重くない","head":"重い","reading":"おもい","meaning":"heavy","note":""}
+{"line":"服買いに行こう。","at":0,"word":"服","head":"服","reading":"ふく","meaning":"clothes","note":""}
+{"line":"服買いに行こう。","at":4,"word":"行こう","head":"行く","reading":"いく","meaning":"go","note":""}
+{"line":"見て見て！","at":0,"word":"見て","head":"見る","reading":"みる","meaning":"look","note":""}
+{"line":"聞こえない。","at":0,"word":"聞こえない","head":"聞こえる","reading":"きこえる","meaning":"hear","note":""}
+{"line":"食べられないものある？","at":0,"word":"食べられない","head":"食べる","reading":"たべる","meaning":"eat","note":""}
+{"line":"食べられないものある？","at":6,"word":"もの","head":"物","reading":"もの","meaning":"thing","note":""}
+{"line":"お金貸して。","at":0,"word":"お金","head":"お金","reading":"おかね","meaning":"money","note":""}
+{"line":"お金貸して。","at":2,"word":"貸して","head":"貸す","reading":"かす","meaning":"lend","note":""}
+{"line":"返してよ。","at":0,"word":"返して","head":"返す","reading":"かえす","meaning":"return","note":""}
+{"line":"今起きたところ。","at":0,"word":"今","head":"今","reading":"いま","meaning":"now","note":""}
+{"line":"今起きたところ。","at":1,"word":"起きた","head":"起きる","reading":"おきる","meaning":"wake","note":""}
+{"line":"電気つけて。","at":0,"word":"電気","head":"電気","reading":"でんき","meaning":"light","note":""}
+{"line":"電気つけて。","at":2,"word":"つけて","head":"付ける","reading":"つける","meaning":"turn on","note":""}
+{"line":"音うるさくない？","at":0,"word":"音","head":"音","reading":"おと","meaning":"sound","note":""}
+{"line":"音うるさくない？","at":1,"word":"うるさくない","head":"煩い","reading":"うるさい","meaning":"noisy","note":""}
+{"line":"毎日暑いなあ。","at":0,"word":"毎日","head":"毎日","reading":"まいにち","meaning":"every day","note":""}
+{"line":"頭おかしいんじゃない？","at":0,"word":"頭おかしい","head":"頭おかしい","reading":"あたまおかしい","meaning":"insane","note":""}
+{"line":"頭おかしいんじゃない？","at":1,"word":"おかしい","head":"可笑しい","reading":"おかしい","meaning":"strange","note":""}
+{"line":"怪我してない？","at":0,"word":"怪我してない","head":"怪我","reading":"けが","meaning":"injury","note":""}
+{"line":"お久しぶりです。","at":0,"word":"お久しぶり","head":"お久しぶり","reading":"おひさしぶり","meaning":"long time","note":""}
