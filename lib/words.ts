@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import type { SavedWord } from "./cards";
+import { open } from "./connections";
 import { query, one, transaction } from "./db";
 import { InvalidInput, webUrl } from "./entries";
 import { writtenInKana, type KnownWord } from "./known";
@@ -127,20 +129,16 @@ export async function removeWord(userId: string, id: string): Promise<boolean> {
   });
 }
 
-async function removeCards(connection: Connection): Promise<void> {
+async function removeCards(connection: Connection, stillMine: StillMine): Promise<void> {
   const { unsend } = SOURCES[connection.type]!;
   if (!unsend) return;
-  const waiting = await query<{ id: string }>("SELECT id FROM card_removals WHERE connection_id = $1 ORDER BY id", [connection.id]);
+  const waiting = await query<SentCard & { id: string }>("SELECT id, card, word, reading, deck FROM card_removals WHERE connection_id = $1 ORDER BY id", [connection.id]);
   if (waiting.length === 0) return;
   await noteRemoval(connection.id);
-  for (const { id } of waiting) {
-    await transaction(async (db) => {
-      // Whoever comes second waits here, or it could send the same word again before its old card is gone.
-      const row = (await db.query<SentCard>("SELECT card, word, reading, deck FROM card_removals WHERE id = $1 FOR UPDATE", [id])).rows[0];
-      if (!row) return;
-      await unsend(connection, row);
-      await db.query("DELETE FROM card_removals WHERE id = $1", [id]);
-    });
+  for (const { id, ...card } of waiting) {
+    if (!(await stillMine())) return;
+    await unsend(connection, card);
+    await query("DELETE FROM card_removals WHERE id = $1", [id]);
   }
 }
 
@@ -162,11 +160,54 @@ async function deckNames(connection: Connection): Promise<(deck: string) => stri
   return (deck) => names.get(deck) ?? deck;
 }
 
-/** Removes the cards of removed words, then sends what this connection does not have yet, oldest first. Throws when the app cannot be reached, leaving the rest for next time. */
+/** How long a delivery may go without a sign of life. Longer than one card can take, even when every answer comes at the last moment. */
+const TURN = "interval '5 minutes'";
+/** Whether the turn is still this delivery's own. Asking also makes it last longer. */
+type StillMine = () => Promise<boolean>;
+
+/**
+ * Removes the cards of removed words, then sends what this connection does not
+ * have yet. Throws when the app cannot be reached, leaving the rest for next time.
+ *
+ * One delivery at a time for each connection, in the site and the worker
+ * together, or a card could be made twice, or a word sent again before its old
+ * card is gone. The turn is kept in a row and not by a lock: a lock needs a
+ * database connection of its own for as long as the app takes to answer, and a
+ * few words saved while Anki sleeps would use up every one the site has.
+ * Whoever finds it taken leaves, and the one at it looks once more at the end.
+ */
 export async function deliverWords(connection: Connection): Promise<number> {
-  const source = SOURCES[connection.type];
-  if (!source?.send) return 0;
-  await removeCards(connection);
+  if (!SOURCES[connection.type]?.send) return 0;
+  const turn = randomUUID();
+  const taken = await one<{ mine: boolean }>(
+    `UPDATE connections SET deliver_again = COALESCE(delivering_until > now(), false),
+       delivering = CASE WHEN delivering_until > now() THEN delivering ELSE $2 END,
+       delivering_until = CASE WHEN delivering_until > now() THEN delivering_until ELSE now() + ${TURN} END
+     WHERE id = $1 RETURNING delivering = $2 AS mine`,
+    [connection.id, turn],
+  );
+  if (!taken?.mine) return 0;
+  const stillMine = async () => (await query(`UPDATE connections SET delivering_until = now() + ${TURN} WHERE id = $1 AND delivering = $2 RETURNING id`, [connection.id, turn])).length > 0;
+  let sent = 0;
+  for (let current: Connection | null = connection; current; ) {
+    let failure: unknown = null;
+    try {
+      sent += await deliverRound(current, stillMine);
+    } catch (err) {
+      failure = err;
+    }
+    const over = await query("UPDATE connections SET delivering = NULL, delivering_until = NULL WHERE id = $1 AND delivering = $2 AND NOT deliver_again RETURNING id", [connection.id, turn]);
+    // Read again, because its settings may have changed since.
+    const again: Parameters<typeof open>[0] | null = over.length ? null : await one(`UPDATE connections SET deliver_again = false, delivering_until = now() + ${TURN} WHERE id = $1 AND delivering = $2 RETURNING *`, [connection.id, turn]);
+    if (!again && failure) throw failure;
+    current = again && open(again);
+  }
+  return sent;
+}
+
+/** Oldest first, a few at a time. */
+async function deliverRound(connection: Connection, stillMine: StillMine): Promise<number> {
+  await removeCards(connection, stillMine);
   if (!receivesWords(connection)) return 0;
   const only = CATALOG.find((c) => c.type === connection.type)?.language ?? null;
   const waiting = await query<SavedWord>(
@@ -190,27 +231,24 @@ export async function deliverWords(connection: Connection): Promise<number> {
       [connection.id, language, deck, nameOf(deck)],
     );
   }
+  let sent = 0;
   for (const word of waiting) {
-    // The worker and a page can both try at the same moment. Whoever holds the
-    // lock sends, and the other finds it done.
-    await transaction(async (db) => {
-      await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`${connection.id}:${word.id}`]);
-      if ((await db.query("SELECT 1 FROM word_deliveries WHERE word_id = $1 AND connection_id = $2", [word.id, connection.id])).rowCount) return;
-      let refused: string | null = null, card: string | null = null;
-      const deck = deckFor(connection, word);
-      try {
-        card = await source.send!(connection, word, deck, (made) => countDeck(connection, made, word.language));
-      } catch (err) {
-        if (!(err instanceof WordRefused)) throw err;
-        refused = err.message;
-      }
-      const kept = await db.query(
-        "INSERT INTO word_deliveries (word_id, connection_id, error, card, deck, deck_name) SELECT id, $2, $3, $4, $5, $6 FROM saved_words WHERE id = $1 FOR KEY SHARE",
-        [word.id, connection.id, refused, card, deck, nameOf(deck)],
-      );
-      // Removed while it was on its way.
-      if (!kept.rowCount && !refused) await db.query("INSERT INTO card_removals (connection_id, card, word, reading, deck) VALUES ($1, $2, $3, $4, $5)", [connection.id, card, word.word, word.reading, deck]);
-    });
+    if (!(await stillMine())) break;
+    let refused: string | null = null, card: string | null = null;
+    const deck = deckFor(connection, word);
+    try {
+      card = await SOURCES[connection.type]!.send!(connection, word, deck, (made) => countDeck(connection, made, word.language));
+    } catch (err) {
+      if (!(err instanceof WordRefused)) throw err;
+      refused = err.message;
+    }
+    const kept = await query(
+      "INSERT INTO word_deliveries (word_id, connection_id, error, card, deck, deck_name) SELECT id, $2, $3, $4, $5, $6 FROM saved_words WHERE id = $1 FOR KEY SHARE RETURNING word_id",
+      [word.id, connection.id, refused, card, deck, nameOf(deck)],
+    );
+    // Removed while it was on its way.
+    if (!kept.length && !refused) await query("INSERT INTO card_removals (connection_id, card, word, reading, deck) VALUES ($1, $2, $3, $4, $5)", [connection.id, card, word.word, word.reading, deck]);
+    sent++;
   }
-  return waiting.length;
+  return sent;
 }

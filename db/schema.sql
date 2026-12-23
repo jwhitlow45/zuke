@@ -125,6 +125,11 @@ CREATE TABLE IF NOT EXISTS connections (
   created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS connections_user_idx ON connections (user_id);
+-- Which delivery of saved words is at it, and until when it counts as alive.
+ALTER TABLE connections ADD COLUMN IF NOT EXISTS delivering TEXT;
+ALTER TABLE connections ADD COLUMN IF NOT EXISTS delivering_until TIMESTAMPTZ;
+-- Something was saved or removed meanwhile, so it has to look once more before it stops.
+ALTER TABLE connections ADD COLUMN IF NOT EXISTS deliver_again BOOLEAN NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS entries (
   id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),

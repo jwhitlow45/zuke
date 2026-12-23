@@ -83,10 +83,11 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     const day = 86_400_000, now = Date.now();
     const decks = new Map<string, { id: number; reviews: [at: number, ms: number][] }>([["Default", { id: 1, reviews: [] }], ["Japanese", { id: 2, reviews: [] }], ["Japanese::Verbs", { id: 3, reviews: [] }], ["Korean", { id: 4, reviews: [] }]]);
     const notes = new Map<number, { deck: string; word: string; tag: string }>();
-    const state = { closed: false, next: 100, decks, notes, at: (daysAgo: number, hour = 0) => now - daysAgo * day - hour * 3600_000 };
+    const state = { closed: false, asleep: Promise.resolve(), next: 100, decks, notes, at: (daysAgo: number, hour = 0) => now - daysAgo * day - hour * 3600_000 };
     const url = await serve(async (req, res) => {
       if (state.closed) return void req.socket.destroy();
       const { action, method, params = {} } = JSON.parse(await body(req));
+      await state.asleep;
       const say = (result: unknown, error: string | null = null) => res.end(JSON.stringify({ result, error }));
       if (req.url === "/api/v1") {
         assert.equal(method, "decks.update");
@@ -111,7 +112,7 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
       if (action === "deleteNotes") { for (const id of params.notes) notes.delete(id); return say(null); }
       return say(null, "unsupported action");
     });
-    return { url, ...state, close: (closed: boolean) => { state.closed = closed; } };
+    return { url, ...state, close: (closed: boolean) => { state.closed = closed; }, sleep: () => { let wake = () => {}; state.asleep = new Promise((r) => { wake = r; }); return wake; } };
   };
   const words = (a: { notes: Map<number, { word: string }> }) => [...a.notes.values()].map((n) => n.word).sort();
 
@@ -311,6 +312,42 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     const c = await connect("anki", { url: "http://127.0.0.1:9", wordDeck: "Deck" });
     await assert.rejects(deliverWords(c));
     assert.equal((await sent(c)).length, 0);
+  });
+
+  it("leaves the database alone while an app does not answer, and still sends every word once", async () => {
+    const a = await pretendAnki();
+    const c = await connect("anki", { url: a.url, wordDeck: "Japanese" });
+    const others = (await listWords(userId)).map((w) => w.word);
+    const wake = a.sleep();
+    const ids: string[] = [], deliveries: Promise<unknown>[] = [];
+    for (let i = 0; i < 20; i++) {
+      ids.push(await saveWord(userId, { language: "ja", word: `待${i}`, sentence: `${i}。` }));
+      deliveries.push(deliverWords(c));
+    }
+    // Among the words the first delivery is about to send.
+    await removeWord(userId, ids[0]!);
+    await Promise.all(deliveries.slice(1));
+    assert.equal(pool().idleCount, pool().totalCount, "nothing holds on to a client");
+    assert.equal(a.notes.size, 0);
+    wake();
+    await deliveries[0];
+    assert.deepEqual(words(a), [...others, ...ids.map((_, i) => `待${i}`).slice(1)].sort());
+    assert.equal((await query("SELECT 1 FROM card_removals")).length, 0);
+    await query("DELETE FROM saved_words WHERE id = ANY($1::uuid[])", [ids]);
+    await query("DELETE FROM connections WHERE id = $1", [c.id]);
+  });
+
+  it("lets a delivery take over from one that was cut off", async () => {
+    const a = await pretendAnki();
+    const c = await connect("anki", { url: a.url, wordDeck: "Japanese" });
+    await query("UPDATE connections SET delivering = 'cut off', delivering_until = now() + interval '1 minute' WHERE id = $1", [c.id]);
+    await deliverWords(c);
+    assert.equal(a.notes.size, 0);
+    await query("UPDATE connections SET delivering_until = now() - interval '1 second' WHERE id = $1", [c.id]);
+    await deliverWords(c);
+    assert.equal(a.notes.size, (await listWords(userId)).length);
+    assert.deepEqual(await query("SELECT delivering, delivering_until, deliver_again FROM connections WHERE id = $1", [c.id]), [{ delivering: null, delivering_until: null, deliver_again: false }]);
+    await query("DELETE FROM connections WHERE id = $1", [c.id]);
   });
 
   it("fills other people's note types by the names of their fields", () => {
