@@ -44,10 +44,13 @@ function Secret({ label, value, note }: { label: string; value: string; note?: R
 
 function Recipe({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
+  // As above, but asked after the first render, because this one is also drawn on the server.
+  const [canCopy, setCanCopy] = useState(false);
+  useEffect(() => setCanCopy(Boolean(navigator.clipboard)), []);
   return (
     <div style={{ display: "grid", gap: 8, padding: 12, borderRadius: 12, background: C.sunken }}>
       <p style={{ fontSize: 14, color: C.text, overflowWrap: "anywhere", userSelect: "all", WebkitUserSelect: "all" }}>{text}</p>
-      <button type="button" className="button small" style={{ justifySelf: "start" }} onClick={() => void navigator.clipboard?.writeText(text).then(() => setCopied(true))}><Icon d={copied ? ICON.check : ICON.copy} size={16} />{copied ? "Copied" : "Copy"}</button>
+      {canCopy && <button type="button" className="button small" style={{ justifySelf: "start" }} onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true))}><Icon d={copied ? ICON.check : ICON.copy} size={16} />{copied ? "Copied" : "Copy"}</button>}
     </div>
   );
 }
