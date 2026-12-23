@@ -83,7 +83,7 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
         <Segmented fill label="Language" value={language} onChange={(l) => go({ language: l })} options={[{ value: null, label: "All languages" }, ...languages.map((l) => ({ value: l, label: languageName(l) }))]} />
       )}
 
-      <div className="columns" style={{ opacity: loading ? 0.55 : 1, transition: "opacity .15s" }}>
+      <div className="columns waits" data-waiting={loading || undefined}>
         <div className="columns lead beside">
           <Card>
             <div style={{ display: "grid", gridTemplateColumns: "minmax(104px, min(39%, 168px)) minmax(0, 1fr)", gap: 18, alignItems: "center" }}>

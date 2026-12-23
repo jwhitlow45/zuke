@@ -754,6 +754,9 @@ button.place-row { cursor: pointer; border-radius: 6px; }
 @keyframes grow-across { from { transform: scaleX(0); } 75% { transform: scaleX(1.015); } }
 .grow-up { animation: grow-up .5s ease-out backwards; transform-origin: 50% 100%; }
 .grow-across { animation: grow-across .55s ease-out backwards; transform-origin: 0 50%; }
+/* A new range or language is usually here at once, and dimming for it would be a flash. Only a slow one dims. */
+.waits { transition: opacity .15s; }
+.waits[data-waiting] { opacity: .6; transition: opacity .3s .5s; }
 /* The cards under the graph follow the bar picked in it. Their bars slide to their new sizes rather than jump. */
 .bar-fill { max-width: 100%; transition: width .4s var(--settle); }
 /* Each part's gap is its own margin, so a part shrinking to nothing takes its gap with it. */

@@ -10,12 +10,14 @@ import { WAYS, type PlaceTotals, type Totals as Sum, type Way } from "@/lib/plac
 import { C, CATEGORY_COLOR, muted } from "@/lib/theme";
 import { Segmented } from "./Choice";
 import { Chevron } from "./ui";
+import { SETTLE, useBarSlide } from "./useBarSlide";
 
 type Totals = Record<Category, number>;
 /** `uncounted` is drawn on top in muted colors, and is part of no number but its own. */
 type Uncounted = { uncounted?: Partial<Totals> };
 type Day = { day: string } & Totals & Uncounted;
 
+const dayNumber = (day: string) => Date.parse(day) / 86_400_000;
 const totalOf = (d: Partial<Totals> = {}) => CATEGORIES.reduce((sum, c) => sum + (d[c] ?? 0), 0);
 
 const Swatch = ({ category, faint }: { category: Category; faint?: boolean }) => (
@@ -123,6 +125,12 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
     setActive(Math.min(data.length - 1, Math.max(0, Math.floor(((e.clientX - left) / width) * data.length))));
   };
   const figure = useRef<HTMLElement>(null);
+  const spots = data.map((d, i) => ({
+    // The last day too, because a day and the week that starts on it are different bars.
+    id: `${d.key} ${d.last}`, first: dayNumber(d.key), last: dayNumber(d.last),
+    left: (i / data.length) * 100, width: 100 / data.length, height: ((totalOf(d) + totalOf(d.uncounted)) / top) * 100,
+  }));
+  useBarSlide(figure, spots, top);
   // A lifted finger leaves the numbers up to be read, and scrolling to the cards that follow the bar keeps it.
   // A tap anywhere but those cards puts the legend back.
   const isPicked = active !== null;
@@ -200,16 +208,18 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
           <div style={{ position: "relative", width: 32, height: HEIGHT, fontSize: 12, color: C.muted, fontVariantNumeric: "tabular-nums" }}>
             {/* The lines between hours need no label once there is an hour to read them against. */}
             {ticks.filter((t) => top < 3600 || t % 3600 === 0).map((t) => (
-              <span key={t} style={{ position: "absolute", right: 0, bottom: (t / top) * HEIGHT - 8, lineHeight: "16px", whiteSpace: "nowrap" }}>{t === 0 ? "0" : duration(t)}</span>
+              <span key={t} data-at={t} style={{ position: "absolute", right: 0, bottom: (t / top) * HEIGHT - 8, lineHeight: "16px", whiteSpace: "nowrap" }}>{t === 0 ? "0" : duration(t)}</span>
             ))}
           </div>
           <div style={{ position: "relative", height: HEIGHT }}>
             {ticks.map((t) => (
-              <div key={t} style={{ position: "absolute", inset: `auto 0 ${(t / top) * 100}%`, borderTop: `1px solid ${t === 0 ? C.lineStrong : C.line}` }} />
+              <div key={t} data-at={t} style={{ position: "absolute", inset: `auto 0 ${(t / top) * 100}%`, borderTop: `1px solid ${t === 0 ? C.lineStrong : C.line}` }} />
             ))}
             {/* Up and down still scrolls the page. Sideways belongs to the bars. */}
             <div
-              style={{ position: "absolute", inset: 0, display: "flex", touchAction: "pan-y" }}
+              data-plot
+              // Bars slide in and out at the left edge when the range changes. The rest leaves room for overshoot and focus rings.
+              style={{ position: "absolute", inset: 0, clipPath: "inset(-40px -20px -4px -4px)", touchAction: "pan-y" }}
               onPointerDown={(e) => { press.current = { x: e.clientX, was: pinned ? active : null, moved: false }; if (!pinned) follow(e); }}
               onPointerMove={(e) => {
                 const p = press.current;
@@ -229,7 +239,8 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
             >
               {data.map((d, i) => (
                 <button
-                  key={d.key}
+                  key={spots[i]!.id}
+                  data-bar={spots[i]!.id}
                   type="button"
                   aria-label={`${d.label}: ${duration(totalOf(d))}${totalOf(d.uncounted) ? `, and ${duration(totalOf(d.uncounted))} not counted` : ""}`}
                   onFocus={() => setActive(i)}
@@ -243,9 +254,9 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
                   }}
                   className="time-bar"
                   data-goes={(pinned && active === i && Boolean(hrefFor)) || undefined}
-                  style={{ flex: 1, minWidth: 0, border: 0, padding: 0, background: "none", display: "flex", flexDirection: "column", justifyContent: "flex-end", alignItems: "center" }}
+                  style={{ position: "absolute", top: 0, bottom: 0, left: `${spots[i]!.left}%`, width: `${spots[i]!.width}%`, border: 0, padding: 0, background: "none", display: "flex", flexDirection: "column", justifyContent: "flex-end", alignItems: "center" }}
                 >
-                  <span className="grow-up time-fill" data-dim={(isPicked && active !== i) || undefined} style={{ animationDelay: `${Math.round((i / data.length) * 260)}ms`, display: "flex", flexDirection: "column", width: "calc(100% - 2px)", maxWidth: 24, height: `${((totalOf(d) + totalOf(d.uncounted)) / top) * 100}%`, gap: 2, borderRadius: "4px 4px 0 0", overflow: "hidden" }}>
+                  <span className="grow-up time-fill" data-dim={(isPicked && active !== i) || undefined} style={{ animationDelay: `${Math.round((i / data.length) * 260)}ms`, display: "flex", flexDirection: "column", width: "calc(100% - 2px)", maxWidth: 24, height: `${spots[i]!.height}%`, gap: 2, borderRadius: "4px 4px 0 0", overflow: "hidden" }}>
                     {[...left].reverse().map((c) => d.uncounted?.[c] ? <span key={`left ${c}`} style={{ flex: `${d.uncounted[c]} 0 0`, minHeight: 1, background: muted(CATEGORY_COLOR[c]) }} /> : null)}
                     {[...shown].reverse().filter((c) => d[c] > 0).map((c) => (
                       <span key={c} style={{ flex: `${d[c]} 0 0`, minHeight: 1, background: CATEGORY_COLOR[c] }} />
@@ -255,20 +266,21 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
               ))}
             </div>
             {goal > 0 && (
-              <div aria-hidden style={{ position: "absolute", inset: `auto 0 ${(goal / top) * 100}%`, pointerEvents: "none" }}>
+              <div aria-hidden data-at={goal} style={{ position: "absolute", inset: `auto 0 ${(goal / top) * 100}%`, pointerEvents: "none" }}>
                 <svg width="100%" height="2" style={{ display: "block" }}><line x1="0" x2="100%" y1="1" y2="1" stroke={C.muted} strokeWidth="1.5" strokeDasharray="6 4" /></svg>
               </div>
             )}
           </div>
           <div />
-          <div style={{ display: "flex", height: LABELS, paddingTop: 6, fontSize: 12, color: C.muted }}>
+          <div style={{ position: "relative", height: LABELS, fontSize: 12, color: C.muted }}>
             {data.map((d, i) => {
+              // Counted from the end, so the most recent bar is always labeled.
+              if ((data.length - 1 - i) % labelEvery !== 0 || (i === 0 && data.length > 7)) return null;
               // Centered under its bar, the last one would stick out. It ends where the graph does.
               const side = i === data.length - 1 && data.length > 7 ? "flex-end" : "center";
               return (
-                <span key={d.key} style={{ flex: 1, minWidth: 0, display: "flex", justifyContent: side, whiteSpace: "nowrap" }}>
-                  {/* Counted from the end, so the most recent bar is always labeled. */}
-                  {(data.length - 1 - i) % labelEvery === 0 && (i > 0 || data.length <= 7) ? <span style={{ width: 0, display: "flex", justifyContent: side }}>{d.short}</span> : null}
+                <span key={spots[i]!.id} data-bar-label={spots[i]!.id} style={{ position: "absolute", top: 6, left: `${spots[i]!.left}%`, width: `${spots[i]!.width}%`, display: "flex", justifyContent: side, whiteSpace: "nowrap" }}>
+                  <span style={{ width: 0, display: "flex", justifyContent: side }}>{d.short}</span>
                 </span>
               );
             })}
@@ -392,9 +404,6 @@ function useGlide(list: RefObject<HTMLElement | null>, keep: number) {
 }
 
 const GAP = 4;
-/** --settle in app/globals.css, for slides made in script. */
-const SETTLE = "cubic-bezier(.3, 1.25, .5, 1)";
-
 /** Behind the text rather than under it, which halves the height of the list. What does not count is the paler end of it. */
 function Bar({ of, max, color = C.bar, children }: { of: Sum; max: number; color?: string; children?: ReactNode }) {
   const counted = `${(of.seconds / Math.max(1, wholeOf(of))) * 100}%`;
