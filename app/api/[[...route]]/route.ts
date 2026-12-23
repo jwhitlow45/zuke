@@ -11,6 +11,7 @@ import { dictionaryReady, lookupAt } from "@/lib/dictionary";
 import { deleteEntry, insertEntry, InvalidInput, languageContext, parseEntry, withoutExported, withoutHeard, withoutSeen, type NewEntry } from "@/lib/entries";
 import { EXTENSION_TOKEN, packExtension, type Recipient } from "@/lib/extension";
 import { duration } from "@/lib/format";
+import { isDay } from "@/lib/historyFilter";
 import { readNetflixCsv, readSpotify, readTakeout, readZukeCsv, toCsv, unpack } from "@/lib/imports";
 import { hasDictionary, languageName, normalizeLanguage } from "@/lib/languages";
 import { explainError } from "@/lib/net";
@@ -23,7 +24,7 @@ import { clearSessionCookie, clientInfo, currentUser, rememberVessel, safeReturn
 import { finishSso, linkIdentity, readFlow, signInWithIdentity, SsoFailed, ssoConfig, startSso, unlinkIdentity } from "@/lib/sso";
 import { isVessel } from "@/lib/vessels";
 import { PLAYED, seriesUsed, setCounting } from "@/lib/stats";
-import { isTimezone } from "@/lib/time";
+import { isTimezone, zonedTime } from "@/lib/time";
 import { youtubeTranscript } from "@/lib/transcripts";
 import { deliverWords, knownWords, listWords, removeWord, saveWord } from "@/lib/words";
 import { lookupPlaylist, videoUrl } from "@/lib/youtube";
@@ -162,10 +163,12 @@ const queueVideos = async (userId: string, items: { url: string; title: string; 
   return again.length + added.length;
 };
 
-function sinceDate(req: NextRequest): Date {
-  const since = new Date(req.nextUrl.searchParams.get("since") || 0);
-  if (Number.isNaN(since.getTime())) throw new InvalidInput("That start date could not be read.");
-  return since;
+/** The start of the day they chose, by their own clock. */
+function sinceDate(req: NextRequest, user: auth.User): Date {
+  const day = req.nextUrl.searchParams.get("since");
+  if (!day) return new Date(0);
+  if (!isDay(day)) throw new InvalidInput("That start date could not be read.");
+  return zonedTime(day, user.day_start_hour, 0, user.timezone);
 }
 
 const exported = async (req: NextRequest, wanted: RegExp, name: string) => unpack(await readBytes(req, MAX_IMPORT), wanted, name);
@@ -178,17 +181,17 @@ async function runImport(kind: string | undefined, req: NextRequest, user: auth.
     case "netflix": {
       const profile = req.nextUrl.searchParams.get("profile");
       const { rules } = await languageContext(user.id, null);
-      const { entries, profiles } = readNetflixCsv((await exported(req, /ViewingActivity\.csv$/i, "ViewingActivity.csv"))[0]!, profile, sinceDate(req), targets, rules);
+      const { entries, profiles } = readNetflixCsv((await exported(req, /ViewingActivity\.csv$/i, "ViewingActivity.csv"))[0]!, profile, sinceDate(req, user), targets, rules);
       // A household shares one file, so ask rather than import everyone's viewing.
       if (!profile && profiles.length > 1) return json({ profiles });
       return json({ added: await bulkInsert(user.id, await withoutSeen(user.id, entries)), review: entries.some((e) => e.status === "review") });
     }
     case "takeout":
-      return json({ queued: await queueVideos(user.id, readTakeout((await exported(req, /watch-history\.json$/i, "watch-history.json"))[0]!, sinceDate(req))) });
+      return json({ queued: await queueVideos(user.id, readTakeout((await exported(req, /watch-history\.json$/i, "watch-history.json"))[0]!, sinceDate(req, user))) });
     case "spotify": {
       const texts = await exported(req, /Streaming_?History[^/]*\.json$/i, "streaming history");
       const { rules } = await languageContext(user.id, null);
-      const entries = readSpotify(texts, { since: sinceDate(req), songs: req.nextUrl.searchParams.has("songs"), targets, rules, timezone: user.timezone, dayStartHour: user.day_start_hour });
+      const entries = readSpotify(texts, { since: sinceDate(req, user), songs: req.nextUrl.searchParams.has("songs"), targets, rules, timezone: user.timezone, dayStartHour: user.day_start_hour });
       return json({ added: await bulkInsert(user.id, await withoutHeard(user, entries)), review: entries.some((e) => e.status === "review") });
     }
     case "playlist": {
