@@ -84,7 +84,9 @@ export function readZukeCsv(text: string, targets: string[], timezone: string): 
   const header = text.split(/\r?\n/, 1)[0]!.toLowerCase();
   if (!/\btitle\b/.test(header) || !/\bminutes\b/.test(header)) throw new InvalidInput(`The first line must name the columns: ${EXPECTED}. Only title and minutes are required.`);
   const seen = new Map<string, number>();
-  return rows.map((r, i) => {
+  return rows.flatMap((r, i) => {
+    // An export lists live streams, whose length nobody knew. They hold no time to bring in, and must not hold up the rest.
+    if (r.minutes && Number(r.minutes) === 0 && !Number(r.units)) return [];
     try {
       const date = r.date ? readDate(r.date, timezone) : null;
       if (r.date && !date) throw new InvalidInput(`"${r.date.slice(0, 40)}" is not a date. Write it like 2026-12-31.`);

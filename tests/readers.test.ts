@@ -43,6 +43,10 @@ describe("files", () => {
     assert.deepEqual(titles(Buffer.concat([Buffer.of(0xff, 0xfe), Buffer.from("title,minutes\r\n日本語の本,20\r\n", "utf16le")])), ["日本語の本"]);
     assert.deepEqual(titles(saved("しろくまカフェのはなし", 0xff)), ["しろくまカフェのはなし\ufffd"], "one bad byte spoils only itself");
   });
+  it("brings in an export that lists something without a length", () => {
+    assert.deepEqual(readZukeCsv("title,minutes,units\nLive,0.00,\nCards,0,12\nBook,20,\n", ["ja"], "UTC").map((e) => e.title), ["Cards", "Book"]);
+    assert.throws(() => readZukeCsv("title,minutes\nForgotten,\n", ["ja"], "UTC"), /Line 2: Enter how long/);
+  });
   it("reads dates as the person who wrote them meant", () => {
     const at = (text: string) => { const d = readDate(text, "Asia/Tokyo"); return d && wallClock(d.at, "Asia/Tokyo"); };
     assert.deepEqual(["2026-12-01 08:00", "2026-12-01T08:00:00", "12/1/2026", "31/12/2026 9:05 PM", "2026-12-01T00:00:00Z", "Dec 5, 2026", "12/1/2026 12:15 am"].map(at), ["2026-12-01T08:00", "2026-12-01T08:00", "2026-12-01T12:00", "2026-12-31T21:05", "2026-12-01T09:00", "2026-12-05T12:00", "2026-12-01T00:15"]);
