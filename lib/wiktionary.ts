@@ -55,7 +55,6 @@ function formNote(notes: string[]): string {
   return (ordinary.length ? ordinary : notes).slice(0, 2).join(" or ").slice(0, MAX_NOTE);
 }
 
-
 /** Turns one row of the file into either a word with meanings, or forms that point at one. */
 export function readRow(row: Row): Word | Form[] {
   const [term, reading, tags, , , meanings] = row;
@@ -187,7 +186,35 @@ export async function loadWiktionary(language: string, log: (message: string) =>
 
 type Found = { key: string; word: string; reading: string | null; data: Sense[]; id: number; note: string | null };
 
-export async function lookupWiktionary(text: string, language: string): Promise<LookupResult[]> {
+/** Said so often that a noun spelled the same is rarely meant: 안 is "not" before it is "inside". */
+const SMALL_WORDS = new Set(["pron", "det", "artic", "conj", "prep", "postp", "ptcl", "adv"]);
+
+/** Verbs of which the same is true in all their forms: "est" is "is" before it is "east". */
+const EVERYDAY_VERBS: Record<string, Set<string>> = {
+  es: new Set("ser estar haber tener hacer poder decir ir ver dar saber querer".split(" ")),
+  fr: new Set("être avoir faire pouvoir dire aller voir savoir vouloir devoir".split(" ")),
+  de: new Set("sein haben werden können müssen wollen wissen".split(" ")),
+  ko: new Set("하다 가다 오다 되다 보다 주다 있다 없다".split(" ")),
+};
+
+const RARE = /obsolete|archaic|dated|historical/;
+const KOREAN_DIALECT = /Gyeongsang|Jeolla|Jeju|Hamgyong|Pyongan|Chungcheong|Gangwon|Yukjin/;
+/** An entry that says no more than which form of another word it is, as "infinitive of ayudar combined with me". */
+const DESCRIBES = /\b(form|infinitive|gerund|participle|imperative|indicative|subjunctive|preterite|declarative|singular|plural|degree|comparative|superlative)\b.* of /;
+const isRare = (r: Found) =>
+  r.data.every((s) => s.pos.length === 0 || s.pos.some((p) => ["name", "char", "suf", "pref"].includes(p)) || s.notes.some((n) => RARE.test(n))) ||
+  (r.note !== null && (RARE.test(r.note) || /^alt|hangeul/.test(r.note)));
+
+const isCapital = (s: string) => /^\p{Lu}/u.test(s);
+const is = (r: Found, ...pos: string[]) => r.data.some((s) => s.pos.some((p) => pos.includes(p)));
+
+function sharedStart(a: string, b: string): number {
+  let n = 0;
+  while (n < a.length && a[n] === b[n]) n++;
+  return n;
+}
+
+export async function lookupWiktionary(text: string, language: string, before = ""): Promise<LookupResult[]> {
   // The first text for each key is the longest, and the one as it was written.
   const tried = new Map<string, string>();
   const attempt = (spelling: string, written = spelling) => {
@@ -208,26 +235,51 @@ export async function lookupWiktionary(text: string, language: string): Promise<
      JOIN wiktionary_words w ON w.language = f.language AND w.key = f.word_key AND w.word = f.word WHERE f.language = $1 AND f.key = ANY($2::text[])`,
     [language, [...tried.keys()]],
   );
-  const isVerb = (r: Found) => r.data.some((s) => s.pos.includes("v"));
   let rows = await read();
-  if (rows.length === 0 && verbs.length > 0) {
+  const hidden = rows.length === 0 && verbs.length > 0;
+  if (hidden) {
     for (const [verb, written] of verbs) attempt(verb, written);
     rows = await read();
-    if (rows.some((r) => isVerb(r))) rows = rows.filter((r) => isVerb(r));
+    if (rows.some((r) => is(r, "v"))) rows = rows.filter((r) => is(r, "v"));
   }
   const keys = [...tried.keys()];
   const written = (r: Found) => tried.get(r.key)!;
   const longest = Math.max(...rows.map((r) => [...written(r)].length));
+  // The first word of a sentence has a capital whichever word it is.
+  const starts = /(^|[.!?…:;"“”„«»¿¡\n\u2014\u2013-])\s*$/.test(before);
+  const byKey = Map.groupBy(rows, (r) => r.key);
+
+  /** The dictionary's own words before the forms of others, except where the form is what is nearly always meant. */
+  const kindOf = (r: Found): number => {
+    const rivals = byKey.get(r.key)!.filter((o) => (o.note === null) !== (r.note === null));
+    const describes = (own: Found, other: Found) => own.data.every((s) => s.glosses.every((g) => DESCRIBES.test(g) && g.includes(other.word)));
+    if (EVERYDAY_VERBS[language]?.has(r.word) && is(r, "v", "adj")) return 0;
+    if (r.note === null) return rivals.some((o) => describes(r, o)) ? 2 : 1;
+    if (rivals.some((o) => describes(o, r))) return 1;
+    // "Fría" is "cold" before it is "a cold beer".
+    const feminine = /feminine/.test(r.note) && is(r, "adj") && rivals.every((o) => !is(o, "adj") && o.data.length < r.data.length);
+    return r.note === SIMPLIFIED || feminine ? 0 : 3;
+  };
   const score = (r: Found) => {
-    const otherCase = !r.note && r.word !== tried.get(r.key);
-    const pos = r.data.flatMap((s) => s.pos);
+    const form = r.note !== null;
+    const asWritten = r.word === written(r);
+    const maybeStart = starts && isCapital(written(r));
+    const otherCase = !maybeStart && (form
+      // German nouns have a capital wherever they stand, and nothing else does.
+      ? language === "de" && isCapital(r.word) !== isCapital(written(r))
+      : !asWritten);
     return [
       // A surname that only matches when capitals are ignored is never what was meant.
-      Number(otherCase && pos.includes("name")),
+      Number(form ? KOREAN_DIALECT.test(r.note!) : !asWritten && is(r, "name")),
       keys.indexOf(r.key),
       Number(otherCase),
-      Number(r.data.every((s) => s.pos.some((p) => ["name", "char", "suf", "pref"].includes(p)) || s.notes.some((n) => /obsolete|archaic|dated|historical/.test(n)))),
-      r.note === SIMPLIFIED ? 0 : r.note === null ? 1 : /^alt/.test(r.note) ? 3 : 2,
+      Number(isRare(r)),
+      kindOf(r),
+      Number(language !== "zh" && !is(r, ...(form ? ["det"] : SMALL_WORDS))),
+      // Commands are listed for many verbs that hardly anybody gives them with. A pronoun is only written onto a command.
+      Number(form && /imperative/.test(r.note!) !== hidden),
+      form ? -sharedStart(r.key, lookupKey(r.word, language)) : 0,
+      form || language === "zh" ? -r.data.length : 0,
       r.id,
     ];
   };
@@ -241,7 +293,7 @@ export async function lookupWiktionary(text: string, language: string): Promise<
     .filter((r) => !seen.has(r.id) && seen.add(r.id))
     .slice(0, 10)
     .map((r) => {
-      const matched = tried.get(r.key)!;
+      const matched = written(r);
       // Someone reading simplified Chinese wants to see that spelling first.
       const simplified = r.note?.startsWith(SIMPLIFIED) ?? false;
       return {

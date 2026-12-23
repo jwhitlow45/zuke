@@ -202,6 +202,58 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     }
   });
 
+  it("puts the word that is meant before others spelled the same", async () => {
+    const entries: Record<string, [word: string, pos: string, glosses: string[], forms?: Record<string, string>][]> = {
+      es: [
+        ["ojalar", "v", ["to make buttonholes"], { ojalá: "informal second-person singular imperative vos-form" }], ["ojalá", "adv", ["I hope"]],
+        ["fría", "n", ["cold beer"]], ["frío", "adj", ["cold", "cool"], { fría: "singular feminine" }],
+        ["cara", "n", ["face", "side"]], ["caro", "adj", ["dear"], { cara: "singular feminine" }],
+        ["ayudarme", "v", ["infinitive of ayudar combined with me"]], ["ayudar", "v", ["to help"], { ayudarme: "infinitive" }],
+        ["dar", "v", ["to give"], { di: "first-person singular indicative preterite" }],
+        ["decir", "v", ["to say"], { di: "informal second-person singular imperative", dime: "informal second-person singular imperative" }],
+        ["vino", "n", ["wine"]], ["venir", "v", ["to come"], { vino: "third-person singular indicative preterite" }],
+        ["pilar", "n", ["pillar"]], ["Pilar", "name", ["a female given name"]],
+      ],
+      fr: [["est", "n", ["east"]], ["être", "v", ["to be"], { est: "third-person singular present indicative" }], ["dire", "v", ["to say"], { dis: "first-person singular present indicative" }]],
+      de: [["fragen", "v", ["to ask"]], ["Frage", "n", ["question"], { fragen: "nominative plural" }], ["spielen", "v", ["to play"], { spiele: "first-person singular present indicative" }], ["Spiel", "n", ["game"], { spiele: "nominative plural" }]],
+      ko: [["안", "n", ["inside"]], ["안", "adv", ["not"]], ["잘", "adv", ["well"]], ["잘하다", "v", ["to do well"]], ["오", "num", ["five"]], ["오다", "v", ["to come"]], ["외다", "v", ["to recite"], { 오네: "alternative Gyeongsang" }]],
+      zh: [["貴", "char", ["expensive"]], ["后", "char", ["empress"]], ["後", "char", ["after"], { 后: "Simplified-Chinese" }], ["馬", "char", ["horse"], { 吗: "alternative Simplified-Chinese" }], ["嗎", "char", ["question particle"], { 吗: "Simplified-Chinese" }]],
+    };
+    await query("DELETE FROM wiktionary_words");
+    await query("DELETE FROM wiktionary_forms");
+    for (const [language, list] of Object.entries(entries)) {
+      for (const [id, [word, pos, glosses, forms]] of list.entries()) {
+        await query("INSERT INTO wiktionary_words (language, id, key, word, data) VALUES ($1, $2, $3, $4, $5)", [language, id, lookupKey(word, language), word, JSON.stringify(glosses.map((g) => ({ pos: [pos], notes: [], glosses: [g] })))]);
+        for (const [form, note] of Object.entries(forms ?? {})) await query("INSERT INTO wiktionary_forms (language, key, word, word_key, note) VALUES ($1, $2, $3, $4, $5)", [language, form, word, lookupKey(word, language), note]);
+      }
+    }
+    const first = async (language: string, line: string, tapped: string) => {
+      const [r] = (await lookupAt(line.slice(line.indexOf(tapped)), line.slice(0, line.indexOf(tapped)), language)).results;
+      return r && [r.matched, r.word, r.senses[0]!.glosses[0]];
+    };
+    assert.deepEqual(await first("es", "Ojalá venga.", "Ojalá"), ["Ojalá", "ojalá", "I hope"]);
+    assert.deepEqual(await first("es", "Está fría.", "fría"), ["fría", "frío", "cold"]);
+    assert.deepEqual(await first("es", "La cara.", "cara"), ["cara", "cara", "face"]);
+    assert.deepEqual(await first("es", "El vino.", "vino"), ["vino", "vino", "wine"]);
+    assert.deepEqual(await first("es", "¿Puedes ayudarme?", "ayudarme"), ["ayudarme", "ayudar", "to help"]);
+    assert.deepEqual(await first("es", "Dímelo.", "Dímelo"), ["Dímelo", "decir", "to say"]);
+    assert.deepEqual(await first("es", "Díselo.", "Díselo"), ["Díselo", "decir", "to say"]);
+    assert.deepEqual(await first("es", "¿Dónde está Pilar?", "Pilar"), ["Pilar", "Pilar", "a female given name"]);
+    assert.deepEqual(await first("fr", "Il est tard.", "est"), ["est", "être", "to be"]);
+    assert.deepEqual(await first("fr", "Alors, dis-moi.", "dis-moi"), ["dis", "dire", "to say"]);
+    assert.deepEqual(await first("de", "Ich habe Fragen.", "Fragen"), ["Fragen", "Frage", "question"]);
+    assert.deepEqual(await first("de", "Ich will fragen.", "fragen"), ["fragen", "fragen", "to ask"]);
+    assert.deepEqual(await first("de", "Die Spiele.", "Spiele"), ["Spiele", "Spiel", "game"]);
+    assert.deepEqual(await first("de", "Ich spiele.", "spiele"), ["spiele", "spielen", "to play"]);
+    assert.deepEqual(await first("ko", "안 돼.", "안"), ["안", "안", "not"]);
+    assert.deepEqual(await first("ko", "잘하네요.", "잘하네요"), ["잘하", "잘하다", "to do well"]);
+    assert.deepEqual(await first("ko", "비가 오네요.", "오네요"), ["오", "오다", "to come"]);
+    assert.deepEqual(await first("zh", "以后", "后"), ["后", "后", "after"]);
+    assert.deepEqual(await first("zh", "好吗?", "吗"), ["吗", "吗", "question particle"]);
+    await query("DELETE FROM wiktionary_words");
+    await query("DELETE FROM wiktionary_forms");
+  });
+
   it("looks after decks, and the time logged from them follows", async () => {
     const a = await pretendAnki();
     const me = { id: userId, is_admin: true };

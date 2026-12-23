@@ -54,7 +54,7 @@ export type Lookup = { results: LookupResult[]; back: number };
  * the わ of 使わない, and the word is looked up from where it begins.
  */
 export async function lookupAt(text: string, before: string, language: string): Promise<Lookup> {
-  return language === "ja" ? lookupJapanese(text, before) : { results: await lookupWiktionary(text, language), back: 0 };
+  return language === "ja" ? lookupJapanese(text, before) : { results: await lookupWiktionary(text, language, before), back: 0 };
 }
 
 export const lookup = async (text: string, language: string): Promise<LookupResult[]> => (await lookupAt(text, "", language)).results;
