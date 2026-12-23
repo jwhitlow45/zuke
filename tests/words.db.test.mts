@@ -7,7 +7,7 @@ const { pool, query, ready, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { encrypt } = await import("../lib/crypto");
 const { open, updateConnection } = await import("../lib/connections");
-const { ankiFile, sentenceHtml } = await import("../lib/cards");
+const { ankiFile, readAloud, sentenceHtml } = await import("../lib/cards");
 const { deliverWords, knownWords, listWords, removeWord, saveWord } = await import("../lib/words");
 const { createDeck, listDecks, removeDeck, renameDeck, wordDeckChoices } = await import("../lib/decks");
 const { insertEntry } = await import("../lib/entries");
@@ -511,6 +511,16 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     assert.equal(fillFields(["Word", "Picture", "SentenceAudio", "WordAudio"], word, "[sound:a.mp3]")!.SentenceAudio, "[sound:a.mp3]");
     assert.deepEqual(fillFields(["Word", "Sentence", "Picture"], word, "[sound:a.mp3]"), { Word: "犬", Sentence: "<b>犬</b>だ", Picture: "[sound:a.mp3]" });
     assert.match(fillFields(["Front", "Back"], word, "[sound:a.mp3]")!.Back!, /\[sound:a\.mp3\]$/);
+  });
+
+  it("has a card without audio read aloud", () => {
+    const say = (language: string, sentence: string, matched: string | null = null) => readAloud({ language, word: "音楽", matched, sentence });
+    assert.equal(say("ja", "色っていいよな。 [笑い]\n<え>"), "[anki:tts lang=ja_JP]色っていいよな。 &lt;え&gt;[/anki:tts]");
+    // Nothing but the description of a sound leaves the word itself.
+    assert.equal(say("ja", "[音楽]", "音楽"), "[anki:tts lang=ja_JP]音楽[/anki:tts]");
+    assert.equal(say("ja", "\uff3b音楽\uff3d"), "[anki:tts lang=ja_JP]音楽[/anki:tts]");
+    assert.deepEqual(["pt", "no", "yue", "sv"].map((l) => /lang=(\w+)/.exec(say(l, "a"))![1]), ["pt_BR", "nb_NO", "zh_HK", "sv_SE"]);
+    assert.equal(say("la", "a"), "");
   });
 
   it("gives a card the audio of its sentence", async () => {
