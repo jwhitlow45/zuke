@@ -13,7 +13,7 @@ import { Back } from "../Back";
 import { putAway } from "../places";
 import { Reader } from "../Reader";
 import { FullScreenButton } from "../Screen";
-import { clearStage } from "../Stage";
+import { clearStage, inCorner, useInCorner } from "../Stage";
 import { Card, Notice, PageTitle } from "../ui";
 import { useAction } from "../useAction";
 import { useViewing } from "../useViewing";
@@ -132,7 +132,7 @@ export function Watch({ videoId, title, channel, language, tracked, startAt }: {
       lines={transcript === undefined ? undefined : (transcript?.lines ?? null)}
       missing={transcriptError ?? `This video has no ${languageName(language)} transcript.`}
       note={transcript?.automatic ? "Automatic" : undefined} automatic={transcript?.automatic}
-      language={language} position={position} playing={playing} controls={controls} cite={cite}
+      language={language} position={position} playing={playing} controls={controls} cite={cite} corner={{ title, href: `/watch?v=${videoId}` }}
     />
   );
 }
@@ -142,7 +142,9 @@ export function WatchHome({ recent, words, libraries, search }: { recent: { vide
   const [text, setText] = useState(search);
   useEffect(() => setText(search), [search]);
   const { error, run } = useAction();
-  useEffect(() => { clearStage(); putAway(); }, []);
+  const cornered = useInCorner();
+  // Asked again rather than taken from the last drawing, which was before the video left its own page.
+  useEffect(() => { if (!inCorner()) { clearStage(); putAway(); } }, [cornered]);
   return (
     <>
       <PageTitle note={search ? undefined : "Videos played here log themselves. Tap a word in the transcript to look it up."} back={search ? "/watch" : undefined} aside={words > 0 && <Link href="/words" className="button small">{plural(words, "word")}</Link>}>Watch</PageTitle>

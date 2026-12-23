@@ -6,12 +6,12 @@ import type { Counted } from "@/lib/entries";
 import { api, beacon, type ApiError } from "./api";
 import { isSameViewing, keepPlace, markOpen, placeIn, stillOpen } from "./places";
 import type { Controls } from "./Reader";
-import { useShown } from "./Stage";
+import { holdPlayer, showInCorner, useWhere } from "./Stage";
 
 const REPORT_EVERY = 15;
 /** Shorter viewings are not logged. The server decides this too. */
 export const LOGS_AFTER = 30;
-/** How long a server keeps converting a video for somebody who is on another page. */
+/** How long a server keeps converting a video that waits out of sight. */
 export const KEEP_HIDDEN = 10 * 60_000;
 
 // randomUUID needs https, and this often runs on plain http at home.
@@ -51,7 +51,8 @@ export function useViewing(options: Options) {
   latest.current = options;
   const { id, startAt } = options;
   const router = useRouter();
-  const shown = useShown();
+  const where = useWhere();
+  const shown = where === "page", out = where === "away";
   const viewing = useRef({ ...NOTHING });
   const live = useRef(false);
   const [playing, showPlaying] = useState(false);
@@ -111,18 +112,21 @@ export function useViewing(options: Options) {
     });
   }, []);
 
-  const showing = useRef(shown);
+  const seen = useRef(!out);
   const hiddenAt = useRef(0);
-  /** Whether leaving the page is what stopped the video, so coming back starts it again. */
+  /** Whether being out of sight is what stopped the video, so coming back starts it again. */
   const interrupted = useRef(false);
 
   const setPlaying = useCallback((now: boolean) => {
     const v = viewing.current;
-    if (now && !showing.current && Date.now() - hiddenAt.current < 10_000) {
+    if (now && !seen.current) {
       // Started just before the page was left, and only now ready to be heard on another one.
-      interrupted.current = true;
-      latest.current.controls.pause();
-      return;
+      if (Date.now() - hiddenAt.current < 10_000) {
+        interrupted.current = true;
+        latest.current.controls.pause();
+        return;
+      }
+      showInCorner();
     }
     if (now && !live.current) {
       const kept = placeIn(id);
@@ -164,7 +168,7 @@ export function useViewing(options: Options) {
       setSeconds(Math.floor(v.played));
       quiet.current += gone;
       const unsaved = latest.current.tracked ? v.played - v.saved : 0;
-      const holds = latest.current.keepsPlace && (showing.current || now - hiddenAt.current < KEEP_HIDDEN);
+      const holds = latest.current.keepsPlace && (seen.current || now - hiddenAt.current < KEEP_HIDDEN);
       const due = quiet.current >= REPORT_EVERY * Math.min(8, 2 ** failures.current);
       // The moment it says "logged", it should be.
       const first = unsaved >= 1 && v.played >= LOGS_AFTER && v.saved < LOGS_AFTER && failures.current === 0;
@@ -196,23 +200,23 @@ export function useViewing(options: Options) {
     return () => clearInterval(timer);
   }, [id, keep]);
 
-  // Stops for as long as another page is in front, and carries on after.
+  useLayoutEffect(() => holdPlayer(options.controls), [options.controls]);
+  useEffect(() => { if (!shown) stillOpen(id); }, [shown, id]);
   useEffect(() => {
-    if (shown === showing.current) return;
-    showing.current = shown;
+    if (out !== seen.current) return;
+    seen.current = !out;
     const { controls } = latest.current;
-    if (!shown) {
+    if (out) {
       hiddenAt.current = Date.now();
-      interrupted.current = controls.wanted();
+      interrupted.current = false;
       controls.pause();
       keep();
       report("leaving", "paused");
-      stillOpen(id);
     } else if (interrupted.current) {
       interrupted.current = false;
       controls.play();
     }
-  }, [shown, id, keep, report]);
+  }, [out, id, keep, report]);
 
   // A link to a moment of the video, which may be open already.
   const asked = useRef(startAt);

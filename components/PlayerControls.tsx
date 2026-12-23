@@ -5,6 +5,7 @@ import { clock } from "@/lib/format";
 import type { Controls } from "./Reader";
 import { FullScreenIcon, SubtitlesIcon, typing, useScreen } from "./Screen";
 import { useShown } from "./Stage";
+import { hasSystemWindow, toggleSystemWindow } from "./systemWindow";
 
 /**
  * Buttons over a library video. The browser's own would bring their own full
@@ -68,9 +69,9 @@ export function PlayerControls({ video, controls, playing, position, length, onS
 
   useEffect(() => {
     setMouse(matchMedia("(hover: hover) and (pointer: fine)").matches);
-    setPip(Boolean(document.pictureInPictureEnabled));
     const el = video.current as AppleVideo | null;
     if (!el) return;
+    setPip(hasSystemWindow(el));
     const sync = () => {
       setPaused(el.paused);
       setMuted(el.muted);
@@ -195,10 +196,7 @@ export function PlayerControls({ video, controls, playing, position, length, onS
           )}
           {airplay && <button type="button" className="round" aria-label="AirPlay" title="AirPlay" onClick={() => (video.current as AppleVideo | null)?.webkitShowPlaybackTargetPicker?.()}>{icon(AIRPLAY)}</button>}
           {pip && (
-            <button type="button" className="round" aria-label="Picture in picture" title="Picture in picture" onClick={() => {
-              if (document.pictureInPictureElement) void document.exitPictureInPicture().catch(() => {});
-              else void video.current?.requestPictureInPicture().catch(() => {});
-            }}>{icon(PIP)}</button>
+            <button type="button" className="round" aria-label="Picture in picture" title="Picture in picture" onClick={() => { if (video.current) toggleSystemWindow(video.current); }}>{icon(PIP)}</button>
           )}
           {mouse && <button type="button" className="round" aria-label={muted ? "Sound on" : "Mute"} title={muted ? "Sound on" : "Mute"} onClick={() => { if (video.current) video.current.muted = !muted; }}>{icon(muted ? SILENT : SOUND)}</button>}
           {screen && <button type="button" className="round" aria-label={full ? "Leave full screen" : "Full screen"} title={full ? "Leave full screen" : "Full screen"} onClick={screen.toggle}><FullScreenIcon full={full} /></button>}

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import type { DeckChoice } from "@/lib/decks";
 import type { LookupResult } from "@/lib/dictionary";
@@ -13,9 +14,10 @@ import type { Line } from "@/lib/transcripts";
 import { api, type ApiError } from "./api";
 import { BottomSheet } from "./BottomSheet";
 import { Conjugated } from "./Conjugated";
+import { Icon, ICON } from "./Icon";
 import { Filling, Quiet, Soon } from "./Lively";
 import { BigVideoIcon, FullScreenIcon, ScreenContext, SubtitlesIcon, typing, useBigVideo, useFullScreen, useSubtitlePrefs, type ScreenState } from "./Screen";
-import { useShown } from "./Stage";
+import { closeCorner, useShown, useWhere } from "./Stage";
 import { Card, Empty, Notice } from "./ui";
 
 /**
@@ -280,7 +282,7 @@ export type Controls = {
   time?(): number | null;
 };
 
-export function Reader({ video, overlay, drawOver = true, about, tools, panel, lines, missing, note, automatic = false, language, position, playing, controls, cite, heard }: {
+export function Reader({ video, overlay, drawOver = true, about, tools, panel, lines, missing, note, automatic = false, language, position, playing, controls, cite, heard, corner }: {
   video: ReactNode;
   /** The player's own buttons, drawn over the video. */
   overlay?: ReactNode;
@@ -304,7 +306,11 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
   cite: (line: Line) => { title: string; url: string | null; image_url: string | null };
   /** The video and sound track, when the audio of a sentence can be cut from it for the card. */
   heard?: { connection: string; item: string; audio: string };
+  /** For the corner of other pages: what plays, the way back to it, and whether the system already shows it in a window. */
+  corner: { title: string; href: string; elsewhere?: boolean };
 }) {
+  const where = useWhere();
+  const showing = where === "page";
   const list = useRef<HTMLUListElement>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
   /** `back` is how far before the tapped point the word begins, which can be on the line before. */
@@ -322,13 +328,17 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
 
   // Follows along, but holds still while a word is open or someone is reading ahead.
   const touched = useRef(0);
+  /** The video went on in the corner, so on return the lines are far from where they were left. */
+  const moved = useRef(false);
+  useLayoutEffect(() => { if (where === "corner") { moved.current = true; touched.current = 0; } }, [where]);
   useEffect(() => {
     if (picked || current < 0 || Date.now() - touched.current < HOLD_AFTER_SCROLL) return;
     const box = list.current;
     const row = box?.querySelector<HTMLElement>(`[data-line="${current}"]`);
     // Moves only this box. scrollIntoView would also drag the page on a phone.
-    if (box && row) box.scrollTo({ top: row.offsetTop - box.clientHeight / 3, behavior: "smooth" });
-  }, [current, picked]);
+    if (box && row) box.scrollTo({ top: row.offsetTop - box.clientHeight / 3, behavior: moved.current ? "instant" : "smooth" });
+    moved.current = false;
+  }, [current, picked, showing]);
   const hold = () => { touched.current = Date.now(); };
 
   // Bigger letters push every line down. The one being read goes back to where it was on screen.
@@ -389,8 +399,8 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
   }, [controls]);
 
   const screenFrame = useRef<HTMLDivElement>(null);
-  const showing = useShown();
-  const { full, toggle: toggleFull, exit: exitFull } = useFullScreen(screenFrame, drawOver, showing);
+  const { full: filled, toggle: toggleFull, exit: exitFull } = useFullScreen(screenFrame, drawOver, showing);
+  const full = showing ? filled : null;
   useEffect(() => { if (!showing) exitFull(); }, [showing, exitFull]);
   // A file chosen a moment ago can arrive while a word is open, which would then be saved with a line it is not from.
   // Not on another page, because closing starts the video again.
@@ -559,13 +569,23 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
         {/* Keeps the video's place in the page while it fills the screen, for it to come back to. */}
         <div className="screen-place">
           <div
-            ref={screenFrame} className="screen" data-full={full ?? undefined} data-over={drawOver || undefined} data-side={!overlay || undefined} data-low={(playing || lookingUp) || undefined}
+            ref={screenFrame} className="screen" data-full={full ?? undefined} data-over={drawOver || undefined} data-side={!overlay || undefined} data-low={(playing || lookingUp) || undefined} data-corner={where === "corner" || undefined} data-elsewhere={corner.elsewhere || undefined}
             style={{ "--subtitle": `${subtitles.size}cqmin`, ...(spot ? { "--x": `${spot.x}px`, "--above": `${spot.above}px`, "--under": `${spot.under}px` } : null) } as React.CSSProperties}
           >
             {video}
             {overlay}
             {drawOver && lookingUp && <div className="screen-dismiss" onClick={close} />}
             {full && (drawOver ? subtitleText : subtitlesUp || explaining) && <div className="subtitles">{subtitleText}</div>}
+            {where === "corner" && (
+              <>
+                {drawOver && <Link href={corner.href} className="corner-picture" aria-hidden tabIndex={-1} />}
+                <div className="corner-row">
+                  <Link href={corner.href} className="corner-title">{corner.title}</Link>
+                  <button type="button" className="round" aria-label={playing ? "Pause" : "Play"} title={playing ? "Pause" : "Play"} onClick={() => { if (controls.wanted()) controls.pause(); else controls.play(); }}><Icon d={playing ? ICON.pause : ICON.play} size={22} /></button>
+                  <button type="button" className="round" aria-label="Close" title="Close" onClick={closeCorner}><Icon d={ICON.cross} size={20} /></button>
+                </div>
+              </>
+            )}
             {full && !overlay && (
               <div className="screen-side">
                 <button type="button" className="round" aria-label="Leave full screen" title="Leave full screen" onClick={() => exitFull()}><FullScreenIcon full /></button>

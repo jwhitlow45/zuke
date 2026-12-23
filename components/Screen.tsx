@@ -128,7 +128,7 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, holdEscape: 
     const el = frame.current;
     if (fullNow.current === "window" && el) {
       // Another page is open, and its scrolling is its own.
-      if (!el.checkVisibility()) return setFull(null);
+      if (!followTurns) return setFull(null);
       settle.current?.();
       const leave = () => { flushSync(() => setFull(null)); toTop(el); };
       if (calm()) return leave();
@@ -143,7 +143,7 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, holdEscape: 
     if (!fullscreenElement()) return;
     const doc = document as Doc;
     void (document.exitFullscreen ? document.exitFullscreen().catch(() => {}) : doc.webkitExitFullscreen?.());
-  }, [frame, move]);
+  }, [frame, move, followTurns]);
 
   // Black above and below the video in the home screen app, where the page's own color would show as a strip.
   useEffect(() => {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, type RefObject } from "react";
+import { inSystemWindow } from "./systemWindow";
 
 /** iPhones and iPads. Everywhere else a video is left alone, or cannot be helped this way. */
 const isPhone = () => /apple/i.test(navigator.vendor) && navigator.maxTouchPoints > 1;
@@ -18,7 +19,8 @@ type Options = {
 /**
  * Keeps the sound going while an iPhone is locked or shows another app. iOS
  * stops every video then, but lets an audio player go on, so one takes over at
- * the same second of the same stream. The video takes over again on return.
+ * the same second of the same stream. The video takes over again on return. In a
+ * window of its own the video goes on by itself, and a second sound would double it.
  */
 export function useLockedSound(video: RefObject<HTMLVideoElement | null>, options: Options) {
   const latest = useRef(options);
@@ -43,7 +45,7 @@ export function useLockedSound(video: RefObject<HTMLVideoElement | null>, option
     };
     const begin = () => {
       const from = video.current;
-      const source = from && !from.muted && !from.ended ? latest.current.source(from.currentTime) : null;
+      const source = from && !from.muted && !from.ended && !inSystemWindow(from) ? latest.current.source(from.currentTime) : null;
       if (!from || !source) return;
       // Told to stop as well, or iOS starts it by itself on return, even after a pause on the lock screen.
       from.pause();
@@ -55,7 +57,7 @@ export function useLockedSound(video: RefObject<HTMLVideoElement | null>, option
     };
     return {
       /** Whether it plays instead of the video, or should because nobody can see that one. */
-      takes: () => alone.current !== null || (isPhone() && document.visibilityState === "hidden"),
+      takes: () => alone.current !== null || (isPhone() && document.visibilityState === "hidden" && !(video.current && inSystemWindow(video.current))),
       /** Null until the sound itself has a place to tell, so a jump is not measured from zero. */
       time: () => alone.current?.at ?? null,
       element: () => (alone.current ? audio.current : null),
@@ -104,12 +106,12 @@ export function useLockedSound(video: RefObject<HTMLVideoElement | null>, option
 }
 
 /** Fills in the lock screen and the media keys: what is playing, and buttons that do what the page's own do. */
-export function useNowPlaying(shown: boolean, { title, artist, picture }: { title: string; artist: string; picture: string }, act: { play: () => void; pause: () => void; to: (seconds: number) => void; time: () => number | null }) {
+export function useNowPlaying(open: boolean, { title, artist, picture }: { title: string; artist: string; picture: string }, act: { play: () => void; pause: () => void; to: (seconds: number) => void; time: () => number | null }) {
   const latest = useRef(act);
   latest.current = act;
   useEffect(() => {
     const session = navigator.mediaSession;
-    if (!session || !shown) return;
+    if (!session || !open) return;
     session.metadata = new MediaMetadata({ title, artist, artwork: [{ src: picture }] });
     const by = (seconds: number) => { const now = latest.current.time(); if (now !== null) latest.current.to(Math.max(0, now + seconds)); };
     const actions: [MediaSessionAction, MediaSessionActionHandler][] = [
@@ -119,5 +121,5 @@ export function useNowPlaying(shown: boolean, { title, artist, picture }: { titl
     const set = (name: MediaSessionAction, handler: MediaSessionActionHandler | null) => { try { session.setActionHandler(name, handler); } catch { /* A browser that does not know this one. */ } };
     for (const [name, handler] of actions) set(name, handler);
     return () => { for (const [name] of actions) set(name, null); session.metadata = null; };
-  }, [shown, title, artist, picture]);
+  }, [open, title, artist, picture]);
 }

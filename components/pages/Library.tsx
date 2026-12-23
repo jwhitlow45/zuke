@@ -19,7 +19,8 @@ import { Reader } from "../Reader";
 import { SubtitleOptions } from "../SubtitleOptions";
 import { Icon, ICON } from "../Icon";
 import { Card, Notice } from "../ui";
-import { useShown } from "../Stage";
+import { closeCorner, inCorner, useWhere } from "../Stage";
+import { inSystemWindow, onSystemWindow, toggleSystemWindow } from "../systemWindow";
 import { useLockedSound, useNowPlaying } from "../useLockedSound";
 import { KEEP_HIDDEN, newSession, useViewing } from "../useViewing";
 import { ViewingStatus } from "../ViewingStatus";
@@ -320,13 +321,26 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
   }, [connection, item.id, track.id, restarts, place, setPlaying, sound]);
 
   // Nobody kept the stream alive for this long, so what is left of it would stop after a few seconds.
-  const shown = useShown();
-  useNowPlaying(shown, { title: item.title, artist: item.series ?? "", picture: `/api/media/${connection}/image/video/${item.id}?large` }, { play: controls.play, pause: controls.pause, to: controls.go, time: controls.time });
+  const open = useWhere() !== "away";
+  useNowPlaying(open, { title: item.title, artist: item.series ?? "", picture: `/api/media/${connection}/image/video/${item.id}?large` }, { play: controls.play, pause: controls.pause, to: controls.go, time: controls.time });
   const hiddenAt = useRef(0);
   useEffect(() => {
-    if (!shown) hiddenAt.current = Date.now();
+    if (!open) hiddenAt.current = Date.now();
     else if (hiddenAt.current && Date.now() - hiddenAt.current > KEEP_HIDDEN) { carryOn.current ||= !video.current!.paused; setRestarts((n) => n + 1); }
-  }, [shown]);
+  }, [open]);
+
+  const [elsewhere, setElsewhere] = useState(false);
+  useEffect(() => {
+    const el = video.current!;
+    let closing: ReturnType<typeof setTimeout> | undefined;
+    const stop = onSystemWindow(el, (inside) => {
+      setElsewhere(inside);
+      clearTimeout(closing);
+      // Closing that window pauses the video a moment later. Nobody asked for it in the corner then.
+      if (!inside) closing = setTimeout(() => { if (inCorner() && !controls.wanted()) closeCorner(); }, 300);
+    });
+    return () => { stop(); clearTimeout(closing); if (inSystemWindow(el)) toggleSystemWindow(el); };
+  }, [controls]);
 
   const language = track.language;
   const show = (t: Transcript | null) => { setTranscript(t); setShift(t?.shift ?? 0); };
@@ -408,7 +422,7 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
         label: "Subtitle options", onClose: () => { setOptions(false); setMatching(false); },
         content: <SubtitleOptions connection={connection} item={item.id} language={language} transcript={transcript ?? null} shift={shift} matching={matching} onShift={changeShift} onMatch={setMatching} onChange={(t) => { show(t); setTranscriptError(null); }} />,
       } : null}
-      language={language} position={position} playing={playing} controls={controls} cite={cite} heard={heard}
+      language={language} position={position} playing={playing} controls={controls} cite={cite} heard={heard} corner={{ title: name, href: `/watch?c=${connection}&id=${item.id}`, elsewhere }}
     />
   );
 }

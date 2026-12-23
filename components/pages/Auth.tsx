@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../api";
 import { Frame } from "../Frame";
 import { ssoNotice } from "../ssoNotice";
+import { clearStage } from "../Stage";
 import { Field, Notice } from "../ui";
 import { useAction } from "../useAction";
 import { useFocusFirst } from "../useFocusFirst";
@@ -21,6 +22,8 @@ const fields = (e: FormEvent<HTMLFormElement>) => {
  */
 export function Login({ next, passwords, sso }: { next: string; passwords: boolean; sso: { name: string; outcome: string | null } | null }) {
   const router = useRouter();
+  // A session that ended elsewhere leads here with a video still playing.
+  useEffect(clearStage, []);
   const [needsCode, setNeedsCode] = useState(false);
   const { busy, error, setError, run } = useAction();
   const first = useFocusFirst(!needsCode);

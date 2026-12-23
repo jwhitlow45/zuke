@@ -474,6 +474,34 @@ html:has(.screen[data-full="window"]) body { height: 100dvh; overflow: hidden; }
   }
 }
 
+/*
+ * The same frame in the corner of another page, once its video goes on there.
+ * Everything around it stays built and is only left out, so nothing reloads. On
+ * a phone it lies above the tab bar, no taller than a small picture. YouTube's
+ * terms ask for at least 200px of height and nothing over the picture, so there
+ * the title and the buttons go under it.
+ */
+.stage[data-corner] { position: fixed; inset: auto 0 0 auto; z-index: 9; width: 0; min-height: 0; padding: 0; }
+.stage[data-corner] :is(.watch, .watch-main, .screen-place) { display: contents; }
+.stage[data-corner] :is(.about, .sheet, .watch > section), .screen[data-corner] > .player { display: none; }
+.screen[data-corner] {
+  position: fixed; inset: auto 8px calc(69px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: 144px minmax(0, 1fr); align-items: center;
+  border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); box-shadow: 0 6px 24px rgb(0 0 0 / .22);
+}
+.screen[data-corner] > .screen-video, .corner-picture { grid-area: 1 / 1; align-self: stretch; }
+.corner-row { display: flex; align-items: center; min-width: 0; padding: 2px 4px 2px 12px; }
+.corner-title { flex: 1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-right: 4px; color: var(--text); font-size: 14px; font-weight: 600; line-height: 1.3; text-decoration: none; overflow-wrap: anywhere; }
+.screen[data-corner]:not([data-over]) { grid-template-columns: minmax(0, 1fr); }
+.screen[data-corner]:not([data-over]) > .screen-video { min-height: 200px; }
+/* The system shows it in a window of its own, and two would be one too many. */
+.screen[data-elsewhere][data-corner] { visibility: hidden; }
+/* On its way between its page and the corner, only the picture shows. */
+.screen[data-flying] { z-index: 9; overflow: visible; border-color: transparent; background: none; box-shadow: none; }
+.screen[data-flying] > :not(.screen-video) { visibility: hidden; }
+/* Room to scroll the end of the page out from under it. */
+html:has(.screen[data-corner]:not([data-elsewhere])) .shell:not(.stage) { padding-bottom: calc(168px + env(safe-area-inset-bottom)); }
+html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bottom: calc(330px + env(safe-area-inset-bottom)); }
+
 /* The player's own buttons. They fade away while it plays, and stay while it is paused. */
 .player { position: absolute; inset: 0; z-index: 1; color: #fff; }
 .player[data-resting] { cursor: none; }
@@ -677,6 +705,9 @@ html:has(.screen[data-full="window"]) body { height: 100dvh; overflow: hidden; }
   .columns.beside { grid-template-rows: auto 1fr; }
   .columns.beside > :nth-child(2) { grid-area: 1 / 2 / span 2; }
   .stage { max-width: 1320px; }
+  .stage[data-corner] { padding: 0; }
+  .screen[data-corner] { inset: auto 20px 20px auto; width: 358px; grid-template-columns: minmax(0, 1fr); }
+  html:has(.screen[data-corner]:not([data-elsewhere])) .shell:not(.stage) { padding-bottom: 290px; }
   .watch { --above: 88px; }
   .watch { --below: calc(24px + env(safe-area-inset-bottom)); }
   /* No tab bar to meet. */

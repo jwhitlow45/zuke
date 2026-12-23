@@ -12,6 +12,7 @@ import { api } from "../api";
 import { Icon, ICON } from "../Icon";
 import { SaveFile } from "../SaveFile";
 import { Quiet } from "../Lively";
+import { hush } from "../Stage";
 import { Card, Notice, PageTitle } from "../ui";
 import { useAction } from "../useAction";
 
@@ -33,6 +34,10 @@ function ankiMobile(w: WordView): string {
 function Listen({ word: w }: { word: WordView }) {
   const audio = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
+  /** Starts the video in the corner again, which would otherwise talk over the sentence. */
+  const carryOn = useRef<(() => void) | null>(null);
+  const over = () => { carryOn.current?.(); carryOn.current = null; };
+  useEffect(() => over, []);
   const toggle = () => {
     const el = audio.current!;
     if (playing) return el.pause();
@@ -43,7 +48,7 @@ function Listen({ word: w }: { word: WordView }) {
   return (
     <>
       <button type="button" className="button small bare" aria-label={label} title={label} onClick={toggle}><Icon d={playing ? ICON.pause : ICON.sound} /></button>
-      <audio ref={audio} src={`/api/words/${w.id}/audio`} preload="none" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
+      <audio ref={audio} src={`/api/words/${w.id}/audio`} preload="none" onPlay={() => { carryOn.current ??= hush(); setPlaying(true); }} onPause={() => { over(); setPlaying(false); }} />
     </>
   );
 }
