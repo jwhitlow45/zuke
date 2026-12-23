@@ -15,7 +15,7 @@ const { anki, fillFields } = await import("../lib/sources/anki");
 const { wanikani } = await import("../lib/sources/wanikani");
 const { spotify, finishSpotify } = await import("../lib/sources/spotify");
 const { loadDictionary, lookup, lookupAt } = await import("../lib/dictionary");
-const { participle, readRow } = await import("../lib/wiktionary");
+const { participle, readRow, simplifiedCharacters } = await import("../lib/wiktionary");
 const { candidates, lookupKey } = await import("../lib/spelling");
 type Connection = import("../lib/sources/types").Connection;
 
@@ -744,5 +744,17 @@ describe("Wiktionary", () => {
     const word = readRow(["먹다", "", "v", "v", 0, [{ tag: "div", content: [{ tag: "div", data: { content: "Grammar-content" }, content: "먹다 • (meokda) (infinitive 먹어)" }, { tag: "ol", data: { content: "glosses" }, content: [item] }] }], 0, ""]);
     assert.deepEqual(word, { word: "먹다", reading: "meokda", senses: [{ pos: ["v"], notes: ["slang"], glosses: ["to eat"] }] });
     assert.deepEqual(readRow(["먹었어요", "", "non-lemma", "v", 0, [["먹다", ["past", "polite"]]], 0, ""]), [{ form: "먹었어요", word: "먹다", note: "past, polite" }]);
+  });
+  it("learns simplified characters from the words they are in", () => {
+    const words = (...pairs: string[]) => pairs.map((p) => { const [form, word] = p.split(" "); return { form: form!, word: word!, note: "Simplified-Chinese" }; });
+    const learned = simplifiedCharacters([...words("昂贵 昂貴", "贵客 貴客", "以后 以後", "后来 後來", "今后 今後", "皇后们 皇后們", "头发 頭髮", "发现 發現", "发生 發生", "里程碑 里程碑", "公里数 公里數", "这里 這裡"), { form: "贵姓", word: "他姓", note: "alternative Simplified-Chinese" }]);
+    assert.deepEqual(learned.filter((f) => "贵后发里".includes(f.form)), [
+      { form: "贵", word: "貴", note: "Simplified-Chinese" },
+      { form: "后", word: "後", note: "Simplified-Chinese" },
+      { form: "发", word: "髮", note: "Simplified-Chinese, less often" },
+      { form: "发", word: "發", note: "Simplified-Chinese" },
+      { form: "里", word: "裡", note: "Simplified-Chinese, less often" },
+    ]);
+    assert.deepEqual(learned.filter((f) => f.form === f.word), []);
   });
 });

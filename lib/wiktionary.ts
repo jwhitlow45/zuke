@@ -91,6 +91,35 @@ export function participle(f: Form): Form | null {
   return words.length > 1 && rest.length === 1 ? { form: rest[0]!, word: f.word, note: /future-i\b(?!i)/.test(f.note) ? "future" : "past participle" } : null;
 }
 
+const SIMPLIFIED = "Simplified-Chinese";
+const LESS_OFTEN = `${SIMPLIFIED}, less often`;
+
+/**
+ * The file has both spellings of Chinese words, but for single characters only
+ * the traditional one, so 贵 would not be found at all. The words say which
+ * characters belong together: 贵 stands where 貴 does in 昂贵 and 昂貴.
+ */
+export function simplifiedCharacters(words: Form[]): Form[] {
+  const seen = new Map<string, Map<string, number>>();
+  for (const { form, word, note } of words) {
+    const [simplified, traditional] = [[...form], [...word]];
+    if (note !== SIMPLIFIED || simplified.length < 2 || simplified.length !== traditional.length) continue;
+    simplified.forEach((c, i) => {
+      const stands = seen.get(c) ?? new Map<string, number>();
+      seen.set(c, stands.set(traditional[i]!, (stands.get(traditional[i]!) ?? 0) + 1));
+    });
+  }
+  return [...seen].flatMap(([c, stands]) => {
+    const all = [...stands.values()].reduce((a, b) => a + b);
+    const most = Math.max(...stands.values());
+    return [...stands]
+      // Some pairs of words are not the same word in two spellings, and pair up the wrong characters.
+      .filter(([t, n]) => t !== c && n / all > 0.03)
+      // 后 is nearly always 後, "after", and hardly ever itself, "empress". 里 is as often itself.
+      .map(([t, n]) => ({ form: c, word: t, note: n === most && n >= 3 * (stands.get(c) ?? 0) ? SIMPLIFIED : LESS_OFTEN }));
+  });
+}
+
 export async function loadWiktionary(language: string, log: (message: string) => void): Promise<void> {
   const code = fileCode(language);
   const url = `${BASE}/dict/${code}/en/wty-${code}-en.zip`;
@@ -105,6 +134,11 @@ export async function loadWiktionary(language: string, log: (message: string) =>
     await db.query("DELETE FROM wiktionary_forms WHERE language = $1", [language]);
     let version = "unknown";
     let id = 0;
+    const keepForms = (forms: Form[], ifThere: string) => db.query(
+      `INSERT INTO wiktionary_forms (language, key, word, word_key, note) SELECT $1, * FROM unnest($2::text[], $3::text[], $4::text[], $5::text[]) ON CONFLICT ${ifThere}`,
+      [language, forms.map((f) => lookupKey(f.form, language)), forms.map((f) => f.word), forms.map((f) => lookupKey(f.word, language)), forms.map((f) => f.note)],
+    );
+    const simplified: Form[] = [];
     for (const file of readZip(zip)) {
       if (file.name === "index.json") version = String((JSON.parse(file.data().toString("utf8")) as { revision?: string }).revision ?? version);
       if (!/^term_bank_\d+\.json$/.test(file.name)) continue;
@@ -120,11 +154,10 @@ export async function loadWiktionary(language: string, log: (message: string) =>
          SELECT $1, * FROM unnest($2::int[], $3::text[], $4::text[], $5::text[], $6::jsonb[])`,
         [language, words.map((w) => w.id), words.map((w) => lookupKey(w.word, language)), words.map((w) => w.word), words.map((w) => w.reading), words.map((w) => JSON.stringify(w.senses))],
       );
-      await db.query(
-        "INSERT INTO wiktionary_forms (language, key, word, word_key, note) SELECT $1, * FROM unnest($2::text[], $3::text[], $4::text[], $5::text[]) ON CONFLICT DO NOTHING",
-        [language, forms.map((f) => lookupKey(f.form, language)), forms.map((f) => f.word), forms.map((f) => lookupKey(f.word, language)), forms.map((f) => f.note)],
-      );
+      await keepForms(forms, "DO NOTHING");
+      simplified.push(...forms.filter((f) => f.note === SIMPLIFIED));
     }
+    await keepForms(simplifiedCharacters(simplified), "(language, key, word) DO UPDATE SET note = EXCLUDED.note");
     if (id < 500) throw new Error(`The ${language} dictionary looks incomplete: only ${id} words.`);
     await db.query(
       `INSERT INTO dictionary_versions (language, version) VALUES ($1, $2)
@@ -162,7 +195,7 @@ export async function lookupWiktionary(text: string, language: string): Promise<
       keys.indexOf(r.key),
       Number(otherCase),
       Number(r.data.every((s) => s.pos.some((p) => ["name", "char", "suf", "pref"].includes(p)) || s.notes.some((n) => /obsolete|archaic|dated|historical/.test(n)))),
-      Number(r.note !== null),
+      r.note === SIMPLIFIED ? 0 : r.note === null ? 1 : /^alt/.test(r.note) ? 3 : 2,
       r.id,
     ];
   };
@@ -178,13 +211,13 @@ export async function lookupWiktionary(text: string, language: string): Promise<
     .map((r) => {
       const matched = tried.get(r.key)!;
       // Someone reading simplified Chinese wants to see that spelling first.
-      const simplified = r.note?.includes("Simplified-Chinese") ?? false;
+      const simplified = r.note?.startsWith(SIMPLIFIED) ?? false;
       return {
         id: r.id,
         word: simplified ? matched : r.word,
         reading: [simplified ? r.word : null, r.reading].filter(Boolean).join(" ") || null,
         matched,
-        steps: r.note && !simplified ? [r.note.replace(/^alt-of$/, "another spelling")] : [],
+        steps: r.note && !simplified ? [r.note.replace(/^alt-of$|^alternative (Simplified|Traditional)-Chinese$/, "another spelling")] : [],
         common: false,
         senses: r.data,
       };
