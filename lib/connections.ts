@@ -233,7 +233,8 @@ export async function updateConnection(actor: Actor, id: string, input: Connecti
     const next = await draft(actor, input, existing);
     await query(
       `UPDATE connections SET name = $2, config = $3, secret = $4, allow_private = $5, last_polled_at = NULL, last_error = NULL,
-         state = CASE WHEN COALESCE(config->>'history', '') IS DISTINCT FROM COALESCE($3::jsonb->>'history', '') THEN state - 'history' ELSE state END WHERE id = $1`,
+         state = CASE WHEN COALESCE(config->>'history', '') IS DISTINCT FROM COALESCE($3::jsonb->>'history', '')
+                        OR COALESCE(config->>'account', '') IS DISTINCT FROM COALESCE($3::jsonb->>'account', '') THEN state - 'history' ELSE state END WHERE id = $1`,
       [id, next.name, JSON.stringify(next.config), next.secret ? encrypt(next.secret) : null, next.allow_private],
     );
     // A deck first set to the wrong language takes its past along to the right one.

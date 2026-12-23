@@ -14,6 +14,7 @@ const auth = await import("../lib/auth");
 const { encrypt } = await import("../lib/crypto");
 const { alreadyHeard, observe } = await import("../lib/live");
 const { deleteEntry, insertEntry } = await import("../lib/entries");
+const { updateConnection } = await import("../lib/connections");
 const { changeRule, resolve } = await import("../lib/review");
 const { choices, DAY, dashboard, setCounting } = await import("../lib/stats");
 const { localDay } = await import("../lib/time");
@@ -366,6 +367,18 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     assert.deepEqual(await poll(), ["next 900", "offline 900"]);
     sessions = [session("next", at + 2 * hour, 1800), ...sessions.slice(1)];
     assert.deepEqual(await poll(), ["next 1800", "offline 900"]);
+  });
+
+  it("brings in the past again when somebody else turns out to be the one watching", async () => {
+    const history = { before: "2026-01-01T00:00:00Z", cursor: null, found: 0, done: true };
+    const [row] = await query<{ id: string }>("INSERT INTO connections (user_id, type, name, config, state, secret) VALUES ($1, 'plex', 'Plex', $2, $3, $4) RETURNING id", [userId, JSON.stringify({ url: "http://plex", account: "guest", history: "all" }), JSON.stringify({ history, machine: "m" }), encrypt("k")]);
+    const edit = async (config: object) => {
+      await updateConnection({ id: userId, is_admin: true }, row!.id, { config });
+      return (await query<{ state: unknown }>("SELECT state FROM connections WHERE id = $1", [row!.id]))[0]!.state;
+    };
+    assert.deepEqual(await edit({ account: "guest" }), { history, machine: "m" });
+    assert.deepEqual(await edit({ account: "aki" }), { machine: "m" });
+    await query("DELETE FROM connections WHERE id = $1", [row!.id]);
   });
 
   it("follows a TV through play, ads, pause, and disconnect", async () => {
