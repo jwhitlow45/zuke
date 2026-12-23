@@ -25,6 +25,8 @@ function useMark(box: RefObject<HTMLElement | null>, chosen: unknown) {
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(el);
+    // The choices too: a count that goes away makes one narrower while the row stays as wide.
+    for (const choice of el.querySelectorAll(":scope > :not(.mark)")) watch.observe(choice);
     return () => watch.disconnect();
   }, [box, chosen]);
   // Slides only once it has been placed, so it never flies in from the edge on the first paint.
