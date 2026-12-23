@@ -596,11 +596,15 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
   .screen[data-turns]:not([data-full="screen"]) { position: fixed; inset: 0; z-index: 60; width: 100vw; height: 100dvh; }
   html:has(.screen[data-turns]:not([data-full="screen"])) { overflow: hidden; }
   html:has(.screen[data-turns]:not([data-full="screen"])) body { height: 100dvh; overflow: hidden; }
-  /* The page is gone and only its color is left to fade out, around a picture still on its way. */
-  html:has(.screen[data-turns]) { background: #000; transition: background-color .25s; }
-  html:has(.screen[data-turns]) body { background: none; visibility: hidden; }
-  .screen[data-turns] { visibility: visible; }
-  .watch:has(.screen[data-turns]) > section { flex: none; box-sizing: border-box; width: var(--kept-width); height: var(--kept-height); content-visibility: hidden; }
+  /*
+   * The page is covered in its own color, which fades out around a picture still on its way. Hiding it, or giving the
+   * transcript another size or place in the layout, has every word of it worked out again, and holds up the turn for that long.
+   */
+  html:has(.screen[data-turns]) { background: #000; }
+  html:has(.screen[data-turns]) body::after { content: ""; position: fixed; inset: 0; z-index: 59; background: #000; animation: darken .25s; }
+  .watch:has(.screen:is([data-turns], [data-full="window"])) { display: flex; }
+  .watch:has(.screen:is([data-turns], [data-full="window"])) > section { flex: none; box-sizing: border-box; width: var(--kept-width); height: var(--kept-height); }
+  .watch[data-big]:has(.screen:is([data-turns], [data-full="window"])) > section { --inside: 6px 19px 4px 23px; --border: 0; --round: 0px; }
   .screen[data-turns]:not([data-full]) {
     --inset-b: env(safe-area-inset-bottom, 0px); --row: calc(1.5 * clamp(15px, var(--subtitle), 64px) + 6px + var(--inset-b));
     container-type: size; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); border-radius: 0;
@@ -660,6 +664,7 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
 .over { width: min(400px, calc(100vw - 32px)); max-width: none; margin: auto; padding: 0; border: 0; background: none; color: var(--text); font-size: 16px; font-weight: 400; overflow: visible; }
 .over::backdrop { background: rgb(0 0 0 / .45); animation: appear .18s ease-out; }
 @keyframes appear { from { opacity: 0; } }
+@keyframes darken { from { background: var(--ground); } }
 .over .sheet { height: auto; }
 .over .sheet-close { display: none; }
 .round { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--text); font-weight: 700; }

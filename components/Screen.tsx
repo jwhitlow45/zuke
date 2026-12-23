@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { eased, sliding, straighten, type Still } from "@/lib/turning";
+import { LAND, onSide, straighten, type Still } from "@/lib/turning";
 
 /**
  * Full screen for a video together with its subtitles and a word looked up.
@@ -21,6 +21,8 @@ type Lockable = ScreenOrientation & { lock?: (to: string) => Promise<void> };
 type Keyboard = { lock?: (keys: string[]) => Promise<void>; unlock?: () => void };
 
 const UPRIGHT = "(orientation: portrait)";
+/** As in globals.css: wider than any phone held upright, so that a keyboard, which makes some pages wider than tall, does not count as a turn. */
+const SIDEWAYS = "(orientation: landscape) and (min-width: 500px)";
 /** The short side of the largest phones, in CSS pixels, and less than any tablet's. */
 const PHONE_WIDTH = 600;
 
@@ -61,25 +63,19 @@ function glide(frame: HTMLElement, from: Spot, to: Spot, duration: number, easin
   return animation;
 }
 
-/** How long iOS takes to turn the page, and how much of that is over by the time a script hears of it. */
-const TURN = 300, HEARD_AFTER = 30;
-/** The picture slides on for a moment after the turn, so that it does not stop short with it. */
-const LAND = 460;
-/**
- * How far an iPhone has the page turned, right even before the turned page is
- * drawn, which `screen.orientation` is not. Undefined elsewhere: Android turns a
- * page in a way of its own. Only Apple's phones and tablets have `standalone`.
- */
+/** How far iOS is into turning the page when a script hears of it. */
+const HEARD_AFTER = 48;
+/** How far an iPhone has the page turned. Undefined elsewhere: Android turns a page in a way of its own. Only Apple's phones and tablets have `standalone`. */
 const pageAngle = () => ("standalone" in navigator ? (window as { orientation?: number }).orientation : undefined);
 
 /** Has the frame move against the turn of the page, so its picture goes straight from where it was to where it is now. */
-function straightIn(frame: HTMLElement, from: Still, to: Still) {
-  const box = frame.getBoundingClientRect(), steps = 32;
+function straightIn(frame: HTMLElement, from: Still, to: Still, began: number) {
+  const box = frame.getBoundingClientRect(), steps = 40;
   const animation = frame.animate(Array.from({ length: steps + 1 }, (_, i) => {
-    const s = straighten(from, to, [Math.min(screen.width, screen.height), Math.max(screen.width, screen.height)], eased(Math.min(1, (i / steps) * (LAND / TURN))), sliding(i / steps));
+    const s = straighten(from, to, [Math.min(screen.width, screen.height), Math.max(screen.width, screen.height)], (i / steps) * LAND);
     return { transform: `translate(${s.x}px, ${s.y}px) rotate(${s.turn}deg) scale(${s.scale})`, transformOrigin: `${to.x - box.left}px ${to.y - box.top}px` };
   }), { duration: LAND, fill: "both" });
-  animation.startTime = performance.now() - HEARD_AFTER;
+  animation.startTime = began;
   return animation;
 }
 
@@ -116,10 +112,14 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, foreign: boo
   fullNow.current = full;
   /** Where the picture last stood still, which is no longer to be found once the page has its new shape. */
   const still = useRef<Still | null>(null);
+  /** The turn under way: where the picture was before it, where it is going, and when iOS began. */
+  const turn = useRef<{ from: Still; to: Still; began: number } | null>(null);
   const look = useCallback(() => {
-    const el = frame.current, angle = pageAngle();
-    still.current = el && angle !== undefined ? { ...pictureIn(el), page: [innerWidth, innerHeight], angle } : null;
-    return still.current;
+    const el = frame.current, said = pageAngle();
+    if (!el || said === undefined) return (still.current = null);
+    // The page can have its new shape before iOS says which way it was turned, and the other way around.
+    const sideways = matchMedia(SIDEWAYS).matches, now = { ...pictureIn(el), page: [innerWidth, innerHeight] as [number, number], angle: said };
+    return (still.current = onSide(now) === sideways ? now : { ...now, angle: sideways ? 90 : 0 });
   }, [frame]);
   /** Ends the move under way at once, for another one to begin. */
   const settle = useRef<(() => void) | null>(null);
@@ -130,6 +130,7 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, foreign: boo
     const done = () => {
       if (settle.current !== done) return;
       settle.current = null;
+      turn.current = null;
       then?.();
       animation.cancel();
       el.toggleAttribute("data-moving", false);
@@ -238,22 +239,23 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, foreign: boo
       else mark(upright);
     };
     orientation.addEventListener("change", turned);
-    // From one side straight over to the other, the page keeps its shape and nothing else tells.
-    const flipped = () => {
-      const angle = pageAngle();
-      if (still.current && angle !== undefined && Math.abs(angle - still.current.angle) === 180) still.current.angle = angle;
-    };
-    orientation.addEventListener("change", flipped);
-    // Heard in the frame that first draws the page in its new shape.
-    const shape = matchMedia(UPRIGHT);
+    // Heard in the frame that first draws the page in its new shape. That can still change by a few pixels, or be
+    // as tall as before for a frame, so what the picture is on its way to is looked up again with every new size.
     const swung = () => {
-      const from = still.current, el = frame.current;
+      const el = frame.current, was = turn.current, before = still.current;
+      if (el?.dataset.moving === "button" && (!before || onSide(before) === matchMedia(SIDEWAYS).matches)) return;
       settle.current?.();
       const to = look();
-      if (from && to && el?.matches('[data-turns], [data-full="window"]') && from.angle !== to.angle && !fillsDisplay() && !calm()) run("turn", () => straightIn(el, from, to));
+      if (!el || !to || !before) return;
+      const going = was && onSide(was.to) === onSide(to) ? was : onSide(before) !== onSide(to) ? { from: before, began: performance.now() - HEARD_AFTER } : null;
+      if (!going || !el.matches('[data-turns], [data-full="window"]') || fillsDisplay() || calm()) return;
+      run("turn", () => straightIn(el, going.from, to, going.began));
+      turn.current = { ...going, to };
     };
+    const shape = matchMedia(SIDEWAYS);
     shape.addEventListener("change", swung);
-    const watched = new ResizeObserver(() => { if (!frame.current?.dataset.moving) look(); });
+    addEventListener("orientationchange", swung);
+    const watched = new ResizeObserver(swung);
     if (frame.current) watched.observe(frame.current);
     // Behind a video that fills the screen, the transcript keeps the size it had. Long ones take a while to wrap
     // anew, which would hold up the turn both ways and lose the line being read.
@@ -265,7 +267,7 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, foreign: boo
       page!.style.setProperty("--kept-height", `${height}px`);
     });
     if (lines) sized.observe(lines);
-    return () => { orientation.removeEventListener("change", turned); orientation.removeEventListener("change", flipped); shape.removeEventListener("change", swung); watched.disconnect(); sized.disconnect(); };
+    return () => { orientation.removeEventListener("change", turned); shape.removeEventListener("change", swung); removeEventListener("orientationchange", swung); watched.disconnect(); sized.disconnect(); };
   }, [frame, followTurns, enter, exit, mark, run, look]);
 
   const toggle = useCallback(() => { if (full) exit(); else void enter(); }, [full, enter, exit]);
