@@ -745,6 +745,12 @@ describe("Wiktionary", () => {
     assert.deepEqual(word, { word: "먹다", reading: "meokda", senses: [{ pos: ["v"], notes: ["slang"], glosses: ["to eat"] }] });
     assert.deepEqual(readRow(["먹었어요", "", "non-lemma", "v", 0, [["먹다", ["past", "polite"]]], 0, ""]), [{ form: "먹었어요", word: "먹다", note: "past, polite" }]);
   });
+  it("names a form by what is said most, not by what comes first in the alphabet", () => {
+    const read = (form: string, ...found: [string, string[]][]) => (readRow([form, "", "non-lemma", "", 0, found, 0, ""]) as { word: string; note: string }[]).map((f) => [f.word, f.note]);
+    assert.deepEqual(read("gusta", ["gustar", ["informal second-person singular imperative"]], ["gustar", ["third-person singular present indicative"]]), [["gustar", "third-person singular present indicative"]]);
+    assert.deepEqual(read("dímelo", ["a", ["gerund"]], ["b", ["dative singular"]], ["b", ["genitive singular"]], ["b", ["instrumental singular"]]), [["a", "gerund"], ["b", "dative singular or genitive singular"]]);
+    assert.deepEqual(read("hay", ["ahí", ["Internet"]], ["ahí", ["alt-of"]], ["ahí", ["alternative"]]), [["ahí", "alt-of, Internet"]]);
+  });
   it("learns simplified characters from the words they are in", () => {
     const words = (...pairs: string[]) => pairs.map((p) => { const [form, word] = p.split(" "); return { form: form!, word: word!, note: "Simplified-Chinese" }; });
     const learned = simplifiedCharacters([...words("昂贵 昂貴", "贵客 貴客", "以后 以後", "后来 後來", "今后 今後", "皇后们 皇后們", "头发 頭髮", "发现 發現", "发生 發生", "里程碑 里程碑", "公里数 公里數", "这里 這裡"), { form: "贵姓", word: "他姓", note: "alternative Simplified-Chinese" }]);

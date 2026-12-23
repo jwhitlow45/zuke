@@ -41,12 +41,27 @@ function plain(n: Node): string {
 }
 
 const MAX_GLOSS = 300;
+const MAX_NOTE = 200;
+
+/**
+ * What a form is called. One spelling often stands for several forms, listed by
+ * the alphabet, which puts the command "like!" before "he likes" for "gusta".
+ * What is said most comes first here, and the rest is left off.
+ */
+function formNote(notes: string[]): string {
+  const spelling = notes.filter((n) => n !== "alt-of" && n !== "alternative");
+  if (spelling.length < notes.length) return ["alt-of", ...spelling].join(", ").slice(0, MAX_NOTE);
+  const ordinary = notes.filter((n) => /indicative|nominative/.test(n));
+  return (ordinary.length ? ordinary : notes).slice(0, 2).join(" or ").slice(0, MAX_NOTE);
+}
+
 
 /** Turns one row of the file into either a word with meanings, or forms that point at one. */
 export function readRow(row: Row): Word | Form[] {
   const [term, reading, tags, , , meanings] = row;
   if (Array.isArray(meanings[0])) {
-    return (meanings as [string, string[]][]).filter(([word]) => word && word !== term).map(([word, notes]) => ({ form: term, word, note: notes.join(", ").slice(0, 200) }));
+    const byWord = Map.groupBy((meanings as [string, string[]][]).filter(([word]) => word && word !== term), ([word]) => word);
+    return [...byWord].map(([word, notes]) => ({ form: term, word, note: formNote(notes.map(([, n]) => n.join(", "))) }));
   }
   const pos = tags.split(" ").filter(Boolean);
   const senses: Sense[] = [];
@@ -217,7 +232,7 @@ export async function lookupWiktionary(text: string, language: string): Promise<
         word: simplified ? matched : r.word,
         reading: [simplified ? r.word : null, r.reading].filter(Boolean).join(" ") || null,
         matched,
-        steps: r.note && !simplified ? [r.note.replace(/^alt-of$|^alternative (Simplified|Traditional)-Chinese$/, "another spelling")] : [],
+        steps: r.note && !simplified ? [r.note.replace(/^alt-of\b.*|^alternative (Simplified|Traditional)-Chinese$/, "another spelling")] : [],
         common: false,
         senses: r.data,
       };

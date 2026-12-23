@@ -289,8 +289,9 @@ CREATE TABLE IF NOT EXISTS dictionary_versions (
 -- Japanese loaded before then lacks its first 9,516 words, lost by a bug in the
 -- loader. Without its row, the worker loads it again, once.
 DELETE FROM dictionary_versions WHERE language = 'ja' AND loaded_at < '2026-12-21 22:00+00';
--- Chinese loaded before then lacks nearly every simplified character that stands alone.
-DELETE FROM dictionary_versions WHERE language = 'zh' AND loaded_at < '2026-12-24 00:00+00';
+-- The others, loaded before then, name an unusual form for many words, and
+-- Chinese lacks nearly every simplified character that stands alone.
+DELETE FROM dictionary_versions WHERE language <> 'ja' AND loaded_at < '2026-12-24 00:00+00';
 
 -- Every language other than Japanese, from Wiktionary. Loaded by the worker for
 -- the languages somebody studies. `key` is the spelling a lookup compares, with
