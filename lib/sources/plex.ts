@@ -1,6 +1,7 @@
 import { judge, type NewEntry } from "../entries";
 import type { Playing } from "../live";
 import { guessOriginalLanguage, languageNamedIn, normalizeLanguage } from "../languages";
+import { filmSeconds } from "../links";
 import { matroskaSubtitles, type RemoteFile } from "../matroska";
 import { Missing, openStream, requestBytes, requestJson } from "../net";
 import { decodeSubtitles, readSubtitles } from "../subtitles";
@@ -28,6 +29,7 @@ type Metadata = {
   index?: number;
   originalTitle?: string;
   librarySectionTitle?: string;
+  originallyAvailableAt?: string;
   sessionKey?: string;
   duration?: number;
   viewedAt?: number;
@@ -98,6 +100,17 @@ async function loadAll(c: Connection, keys: (string | undefined)[]): Promise<Map
   return new Map(found.map((m) => [String(m.ratingKey), m]));
 }
 
+const search = async (c: Connection, text: string) => (await get(c, `/hubs/search?${new URLSearchParams({ query: text, limit: "10" })}`)).MediaContainer.Hub ?? [];
+
+/** How long a film was that Plex has since deleted. It may be back as another file, and otherwise TMDB may know. */
+async function deletedFilmLength(c: Connection, film: Metadata): Promise<number | null> {
+  const year = (m: Metadata) => m.originallyAvailableAt?.slice(0, 4);
+  const again = (await search(c, film.title).catch(() => [])).filter((h) => h.type === "movie").flatMap((h) => h.Metadata ?? [])
+    .find((m) => m.duration && m.title.toLowerCase() === film.title.toLowerCase() && (!year(film) || !year(m) || year(film) === year(m)));
+  const seconds = again ? again.duration! / 1000 : await filmSeconds(film.title, film.originallyAvailableAt).catch(() => null);
+  return seconds && seconds * 1000;
+}
+
 const HISTORY_PAGE = 100;
 /** Plex's history names the show by path, not by key. */
 const keyIn = (path: string | undefined) => /\/library\/metadata\/(\d+)/.exec(path ?? "")?.[1];
@@ -154,8 +167,7 @@ const library: Library = {
     return items.slice(0, 20).map(libraryItem);
   },
   async search(c, text) {
-    const hubs = (await get(c, `/hubs/search?${new URLSearchParams({ query: text, limit: "10" })}`)).MediaContainer.Hub ?? [];
-    return hubs.filter((h) => ["show", "movie", "episode"].includes(h.type)).flatMap((h) => h.Metadata ?? []).map(libraryItem);
+    return (await search(c, text)).filter((h) => ["show", "movie", "episode"].includes(h.type)).flatMap((h) => h.Metadata ?? []).map(libraryItem);
   },
   async episodes(c, showId) {
     return ((await get(c, `/library/metadata/${numeric(showId)}/allLeaves`)).MediaContainer.Metadata ?? []).map(libraryItem);
@@ -294,16 +306,22 @@ export const plex: Source = {
 
     // Songs carry no language, and years of them would bury the review list.
     const viewed = rows.filter((r) => (r.type === "episode" || r.type === "movie") && r.viewedAt);
+    const filmKey = (r: Metadata) => `${r.title} ${r.originallyAvailableAt}`;
     const showKey = (r: Metadata) => r.grandparentRatingKey ?? keyIn(r.grandparentKey);
     const [items, shows] = await Promise.all([loadAll(c, viewed.map((r) => r.ratingKey)), loadAll(c, viewed.map(showKey))]);
-    // An episode deleted after watching still counts, at the length of its neighbors.
-    const typical = new Map([...items.values()].filter((m) => m.duration).map((m) => [m.grandparentTitle, m.duration!]));
+    // An episode deleted after watching still counts, at the length of its neighbors. A film has none.
+    const typical = new Map([...items.values()].filter((m) => m.duration && m.type === "episode").map((m) => [m.grandparentTitle, m.duration!]));
+    const gone = new Map(viewed.filter((r) => r.type === "movie" && !items.get(String(r.ratingKey))?.duration).map((r) => [filmKey(r), r]));
+    const lengths = new Map(await Promise.all([...gone].map(async ([key, r]) => [key, await deletedFilmLength(c, r)] as const)));
 
     const entries: NewEntry[] = [];
     for (const r of viewed) {
       const item = items.get(String(r.ratingKey));
-      const milliseconds = item?.duration ?? typical.get(r.grandparentTitle);
-      if (!milliseconds) continue;
+      const film = r.type === "movie";
+      const known = item?.duration ?? (film ? lengths.get(filmKey(r)) : typical.get(r.grandparentTitle));
+      if (!known && !film) continue;
+      // A film nobody knows the length of is kept without any time, for its watcher to fill in.
+      const milliseconds = known ?? 0;
       const all = streams(item);
       const subtitle = all.find((x) => x.streamType === 3 && x.selected);
       const seconds = milliseconds / 1000;
@@ -322,6 +340,7 @@ export const plex: Source = {
           context,
         ),
         source: "plex", occurred_at: new Date(r.viewedAt! * 1000 - milliseconds), seconds, estimated: true, connection_id: c.id,
+        notes: known ? null : "Deleted from Plex, so its length is not known.",
         // Without the connection's id, so removing and adding Plex again cannot double the past.
         external_id: `plex-history:${r.ratingKey}:${r.viewedAt}`,
       });

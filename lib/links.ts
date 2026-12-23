@@ -109,6 +109,20 @@ async function fromTmdb(address: string, kind: string, id: string): Promise<Desc
   };
 }
 
+/** How long a film is, by its title and the day it came out. Null when TMDB does not know it or the server has no key. */
+export async function filmSeconds(title: string, released: string | undefined): Promise<number | null> {
+  const key = process.env.TMDB_API_KEY;
+  if (!key || !released) return null;
+  type Film = { id: number; title?: string; original_title?: string; release_date?: string };
+  const { results } = await getJson<{ results: Film[] }>(`https://api.themoviedb.org/3/search/movie?${new URLSearchParams({ query: title, year: released.slice(0, 4), api_key: key })}`);
+  const same = (name: string | undefined) => name?.toLowerCase() === title.toLowerCase();
+  // Two films can share a title and a year, so the day decides. A film also opens on other days in other countries.
+  const film = results.find((f) => f.release_date === released) ?? results.find((f) => same(f.title) || same(f.original_title));
+  if (!film) return null;
+  const { runtime } = await getJson<{ runtime?: number }>(`https://api.themoviedb.org/3/movie/${film.id}?api_key=${encodeURIComponent(key)}`);
+  return runtime ? runtime * 60 : null;
+}
+
 const unescapeXml = (s: string) =>
   s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/&#(x?)([0-9a-f]+);/gi, (_, x, n) => String.fromCodePoint(Math.min(0x10ffff, parseInt(n, x ? 16 : 10) || 32)))
     .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&").trim();
