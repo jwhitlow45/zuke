@@ -8,7 +8,7 @@ const auth = await import("../lib/auth");
 const { encrypt } = await import("../lib/crypto");
 const { open, updateConnection } = await import("../lib/connections");
 const { ankiFile, readAloud, sentenceHtml } = await import("../lib/cards");
-const { deliverWords, knownWords, listWords, removeWord, saveWord } = await import("../lib/words");
+const { deliverWords, highlightWord, knownWords, listWords, removeWord, saveWord } = await import("../lib/words");
 const { createDeck, listDecks, removeDeck, renameDeck, wordDeckChoices } = await import("../lib/decks");
 const { insertEntry } = await import("../lib/entries");
 const { anki, fillFields } = await import("../lib/sources/anki");
@@ -48,6 +48,22 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     await saveWord(userId, { language: "es", word: "perro", meaning: "dog", sentence: "El perro" });
     assert.equal((await listWords(userId)).length, 2);
     await assert.rejects(saveWord(userId, { language: "ja", word: "x", url: "javascript:alert(1)" }), /http/);
+  });
+
+  it("turns off the highlight of one word, in every sentence it was or will be saved from", async () => {
+    const hot = { language: "ja", word: "辛い", meaning: "x" };
+    const [first] = await Promise.all([saveWord(userId, { ...hot, reading: "からい", sentence: "一" }), saveWord(userId, { ...hot, reading: "からい", sentence: "二" }), saveWord(userId, { ...hot, reading: "つらい", sentence: "一" })]);
+    const plain = async () => (await knownWords(userId, "ja")).filter((k) => k.word === "辛い" && k.plain).map((k) => [k.reading, k.ids.length]);
+    assert.deepEqual(await plain(), [], "highlighted until somebody says otherwise");
+    assert.equal(await highlightWord(userId, first, false), true);
+    assert.deepEqual(await plain(), [["からい", 2]], "another reading is another word");
+    await saveWord(userId, { ...hot, reading: "からい", sentence: "三" });
+    assert.deepEqual([await plain(), (await listWords(userId)).filter((w) => w.word === "辛い").map((w) => w.highlighted).sort()], [[["からい", 3]], [false, false, false, true]]);
+    const other = await auth.createAccount({ username: "Somebody", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], invite: await auth.createInvite(userId, null) });
+    assert.deepEqual([await highlightWord(other, first, true), await highlightWord(userId, "no id", true)], [false, false]);
+    assert.equal(await highlightWord(userId, first, true), true);
+    assert.deepEqual(await plain(), []);
+    await query("DELETE FROM saved_words WHERE word = '辛い'");
   });
 
   it("writes cards that cannot carry markup from a subtitle", () => {

@@ -959,6 +959,17 @@ button.place-row { cursor: pointer; border-radius: 6px; }
 .unfold > div { min-height: 0; overflow: hidden; }
 .forms-button { flex: none; margin: 0 -6px; color: var(--muted); }
 .save-button { flex: none; margin: 0 -8px 0 auto; }
+.mark-button { flex: none; }
+/* Beside the bookmark, and both at the end of the line. */
+.mark-button + .save-button { margin-left: -10px; }
+.word-head ~ .mark-button { margin-left: auto; }
+.mark-button[aria-pressed="false"] { color: var(--muted); }
+.mark-button[aria-pressed="true"] { color: color-mix(in srgb, var(--takuan) 82%, var(--text)); }
+.mark-button svg { animation: pop-in .32s var(--spring); }
+/* What a word leads to at the start of the line, and what can be done with it at the end, on one line even on a small phone. */
+.word-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.word-tools { display: flex; margin: 0 -10px 0 auto; }
+.word-tools .round:not(.armed, .mark-button) { color: var(--muted); }
 .save-button[aria-pressed="true"]:not(.armed) { color: color-mix(in srgb, var(--takuan) 82%, var(--text)); }
 .save-button[aria-pressed="true"]:not(.armed) path { fill: currentColor; }
 .save-button[aria-pressed="true"] svg { animation: pop-in .32s var(--spring); }

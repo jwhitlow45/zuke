@@ -31,8 +31,9 @@ export async function saveWord(userId: string, input: Record<string, unknown>): 
   // Nobody says [music], so there is no sentence to cut out.
   const moment = sentence && !spoken(sentence) ? null : readMoment(input.heard_at);
   const row = await one<{ id: string }>(
-    `INSERT INTO saved_words (user_id, language, word, reading, meaning, sentence, matched, title, url, image_url, deck_connection, deck, heard_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+    `INSERT INTO saved_words (user_id, language, word, reading, meaning, sentence, matched, title, url, image_url, deck_connection, deck, heard_at, highlighted)
+     VALUES ($1, $2, $3, $4::text, $5, $6, $7, $8, $9, $10, $11, $12, $13,
+       NOT EXISTS (SELECT 1 FROM saved_words o WHERE o.user_id = $1 AND o.language = $2 AND o.word = $3 AND COALESCE(o.reading, '') = COALESCE($4::text, '') AND NOT o.highlighted))
      -- An update that changes nothing, because only then is the id of the first one returned.
      ON CONFLICT (user_id, language, word, COALESCE(reading, ''), md5(sentence)) DO UPDATE SET word = EXCLUDED.word RETURNING id`,
     [userId, language, word, text(input.reading, 200), text(input.meaning, 1000) ?? "", sentence, text(input.matched, 200), text(input.title, 300), webUrl(input.url), webUrl(input.image_url), app, app && deck, moment && JSON.stringify(moment)],
@@ -49,14 +50,14 @@ export function deckFor(connection: Pick<Connection, "id" | "config">, word: Pic
 
 const COLUMNS = "w.id, w.language, w.word, w.reading, w.meaning, w.sentence, w.matched, w.title, w.url, w.image_url, w.created_at, w.deck_connection, w.deck";
 
-export type WordView = SavedWord & { sent: { name: string; error: string | null; deck: string | null }[]; audio: boolean; audio_error: string | null };
+export type WordView = SavedWord & { highlighted: boolean; sent: { name: string; error: string | null; deck: string | null }[]; audio: boolean; audio_error: string | null };
 
 /** One deck of one app. In Anki a deck holds the decks inside it too. */
 export type DeckFilter = { connection: string; deck: string };
 
 export const listWords = (userId: string, limit = 500, only: DeckFilter | null = null) =>
   query<WordView>(
-    `SELECT ${COLUMNS}, COALESCE((SELECT json_agg(json_build_object('name', c.name, 'error', d.error, 'deck', d.deck_name) ORDER BY d.sent_at)
+    `SELECT ${COLUMNS}, w.highlighted, COALESCE((SELECT json_agg(json_build_object('name', c.name, 'error', d.error, 'deck', d.deck_name) ORDER BY d.sent_at)
        FROM word_deliveries d JOIN connections c ON c.id = d.connection_id WHERE d.word_id = w.id), '[]') AS sent,
        COALESCE(a.audio IS NOT NULL, false) AS audio, a.error AS audio_error
      FROM saved_words w LEFT JOIN word_audio a ON a.word_id = w.id WHERE w.user_id = $1
@@ -81,12 +82,12 @@ export const wordDecks = (userId: string) =>
 
 /** Everything needed to recognize the saved words of one language in a transcript. */
 export async function knownWords(userId: string, language: string): Promise<KnownWord[]> {
-  const rows = await query<{ id: string; word: string; reading: string | null; matched: string | null; url: string | null }>(
-    "SELECT id, word, reading, matched, url FROM saved_words WHERE user_id = $1 AND language = $2 ORDER BY created_at", [userId, language],
+  const rows = await query<{ id: string; word: string; reading: string | null; matched: string | null; url: string | null; highlighted: boolean }>(
+    "SELECT id, word, reading, matched, url, highlighted FROM saved_words WHERE user_id = $1 AND language = $2 ORDER BY created_at", [userId, language],
   );
   const known = [...Map.groupBy(rows, (r) => `${r.word}/${r.reading ?? ""}`).values()].map((copies): KnownWord => ({
     ids: copies.map((c) => c.id), word: copies[0]!.word, reading: copies[0]!.reading, kana: copies.some((c) => c.matched !== null && writtenInKana(c.matched)), pos: [], forms: [],
-    videos: [...new Set(copies.flatMap((c) => videoOf(c.url) ?? []))],
+    videos: [...new Set(copies.flatMap((c) => videoOf(c.url) ?? []))], plain: copies.some((c) => !c.highlighted),
   }));
   if (known.length === 0) return known;
   if (language === "ja") {
@@ -112,6 +113,14 @@ export async function knownWords(userId: string, language: string): Promise<Know
 export const receivesWords = (c: Pick<Connection, "type" | "config">) => Boolean(SOURCES[c.type]?.send && str(c.config, "wordDeck"));
 
 const PER_ROUND = 20;
+
+/** Turns the highlight of a word on or off, whichever of its sentences was asked about. */
+export const highlightWord = async (userId: string, id: string, on: boolean): Promise<boolean> =>
+  (await query(
+    `UPDATE saved_words w SET highlighted = $3 FROM saved_words o
+     WHERE o.id::text = $1 AND o.user_id = $2 AND (w.user_id, w.language, w.word, COALESCE(w.reading, '')) = (o.user_id, o.language, o.word, COALESCE(o.reading, '')) RETURNING w.id`,
+    [id, userId, on],
+  )).length > 0;
 
 /** Takes a word off the list, and its cards out of every app that has them. */
 export async function removeWord(userId: string, id: string): Promise<boolean> {

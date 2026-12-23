@@ -17,6 +17,7 @@ import { BottomSheet } from "./BottomSheet";
 import { Conjugated } from "./Conjugated";
 import { ConjugationTable, TableButton } from "./ConjugationTable";
 import { Icon, ICON } from "./Icon";
+import { MarkButton } from "./MarkButton";
 import { Filling, Quiet, Soon } from "./Lively";
 import { BigVideoIcon, FullScreenIcon, ScreenContext, SubtitlesIcon, onItsSide, typing, useBigVideo, useFullScreen, useSubtitlePrefs, type ScreenState } from "./Screen";
 import { closeCorner, useShown, useWhere } from "./Stage";
@@ -212,8 +213,8 @@ function SaveButton({ saved, sure, onClick }: { saved: boolean; sure: boolean; o
   return <button type="button" className={saved && sure ? "round save-button armed" : "round save-button"} aria-label={label} title={label} aria-pressed={saved} onClick={onClick}><Icon key={label} d={saved && sure ? ICON.check : ICON.save} size={22} weight={2} /></button>;
 }
 
-function Definition({ results, ready, error, language, known, onSave, below = false }: {
-  results: LookupResult[] | null; ready: boolean; error?: string; language: string; known: KnownWord[]; onSave: (result: LookupResult) => void;
+function Definition({ results, ready, error, language, known, onSave, onMark, below = false }: {
+  results: LookupResult[] | null; ready: boolean; error?: string; language: string; known: KnownWord[]; onSave: (result: LookupResult) => void; onMark: (word: KnownWord) => void;
   /** Whether something above takes the line beside the close button. */
   below?: boolean;
 }) {
@@ -227,7 +228,7 @@ function Definition({ results, ready, error, language, known, onSave, below = fa
   if (results.length === 0) return <Empty>Not in the dictionary. Names often are not.</Empty>;
   return (
     <ol style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
-      {results.map((r, first) => { const saved = known.some((k) => sameWord(k, r)); return (
+      {results.map((r, first) => { const kept = known.find((k) => sameWord(k, r)), saved = Boolean(kept); return (
         <li key={r.id} style={first ? { borderTop: `1px solid ${C.line}`, paddingTop: 8 } : undefined}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40, paddingRight: first || below ? 0 : CLOSE_ROOM }}>
             <div className="word-head" lang={language}>
@@ -235,6 +236,7 @@ function Definition({ results, ready, error, language, known, onSave, below = fa
               {r.reading && <span style={{ fontSize: 16 }}><Readings of={r.reading} /></span>}
             </div>
             {r.forms?.length ? <TableButton open={table?.id === r.id && table.open} onToggle={() => setTable({ id: r.id, open: !(table?.id === r.id && table.open) })} /> : null}
+            {kept && <MarkButton on={!kept.plain} onClick={() => onMark(kept)} />}
             <SaveButton saved={saved} sure={removing === r.id} onClick={() => { const ask = saved && removing !== r.id; setRemoving(ask ? r.id : null); if (!ask) onSave(r); }} />
           </div>
           {r.conjugation ? <Conjugated how={r.conjugation} language={language} /> : r.steps.length > 0 && <p style={{ fontSize: 13, color: C.muted }}><span lang={language}>{r.matched}</span>: {r.steps.join(", ")}</p>}
@@ -294,7 +296,7 @@ function useKnownWords(language: string, video: string | null) {
   const shown = useShown();
   useEffect(() => { if (shown && hasDictionary(language)) load(); }, [shown, language, load]);
   const toggleMarks = () => setMarks((on) => { localStorage.setItem(MARKS_KEY, on ? "off" : "on"); return !on; });
-  const marked = useMemo(() => (everywhere ? known : known.filter((k) => video && k.videos.includes(video))), [everywhere, known, video]);
+  const marked = useMemo(() => known.filter((k) => !k.plain && (everywhere || (video && k.videos.includes(video)))), [everywhere, known, video]);
   return { known, change, load, marked, marks, toggleMarks };
 }
 
@@ -574,6 +576,18 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
     else if (stopped.current) { stopped.current = false; if (isOpen.current) close(); interrupted.current = false; }
   }, [playing, close]);
 
+  /** Shown at once, and put back if the server did not take it. */
+  const toggleMark = async (word: KnownWord) => {
+    const set = (plain: boolean) => changeKnown((all) => all.map((k) => (k.word === word.word && k.reading === word.reading ? { ...k, plain } : k)));
+    setSaveError(null);
+    set(!word.plain);
+    try {
+      await api(`words/${word.ids[0]}/highlight`, { body: { on: Boolean(word.plain) } });
+    } catch (err) {
+      set(Boolean(word.plain));
+      setSaveError((err as Error).message);
+    }
+  };
   const saving = useRef(new Set<number>());
   const toggleSaved = async (r: LookupResult) => {
     // A second tap while the first is on its way would undo it, or do it twice.
@@ -630,7 +644,7 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
     <div key={`${picked.line}/${picked.index}`}>
       {decks.chosen && definition.results?.length ? <DeckPicker apps={decks.apps} chosen={decks.chosen} onChoose={decks.choose} /> : null}
       {saveError && <Notice tone="error">{saveError}</Notice>}
-      <Definition {...definition} language={language} known={known} onSave={(r) => void toggleSaved(r)} below={Boolean(decks.chosen && definition.results?.length)} />
+      <Definition {...definition} language={language} known={known} onSave={(r) => void toggleSaved(r)} onMark={(k) => void toggleMark(k)} below={Boolean(decks.chosen && definition.results?.length)} />
     </div>
   );
   const subtitleText = explaining

@@ -17,6 +17,8 @@ export type KnownWord = {
   forms: string[];
   /** The videos it was saved from, as `videoOf` names them. */
   videos: string[];
+  /** Somebody turned off its highlight. */
+  plain?: boolean;
 };
 
 /** Names the video a saved word's link leads to, whichever moment it opens at and whatever address Zuke had when it was saved. */

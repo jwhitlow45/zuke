@@ -12,6 +12,7 @@ import { api } from "../api";
 import { Icon, ICON } from "../Icon";
 import { SaveFile } from "../SaveFile";
 import { Quiet } from "../Lively";
+import { MarkButton } from "../MarkButton";
 import { hush } from "../Stage";
 import { Card, Notice, PageTitle, Readings } from "../ui";
 import { useAction } from "../useAction";
@@ -47,7 +48,7 @@ function Listen({ word: w }: { word: WordView }) {
   const label = playing ? "Stop" : "Listen to the sentence";
   return (
     <>
-      <button type="button" className="button small bare" aria-label={label} title={label} onClick={toggle}><Icon d={playing ? ICON.pause : ICON.sound} /></button>
+      <button type="button" className="round" aria-label={label} title={label} onClick={toggle}><Icon d={playing ? ICON.pause : ICON.sound} size={20} /></button>
       <audio ref={audio} src={`/api/words/${w.id}/audio`} preload="none" onPlay={() => { carryOn.current ??= hush(); setPlaying(true); }} onPause={() => { over(); setPlaying(false); }} />
     </>
   );
@@ -58,6 +59,16 @@ function Row({ word: w, showLanguage, phone, deckName }: { word: WordView; showL
   const [open, setOpen] = useState(false);
   const [removing, setRemoving] = useState(false);
   const { busy, error, run } = useAction();
+  /** Shown at once. The list itself follows, since the same word saved from another sentence changes with it. */
+  const [marked, setMarked] = useState(w.highlighted);
+  useEffect(() => setMarked(w.highlighted), [w.highlighted]);
+  const mark = () => {
+    setMarked(!marked);
+    void run(async () => {
+      await api(`words/${w.id}/highlight`, { body: { on: !marked } }).catch((err: unknown) => { setMarked(marked); throw err; });
+      router.refresh();
+    });
+  };
   const failed = w.sent.find((s) => s.error);
   const done = w.sent.filter((s) => !s.error).map((s) => s.name);
   // The deck says more than the app, when there is only one of each.
@@ -80,19 +91,23 @@ function Row({ word: w, showLanguage, phone, deckName }: { word: WordView; showL
           {failed && <Notice tone="error">{failed.name}: {failed.error}</Notice>}
           {error && <Notice tone="error">{error}</Notice>}
           {w.audio_error && <p style={{ fontSize: 14, color: C.muted }}>No audio. {w.audio_error}</p>}
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            {w.audio && <Listen word={w} />}
+          <div className="word-actions">
             {w.url && <Link className="button small" href={w.url.replace("https://www.youtube.com/watch?v=", "/watch?v=")}><Icon d={ICON.play} size={15} />Watch again</Link>}
-            {phone === "ios" && <a className="button small" href={ankiMobile(w)}>AnkiMobile</a>}
-            {phone && <button type="button" className="button small" onClick={() => void navigator.share({ title: w.word, text: [w.reading, w.meaning, w.sentence].filter(Boolean).join("\n") }).catch(() => {})}><Icon d={ICON.share} size={16} />Share</button>}
-            {/* A card can have years of reviews, so losing one takes a second tap. The check takes the trash can's place at the same size, so that tap lands where the first did. */}
-            <button
-              type="button" className={removing ? "button small danger bare armed" : "button small danger bare"} disabled={busy} style={{ marginLeft: "auto" }}
-              aria-label={removing ? "Confirm remove" : "Remove"} title={removing ? "Confirm remove" : "Remove"}
-              onClick={() => (done.length && !removing ? setRemoving(true) : run(async () => { await api(`words/${w.id}`, { method: "DELETE" }); router.refresh(); }))}
-            >
-              <Icon d={removing ? ICON.check : ICON.trash} weight={removing ? 2.6 : 2.2} />
-            </button>
+            {/* Only while no app has its card, or this would make a second one. */}
+            {phone === "ios" && done.length === 0 && <a className="button small" href={ankiMobile(w)}>AnkiMobile</a>}
+            <span className="word-tools">
+              {w.audio && <Listen word={w} />}
+              <MarkButton on={marked} onClick={mark} />
+              {phone && <button type="button" className="round" aria-label="Share" title="Share" onClick={() => void navigator.share({ title: w.word, text: [w.reading, w.meaning, w.sentence].filter(Boolean).join("\n") }).catch(() => {})}><Icon d={ICON.share} size={20} /></button>}
+              {/* A card can have years of reviews, so losing one takes a second tap. The check takes the trash can's place at the same size, so that tap lands where the first did. */}
+              <button
+                type="button" className={removing ? "round armed" : "round"} disabled={busy}
+                aria-label={removing ? "Confirm remove" : "Remove"} title={removing ? "Confirm remove" : "Remove"}
+                onClick={() => (done.length && !removing ? setRemoving(true) : run(async () => { await api(`words/${w.id}`, { method: "DELETE" }); router.refresh(); }))}
+              >
+                <Icon d={removing ? ICON.check : ICON.trash} size={20} weight={removing ? 2.6 : 2.2} />
+              </button>
+            </span>
           </div>
           {removing && <p role="status" style={{ fontSize: 14, color: C.muted }}>Removes its card from {done.join(" and ")}{" "}too.</p>}
         </div>

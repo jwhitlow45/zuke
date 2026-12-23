@@ -28,7 +28,7 @@ import { PLAYED, seriesUsed, setCounting } from "@/lib/stats";
 import { isTimezone, zonedTime } from "@/lib/time";
 import { youtubeTranscript } from "@/lib/transcripts";
 import { AudioPending, audioOf, audioReply } from "@/lib/clips";
-import { knownWords, listWords, removeWord, saveWord, sendWordsNow } from "@/lib/words";
+import { highlightWord, knownWords, listWords, removeWord, saveWord, sendWordsNow } from "@/lib/words";
 import { lookupPlaylist, videoUrl } from "@/lib/youtube";
 
 /** Every API route. Each handler validates through lib/, so pages and scripts meet the same rules. */
@@ -249,6 +249,7 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
     case "watch":
       return json(await fromOutside(recordWatching(user, body)));
     case "words": {
+      if (action === "highlight") return (await highlightWord(user.id, id ?? "", body.on === true)) ? ok() : notFound();
       const saved = await saveWord(user.id, body);
       // First, since not every app that takes the word asks for it, and the list of saved words plays it too.
       after(async () => {
