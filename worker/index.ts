@@ -136,7 +136,8 @@ async function pollDue() {
     if (!source || running.has(row.id)) continue;
     const failed = failures.get(row.id) ?? 0;
     const wait = Math.max(source.intervalSeconds, failed ? waitAfter(failed) : 0);
-    if (row.last_polled_at && Date.now() - row.last_polled_at.getTime() < wait * 1000 - 500) continue;
+    // A clock that was set back leaves the last poll in the future, so a long way ahead is as due as a long way behind.
+    if (row.last_polled_at && Math.abs(Date.now() - row.last_polled_at.getTime()) < wait * 1000 - 500) continue;
     void poll(row);
   }
 }

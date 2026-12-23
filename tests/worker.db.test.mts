@@ -11,7 +11,7 @@ const { encrypt } = await import("../lib/crypto");
 describe("the worker", { skip: !available && "no Postgres on localhost:5433" }, () => {
   after(() => finish(() => pool().end()));
 
-  it("goes on looking at what plays while the past cannot be read", async () => {
+  it("goes on looking at what plays while the past cannot be read, and after the clock is set back", async () => {
     let looks = 0, pages = 0, broken = true;
     const url = await serve((req, res) => {
       const path = req.url!.split("?")[0];
@@ -42,6 +42,7 @@ describe("the worker", { skip: !available && "no Postgres on localhost:5433" }, 
       await lookAgain("- interval '16 seconds'", "it waited because of the past");
       assert.equal(pages, 1, "the past was asked for again at once");
       assert.notEqual((await connection()).last_error, null, "what is wrong was not shown");
+      await lookAgain("+ interval '1 hour'", "it waited for the clock to catch up");
 
       // As saving on the Sources page does.
       broken = false;
