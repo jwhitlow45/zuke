@@ -77,6 +77,16 @@ describe("a YouTube playlist", { skip: !available && "no Postgres on localhost:5
     assert.deepEqual(await look(c), [video(1, "d")]);
   });
 
+  it("waits for a live stream to end, since it has no length before", async () => {
+    const c = following("e");
+    await holding([]);
+    await look(c);
+    await holding([video(1, "e"), video(2, "e")]);
+    answer = (id) => new Response(page(id, id === video(1, "e") ? 0 : 600));
+    assert.deepEqual(await look(c), [video(2, "e")]);
+    assert.ok(!(c.state.seen as string[]).includes(video(1, "e")));
+  });
+
   it("does not ask about a private video again with every look", async () => {
     answer = () => new Response(refusing("LOGIN_REQUIRED", "This is a private video."));
     asked = 0;

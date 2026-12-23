@@ -33,8 +33,13 @@ export const youtubePlaylist: Source = {
     if (!seen) return { name: list.title, state: { playlist: id, seen: list.videos.map((v) => v.id) } };
 
     const entries: NonNullable<PollResult["entries"]> = [];
-    for (const { id: videoId } of list.videos.filter((v) => !seen.has(v.id)).slice(0, MAX_LOOKUPS_PER_POLL)) {
+    let lookups = 0;
+    for (const { id: videoId } of list.videos.filter((v) => !seen.has(v.id))) {
+      if (lookups >= MAX_LOOKUPS_PER_POLL) break;
       const video = await lookupVideo(videoId);
+      // A live stream has no length until it ends. Not counted as a lookup, or a few that never end would keep the rest waiting.
+      if (video && !video.seconds) continue;
+      lookups++;
       seen.add(videoId);
       const now = new Date();
       if (!video || (await videoAlreadyLogged(c.user_id, videoId, now))) continue;
