@@ -24,7 +24,12 @@ export function useSaver<T>(send: (value: T) => Promise<unknown>, wait = 0) {
       while (next.current) {
         const { value } = next.current;
         next.current = null;
-        await send(value);
+        try {
+          await send(value);
+        } catch (err) {
+          // One that changed meanwhile still has to go, and stands in for this one.
+          if (!next.current) throw err;
+        }
       }
       setSaved(true);
       setError(null);
