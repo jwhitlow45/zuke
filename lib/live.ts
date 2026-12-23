@@ -60,6 +60,9 @@ export function creditSeconds(wasPlaying: boolean, lastSeen: Date, now: Date): n
   return Math.min(MAX_GAP_SECONDS, Math.max(0, (now.getTime() - lastSeen.getTime()) / 1000));
 }
 
+/** How much there is to judge the language by. The first look can come while a server is too busy starting the video to describe it. */
+const evidence = (item: Observed) => item.tracks.length + Number(Boolean(item.originalLanguage)) + Number(Boolean(item.library));
+
 export async function observe(
   connection: { id: string; user_id: string; type: string },
   current: Playing[],
@@ -102,8 +105,8 @@ export async function observe(
       await db.query(
         `INSERT INTO live_sessions (connection_id, key, started_at, last_seen_at, playing, seconds, item)
          VALUES ($1, $2, $3, $3, $4, 0, $5)
-         ON CONFLICT (connection_id, key) DO UPDATE SET last_seen_at = $3, playing = $4, seconds = live_sessions.seconds + $6`,
-        [connection.id, p.key, now, p.playing, JSON.stringify(p.item), row ? creditSeconds(row.playing, row.last_seen_at, now) : 0],
+         ON CONFLICT (connection_id, key) DO UPDATE SET last_seen_at = $3, playing = $4, item = $5, seconds = live_sessions.seconds + $6`,
+        [connection.id, p.key, now, p.playing, JSON.stringify(row && evidence(row.item) >= evidence(p.item) ? row.item : p.item), row ? creditSeconds(row.playing, row.last_seen_at, now) : 0],
       );
     }
 

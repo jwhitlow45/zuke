@@ -77,6 +77,15 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     const rows = await query<{ day: string; seconds: number }>("SELECT (occurred_at AT TIME ZONE 'UTC')::date::text AS day, seconds FROM entries WHERE external_id LIKE $1 ORDER BY occurred_at", [`plex:${connection.id}:overnight:%`]);
     assert.deepEqual(rows, [{ day: "2026-05-02", seconds: 600 }, { day: "2026-05-03", seconds: 3000 }]);
   });
+  it("judges by what the server says once it has time to answer, not by a bare first look", async () => {
+    const full = show({ series: "Late Answer", library: "Films" }), bare = { ...full, originalLanguage: null, library: null };
+    const start = Date.parse("2026-05-04T12:00:00Z");
+    // The last look is bare again, as after a restart.
+    for (let i = 0; i <= 40; i++) await observe(connection, [{ key: "bare", playing: true, item: i === 0 || i === 40 ? bare : full }], new Date(start + i * 15_000));
+    await observe(connection, [], new Date(start + 3600_000));
+    const [e] = await query<{ status: string; library: string }>("SELECT status, library FROM entries WHERE external_id LIKE $1", [`plex:${connection.id}:bare:%`]);
+    assert.deepEqual(e, { status: "review", library: "Films" });
+  });
   it("ignores something opened for a moment", async () => assert.equal((await play("brief", show(), every15(0, 45, "play"))).length, 0));
   it("sends a mistagged show to review, then remembers the answer for the next episode", async () => {
     const [first] = await play("bear1", show(), every15(0, 600, "play"));
