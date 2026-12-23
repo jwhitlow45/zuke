@@ -172,7 +172,7 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
   const view = useViewing({
     id, href: `/watch?c=${connection}&id=${item.id}`, startAt, elsewhere: { position: item.position, at: viewing.playedAt ?? 0 }, tracked: track.counted, audio: track.id, controls, keepsPlace: true,
     clock: () => (loaded.current && video.current?.readyState ? { position: video.current.currentTime, length: Number.isFinite(video.current.duration) ? video.current.duration : (item.seconds ?? 0) } : null),
-    describe: () => ({ connection, item: item.id, audio: track.id, stream: stream.current, subtitles: transcript ? transcript.language : "none" }),
+    describe: () => ({ connection, item: item.id, audio: track.id, stream: stream.current, subtitles: transcript === undefined ? undefined : transcript ? transcript.language : "none" }),
   });
   const { playing, setPlaying, seconds, position, move, place, restart } = view;
   jump.current = move;
