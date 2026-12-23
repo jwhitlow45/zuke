@@ -27,13 +27,18 @@ function offsetMinutes(date: Date, timezone: string): number {
   return Math.round((asUtc - Math.floor(date.getTime() / 1000) * 1000) / 60_000);
 }
 
-/** The instant a local wall clock time happened. */
+/**
+ * The instant a local wall clock time happened: the first one when clocks go back
+ * over it, and just as long after the jump when they skip it. So the hour a day
+ * starts gives the first moment of that day, as localDay() sees it.
+ */
 export function zonedTime(day: string, hour: number, minute: number, timezone: string): Date {
   const [y, m, d] = day.split("-").map(Number) as [number, number, number];
   const guess = Date.UTC(y, m - 1, d, hour, minute);
-  // Twice, because the offset at the guess can differ from the offset at the answer near a clock change.
-  const first = guess - offsetMinutes(new Date(guess), timezone) * 60_000;
-  return new Date(guess - offsetMinutes(new Date(first), timezone) * 60_000);
+  // The zone's offset a day to each side, which is past any clock change close enough to matter.
+  const using = (away: number) => { const offset = offsetMinutes(new Date(guess + away), timezone); return { offset, at: new Date(guess - offset * 60_000) }; };
+  const before = using(-86_400_000), after = using(86_400_000);
+  return ([before, after].find((c) => offsetMinutes(c.at, timezone) === c.offset) ?? before).at;
 }
 
 /** An instant as a browser's date and time box wants it, in the person's own zone rather than the browser's. */

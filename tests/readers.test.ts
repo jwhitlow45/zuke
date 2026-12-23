@@ -170,6 +170,11 @@ describe("days", () => {
     assert.equal(zonedTime("2026-03-08", 12, 0, "America/Los_Angeles").toISOString(), "2026-03-08T19:00:00.000Z");
     assert.equal(zonedTime("2026-03-07", 12, 0, "America/Los_Angeles").toISOString(), "2026-03-07T20:00:00.000Z");
     assert.equal(dayStart(new Date("2026-03-08T20:00:00Z"), "America/Los_Angeles", 0).toISOString(), "2026-03-08T08:00:00.000Z");
+    // The hour the day starts at is skipped, comes twice, and is skipped at midnight.
+    for (const [zone, hour, noon] of [["America/New_York", 2, "2026-03-08T16:00:00Z"], ["Europe/Berlin", 2, "2026-10-25T11:00:00Z"], ["Europe/London", 1, "2026-10-25T12:00:00Z"], ["America/Havana", 0, "2026-03-08T16:00:00Z"]] as const) {
+      const start = dayStart(new Date(noon), zone, hour), day = localDay(new Date(noon), zone, hour);
+      assert.deepEqual([localDay(start, zone, hour) === day, localDay(new Date(start.getTime() - 1), zone, hour) < day], [true, true], zone);
+    }
   });
   it("counts streaks, and today never breaks one", () => {
     assert.deepEqual(streaks(["2026-01-01", "2026-01-02", "2026-01-03", "2026-02-01", "2026-02-02"], "2026-02-03"), { current: 2, longest: 3 });
