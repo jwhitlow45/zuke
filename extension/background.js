@@ -26,8 +26,12 @@ async function send(report, { origin, token }) {
     await chrome.storage.local.remove("connection");
     throw new Error(`Zuke no longer knows this browser. ${(await brought) ? "Download the extension again in Zuke, under Sources." : "The time is kept, and sent once it is connected again."}`);
   }
-  if (res.status >= 500) throw new Error("Zuke has a problem. The time is kept and sent later.");
-  return res.json();
+  const problem = "Zuke has a problem. The time is kept and sent later.";
+  // Zuke itself failed on this report. The others can still go through, unlike when nothing answers behind the address.
+  if (res.status === 500) throw new Error(problem, { cause: "report" });
+  if (res.status > 500) throw new Error(problem);
+  // A page in place of an answer comes from something in front of Zuke.
+  return res.json().catch(() => { throw new Error(problem); });
 }
 
 const putOn = async (picture) => {
@@ -70,7 +74,7 @@ async function flush() {
       await chrome.action.setBadgeText({ tabId: tabs.get(session), text: answer.tracked && !report.over ? "on" : "" }).catch(() => {});
     } catch (err) {
       problem = err instanceof TypeError || err.name === "TimeoutError" ? "Zuke cannot be reached. The time is kept and sent later." : err.message;
-      break;
+      if (err.cause !== "report") break;
     }
   }
   await chrome.storage.local.set({ problem });

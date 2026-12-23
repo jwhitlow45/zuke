@@ -73,6 +73,15 @@ describe("the extension's reports", () => {
     assert.deepEqual(Object.keys(data.unsent), ["first"]);
   });
 
+  it("sends the others when Zuke stumbles over one", async () => {
+    const { data, tell, badges } = background(({ session }) => (session === "bad" ? 500 : { tracked: true, title: "A" }), { unsent: { bad: report("bad"), old: report("old") } });
+    void tell({ report: report("current") });
+    await settle();
+    assert.deepEqual(Object.keys(data.unsent), ["bad"]);
+    assert.equal(data.now.title, "A");
+    assert.match(data.problem, /has a problem/);
+    assert.deepEqual(badges, ["on"]);
+  });
 
   it("does not go through the whole list when nothing behind the address works", async () => {
     const unsent = Object.fromEntries(["a", "b", "c"].map((s) => [s, report(s)]));
