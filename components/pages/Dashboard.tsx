@@ -10,6 +10,7 @@ import { languageName } from "@/lib/languages";
 import type { Dashboard as Data, Slice } from "@/lib/stats";
 import { C, R } from "@/lib/theme";
 import { vesselInfo } from "@/lib/vessels";
+import { api } from "../api";
 import { BarList, PlaceList, ShareBar, TimeChart, YearMap, type PickedBar } from "../charts";
 import { Segmented } from "../Choice";
 import { Icon, ICON } from "../Icon";
@@ -36,10 +37,23 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
   const [bar, setBar] = useState<PickedBar | null>(null);
   const live = data.nowPlaying.length > 0;
 
-  // Keeps a dashboard left open on a tablet current, without polling a hidden tab.
+  // Keeps a dashboard left open on a tablet current, without polling a hidden tab. One that comes back is brought up to date at once.
   useEffect(() => {
-    const timer = setInterval(() => document.visibilityState === "visible" && router.refresh(), live ? 20_000 : 90_000);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let gone = false;
+    const wait = (ms: number) => { clearTimeout(timer); timer = setTimeout(look, ms); };
+    async function look() {
+      clearTimeout(timer);
+      if (document.visibilityState !== "visible") return;
+      // Next loads the whole page again when a refresh fails. While the server restarts, that would leave the browser's error page here for good.
+      const up = await api("health").then(() => true, () => false);
+      if (gone) return;
+      if (up) router.refresh();
+      wait(up ? (live ? 20_000 : 90_000) : 10_000);
+    }
+    wait(live ? 20_000 : 90_000);
+    document.addEventListener("visibilitychange", look);
+    return () => { gone = true; clearTimeout(timer); document.removeEventListener("visibilitychange", look); };
   }, [router, live]);
 
   // Ahead of what is shown while a choice loads, so a second one made meanwhile adds to the first.
