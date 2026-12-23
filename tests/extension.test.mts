@@ -103,6 +103,16 @@ describe("the extension's reports", () => {
     assert.equal(data.unsent.one.seconds, 75);
     assert.deepEqual(badges, ["on"]);
   });
+
+  it("goes on counting the sites somebody added after an update, which makes browsers forget them", async () => {
+    const { sites, happen } = background(() => ({}), {}, ["https://anime.example/*", "http://zuke.lan/*", "https://*.crunchyroll.com/*"]);
+    happen("installed");
+    await settle();
+    assert.deepEqual([...sites], ["site https://anime.example/*"]);
+    happen("startup");
+    await settle();
+    assert.equal(sites.size, 1);
+  });
 });
 
 describe("the extension's counting", () => {

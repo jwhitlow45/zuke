@@ -141,5 +141,14 @@ chrome.permissions.onRemoved.addListener(({ origins = [] }) => void inTurn(async
   for (const match of origins) await chrome.scripting.unregisterContentScripts({ ids: [idFor(match)] }).catch(() => {});
 }));
 
-chrome.runtime.onStartup.addListener(() => inTurn(flush));
-chrome.runtime.onInstalled.addListener(() => { void chrome.action.setBadgeBackgroundColor({ color: "#4a5bd0" }); void chrome.action.setBadgeTextColor({ color: "#ffffff" }); });
+/** Browsers forget which sites were added when the extension is updated, and keep only the permission for them. */
+async function countAddedSites() {
+  const { content_scripts, host_permissions = [] } = chrome.runtime.getManifest();
+  const zuke = await connection();
+  const others = [...content_scripts.flatMap((s) => s.matches), ...host_permissions, zuke && everythingOn(new URL(zuke.origin))];
+  const { origins = [] } = await chrome.permissions.getAll();
+  for (const match of origins) if (!others.includes(match)) await startCounting(match);
+}
+
+chrome.runtime.onStartup.addListener(() => { void inTurn(countAddedSites); void inTurn(flush); });
+chrome.runtime.onInstalled.addListener(() => { void inTurn(countAddedSites); void chrome.action.setBadgeBackgroundColor({ color: "#4a5bd0" }); void chrome.action.setBadgeTextColor({ color: "#ffffff" }); });
