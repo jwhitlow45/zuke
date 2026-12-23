@@ -145,6 +145,7 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .segmented > button { position: relative; z-index: 1; flex: none; min-height: 36px; padding: 6px 14px; border: 0; border-radius: 9px; background: none; color: var(--muted); font-size: 14px; font-weight: 600; white-space: nowrap; }
 .segmented > button[aria-checked="true"] { color: var(--text); }
 .segmented > button:focus-visible { outline-offset: -2px; }
+.segmented > .mark, .tabs > .mark { pointer-events: none; }
 .segmented > .mark { position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 9px; background: var(--raised); box-shadow: 0 1px 3px rgb(0 0 0 / .16); }
 
 .tabs { position: relative; display: flex; gap: 22px; overflow-x: auto; scrollbar-width: none; box-shadow: inset 0 -1px var(--line); }
@@ -166,10 +167,11 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .token-x { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: color-mix(in oklab, var(--accent) 24%, transparent); color: var(--accent); }
 
 .preset { flex: none; display: inline-flex; align-items: center; min-height: 40px; padding: 6px 13px; border: 0; border-radius: 10px; background: var(--sunken); color: var(--text); font-size: 14px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.preset[aria-pressed="true"] { background: var(--accent-wash); color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+/* A darker fill, and no edge: an edge around a pale fill is how a filter chip shows that it is on. */
+.preset[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 30%, var(--surface)); }
 .preset.kinded { gap: 7px; padding-left: 11px; background: color-mix(in srgb, var(--kind) 15%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kind) 40%, transparent); }
 .preset.kinded::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 3px; background: var(--kind); }
-.preset.kinded[aria-pressed="true"] { background: color-mix(in srgb, var(--kind) 30%, var(--surface)); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--kind); }
+.preset.kinded[aria-pressed="true"] { background: color-mix(in srgb, var(--kind) 42%, var(--surface)); box-shadow: none; }
 
 .shortcut { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 10px; min-width: 148px; max-width: 220px; padding: 7px 14px 7px 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text); text-align: left; line-height: 1.3; }
 .shortcut > .badge { grid-row: span 2; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--accent-wash); color: var(--accent); }
@@ -289,6 +291,8 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .scroll-x > :is(.preset, .shortcut, .token):focus-visible, .vessels.row .vessel:has(:focus-visible) { outline-offset: -4px; }
 .tiles.row { padding: 4px; margin: -4px; }
 .chips { display: flex; gap: 8px; }
+/* Room for what reaches past the edge of a chip, which a row that scrolls would cut off. */
+.scroll-x.chips { padding-block: 3px; margin-block: -3px; }
 
 /* The names of the rows and columns stay put, and only the open sides fade. */
 @property --fade-bottom { syntax: "<length>"; inherits: false; initial-value: 0px; }
@@ -664,9 +668,10 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
 .transcript-title { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; min-width: 0; }
 /* Pressed shows as a filled circle, drawn inside the button so it stays clear of the line below. */
 .transcript-head .round[aria-pressed="true"] { padding: 2px; background: var(--accent-wash) content-box; color: var(--accent); }
-.text-size { display: inline-flex; align-items: center; height: 36px; margin: 0 4px; border: 1px solid var(--line-strong); border-radius: 999px; overflow: hidden; }
+.text-size { display: inline-flex; align-items: center; height: 36px; margin: 0 4px; border: 1px solid var(--line-strong); border-radius: 999px; }
 .text-size > button { display: grid; place-items: center; width: 40px; height: 100%; padding: 0; border: 0; background: none; color: var(--text); font-weight: 700; }
-.text-size > button + button { position: relative; }
+.text-size > button { position: relative; border-radius: 999px 0 0 999px; }
+.text-size > button + button { border-radius: 0 999px 999px 0; }
 .text-size > button + button::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 1px; background: var(--line-strong); }
 .text-size > button:not(:disabled):active { background: var(--sunken); }
 .text-size > button:disabled { color: color-mix(in srgb, var(--text) 35%, transparent); }
@@ -987,4 +992,25 @@ button.place-row { cursor: pointer; border-radius: 6px; }
 @media (prefers-reduced-motion: reduce) {
   /* Except the faded edges, which follow a finger and do not move by themselves. */
   *:not(.scroll-x, .scroll-table), *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+
+/*
+ * Drawn small, so a page stays compact, but a finger gets at least 44px. What
+ * reaches past the edge is cut off by whatever scrolls sideways, so there the
+ * control itself grows a little or the row makes room.
+ */
+@media (pointer: coarse) {
+  :where(.button.small, .filter-chip, .preset, .token, .round, .back, .go-link, .file-link, .readout, .columns > .row-link, dd > .row-link, .segmented > button, .text-size > button) { position: relative; }
+  :is(.button.small, .filter-chip, .preset, .token, .round, .back, .go-link, .file-link, .readout, .columns > .row-link, dd > .row-link, .segmented > button, .text-size > button)::after {
+    content: ""; position: absolute; top: 50%; left: 50%; width: max(100%, 44px); height: max(100%, 44px); translate: -50% -50%;
+  }
+  /* Rows close together share the gap between them. Any more, and one would take the taps meant for the next. */
+  .place-row::after, .tap-row::after { content: ""; position: absolute; inset: -2px 0; }
+  .segmented > button { min-height: 38px; }
+  /* Two icons, which always fit, so nothing has to scroll here. */
+  .time-chart .segmented { overflow: visible; }
+  .stepper { height: 44px; }
+  .switch-row, .switches fieldset .switch-row { min-height: 44px; }
+  .more > summary { min-height: 44px; margin-block: -6px; }
+  .plain-select select, input[type="range"]:not(.player-seek) { height: 44px; margin-block: -6px; }
 }

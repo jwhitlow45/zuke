@@ -174,7 +174,7 @@ export function History({ entries, languages, places, timezone, filter, totals, 
         </button>
       </form>
       {parts.length > 0 && (
-        <div className="scroll-x chips" style={{ gap: 6, marginBottom: 6 }} aria-label="Filters on">
+        <div className="scroll-x chips" style={{ gap: 6, marginBottom: 3 }} aria-label="Filters on">
           {parts.map((p) => (
             <Link key={p.part} href={historyHref(without(filter, p.part))} scroll={false} className="token pop-in" aria-label={`Remove filter: ${p.label}`}>
               {p.label}

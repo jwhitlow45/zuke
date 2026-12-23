@@ -120,7 +120,7 @@ export function EntryForm({ draft, languages, places, timezone, submitLabel, onS
 
       <Field label="Title"><input className="field" value={d.title} onChange={(e) => set({ title: e.target.value })} maxLength={300} required /></Field>
       {presets.length > 0 && (
-        <div className="scroll-x chips" style={{ marginTop: -4 }}>
+        <div className="scroll-x chips" style={{ marginTop: -7 }}>
           {/* In the kind's color, so they read as things to log and not as the minute presets below. */}
           {presets.map((p) => <button type="button" key={p} className="preset kinded" style={{ "--kind": CATEGORY_COLOR[d.category] } as React.CSSProperties} aria-pressed={d.title === p} onClick={() => place(placeNamed(p)?.name ?? d.site, { title: p })}>{p}</button>)}
         </div>
@@ -130,7 +130,7 @@ export function EntryForm({ draft, languages, places, timezone, submitLabel, onS
         <Field label="Minutes">
           <input className="field" type="number" inputMode="decimal" min={0} max={1440} step="any" value={d.minutes} onChange={(e) => set({ minutes: e.target.value, estimated: false })} required />
         </Field>
-        {Number(d.whole) > 0 ? <Part whole={Number(d.whole)} minutes={Number(d.minutes)} onChange={(minutes) => set({ minutes, estimated: false })} /> : <div className="scroll-x chips" style={{ gap: 6, padding: "3px 0" }}>
+        {Number(d.whole) > 0 ? <Part whole={Number(d.whole)} minutes={Number(d.minutes)} onChange={(minutes) => set({ minutes, estimated: false })} /> : <div className="scroll-x chips" style={{ gap: 6, marginBlock: 0 }}>
           {QUICK_MINUTES.map((m) => <button type="button" key={m} className="preset" aria-pressed={Number(d.minutes) === m} onClick={() => set({ minutes: String(m), estimated: false })}>{m}</button>)}
         </div>}
       </div>
