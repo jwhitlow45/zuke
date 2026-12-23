@@ -21,9 +21,11 @@ type Day = { day: string } & Totals & Uncounted;
 const dayNumber = (day: string) => Date.parse(day) / 86_400_000;
 const totalOf = (d: Partial<Totals> = {}) => CATEGORIES.reduce((sum, c) => sum + (d[c] ?? 0), 0);
 
-/** What was left out of the time, in a paler color and without an icon, since any kind can be. */
-const LeftOut = ({ category }: { category: Category }) => (
-  <span aria-hidden style={{ width: 10, height: 10, borderRadius: 3, background: muted(CATEGORY_COLOR[category]), flex: "none" }} />
+/** What was left out of the time, as large as the icons of the kinds. Banded in the paler color of each kind the bars have, in the order they are stacked, so none of them is missing from the key. */
+const LeftOut = ({ kinds }: { kinds: Category[] }) => (
+  <span aria-hidden style={{ display: "flex", flexDirection: "column-reverse", gap: 1, width: 18, height: 18, borderRadius: 5, overflow: "hidden", flex: "none" }}>
+    {kinds.map((c) => <span key={c} style={{ flex: 1, background: muted(CATEGORY_COLOR[c]) }} />)}
+  </span>
 );
 
 export function Legend({ shown, left, goal }: { shown: Category[]; left: Category[]; goal: number }) {
@@ -35,7 +37,7 @@ export function Legend({ shown, left, goal }: { shown: Category[]; left: Categor
           {CATEGORY_LABELS[c]}
         </li>
       ))}
-      {left[0] && <li style={{ display: "flex", alignItems: "center", gap: 7, whiteSpace: "nowrap" }}><LeftOut category={left[0]} />Not counted</li>}
+      {left.length > 0 && <li style={{ display: "flex", alignItems: "center", gap: 7, whiteSpace: "nowrap" }}><LeftOut kinds={left} />Not counted</li>}
       {goal > 0 && (
         <li style={{ display: "flex", alignItems: "center", gap: 7 }}>
           <span aria-hidden style={{ width: 16, borderTop: `2px dashed ${C.muted}` }} />
@@ -206,7 +208,7 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
                   <span style={{ color: C.text }}>{duration(picked[c])}</span>
                 </span>
               ))}
-              {skipped > 0 && <span style={{ display: "inline-flex", alignItems: "center", gap: 7, whiteSpace: "nowrap" }}><LeftOut category={left.find((c) => picked.uncounted?.[c])!} />Not counted {duration(skipped)}</span>}
+              {skipped > 0 && <span style={{ display: "inline-flex", alignItems: "center", gap: 7, whiteSpace: "nowrap" }}><LeftOut kinds={left.filter((c) => picked.uncounted?.[c])} />Not counted {duration(skipped)}</span>}
             </div>
           ) : (
             <Legend shown={shown.length || left.length ? shown : ["watching"]} left={left} goal={goal} />
