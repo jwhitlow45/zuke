@@ -230,6 +230,8 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
               style={{ position: "absolute", inset: 0, clipPath: "inset(-40px -20px -4px -4px)", touchAction: "pan-y" }}
               onPointerDown={(e) => { press.current = { x: e.clientX, was: pinned ? active : null, moved: false }; if (!pinned) follow(e); }}
               onPointerMove={(e) => {
+                // Lifted without a click: the press began on one bar and ended on the next, or opened a menu.
+                if (e.pointerType === "mouse" && e.buttons === 0) press.current = null;
                 const p = press.current;
                 if (p && Math.abs(e.clientX - p.x) > 8) p.moved = true;
                 // A drag carries the pick along, even off a pinned bar. A mouse only passing over leaves a pinned bar be.
