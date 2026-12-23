@@ -17,6 +17,7 @@ const { deleteEntry, insertEntry, mediaAlreadyLogged } = await import("../lib/en
 const { updateConnection } = await import("../lib/connections");
 const { changeRule, resolve } = await import("../lib/review");
 const { choices, DAY, dashboard, setCounting } = await import("../lib/stats");
+const { readHistory } = await import("../lib/history");
 const { localDay } = await import("../lib/time");
 const { totpAt, currentStep } = await import("../lib/totp");
 const { anki } = await import("../lib/sources/anki");
@@ -179,6 +180,24 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     await auth.changeLanguages(id, [{ language: "ja", goal_minutes: 45 }, { language: "ko", goal_minutes: null }]);
     assert.deepEqual(await totals(), [600, 600, 2700]);
     await assert.rejects(auth.changeLanguages(id, [{ language: "ja", goal_minutes: null }]), /at least one/);
+  });
+  it("leaves out videos with English subtitles when asked to, but never English ones", async () => {
+    const id = await auth.createAccount({ username: "subtitles", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }, { language: "en", goal_minutes: 60 }], invite: await auth.createInvite(userId, null) });
+    const session = await auth.startVerifiedSession(id, "");
+    const add = (seconds: number, subtitle_language: string | null, more: object = {}) => transaction((db) => insertEntry(db, id, { category: "watching", title: String(subtitle_language), source: "plex", occurred_at: new Date(), seconds, language: "ja", subtitle_language, ...more }));
+    await add(100, "en"); await add(200, "ja"); await add(400, "none"); await add(800, null); await add(1600, "en", { language: "en" });
+    await add(3200, "en", { category: "reading", title: "A book" });
+    const look = async () => dashboard((await auth.userForSession(session))!, null, 7);
+    const numbers = (d: Awaited<ReturnType<typeof look>>) => [d.today.watching, d.today.reading, d.rangeSeconds, d.allTimeSeconds];
+    assert.deepEqual(numbers(await look()), [3100, 3200, 6300, 6300]);
+    await query("UPDATE users SET count_english_subtitles = false WHERE id = $1", [id]);
+    const without = await look();
+    assert.deepEqual(numbers(without), [3000, 3200, 6200, 6200], "what has no subtitles known still counts");
+    assert.deepEqual(without.subtitles.map((s) => [s.name, s.seconds]), [["en", 1600], ["unknown", 800], ["none", 400], ["ja", 200]]);
+    const { rows, totals } = await readHistory((await auth.userForSession(session))!, {}, 1);
+    assert.deepEqual([rows.length, totals.seconds, totals.uncounted, rows.filter((r) => !r.counts).map((r) => r.seconds)], [6, 6200, 100, [100]], "it stays in the history");
+    await setCounting(id, [{ place: "Plex", way: "app", counts: false }]);
+    assert.deepEqual(numbers(await look()), [0, 0, 0, 0], "together with a place left out");
   });
   it("leaves out what somebody does not want counted, and shows it only when asked", async () => {
     const id = await auth.createAccount({ username: "music", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], invite: await auth.createInvite(userId, null) });

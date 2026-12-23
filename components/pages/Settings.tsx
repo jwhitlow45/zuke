@@ -101,21 +101,22 @@ export function Learning({ user }: { user: User }) {
 }
 
 /** Which places add to the time, down to the way they are used, so that music can be left out while podcasts from the same app stay. */
-export function Counting({ choices, show }: { choices: Choice[]; show: boolean }) {
+export function Counting({ choices, show, english }: { choices: Choice[]; show: boolean; english: boolean }) {
   const [list, setList] = useState(choices);
   const [shown, setShown] = useState(show);
+  const [englishCounts, setEnglishCounts] = useState(english);
   // Only what changed is sent, so a page left open cannot undo what was chosen on another device.
   const unsent = useRef<Choice[]>([]);
-  const unsentShow = useRef<boolean>(undefined);
+  const unsentRest = useRef<{ show_uncounted?: boolean; count_english_subtitles?: boolean }>({});
   const { save, saved, error } = useSaver(async () => {
-    const counting = unsent.current, show_uncounted = unsentShow.current;
+    const counting = unsent.current, rest = unsentRest.current;
     unsent.current = [];
-    unsentShow.current = undefined;
+    unsentRest.current = {};
     try {
-      await api("settings", { body: { show_uncounted, counting } });
+      await api("settings", { body: { ...rest, counting } });
     } catch (err) {
       unsent.current = [...counting.filter((c) => !unsent.current.some((u) => samePart(u, c))), ...unsent.current];
-      unsentShow.current ??= show_uncounted;
+      unsentRest.current = { ...rest, ...unsentRest.current };
       throw err;
     }
   });
@@ -150,8 +151,14 @@ export function Counting({ choices, show }: { choices: Choice[]; show: boolean }
       </Card>
       <Card style={{ padding: "6px 16px" }}>
         <label className="switch-row">
+          <span>Videos with English{"\u00a0"}subtitles</span>
+          <input type="checkbox" role="switch" className="switch" checked={englishCounts} onChange={(e) => { setEnglishCounts(e.target.checked); unsentRest.current.count_english_subtitles = e.target.checked; save(undefined); }} />
+        </label>
+      </Card>
+      <Card style={{ padding: "6px 16px" }}>
+        <label className="switch-row">
           <span>Show uncounted sources in{"\u00a0"}graphs<span style={{ display: "block", fontSize: 13, color: C.muted }}>In muted colors, never in{"\u00a0"}totals</span></span>
-          <input type="checkbox" role="switch" className="switch" checked={shown} onChange={(e) => { setShown(e.target.checked); unsentShow.current = e.target.checked; save(undefined); }} />
+          <input type="checkbox" role="switch" className="switch" checked={shown} onChange={(e) => { setShown(e.target.checked); unsentRest.current.show_uncounted = e.target.checked; save(undefined); }} />
         </label>
       </Card>
       <span role="status" style={{ fontSize: 13, color: C.good, minHeight: 20 }}>{saved && "Saved"}</span>

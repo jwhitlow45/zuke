@@ -50,8 +50,12 @@ const ORIGIN = Object.entries(PARTS).map(([name, value]) => `${value} AS ${name}
 export const ORIGIN_KEY = `jsonb_build_array(${Object.values(PARTS).join(", ")})::text`;
 /** Languages somebody no longer learns stay in their history but not in their totals. $4 holds the ones to count. */
 const MINE = "user_id = $1 AND status = 'logged' AND language = ANY($4::text[])";
-/** $5 comes from leftOut(). */
-const COUNTS = `NOT ${ORIGIN_KEY} = ANY($5::text[])`;
+/** Stands among the origins in leftOut() for every video in another language with English subtitles. */
+const ENGLISH_SUBTITLES = "english subtitles";
+/** Whether an entry adds to somebody's time. `out` is the parameter with what leftOut() found. */
+export const countsWithout = (out: string) =>
+  `NOT (${ORIGIN_KEY} = ANY(${out}::text[]) OR ('${ENGLISH_SUBTITLES}' = ANY(${out}::text[]) AND category = 'watching' AND subtitle_language IS NOT DISTINCT FROM 'en' AND language IS DISTINCT FROM 'en'))`;
+const COUNTS = countsWithout("$5");
 const SUMS = `COALESCE(sum(seconds) FILTER (WHERE ${COUNTS}), 0)::int AS seconds, COALESCE(sum(seconds) FILTER (WHERE NOT ${COUNTS}), 0)::int AS uncounted, count(*)::int AS count`;
 
 /** Changes which parts of the log add to somebody's time, and leaves the others as they were. */
@@ -96,14 +100,18 @@ export const originsOf = (userId: string) =>
   query<KeyedOrigin>(`SELECT ${ORIGIN}, ${ORIGIN_KEY} AS key, sum(seconds)::float8 AS seconds, 0 AS uncounted, count(*)::int AS count FROM entries WHERE user_id = $1 AND status = 'logged' GROUP BY 1, 2, 3, 4, 5`, [userId]);
 
 /**
- * What somebody leaves out of their time, as origins to compare entries with.
+ * What somebody leaves out of their time, as origins to compare entries with in countsWithout().
  * Which place an entry belongs to is only known in lib/places.ts, so the choices
  * are turned into what the database can recognize.
  */
 export async function leftOut(userId: string, origins?: KeyedOrigin[]): Promise<string[]> {
-  const parts = await query<Part>("SELECT place, way FROM uncounted WHERE user_id = $1", [userId]);
-  if (parts.length === 0) return [];
-  return (origins ?? (await originsOf(userId))).filter((o) => parts.some((p) => samePart(p, partOf(o)))).map((o) => o.key);
+  const [parts, settings] = await Promise.all([
+    query<Part>("SELECT place, way FROM uncounted WHERE user_id = $1", [userId]),
+    one<{ english: boolean }>("SELECT count_english_subtitles AS english FROM users WHERE id = $1", [userId]),
+  ]);
+  const out = settings?.english === false ? [ENGLISH_SUBTITLES] : [];
+  if (parts.length === 0) return out;
+  return [...out, ...(origins ?? (await originsOf(userId))).filter((o) => parts.some((p) => samePart(p, partOf(o)))).map((o) => o.key)];
 }
 
 export type Choice = Part & { counts: boolean };
@@ -169,7 +177,7 @@ export async function dashboard(user: User, language: string | null, range: Rang
       [...params, addDays(rangeStart, -range), rangeStart],
     ),
     one<{ seconds: number }>(
-      `SELECT COALESCE(sum(seconds), 0)::float8 AS seconds FROM entries WHERE user_id = $1 AND status = 'logged' AND language = ANY($2::text[]) AND NOT ${ORIGIN_KEY} = ANY($3::text[])`,
+      `SELECT COALESCE(sum(seconds), 0)::float8 AS seconds FROM entries WHERE user_id = $1 AND status = 'logged' AND language = ANY($2::text[]) AND ${countsWithout("$3")}`,
       [user.id, counted, out],
     ),
     query<{ day: string }>(`SELECT DISTINCT ${DAY}::text AS day FROM entries WHERE ${MINE} AND ${COUNTS} AND seconds > 0`, params),

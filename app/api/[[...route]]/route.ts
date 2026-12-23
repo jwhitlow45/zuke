@@ -273,6 +273,7 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       if (body.changes !== undefined) await auth.changeLanguages(user.id, body.changes);
       if (body.counting !== undefined) await setCounting(user.id, body.counting);
       if (typeof body.show_uncounted === "boolean") await query("UPDATE users SET show_uncounted = $2 WHERE id = $1", [user.id, body.show_uncounted]);
+      if (typeof body.count_english_subtitles === "boolean") await query("UPDATE users SET count_english_subtitles = $2 WHERE id = $1", [user.id, body.count_english_subtitles]);
       if (typeof body.highlight_everywhere === "boolean") await query("UPDATE users SET highlight_everywhere = $2 WHERE id = $1", [user.id, body.highlight_everywhere]);
       if (body.today_range !== undefined) {
         if (!isRange(body.today_range)) throw new InvalidInput("Choose 7, 30, or 90 days, or a year.");

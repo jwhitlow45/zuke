@@ -5,7 +5,7 @@ import { minutesBetween } from "./format";
 import type { HistoryFilter } from "./historyFilter";
 import { opening, type OpenFrom, type Opening } from "./opening";
 import { addUpPlaces, partOf, type Origin, type Way } from "./places";
-import { DAY, leftOut, ORIGIN_KEY, originsOf, PLAYED, placesUsed } from "./stats";
+import { countsWithout, DAY, leftOut, ORIGIN_KEY, originsOf, PLAYED, placesUsed } from "./stats";
 import { timeOfDay } from "./time";
 
 /** History's part of the database: a page of entries narrowed by a filter, and what there is to narrow by. */
@@ -64,7 +64,7 @@ export async function readHistory(user: User, filter: HistoryFilter, page: numbe
   const params: unknown[] = [user.id, user.timezone, user.day_start_hour, out, learning];
   const add = (value: unknown) => `$${params.push(value)}`;
   // A language somebody no longer learns stays here, but adds to nothing on the dashboard either.
-  const counts = `(NOT ${ORIGIN_KEY} = ANY($4::text[]) AND COALESCE(language = ANY($5::text[]), false))`;
+  const counts = `(${countsWithout("$4")} AND COALESCE(language = ANY($5::text[]), false))`;
   const where = ["user_id = $1", "status = 'logged'"];
   if (filter.q) where.push(`strpos(lower(title || ' ' || COALESCE(series, '')), lower(${add(filter.q)})) > 0`);
   if (filter.from) where.push(`${DAY} >= ${add(filter.from)}::date`);

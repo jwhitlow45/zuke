@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS users (
 );
 -- Draw what is left out of the time in the graphs anyway, in muted colors.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS show_uncounted BOOLEAN NOT NULL DEFAULT false;
+-- Videos in another language with English subtitles stay in the log, but only count if this is on.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS count_english_subtitles BOOLEAN NOT NULL DEFAULT true;
 -- How many days Today shows when its address names none.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS today_range INT NOT NULL DEFAULT 7 CHECK (today_range IN (7, 30, 90, 365));
 -- Colors of the app. Theme names are in lib/themes.ts, and appearance is light, dark, or as the device is set.

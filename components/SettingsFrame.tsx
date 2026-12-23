@@ -42,7 +42,7 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
             (SELECT count(*)::int FROM language_rules WHERE user_id = $1) AS choices,
             (SELECT count(*)::int FROM api_tokens WHERE user_id = $1) AS shortcuts,
             (SELECT string_agg(name, ', ' ORDER BY created_at) FROM connections WHERE user_id = $1 AND type = ANY($2::text[])) AS decks,
-            (SELECT count(*)::int FROM uncounted WHERE user_id = $1) AS uncounted,
+            (SELECT count(*)::int FROM uncounted WHERE user_id = $1) + (SELECT (NOT count_english_subtitles)::int FROM users WHERE id = $1) AS uncounted,
             (SELECT highlight_everywhere FROM users WHERE id = $1) AS everywhere,
             (SELECT count(*)::int FROM users) AS people`,
     [user.id, WITH_DECKS],

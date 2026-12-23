@@ -64,8 +64,8 @@ const SECTIONS: Record<string, Section> = {
   counting: {
     title: "What counts", note: <>Turn off what should not count towards your goal and totals, such as{"\u00a0"}music. It{"\u00a0"}stays in{"\u00a0"}History.</>,
     show: async (user) => {
-      const [list, settings] = await Promise.all([choices(user.id), one<{ show_uncounted: boolean }>("SELECT show_uncounted FROM users WHERE id = $1", [user.id])]);
-      return <Counting choices={list} show={settings!.show_uncounted} />;
+      const [list, settings] = await Promise.all([choices(user.id), one<{ show_uncounted: boolean; count_english_subtitles: boolean }>("SELECT show_uncounted, count_english_subtitles FROM users WHERE id = $1", [user.id])]);
+      return <Counting choices={list} show={settings!.show_uncounted} english={settings!.count_english_subtitles} />;
     },
   },
   choices: {
