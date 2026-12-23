@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { escapeHtml } from "@/lib/cards";
 import { plural, together } from "@/lib/format";
 import { languageName } from "@/lib/languages";
@@ -29,6 +29,25 @@ function ankiMobile(w: WordView): string {
   return `anki://x-callback-url/addnote?${Object.entries(fields).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&")}`;
 }
 
+/** Plays the sentence as it was said in the video. */
+function Listen({ word: w }: { word: WordView }) {
+  const audio = useRef<HTMLAudioElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const toggle = () => {
+    const el = audio.current!;
+    if (playing) return el.pause();
+    el.currentTime = 0;
+    void el.play().catch(() => setPlaying(false));
+  };
+  const label = playing ? "Stop" : "Listen to the sentence";
+  return (
+    <>
+      <button type="button" className="button small bare" aria-label={label} title={label} onClick={toggle}><Icon d={playing ? ICON.pause : ICON.sound} /></button>
+      <audio ref={audio} src={`/api/words/${w.id}/audio`} preload="none" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
+    </>
+  );
+}
+
 function Row({ word: w, showLanguage, phone, deckName }: { word: WordView; showLanguage: boolean; phone: "ios" | "share" | null; deckName: (deck: string) => string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -53,7 +72,9 @@ function Row({ word: w, showLanguage, phone, deckName }: { word: WordView; showL
         <div style={{ paddingBottom: 12, display: "grid", gap: 10 }}>
           {failed && <Notice tone="error">{failed.name}: {failed.error}</Notice>}
           {error && <Notice tone="error">{error}</Notice>}
+          {w.audio_error && <p style={{ fontSize: 14, color: C.muted }}>No audio. {w.audio_error}</p>}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            {w.audio && <Listen word={w} />}
             {w.url && <Link className="button small" href={w.url.replace("https://www.youtube.com/watch?v=", "/watch?v=")}><Icon d={ICON.play} size={15} />Watch again</Link>}
             {phone === "ios" && <a className="button small" href={ankiMobile(w)}>AnkiMobile</a>}
             {phone && <button type="button" className="button small" onClick={() => void navigator.share({ title: w.word, text: [w.reading, w.meaning, w.sentence].filter(Boolean).join("\n") }).catch(() => {})}><Icon d={ICON.share} size={16} />Share</button>}

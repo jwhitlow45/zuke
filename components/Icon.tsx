@@ -23,6 +23,8 @@ export const ICON = {
   download: "M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14",
   timer: "M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.5 2.5M9.5 2.5h5",
   pause: "M9 5.5v13M15 5.5v13",
+  /** A loudspeaker, for hearing a sentence. */
+  sound: "M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9.2a4 4 0 0 1 0 5.6M18.3 6.5a8 8 0 0 1 0 11",
   plus: "M12 5v14M5 12h14",
   minus: "M5 12h14",
   /** The same screen with lines of text as the player's subtitles button, so the two read as related. */
