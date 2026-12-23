@@ -6,7 +6,7 @@ import { available, body, finish, serve, standInFor } from "./helpers.mts";
 const { pool, query, ready, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { encrypt } = await import("../lib/crypto");
-const { open } = await import("../lib/connections");
+const { open, updateConnection } = await import("../lib/connections");
 const { ankiFile, sentenceHtml } = await import("../lib/cards");
 const { deliverWords, knownWords, listWords, removeWord, saveWord } = await import("../lib/words");
 const { createDeck, listDecks, removeDeck, renameDeck, wordDeckChoices } = await import("../lib/decks");
@@ -58,6 +58,22 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     assert.equal(lines[0], "#separator:tab");
     assert.ok(lines.some((l) => l.startsWith("食べる\tたべる\tto eat\tりんごを<b>食べたい</b>")));
     assert.ok(lines.slice(4, 6).every((l) => l.split("\t").length === 7));
+  });
+
+  it("sends what Anki refused again once another note type is chosen", async () => {
+    const url = await serve(async (req, res) => {
+      const { action, params } = JSON.parse(await body(req));
+      const result = { deckNames: ["Mine"], modelNames: ["Rules", "Basic"], modelFieldNames: params?.modelName === "Basic" ? ["Front", "Back"] : ["Kanji number"], addNote: 1 }[action as string] ?? null;
+      res.end(JSON.stringify({ result, error: null }));
+    });
+    const c = await connect("anki", { url, noteType: "Rules", wordDeck: "Mine" });
+    await deliverWords(c);
+    assert.ok((await sent(c)).every((d) => /Choose another note type/.test(d.error ?? "")));
+    await updateConnection({ id: userId } as never, c.id, { config: { url, noteType: "Basic", wordDeck: "Mine" } });
+    const [row] = await query<Parameters<typeof open>[0]>("SELECT * FROM connections WHERE id = $1", [c.id]);
+    await deliverWords(open(row!));
+    assert.deepEqual((await sent(c)).map((d) => d.error), [null, null]);
+    await query("DELETE FROM connections WHERE id = $1", [c.id]);
   });
 
   it("makes Anki cards once, in a deck for each language", async () => {

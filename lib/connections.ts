@@ -237,6 +237,8 @@ export async function updateConnection(actor: Actor, id: string, input: Connecti
                         OR COALESCE(config->>'account', '') IS DISTINCT FROM COALESCE($3::jsonb->>'account', '') THEN state - 'history' ELSE state END WHERE id = $1`,
       [id, next.name, JSON.stringify(next.config), next.secret ? encrypt(next.secret) : null, next.allow_private],
     );
+    // What the app refused was put down to these settings, such as a note type without a field for the word.
+    await query("DELETE FROM word_deliveries WHERE connection_id = $1 AND error IS NOT NULL", [id]);
     // A deck first set to the wrong language takes its past along to the right one.
     const before = existing.type === "anki" ? deckMap(existing.config) : {};
     for (const [deck, language] of Object.entries(deckMap(next.config))) {

@@ -291,7 +291,7 @@ CREATE TABLE IF NOT EXISTS dictionary_versions (
 DELETE FROM dictionary_versions WHERE language = 'ja' AND loaded_at < '2026-12-21 22:00+00';
 -- The others, loaded before then, name an unusual form for many words, and
 -- Chinese lacks nearly every simplified character that stands alone.
-DELETE FROM dictionary_versions WHERE language <> 'ja' AND loaded_at < '2026-12-24 00:00+00';
+DELETE FROM dictionary_versions WHERE language <> 'ja' AND loaded_at < '2026-12-23 02:30+00';
 
 -- Every language other than Japanese, from Wiktionary. Loaded by the worker for
 -- the languages somebody studies. `key` is the spelling a lookup compares, with
