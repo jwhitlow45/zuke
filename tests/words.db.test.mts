@@ -708,7 +708,7 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     assert.equal((await first("ねえあとは", "から"))[0], "ね");
     // A tap on the わ of 使わない looks up the word it is part of, and says how it was changed.
     assert.deepEqual(await first("わないで", "言葉は多分使"), ["使う", "使わないで", 1]);
-    assert.deepEqual((await lookupAt("わないで", "言葉は多分使", "ja")).results[0]!.steps, ["negative"]);
+    assert.deepEqual((await lookupAt("わないで", "言葉は多分使", "ja")).results[0]!.steps, ["negative", "without doing"]);
     // Even when the caption broke the line in the middle of it.
     assert.deepEqual(await first("てね", "お茶をたくさん準備し"), ["準備", "準備して", 3]);
     // The 分 of 15分 is minutes.
@@ -761,8 +761,8 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     // The よし of よし、決まり and the えい of a swing are cheers, not old forms of 良い.
     assert.deepEqual(await best("よし、決まり"), ["よし", "よし", "", "alright"]);
     assert.deepEqual(await best("えい！", "私も"), ["えい", "えい", "", "hyah!"]);
-    // The そう of 楽しそう seems. After a noun it is "so", as in captions without commas.
-    assert.deepEqual(await best("そうだね", "楽し"), ["そう", "そう", "", "appearing that"]);
+    // The そう of 楽しそう is part of the word. After a noun it is "so", as in captions without commas.
+    assert.deepEqual(await best("そうだね", "楽し"), ["楽しい", "楽しそう", "looks", "fun"]);
     assert.deepEqual(await best("そう皆さん", "音楽"), ["然う", "そう", "", "in that way"]);
     // ん？ asks, and the んですね of やったんですね is not 脛, a shin.
     assert.deepEqual(await best("ん？ なに"), ["ん", "ん", "", "huh?"]);
@@ -770,6 +770,31 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     // The past だ of 学んだ belongs to its verb. The か of どうかな wonders, not "please".
     assert.deepEqual(await best("学んだ"), ["学ぶ", "学んだ", "past", "to study"]);
     assert.deepEqual(await best("どうかな"), ["如何", "どう", "", "how"]);
+  });
+
+  it("knows quick and rough speech, and verbs in kana, for the words they are", async () => {
+    const sense = (pos: string[], gloss: string, notes: string[] = []) => ({ pos, notes, glosses: [gloss] });
+    const words: [number, boolean, string[], string[], ReturnType<typeof sense>[]][] = [
+      [300, true, ["凄い"], ["すごい"], [sense(["adj-i"], "amazing", ["uk"])]], [301, true, ["行く"], ["いく"], [sense(["v5k-s", "vi"], "to go")]], [302, true, ["見る"], ["みる"], [sense(["v1", "vt"], "to see")]],
+      [303, false, ["海松"], ["みる"], [sense(["n"], "sea staghorn", ["uk"])]], [304, true, ["受ける"], ["うける"], [sense(["v1", "vt"], "to receive")]], [305, true, ["受け取る"], ["うけとる"], [sense(["v5r", "vt"], "to accept")]],
+      [306, true, ["吸う"], ["すう"], [sense(["v5u", "vt"], "to breathe in")]], [307, false, ["済みません"], ["すいません"], [sense(["int"], "excuse me", ["uk"])]], [308, true, ["聞く"], ["きく"], [sense(["v5k", "vt"], "to hear")]],
+    ];
+    await query("INSERT INTO dictionary_entries (id, common, data) SELECT * FROM unnest($1::int[], $2::boolean[], $3::jsonb[])", [words.map((w) => w[0]), words.map((w) => w[1]), words.map(([, , kanji, kana, senses]) => JSON.stringify({ kanji, kana, senses }))]);
+    const terms = words.flatMap(([id, , kanji, kana]) => [...kanji, ...kana].map((t) => [t, id] as const));
+    await query("INSERT INTO dictionary_terms (term, entry_id) SELECT * FROM unnest($1::text[], $2::int[])", [terms.map((t) => t[0]), terms.map((t) => t[1])]);
+    const best = async (text: string, before = "") => {
+      const found = (await lookupAt(text, before, "ja")).results[0];
+      return found && [found.word, found.matched, found.conjugation?.steps.map((s) => s.form).join(" ")];
+    };
+    assert.deepEqual(await best("すげえ！"), ["凄い", "すげえ", "rough"]);
+    assert.deepEqual(await best("行こっか。", "そろそろ"), ["行く", "行こっか", "shall-we"]);
+    // Not 海松, seaweed, which is also みる and usually in kana.
+    assert.deepEqual(await best("みた。", "映画を"), ["見る", "みた", "past"]);
+    // Not 受ける as うけておった.
+    assert.deepEqual(await best("うけとった。", "電報を"), ["受け取る", "うけとった", "past"]);
+    assert.deepEqual(await best("すいませんでした", "お邪魔して"), ["済みません", "すいません", undefined]);
+    // Everybody, not "don't try to hear".
+    assert.deepEqual(await best("聞いてみんな喜んだ", "知らせを"), ["聞く", "聞いて", "te"]);
   });
 
   it("says how to recognize saved words, once for each word", async () => {

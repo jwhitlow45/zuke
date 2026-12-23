@@ -47,6 +47,14 @@ verb("polite negative past", [], "ませんでした", 1, "ませんでした", 
 verb("polite volitional", [], "ましょう", 1, "ましょう", "きましょう", "しましょう");
 verb("want to", ["adj-i"], "たい", 1, "たい", "きたい", "したい");
 verb("wants to", ["v5"], "たがる", 1, "たがる", "きたがる", "したがる");
+// 分かんない, 信じらんない.
+add("negative", ["adj-i"], "v5", "んない>る");
+add("negative", ["adj-i"], "v1", "んない>れる");
+add("do not", [], "v5", "んな>る");
+add("do not", [], "v1", "んな>る");
+add("do not", [], "vs", "すんな>する");
+verb("looks like", [], "そう", 1, "そう", "きそう", "しそう");
+verb("shall we", [], "よっか", 3, "っか", "こよっか", "しよっか");
 verb("while", [], "ながら", 1, "ながら", "きながら", "しながら");
 verb("too much", ["v1"], "すぎる", 1, "すぎる", "きすぎる", "しすぎる");
 verb("easy to", ["adj-i"], "やすい", 1, "やすい", "きやすい", "しやすい");
@@ -79,6 +87,7 @@ for (const [name, te, de, needs] of [
 // Helpers that attach to the te form, so 食べている unwinds to 食べて and then to 食べる.
 const helper = (name: string, needs: WordClass, pairs: string) => add(name, [needs], "te", pairs);
 helper("ongoing", "v1", "ている>て でいる>で てる>て でる>で");
+add("ongoing", [], "te", "てん>て でん>で");
 helper("humble ongoing", "v5", "ておる>て でおる>で とる>て どる>で");
 helper("finish / regret", "v5", "てしまう>て でしまう>で ちゃう>て じゃう>で ちまう>て じまう>で");
 helper("in advance", "v5", "ておく>て でおく>で とく>て どく>で");
@@ -98,7 +107,12 @@ add("adverb", [], "adj-i", "く>い");
 add("if", [], "adj-i", "ければ>い かったら>い");
 add("-ness", [], "adj-i", "さ>い");
 add("looks", [], "adj-i", "そう>い");
-add("casual negative", [], "adj-i", "ねえ>ない ねぇ>ない");
+add("looks", [], "adj-i", "なさそう>ない よさそう>いい よさそう>よい");
+// Said roughly: すげえ, 食いてえ, わりい.
+for (const [said, endings] of Object.entries({ け: "かい こい こいい", げ: "がい ごい", せ: "さい そい", て: "たい とい", ね: "ない", べ: "ばい", ぺ: "ぽい", め: "まい", れ: "らい ろい", え: "よい", り: "るい", み: "むい", ち: "つい" })) {
+  for (const long of "りみち".includes(said) ? ["い", "ぃ", "ー"] : ["え", "ぇ", "ー", "ぇー", "えー"]) add("rough speech", [], "adj-i", endings.split(" ").map((e) => `${said}${long}>${e}`).join(" "));
+}
+add("rough speech", [], "adj-i", "え>い ぇ>い");
 add("must", [], "adj-i", "なきゃ>ない なくちゃ>ない");
 // Most する verbs are listed in the dictionary as plain nouns.
 add("する verb", ["vs"], "vs-noun", "する>");

@@ -181,6 +181,10 @@ function joinsPrevious(prev: Token, t: Token): boolean {
   if (t.pos === "形容詞" && (t.detail === "非自立" || t.detail === "接尾")) return inflects(prev) && !copula(prev) && !teForm(prev);
   // Nothing but a helper verb follows a て: the です of 食べてです is its own word.
   if (!inflects(prev) || teForm(prev)) return false;
+  // The そう of 降りそう and 楽しそう, seeming, but not the one of 降るそう, hearing that.
+  if (t.surface === "そう" && t.detail === "接尾") return !copula(prev) && prev.form !== "基本形";
+  // After a word that is whole without them, these say something of their own: 行くべき, 行くらしい.
+  if (t.base === "べし" || t.base === "らしい") return false;
   // です and だ are words of their own after anything, or tapping the です of 楽しかったです would find 楽しい.
   if (t.pos === "助動詞") return !copula(t);
   if (t.pos !== "助詞") return false;
