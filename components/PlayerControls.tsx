@@ -110,7 +110,7 @@ export function PlayerControls({ video, controls, playing, position, length, onS
       if (typing(e)) return;
       const k = e.key.toLowerCase();
       // A button with focus already answers these, and would answer twice.
-      if ((k === " " || k === "enter") && (e.target as HTMLElement).closest("button, a, [role=button]")) return;
+      if ((k === " " || k === "enter") && (e.target as HTMLElement).closest("button, a, [role=button], [role=switch]")) return;
       const action = { " ": toggle, k: toggle, arrowleft: () => skip(-5), arrowright: () => skip(5), j: () => skip(-10), l: () => skip(10), m: () => { if (video.current) video.current.muted = !video.current.muted; }, "<": () => stepSpeed(-1), ">": () => stepSpeed(1) }[k];
       if (!action || screen?.lookingUp) return;
       e.preventDefault();

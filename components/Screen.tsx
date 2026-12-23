@@ -271,7 +271,8 @@ export const useScreen = () => useContext(ScreenContext);
 export const typing = (e: KeyboardEvent) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return true;
   const el = e.target as HTMLElement | null;
-  return Boolean(el?.closest("input, textarea, select, [contenteditable]"));
+  // A slider or a switch keeps focus after a click, and takes no letters.
+  return Boolean(el?.closest("input:not([type=range], [type=checkbox]), textarea, select, [contenteditable]"));
 };
 
 export function FullScreenIcon({ full }: { full: boolean }) {
