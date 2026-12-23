@@ -40,7 +40,7 @@ export async function standInFor(handler: (host: string, path: string, req: http
   });
   const real = https.request;
   https.request = ((url: URL, options: http.RequestOptions, done: (res: http.IncomingMessage) => void) =>
-    http.request(new URL(url.pathname + url.search, local), { ...options, lookup: undefined, headers: { ...options.headers, "x-meant-for": url.hostname } }, done)) as typeof https.request;
+    http.request(new URL(url.pathname + url.search, local), { ...options, agent: undefined, lookup: undefined, headers: { ...options.headers, "x-meant-for": url.hostname } }, done)) as typeof https.request;
   return () => { https.request = real; };
 }
 

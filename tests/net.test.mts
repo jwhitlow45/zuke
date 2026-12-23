@@ -17,3 +17,18 @@ it("states the length of what it sends, which AnkiConnect requires", async () =>
     server.close();
   }
 });
+
+it("refuses a private address by name, also right after a connection that may use it", async () => {
+  const server = http.createServer((_, res) => res.end("{}"));
+  await new Promise<void>((r) => server.listen(0, "localhost", r));
+  try {
+    const url = `http://localhost:${(server.address() as AddressInfo).port}`;
+    await assert.rejects(requestJson(url, { allowPrivate: false }), /private network/);
+    await requestJson(url, { allowPrivate: true });
+    // Its socket is still open for the next request to the same host, and no name is looked up for that one.
+    await assert.rejects(requestJson(url, { allowPrivate: false }), /private network/);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});

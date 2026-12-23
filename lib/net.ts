@@ -42,6 +42,14 @@ const publicOnly: LookupFunction = (hostname, options, callback) =>
     callback(null, addresses[0]!.address, addresses[0]!.family);
   });
 
+/**
+ * Node hands an open connection to the next request for the same host, and then
+ * looks nothing up. So requests that may not reach a private address never share
+ * connections with those that may.
+ */
+const publicHttp = new http.Agent({ keepAlive: true, timeout: 5000 });
+const publicHttps = new https.Agent({ keepAlive: true, timeout: 5000 });
+
 export type RequestOptions = {
   allowPrivate: boolean;
   method?: string;
@@ -75,6 +83,7 @@ export async function openStream(address: string, options: Omit<RequestOptions, 
         method: options.method ?? "GET",
         headers: { "User-Agent": "Zuke", ...options.headers },
         lookup: options.allowPrivate ? undefined : publicOnly,
+        agent: options.allowPrivate ? undefined : url.protocol === "https:" ? publicHttps : publicHttp,
         signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(options.timeoutMs ?? 15_000)]) : AbortSignal.timeout(options.timeoutMs ?? 15_000),
       },
       (res) => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: res, url: url.href }),
