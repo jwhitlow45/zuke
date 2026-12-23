@@ -49,6 +49,7 @@
   function report(over = false) {
     if (!now || now.seconds < 1) return;
     Object.assign(now, { sent: now.seconds, over });
+    const { session: reported } = now;
     const session = navigator.mediaSession?.metadata;
     // Titles arrive late on some sites, so they are read again for every report.
     chrome.runtime.sendMessage({
@@ -57,6 +58,9 @@
         url: now.url, top: window === window.top, page: document.title, heading: text("h1"), show: text('a[href*="/series/"]'), playing: known,
         session_title: session?.title || null, session_artist: session?.artist || null, session_album: session?.album || null,
       },
+    }).then((answer) => {
+      // Only Zuke knows when this person's day ends. What was sent so far stays with the day before, as after a video paused overnight.
+      if (answer?.renew && now?.session === reported) now = { ...now, session: uniqueName(), started: Date.now(), seconds: now.seconds - now.sent, sent: 0, over: false };
     }).catch(() => {});
   }
 
@@ -67,7 +71,7 @@
     // Taking a site off the list also stops the pages of it that are open.
     const media = globalThis.zukeTracks ? playingNow() : null;
     if (!media) {
-      if (now && now.sent !== now.seconds) report(true);
+      if (now && (!now.over || now.sent !== now.seconds)) report(true);
       last = null;
       return;
     }

@@ -5,6 +5,7 @@ import { available, finish } from "./helpers.mts";
 const { pool, query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { recordBrowsing, withoutSite } = await import("../lib/browser");
+const { deleteEntry } = await import("../lib/entries");
 const { packExtension } = await import("../lib/extension");
 const { resolve } = await import("../lib/review");
 const { dashboard } = await import("../lib/stats");
@@ -112,6 +113,16 @@ describe("time watched in a browser", { skip: !available && "no Postgres on loca
     } finally {
       globalThis.fetch = real;
     }
+  });
+
+  it("asks for a new viewing once the day of this one is over, unless it was deleted", async () => {
+    const yesterday = report({ url: "https://tver.jp/episodes/night", page: "夜のドラマ | TVer", started: Date.now() - 26 * 3_600_000, seconds: 300 });
+    assert.equal((await recordBrowsing(user, yesterday)).renew, true);
+    const [{ id }] = await query<{ id: string }>("SELECT id FROM entries WHERE external_id = $1", [`browser:${yesterday.session}`]) as [{ id: string }];
+    await deleteEntry(user.id, id);
+    const { tracked, renew } = await recordBrowsing(user, yesterday);
+    assert.deepEqual([tracked, !!renew], [false, false]);
+    assert.ok(!(await recordBrowsing(user, report({ url: "https://tver.jp/episodes/day", page: "昼のドラマ | TVer", started: Date.now() - 1000, seconds: 40 }))).renew);
   });
 
   it("keeps running totals, and refuses nonsense", async () => {

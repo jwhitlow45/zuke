@@ -57,7 +57,9 @@ void get("worn", null).then((worn) => worn && putOn(worn.picture)).catch(() => {
 /** The tab each viewing is in, for what its icon says. Reports of others wait from before this script started. */
 const tabs = new Map();
 
-async function flush() {
+/** Sends everything that waits, and gives back what Zuke said about one viewing. */
+async function flush(asked) {
+  let said = null;
   // Each report carries the full total so far, so only the newest of each viewing is worth keeping.
   const unsent = await get("unsent", {});
   let problem = null;
@@ -65,6 +67,7 @@ async function flush() {
   for (const [session, report] of to ? Object.entries(unsent).slice(-50) : []) {
     try {
       const answer = await send(report, to);
+      if (session === asked) said = answer;
       // A newer one can have come in meanwhile.
       await changeUnsent((left) => { if (left[session]?.seconds === report.seconds && left[session].over === report.over) delete left[session]; });
       await wear(answer.vessel, to.origin).catch(() => {});
@@ -78,6 +81,7 @@ async function flush() {
     }
   }
   await chrome.storage.local.set({ problem });
+  return said;
 }
 
 /** The Zuke page itself asks for the key, since only it knows who is signed in. */
@@ -111,7 +115,8 @@ chrome.runtime.onMessage.addListener(({ report, connect: wanted, count, stop }, 
   if (!report.top) Object.assign(report, { url: sender.tab?.url ?? report.url, page: sender.tab?.title ?? report.page });
   if (sender.tab) tabs.set(report.session, sender.tab.id);
   // Written down at once, because the browser can stop this script while it waits for Zuke.
-  void changeUnsent((unsent) => { unsent[report.session] = report; }).then(() => inTurn(flush));
+  changeUnsent((unsent) => { unsent[report.session] = report; }).then(() => inTurn(() => flush(report.session))).then(answer, () => answer(null));
+  return true;
 });
 
 async function startCounting(match) {
@@ -150,5 +155,5 @@ async function countAddedSites() {
   for (const match of origins) if (!others.includes(match)) await startCounting(match);
 }
 
-chrome.runtime.onStartup.addListener(() => { void inTurn(countAddedSites); void inTurn(flush); });
+chrome.runtime.onStartup.addListener(() => { void inTurn(countAddedSites); void inTurn(() => flush()); });
 chrome.runtime.onInstalled.addListener(() => { void inTurn(countAddedSites); void chrome.action.setBadgeBackgroundColor({ color: "#4a5bd0" }); void chrome.action.setBadgeTextColor({ color: "#ffffff" }); });

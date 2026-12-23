@@ -113,6 +113,11 @@ describe("the extension's reports", () => {
     await settle();
     assert.equal(sites.size, 1);
   });
+
+  it("passes on to the page that a new day began", async () => {
+    const { tell } = background(() => ({ tracked: true, renew: true }));
+    assert.equal((await tell({ report: report("one") }))?.renew, true);
+  });
 });
 
 describe("the extension's counting", () => {
@@ -149,6 +154,24 @@ describe("the extension's counting", () => {
     return { location, play, total, reports, wait: (ms: number) => { now += ms; }, clock: () => now, known: (detail: object | null) => heard["zuke-playing"]!({ detail: JSON.stringify(detail) }) };
   }
 
+  it("counts a new viewing from where Zuke says that a new day began", async () => {
+    const media = new HTMLMediaElement();
+    let today = Infinity;
+    const { play, total, wait, clock } = page("https://tver.jp/episodes/a", media, ({ started }) => ({ tracked: true, renew: started < today }));
+    today = 0;
+    await play(301);
+    media.paused = true;
+    await play(2);
+    wait(9 * 3_600_000);
+    media.paused = false;
+    today = clock();
+    await play(200);
+    const [before, after, ...more] = total();
+    assert.equal(more.length, 0);
+    assert.ok(before!.seconds >= 300 && before!.seconds <= 302, `${before!.seconds} s on the first day`);
+    assert.ok(after!.started >= today && after!.seconds > 175, `${after!.seconds} s on the second day`);
+    assert.ok(before!.seconds + after!.seconds <= 500, "nothing twice");
+  });
 
 
 

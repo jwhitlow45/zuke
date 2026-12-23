@@ -25,7 +25,8 @@ export function withoutSite(title: string, site: string): string {
   return title.slice(0, end).replace(new RegExp(`\\s+on ${site.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"), "").replace(/^watch\s+(?=\S)/i, "").trim() || title;
 }
 
-export type Watched = { tracked: boolean; title: string | null; reason?: string };
+/** `renew` asks the extension to count from here as a new viewing, because the day this one belongs to is over. */
+export type Watched = { tracked: boolean; title: string | null; reason?: string; renew?: boolean };
 
 export async function recordBrowsing(user: User, input: Record<string, unknown>): Promise<Watched> {
   const session = String(input.session ?? "");
@@ -45,8 +46,9 @@ export async function recordBrowsing(user: User, input: Record<string, unknown>)
   const verdict = judge(observed, await languageContext(user.id, null));
   if (verdict.status === "skipped") return { tracked: false, title: observed.title, reason: verdict.language_reason ?? undefined };
   if (seconds >= 30) {
-    const { tracked, reason } = await countViewing(user, { ...verdict, category: observed.category, title: observed.title, source: "browser", occurred_at: started, seconds, external_id: `browser:${session}` });
-    return { tracked, title: observed.title, reason };
+    const { tracked, reason, renew } = await countViewing(user, { ...verdict, category: observed.category, title: observed.title, source: "browser", occurred_at: started, seconds, external_id: `browser:${session}` });
+    // Not after somebody deleted it, since the same video would come back by itself.
+    return { tracked, title: observed.title, reason, ...(tracked && renew && { renew }) };
   }
   return { tracked: true, title: observed.title, reason: verdict.status === "review" ? "Zuke is not sure about the language. Answer once in History." : undefined };
 }
