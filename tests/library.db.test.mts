@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
-import { available, finish, serve, standInFor } from "./helpers.mts";
+import { available, body, finish, serve, standInFor } from "./helpers.mts";
 
 const { pool, query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -12,8 +12,9 @@ const media = await import("../lib/media");
 const { youtubeTranscript } = await import("../lib/transcripts");
 const { recordWatching } = await import("../lib/player");
 const { deleteEntry } = await import("../lib/entries");
-const { audioOf, audioReply, readMoment } = await import("../lib/clips");
-const { saveWord, listWords } = await import("../lib/words");
+const { AudioPending, audioOf, audioReply, fetchNextClip, readMoment } = await import("../lib/clips");
+const { open } = await import("../lib/connections");
+const { deliverWords, listWords, removeWord, saveWord } = await import("../lib/words");
 const { chooseEntries, findFiles, likeness, seasonIn } = await import("../lib/sources/jimaku");
 type User = import("../lib/auth").User;
 
@@ -69,6 +70,94 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
     await connect("jimaku", {});
   });
   after(() => finish(() => pool().end()));
+
+  it("fetches the audio of a sentence from YouTube in line, and only where that is turned on", async () => {
+    const bin = await mkdtemp(path.join(tmpdir(), "zuke-ffmpeg-"));
+    const { PATH } = process.env, { warn } = console;
+    const script = async (name: string, code: string) => { await writeFile(path.join(bin, name), `#!${process.execPath}\nconst fs = require("node:fs"), a = process.argv.slice(2), at = (k) => a[a.indexOf(k) + 1], here = ${JSON.stringify(`${bin}/`)};\n${code}\n`); await chmod(path.join(bin, name), 0o755); };
+    await script("yt-dlp", `
+      const fail = (why) => { console.error("ERROR: [youtube] " + why); process.exit(1); };
+      fs.appendFileSync(here + "asked", a.at(-1).slice(-11) + " ");
+      if (fs.existsSync(here + "busy")) fail("x: HTTP Error 429: Too Many Requests");
+      if (a.at(-1).endsWith("dubbedonly1")) fail("dubbedonly1: Requested format is not available. Use --list-formats");
+      fs.writeFileSync(at("--output").replace("%(ext)s", "webm"), [at("--format"), at("--download-sections"), a.includes("--force-keyframes-at-cuts")].join("|"));`);
+    await script("ffmpeg", `process.stdout.write([at("-protocol_whitelist"), at("-ss"), at("-t"), fs.readFileSync(at("-i"), "utf8")].join("|").padEnd(600));`);
+    process.env.PATH = `${bin}:${PATH}`;
+    console.warn = () => {};
+    const asked = async () => (await readFile(path.join(bin, "asked"), "utf8").catch(() => "")).split(" ").filter(Boolean);
+    const folders = async () => (await readdir(tmpdir())).filter((f) => f.startsWith("zuke-clip-")).length;
+    const left = await folders();
+    const save = (word: string, youtube: string, start = 12.3) => saveWord(user.id, { language: "ja", word, sentence: "", heard_at: { youtube, start, end: start + 2.7 } });
+    const cards: string[] = [];
+    const url = await serve(async (req, res) => {
+      const { action, params } = JSON.parse(await body(req));
+      if (action === "addNote") cards.push(params.note.fields.Picture);
+      res.end(JSON.stringify({ error: null, result: { deckNames: ["D"], modelNames: ["Zuke"], modelFieldNames: ["Word", "Picture"], addNote: 9 }[action as string] ?? null }));
+    });
+    let now = Date.now();
+    try {
+      const id = await save("音", "KGeaBQJ4P74");
+      assert.equal(await audioOf(id), null);
+      assert.deepEqual([await fetchNextClip(now), await asked()], [[], []]);
+
+      process.env.EXPERIMENTAL_YOUTUBE_AUDIO = "true";
+      const [row] = await query<Parameters<typeof open>[0]>("INSERT INTO connections (user_id, type, name, config, secret, allow_private) VALUES ($1, 'anki', 'Anki', $2, $3, true) RETURNING *", [user.id, JSON.stringify({ url, wordDeck: "D" }), encrypt("key")]);
+      await deliverWords(open(row!));
+      // The card waits, and the site itself asks YouTube for nothing.
+      assert.deepEqual([cards, await asked()], [[], []]);
+      await assert.rejects(audioOf(id), AudioPending);
+      assert.deepEqual(await fetchNextClip(now), [{ id, user_id: user.id }]);
+      const file = "file|0.00|2.70|bestaudio[language^=?ja]|*12.30-15.00|true";
+      assert.equal((await audioOf(id))!.toString().trimEnd(), file);
+      await deliverWords(open(row!));
+      assert.deepEqual(cards, [`[sound:zuke-${id}.mp3]`]);
+
+      // Saving it on and off asks no more.
+      for (let i = 0; i < 5; i++) { await removeWord(user.id, (await listWords(user.id))[0]!.id); assert.equal((await audioOf(await save("音", "KGeaBQJ4P74")))!.toString().trimEnd(), file); }
+      for (let i = 0; i < 5; i++) { const gone = await save("次", "removed0001"); await assert.rejects(audioOf(gone), AudioPending); await removeWord(user.id, gone); }
+      assert.deepEqual(await fetchNextClip(now += 60_000), []);
+      assert.deepEqual(await asked(), ["KGeaBQJ4P74"]);
+
+      // One at a time, with a pause between two.
+      const dubbed = await save("声", "dubbedonly1"), other = await save("青", "abcdefghijk");
+      for (const word of [dubbed, other]) await assert.rejects(audioOf(word), AudioPending);
+      assert.deepEqual((await fetchNextClip(now)).map((w) => w.id), [dubbed]);
+      assert.deepEqual(await fetchNextClip(now + 14_000), []);
+      assert.equal(await audioOf(dubbed), null);
+      assert.equal((await listWords(user.id)).find((w) => w.id === dubbed)!.audio_error, "YouTube has no sound in that language for this video.");
+
+      // Turned away: longer and longer pauses, until the card has waited long enough.
+      await writeFile(path.join(bin, "busy"), "");
+      const before = (await asked()).length, start = (now += 60_000);
+      let freed: { id: string }[] = [];
+      for (; !freed.length && now < start + 3600_000; now += 10_000) freed = await fetchNextClip(now);
+      assert.deepEqual(freed.map((w) => w.id), [other]);
+      assert.equal((await asked()).length - before, 4);
+      assert.equal(await audioOf(other), null);
+      await rm(path.join(bin, "busy"));
+
+      // Never more than so many in an hour, however many are waiting.
+      now += 7 * 3600_000;
+      await query("DELETE FROM saved_words WHERE user_id = $1", [user.id]);
+      for (let i = 0; i < 65; i++) await assert.rejects(audioOf(await save(`語${i}`, "abcdefghijk", 100 + i)), AudioPending);
+      await query("UPDATE youtube_clips SET asked_at = $1 WHERE done_at IS NULL", [new Date(now)]);
+      const until = now + 3500_000, already = (await asked()).length;
+      const fetched = new Set<string>();
+      for (; now < until; now += 15_000) for (const w of await fetchNextClip(now)) fetched.add(w.id);
+      assert.equal((await asked()).length - already, 60);
+      assert.equal(fetched.size, 65);
+
+      assert.equal(await folders(), left);
+      assert.equal(readMoment({ youtube: "--exec=touch", start: 1, end: 2 }), null);
+    } finally {
+      delete process.env.EXPERIMENTAL_YOUTUBE_AUDIO;
+      process.env.PATH = PATH;
+      console.warn = warn;
+      await rm(bin, { recursive: true, force: true });
+      await query("DELETE FROM saved_words WHERE user_id = $1", [user.id]);
+      await query("DELETE FROM connections WHERE user_id = $1 AND type = 'anki'", [user.id]);
+    }
+  });
 
   it("cuts the audio of a saved sentence out of the file, once", async () => {
     const bin = await mkdtemp(path.join(tmpdir(), "zuke-ffmpeg-"));

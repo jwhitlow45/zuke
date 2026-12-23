@@ -111,6 +111,8 @@ export function Watch({ videoId, title, channel, language, tracked, startAt }: {
 
   const cite = useCallback((line: Line) => ({ title, url: `https://www.youtube.com/watch?v=${videoId}&t=${Math.floor(line.start)}s`, image_url: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg` }), [title, videoId]);
 
+  const heard = useMemo(() => ({ youtube: videoId }), [videoId]);
+
   return (
     <Reader
       video={<div className="screen-video" ref={holder} />}
@@ -132,7 +134,7 @@ export function Watch({ videoId, title, channel, language, tracked, startAt }: {
       lines={transcript === undefined ? undefined : (transcript?.lines ?? null)}
       missing={transcriptError ?? `This video has no ${languageName(language)} transcript.`}
       note={transcript?.automatic ? "Automatic" : undefined} automatic={transcript?.automatic}
-      language={language} position={position} playing={playing} controls={controls} cite={cite} corner={{ title, href: `/watch?v=${videoId}` }}
+      language={language} position={position} playing={playing} controls={controls} cite={cite} heard={heard} corner={{ title, href: `/watch?v=${videoId}` }}
     />
   );
 }

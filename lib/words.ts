@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { SavedWord } from "./cards";
-import { audioOf, readMoment } from "./clips";
+import { AudioPending, audioOf, readMoment } from "./clips";
 import { open } from "./connections";
 import { query, one, transaction } from "./db";
 import { InvalidInput, webUrl } from "./entries";
@@ -221,6 +221,12 @@ export async function deliverWords(connection: Connection): Promise<number> {
 }
 
 /** Oldest first, a few at a time. */
+/** Tries at once, so a card is there, or gone, when the person looks. The worker does whatever could not be done now, and reports why. */
+export async function sendWordsNow(userId: string) {
+  const rows = await query<Parameters<typeof open>[0]>("SELECT * FROM connections c WHERE user_id = $1 AND enabled AND (COALESCE(config->>'wordDeck', '') <> '' OR EXISTS (SELECT 1 FROM card_removals r WHERE r.connection_id = c.id))", [userId]);
+  await Promise.allSettled(rows.map((r) => deliverWords(open(r))));
+}
+
 async function deliverRound(connection: Connection, stillMine: StillMine): Promise<number> {
   await removeCards(connection, stillMine);
   if (!receivesWords(connection)) return 0;
@@ -258,6 +264,8 @@ async function deliverRound(connection: Connection, stillMine: StillMine): Promi
     try {
       card = await SOURCES[connection.type]!.send!(connection, word, deck, { making: (made) => countDeck(connection, made, word.language), readOtherwise: await readOtherwise(connection, word), audio: () => audioOf(word.id) });
     } catch (err) {
+      // The worker sends the card once the sound is there.
+      if (err instanceof AudioPending) continue;
       if (!(err instanceof WordRefused)) throw err;
       refused = err.message;
     }

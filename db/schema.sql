@@ -404,6 +404,7 @@ CREATE INDEX IF NOT EXISTS card_removals_connection_idx ON card_removals (connec
 ALTER TABLE saved_words ADD COLUMN IF NOT EXISTS deck_connection UUID REFERENCES connections(id) ON DELETE SET NULL;
 ALTER TABLE saved_words ADD COLUMN IF NOT EXISTS deck TEXT;
 -- Where in a video of a media server the sentence is said: connection, item, audio track, start and end in seconds.
+-- For YouTube: the video's id, start and end.
 ALTER TABLE saved_words ADD COLUMN IF NOT EXISTS heard_at JSONB;
 -- That sentence as it was said, an MP3 of about 50 KB. A table of its own, so that lists of words do not read it.
 CREATE TABLE IF NOT EXISTS word_audio (
@@ -416,3 +417,17 @@ CREATE TABLE IF NOT EXISTS word_audio (
 ALTER TABLE word_deliveries ADD COLUMN IF NOT EXISTS deck TEXT;
 ALTER TABLE word_deliveries ADD COLUMN IF NOT EXISTS deck_name TEXT;
 ALTER TABLE card_removals ADD COLUMN IF NOT EXISTS deck TEXT;
+
+-- Sentences to fetch from YouTube, for EXPERIMENTAL_YOUTUBE_AUDIO. In line until done_at is set, and kept a while after
+-- that, so that a word saved again does not ask YouTube again. moment is the heard_at of the words that wait for it.
+CREATE TABLE IF NOT EXISTS youtube_clips (
+  moment   JSONB       NOT NULL,
+  language TEXT        NOT NULL,
+  audio    BYTEA,
+  -- Why there is none.
+  error    TEXT,
+  tries    INTEGER     NOT NULL DEFAULT 0,
+  asked_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  done_at  TIMESTAMPTZ,
+  PRIMARY KEY (moment, language)
+);

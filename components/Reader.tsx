@@ -325,7 +325,7 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
   /** What a saved word remembers about where it came from. */
   cite: (line: Line) => { title: string; url: string | null; image_url: string | null };
   /** The video and sound track, when the audio of a sentence can be cut from it for the card. */
-  heard?: { connection: string; item: string; audio: string };
+  heard?: { connection: string; item: string; audio: string } | { youtube: string };
   /** For the corner of other pages: what plays, the way back to it, and whether the system already shows it in a window. */
   corner: { title: string; href: string; elsewhere?: boolean };
 }) {

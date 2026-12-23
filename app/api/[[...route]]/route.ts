@@ -4,7 +4,7 @@ import { iconPng } from "@/components/vesselIcon";
 import { recordBrowsing } from "@/lib/browser";
 import { ankiFile } from "@/lib/cards";
 import { isRange } from "@/lib/categories";
-import { beginSignIn, createConnection, deleteConnection, finishSignIn, forgetTranscripts, listConnections, open, testConnection, updateConnection } from "@/lib/connections";
+import { beginSignIn, createConnection, deleteConnection, finishSignIn, forgetTranscripts, listConnections, testConnection, updateConnection } from "@/lib/connections";
 import { DatabaseUnavailable, one, query, ready, transaction } from "@/lib/db";
 import { createDeck, listDecks, removeDeck, renameDeck, wordDeckChoices } from "@/lib/decks";
 import { dictionaryReady, lookupAt } from "@/lib/dictionary";
@@ -27,8 +27,8 @@ import { isVessel } from "@/lib/vessels";
 import { PLAYED, seriesUsed, setCounting } from "@/lib/stats";
 import { isTimezone, zonedTime } from "@/lib/time";
 import { youtubeTranscript } from "@/lib/transcripts";
-import { audioOf, audioReply } from "@/lib/clips";
-import { deliverWords, knownWords, listWords, removeWord, saveWord } from "@/lib/words";
+import { AudioPending, audioOf, audioReply } from "@/lib/clips";
+import { knownWords, listWords, removeWord, saveWord, sendWordsNow } from "@/lib/words";
 import { lookupPlaylist, videoUrl } from "@/lib/youtube";
 
 /** Every API route. Each handler validates through lib/, so pages and scripts meet the same rules. */
@@ -219,12 +219,6 @@ function publicOrigin(req: NextRequest): string {
   return origin.origin;
 }
 
-/** Tries at once, so a card is there, or gone, when the person looks. The worker does whatever could not be done now, and reports why. */
-async function sendWordsNow(userId: string) {
-  const rows = await query<Parameters<typeof open>[0]>("SELECT * FROM connections c WHERE user_id = $1 AND enabled AND (COALESCE(config->>'wordDeck', '') <> '' OR EXISTS (SELECT 1 FROM card_removals r WHERE r.connection_id = c.id))", [userId]);
-  await Promise.allSettled(rows.map((r) => deliverWords(open(r))));
-}
-
 function requireAdmin(user: auth.User) {
   if (!user.is_admin) throw new InvalidInput("Only an admin can do that.");
 }
@@ -257,7 +251,10 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
     case "words": {
       const saved = await saveWord(user.id, body);
       // First, since not every app that takes the word asks for it, and the list of saved words plays it too.
-      after(async () => { await audioOf(saved); await sendWordsNow(user.id); });
+      after(async () => {
+        await audioOf(saved).catch((err: unknown) => { if (!(err instanceof AudioPending)) throw err; });
+        await sendWordsNow(user.id);
+      });
       return json({ id: saved }, 201);
     }
     case "decks": {

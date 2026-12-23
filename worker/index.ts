@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { audioOf, fetchNextClip, forgetClips } from "../lib/clips";
 import { appSecret, encrypt } from "../lib/crypto";
 import { forgetTranscripts, open, pollContext } from "../lib/connections";
 import { pool, query, ready, transaction } from "../lib/db";
@@ -11,7 +12,7 @@ import { explainError } from "../lib/net";
 import { SOURCES } from "../lib/sources";
 import { str, type Connection, type PollContext } from "../lib/sources/types";
 import { zonedTime } from "../lib/time";
-import { deliverWords } from "../lib/words";
+import { deliverWords, sendWordsNow } from "../lib/words";
 import { lookupVideo, videoItem, youtubeIds, YoutubeRefused } from "../lib/youtube";
 
 /**
@@ -202,6 +203,13 @@ async function importNext(): Promise<boolean> {
   return true;
 }
 
+/** Gives the sound of a sentence from YouTube to the words that waited for it, and sends their cards. */
+async function fetchClip() {
+  const words = await fetchNextClip();
+  for (const { id } of words) await audioOf(id);
+  for (const userId of new Set(words.map((w) => w.user_id))) await sendWordsNow(userId);
+}
+
 async function cleanUp() {
   await query("DELETE FROM entries WHERE status = 'skipped' AND COALESCE(skipped_at, created_at) < now() - interval '14 days'");
   await query("DELETE FROM deleted_viewings WHERE deleted_at < now() - interval '7 days'");
@@ -211,6 +219,7 @@ async function cleanUp() {
   await query("DELETE FROM import_items WHERE error IS NOT NULL AND retry_at < now() - interval '7 days'");
   // One can still be on its way as its connection is removed.
   await forgetTranscripts();
+  await forgetClips();
 }
 
 const dictionaryRetryAt = new Map<string, number>();
@@ -265,6 +274,7 @@ async function main() {
   void every(60, "finishing viewings", finishAbandoned);
   // YouTube starts refusing clients that ask faster than this for long.
   void every(3, "importing", importNext);
+  void every(2, "youtube audio", fetchClip);
   void every(3600, "clean up", cleanUp);
   void every(20, "dictionary", ensureDictionaries);
 }

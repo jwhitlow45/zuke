@@ -121,6 +121,12 @@ It counts only while something with sound plays, and never counts previews or sk
 
 YouTube videos use their own captions. Library videos use the subtitle files and tracks on your server, except picture subtitles such as PGS. Shows without Japanese subtitles can get them from [Jimaku](https://jimaku.cc), which needs a free account and its API key under Sources, or from a file you add. Zuke fits their timing to your copy by comparing them with any other subtitles it has. You can also shift them by hand.
 
+### Audio on cards
+
+A word saved from your own Plex, Jellyfin, or Emby puts the audio of its sentence on the card in Anki or Mochi. In Anki, a card without audio has the sentence read aloud by the voice of the device.
+
+Experimental: `EXPERIMENTAL_YOUTUBE_AUDIO=true` in `.env` does the same for words saved from YouTube. Zuke then downloads those few seconds with yt-dlp, without an account. YouTube's terms do not allow downloading, and it can start to refuse at any time.
+
 ### Dictionaries
 
 Zuke downloads a dictionary into its own database for each language somebody is learning, so lookups never leave your server. Set `DICTIONARY=off` in `.env` to skip this.
