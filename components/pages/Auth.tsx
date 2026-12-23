@@ -24,6 +24,9 @@ export function Login({ next, passwords, sso }: { next: string; passwords: boole
   const [needsCode, setNeedsCode] = useState(false);
   const { busy, error, setError, run } = useAction();
   const first = useFocusFirst(!needsCode);
+  // An account made on the way starts in this time zone, as one made from an invitation does.
+  const [zone, setZone] = useState<string | null>(null);
+  useEffect(() => setZone(Intl.DateTimeFormat().resolvedOptions().timeZone), []);
   const done = () => {
     router.replace(next);
     router.refresh();
@@ -41,9 +44,6 @@ export function Login({ next, passwords, sso }: { next: string; passwords: boole
     );
   }
   const notice = sso && ssoNotice(sso.outcome, sso.name, false, passwords);
-  // An account made on the way starts in this time zone, as one made from an invitation does.
-  const [zone, setZone] = useState<string | null>(null);
-  useEffect(() => setZone(Intl.DateTimeFormat().resolvedOptions().timeZone), []);
   const query = new URLSearchParams({ ...(next === "/" ? {} : { next }), ...(zone ? { tz: zone } : {}) }).toString();
   return (
     <Frame title="Sign in">
