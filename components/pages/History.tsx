@@ -123,7 +123,7 @@ function Row({ entry, languages, places, timezone }: { entry: HistoryEntry; lang
             languages={languages} places={places} timezone={timezone} submitLabel="Save changes" draft={draft} onCancel={() => go("open")}
             onSubmit={async (body, typed) => {
               // The boxes show less than is stored, so what was not touched goes back exactly as it came.
-              const kept = { ...(typed.minutes === draft.minutes && { seconds: entry.seconds }), ...(typed.when === draft.when && { occurred_at: entry.occurred_at }), ...(typed.site === draft.site && { site: entry.site }), units: entry.units, unit_name: entry.unit_name };
+              const kept = { ...(typed.minutes === draft.minutes && { seconds: entry.seconds, keep_seconds: true }), ...(typed.when === draft.when && { occurred_at: entry.occurred_at }), ...(typed.site === draft.site && { site: entry.site }), units: entry.units, unit_name: entry.unit_name };
               await api(`entries/${entry.id}`, { method: "PATCH", body: { ...body, ...kept } });
               go("closed");
               router.refresh();

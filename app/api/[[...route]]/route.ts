@@ -591,9 +591,10 @@ export async function PATCH(req: NextRequest, context: Context) {
       const e = parseEntry(body, user.languages.map((l) => l.language));
       const rows = await query(
         // Remembers what its source had reported, so the next report adds to the corrected time and does not replace it.
-        `UPDATE entries SET status = 'logged', reported = COALESCE(reported, seconds), title = $3, series = $4, category = $5, language = $6, seconds = $7, occurred_at = $8, subtitle_language = $9, url = $10, notes = $11, site = $12
+        // Time nobody touched stays as it is now, since something still playing has grown past what the form was opened with.
+        `UPDATE entries SET status = 'logged', reported = COALESCE(reported, seconds), title = $3, series = $4, category = $5, language = $6, seconds = CASE WHEN $13 THEN seconds ELSE $7 END, occurred_at = $8, subtitle_language = $9, url = $10, notes = $11, site = $12
          WHERE id::text = $1 AND user_id = $2 RETURNING id`,
-        [id, user.id, e.title, e.series, e.category, e.language, Math.round(e.seconds), e.occurred_at, e.subtitle_language, e.url, e.notes, e.site],
+        [id, user.id, e.title, e.series, e.category, e.language, Math.round(e.seconds), e.occurred_at, e.subtitle_language, e.url, e.notes, e.site, body.keep_seconds === true],
       );
       return rows.length ? ok() : notFound();
     }
