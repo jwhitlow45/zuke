@@ -81,6 +81,25 @@ describe("listening on Spotify", { skip: !available && "no Postgres on localhost
     assert.ok(Math.abs(heard[0]!.seconds - 4 * 60) <= 40, `${heard[0]!.seconds}`);
   });
 
+  it("does not lose the time around every change of song", async () => {
+    const songs = Array.from({ length: 10 }, (_, i) => `s${i}`);
+    const heard = await listen(await connect({ songs: "count" }), 45,
+      (minute) => (minute < 35 ? { is_playing: true, item: track(songs[Math.floor(minute / 3.5)]!) } : null),
+      () => []);
+    assert.equal(heard.length, 10);
+    const total = heard.reduce((sum, e) => sum + e.seconds, 0);
+    assert.ok(total <= 35 * 60 && total >= 35 * 60 - 40, `${total}`);
+  });
+
+  it("does not count time twice when somebody skips ahead and back again", async () => {
+    const order = ["m", "m", "m", "m", "n", "m", "n", "n", "n", "n", "n"];
+    const heard = await listen(await connect({ songs: "count" }), 12,
+      (minute) => { const id = order[Math.round(minute * 1.5)]; return id ? { is_playing: true, item: track(id) } : null; },
+      () => []);
+    const total = heard.reduce((sum, e) => sum + e.seconds, 0);
+    assert.ok(total <= order.length * 40, `${total} of ${order.length * 40}`);
+  });
+
   it("still finds songs that only the list knows about", async () => {
     const heard = await listen(await connect({ songs: "count" }), 32,
       (minute) => (minute >= 16 && minute < 20 ? { is_playing: true, item: track("d") } : null),

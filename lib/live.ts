@@ -95,6 +95,7 @@ export async function observe(
     const seen = new Map<string, Playing>();
     for (const p of current) seen.set(p.key, { ...p, playing: p.playing || seen.get(p.key)?.playing === true });
 
+    let somethingCameOn = false;
     for (const p of seen.values()) {
       let row = byKey.get(p.key);
       byKey.delete(p.key);
@@ -103,6 +104,7 @@ export async function observe(
         await finish(row);
         row = undefined;
       }
+      if (p.playing && !row?.playing) somethingCameOn = true;
       await db.query(
         `INSERT INTO live_sessions (connection_id, key, started_at, last_seen_at, playing, seconds, item)
          VALUES ($1, $2, $3, $3, $4, 0, $5)
@@ -111,6 +113,13 @@ export async function observe(
       );
     }
 
-    for (const row of byKey.values()) if (now.getTime() - row.last_seen_at.getTime() >= GRACE_MS) await finish(row);
+    for (const row of byKey.values()) {
+      // Another song came on in its place, so something played all the while since the last look. Counted for neither, that is a tenth of every song.
+      if (somethingCameOn && row.playing) {
+        row.seconds += creditSeconds(true, row.last_seen_at, now);
+        await db.query("UPDATE live_sessions SET seconds = $3, playing = false WHERE connection_id = $1 AND key = $2", [connection.id, row.key, row.seconds]);
+      }
+      if (now.getTime() - row.last_seen_at.getTime() >= GRACE_MS) await finish(row);
+    }
   });
 }
