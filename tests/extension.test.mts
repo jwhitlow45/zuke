@@ -173,8 +173,35 @@ describe("the extension's counting", () => {
     assert.ok(before!.seconds + after!.seconds <= 500, "nothing twice");
   });
 
+  it("follows YouTube's small player through other pages", async () => {
+    const { location, play, total, known } = page("https://www.youtube.com/watch?v=aaaaaaaaaaa", new HTMLMediaElement("#movie_player"));
+    await play(1);
+    known({ id: "aaaaaaaaaaa", title: "A", audio: null });
+    await play(100);
+    for (const path of ["/", "/results?search_query=b", "/@channel"]) {
+      location.href = `https://www.youtube.com${path}`;
+      await play(100);
+    }
+    assert.deepEqual(total().map((t) => t.url), ["https://www.youtube.com/watch?v=aaaaaaaaaaa"]);
+    assert.ok(total()[0]!.seconds >= 385);
+  });
 
+  it("credits each song of YouTube Music, whatever page is open", async () => {
+    const { play, total, known } = page("https://music.youtube.com/library", new HTMLMediaElement("#movie_player"));
+    for (const id of ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"]) {
+      known({ id, title: id, audio: null });
+      await play(91);
+    }
+    assert.deepEqual(total().map((t) => [t.url, t.seconds >= 75]), ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"].map((id) => [`https://music.youtube.com/watch?v=${id}`, true]));
+  });
 
+  it("does not take a preview or a short for the video in the player behind it", async () => {
+    const { play, total, reports, known } = page("https://www.youtube.com/shorts/sssssssssss", new HTMLMediaElement("#shorts-player"));
+    known({ id: "aaaaaaaaaaa", title: "A", audio: { language: "en", name: "English" } });
+    await play(40);
+    assert.deepEqual(total().map((t) => t.url), ["https://www.youtube.com/shorts/sssssssssss"]);
+    assert.equal(reports[0]!.playing, null);
+  });
 
   it("still tells Netflix episodes and dubs apart by address and language", async () => {
     const { location, play, total, known } = page("https://www.netflix.com/watch/1", new HTMLMediaElement());
@@ -185,5 +212,22 @@ describe("the extension's counting", () => {
     location.href = "https://www.netflix.com/watch/2";
     await play(40);
     assert.deepEqual(total().map((t) => t.url), ["https://www.netflix.com/watch/1", "https://www.netflix.com/watch/1", "https://www.netflix.com/watch/2"]);
+  });
+});
+
+describe("what the extension reads from YouTube's player", () => {
+  it("says which video plays, and says nothing new during an advert", () => {
+    let tick = () => {};
+    const said: any[] = [], classes = new Set<string>();
+    const player = { classList: { contains: (c: string) => classes.has(c) }, getVideoData: () => ({ video_id: "aaaaaaaaaaa", title: "A", author: "B" }) };
+    file("page.js").runInContext(vm.createContext({
+      window: {}, location: { hostname: "www.youtube.com" }, setInterval: (f: () => void) => { tick = f; },
+      CustomEvent: class { detail: string; constructor(_: string, { detail }: { detail: string }) { this.detail = detail; } },
+      document: { querySelector: () => player, dispatchEvent: (e: { detail: string }) => said.push(JSON.parse(e.detail)) },
+    }));
+    tick();
+    classes.add("ad-showing");
+    tick();
+    assert.deepEqual(said.map((s) => s?.id), ["aaaaaaaaaaa"]);
   });
 });

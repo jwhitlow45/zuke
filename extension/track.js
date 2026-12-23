@@ -14,8 +14,10 @@
   /** The browser's own unique names are only there on pages served over HTTPS. */
   const uniqueName = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
-  let known = null;
-  document.addEventListener("zuke-playing", (e) => { known = JSON.parse(e.detail); });
+  let told = null;
+  document.addEventListener("zuke-playing", (e) => { told = JSON.parse(e.detail); });
+  /** What the site's own player says about this. YouTube keeps its large player around while a short or a preview plays outside of it. */
+  const about = (media) => (told?.id && !media.closest("#movie_player") ? null : told);
 
   /** Some players hide inside components that an ordinary search does not enter. */
   function search(root, found = []) {
@@ -42,8 +44,14 @@
   const text = (selector) => document.querySelector(selector)?.innerText?.trim().slice(0, 300) || null;
   let now = null, last = null;
 
+  /** On YouTube a video goes on in a corner while other pages open, and music plays from any page, so the address can be of something else. */
+  const address = (known) => (known?.id ? `${location.origin}/watch?v=${known.id}` : location.href);
+
   /** One video in one language. Changing to the dub starts another, so only the right part counts. */
-  const identity = (media) => `${location.pathname}?${new URLSearchParams(location.search).get("v") ?? ""} ${known?.audio?.language ?? ""} ${media.tagName}`;
+  const identity = (media, known) => {
+    const { pathname, searchParams } = new URL(address(known));
+    return `${pathname}?${searchParams.get("v") ?? ""} ${known?.audio?.language ?? ""} ${media.tagName}`;
+  };
 
   /** `over` is for the last word on something that stopped or was paused. */
   function report(over = false) {
@@ -55,7 +63,7 @@
     chrome.runtime.sendMessage({
       report: {
         over, session: now.session, started: now.started, seconds: Math.round(now.seconds), length: Number.isFinite(now.media.duration) ? Math.round(now.media.duration) : null, kind: now.media.tagName.toLowerCase(),
-        url: now.url, top: window === window.top, page: document.title, heading: text("h1"), show: text('a[href*="/series/"]'), playing: known,
+        url: now.url, top: window === window.top, page: document.title, heading: text("h1"), show: text('a[href*="/series/"]'), playing: now.known,
         session_title: session?.title || null, session_artist: session?.artist || null, session_album: session?.album || null,
       },
     }).then((answer) => {
@@ -75,13 +83,14 @@
       last = null;
       return;
     }
-    const key = identity(media);
+    const known = about(media);
+    const key = identity(media, known);
     if (now?.key !== key) {
       report();
-      now = { key, media, url: location.href, session: uniqueName(), started: Date.now(), seconds: 0, sent: 0 };
+      now = { key, media, url: address(known), session: uniqueName(), started: Date.now(), seconds: 0, sent: 0 };
       last = null;
     }
-    now.media = media;
+    Object.assign(now, { media, known });
     const at = { clock: performance.now() / 1000, place: media.currentTime };
     if (last) {
       // The smaller of the two: skipping ahead adds no time, and neither does a stalled video.

@@ -6,13 +6,15 @@
 (() => {
   const youtube = () => {
     const player = document.querySelector("#movie_player");
-    if (!player?.getVideoData || player.classList.contains("ad-showing")) return null;
+    if (!player?.getVideoData) return null;
+    // Nothing new: the video goes on after its advert, and is still the same one.
+    if (player.classList.contains("ad-showing")) return undefined;
     const track = player.getAudioTrack?.();
     const about = track?.getLanguageInfo?.() ?? Object.values(track ?? {}).find((v) => v && typeof v === "object" && "isAutoDubbed" in v);
-    const { title, author } = player.getVideoData();
+    const { video_id, title, author } = player.getVideoData();
     // "und" is a video with one track, where Zuke finds the language out by itself.
     const language = about && about.id !== "und" ? about.id.split(".")[0] : null;
-    return { title, series: author, audio: language && { language, name: about.name }, subtitles: player.getOption?.("captions", "track")?.languageCode ?? "none" };
+    return { id: video_id, title, series: author, audio: language && { language, name: about.name }, subtitles: player.getOption?.("captions", "track")?.languageCode ?? "none" };
   };
 
   const netflix = () => {
@@ -37,6 +39,7 @@
     let playing = null;
     // Players change without notice. Counting goes on without these details.
     try { playing = read(); } catch {}
+    if (playing === undefined) return;
     document.dispatchEvent(new CustomEvent("zuke-playing", { detail: JSON.stringify(playing) }));
   }, 1000);
 })();
