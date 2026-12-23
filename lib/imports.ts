@@ -3,7 +3,7 @@ import type { Rule } from "./decide";
 import { languageOfScript } from "./languages";
 import { SPOTIFY_MUSIC, SPOTIFY_PODCASTS } from "./places";
 import { SPOTIFY_SONGS } from "./sources/spotify";
-import { dayStart, readDate } from "./time";
+import { dayStart, localDay, readDate } from "./time";
 import { youtubeIds } from "./youtube";
 import { isZip, readZip } from "./zip";
 
@@ -157,7 +157,7 @@ type SpotifyPlay = {
  * per show. Songs count only when their name is in a script that settles it,
  * and add up to one entry a day, as they do when Zuke listens along.
  */
-export function readSpotify(texts: string[], { since, songs, targets, rules, timezone }: { since: Date; songs: boolean; targets: string[]; rules: Rule[]; timezone: string }): NewEntry[] {
+export function readSpotify(texts: string[], { since, songs, targets, rules, timezone, dayStartHour }: { since: Date; songs: boolean; targets: string[]; rules: Rule[]; timezone: string; dayStartHour: number }): NewEntry[] {
   let plays: SpotifyPlay[];
   try {
     plays = texts.flatMap((t) => JSON.parse(t) as SpotifyPlay[]).flat();
@@ -166,8 +166,6 @@ export function readSpotify(texts: string[], { since, songs, targets, rules, tim
   }
   if (!plays.some((p) => p && typeof p === "object" && ((p.ts && "ms_played" in p) || (p.endTime && "msPlayed" in p)))) throw new InvalidInput("This needs the streaming history from Spotify's data export.");
 
-  // Made once, because a long history has a hundred thousand plays.
-  const calendar = new Intl.DateTimeFormat("sv", { timeZone: timezone });
   const days = new Map<string, NewEntry>();
   const add = (key: string, entry: () => NewEntry, started: Date, seconds: number) => {
     const known = days.get(key);
@@ -182,7 +180,8 @@ export function readSpotify(texts: string[], { since, songs, targets, rules, tim
     const ended = new Date(p.ts ?? `${(p.endTime ?? "").replace(" ", "T")}Z`);
     const started = new Date(ended.getTime() - seconds * 1000);
     if (!(seconds > 0) || Number.isNaN(started.getTime()) || started < since) continue;
-    const day = calendar.format(started);
+    // The person's own day. By the calendar, a song after midnight would take the whole next day's songs into the day before.
+    const day = localDay(started, timezone, dayStartHour);
     const show = p.episode_show_name ?? p.podcastName, episode = p.episode_name ?? p.episodeName;
     if (show || episode) {
       const id = p.spotify_episode_uri?.split(":")[2];

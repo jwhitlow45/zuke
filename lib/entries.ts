@@ -218,6 +218,21 @@ export async function mediaAlreadyLogged(db: Queryable, userId: string, entry: N
   return found.rows.length > 0;
 }
 
+/**
+ * Leaves out days on which Zuke was already listening along, since Spotify's
+ * export covers those too. And what an earlier import brought in under another
+ * day, before somebody changed when their days start or where they are.
+ */
+export async function withoutHeard(userId: string, entries: NewEntry[]): Promise<NewEntry[]> {
+  const rows = await query<{ occurred_at: Date; title: string; series: string | null; ref: string | null; imported: boolean }>(
+    "SELECT occurred_at, title, series, media_ref->>'spotify' AS ref, external_id LIKE 'spotify-history:%' AS imported FROM entries WHERE user_id = $1 AND source = 'spotify' AND external_id IS NOT NULL", [userId],
+  );
+  const near = (a: Date, b: Date) => Math.abs(a.getTime() - b.getTime()) < 12 * 3600_000;
+  const same = (e: { occurred_at: Date; title: string }) => `${e.occurred_at.getTime()} ${e.title}`;
+  const imported = new Set(rows.filter((r) => r.imported).map(same)), tracked = rows.filter((r) => !r.imported);
+  return entries.filter((e) => !imported.has(same(e)) && !tracked.some((r) => near(r.occurred_at, e.occurred_at) && (e.media_ref?.spotify ? r.ref === e.media_ref.spotify : r.series === e.series)));
+}
+
 export class InvalidInput extends Error {}
 
 const isCategory = (v: unknown): v is Category => CATEGORIES.includes(v as Category);

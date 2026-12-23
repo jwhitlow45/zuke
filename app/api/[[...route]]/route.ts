@@ -8,7 +8,7 @@ import { beginSignIn, createConnection, deleteConnection, finishSignIn, forgetTr
 import { DatabaseUnavailable, one, query, ready, transaction } from "@/lib/db";
 import { createDeck, listDecks, removeDeck, renameDeck, wordDeckChoices } from "@/lib/decks";
 import { dictionaryReady, lookupAt } from "@/lib/dictionary";
-import { deleteEntry, insertEntry, InvalidInput, languageContext, parseEntry, type NewEntry } from "@/lib/entries";
+import { deleteEntry, insertEntry, InvalidInput, languageContext, parseEntry, withoutHeard, type NewEntry } from "@/lib/entries";
 import { EXTENSION_TOKEN, packExtension, type Recipient } from "@/lib/extension";
 import { duration } from "@/lib/format";
 import { readNetflixCsv, readSpotify, readTakeout, readZukeCsv, toCsv, unpack } from "@/lib/imports";
@@ -170,15 +170,6 @@ function sinceDate(req: NextRequest): Date {
 
 const exported = async (req: NextRequest, wanted: RegExp, name: string) => unpack(await readBytes(req, MAX_IMPORT), wanted, name);
 
-/** Leaves out days on which Zuke was already listening along, since the export covers those too. */
-async function withoutTracked(userId: string, entries: NewEntry[]): Promise<NewEntry[]> {
-  const rows = await query<{ occurred_at: Date; series: string | null; ref: string | null }>(
-    "SELECT occurred_at, series, media_ref->>'spotify' AS ref FROM entries WHERE user_id = $1 AND source = 'spotify' AND external_id NOT LIKE 'spotify-history:%'", [userId],
-  );
-  const near = (a: Date, b: Date) => Math.abs(a.getTime() - b.getTime()) < 12 * 3600_000;
-  return entries.filter((e) => !rows.some((r) => near(r.occurred_at, e.occurred_at) && (e.media_ref?.spotify ? r.ref === e.media_ref.spotify : r.series === e.series)));
-}
-
 /** An export from here lists what is here already. Those entries never had an id from a spreadsheet, so they are compared by what they say. */
 async function withoutExported(userId: string, entries: NewEntry[]): Promise<NewEntry[]> {
   const rows = await query<{ occurred_at: Date; title: string }>("SELECT occurred_at, title FROM entries WHERE user_id = $1 AND (external_id IS NULL OR external_id NOT LIKE 'csv:%')", [userId]);
@@ -205,8 +196,8 @@ async function runImport(kind: string | undefined, req: NextRequest, user: auth.
     case "spotify": {
       const texts = await exported(req, /Streaming_?History[^/]*\.json$/i, "streaming history");
       const { rules } = await languageContext(user.id, null);
-      const entries = readSpotify(texts, { since: sinceDate(req), songs: req.nextUrl.searchParams.has("songs"), targets, rules, timezone: user.timezone });
-      return json({ added: await bulkInsert(user.id, await withoutTracked(user.id, entries)), review: entries.some((e) => e.status === "review") });
+      const entries = readSpotify(texts, { since: sinceDate(req), songs: req.nextUrl.searchParams.has("songs"), targets, rules, timezone: user.timezone, dayStartHour: user.day_start_hour });
+      return json({ added: await bulkInsert(user.id, await withoutHeard(user.id, entries)), review: entries.some((e) => e.status === "review") });
     }
     case "playlist": {
       const body = await readBody(req);
