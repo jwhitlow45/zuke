@@ -9,7 +9,7 @@ import { languageName } from "@/lib/languages";
 import { samePart, WAYS } from "@/lib/places";
 import type { Choice } from "@/lib/stats";
 import { C } from "@/lib/theme";
-import { api } from "../api";
+import { api, ApiError } from "../api";
 import { GoalSlider } from "../GoalSlider";
 import { Icon, ICON } from "../Icon";
 import { LanguageSelect } from "../LanguageSelect";
@@ -508,38 +508,50 @@ export function Filling({ user }: { user: User }) {
   );
 }
 
+/** For what an ended session should not stand in the way of, since both of these lead to signing in again. */
+const evenSignedOut = (err: unknown) => { if (!(err instanceof ApiError && err.status === 401)) throw err; };
+const intoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
+/** Under a row of the settings list, whose edges the row itself fills. The last one would open behind the tab bar, so it scrolls clear of it. */
+const RowError = ({ children }: { children: string | null }) => (children ? <div ref={intoView} style={{ margin: "2px 14px 12px", scrollMarginBottom: "calc(84px + env(safe-area-inset-bottom))" }}><Notice tone="error">{children}</Notice></div> : null);
+
 /**
  * Does what a browser's hard refresh does. An app on a home screen has no such
  * button, and an iPhone can keep showing an old copy for days.
  */
 export function Reload({ className }: { className?: string }) {
-  const { busy, run } = useAction();
+  const { busy, error, run } = useAction();
   return (
-    <button
-      type="button" className={className} disabled={busy}
-      onClick={() => void run(async () => {
-        // The answer tells the browser to empty its cache for this site. Older ones ignore that, so everything on the page is also fetched again by hand.
-        await api("reload", { body: {} });
-        const files = performance.getEntriesByType("resource").map((r) => r.name).filter((url) => url.startsWith(location.origin) && !url.includes("/api/"));
-        await Promise.allSettled([location.href, ...new Set(files)].map((url) => fetch(url, { cache: "reload" })));
-        location.reload();
-      })}
-    >
-      <span>{busy ? "Reloading" : "Reload Zuke"}</span>
-      <span className="one-line" style={{ color: C.muted, textAlign: "right" }}>Gets the newest version</span>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ color: C.muted }}><path d="M20 12a8 8 0 1 1-2.4-5.7M20 3v5h-5" /></svg>
-    </button>
+    <>
+      <button
+        type="button" className={className} disabled={busy}
+        onClick={() => void run(async () => {
+          // The answer tells the browser to empty its cache for this site. Older ones ignore that, so everything on the page is also fetched again by hand.
+          await api("reload", { body: {} }).catch(evenSignedOut);
+          const files = performance.getEntriesByType("resource").map((r) => r.name).filter((url) => url.startsWith(location.origin) && !url.includes("/api/"));
+          await Promise.allSettled([location.href, ...new Set(files)].map((url) => fetch(url, { cache: "reload" })));
+          location.reload();
+        })}
+      >
+        <span>{busy ? "Reloading" : "Reload Zuke"}</span>
+        <span className="one-line" style={{ color: C.muted, textAlign: "right" }}>Gets the newest version</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ color: C.muted }}><path d="M20 12a8 8 0 1 1-2.4-5.7M20 3v5h-5" /></svg>
+      </button>
+      <RowError>{error}</RowError>
+    </>
   );
 }
 
 export function SignOut({ username, className }: { username: string; className?: string }) {
   const router = useRouter();
-  const { busy, run } = useAction();
+  const { busy, error, run } = useAction();
   return (
-    <button type="button" className={className} disabled={busy} onClick={() => void run(async () => { await api("logout", { body: {} }); clearStage(); router.replace("/login"); router.refresh(); })}>
-      <span>Sign out of {username}</span>
-      {/* The last column in a settings row, which lines it up with the icons above. A plain button ignores it. */}
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ color: C.muted, gridColumn: 3 }}><path d={ICON.signOut} /></svg>
-    </button>
+    <>
+      <button type="button" className={className} disabled={busy} onClick={() => void run(async () => { await api("logout", { body: {} }).catch(evenSignedOut); clearStage(); router.replace("/login"); router.refresh(); })}>
+        <span>Sign out of {username}</span>
+        {/* The last column in a settings row, which lines it up with the icons above. A plain button ignores it. */}
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ color: C.muted, gridColumn: 3 }}><path d={ICON.signOut} /></svg>
+      </button>
+      <RowError>{error}</RowError>
+    </>
   );
 }
