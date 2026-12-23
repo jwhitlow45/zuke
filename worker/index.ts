@@ -11,7 +11,7 @@ import { SOURCES } from "../lib/sources";
 import { str, type Connection, type PollContext } from "../lib/sources/types";
 import { zonedTime } from "../lib/time";
 import { deliverWords } from "../lib/words";
-import { lookupVideo, videoItem, youtubeIds } from "../lib/youtube";
+import { lookupVideo, videoItem, youtubeIds, YoutubeRefused } from "../lib/youtube";
 
 /**
  * The background half of Zuke: polls every connection, works through imports,
@@ -154,8 +154,14 @@ async function finishAbandoned() {
 }
 
 const MAX_IMPORT_ATTEMPTS = 3;
+const IMPORT_PAUSE_MS = 5 * 60_000;
+let importingFrom = 0;
+
+/** YouTube turned Zuke away or could not be reached, which says nothing about the video that was asked for. */
+const isNoAnswer = (err: unknown) => err instanceof YoutubeRefused || err instanceof TypeError || (err as Error).name === "TimeoutError";
 
 async function importNext(): Promise<boolean> {
+  if (Date.now() < importingFrom) return false;
   const [item] = await query<{ id: string; user_id: string; url: string; title: string | null; occurred_at: Date; attempts: number }>(
     "SELECT * FROM import_items WHERE error IS NULL AND retry_at <= now() ORDER BY id LIMIT 1",
   );
@@ -175,6 +181,12 @@ async function importNext(): Promise<boolean> {
     }
     await query("DELETE FROM import_items WHERE id = $1", [item.id]);
   } catch (err) {
+    if (isNoAnswer(err)) {
+      // The others would fare the same, and an attempt for each would lose a long history to one bad hour. This one goes last, in case it is the reason after all.
+      importingFrom = Date.now() + IMPORT_PAUSE_MS;
+      await query("UPDATE import_items SET retry_at = now() + interval '1 hour' WHERE id = $1", [item.id]);
+      return false;
+    }
     const last = item.attempts + 1 >= MAX_IMPORT_ATTEMPTS;
     await query("UPDATE import_items SET attempts = attempts + 1, retry_at = now() + interval '5 minutes', error = $2 WHERE id = $1", [
       item.id, last ? explainError(err).slice(0, 300) : null,
