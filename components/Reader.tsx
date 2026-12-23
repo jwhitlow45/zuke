@@ -432,6 +432,14 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
   useEffect(() => { if (!sizing) return; const timer = setTimeout(() => setSizing(0), 1500); return () => clearTimeout(timer); }, [sizing]);
   const cycleSize = useCallback(() => { subtitles.cycleSize(); setSizing(Date.now()); }, [subtitles.cycleSize]);
   const subtitlesUp = Boolean(full && subtitles.on && available);
+  /** Tells the styles how tall they are, for the play button to stay clear of them. */
+  const measureSubtitles = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const screen = screenFrame.current;
+    const watcher = new ResizeObserver(() => screen?.style.setProperty("--subtitles-height", `${el.offsetHeight}px`));
+    watcher.observe(el);
+    return () => { watcher.disconnect(); screen?.style.removeProperty("--subtitles-height"); };
+  }, [screenFrame]);
   const spoken = useLineNow(lines, controls, position, subtitlesUp, playing);
   const lookingUp = Boolean(full && picked);
   const shownLine = lookingUp ? picked!.line : spoken;
@@ -590,7 +598,7 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
             {video}
             {overlay}
             {drawOver && lookingUp && <div className="screen-dismiss" onClick={close} />}
-            {full && (drawOver ? subtitleText : subtitlesUp || explaining) && <div className="subtitles">{subtitleText}</div>}
+            {full && (drawOver ? subtitleText : subtitlesUp || explaining) && <div ref={measureSubtitles} className="subtitles">{subtitleText}</div>}
             {where === "corner" && (
               <>
                 {drawOver && <Link href={corner.href} className="corner-picture" aria-hidden tabIndex={-1} />}

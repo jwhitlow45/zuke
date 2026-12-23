@@ -468,8 +468,10 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
 .player[data-shown] .player-shade { opacity: 1; }
 .player-middle { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: clamp(20px, 9%, 64px); pointer-events: none; animation: appear .16s ease-out; }
 .player-middle > * { pointer-events: auto; }
-/* Centered above where raised subtitles sit, so two lines of large ones still clear them. */
-.screen[data-full] .player-middle { inset: var(--inset-t) 0 calc(86px + var(--inset-b)); }
+/* In the middle of the screen, and higher only by what two lines of raised subtitles would take from the buttons. */
+@container (orientation: landscape) {
+  .screen[data-full] .player-middle { bottom: max(0px, 2 * (86px + var(--inset-b) + var(--subtitles-height, 0px) + 40px) - 100cqh); transition: bottom .2s ease; }
+}
 .player-big, .player-skip { display: grid; place-items: center; align-content: center; padding: 0; border: 0; border-radius: 999px; background: rgb(0 0 0 / .45); color: #fff; }
 .player-big { width: 64px; height: 64px; }
 .player-big svg { width: 30px; height: 30px; }
