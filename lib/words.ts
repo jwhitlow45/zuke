@@ -90,15 +90,17 @@ export async function knownWords(userId: string, language: string): Promise<Know
        FROM dictionary_terms t JOIN dictionary_entries e ON e.id = t.entry_id WHERE t.term = ANY($1::text[])`,
       [known.map((k) => k.word)],
     );
+    const byTerm = Map.groupBy(found, (f) => f.term);
     for (const k of known) {
       const read = k.reading?.split("、");
-      k.pos = [...new Set(found.filter((f) => f.term === k.word && (!read || read.some((r) => f.kana.includes(r)))).flatMap((f) => f.pos))];
+      k.pos = [...new Set((byTerm.get(k.word) ?? []).filter((f) => !read || read.some((r) => f.kana.includes(r))).flatMap((f) => f.pos))];
     }
     return known;
   }
   const keys = known.map((k) => lookupKey(k.word, language));
   const forms = await query<{ word: string; keys: string[] }>("SELECT word_key AS word, array_agg(DISTINCT key) AS keys FROM wiktionary_forms WHERE language = $1 AND word_key = ANY($2::text[]) GROUP BY word_key", [language, keys]);
-  known.forEach((k, i) => { k.forms = forms.find((f) => f.word === keys[i])?.keys ?? []; });
+  const byWord = new Map(forms.map((f) => [f.word, f.keys]));
+  known.forEach((k, i) => { k.forms = byWord.get(keys[i]!) ?? []; });
   return known;
 }
 
