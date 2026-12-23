@@ -29,6 +29,8 @@ export const ICON = {
   minus: "M5 12h14",
   /** The same screen with lines of text as the player's subtitles button, so the two read as related. */
   subtitles: "M6 5h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3zM7 12h3M13 12h4M7 15.5h6M15.5 15.5H17",
+  /** Keeps a word. Filled in once it is kept. */
+  save: "M7 4h10a1 1 0 0 1 1 1v15l-6-4.4L6 20V5a1 1 0 0 1 1-1z",
   /** A card with lines of writing, for saved words. */
   words: "M5 4.5h14v15H5zM8.5 9h7M8.5 12.5h7M8.5 16h4",
 } as const;

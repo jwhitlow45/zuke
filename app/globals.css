@@ -906,6 +906,10 @@ button.place-row { cursor: pointer; border-radius: 6px; }
 @starting-style { .unfold { grid-template-rows: 0fr; } }
 .unfold > div { min-height: 0; overflow: hidden; }
 .forms-button { flex: none; margin: 0 -6px; color: var(--muted); }
+.save-button { flex: none; margin: 0 -8px 0 auto; }
+.save-button[aria-pressed="true"]:not(.armed) { color: color-mix(in srgb, var(--takuan) 82%, var(--text)); }
+.save-button[aria-pressed="true"]:not(.armed) path { fill: currentColor; }
+.save-button[aria-pressed="true"] svg { animation: pop-in .32s var(--spring); }
 .forms-button[aria-expanded="true"] { background: var(--accent-wash); color: var(--accent); }
 /* Every form of a word, with its endings in color. The type gets smaller with the room there is, as beside a video. */
 .forms { container-type: inline-size; margin: 2px 0 8px; }

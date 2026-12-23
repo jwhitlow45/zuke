@@ -163,6 +163,12 @@ const NOTES: Record<string, string> = { uk: "usually written in kana", col: "col
 const CLOSE_ROOM = "var(--close-room, 48px)";
 
 /** The best match comes first in full view. Everything else is a scroll away. */
+/** A bookmark, filled in the color saved words have in the transcript. `sure` when the next tap removes the word. */
+function SaveButton({ saved, sure, onClick }: { saved: boolean; sure: boolean; onClick: () => void }) {
+  const label = !saved ? "Save" : sure ? "Remove?" : "Saved";
+  return <button type="button" className={saved && sure ? "round save-button armed" : "round save-button"} aria-label={label} title={label} aria-pressed={saved} onClick={onClick}><Icon key={label} d={saved && sure ? ICON.check : ICON.save} size={22} weight={2} /></button>;
+}
+
 function Definition({ results, ready, error, language, known, onSave, room = 0, below = false }: {
   results: LookupResult[] | null; ready: boolean; error?: string; language: string; known: KnownWord[]; onSave: (result: LookupResult) => void;
   /** The same space beside what is further down. */
@@ -188,7 +194,7 @@ function Definition({ results, ready, error, language, known, onSave, room = 0, 
               {r.reading && <span style={{ fontSize: 16 }}><Readings of={r.reading} /></span>}
             </div>
             {r.forms?.length ? <TableButton open={table?.id === r.id && table.open} onToggle={() => setTable({ id: r.id, open: !(table?.id === r.id && table.open) })} /> : null}
-            <button type="button" className="button small" aria-pressed={saved} onClick={() => { const ask = saved && removing !== r.id; setRemoving(ask ? r.id : null); if (!ask) onSave(r); }} style={{ marginLeft: "auto", flex: "none", minWidth: 74, ...(saved ? { color: removing === r.id ? C.danger : C.good } : null) }}>{!saved ? "Save" : removing === r.id ? "Remove?" : "Saved"}</button>
+            <SaveButton saved={saved} sure={removing === r.id} onClick={() => { const ask = saved && removing !== r.id; setRemoving(ask ? r.id : null); if (!ask) onSave(r); }} />
           </div>
           {r.conjugation ? <Conjugated how={r.conjugation} language={language} /> : r.steps.length > 0 && <p style={{ fontSize: 13, color: C.muted }}><span lang={language}>{r.matched}</span>: {r.steps.join(", ")}</p>}
           {r.forms && table?.id === r.id && <div className="unfold" data-open={table.open} inert={!table.open}><div><ConjugationTable tables={r.forms} how={r.conjugation} language={language} /></div></div>}
