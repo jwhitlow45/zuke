@@ -93,4 +93,15 @@ describe("listening on Spotify", { skip: !available && "no Postgres on localhost
     const { secret } = await spotify.poll(c, context);
     assert.deepEqual([used, JSON.parse(secret!).refreshToken], [["r1", "r2"], "r3"]);
   });
+
+  it("goes on looking at what plays while the list cannot be read", async () => {
+    spotifySays = (path, _form, req) => {
+      if (path.includes("/api/token")) return granted;
+      if (path.includes("recently-played")) req.socket.destroy();
+      return { json: { is_playing: true, item: track("z") } };
+    };
+    const { playing, state } = await spotify.poll(await connect({ songs: "count" }), context);
+    assert.equal(playing!.length, 1);
+    assert.ok(Date.now() - Number(state!.heardAt) < 10_000, "asked again only after a while");
+  });
 });

@@ -188,9 +188,9 @@ export const spotify: Source = {
 
 async function recentlyPlayed(c: Connection, token: string, context: { rules: Rule[]; targets: string[] }): Promise<{ played?: Heard[]; state?: Record<string, unknown> }> {
   if (Date.now() - Number(c.state.heardAt ?? 0) < HEARD_EVERY_MS) return {};
-  const reply = await request("https://api.spotify.com/v1/me/player/recently-played?limit=50", { allowPrivate: false, headers: { Authorization: `Bearer ${token}` } });
-  // A sign-in from before Zuke asked to read this list is refused, and the live check goes on without it.
-  if (reply.status !== 200) return { state: { heardAt: Date.now() } };
+  const reply = await request("https://api.spotify.com/v1/me/player/recently-played?limit=50", { allowPrivate: false, headers: { Authorization: `Bearer ${token}` } }).catch(() => null);
+  // A sign-in from before Zuke asked to read this list is refused, and the live check goes on without it. The same when it cannot be reached.
+  if (reply?.status !== 200) return { state: { heardAt: Date.now() } };
   const after = Number(c.state.heardUntil ?? c.created_at?.getTime() ?? Date.now());
   // A song on repeat, or the last one of the day while it shows as paused, is in the list before the live check has logged it.
   // Only then can the two be compared, so the list is read up to where the live check is still counting.
