@@ -167,7 +167,7 @@ export function useViewing(options: Options) {
       const holds = latest.current.keepsPlace && (showing.current || now - hiddenAt.current < KEEP_HIDDEN);
       const due = quiet.current >= REPORT_EVERY * Math.min(8, 2 ** failures.current);
       // The moment it says "logged", it should be.
-      const first = unsaved >= LOGS_AFTER && v.saved < LOGS_AFTER && failures.current === 0;
+      const first = unsaved >= 1 && v.played >= LOGS_AFTER && v.saved < LOGS_AFTER && failures.current === 0;
       if (first || (due && (holds || unsaved >= (live.current ? REPORT_EVERY : 1)))) report("normal", live.current ? "playing" : "paused");
     }, 1000);
     const hide = () => { if (document.visibilityState === "hidden") { keep(); report("leaving", live.current ? "playing" : "paused"); } };
