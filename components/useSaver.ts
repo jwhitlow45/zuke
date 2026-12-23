@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { showSaved } from "./SavedMark";
+import { showSaving } from "./SavedMark";
 
 /**
  * Saves the newest value by itself, a moment after the last change.
@@ -21,6 +21,7 @@ export function useSaver<T>(send: (value: T) => Promise<unknown>, wait = 0) {
   const flush = async () => {
     if (sending.current) return;
     sending.current = true;
+    const over = showSaving();
     try {
       while (next.current) {
         const { value } = next.current;
@@ -33,10 +34,11 @@ export function useSaver<T>(send: (value: T) => Promise<unknown>, wait = 0) {
         }
       }
       setSaved(true);
-      showSaved();
+      over(true);
       setError(null);
       router.refresh();
     } catch (err) {
+      over(false);
       setError((err as Error).message);
     } finally {
       sending.current = false;

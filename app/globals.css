@@ -1041,21 +1041,25 @@ button[aria-expanded="true"] > .row-mark { rotate: 180deg; }
 /* The middle of the title's line on every page. No taps, because on a scrolled page it lies over what is there. */
 .saved-mark {
   position: fixed; z-index: 12; top: calc(11px + env(safe-area-inset-top, 0px)); right: 16px; display: grid; place-items: center; width: 46px; height: 46px;
-  border-radius: 50%; background: var(--surface); box-shadow: 0 0 0 1px var(--line-strong), 0 6px 18px rgb(0 0 0 / .2); pointer-events: none; animation: saved both;
+  border-radius: 50%; background: var(--surface); box-shadow: 0 0 0 1px var(--line-strong), 0 6px 18px rgb(0 0 0 / .2); pointer-events: none; animation: saved-in .29s both;
 }
+.saved-mark[data-leaving] { animation: saved-out .18s cubic-bezier(.6, 0, .9, .6) both; }
 /* Below the menu, where the title is there. */
 @media (min-width: 820px) { .saved-mark { top: 90px; right: max(32px, calc((100vw - 1080px) / 2 + 32px)); } }
-@keyframes saved {
+@keyframes saved-in {
   0% { transform: translateY(-14px) scale(.3); opacity: 0; animation-timing-function: cubic-bezier(.3, 0, .4, 1); }
-  12% { transform: scale(1.12, 1.06); opacity: 1; }
-  18% { transform: scale(.96, 1.03); }
-  23%, 86% { transform: none; opacity: 1; animation-timing-function: cubic-bezier(.6, 0, .9, .6); }
-  100% { transform: translateY(-12px) scale(.4); opacity: 0; }
+  52% { transform: scale(1.12, 1.06); opacity: 1; }
+  78% { transform: scale(.96, 1.03); }
 }
+@keyframes saved-out { to { transform: translateY(-12px) scale(.4); opacity: 0; } }
+/* While a save takes long it fills over and over, as for anything else worth waiting for, only quicker because it is this small. */
+.saved-mark :is(.filling-drawing, .filling-liquid) { animation-duration: 1.5s; }
 /* The check comes first, because it is the news. Then the container fills in one go and hops once it is full. */
-.saved-mark .filling-drawing { animation: saved-hop .42s .6s both; }
-.saved-mark .filling-liquid { animation: saved-pour .5s .14s cubic-bezier(.35, 0, .3, 1) both; }
-@keyframes saved-pour { from { transform: translateY(var(--empty)); } 78% { transform: translateY(-10px); } to { transform: none; } }
+.saved-mark[data-saved] .filling-drawing { animation: saved-hop .42s .6s both; }
+.saved-mark[data-saved] .filling-liquid { animation: saved-pour .5s .14s cubic-bezier(.35, 0, .3, 1) both; }
+.saved-mark[data-saved][data-late] .filling-drawing { animation-delay: .36s; }
+.saved-mark[data-saved][data-late] .filling-liquid { animation-duration: .34s; animation-delay: 0s; }
+@keyframes saved-pour { from { transform: translateY(var(--from, var(--empty))); } 78% { transform: translateY(-10px); } to { transform: none; } }
 @keyframes saved-hop { 22% { transform: scale(1.14, .86); } 48% { transform: translateY(-6px) scale(.9, 1.12); } 72% { transform: scale(1.09, .92); } 88% { transform: scale(.98, 1.03); } }
 .saved-check { position: absolute; right: -4px; bottom: -3px; border-radius: 50%; box-shadow: 0 0 0 2px var(--surface); animation: saved-check .26s .06s var(--spring) both; }
 .saved-check path { stroke-dasharray: 1; animation: saved-stroke .16s .12s ease-out both; }
