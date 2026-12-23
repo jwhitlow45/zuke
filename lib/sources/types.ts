@@ -113,6 +113,8 @@ export type Library = {
   headers(connection: Connection): Record<string, string>;
   /** Tells the server how far along it is, so other apps resume from there. */
   report(connection: Connection, id: string, playback: Playback): Promise<void>;
+  /** The video file itself, and which of the sound tracks in it one of `video`'s is, counted from zero. */
+  file(connection: Connection, id: string, audio: string | null): Promise<{ path: string; track: number }>;
   /** Null for the language takes whichever there are, to compare timings with. */
   subtitles(connection: Connection, id: string, language: string | null): Promise<Line[] | null>;
 };
@@ -155,8 +157,9 @@ export type Source = {
    * Adds one saved word as a flashcard, and says what the app calls it. Null when somebody else's card was there already.
    * `making` is told about a deck before it is made, so one that comes to be always counts, whatever fails after.
    * `readOtherwise` are the cards of words that only look the same, which are not this word's own.
+   * `audio` is the sentence as it was said, an MP3, when there is one.
    */
-  send?(connection: Connection, word: SavedWord, deck: string, about: { making: (deck: string) => Promise<void>; readOtherwise: string[] }): Promise<string | null>;
+  send?(connection: Connection, word: SavedWord, deck: string, about: { making: (deck: string) => Promise<void>; readOtherwise: string[]; audio: () => Promise<Buffer | null> }): Promise<string | null>;
   /** Removes that card again. Does nothing when it is gone. */
   unsend?(connection: Connection, card: SentCard): Promise<void>;
   /** Called once a connection is removed or paused, for sources that hold something open. */

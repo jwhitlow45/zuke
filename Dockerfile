@@ -28,9 +28,10 @@ FROM ${NODE_IMAGE} AS runner
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 
-# Reads playlists, transcripts, and links from sites without an API of their
+# yt-dlp reads playlists, transcripts, and links from sites without an API of their
 # own. Sites change often, so rebuild now and then to pick up a newer version.
-RUN apk add --no-cache yt-dlp
+# ffmpeg, which it brings along anyway, cuts the audio for flashcards.
+RUN apk add --no-cache yt-dlp ffmpeg
 
 RUN addgroup -g 1001 -S nodejs && adduser -S -u 1001 -G nodejs zuke
 

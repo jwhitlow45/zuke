@@ -27,15 +27,17 @@ export function sentenceHtml(w: Pick<SavedWord, "sentence" | "matched">): string
   return `${escapeHtml(w.sentence.slice(0, at))}<b>${escapeHtml(w.matched!)}</b>${escapeHtml(w.sentence.slice(end))}`;
 }
 
-export type CardField = "word" | "reading" | "meaning" | "sentence" | "source" | "picture";
+export type CardField = "word" | "reading" | "meaning" | "sentence" | "source" | "picture" | "audio";
 
-export const cardFields = (w: SavedWord): Record<CardField, string> => ({
+/** `audio` is however the app at hand writes a sound. */
+export const cardFields = (w: SavedWord, audio = ""): Record<CardField, string> => ({
   word: escapeHtml(w.word),
   reading: escapeHtml(w.reading ?? ""),
   meaning: escapeHtml(w.meaning).replace(/\n/g, "<br>"),
   sentence: sentenceHtml(w),
   source: w.url ? `<a href="${escapeHtml(w.url)}">${escapeHtml(w.title ?? w.url)}</a>` : escapeHtml(w.title ?? ""),
   picture: w.image_url ? `<img src="${escapeHtml(w.image_url)}">` : "",
+  audio,
 });
 
 /** A file every version of Anki imports, phones included. The lines at the top set the columns for it. */

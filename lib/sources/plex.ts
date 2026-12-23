@@ -204,6 +204,14 @@ const library: Library = {
       await requestBytes(address(c, `/:/timeline?${new URLSearchParams({ ratingKey: numeric(id), key: `/library/metadata/${id}`, state, time: String(Math.round(position * 1000)), duration: String(Math.round(seconds * 1000)), hasMDE: "1" })}`), options);
     await requestBytes(address(c, `/video/:/transcode/universal/${state === "stopped" ? "stop" : "ping"}?session=${encodeURIComponent(session)}`), options);
   },
+  async file(c, id, audio) {
+    const item = (await get(c, `/library/metadata/${numeric(id)}`)).MediaContainer.Metadata?.[0];
+    const part = partOf(item);
+    if (!part) throw new Error("Plex does not have that anymore.");
+    const sound = streams(item).filter((x) => x.streamType === 2);
+    const track = sound.findIndex((x) => String(x.id) === audio);
+    return { path: part.key, track: Math.max(0, track >= 0 ? track : sound.findIndex((x) => x.selected)) };
+  },
   async subtitles(c, id, language) {
     const item = (await get(c, `/library/metadata/${numeric(id)}`)).MediaContainer.Metadata?.[0];
     const spoken = (x: { title?: string | null; tag: string | null | undefined }) => language === null || (languageNamedIn(x.title ?? null) ?? normalizeLanguage(x.tag)) === language;

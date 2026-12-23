@@ -12,6 +12,8 @@ const media = await import("../lib/media");
 const { youtubeTranscript } = await import("../lib/transcripts");
 const { recordWatching } = await import("../lib/player");
 const { deleteEntry } = await import("../lib/entries");
+const { audioOf, audioReply, readMoment } = await import("../lib/clips");
+const { saveWord, listWords } = await import("../lib/words");
 const { chooseEntries, findFiles, likeness, seasonIn } = await import("../lib/sources/jimaku");
 type User = import("../lib/auth").User;
 
@@ -50,6 +52,7 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
       if (req.headers["x-plex-token"] !== "secret-token") { res.statusCode = 401; return res.end(); }
       if (path === "/library/metadata/7") return send({ Metadata: [item] });
       if (path === "/library/metadata/1") return send({ Metadata: [{ ratingKey: "1", type: "show", title: "Polar Bear Cafe", originalTitle: "しろくまカフェ", Country: [{ tag: "Japan" }] }] });
+      if (path === "/library/parts/5/file.mp4") { res.statusCode = 206; res.setHeader("Content-Range", "bytes 4-7/8"); return res.end(req.headers.range); }
       if (path === "/library/streams/52") return res.end(srt([30, 90], "SIGN"));
       if (path === "/library/streams/53") return res.end(srt(talking, "Hello "));
       if (path?.endsWith("/00001.ts")) return res.end(Buffer.from("a short piece"));
@@ -66,6 +69,41 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
     await connect("jimaku", {});
   });
   after(() => finish(() => pool().end()));
+
+  it("cuts the audio of a saved sentence out of the file, once", async () => {
+    const bin = await mkdtemp(path.join(tmpdir(), "zuke-ffmpeg-"));
+    const { PATH } = process.env;
+    // Says what it was asked for and what it read, in place of sound.
+    await writeFile(path.join(bin, "ffmpeg"), `#!${process.execPath}\nconst a = process.argv.slice(2), at = (k) => a[a.indexOf(k) + 1];\nfetch(at("-i"), { headers: { Range: "bytes=4-" } }).then(async (r) => { if (!r.ok) { console.error("refused"); process.exit(1); } process.stdout.write([at("-ss"), at("-t"), at("-map"), r.status, r.headers.get("content-range"), await r.text()].join("|").padEnd(600)); });\n`);
+    await chmod(path.join(bin, "ffmpeg"), 0o755);
+    process.env.PATH = `${bin}:${PATH}`;
+    try {
+      const save = (word: string, heard_at: unknown) => saveWord(user.id, { language: "ja", word, sentence: "", heard_at });
+      const id = await save("例", { connection: plexId, item: "7", audio: "51", start: 12.3, end: 15 });
+      const first = await audioOf(id);
+      assert.equal(first!.toString().trimEnd(), "12.30|2.70|0:a:0|206|bytes 4-7/8|bytes=4-");
+      const reads = asked.length;
+      assert.deepEqual(await audioOf(id), first);
+      assert.equal(asked.length, reads);
+      // The token stays with Zuke, and so does somebody else's word.
+      assert.ok(!first!.toString().includes("secret-token"));
+      assert.equal(await audioReply(stranger.id, id, null), null);
+      const part = (await audioReply(user.id, id, "bytes=0-1"))!;
+      assert.deepEqual([part.status, part.headers.get("content-range"), (await part.arrayBuffer()).byteLength], [206, "bytes 0-1/600", 2]);
+      // A video that is gone leaves a word without sound, and a reason.
+      const gone = await save("無", { connection: plexId, item: "8", audio: null, start: 1, end: 2 });
+      assert.equal(await audioOf(gone), null);
+      const shown = (await listWords(user.id)).map((w) => [w.word, w.audio, Boolean(w.audio_error)]);
+      assert.deepEqual(shown, [["無", false, true], ["例", true, false]]);
+      assert.equal(await audioOf(await save("何", undefined)), null);
+      assert.equal(readMoment({ connection: plexId, item: "7", start: 5, end: 5 }), null);
+      assert.equal(readMoment({ connection: plexId, item: "7", start: 5, end: 500 })!.end, 35);
+    } finally {
+      process.env.PATH = PATH;
+      await rm(bin, { recursive: true });
+      await query("DELETE FROM saved_words WHERE user_id = $1", [user.id]);
+    }
+  });
 
   it("finds, fits, and keeps shared subtitles for a video that has none in Japanese", async () => {
     const downloads: string[] = [];

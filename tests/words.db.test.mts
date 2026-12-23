@@ -12,6 +12,7 @@ const { deliverWords, knownWords, listWords, removeWord, saveWord } = await impo
 const { createDeck, listDecks, removeDeck, renameDeck, wordDeckChoices } = await import("../lib/decks");
 const { insertEntry } = await import("../lib/entries");
 const { anki, fillFields } = await import("../lib/sources/anki");
+const { mochi: mochiSource } = await import("../lib/sources/mochi");
 const { wanikani } = await import("../lib/sources/wanikani");
 const { spotify, finishSpotify } = await import("../lib/sources/spotify");
 const { loadDictionary, lookup, lookupAt } = await import("../lib/dictionary");
@@ -506,6 +507,42 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     assert.deepEqual(fillFields(["Expression", "ExpressionReading", "MainDefinition", "Sentence", "PitchPosition"], word), { Expression: "犬", ExpressionReading: "いぬ", MainDefinition: "dog", Sentence: "<b>犬</b>だ" });
     assert.deepEqual(fillFields(["Front", "Back"], word), { Front: "犬", Back: "いぬ<br><br>dog<br><br><b>犬</b>だ" });
     assert.equal(fillFields(["Key Image", "Word"], word), null);
+    // The sound goes in a field for it, and without one on the back, beside the picture when there is a field for that.
+    assert.equal(fillFields(["Word", "Picture", "SentenceAudio", "WordAudio"], word, "[sound:a.mp3]")!.SentenceAudio, "[sound:a.mp3]");
+    assert.deepEqual(fillFields(["Word", "Sentence", "Picture"], word, "[sound:a.mp3]"), { Word: "犬", Sentence: "<b>犬</b>だ", Picture: "[sound:a.mp3]" });
+    assert.match(fillFields(["Front", "Back"], word, "[sound:a.mp3]")!.Back!, /\[sound:a\.mp3\]$/);
+  });
+
+  it("gives a card the audio of its sentence", async () => {
+    const word = { id: "0b8f7c1e-1111-4222-8333-944444444444", word: "犬", reading: "いぬ", meaning: "dog", sentence: "犬だ", matched: "犬", title: "T", url: null, image_url: null, language: "ja", created_at: new Date() };
+    const about = { making: async () => {}, readOtherwise: [], audio: async () => Buffer.from("an mp3") };
+    const calls: [string, Record<string, never>][] = [];
+    const url = await serve(async (req, res) => {
+      const { action, params } = JSON.parse(await body(req));
+      calls.push([action, params]);
+      res.end(JSON.stringify({ error: null, result: { deckNames: ["D"], modelNames: ["Zuke"], modelFieldNames: ["Word", "Reading", "Meaning", "Sentence", "Source", "Picture"], addNote: 9 }[action as string] ?? null }));
+    });
+    await anki.send!(await connect("anki", { url, wordDeck: "D" }), word, "D", about);
+    const file = `zuke-${word.id}.mp3`;
+    assert.deepEqual(calls.find(([action]) => action === "storeMediaFile")![1], { filename: file, data: Buffer.from("an mp3").toString("base64") });
+    assert.equal((calls.find(([action]) => action === "addNote")![1] as unknown as { note: { fields: Record<string, string> } }).note.fields.Picture, `[sound:${file}]`);
+
+    const asked: [string, string][] = [];
+    let status = 200;
+    const restore = await standInFor((_, path, __, text) => { asked.push([path, text]); return path.includes("attachments") ? { status, json: {} } : { json: { id: "card1" } }; });
+    try {
+      const c = await connect("mochi", { wordDeck: "abc" });
+      assert.equal(await mochiSource.send!(c, word, "abc", about), "card1");
+      assert.match(JSON.parse(asked[0]![1]).content, /!\[\]\(@media\/0b8f7c1e11114222\.mp3\)$/);
+      assert.equal(asked[1]![0], "/api/cards/card1/attachments/0b8f7c1e11114222.mp3");
+      assert.match(asked[1]![1], /name="file"; filename="0b8f7c1e11114222\.mp3"\r\nContent-Type: audio\/mpeg\r\n\r\nan mp3\r\n--/);
+      // The card is made by then, so it must not be made a second time over its sound.
+      status = 500;
+      assert.equal(await mochiSource.send!(c, word, "abc", about), "card1");
+    } finally {
+      restore();
+    }
+    await query("DELETE FROM connections WHERE type IN ('anki', 'mochi') AND config->>'wordDeck' IN ('D', 'abc')");
   });
 
   it("sends Japanese to jpdb, and says when it does not know a word", async () => {

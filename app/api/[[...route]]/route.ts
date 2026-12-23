@@ -26,6 +26,7 @@ import { isVessel } from "@/lib/vessels";
 import { PLAYED, seriesUsed, setCounting } from "@/lib/stats";
 import { isTimezone, zonedTime } from "@/lib/time";
 import { youtubeTranscript } from "@/lib/transcripts";
+import { audioOf, audioReply } from "@/lib/clips";
 import { deliverWords, knownWords, listWords, removeWord, saveWord } from "@/lib/words";
 import { lookupPlaylist, videoUrl } from "@/lib/youtube";
 
@@ -254,7 +255,8 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       return json(await fromOutside(recordWatching(user, body)));
     case "words": {
       const saved = await saveWord(user.id, body);
-      after(() => sendWordsNow(user.id));
+      // First, since not every app that takes the word asks for it, and the list of saved words plays it too.
+      after(async () => { await audioOf(saved); await sendWordsNow(user.id); });
       return json({ id: saved }, 201);
     }
     case "decks": {
@@ -540,6 +542,7 @@ export async function GET(req: NextRequest, { params }: Context) {
         }
       }
       case "words": {
+        if (route[2] === "audio") return (await audioReply(user.id, route[1]!, req.headers.get("range"))) ?? notFound();
         const language = normalizeLanguage(search.get("language"));
         if (!language) throw new InvalidInput("Choose a language.");
         const [words, settings] = await Promise.all([knownWords(user.id, language), one<{ everywhere: boolean }>("SELECT highlight_everywhere AS everywhere FROM users WHERE id = $1", [user.id])]);

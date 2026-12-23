@@ -7,7 +7,7 @@ import { join, str, type Connection, type Library, type LibraryItem, type Source
 
 /** Jellyfin and Emby. Emby is the older relative and answers the same questions. */
 
-type Stream = { Index: number; Type: string; Codec?: string; Language?: string; Title?: string; DisplayTitle?: string; IsForced?: boolean; IsTextSubtitleStream?: boolean };
+type Stream = { Index: number; Type: string; Codec?: string; Language?: string; Title?: string; DisplayTitle?: string; IsForced?: boolean; IsExternal?: boolean; IsTextSubtitleStream?: boolean };
 type Item = {
   Id: string;
   Name: string;
@@ -163,6 +163,14 @@ const library: Library = {
     if (position > 0 && seconds > 0) await send(c, "POST", `/Users/${user}/Items/${safe(id)}/UserData`, { PlaybackPositionTicks: finished ? 0 : Math.round(position * TICKS), Played: finished, LastPlayedDate: new Date().toISOString() });
     if (state === "stopped") await send(c, "DELETE", `/Videos/ActiveEncodings?deviceId=${deviceOf(session)}&playSessionId=${encodeURIComponent(session)}`);
     else await send(c, "POST", `/Sessions/Playing/Ping?playSessionId=${encodeURIComponent(session)}`);
+  },
+  async file(c, id, audio) {
+    const item = await get<Item>(c, `/Users/${await userId(c)}/Items/${safe(id)}`);
+    const source = item.MediaSources?.[0];
+    // Sound kept in a file of its own is not in the video's.
+    const sound = (item.MediaStreams ?? []).filter((x) => x.Type === "Audio" && !x.IsExternal);
+    const track = sound.findIndex((x) => String(x.Index) === audio);
+    return { path: `/Videos/${id}/stream?${new URLSearchParams({ static: "true", mediaSourceId: source?.Id ?? id })}`, track: Math.max(0, track >= 0 ? track : sound.findIndex((x) => x.Index === source?.DefaultAudioStreamIndex)) };
   },
   async subtitles(c, id, language) {
     const item = await get<Item>(c, `/Users/${await userId(c)}/Items/${safe(id)}`);

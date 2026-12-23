@@ -1,4 +1,5 @@
-import { Missing, requestJson } from "../net";
+import { randomUUID } from "node:crypto";
+import { explainError, Missing, request, requestJson } from "../net";
 import { type Connection, type Source } from "./types";
 
 /** Mochi, a flashcard app with an official API. Cards are written in Markdown. */
@@ -11,6 +12,17 @@ const call = <T>(c: Connection, path: string, body?: unknown) =>
     headers: { Authorization: `Basic ${Buffer.from(`${c.secret}:`).toString("base64")}`, "Content-Type": "application/json", Accept: "application/json" },
     body: body ? JSON.stringify(body) : undefined,
   });
+
+async function attach(c: Connection, card: string, name: string, audio: Buffer): Promise<void> {
+  const edge = `zuke-${randomUUID()}`;
+  const head = `--${edge}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: audio/mpeg\r\n\r\n`;
+  const reply = await request(`https://app.mochi.cards/api/cards/${encodeURIComponent(card)}/attachments/${name}`, {
+    allowPrivate: false, method: "POST", timeoutMs: 30_000,
+    headers: { Authorization: `Basic ${Buffer.from(`${c.secret}:`).toString("base64")}`, "Content-Type": `multipart/form-data; boundary=${edge}` },
+    body: Buffer.concat([Buffer.from(head), audio, Buffer.from(`\r\n--${edge}--\r\n`)]),
+  });
+  if (reply.status >= 300) throw new Error(`It answered with status ${reply.status}.`);
+}
 
 type Decks = { bookmark?: string; docs: { id: string; name: string; "archived?"?: boolean; "trashed?"?: unknown }[] };
 
@@ -53,12 +65,17 @@ export const mochi: Source = {
     return {};
   },
 
-  async send(c, w, deck) {
+  async send(c, w, deck, { audio }) {
     const at = w.matched ? w.sentence.indexOf(w.matched) : -1;
     const sentence = at < 0 ? escape(w.sentence) : `${escape(w.sentence.slice(0, at))}**${escape(w.matched!)}**${escape(w.sentence.slice(at + w.matched!.length))}`;
     const front = [`# ${escape(w.word)}`, sentence];
     const back = [w.reading && escape(w.reading), escape(w.meaning), w.url ? `[${escape(w.title ?? "Source")}](${w.url})` : w.title && escape(w.title)];
+    const sound = await audio();
+    const file = `${w.id.replaceAll("-", "").slice(0, 16)}.mp3`;
+    if (sound) back.push(`![](@media/${file})`);
     const { id } = await call<{ id: string }>(c, "cards/", { "deck-id": deck, content: `${front.filter(Boolean).join("\n\n")}\n\n---\n\n${back.filter(Boolean).join("\n\n")}`, "manual-tags": ["zuke"] });
+    // The card is there now, so an error here must not have it made again.
+    if (sound) await attach(c, id, file, sound).catch((err: unknown) => console.warn(`Mochi did not take the audio of a card: ${explainError(err)}`));
     return id;
   },
 

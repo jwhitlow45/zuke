@@ -362,6 +362,7 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
 
   const name = item.series ? `${item.series} ${item.title}` : item.title;
   const cite = useCallback((line: Line) => ({ title: name, url: `${location.origin}/watch?c=${connection}&id=${item.id}&t=${Math.floor(line.start)}`, image_url: null }), [connection, item.id, name]);
+  const heard = useMemo(() => ({ connection, item: item.id, audio: track.id }), [connection, item.id, track.id]);
   const resumes = !playing && seconds === 0 && position > 5;
 
   return (
@@ -407,7 +408,7 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
         label: "Subtitle options", onClose: () => { setOptions(false); setMatching(false); },
         content: <SubtitleOptions connection={connection} item={item.id} language={language} transcript={transcript ?? null} shift={shift} matching={matching} onShift={changeShift} onMatch={setMatching} onChange={(t) => { show(t); setTranscriptError(null); }} />,
       } : null}
-      language={language} position={position} playing={playing} controls={controls} cite={cite}
+      language={language} position={position} playing={playing} controls={controls} cite={cite} heard={heard}
     />
   );
 }

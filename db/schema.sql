@@ -398,6 +398,15 @@ CREATE INDEX IF NOT EXISTS card_removals_connection_idx ON card_removals (connec
 -- The deck picked for a word when it was saved, in one app. Null means that app's own choice.
 ALTER TABLE saved_words ADD COLUMN IF NOT EXISTS deck_connection UUID REFERENCES connections(id) ON DELETE SET NULL;
 ALTER TABLE saved_words ADD COLUMN IF NOT EXISTS deck TEXT;
+-- Where in a video of a media server the sentence is said: connection, item, audio track, start and end in seconds.
+ALTER TABLE saved_words ADD COLUMN IF NOT EXISTS heard_at JSONB;
+-- That sentence as it was said, an MP3 of about 50 KB. A table of its own, so that lists of words do not read it.
+CREATE TABLE IF NOT EXISTS word_audio (
+  word_id UUID PRIMARY KEY REFERENCES saved_words(id) ON DELETE CASCADE,
+  audio   BYTEA,
+  -- Why there is none.
+  error   TEXT
+);
 -- The deck a card went into, as the app knows it, and its name then. Null for cards from before this was kept, until the next round fills it in.
 ALTER TABLE word_deliveries ADD COLUMN IF NOT EXISTS deck TEXT;
 ALTER TABLE word_deliveries ADD COLUMN IF NOT EXISTS deck_name TEXT;

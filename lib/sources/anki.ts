@@ -97,7 +97,7 @@ function renamedDecks(c: Connection, chosen: string[], ids: Record<string, numbe
 }
 
 const NOTE_TYPE = "Zuke";
-const NOTE_FIELDS = ["Word", "Reading", "Meaning", "Sentence", "Source", "Picture"];
+const NOTE_FIELDS = ["Word", "Reading", "Meaning", "Sentence", "Source", "Picture", "Audio"];
 
 /** The sentence is the question, because that is how the word was met. */
 const createNoteType = (c: Connection) =>
@@ -105,7 +105,7 @@ const createNoteType = (c: Connection) =>
     modelName: NOTE_TYPE,
     inOrderFields: NOTE_FIELDS,
     css: ".card { font: 22px system-ui, sans-serif; text-align: center; line-height: 1.6; max-width: 32em; margin: 0 auto; padding: 12px }\n.word { font-size: 40px; font-weight: 700 }\n.quiet { opacity: .65; font-size: 18px }\nb { color: #4a5bd0 }\n.nightMode b { color: #8b99f5 }\nimg { max-width: 100%; border-radius: 12px }",
-    cardTemplates: [{ Name: "Recognize", Front: '<div class="word">{{Word}}</div>\n<div>{{Sentence}}</div>', Back: '{{FrontSide}}\n<hr id="answer">\n<div>{{Reading}}</div>\n<div>{{Meaning}}</div>\n{{Picture}}\n<div class="quiet">{{Source}}</div>' }],
+    cardTemplates: [{ Name: "Recognize", Front: '<div class="word">{{Word}}</div>\n<div>{{Sentence}}</div>', Back: '{{FrontSide}}\n<hr id="answer">\n<div>{{Reading}} {{Audio}}</div>\n<div>{{Meaning}}</div>\n{{Picture}}\n<div class="quiet">{{Source}}</div>' }],
   });
 
 /** What people call these fields in the note types they already have. */
@@ -116,11 +116,12 @@ const FIELD_NAMES: Record<CardField, RegExp> = {
   sentence: /^(sentence|context|example( ?sentence)?|expression ?sentence)$/i,
   source: /^(source|misc ?info|notes?|reference)$/i,
   picture: /^(picture|image|screenshot|photo)$/i,
+  audio: /^((sentence|context|example) ?audio|audio|sound)$/i,
 };
 
 /** Fills somebody's own note type by the names of its fields. Null when its first field is not one of ours, since Anki refuses a note without it. */
-export function fillFields(names: string[], word: SavedWord): Record<string, string> | null {
-  const values = cardFields(word);
+export function fillFields(names: string[], word: SavedWord, audio = ""): Record<string, string> | null {
+  const values = cardFields(word, audio);
   const filled: Record<string, string> = {};
   const placed = new Set<CardField>();
   for (const name of names) {
@@ -133,6 +134,10 @@ export function fillFields(names: string[], word: SavedWord): Record<string, str
   // A plain front and back card has nowhere else to put these.
   const back = names.find((n) => filled[n] === values.meaning);
   if (back) filled[back] = [placed.has("reading") ? "" : values.reading, values.meaning, placed.has("sentence") ? "" : values.sentence].filter(Boolean).join("<br><br>");
+  // No field for sound: with the picture, which is on the back too. That is so for Zuke's own note type from before it
+  // had one. Adding a field to a note type makes Anki give up the changes of every other device at the next sync.
+  const beside = placed.has("audio") ? undefined : (names.find((n) => FIELD_NAMES.picture.test(n) && n in filled) ?? back);
+  if (audio && beside) filled[beside] += audio;
   return filled;
 }
 
@@ -217,15 +222,18 @@ export const anki: Source = {
     return { entries, gone: [...elsewhere].filter((key) => !totals.has(key)).map((key) => `anki:${c.id}:${key}`), state: { synced: present, ids: { ...(c.state.ids as Record<string, number> | undefined), ...Object.fromEntries(present.map((d) => [d, ids[d]!])) } } };
   },
 
-  async send(c, word, deck, { making, readOtherwise }) {
+  async send(c, word, deck, { making, readOtherwise, audio }) {
     const noteType = str(c.config, "noteType") || NOTE_TYPE;
     if (noteType === NOTE_TYPE && !(await call<string[]>(c, "modelNames")).includes(NOTE_TYPE)) await createNoteType(c);
     if (!(await call<string[]>(c, "deckNames")).includes(deck)) {
       await making(deck);
       await call(c, "createDeck", { deck });
     }
-    const fields = fillFields(await call<string[]>(c, "modelFieldNames", { modelName: noteType }), word);
+    const sound = await audio();
+    const file = `zuke-${word.id}.mp3`;
+    const fields = fillFields(await call<string[]>(c, "modelFieldNames", { modelName: noteType }), word, sound ? `[sound:${file}]` : "");
     if (!fields) throw new WordRefused(`The first field of "${noteType}" is not one Zuke recognizes. Choose another note type.`);
+    if (sound) await call(c, "storeMediaFile", { filename: file, data: sound.toString("base64") });
     const add = async (allowDuplicate: boolean) => String(await call<number>(c, "addNote", { note: { deckName: deck, modelName: noteType, fields, tags: ["zuke"], options: { allowDuplicate, duplicateScope: "deck" } } }));
     try {
       return await add(false);

@@ -45,6 +45,12 @@ type PickInLine = (line: number, index: number, from?: HTMLElement) => void;
 /** The line after `line`, as far as a word tapped at the end of `line` can run on into it, when words run across lines at all. */
 const following = (lines: Line[], line: number, across: boolean) => (across ? (lines[line + 1]?.text ?? "") : "");
 
+/** When these lines are said, with a little air around them, but none of what is said before and after. */
+function whenSaid(lines: Line[], from: number, to: number): { start: number; end: number } {
+  const { start } = lines[from]!, { end } = lines[to]!;
+  return { start: Math.max(0, start - 0.2, Math.min(start, lines[from - 1]?.end ?? 0)), end: Math.min(end + 0.3, Math.max(end, lines[to + 1]?.start ?? Infinity)) };
+}
+
 function nearestWord(e: MouseEvent<HTMLElement>, turned = false): HTMLElement | null {
   const hit = (e.target as HTMLElement).closest<HTMLElement>(".word");
   if (hit) return hit;
@@ -274,7 +280,7 @@ export type Controls = {
   time?(): number | null;
 };
 
-export function Reader({ video, overlay, drawOver = true, about, tools, panel, lines, missing, note, automatic = false, language, position, playing, controls, cite }: {
+export function Reader({ video, overlay, drawOver = true, about, tools, panel, lines, missing, note, automatic = false, language, position, playing, controls, cite, heard }: {
   video: ReactNode;
   /** The player's own buttons, drawn over the video. */
   overlay?: ReactNode;
@@ -296,6 +302,8 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
   language: string; position: number; playing: boolean; controls: Controls;
   /** What a saved word remembers about where it came from. */
   cite: (line: Line) => { title: string; url: string | null; image_url: string | null };
+  /** The video and sound track, when the audio of a sentence can be cut from it for the card. */
+  heard?: { connection: string; item: string; audio: string };
 }) {
   const list = useRef<HTMLUListElement>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
@@ -495,9 +503,12 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
       const line = lines![picked!.line]!;
       // A word that began on the line before or ends on the next takes that line along, so the card has all of it.
       const runsOn = picked!.index - back + r.matched.length > line.text.length;
-      const sentence = (picked!.index < back ? (lines![picked!.line - 1]?.text ?? "") : "") + line.text + (runsOn ? following(lines!, picked!.line, across) : "");
+      const beganBefore = picked!.index < back && picked!.line > 0;
+      const after = runsOn ? following(lines!, picked!.line, across) : "";
+      const sentence = (beganBefore ? lines![picked!.line - 1]!.text : "") + line.text + after;
+      const heard_at = heard && { ...heard, ...whenSaid(lines!, picked!.line - Number(beganBefore), picked!.line + Number(after !== "")) };
       const meaning = r.senses.slice(0, 3).map((s) => s.glosses.join("; ")).join("\n");
-      const { id } = await api<{ id: string }>("words", { body: { language, word: r.word, reading: r.reading, meaning, sentence, matched: r.matched, ...cite(line), deck: decks.deck } });
+      const { id } = await api<{ id: string }>("words", { body: { language, word: r.word, reading: r.reading, meaning, sentence, matched: r.matched, ...cite(line), heard_at, deck: decks.deck } });
       changeKnown((all) => [...all, { ids: [id], word: r.word, reading: r.reading, kana: writtenInKana(r.matched), pos: r.senses.flatMap((s) => s.pos), forms: [], videos: thisVideo ? [thisVideo] : [] }]);
       // The rules for Japanese are here already. For the rest, only the server knows the other forms of a word.
       if (language !== "ja") loadKnown();

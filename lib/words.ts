@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { SavedWord } from "./cards";
+import { audioOf, readMoment } from "./clips";
 import { open } from "./connections";
 import { query, one, transaction } from "./db";
 import { InvalidInput, webUrl } from "./entries";
@@ -27,12 +28,13 @@ export async function saveWord(userId: string, input: Record<string, unknown>): 
   const app = deck && typeof picked.connection === "string"
     ? (await one<{ id: string }>("SELECT id FROM connections WHERE id::text = $1 AND user_id = $2 AND type = ANY($3::text[])", [picked.connection, userId, WITH_DECKS]))?.id ?? null
     : null;
+  const moment = readMoment(input.heard_at);
   const row = await one<{ id: string }>(
-    `INSERT INTO saved_words (user_id, language, word, reading, meaning, sentence, matched, title, url, image_url, deck_connection, deck)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+    `INSERT INTO saved_words (user_id, language, word, reading, meaning, sentence, matched, title, url, image_url, deck_connection, deck, heard_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
      -- An update that changes nothing, because only then is the id of the first one returned.
      ON CONFLICT (user_id, language, word, COALESCE(reading, ''), md5(sentence)) DO UPDATE SET word = EXCLUDED.word RETURNING id`,
-    [userId, language, word, text(input.reading, 200), text(input.meaning, 1000) ?? "", sentence, text(input.matched, 200), text(input.title, 300), webUrl(input.url), webUrl(input.image_url), app, app && deck],
+    [userId, language, word, text(input.reading, 200), text(input.meaning, 1000) ?? "", sentence, text(input.matched, 200), text(input.title, 300), webUrl(input.url), webUrl(input.image_url), app, app && deck, moment && JSON.stringify(moment)],
   );
   return row!.id;
 }
@@ -46,7 +48,7 @@ export function deckFor(connection: Pick<Connection, "id" | "config">, word: Pic
 
 const COLUMNS = "w.id, w.language, w.word, w.reading, w.meaning, w.sentence, w.matched, w.title, w.url, w.image_url, w.created_at, w.deck_connection, w.deck";
 
-export type WordView = SavedWord & { sent: { name: string; error: string | null; deck: string | null }[] };
+export type WordView = SavedWord & { sent: { name: string; error: string | null; deck: string | null }[]; audio: boolean; audio_error: string | null };
 
 /** One deck of one app. In Anki a deck holds the decks inside it too. */
 export type DeckFilter = { connection: string; deck: string };
@@ -54,8 +56,9 @@ export type DeckFilter = { connection: string; deck: string };
 export const listWords = (userId: string, limit = 500, only: DeckFilter | null = null) =>
   query<WordView>(
     `SELECT ${COLUMNS}, COALESCE((SELECT json_agg(json_build_object('name', c.name, 'error', d.error, 'deck', d.deck_name) ORDER BY d.sent_at)
-       FROM word_deliveries d JOIN connections c ON c.id = d.connection_id WHERE d.word_id = w.id), '[]') AS sent
-     FROM saved_words w WHERE w.user_id = $1
+       FROM word_deliveries d JOIN connections c ON c.id = d.connection_id WHERE d.word_id = w.id), '[]') AS sent,
+       COALESCE(a.audio IS NOT NULL, false) AS audio, a.error AS audio_error
+     FROM saved_words w LEFT JOIN word_audio a ON a.word_id = w.id WHERE w.user_id = $1
        AND ($3::text IS NULL OR EXISTS (
          SELECT 1 FROM word_deliveries d JOIN connections c ON c.id = d.connection_id
          WHERE d.word_id = w.id AND d.connection_id::text = $3 AND d.error IS NULL AND (d.deck = $4 OR (c.type = 'anki' AND starts_with(d.deck, $4 || '::')))))
@@ -253,7 +256,7 @@ async function deliverRound(connection: Connection, stillMine: StillMine): Promi
     const deck = [deckFor(connection, word), deckFor(connection, { language: word.language })].find((d) => !decks || decks.has(d));
     if (deck === undefined) { stranded = true; continue; }
     try {
-      card = await SOURCES[connection.type]!.send!(connection, word, deck, { making: (made) => countDeck(connection, made, word.language), readOtherwise: await readOtherwise(connection, word) });
+      card = await SOURCES[connection.type]!.send!(connection, word, deck, { making: (made) => countDeck(connection, made, word.language), readOtherwise: await readOtherwise(connection, word), audio: () => audioOf(word.id) });
     } catch (err) {
       if (!(err instanceof WordRefused)) throw err;
       refused = err.message;

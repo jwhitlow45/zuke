@@ -54,7 +54,7 @@ export type RequestOptions = {
   allowPrivate: boolean;
   method?: string;
   headers?: Record<string, string>;
-  body?: string;
+  body?: string | Buffer;
   timeoutMs?: number;
   maxBytes?: number;
 };
