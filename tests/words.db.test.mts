@@ -16,7 +16,7 @@ const { wanikani } = await import("../lib/sources/wanikani");
 const { spotify, finishSpotify } = await import("../lib/sources/spotify");
 const { loadDictionary, lookup, lookupAt } = await import("../lib/dictionary");
 const { participle, readRow, simplifiedCharacters } = await import("../lib/wiktionary");
-const { candidates, lookupKey } = await import("../lib/spelling");
+const { candidates, lookupKey, verbsWithin } = await import("../lib/spelling");
 type Connection = import("../lib/sources/types").Connection;
 
 const context = { targets: ["ja"], rules: [], timezone: "UTC", dayStartHour: 0 };
@@ -722,7 +722,16 @@ describe("Wiktionary", () => {
   it("tries the longest match first, and splits joined words", () => {
     assert.deepEqual(candidates("casa grande. El", "es"), ["casa grande", "casa"]);
     assert.deepEqual(candidates("l'homme est", "fr"), ["l'homme est", "l'homme", "homme", "l'"]);
+    assert.deepEqual(candidates("faim ?", "fr"), ["faim"]);
     assert.deepEqual(candidates("학교에서 만나요", "ko"), ["학교에서", "학교에", "학교", "학"]);
+  });
+  it("finds the verb behind what is written onto its end", () => {
+    assert.deepEqual(verbsWithin("Dis-moi tout", "fr"), [["Dis", "Dis"]]);
+    assert.deepEqual(verbsWithin("dímelo ya", "es"), [["díme", "dímelo"], ["dime", "dímelo"], ["dí", "dímelo"], ["di", "dímelo"]]);
+    assert.deepEqual(verbsWithin("camelo", "es").map(([v]) => v), ["came", "came", "ca", "ca"]);
+    assert.deepEqual(verbsWithin("casa", "es"), []);
+    assert.deepEqual(verbsWithin("잘하네요", "ko"), [["잘하다", "잘하"]]);
+    assert.deepEqual(verbsWithin("음악을", "ko"), []);
   });
   it("ignores marks that only dictionaries print", () => {
     assert.equal(lookupKey("говори́ть", "ru"), "говорить");

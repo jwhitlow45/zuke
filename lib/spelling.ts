@@ -34,6 +34,30 @@ export const unspaced = (language: string) => writtenWithoutSpaces(language) || 
 const LONGEST_RUN = 12;
 const LONGEST_PHRASE = 5;
 
+/** Spanish verbs with two pronouns written onto the end. With one, they are in the dictionary as they are. */
+const TWO_PRONOUNS = /^(.{2,}?)((?:me|te|se|nos|os)l[aeo]s?)$/iu;
+const withoutAccent = (s: string) => s.replace(/[áéíóú]/g, (c) => c.normalize("NFD")[0]!);
+
+/** How Korean verb endings begin that the dictionary leaves out, and that nothing but a verb takes. */
+const KOREAN_ENDING = /^[네지잖겠거러려냐니자더던게기든습세시셨]/u;
+
+/**
+ * Verbs hidden by what is written onto their end, each with the part of the text
+ * that is looked at: dímelo is decir, dis-moi is dire, and 오네요 is 오다.
+ */
+export function verbsWithin(text: string, language: string): [verb: string, written: string][] {
+  const start = text.normalize("NFC").trimStart();
+  if (language === "ko") return candidates(start, language).filter((c) => KOREAN_ENDING.test(start.slice(c.length))).map((c) => [`${c}다`, c]);
+  const first = /^[\p{L}\p{M}\p{N}'’-]+/u.exec(start)?.[0] ?? "";
+  const [, beforeHyphen] = /^([^-]+)-/.exec(first) ?? [];
+  if (beforeHyphen) return [[beforeHyphen, beforeHyphen]];
+  const [, verb, pronouns] = (language === "es" && TWO_PRONOUNS.exec(first)) || [];
+  if (!verb) return [];
+  // The accent is only there because the word got longer: di, dímelo.
+  const withOne = verb + pronouns!.replace(/l[aeo]s?$/, "");
+  return [withOne, withoutAccent(withOne), verb, withoutAccent(verb)].map((c) => [c, first]);
+}
+
 /** The spellings to try at the start of `text`, longest first. */
 export function candidates(text: string, language: string): string[] {
   const start = text.normalize("NFC").trimStart();
@@ -44,7 +68,8 @@ export function candidates(text: string, language: string): string[] {
   const words = start.split(/\s+/).slice(0, LONGEST_PHRASE).map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, ""));
   // Punctuation ends a phrase: "casa. El" is not one expression.
   const stop = start.split(/\s+/).findIndex((w) => /[^\p{L}\p{M}\p{N}'’-]$/u.test(w));
-  const usable = words.slice(0, stop < 0 ? undefined : stop + 1);
+  // Nothing is left of a mark that stands alone, as in French: "Tu as faim ?"
+  const usable = words.slice(0, stop < 0 ? undefined : stop + 1).filter(Boolean);
   const found = usable.map((_, i) => usable.slice(0, usable.length - i).join(" "));
   const first = usable[0] ?? "";
   // French and Italian join small words with an apostrophe: l'homme, dell'acqua.

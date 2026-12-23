@@ -1,6 +1,6 @@
 import { query, transaction } from "./db";
 import type { LookupResult, Sense } from "./dictionary";
-import { candidates, lookupKey, unspaced } from "./spelling";
+import { candidates, lookupKey, unspaced, verbsWithin } from "./spelling";
 import { readZip } from "./zip";
 
 /**
@@ -190,17 +190,34 @@ type Found = { key: string; word: string; reading: string | null; data: Sense[];
 export async function lookupWiktionary(text: string, language: string): Promise<LookupResult[]> {
   // The first text for each key is the longest, and the one as it was written.
   const tried = new Map<string, string>();
-  for (const c of candidates(text, language)) if (!tried.has(lookupKey(c, language))) tried.set(lookupKey(c, language), c);
+  const attempt = (spelling: string, written = spelling) => {
+    const key = lookupKey(spelling, language);
+    if (!tried.has(key)) tried.set(key, written);
+  };
+  const verbs = verbsWithin(text, language);
+  for (const c of candidates(text, language)) {
+    // In Korean the ending says for certain that a verb stands before it.
+    if (language === "ko") for (const [verb, written] of verbs) if (written === c) attempt(verb, written);
+    attempt(c);
+  }
   if (tried.size === 0) return [];
-  const keys = [...tried.keys()];
-  const rows = await query<Found>(
+  const read = () => query<Found>(
     `SELECT key, id, word, reading, data, NULL AS note FROM wiktionary_words WHERE language = $1 AND key = ANY($2::text[])
      UNION ALL
      SELECT f.key, w.id, w.word, w.reading, w.data, f.note FROM wiktionary_forms f
      JOIN wiktionary_words w ON w.language = f.language AND w.key = f.word_key AND w.word = f.word WHERE f.language = $1 AND f.key = ANY($2::text[])`,
-    [language, keys],
+    [language, [...tried.keys()]],
   );
-  const longest = Math.max(...rows.map((r) => [...r.key].length));
+  const isVerb = (r: Found) => r.data.some((s) => s.pos.includes("v"));
+  let rows = await read();
+  if (rows.length === 0 && verbs.length > 0) {
+    for (const [verb, written] of verbs) attempt(verb, written);
+    rows = await read();
+    if (rows.some((r) => isVerb(r))) rows = rows.filter((r) => isVerb(r));
+  }
+  const keys = [...tried.keys()];
+  const written = (r: Found) => tried.get(r.key)!;
+  const longest = Math.max(...rows.map((r) => [...written(r)].length));
   const score = (r: Found) => {
     const otherCase = !r.note && r.word !== tried.get(r.key);
     const pos = r.data.flatMap((s) => s.pos);
@@ -217,7 +234,7 @@ export async function lookupWiktionary(text: string, language: string): Promise<
   const seen = new Set<number>();
   return rows
     // One Korean or Thai letter at the start of a longer word says nothing about it. A Chinese character does.
-    .filter((r) => language === "zh" || longest < 2 || [...r.key].length > 1 || !unspaced(language))
+    .filter((r) => language === "zh" || longest < 2 || [...written(r)].length > 1 || !unspaced(language) || r.key !== lookupKey(written(r), language))
     .map((r) => ({ r, order: score(r) }))
     .sort((a, b) => a.order.map((n, i) => n - b.order[i]!).find((d) => d !== 0) ?? 0)
     .map(({ r }) => r)
