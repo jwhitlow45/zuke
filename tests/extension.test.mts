@@ -1,0 +1,147 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import vm from "node:vm";
+
+/** Runs the extension's own files with as much of a browser around them as they ask for. */
+const file = (name: string) => new vm.Script(readFileSync(new URL(`../extension/${name}`, import.meta.url), "utf8"), { filename: name });
+const settle = () => new Promise((r) => setTimeout(r, 20));
+type Stored = Record<string, any>;
+
+describe("the extension's reports", () => {
+  const report = (session: string, seconds = 60) => ({ session, seconds, started: Date.now(), over: false, top: true, url: "https://tver.jp/a" });
+  const matches = ["https://www.youtube.com/*"];
+
+  /** The background script. `zuke` answers a report the way the server would. */
+  function background(zuke: (report: Stored, signal?: AbortSignal) => unknown, stored: Stored = {}, origins: string[] = []) {
+    const data: Stored = { connection: { origin: "http://zuke.lan:3939", token: "t" }, ...stored };
+    const heard: Record<string, ((...args: any[]) => any)[]> = {};
+    const event = (name: string) => ({ addListener: (f: () => void) => { (heard[name] ??= []).push(f); } });
+    const sites = new Set<string>(), badges: string[] = [], sent: string[] = [];
+    const context = vm.createContext({
+      URL, AbortSignal, TypeError, console, setTimeout, btoa,
+      fetch: async (url: string, options: { body: string; signal?: AbortSignal }) => {
+        if (!url.includes("/api/")) throw new TypeError("Failed to fetch");
+        const body = JSON.parse(options.body);
+        sent.push(body.session);
+        const answer = await zuke(body, options.signal);
+        return typeof answer === "number"
+          ? { ok: false, status: answer, json: async () => JSON.parse("<html>") }
+          : { ok: true, status: 200, json: async () => answer };
+      },
+      chrome: {
+        storage: { local: {
+          get: async (key: string) => structuredClone(key in data ? { [key]: data[key] } : {}),
+          set: async (values: Stored) => { Object.assign(data, structuredClone(values)); },
+          remove: async (key: string) => { delete data[key]; },
+        } },
+        action: { setBadgeText: async ({ text }: { text: string }) => { badges.push(text); }, setBadgeBackgroundColor: async () => {}, setBadgeTextColor: async () => {} },
+        scripting: {
+          registerContentScripts: async ([{ id }]: [{ id: string }]) => { if (sites.has(id)) throw new Error("Duplicate script ID"); sites.add(id); },
+          unregisterContentScripts: async ({ ids }: { ids: string[] }) => ids.forEach((id) => sites.delete(id)),
+          executeScript: async () => [],
+        },
+        tabs: { query: async () => [] },
+        permissions: { getAll: async () => ({ origins: [...matches, ...origins] }), onAdded: event("added"), onRemoved: event("removed") },
+        runtime: {
+          getURL: (name: string) => name, getManifest: () => ({ content_scripts: [{ matches }], host_permissions: ["https://*.crunchyroll.com/*"] }),
+          onMessage: event("message"), onStartup: event("startup"), onInstalled: event("installed"),
+        },
+      },
+    });
+    file("connection.js").runInContext(context);
+    file("background.js").runInContext(context);
+    const tell = (message: object, tab = 1) => new Promise<any>((answer) => { if (heard.message![0]!(message, { tab: { id: tab } }, answer) !== true) answer(undefined); });
+    return { data, sites, badges, sent, tell, happen: (name: string) => heard[name]!.forEach((f) => f({})) };
+  }
+
+  it("writes a report down before sending it, since the browser may stop the script while Zuke is silent", async () => {
+    const { data, tell } = background(() => new Promise(() => {}));
+    void tell({ report: report("first") });
+    void tell({ report: report("second") });
+    await settle();
+    assert.deepEqual(Object.keys(data.unsent ?? {}), ["first", "second"]);
+  });
+
+  it("gives up on a server that does not answer", async () => {
+    let signal: AbortSignal | undefined;
+    const { data, tell } = background((_, s) => { signal = s; throw new DOMException("The operation timed out.", "TimeoutError"); });
+    void tell({ report: report("first") });
+    await settle();
+    assert.ok(signal, "a limit on how long it waits");
+    assert.match(data.problem, /cannot be reached/);
+    assert.deepEqual(Object.keys(data.unsent), ["first"]);
+  });
+
+
+  it("does not go through the whole list when nothing behind the address works", async () => {
+    const unsent = Object.fromEntries(["a", "b", "c"].map((s) => [s, report(s)]));
+    const { data, sent, happen } = background(() => 502, { unsent });
+    happen("startup");
+    await settle();
+    assert.deepEqual([sent, Object.keys(data.unsent)], [["a"], ["a", "b", "c"]]);
+  });
+
+  it("keeps what came in for a viewing while its last report was on its way", async () => {
+    let answer = (_: object) => {};
+    const { data, tell, badges } = background(({ seconds }) => (seconds === 60 ? new Promise((r) => { answer = r; }) : 502));
+    void tell({ report: report("one", 60) });
+    await settle();
+    void tell({ report: { ...report("one", 75), over: true } });
+    await settle();
+    answer({ tracked: true });
+    await settle();
+    assert.equal(data.unsent.one.seconds, 75);
+    assert.deepEqual(badges, ["on"]);
+  });
+});
+
+describe("the extension's counting", () => {
+  class HTMLMediaElement {
+    paused = false; ended = false; muted = false; volume = 1; readyState = 4; duration = 1500; currentTime = 0; playbackRate = 1;
+    clientWidth = 640; clientHeight = 360; tagName = "VIDEO"; shadowRoot = null;
+    constructor(public player: string | null = null) {}
+    closest(selector: string) { return selector === this.player ? {} : null; }
+  }
+
+  /** A page with the counting script in it. Time passes only through `play`. */
+  function page(address: string, media: HTMLMediaElement, answer: (report: Stored) => object | null = () => null) {
+    let now = Date.now(), tick = () => {};
+    const reports: Stored[] = [], heard: Record<string, (e: object) => void> = {};
+    const location = { href: address, get pathname() { return new URL(this.href).pathname; }, get search() { return new URL(this.href).search; }, get origin() { return new URL(this.href).origin; } };
+    const window = {};
+    file("track.js").runInContext(vm.createContext({
+      URL, URLSearchParams, crypto, HTMLMediaElement, location, window: Object.assign(window, { top: window }), navigator: {},
+      Date: { now: () => now }, performance: { now: () => now },
+      document: { title: "Page", querySelector: () => null, querySelectorAll: () => [media], addEventListener: (name: string, f: () => void) => { heard[name] = f; } },
+      setInterval: (f: () => void) => { tick = f; }, clearInterval: () => {}, addEventListener: () => {},
+      chrome: { runtime: { id: "x", sendMessage: async ({ report }: { report: Stored }) => { reports.push(structuredClone(report)); return answer(report); } } },
+    }));
+    const play = async (seconds: number) => {
+      for (let i = 0; i < seconds; i++) {
+        now += 1000;
+        if (!media.paused) media.currentTime += media.playbackRate;
+        tick();
+        await null; await null; await null;
+      }
+    };
+    /** What each viewing came to, in the order they began. */
+    const total = () => [...reports.reduce((all, r) => all.set(r.session, { url: r.url, seconds: r.seconds, started: r.started }), new Map<string, { url: string; seconds: number; started: number }>()).values()];
+    return { location, play, total, reports, wait: (ms: number) => { now += ms; }, clock: () => now, known: (detail: object | null) => heard["zuke-playing"]!({ detail: JSON.stringify(detail) }) };
+  }
+
+
+
+
+
+  it("still tells Netflix episodes and dubs apart by address and language", async () => {
+    const { location, play, total, known } = page("https://www.netflix.com/watch/1", new HTMLMediaElement());
+    known({ title: "One", audio: { language: "ja", name: null } });
+    await play(40);
+    known({ title: "One", audio: { language: "en", name: null } });
+    await play(40);
+    location.href = "https://www.netflix.com/watch/2";
+    await play(40);
+    assert.deepEqual(total().map((t) => t.url), ["https://www.netflix.com/watch/1", "https://www.netflix.com/watch/1", "https://www.netflix.com/watch/2"]);
+  });
+});

@@ -5,12 +5,23 @@ globalThis.importScripts?.("connection.js");
 
 const get = async (key, otherwise) => (await chrome.storage.local.get(key))[key] ?? otherwise;
 
-/** One at a time, because two at once would overwrite each other's list of unsent reports. */
+/** One at a time, because two at once would send the same reports. */
 let line = Promise.resolve();
 const inTurn = (work) => (line = line.then(work, work));
 
+/** Changes the list of unsent reports, apart from the sending, which can take long. Each change starts from what the one before it left. */
+let writing = Promise.resolve();
+const changeUnsent = (change) => (writing = writing.catch(() => {}).then(async () => {
+  const unsent = await get("unsent", {});
+  change(unsent);
+  await chrome.storage.local.set({ unsent: Object.fromEntries(Object.entries(unsent).slice(-200)) });
+}));
+
+/** A server that is stuck would hold up everything behind it. Chrome stops this script after 30 seconds of waiting for one answer. */
+const PATIENCE = 20_000;
+
 async function send(report, { origin, token }) {
-  const res = await fetch(`${origin}/api/ingest/playback`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(report) });
+  const res = await fetch(`${origin}/api/ingest/playback`, { method: "POST", signal: AbortSignal.timeout(PATIENCE), headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(report) });
   if (res.status === 401) {
     await chrome.storage.local.remove("connection");
     throw new Error(`Zuke no longer knows this browser. ${(await brought) ? "Download the extension again in Zuke, under Sources." : "The time is kept, and sent once it is connected again."}`);
@@ -29,7 +40,7 @@ const putOn = async (picture) => {
 /** The icon follows what the person fills up in Zuke, as it does on their home screen. */
 async function wear(vessel, origin) {
   if (!vessel || (await get("worn", null))?.vessel === vessel) return;
-  const res = await fetch(`${origin}/icons/${vessel}/tab.png`);
+  const res = await fetch(`${origin}/icons/${vessel}/tab.png`, { signal: AbortSignal.timeout(PATIENCE) });
   if (!res.ok) return;
   const picture = `data:image/png;base64,${btoa(String.fromCharCode(...new Uint8Array(await res.arrayBuffer())))}`;
   await putOn(picture);
@@ -39,27 +50,30 @@ async function wear(vessel, origin) {
 // Browsers forget a changed icon when they close.
 void get("worn", null).then((worn) => worn && putOn(worn.picture)).catch(() => {});
 
-async function flush(current, tabId) {
+/** The tab each viewing is in, for what its icon says. Reports of others wait from before this script started. */
+const tabs = new Map();
+
+async function flush() {
   // Each report carries the full total so far, so only the newest of each viewing is worth keeping.
   const unsent = await get("unsent", {});
-  if (current) unsent[current.session] = current;
   let problem = null;
   const to = await connection();
   for (const [session, report] of to ? Object.entries(unsent).slice(-50) : []) {
     try {
       const answer = await send(report, to);
-      delete unsent[session];
+      // A newer one can have come in meanwhile.
+      await changeUnsent((left) => { if (left[session]?.seconds === report.seconds && left[session].over === report.over) delete left[session]; });
       await wear(answer.vessel, to.origin).catch(() => {});
-      if (report !== current) continue;
+      if (!tabs.has(session)) continue;
       if (report.over) await chrome.storage.local.remove("now");
       else await chrome.storage.local.set({ now: { ...answer, seconds: report.seconds, at: Date.now() } });
-      if (tabId) await chrome.action.setBadgeText({ tabId, text: answer.tracked && !report.over ? "on" : "" }).catch(() => {});
+      await chrome.action.setBadgeText({ tabId: tabs.get(session), text: answer.tracked && !report.over ? "on" : "" }).catch(() => {});
     } catch (err) {
-      problem = err instanceof TypeError ? "Zuke cannot be reached. The time is kept and sent later." : err.message;
+      problem = err instanceof TypeError || err.name === "TimeoutError" ? "Zuke cannot be reached. The time is kept and sent later." : err.message;
       break;
     }
   }
-  await chrome.storage.local.set({ unsent: Object.fromEntries(Object.entries(unsent).slice(-200)), problem });
+  await chrome.storage.local.set({ problem });
 }
 
 /** The Zuke page itself asks for the key, since only it knows who is signed in. */
@@ -78,7 +92,7 @@ async function connect() {
   await chrome.storage.local.remove("offer");
   await wear(result.vessel, result.origin).catch(() => {});
   await chrome.action.setBadgeText({ tabId: offer.tab, text: "✓" }).catch(() => {});
-  await flush(null);
+  await flush();
 }
 
 chrome.runtime.onMessage.addListener(({ report, connect: wanted, count, stop }, sender, answer) => {
@@ -91,7 +105,9 @@ chrome.runtime.onMessage.addListener(({ report, connect: wanted, count, stop }, 
   if (!report) return;
   // A player inside a frame knows neither the name nor the address of the page around it.
   if (!report.top) Object.assign(report, { url: sender.tab?.url ?? report.url, page: sender.tab?.title ?? report.page });
-  void inTurn(() => flush(report, sender.tab?.id));
+  if (sender.tab) tabs.set(report.session, sender.tab.id);
+  // Written down at once, because the browser can stop this script while it waits for Zuke.
+  void changeUnsent((unsent) => { unsent[report.session] = report; }).then(() => inTurn(flush));
 });
 
 async function startCounting(match) {
@@ -121,5 +137,5 @@ chrome.permissions.onRemoved.addListener(({ origins = [] }) => void inTurn(async
   for (const match of origins) await chrome.scripting.unregisterContentScripts({ ids: [idFor(match)] }).catch(() => {});
 }));
 
-chrome.runtime.onStartup.addListener(() => inTurn(() => flush(null)));
+chrome.runtime.onStartup.addListener(() => inTurn(flush));
 chrome.runtime.onInstalled.addListener(() => { void chrome.action.setBadgeBackgroundColor({ color: "#4a5bd0" }); void chrome.action.setBadgeTextColor({ color: "#ffffff" }); });
