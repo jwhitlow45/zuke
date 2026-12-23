@@ -6,6 +6,7 @@ import { one } from "@/lib/db";
 import { plural } from "@/lib/format";
 import { WITH_DECKS } from "@/lib/sources/catalog";
 import { C } from "@/lib/theme";
+import { APPEARANCE_LABELS, themeName } from "@/lib/themes";
 import { Reload, SignOut } from "./pages/Settings";
 import { ICON, Icon } from "./Icon";
 import { SaveFile } from "./SaveFile";
@@ -72,6 +73,7 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
           {row("/settings/today", "Today's range", RANGE_LABELS[user.today_range])}
         </Group>
         <Group title="Zuke">
+          {row("/settings/theme", "Theme", user.appearance === "auto" ? themeName(user.theme) : `${themeName(user.theme)}, ${APPEARANCE_LABELS[user.appearance].toLowerCase()}`)}
           {row("/settings/security", "Signing in", !user.password ? "Single sign-on" : user.mfa ? "Password and code" : "Password only")}
           {user.is_admin && row("/settings/people", "People", String(s.people))}
           {row("/settings/about", "About")}

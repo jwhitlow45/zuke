@@ -6,6 +6,7 @@ import { Counting, Highlights, NoPassword, Password, People, Rules, SignOut, Sin
 import { SettingsFrame } from "@/components/SettingsFrame";
 import { Shell } from "@/components/Shell";
 import { shownName } from "@/components/ssoNotice";
+import { ThemePicker } from "@/components/ThemePicker";
 import { Card, Chevron, PageTitle } from "@/components/ui";
 import { C } from "@/lib/theme";
 import { mfaRequired, needsMfaSetup, passwordLogin, type User } from "@/lib/auth";
@@ -22,6 +23,7 @@ type Section = { title: string; note?: ReactNode; show: (user: User) => ReactNod
 const SECTIONS: Record<string, Section> = {
   time: { title: "Time zone", note: "Decides which day something counts for.", show: (user) => <Time user={user} timezones={Intl.supportedValuesOf("timeZone")} /> },
   today: { title: "Today's range", note: "How far back Today looks when it opens.", show: (user) => <TodayRange user={user} /> },
+  theme: { title: "Theme", show: (user) => <ThemePicker theme={user.theme} appearance={user.appearance} /> },
   security: {
     title: "Signing in",
     show: async (user) => {

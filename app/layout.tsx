@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { chosenVessel } from "@/lib/session";
+import { chosenTheme, chosenVessel } from "@/lib/session";
+import { barColors, themeCss } from "@/lib/themes";
 import { iconVersion } from "@/components/vesselIcon";
 import { Stage } from "@/components/Stage";
 import "./globals.css";
@@ -19,22 +20,24 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export const viewport: Viewport = {
-  width: "device-width",
-  initialScale: 1,
-  viewportFit: "cover",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f4f1ea" },
-    { media: "(prefers-color-scheme: dark)", color: "#131117" },
-  ],
-};
+export async function generateViewport(): Promise<Viewport> {
+  const { theme, appearance } = await chosenTheme();
+  return {
+    width: "device-width",
+    initialScale: 1,
+    viewportFit: "cover",
+    themeColor: barColors(theme, appearance).map(({ mode, color }) => ({ media: `(prefers-color-scheme: ${mode})`, color })),
+  };
+}
 
 // Every page depends on who is signed in, so none can be built ahead of time.
 export const dynamic = "force-dynamic";
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const { theme, appearance } = await chosenTheme();
   return (
     <html lang="en">
+      <head><style id="theme" dangerouslySetInnerHTML={{ __html: themeCss(theme, appearance) }} /></head>
       <body>
         {/* Moved into the head by React. Without credentials the browser asks for it as nobody in particular, and gets a jar. */}
         <link rel="manifest" href="/app.webmanifest" crossOrigin="use-credentials" />

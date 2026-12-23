@@ -1,4 +1,5 @@
-import { chosenVessel } from "@/lib/session";
+import { chosenTheme, chosenVessel } from "@/lib/session";
+import { barColors } from "@/lib/themes";
 import { iconVersion } from "@/components/vesselIcon";
 
 /**
@@ -9,6 +10,8 @@ import { iconVersion } from "@/components/vesselIcon";
 export async function GET() {
   const vessel = await chosenVessel();
   const icons = `/icons/${vessel}`;
+  const { theme, appearance } = await chosenTheme();
+  const { color } = barColors(theme, appearance)[0]!;
   const v = `?v=${await iconVersion(vessel)}`;
   const manifest = {
     // Stays the same whatever the icon is, so phones update the app they have.
@@ -19,8 +22,8 @@ export async function GET() {
     start_url: "/",
     scope: "/",
     display: "standalone",
-    background_color: "#f4f1ea",
-    theme_color: "#f4f1ea",
+    background_color: color,
+    theme_color: color,
     icons: [
       { src: `${icons}/192.png${v}`, sizes: "192x192", type: "image/png" },
       { src: `${icons}/512.png${v}`, sizes: "512x512", type: "image/png" },

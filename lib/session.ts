@@ -3,11 +3,12 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { hasUsers, needsMfaSetup, userForSession, type User } from "./auth";
 import { secure, SESSION_COOKIE, sessionCookieOptions } from "./sessionCookie";
+import { DEFAULT_THEME, isAppearance, isTheme, type Appearance, type ThemeId } from "./themes";
 import { vesselInfo, type VesselId } from "./vessels";
 
 /** Connects lib/auth.ts to the browser's cookie. */
 
-const VESSEL = "zuke_vessel";
+const VESSEL = "zuke_vessel", THEME = "zuke_theme";
 
 export async function sessionToken(): Promise<string | null> {
   return (await cookies()).get(SESSION_COOKIE)?.value ?? null;
@@ -16,13 +17,19 @@ export async function sessionToken(): Promise<string | null> {
 export async function setSessionCookie(token: string): Promise<void> {
   (await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions());
   const user = await userForSession(token);
-  if (user) await rememberVessel(user.vessel);
+  if (!user) return;
+  await rememberVessel(user.vessel);
+  await rememberTheme(user.theme, user.appearance);
 }
 
+const remember = async (name: string, value: string) => {
+  (await cookies()).set(name, value, { httpOnly: true, sameSite: "lax", secure: secure(), path: "/", maxAge: 365 * 86400 });
+};
+
 /** Kept after signing out, so Zuke still has the person's own icon on the sign in page, and can be put on a home screen from there. */
-export async function rememberVessel(id: string): Promise<void> {
-  (await cookies()).set(VESSEL, id, { httpOnly: true, sameSite: "lax", secure: secure(), path: "/", maxAge: 365 * 86400 });
-}
+export const rememberVessel = (id: string) => remember(VESSEL, id);
+/** Kept as well, so signing in and out does not change the colors. */
+export const rememberTheme = (theme: ThemeId, appearance: Appearance) => remember(THEME, `${theme} ${appearance}`);
 
 export async function clearSessionCookie(): Promise<void> {
   (await cookies()).delete(SESSION_COOKIE);
@@ -59,6 +66,14 @@ export async function chosenVessel(): Promise<VesselId> {
   // The page itself reports a database that is down. An icon is no reason to fail.
   const user = await currentUser().catch(() => null);
   return vesselInfo(user?.vessel ?? (await cookies()).get(VESSEL)?.value ?? "jar").id;
+}
+
+/** The colors to show, also for someone who signed out here earlier. */
+export async function chosenTheme(): Promise<{ theme: ThemeId; appearance: Appearance }> {
+  // As above, a page that says what is wrong needs colors too.
+  const user = await currentUser().catch(() => null);
+  const [theme, appearance] = user ? [user.theme, user.appearance] : ((await cookies()).get(THEME)?.value ?? "").split(" ");
+  return { theme: isTheme(theme) ? theme : DEFAULT_THEME, appearance: isAppearance(appearance) ? appearance : "auto" };
 }
 
 /** Only pages in Zuke that take a shared link, so a crafted sign-in link cannot lead anywhere else. */

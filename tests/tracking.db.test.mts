@@ -162,7 +162,7 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
   it("leaves skipped and unreviewed time out of the dashboard", async () => {
     await transaction((db) => insertEntry(db, userId, { category: "watching", title: "Now", source: "manual", occurred_at: new Date(), seconds: 600, language: "ja" }));
     await transaction((db) => insertEntry(db, userId, { status: "skipped", category: "watching", title: "Dub", source: "manual", occurred_at: new Date(), seconds: 9999, language: "en" }));
-    const user = { id: userId, username: "Test", is_admin: true, timezone: "UTC", day_start_hour: 0, today_range: 7 as const, mfa: false, password: true, vessel: "jar", onboarded: true, languages: [{ language: "ja", goal_minutes: 60 }] };
+    const user = { id: userId, username: "Test", is_admin: true, timezone: "UTC", day_start_hour: 0, today_range: 7 as const, mfa: false, password: true, vessel: "jar", theme: "eggplant" as const, appearance: "auto" as const, onboarded: true, languages: [{ language: "ja", goal_minutes: 60 }] };
     const data = await dashboard(user, null, 7);
     assert.deepEqual([data.today.watching, data.rangeSeconds, data.goalSeconds, data.streak], [600, 600, 3600, 1]);
   });

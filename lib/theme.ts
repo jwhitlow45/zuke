@@ -1,8 +1,8 @@
 import type { Category } from "./categories";
 
 /**
- * Design tokens. The actual colors are CSS variables in globals.css, because
- * light and dark mode swap them there.
+ * Design tokens. The actual colors are CSS variables from lib/themes.ts, because
+ * the theme and light and dark mode swap them.
  *
  * Zuke means pickled, so the palette is a plate of them: rice for the ground,
  * and one pickle for each kind of immersion. The order below was checked with a

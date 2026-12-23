@@ -20,8 +20,9 @@ import { applySubtitles, browse, joinStream, mediaTranscript, picture, resetSubt
 import { placeOf, type Origin } from "@/lib/places";
 import { recordWatching } from "@/lib/player";
 import { changeRule, resolve } from "@/lib/review";
-import { clearSessionCookie, clientInfo, currentUser, rememberVessel, safeReturn, sessionToken, setSessionCookie, setSsoCookie, takeSsoCookie } from "@/lib/session";
+import { clearSessionCookie, clientInfo, currentUser, rememberTheme, rememberVessel, safeReturn, sessionToken, setSessionCookie, setSsoCookie, takeSsoCookie } from "@/lib/session";
 import { finishSso, linkIdentity, readFlow, signInWithIdentity, SsoFailed, ssoConfig, startSso, unlinkIdentity } from "@/lib/sso";
+import { isAppearance, isTheme } from "@/lib/themes";
 import { isVessel } from "@/lib/vessels";
 import { PLAYED, seriesUsed, setCounting } from "@/lib/stats";
 import { isTimezone, zonedTime } from "@/lib/time";
@@ -279,6 +280,12 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       if (body.today_range !== undefined) {
         if (!isRange(body.today_range)) throw new InvalidInput("Choose 7, 30, or 90 days, or a year.");
         await query("UPDATE users SET today_range = $2 WHERE id = $1", [user.id, body.today_range]);
+      }
+      if (body.theme !== undefined || body.appearance !== undefined) {
+        const theme = body.theme ?? user.theme, appearance = body.appearance ?? user.appearance;
+        if (!isTheme(theme) || !isAppearance(appearance)) throw new InvalidInput("Choose a theme from the list.");
+        await query("UPDATE users SET theme = $2, appearance = $3 WHERE id = $1", [user.id, theme, appearance]);
+        await rememberTheme(theme, appearance);
       }
       if (body.timezone !== undefined || body.day_start_hour !== undefined) {
         const hour = Number(body.day_start_hour);
