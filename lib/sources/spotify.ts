@@ -58,13 +58,17 @@ const access = new Map<string, { token: string; until: number; from: string[] }>
 
 async function accessToken(c: Connection): Promise<{ token: string; secret?: string }> {
   const saved = JSON.parse(c.secret) as Credentials;
-  const known = access.get(c.id);
+  const last = access.get(c.id);
   // A new sign-in can grant more, such as the recently played list, so a token from before it is not reused.
-  if (known && known.until > Date.now() && known.from.includes(saved.refreshToken)) return { token: known.token };
-  const t = await tokens(str(c.config, "clientId"), saved.clientSecret, { grant_type: "refresh_token", refresh_token: saved.refreshToken });
-  access.set(c.id, { token: t.access_token, until: Date.now() + (t.expires_in - 60) * 1000, from: [saved.refreshToken, t.refresh_token ?? saved.refreshToken] });
-  const changed = t.refresh_token && t.refresh_token !== saved.refreshToken;
-  return { token: t.access_token, secret: changed ? JSON.stringify({ ...saved, refreshToken: t.refresh_token! }) : undefined };
+  const known = last?.from.includes(saved.refreshToken) ? last : undefined;
+  // One that came with a look that then failed was never stored. The one it replaced may be good for nothing, so it is handed back until it is.
+  const newest = known?.from.at(-1) ?? saved.refreshToken;
+  const toStore = (refreshToken: string) => (refreshToken === saved.refreshToken ? undefined : JSON.stringify({ ...saved, refreshToken } satisfies Credentials));
+  if (known && known.until > Date.now()) return { token: known.token, secret: toStore(newest) };
+  const t = await tokens(str(c.config, "clientId"), saved.clientSecret, { grant_type: "refresh_token", refresh_token: newest });
+  const next = t.refresh_token ?? newest;
+  access.set(c.id, { token: t.access_token, until: Date.now() + (t.expires_in - 60) * 1000, from: [...new Set([saved.refreshToken, newest, next])] });
+  return { token: t.access_token, secret: toStore(next) };
 }
 
 type Track = { type: "track"; id: string | null; name: string; duration_ms?: number; artists: { id: string | null; name: string }[]; album: { name: string }; external_ids?: { isrc?: string }; external_urls?: { spotify?: string } };
@@ -154,7 +158,7 @@ export const spotify: Source = {
   async poll(c, { rules, targets }) {
     const { token, secret } = await accessToken(c);
     const reply = await request("https://api.spotify.com/v1/me/player/currently-playing?additional_types=track,episode", { allowPrivate: false, headers: { Authorization: `Bearer ${token}` } });
-    if (reply.status === 401) access.delete(c.id);
+    if (reply.status === 401) access.get(c.id)!.until = 0;
     if (reply.status === 403) throw new Error("Spotify refused. The owner of the Spotify app needs Premium, and your account must be on its user list.");
     if (reply.status === 429) throw new Error("Spotify says too many requests. It will be tried again later.");
     // 204 means nothing is playing.

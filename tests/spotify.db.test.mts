@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import type { IncomingMessage } from "node:http";
 import { after, afterEach, before, describe, it, mock } from "node:test";
 import { available, finish, standInFor } from "./helpers.mts";
 
@@ -17,12 +18,12 @@ describe("listening on Spotify", { skip: !available && "no Postgres on localhost
   let userId = "";
   let restore = () => {};
   /** What Spotify answers, by path. */
-  let spotifySays: (path: string, form: URLSearchParams) => Answer = () => ({ status: 204 });
+  let spotifySays: (path: string, form: URLSearchParams, req: IncomingMessage) => Answer = () => ({ status: 204 });
 
   before(async () => {
     await ready();
     userId = await auth.createAccount({ username: "Listener", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
-    restore = await standInFor((host, path, _req, text) => spotifySays(host + path, new URLSearchParams(text)));
+    restore = await standInFor((host, path, req, text) => spotifySays(host + path, new URLSearchParams(text), req));
   });
   afterEach(() => mock.timers.reset());
   after(async () => { restore(); await finish(() => pool().end()); });
@@ -75,5 +76,21 @@ describe("listening on Spotify", { skip: !available && "no Postgres on localhost
       (minute) => (minute >= 16 && minute < 20 ? { is_playing: true, item: track("d") } : null),
       (minute) => (minute >= 16 ? ["a", "b", "c", "d"].map((id, i) => ended(id, 4 * (i + 2))).filter((p) => Date.parse(p.played_at) <= start + minute * MINUTE) : []));
     assert.deepEqual(heard.map((e) => e.title), ["歌のa", "歌のb", "歌のc", "歌のd"]);
+  });
+
+  it("keeps a new refresh token for later when the look that got it fails", async () => {
+    const used: string[] = [];
+    let broken = true;
+    spotifySays = (path, form) => {
+      if (!path.includes("/api/token")) return { status: broken ? 502 : 204 };
+      used.push(form.get("refresh_token")!);
+      return { json: { access_token: "a", expires_in: 60, refresh_token: `r${used.length + 1}` } };
+    };
+    const c = await connect();
+    await assert.rejects(spotify.poll(c, context), /502/);
+    broken = false;
+    // The database still has the first one, which is good for nothing by now.
+    const { secret } = await spotify.poll(c, context);
+    assert.deepEqual([used, JSON.parse(secret!).refreshToken], [["r1", "r2"], "r3"]);
   });
 });
