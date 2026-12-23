@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Counted } from "@/lib/entries";
 import { api, beacon, type ApiError } from "./api";
 import { isSameViewing, keepPlace, markOpen, placeIn, stillOpen } from "./places";
@@ -174,8 +174,11 @@ export function useViewing(options: Options) {
     const online = () => { failures.current = 0; quiet.current = REPORT_EVERY; };
     document.addEventListener("visibilitychange", hide);
     window.addEventListener("online", online);
-    return () => { clearInterval(tick); document.removeEventListener("visibilitychange", hide); window.removeEventListener("online", online); keep(); report("leaving", "stopped"); };
+    return () => { clearInterval(tick); document.removeEventListener("visibilitychange", hide); window.removeEventListener("online", online); };
   }, [id, keep, report]);
+
+  // Before the page takes the video element away, which is the last moment it can say where it was.
+  useLayoutEffect(() => () => { keep(); report("leaving", "stopped"); }, [id, keep, report]);
 
   useEffect(() => {
     let ticks = 0;
