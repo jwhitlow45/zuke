@@ -439,11 +439,16 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
  * little under it so no strip of page shows between them. A problem with the
  * video still shows, since without it the black box explains nothing.
  */
-.watch[data-big] { --below: calc(64px + env(safe-area-inset-bottom)); gap: 0; }
-.stage:has(> .watch[data-big]) { padding-inline: 0; padding-bottom: 0; }
-.watch[data-big] .screen { border-radius: 0; }
-.watch[data-big] .about { padding-inline: 14px; }
-.watch[data-big] .about:not(:has([role="alert"])), .watch[data-big] .about > :not(:has([role="alert"])) { display: none; }
+@media (orientation: portrait) {
+  .watch[data-big] { --below: calc(64px + env(safe-area-inset-bottom)); gap: 0; }
+  .stage:has(> .watch[data-big]) { padding-inline: 0; padding-bottom: 0; }
+  .watch[data-big] .screen { border-radius: 0; }
+  /* The lines stay where they were, though their card now meets both edges. */
+  .watch[data-big] > section { --inside: 6px 19px 4px 23px; --border: 0; --round: 0px; }
+  .watch[data-big] .about { padding-inline: 14px; }
+  .watch[data-big] .about:not(:has([role="alert"])), .watch[data-big] .about > :not(:has([role="alert"])) { display: none; }
+}
+@media (orientation: landscape) { .round.when-upright { display: none; } }
 [data-resizing] .watch .screen { view-transition-name: watch-video; }
 [data-resizing] .watch > section { view-transition-name: watch-lines; }
 ::view-transition-group(watch-video), ::view-transition-group(watch-lines) { animation-duration: .34s; animation-timing-function: cubic-bezier(.3, 1.25, .5, 1); }
@@ -469,19 +474,19 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
   --accent: #8b99f5; --on-accent: #14121a; --accent-wash: #262a47; --marker: #7a5a12; --danger: #ff8b9c; --good: #7ccb74; --takuan: #cf8f0a;
 }
 .screen[data-full] .screen-video { flex: 1 1 0; min-height: 0; height: 100%; aspect-ratio: auto; object-fit: contain; }
-.screen[data-full="window"] { position: fixed; inset: 0; z-index: 60; width: 100vw; height: 100dvh; }
+.screen[data-full="window"]:not([data-turns]) { position: fixed; inset: 0; z-index: 60; width: 100vw; height: 100dvh; }
 /* On its way between the page and the whole screen. What is drawn on the video waits until it is there. */
 .screen[data-moving] { z-index: 60; border-radius: 0; will-change: transform; }
 .screen[data-moving] > :not(.screen-video) { visibility: hidden; }
 /* The page behind is cut to the screen as well. Taller, it would scroll out from under a swipe meant for the video. */
-html:has(.screen[data-full="window"], .screen[data-moving]) { overflow: hidden; }
-html:has(.screen[data-full="window"]) body { height: 100dvh; overflow: hidden; }
+html:has(.screen[data-full="window"]:not([data-turns]), .screen[data-moving]) { overflow: hidden; }
+html:has(.screen[data-full="window"]:not([data-turns])) body { height: 100dvh; overflow: hidden; }
 /* Beside the notch, where YouTube's player leaves the page's own color to show. */
-html:has(.screen[data-full="window"]:not([data-moving])), html:has(.screen[data-full="window"]:not([data-moving])) body { background: #000; }
+html:has(.screen[data-full="window"]:not([data-moving], [data-turns])), html:has(.screen[data-full="window"]:not([data-moving], [data-turns])) body { background: #000; }
 .screen-place { aspect-ratio: 16 / 9; }
 @media (orientation: portrait) {
   /* The edges of the screen have turned too: its top is now the frame's left. */
-  .screen[data-full="window"] {
+  .screen[data-full="window"]:not([data-turns]) {
     inset: 0 auto auto 0; width: 100dvh; height: 100vw; transform-origin: 0 0; transform: translateX(100vw) rotate(90deg);
     --inset-l: env(safe-area-inset-top, 0px); --inset-r: env(safe-area-inset-bottom, 0px); --inset-t: 0px; --inset-b: 0px;
   }
@@ -622,6 +627,41 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
   .screen[data-side][data-full="screen"] .screen-side { flex-direction: row-reverse; align-items: flex-start; padding: calc(8px + var(--inset-t)) 8px; }
   .screen[data-full="screen"]:not([data-over]) .screen-lookup { width: auto; padding: 10px 12px calc(12px + var(--inset-b)); border: 0; border-radius: 16px 16px 0 0; animation-name: panel-up; }
 }
+/*
+ * A phone that is turned draws the page in its new shape first and runs scripts
+ * later, so `data-full` is still what it was before the turn. Whatever that says,
+ * these put the picture where it will be once it is right, and the turn itself is
+ * all that moves. Wider than any phone held upright, so that a keyboard, which
+ * makes some pages wider than tall, does not count as a turn.
+ */
+@media (orientation: landscape) and (min-width: 500px) {
+  .screen[data-turns]:not([data-full="screen"]) { position: fixed; inset: 0; z-index: 60; width: 100vw; height: 100dvh; }
+  html:has(.screen[data-turns]:not([data-full="screen"])) { overflow: hidden; }
+  html:has(.screen[data-turns]:not([data-full="screen"])) body { height: 100dvh; overflow: hidden; }
+  html:has(.screen[data-turns]:not([data-moving])), html:has(.screen[data-turns]:not([data-moving])) body { background: #000; }
+  .watch:has(.screen[data-turns]) > section { flex: none; box-sizing: border-box; width: var(--kept-width); height: var(--kept-height); content-visibility: hidden; }
+  .screen[data-turns]:not([data-full]) {
+    --inset-b: env(safe-area-inset-bottom, 0px); --row: calc(1.5 * clamp(15px, var(--subtitle), 64px) + 6px + var(--inset-b));
+    container-type: size; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); border-radius: 0;
+  }
+  .screen[data-turns]:not([data-full]) .screen-video { --wide: 56px; --tall: 0px; grid-area: 1 / 1; width: 100%; height: 100%; aspect-ratio: auto; object-fit: contain; }
+  /* Beside another site's player are the buttons, and under it the subtitles. */
+  .screen[data-side][data-turns]:not([data-full]) { grid-template-columns: minmax(0, 1fr) auto minmax(56px, 1fr); }
+  .screen[data-side][data-turns]:not([data-full]) .screen-video { grid-area: 1 / 2; place-self: center; width: min(100cqw - var(--wide), (100cqh - var(--tall)) * 16 / 9); height: auto; aspect-ratio: 16 / 9; }
+  .screen[data-side][data-lines][data-turns]:not([data-full]) .screen-video { --tall: var(--row); }
+  .screen[data-full="window"][data-turns] > .subtitles { animation: appear .2s ease-out; }
+  .screen[data-side][data-lines][data-turns]:not([data-full])::after { content: ""; grid-area: 2 / 1 / auto / -1; height: var(--row); }
+}
+@media (orientation: portrait) {
+  /* A page with YouTube's player stays clear of the bar at the bottom of an iPhone, which then shows the page's own color. That of the tab bar, for it to still reach the edge. */
+  html:has(.screen[data-side][data-turns]) { background: var(--surface); }
+  html:has(.screen[data-side][data-turns]) body { background: none; }
+  html:has(.screen[data-side][data-turns]) body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--ground); }
+  .screen[data-full="window"][data-turns] { container-type: normal; display: block; width: auto; height: auto; border-radius: 18px; }
+  .watch[data-big] .screen[data-full="window"][data-turns] { border-radius: 0; }
+  .screen[data-full="window"][data-turns] .screen-video { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+  .screen[data-full="window"][data-turns] > :is(.subtitles, .screen-side, .screen-dismiss, .screen-lookup) { display: none; }
+}
 .transcript { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .transcript-head { display: flex; align-items: center; gap: 10px; padding-left: 8px; margin-bottom: 6px; }
 .transcript-title { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; min-width: 0; }
@@ -736,7 +776,7 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
   .watch { --above: 88px; }
   .watch { --below: calc(24px + env(safe-area-inset-bottom)); }
   /* No tab bar to meet. */
-  .watch[data-big] { --below: env(safe-area-inset-bottom, 0px); }
+  @media (orientation: portrait) { .watch[data-big] { --below: env(safe-area-inset-bottom, 0px); } }
 }
 
 @media (min-width: 1000px) {

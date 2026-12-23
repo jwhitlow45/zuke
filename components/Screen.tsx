@@ -30,7 +30,7 @@ type Spot = { x: number; y: number; width: number; turn: number };
 
 const center = (r: DOMRect) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
 /** Upright, a frame that fills the page lies on its side. */
-const onItsSide = (frame: HTMLElement) => frame.dataset.full === "window" && matchMedia(UPRIGHT).matches;
+export const onItsSide = (frame: HTMLElement) => frame.matches('[data-full="window"]:not([data-turns])') && matchMedia(UPRIGHT).matches;
 const pictureIn = (frame: HTMLElement): Spot => {
   const box = frame.querySelector<HTMLElement>(".screen-video")!;
   return { ...center(box.getBoundingClientRect()), width: Math.min(box.offsetWidth, box.offsetHeight * SHAPE), turn: onItsSide(frame) ? 90 : 0 };
@@ -58,14 +58,19 @@ function glide(frame: HTMLElement, from: Spot, to: Spot, duration: number, easin
   return animation;
 }
 
+/** A tablet held sideways has room for the transcript beside the video, so only a phone fills its screen when turned. */
+const onPhone = () => typeof screen !== "undefined" && Math.min(screen.width, screen.height) < PHONE_WIDTH;
+const heldUpright = () => screen.orientation.type.startsWith("portrait");
+const fillsDisplay = () => Boolean(document.fullscreenEnabled || (document as Doc).webkitFullscreenEnabled);
+
 const fullscreenElement = () => document.fullscreenElement ?? (document as Doc).webkitFullscreenElement ?? null;
 const keyboard = () => (navigator as Navigator & { keyboard?: Keyboard }).keyboard;
 
 /**
- * `holdEscape` keeps Escape for closing a word first, where the page itself gets the keys.
+ * `foreign` is for a player from another site. It gets the keys itself, so Escape is only held for closing a word first without one.
  * `followTurns` fills the screen when a phone turns sideways and leaves when it turns upright again.
  */
-export function useFullScreen(frame: RefObject<HTMLElement | null>, holdEscape: boolean, followTurns: boolean) {
+export function useFullScreen(frame: RefObject<HTMLElement | null>, foreign: boolean, followTurns: boolean) {
   const [full, setFull] = useState<Full>(null);
   const fullNow = useRef(full);
   fullNow.current = full;
@@ -85,16 +90,15 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, holdEscape: 
     settle.current = done;
     animation.finished.then(done, done);
   }, [frame]);
-  /** `byTurning` is after the phone already turned the page, so the picture grows where it is instead of turning. */
+  /** `byTurning` is on a phone held sideways, where the styles already have the picture in place. */
   const fill = useCallback((byTurning: boolean) => {
     const el = frame.current;
     if (!el) return;
     settle.current?.();
+    if (byTurning) return setFull("window");
     const from = pictureIn(el);
     flushSync(() => setFull("window"));
-    if (calm()) return;
-    const to = pictureIn(el);
-    move(byTurning ? { ...to, width: to.width * 0.62 } : from, to, 300, "cubic-bezier(.2, .85, .25, 1)");
+    if (!calm()) move(from, pictureIn(el), 300, "cubic-bezier(.2, .85, .25, 1)");
   }, [frame, move]);
   useEffect(() => {
     const changed = () => {
@@ -121,8 +125,8 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, holdEscape: 
     // A phone held upright turns sideways. One already sideways is left free, so turning it upright leaves again.
     // A computer refuses, which changes nothing.
     if (!byTurning && matchMedia(UPRIGHT).matches) (screen.orientation as Lockable | undefined)?.lock?.("landscape").catch(() => {});
-    if (holdEscape) keyboard()?.lock?.(["Escape"]).catch(() => {});
-  }, [frame, holdEscape, fill]);
+    if (!foreign) keyboard()?.lock?.(["Escape"]).catch(() => {});
+  }, [frame, foreign, fill]);
 
   const exit = useCallback((byTurning = false) => {
     const el = frame.current;
@@ -131,11 +135,7 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, holdEscape: 
       if (!followTurns) return setFull(null);
       settle.current?.();
       const leave = () => { flushSync(() => setFull(null)); toTop(el); };
-      if (calm()) return leave();
-      if (byTurning) {
-        leave();
-        return move({ x: innerWidth / 2, y: innerHeight / 2, width: innerWidth, turn: 0 }, pictureIn(el), 300, "cubic-bezier(.2, .85, .25, 1)");
-      }
+      if (calm() || byTurning) return leave();
       const place = el.parentElement!.getBoundingClientRect();
       return move(pictureIn(el), { ...center(place), width: place.width, turn: 0 }, 260, "cubic-bezier(.3, .7, .3, 1)", leave);
     }
@@ -155,31 +155,47 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, holdEscape: 
   }, [full]);
 
   // iOS pushes the picture inside another site's frame aside by as much as the notch takes, and what no longer
-  // fits is cut off. It leaves it alone on a page that stays clear of the notch.
+  // fits is cut off. It leaves it alone on a page that stays clear of the notch. A phone's page does so before it
+  // is turned as well, because the whole page moves when that changes.
+  const keepClear = foreign && (full === "window" || (followTurns && onPhone() && !fillsDisplay()));
   useLayoutEffect(() => {
     const tag = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
-    if (full !== "window" || !tag || !frame.current?.querySelector("iframe")) return;
+    if (!keepClear || !tag) return;
     const was = tag.content;
     tag.content = was.replace(/,\s*viewport-fit=cover/, "");
     return () => { tag.content = was; };
-  }, [full, frame]);
+  }, [keepClear]);
 
-  // Read from the screen rather than the page's shape, which a keyboard coming up also changes. Only on a phone:
-  // a tablet held sideways has room for the transcript beside the video.
+  // A phone draws the turned page before it runs any script, and only then turns what is on screen. So the styles
+  // alone lay out the video for how the phone is held, and this catches up unseen. `data-turns` tells them they may:
+  // not once somebody chose the other way with the button, which holds until the phone is turned.
+  const mark = useCallback((upright: boolean) => {
+    frame.current?.toggleAttribute("data-turns", followTurns && onPhone() && Boolean(fullNow.current) !== upright);
+  }, [frame, followTurns]);
+  useLayoutEffect(() => { if (screen.orientation) mark(heldUpright()); }, [full, mark]);
   useEffect(() => {
     const orientation = screen.orientation as ScreenOrientation | undefined;
-    if (!followTurns || !orientation || Math.min(screen.width, screen.height) >= PHONE_WIDTH) return;
+    if (!followTurns || !orientation || !onPhone()) return;
+    // Read from the screen rather than the page's shape, which a keyboard coming up also changes.
     const turned = () => {
-      if (!orientation.type.startsWith("portrait")) { if (!fullNow.current) void enter(true); }
-      else if (fullNow.current) exit(true);
+      const upright = heldUpright();
+      if (upright && fullNow.current) exit(true);
+      else if (!upright && !fullNow.current) void enter(true);
+      else mark(upright);
     };
-    // The page's shape changes before it is drawn again, so the page never shows sideways for a moment first.
-    // Not where the browser fills the display, which it refuses until the phone says it has turned.
-    const shape = matchMedia(UPRIGHT);
-    if (!document.fullscreenEnabled && !(document as Doc).webkitFullscreenEnabled) shape.addEventListener("change", turned);
     orientation.addEventListener("change", turned);
-    return () => { shape.removeEventListener("change", turned); orientation.removeEventListener("change", turned); };
-  }, [followTurns, enter, exit]);
+    // Behind a video that fills the screen, the transcript keeps the size it had. Long ones take a while to wrap
+    // anew, which would hold up the turn both ways and lose the line being read.
+    const page = frame.current?.closest<HTMLElement>(".watch"), lines = page?.querySelector<HTMLElement>(":scope > section");
+    const sized = new ResizeObserver(() => {
+      if (!matchMedia(UPRIGHT).matches) return;
+      const { width, height } = lines!.getBoundingClientRect();
+      page!.style.setProperty("--kept-width", `${width}px`);
+      page!.style.setProperty("--kept-height", `${height}px`);
+    });
+    if (lines) sized.observe(lines);
+    return () => { orientation.removeEventListener("change", turned); sized.disconnect(); };
+  }, [frame, followTurns, enter, exit, mark]);
 
   const toggle = useCallback(() => { if (full) exit(); else void enter(); }, [full, enter, exit]);
   return { full, toggle, exit };
@@ -223,23 +239,18 @@ const subscribeBig = (listen: () => void) => {
   bigListeners = [...bigListeners, listen];
   return () => { bigListeners = bigListeners.filter((l) => l !== listen); };
 };
-const subscribeUpright = (listen: () => void) => {
-  const query = matchMedia(UPRIGHT);
-  query.addEventListener("change", listen);
-  return () => query.removeEventListener("change", listen);
-};
 
 /**
  * The video edge to edge, with the transcript right under it and the title out
- * of the way. Only while the screen is upright: held sideways, the video and
- * its lines already sit side by side, or the video fills the screen. Kept on
+ * of the way. The styles apply it only while the screen is upright: held
+ * sideways, the video and its lines already sit side by side, or the video
+ * fills the screen. Kept on
  * the device, like the subtitle size, because a phone wants it and a computer
  * does not. Read straight from storage, since the video only ever draws in the
  * browser, so the page never opens one size and jumps to the other.
  */
 export function useBigVideo() {
   const wanted = useSyncExternalStore(subscribeBig, () => localStorage.getItem(BIG_KEY) === "on", () => false);
-  const upright = useSyncExternalStore(subscribeUpright, () => matchMedia(UPRIGHT).matches, () => false);
   /** Changed here rather than found that way, so the button's icon pops only when pressed. */
   const [pressed, setPressed] = useState(false);
   const toggle = useCallback(() => {
@@ -254,7 +265,7 @@ export function useBigVideo() {
     root.toggleAttribute("data-resizing", true);
     document.startViewTransition(() => flushSync(change)).finished.finally(() => root.toggleAttribute("data-resizing", false));
   }, [wanted]);
-  return { big: wanted && upright, upright, pressed, toggle };
+  return { big: wanted, pressed, toggle };
 }
 
 export function BigVideoIcon({ big }: { big: boolean }) {

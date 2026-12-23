@@ -9,7 +9,7 @@ import { cut, matchedRange } from "@/lib/matched";
 import { markerFor, sameWord, videoOf, writtenInKana, type KnownWord, type Marker, type Part } from "@/lib/known";
 import { hasDictionary, languageName, usesLatinScript } from "@/lib/languages";
 import { lineAt } from "@/lib/subtitles";
-import { C } from "@/lib/theme";
+import { C, R } from "@/lib/theme";
 import type { Line } from "@/lib/transcripts";
 import { api, type ApiError } from "./api";
 import { BottomSheet } from "./BottomSheet";
@@ -17,7 +17,7 @@ import { Conjugated } from "./Conjugated";
 import { ConjugationTable, TableButton } from "./ConjugationTable";
 import { Icon, ICON } from "./Icon";
 import { Filling, Quiet, Soon } from "./Lively";
-import { BigVideoIcon, FullScreenIcon, ScreenContext, SubtitlesIcon, typing, useBigVideo, useFullScreen, useSubtitlePrefs, type ScreenState } from "./Screen";
+import { BigVideoIcon, FullScreenIcon, ScreenContext, SubtitlesIcon, onItsSide, typing, useBigVideo, useFullScreen, useSubtitlePrefs, type ScreenState } from "./Screen";
 import { closeCorner, useShown, useWhere } from "./Stage";
 import { Card, Empty, Notice, Readings } from "./ui";
 
@@ -419,7 +419,7 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
   }, [controls]);
 
   const screenFrame = useRef<HTMLDivElement>(null);
-  const { full: filled, toggle: toggleFull, exit: exitFull } = useFullScreen(screenFrame, drawOver, showing);
+  const { full: filled, toggle: toggleFull, exit: exitFull } = useFullScreen(screenFrame, !drawOver, showing);
   const full = showing ? filled : null;
   useEffect(() => { if (!showing) exitFull(); }, [showing, exitFull]);
   // A file chosen a moment ago can arrive while a word is open, which would then be saved with a line it is not from.
@@ -442,7 +442,7 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
   const shownLine = lookingUp ? picked!.line : spoken;
   // Missing for a moment when a shorter file has just replaced a longer one.
   const subtitleLine = subtitlesUp ? lines?.[shownLine] : undefined;
-  const turned = useCallback(() => full === "window" && matchMedia("(orientation: portrait)").matches, [full]);
+  const turned = useCallback(() => Boolean(screenFrame.current && onItsSide(screenFrame.current)), []);
 
   // The word opens above its line, as near the word as the edges allow. Measured by
   // layout rather than on screen, which is turned on its side in a phone held upright.
@@ -589,7 +589,7 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
         {/* Keeps the video's place in the page while it fills the screen, for it to come back to. */}
         <div className="screen-place">
           <div
-            ref={screenFrame} className="screen" data-full={full ?? undefined} data-over={drawOver || undefined} data-side={!overlay || undefined} data-low={(playing || lookingUp) || undefined} data-corner={where === "corner" || undefined} data-elsewhere={corner.elsewhere || undefined}
+            ref={screenFrame} className="screen" data-full={full ?? undefined} data-over={drawOver || undefined} data-side={!overlay || undefined} data-lines={(subtitles.on && available) || undefined} data-low={(playing || lookingUp) || undefined} data-corner={where === "corner" || undefined} data-elsewhere={corner.elsewhere || undefined}
             style={{ "--subtitle": `${subtitles.size}cqmin`, ...(spot ? { "--x": `${spot.x}px`, "--above": `${spot.above}px`, "--under": `${spot.under}px` } : null) } as React.CSSProperties}
           >
             {video}
@@ -632,8 +632,7 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
         )}
         {!picked && panel && <BottomSheet label={panel.label} onSlide={followSheet} onClose={panel.onClose}>{panel.content}</BottomSheet>}
       </div>
-      {/* Edge to edge under a big video, with the lines kept where they were. */}
-      <Card style={bigVideo.big ? { padding: "6px 19px 4px 23px", border: 0, borderRadius: 0 } : { padding: "6px 4px 4px 8px" }}>
+      <Card style={{ padding: "var(--inside, 6px 4px 4px 8px)", borderWidth: "var(--border, 1px)", borderRadius: `var(--round, ${R.card}px)` }}>
         <div className="transcript-head">
           {/* The note goes under the title when the buttons need the room. */}
           <div className="transcript-title">
@@ -652,11 +651,9 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
               <button type="button" aria-label="Smaller text" title="Smaller text" disabled={text.smallest} onClick={() => resize(-1)} style={{ fontSize: 13 }}>A</button>
               <button type="button" aria-label="Larger text" title="Larger text" disabled={text.largest} onClick={() => resize(1)} style={{ fontSize: 19 }}>A</button>
             </span>
-            {bigVideo.upright && (
-              <button type="button" className="round" aria-label="Maximize video" title="Maximize video" aria-pressed={bigVideo.big} onClick={bigVideo.toggle}>
-                <span key={String(bigVideo.big)} className={bigVideo.pressed ? "pop-in" : undefined} style={{ display: "grid" }}><BigVideoIcon big={bigVideo.big} /></span>
-              </button>
-            )}
+            <button type="button" className="round when-upright" aria-label="Maximize video" title="Maximize video" aria-pressed={bigVideo.big} onClick={bigVideo.toggle}>
+              <span key={String(bigVideo.big)} className={bigVideo.pressed ? "pop-in" : undefined} style={{ display: "grid" }}><BigVideoIcon big={bigVideo.big} /></span>
+            </button>
           </span>
         </div>
         {lines === undefined ? <Filling label="Getting the transcript" /> : lines === null ? <div style={{ padding: "4px 8px 8px" }}><Quiet>{missing}</Quiet></div> : (
