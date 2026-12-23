@@ -222,6 +222,25 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     for (let i = 0; i < 8; i++) await assert.rejects(guess(), /Wrong username/);
     await assert.rejects(guess(), /Too many/);
   });
+  it("stops guessing when every guess arrives at once", async () => {
+    const outcomes = async (guesses: Promise<unknown>[]) => {
+      const messages = (await Promise.allSettled(guesses)).map((r) => (r.status === "rejected" ? String(r.reason.message) : "in"));
+      return [messages.filter((m) => /Wrong username|did not work/.test(m)).length, messages.filter((m) => /Too many/.test(m)).length];
+    };
+    assert.deepEqual(await outcomes(Array.from({ length: 20 }, () => auth.signIn("nobody-at-once", "wrong password", { ip: null, userAgent: "" }))), [8, 12]);
+
+    const id = await auth.createAccount({ username: "burst", password: "a long password", invite: await auth.createInvite(userId, null) });
+    const session = await auth.startVerifiedSession(id, "");
+    const { secret } = await auth.beginMfa((await auth.userForSession(session))!);
+    await auth.finishMfa((await auth.userForSession(session))!, totpAt(secret, currentStep() - 1), session);
+    const { token } = await auth.signIn("burst", "a long password", { ip: null, userAgent: "" });
+    assert.deepEqual(await outcomes(Array.from({ length: 60 }, () => auth.submitCode(token, "not a code", ""))), [6, 54]);
+    assert.deepEqual(await query("SELECT count(*)::int AS n FROM login_failures WHERE subject = $1", [`code:${id}`]), [{ n: 6 }], "a refused guess does not make the wait longer");
+  });
+  it("does not count a right password toward the limit", async () => {
+    await auth.createAccount({ username: "steady", password: "a long password", invite: await auth.createInvite(userId, null) });
+    for (let i = 0; i < 10; i++) assert.ok((await auth.signIn("steady", "a long password", { ip: null, userAgent: "" })).token);
+  });
   it("makes a new account answer the setup questions first", async () => {
     const id = await auth.createAccount({ username: "newcomer", password: "a long password", invite: await auth.createInvite(userId, null) });
     const user = (await auth.userForSession(await auth.startVerifiedSession(id, "")))!;

@@ -47,15 +47,25 @@ const PENDING_MINUTES = 10;
 
 // ---------------------------------------------------------------- throttling
 
-async function assertNotThrottled(subject: string, limit: number) {
-  const row = await one<{ n: number }>(
-    "SELECT count(*)::int AS n FROM login_failures WHERE subject = $1 AND failed_at > now() - interval '15 minutes'",
-    [subject],
-  );
-  if ((row?.n ?? 0) >= limit) throw new TooManyAttempts();
+/**
+ * Counts an attempt before it is checked, and gives back what takes it off again
+ * once it turns out right. Counting only what already failed would let through
+ * any number of guesses that arrive together, before the first of them has failed.
+ */
+async function countAttempt(subjects: [subject: string, limit: number][]): Promise<() => Promise<unknown>> {
+  const counted = await transaction(async (db) => {
+    const ids: string[] = [];
+    for (const [subject, limit] of subjects) {
+      // One at a time, so that each sees the ones before it.
+      await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`attempt ${subject}`]);
+      const row = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM login_failures WHERE subject = $1 AND failed_at > now() - interval '15 minutes'", [subject]);
+      if (row.rows[0]!.n >= limit) throw new TooManyAttempts();
+      ids.push((await db.query<{ id: string }>("INSERT INTO login_failures (subject) VALUES ($1) RETURNING id", [subject])).rows[0]!.id);
+    }
+    return ids;
+  });
+  return () => query("DELETE FROM login_failures WHERE id = ANY($1::bigint[])", [counted]);
 }
-
-const recordFailure = (subject: string) => query("INSERT INTO login_failures (subject) VALUES ($1)", [subject]);
 
 // ------------------------------------------------------------------ accounts
 
@@ -217,7 +227,7 @@ export async function signIn(username: string, password: string, client: { ip: s
   // Behind a proxy the limit is per address, so a stranger guessing passwords
   // does not lock the real owner out. A looser limit still covers the account.
   const subjects: [string, number][] = client.ip ? [[`user:${name}@${client.ip}`, 8], [`user:${name}`, 100], [`ip:${client.ip}`, 40]] : [[`user:${name}`, 8]];
-  for (const [subject, limit] of subjects) await assertNotThrottled(subject, limit);
+  const takeBack = await countAttempt(subjects);
 
   // No password at all counts as a wrong one, checked against the decoy so it takes as long.
   const user = await one<{ id: string; password_hash: string | null; mfa: boolean }>(
@@ -226,10 +236,8 @@ export async function signIn(username: string, password: string, client: { ip: s
   );
   decoy ??= hashPassword("decoy password");
   const ok = await verifyPassword(password.slice(0, 200), user?.password_hash ?? (await decoy));
-  if (!user || !ok) {
-    for (const [subject] of subjects) await recordFailure(subject);
-    throw new InvalidInput("Wrong username or password.");
-  }
+  if (!user || !ok) throw new InvalidInput("Wrong username or password.");
+  await takeBack();
   return { token: await startSession(user.id, !user.mfa, client.userAgent), needsCode: user.mfa };
 }
 
@@ -237,21 +245,20 @@ export const startVerifiedSession = (userId: string, userAgent: string) => start
 
 /** Accepts a current authenticator code or an unused recovery code, each only once. */
 async function checkSecondFactor(userId: string, code: string): Promise<boolean> {
-  const subject = `code:${userId}`;
-  await assertNotThrottled(subject, 6);
+  const takeBack = await countAttempt([[`code:${userId}`, 6]]);
   const user = await one<{ totp_secret: string | null; totp_last_step: string }>("SELECT totp_secret, totp_last_step FROM users WHERE id = $1", [userId]);
   const step = user?.totp_secret ? matchTotp(decrypt(user.totp_secret), code, Number(user.totp_last_step)) : null;
   if (step !== null) {
     // Conditional, so two requests carrying the same code cannot both pass.
     const used = await query("UPDATE users SET totp_last_step = $2 WHERE id = $1 AND totp_last_step < $2 RETURNING id", [userId, step]);
-    if (used.length) return true;
+    if (!used.length) return false;
   } else {
     const normalized = code.toLowerCase().replace(/[^a-z0-9]/g, "");
     const used = await query("DELETE FROM recovery_codes WHERE user_id = $1 AND code_hash = $2 RETURNING user_id", [userId, hashToken(normalized)]);
-    if (used.length) return true;
+    if (!used.length) return false;
   }
-  await recordFailure(subject);
-  return false;
+  await takeBack();
+  return true;
 }
 
 export async function submitCode(pendingToken: string, code: string, userAgent: string): Promise<string> {
@@ -301,14 +308,11 @@ export async function userForApiToken(token: string): Promise<User | null> {
 // ------------------------------------------------------------ account changes
 
 export async function confirmPassword(userId: string, password: unknown): Promise<void> {
-  const subject = `confirm:${userId}`;
-  await assertNotThrottled(subject, 8);
+  const takeBack = await countAttempt([[`confirm:${userId}`, 8]]);
   const row = await one<{ password_hash: string | null }>("SELECT password_hash FROM users WHERE id = $1", [userId]);
   if (!row?.password_hash) throw new InvalidInput("This account has no password.");
-  if (typeof password !== "string" || !(await verifyPassword(password.slice(0, 200), row.password_hash))) {
-    await recordFailure(subject);
-    throw new InvalidInput("That is not your current password.");
-  }
+  if (typeof password !== "string" || !(await verifyPassword(password.slice(0, 200), row.password_hash))) throw new InvalidInput("That is not your current password.");
+  await takeBack();
 }
 
 const endOtherSessions = (userId: string, keepToken: string) => query("DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2", [userId, hashToken(keepToken)]);

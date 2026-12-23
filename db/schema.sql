@@ -63,6 +63,8 @@ CREATE TABLE IF NOT EXISTS login_failures (
   failed_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS login_failures_idx ON login_failures (subject, failed_at);
+-- An attempt counts as failed until it turns out right, and is then taken back by this.
+ALTER TABLE login_failures ADD COLUMN IF NOT EXISTS id BIGSERIAL;
 
 -- A link that creates an account (user_id null) or resets a password.
 CREATE TABLE IF NOT EXISTS invites (
