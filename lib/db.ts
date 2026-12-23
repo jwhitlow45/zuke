@@ -54,9 +54,21 @@ export function ready(): Promise<void> {
 
 export type Queryable = Pick<PoolClient, "query">;
 
-export async function query<T extends QueryResultRow>(sql: string, params: unknown[] = []): Promise<T[]> {
+/** Postgres can also go away later on. That is told apart from a query that fails, so whoever asked hears the database is down. */
+async function connect(): Promise<PoolClient> {
   await ready();
-  return (await pool().query<T>(sql, params)).rows;
+  return pool().connect().catch((err) => {
+    throw new DatabaseUnavailable(err?.message || "Postgres is unreachable.");
+  });
+}
+
+export async function query<T extends QueryResultRow>(sql: string, params: unknown[] = []): Promise<T[]> {
+  const client = await connect();
+  try {
+    return (await client.query<T>(sql, params)).rows;
+  } finally {
+    client.release();
+  }
 }
 
 export async function one<T extends QueryResultRow>(sql: string, params: unknown[] = []): Promise<T | null> {
@@ -64,8 +76,7 @@ export async function one<T extends QueryResultRow>(sql: string, params: unknown
 }
 
 export async function transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
-  await ready();
-  const client = await pool().connect();
+  const client = await connect();
   try {
     await client.query("BEGIN");
     const result = await work(client);

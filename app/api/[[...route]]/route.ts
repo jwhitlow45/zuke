@@ -485,7 +485,8 @@ export async function GET(req: NextRequest, { params }: Context) {
   return handle(async () => {
     const route = (await params).route ?? [];
     if (route.join("/") === "health") {
-      await ready();
+      // Asks each time, because Postgres can also go away after the start.
+      await query("SELECT 1");
       return ok();
     }
     // Nobody is signed in yet on the way to the provider, nor on the way back.
