@@ -8,7 +8,7 @@ import { beginSignIn, createConnection, deleteConnection, finishSignIn, forgetTr
 import { DatabaseUnavailable, one, query, ready, transaction } from "@/lib/db";
 import { createDeck, listDecks, removeDeck, renameDeck, wordDeckChoices } from "@/lib/decks";
 import { dictionaryReady, lookupAt } from "@/lib/dictionary";
-import { deleteEntry, insertEntry, InvalidInput, languageContext, parseEntry, withoutHeard, withoutSeen, type NewEntry } from "@/lib/entries";
+import { deleteEntry, insertEntry, InvalidInput, languageContext, parseEntry, withoutExported, withoutHeard, withoutSeen, type NewEntry } from "@/lib/entries";
 import { EXTENSION_TOKEN, packExtension, type Recipient } from "@/lib/extension";
 import { duration } from "@/lib/format";
 import { readNetflixCsv, readSpotify, readTakeout, readZukeCsv, toCsv, unpack } from "@/lib/imports";
@@ -169,14 +169,6 @@ function sinceDate(req: NextRequest): Date {
 }
 
 const exported = async (req: NextRequest, wanted: RegExp, name: string) => unpack(await readBytes(req, MAX_IMPORT), wanted, name);
-
-/** An export from here lists what is here already. Those entries never had an id from a spreadsheet, so they are compared by what they say. */
-async function withoutExported(userId: string, entries: NewEntry[]): Promise<NewEntry[]> {
-  const rows = await query<{ occurred_at: Date; title: string }>("SELECT occurred_at, title FROM entries WHERE user_id = $1 AND (external_id IS NULL OR external_id NOT LIKE 'csv:%')", [userId]);
-  const same = (e: { occurred_at: Date; title: string }) => `${e.occurred_at.getTime()} ${e.title}`;
-  const known = new Set(rows.map(same));
-  return entries.filter((e) => !known.has(same(e)));
-}
 
 async function runImport(kind: string | undefined, req: NextRequest, user: auth.User): Promise<Response> {
   const targets = user.languages.map((l) => l.language);

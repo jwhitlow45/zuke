@@ -5,8 +5,8 @@ import { available, finish } from "./helpers.mts";
 
 const { pool, query, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
-const { insertEntry, withoutHeard, withoutSeen } = await import("../lib/entries");
-const { readNetflixCsv, readSpotify } = await import("../lib/imports");
+const { insertEntry, withoutExported, withoutHeard, withoutSeen } = await import("../lib/entries");
+const { readNetflixCsv, readSpotify, readZukeCsv, toCsv } = await import("../lib/imports");
 type NewEntry = import("../lib/entries").NewEntry;
 
 describe("imports beside what is logged already", { skip: !available && "no Postgres on localhost:5433" }, () => {
@@ -43,6 +43,19 @@ describe("imports beside what is logged already", { skip: !available && "no Post
     const { entries } = readNetflixCsv(file, null, new Date(0), ["ja"], []);
     assert.equal(entries.length, 3);
     assert.deepEqual((await withoutSeen(userId, entries)).map((e) => e.title), ["Midnight Diner: Season 1: Two", "Midnight Diner: Season 1: On the TV"]);
+    await clear();
+  });
+
+  it("takes back its own export without doubling what was changed since it was imported", async () => {
+    const take = async (file: string) => add(...(await withoutExported(userId, readZukeCsv(file, ["ja"], "UTC"))));
+    const file = "date,title,minutes\n2026-12-01,Yotsuba,20\n2026-12-01,Yotsuba,35\n2026-12-02 08:00,Bunpro,10.37\n,No date,15\n";
+    assert.equal(await take(file), 4);
+    await add({ category: "watching", title: "=Live", source: "plex", language: "ja", occurred_at: new Date("2026-12-03T20:00:00Z"), seconds: 1234, external_id: "plex:x" });
+    await query("UPDATE entries SET title = 'Yotsuba 2', seconds = 1500 WHERE user_id = $1 AND seconds = 1200", [userId]);
+    const rows = await query<Record<string, unknown>>("SELECT occurred_at, title, round(seconds / 60.0, 2)::text AS minutes FROM entries WHERE user_id = $1", [userId]);
+    assert.equal(await take(toCsv(["date", "title", "minutes"], rows.map((r) => Object.values(r)))), 0);
+    assert.equal(await take(file), 0, "nor the file it first came from");
+    assert.equal(await take("date,title,minutes\n2026-12-01,Yotsuba,50\n"), 1, "another session of the same day");
     await clear();
   });
 });

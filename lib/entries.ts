@@ -245,6 +245,23 @@ export async function withoutSeen(userId: string, entries: NewEntry[]): Promise<
   return entries.filter((e) => { const [start, end] = span(e); return !seen.some(([from, to]) => Math.min(end, to) - Math.max(start, from) > 30_000); });
 }
 
+/**
+ * An export from here lists what is here already, under other ids: entries that
+ * never came from a spreadsheet, and ones that did but have no date in it or were
+ * changed since. So they are compared by what they say.
+ */
+export async function withoutExported(userId: string, entries: NewEntry[]): Promise<NewEntry[]> {
+  const rows = await query<{ occurred_at: Date; title: string; seconds: number; external_id: string | null }>("SELECT occurred_at, title, seconds, external_id FROM entries WHERE user_id = $1", [userId]);
+  const same = (e: { occurred_at: Date; title: string }) => `${e.occurred_at.getTime()} ${e.title}`;
+  // Two rows of a spreadsheet can share a day and a title and still be two sessions, so for those the time has to match as well.
+  const exactly = (e: { occurred_at: Date; title: string; seconds: number }) => `${Math.round(e.seconds)} ${same(e)}`;
+  const listed = new Set(entries.map((e) => e.external_id));
+  const fromFile = (r: { external_id: string | null }) => r.external_id?.startsWith("csv:");
+  const known = new Set(rows.filter((r) => !fromFile(r)).map(same));
+  const changed = new Set(rows.filter((r) => fromFile(r) && !listed.has(r.external_id)).map(exactly));
+  return entries.filter((e) => !known.has(same(e)) && !changed.has(exactly(e)));
+}
+
 export class InvalidInput extends Error {}
 
 const isCategory = (v: unknown): v is Category => CATEGORIES.includes(v as Category);
