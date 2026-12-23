@@ -69,7 +69,11 @@ export async function observe(
     const rows = (await db.query<Row>("SELECT * FROM live_sessions WHERE connection_id = $1 FOR UPDATE", [connection.id])).rows;
     const byKey = new Map(rows.map((r) => [r.key, r]));
 
-    for (const p of current) {
+    // A server can list one device twice for a while, once as it was left and once as it plays now.
+    const seen = new Map<string, Playing>();
+    for (const p of current) seen.set(p.key, { ...p, playing: p.playing || seen.get(p.key)?.playing === true });
+
+    for (const p of seen.values()) {
       const row = byKey.get(p.key);
       byKey.delete(p.key);
       await db.query(

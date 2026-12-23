@@ -56,6 +56,16 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     const [e] = await play("gap", show({ tracks: [{ language: "jpn", title: null, selected: true }] }), [...every15(0, 120, "play"), [3600, "play"], [3615, "play"]]);
     assert.equal(e!.seconds, 105 + 45 + 15);
   });
+  it("counts a device the server lists twice while it plays, in either order", async () => {
+    const item = show({ tracks: [{ language: "jpn", title: null, selected: true }] });
+    for (const [key, states] of [["twice1", [true, false]], ["twice2", [false, true]]] as const) {
+      const start = Date.parse("2026-05-01T12:00:00Z");
+      for (let at = 0; at <= 300; at += 15) await observe(connection, states.map((playing) => ({ key, playing, item })), new Date(start + at * 1000));
+      await observe(connection, [], new Date(start + 420_000));
+      const [e] = await query<{ seconds: number }>("SELECT seconds FROM entries WHERE external_id LIKE $1", [`plex:${connection.id}:${key}:%`]);
+      assert.equal(e?.seconds, 300, key);
+    }
+  });
   it("ignores something opened for a moment", async () => assert.equal((await play("brief", show(), every15(0, 45, "play"))).length, 0));
   it("sends a mistagged show to review, then remembers the answer for the next episode", async () => {
     const [first] = await play("bear1", show(), every15(0, 600, "play"));
