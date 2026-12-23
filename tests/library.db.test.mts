@@ -185,6 +185,8 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
       const shown = (await listWords(user.id)).map((w) => [w.word, w.audio, Boolean(w.audio_error)]);
       assert.deepEqual(shown, [["無", false, true], ["例", true, false]]);
       assert.equal(await audioOf(await save("何", undefined)), null);
+      await saveWord(user.id, { language: "ja", word: "音楽", sentence: "[音楽]", heard_at: { connection: plexId, item: "7", start: 1, end: 2 } });
+      assert.equal((await query("SELECT id FROM saved_words WHERE word = '音楽' AND heard_at IS NULL")).length, 1);
       assert.equal(readMoment({ connection: plexId, item: "7", start: 5, end: 5 }), null);
       assert.equal(readMoment({ connection: plexId, item: "7", start: 5, end: 500 })!.end, 35);
     } finally {

@@ -32,6 +32,12 @@ export type CardField = "word" | "reading" | "meaning" | "sentence" | "source" |
 /** Languages iPhones and Macs have a voice for. Anki finds a voice only by its exact language and country. */
 const SPOKEN = new Set(["bg", "ca", "cs", "da", "de", "el", "en", "es", "fi", "fr", "he", "hi", "hr", "hu", "id", "it", "ja", "ko", "ms", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "ta", "th", "tr", "uk", "vi", "zh"]);
 
+/** What somebody says in a line. Captions describe sounds in brackets, such as [laughs]. Empty when there is nothing else. */
+export function spoken(sentence: string): string {
+  const said = sentence.replace(/[[\uff3b][^\]\uff3d]*[\]\uff3d]/g, " ").replace(/\s+/g, " ").trim();
+  return /[\p{L}\p{N}]/u.test(said) ? said : "";
+}
+
 /**
  * The sentence for the device's own voice to read, on an Anki card without
  * audio. Written into a field, because a change to the templates of a note type
@@ -40,9 +46,8 @@ const SPOKEN = new Set(["bg", "ca", "cs", "da", "de", "el", "en", "es", "fi", "f
 export function readAloud(w: Pick<SavedWord, "language" | "word" | "matched" | "sentence">): string {
   const voice = { no: "nb_NO", yue: "zh_HK" }[w.language] ?? (SPOKEN.has(w.language) ? `${w.language}_${new Intl.Locale(w.language).maximize().region}` : null);
   if (!voice) return "";
-  // Captions describe sounds in brackets, such as [laughs]. Brackets would also end the tag.
-  const said = w.sentence.replace(/[[\uff3b][^\]\uff3d]*[\]\uff3d]/g, " ").replace(/[[\]]/g, " ").replace(/\s+/g, " ").trim();
-  const words = /[\p{L}\p{N}]/u.test(said) ? said : (w.matched ?? w.word).replace(/[[\]]/g, "");
+  // A bracket could end the tag.
+  const words = (spoken(w.sentence) || (w.matched ?? w.word)).replace(/[[\]]/g, "");
   return `[anki:tts lang=${voice}]${escapeHtml(words)}[/anki:tts]`;
 }
 
