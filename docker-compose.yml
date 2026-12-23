@@ -20,7 +20,9 @@ x-app: &app
       condition: service_healthy
 
 x-app-environment: &app-environment
-  DATABASE_URL: postgres://zuke:${POSTGRES_PASSWORD:-zuke}@postgres:5432/zuke
+  # The password is passed on its own, because a / or # in it would break the address.
+  DATABASE_URL: postgres://zuke@postgres:5432/zuke
+  PGPASSWORD: ${POSTGRES_PASSWORD:-zuke}
   # Encrypts stored tokens. Both containers refuse to start without it. Not
   # enforced here, or `docker compose up postgres` would demand it too.
   APP_SECRET: ${APP_SECRET:-}
@@ -95,7 +97,8 @@ services:
     working_dir: /app
     command: node_modules/.bin/next dev -p 3939
     environment:
-      DATABASE_URL: postgres://zuke:${POSTGRES_PASSWORD:-zuke}@postgres:5432/zuke
+      DATABASE_URL: postgres://zuke@postgres:5432/zuke
+      PGPASSWORD: ${POSTGRES_PASSWORD:-zuke}
       WATCHPACK_POLLING: "true"
     ports:
       - "127.0.0.1:3939:3939"
