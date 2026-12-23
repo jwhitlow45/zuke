@@ -8,6 +8,7 @@ import { clock, duration, plural } from "@/lib/format";
 import { languageName } from "@/lib/languages";
 import type { LinkInfo } from "@/lib/links";
 import { C } from "@/lib/theme";
+import { wallClock } from "@/lib/time";
 import { api } from "../api";
 import { EntryForm, emptyDraft, type Draft } from "../EntryForm";
 import { Icon, ICON } from "../Icon";
@@ -37,7 +38,7 @@ const minutesOf = (t: Timed) => Math.max(1, Math.round(((t.stopped ?? Date.now()
  * phone. A stopped one stays there until its time is logged, since leaving the
  * page in between would otherwise lose it.
  */
-function Timer({ onStop, onDiscard }: { onStop: (minutes: number) => void; onDiscard: () => void }) {
+function Timer({ onStop, onDiscard }: { onStop: (timer: Timed) => void; onDiscard: () => void }) {
   const [timer, setTimer] = useState<Timed | null>(null);
   const [now, setNow] = useState(0);
   const change = (next: Timed | null) => { writeTimer(next); setTimer(next); setNow(Date.now()); };
@@ -46,7 +47,7 @@ function Timer({ onStop, onDiscard }: { onStop: (minutes: number) => void; onDis
   useEffect(() => {
     const saved = readTimer();
     setTimer(saved);
-    if (saved?.stopped) stopped.current(minutesOf(saved));
+    if (saved?.stopped) stopped.current(saved);
     setNow(Date.now());
     const tick = setInterval(() => setNow(Date.now()), 1000);
     // Another tab started, stopped, or logged it. Saving does the same in this one.
@@ -61,7 +62,7 @@ function Timer({ onStop, onDiscard }: { onStop: (minutes: number) => void; onDis
       {!timer.stopped && <span aria-hidden className="live-dot" />}
       <strong role="timer" style={{ fontSize: 20, marginRight: 6, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.02em" }}>{timer.stopped ? duration(minutesOf(timer) * 60) : clock((now - timer.started) / 1000)}</strong>
       {!timer.stopped && (
-        <button type="button" className="button small primary" onClick={() => { const done = { ...timer, stopped: Date.now() }; change(done); onStop(minutesOf(done)); }}>
+        <button type="button" className="button small primary" onClick={() => { const done = { ...timer, stopped: Date.now() }; change(done); onStop(done); }}>
           <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden style={{ flex: "none" }}><rect x="4" y="4" width="16" height="16" rx="3" fill="currentColor" /></svg>
           Stop
         </button>
@@ -108,6 +109,7 @@ export function Log({ languages, places, timezone, recent, shared }: { languages
   const typed = useRef(draft);
   const own = useRef<Partial<Draft>>({});
   const timed = useRef(false);
+  const timedFrom = useRef("");
   // The same thing sent again after a lost answer carries the same id, so it is not logged twice.
   const attempt = useRef({ id: "", text: "" });
   // Remounting the timer makes it look at the storage again.
@@ -124,16 +126,21 @@ export function Log({ languages, places, timezone, recent, shared }: { languages
     own.current = Object.fromEntries(Object.entries(entered).filter(([key]) => (keep as string[]).includes(key) || (key === "minutes" && timed.current)));
     load({ ...blank, ...next, ...own.current, source: next.source ?? (timed.current ? "timer" : undefined), estimated: next.estimated && !own.current.minutes });
   };
-  const stopTimer = (m: number) => {
+  const stopTimer = (timer: Timed) => {
     timed.current = true;
+    timedFrom.current = wallClock(new Date(timer.started), timezone);
     fill({ ...typed.current, source: typed.current.source ?? "timer" }, Object.keys(blank) as (keyof Draft)[]);
-    own.current.minutes = String(m);
-    load({ ...typed.current, minutes: String(m), estimated: false });
+    const minutes = (own.current.minutes = String(minutesOf(timer)));
+    // An entry belongs to the day it began, and by the time this one is logged it may be past midnight.
+    const when = (own.current.when ||= timedFrom.current);
+    load({ ...typed.current, minutes, when, estimated: false });
   };
   const discardTimer = () => {
     timed.current = false;
     delete own.current.minutes;
-    load({ ...typed.current, minutes: "", source: typed.current.source === "timer" ? undefined : typed.current.source });
+    const when = typed.current.when === timedFrom.current ? "" : typed.current.when;
+    if (!when) delete own.current.when;
+    load({ ...typed.current, minutes: "", when, source: typed.current.source === "timer" ? undefined : typed.current.source });
   };
 
   const minutes = (seconds: number | null) => (seconds ? String(Math.round((seconds / 60) * 10) / 10) : "");
