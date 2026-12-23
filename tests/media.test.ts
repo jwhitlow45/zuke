@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
+import { matroskaSubtitles } from "../lib/matroska";
 import { rewritePlaylist } from "../lib/media";
 import { jellyfin } from "../lib/sources/jellyfin";
 import { plex } from "../lib/sources/plex";
@@ -70,5 +71,51 @@ test("jellyfin and emby convert for safari's own player and copy for the rest", 
     assert.equal(other.get("VideoCodec"), "h264,hevc");
   } finally {
     server.close();
+  }
+});
+
+/** A small MKV with one Japanese subtitle in each of its clusters, two seconds long and five apart. */
+function mkv({ indexed, indexFirst = false }: { indexed: boolean; indexFirst?: boolean }): Buffer {
+  const id = (n: number) => { const hex = n.toString(16); return Buffer.from(hex.padStart(hex.length + (hex.length % 2), "0"), "hex"); };
+  const num = (n: number, bytes = 4) => { const b = Buffer.alloc(bytes); b.writeUIntBE(n, 0, bytes); return b; };
+  const el = (n: number, ...parts: Buffer[]) => { const data = Buffer.concat(parts), size = Buffer.alloc(8); size.writeBigUInt64BE((1n << 56n) | BigInt(data.length)); return Buffer.concat([id(n), size, data]); };
+  const info = el(0x1549a966, el(0x2ad7b1, num(1_000_000)));
+  const track = (number: number, type: number, codec: string) => el(0xae, el(0xd7, num(number, 1)), el(0x83, num(type, 1)), el(0x86, Buffer.from(codec)), el(0x22b59c, Buffer.from("jpn")));
+  const tracks = el(0x1654ae6b, track(1, 1, "V_MPEG4/ISO/AVC"), track(2, 17, "S_TEXT/UTF8"));
+  const clusters = Array.from({ length: 6 }, (_, i) => {
+    const before = Buffer.concat([el(0xe7, num(i * 5000)), el(0xa3, Buffer.from([0x81, 0, 0, 0x80]), Buffer.alloc(3000, 7))]);
+    return { relative: before.length, data: el(0x1f43b675, before, el(0xa0, el(0xa1, Buffer.from([0x82, 0, 100, 0]), Buffer.from(`行${i}`)), el(0x9b, num(2000)))) };
+  });
+  // Every number has a fixed width, so writing it all once shows where each part ends up.
+  const write = (index: number, places: number[]) => {
+    const cues = el(0x1c53bb6b, ...clusters.map((c, i) => el(0xbb, el(0xb3, num(i * 5000 + 100)), el(0xb7, el(0xf7, num(indexed ? 2 : 1, 1)), el(0xf1, num(places[i] ?? 0)), el(0xf0, num(c.relative))))));
+    const front = [el(0x114d9b74, el(0x4dbb, el(0x53ab, id(0x1c53bb6b)), el(0x53ac, num(index)))), info, tracks];
+    const parts: Buffer[] = [...front, ...(indexFirst ? [cues] : []), ...clusters.map((c) => c.data), ...(indexFirst ? [] : [cues])];
+    const at = (part: Buffer) => parts.slice(0, parts.indexOf(part)).reduce((sum, p) => sum + p.length, 0);
+    return { index: at(cues), places: clusters.map((c) => at(c.data)), segment: el(0x18538067, ...parts) };
+  };
+  const first = write(0, []);
+  return Buffer.concat([el(0x1a45dfa3, el(0x4282, Buffer.from("matroska"))), write(first.index, first.places).segment]);
+}
+
+test("mkv: subtitles from a whole file, and what there is in one that is only partly downloaded", async () => {
+  let read = 0;
+  const lines = async (bytes: Buffer) => {
+    read = 0;
+    return (await matroskaSubtitles({
+      read: async (start, length) => bytes.subarray(start, start + length),
+      stream: async (start) => (async function* () { for (let at = start; at < bytes.length; at += 4096) { read += 4096; yield bytes.subarray(at, at + 4096); } })(),
+    }, (tracks) => tracks.find((t) => t.language === "jpn")))?.map((l) => [l.text, l.start, l.end]);
+  };
+  const all = Array.from({ length: 6 }, (_, i) => [`行${i}`, i * 5 + 0.1, i * 5 + 2.1]);
+  assert.deepEqual(await lines(mkv({ indexed: true, indexFirst: true })), all);
+  for (const file of [mkv({ indexed: true }), mkv({ indexed: false })]) {
+    assert.deepEqual(await lines(file), all);
+    // A download that keeps room for the whole file leaves zeros where nothing has arrived yet.
+    const partly = Buffer.concat([file.subarray(0, Math.floor(file.length * 0.6)), Buffer.alloc(2_000_000)]);
+    const found = await lines(partly);
+    assert.ok(found!.length >= 2 && found!.length < 6);
+    assert.deepEqual(found, all.slice(0, found!.length));
+    assert.ok(read < 100_000, `went on through ${read} bytes of nothing`);
   }
 });

@@ -34,6 +34,8 @@ const MOST_INDEX = 32 * 1024 * 1024;
 /** Longer than any subtitle, and far shorter than most pictures. */
 const MOST_BLOCK = 64 * 1024;
 const FIRST_GUESS = 1024;
+/** The longest an element's id and size can be together. */
+const LONGEST_HEADER = 12;
 const AT_ONCE = 8;
 
 type Header = { id: number; size: number; length: number };
@@ -129,7 +131,9 @@ class Feed {
     for (;;) {
       const h = header(this.held, 0);
       if (h) { this.held = this.held.subarray(h.length); return h; }
-      if (!(await this.more())) return null;
+      // Not an element at all, as in a file that is damaged or only partly downloaded. Waiting for more
+      // bytes to make sense of it would hold the rest of the video in memory.
+      if (this.held.length >= LONGEST_HEADER || !(await this.more())) return null;
     }
   }
 }
@@ -142,7 +146,7 @@ async function scan(file: RemoteFile, from: number, track: Track, seconds: (tick
   try {
     for (let h = await feed.header(); h; h = await feed.header()) {
       if (h.id === ID.cluster) continue; // Its contents follow directly.
-      if (h.id === ID.clusterTime) clusterTime = number((await feed.take(h.size)) ?? undefined);
+      if (h.id === ID.clusterTime && h.size <= 8) clusterTime = number((await feed.take(h.size)) ?? undefined);
       else if (h.id === ID.blockGroup && h.size <= MOST_BLOCK) {
         const group = await feed.take(h.size);
         const found = group && readGroup(track, group);
