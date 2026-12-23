@@ -8,7 +8,7 @@ import { beginSignIn, createConnection, deleteConnection, finishSignIn, forgetTr
 import { DatabaseUnavailable, one, query, ready, transaction } from "@/lib/db";
 import { createDeck, listDecks, removeDeck, renameDeck, wordDeckChoices } from "@/lib/decks";
 import { dictionaryReady, lookupAt } from "@/lib/dictionary";
-import { deleteEntry, insertEntry, InvalidInput, languageContext, parseEntry, withoutHeard, type NewEntry } from "@/lib/entries";
+import { deleteEntry, insertEntry, InvalidInput, languageContext, parseEntry, withoutHeard, withoutSeen, type NewEntry } from "@/lib/entries";
 import { EXTENSION_TOKEN, packExtension, type Recipient } from "@/lib/extension";
 import { duration } from "@/lib/format";
 import { readNetflixCsv, readSpotify, readTakeout, readZukeCsv, toCsv, unpack } from "@/lib/imports";
@@ -189,7 +189,7 @@ async function runImport(kind: string | undefined, req: NextRequest, user: auth.
       const { entries, profiles } = readNetflixCsv((await exported(req, /ViewingActivity\.csv$/i, "ViewingActivity.csv"))[0]!, profile, sinceDate(req), targets, rules);
       // A household shares one file, so ask rather than import everyone's viewing.
       if (!profile && profiles.length > 1) return json({ profiles });
-      return json({ added: await bulkInsert(user.id, entries), review: entries.some((e) => e.status === "review") });
+      return json({ added: await bulkInsert(user.id, await withoutSeen(user.id, entries)), review: entries.some((e) => e.status === "review") });
     }
     case "takeout":
       return json({ queued: await queueVideos(user.id, readTakeout((await exported(req, /watch-history\.json$/i, "watch-history.json"))[0]!, sinceDate(req))) });

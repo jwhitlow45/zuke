@@ -236,6 +236,15 @@ export async function withoutHeard(user: Pick<User, "id" | "timezone" | "day_sta
   return entries.filter((e) => !imported.has(same(e)) && !(e.library === SPOTIFY_MUSIC ? songs.has(day(e)) : tracked.some((r) => near(r.occurred_at, e.occurred_at) && (e.media_ref?.spotify ? r.ref === e.media_ref.spotify : r.series === e.series))));
 }
 
+/** Leaves out of Netflix's own history what the browser extension saw there. Both know when it played, and only their titles differ. */
+export async function withoutSeen(userId: string, entries: NewEntry[]): Promise<NewEntry[]> {
+  const rows = await query<{ occurred_at: Date; seconds: number }>("SELECT occurred_at, seconds FROM entries WHERE user_id = $1 AND source = 'browser' AND library = 'Netflix'", [userId]);
+  const span = (e: { occurred_at: Date; seconds: number }) => [e.occurred_at.getTime(), e.occurred_at.getTime() + e.seconds * 1000] as const;
+  const seen = rows.map(span);
+  // The end of one episode can touch the start of the next.
+  return entries.filter((e) => { const [start, end] = span(e); return !seen.some(([from, to]) => Math.min(end, to) - Math.max(start, from) > 30_000); });
+}
+
 export class InvalidInput extends Error {}
 
 const isCategory = (v: unknown): v is Category => CATEGORIES.includes(v as Category);

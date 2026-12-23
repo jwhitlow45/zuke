@@ -5,8 +5,8 @@ import { available, finish } from "./helpers.mts";
 
 const { pool, query, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
-const { insertEntry, withoutHeard } = await import("../lib/entries");
-const { readSpotify } = await import("../lib/imports");
+const { insertEntry, withoutHeard, withoutSeen } = await import("../lib/entries");
+const { readNetflixCsv, readSpotify } = await import("../lib/imports");
 type NewEntry = import("../lib/entries").NewEntry;
 
 describe("imports beside what is logged already", { skip: !available && "no Postgres on localhost:5433" }, () => {
@@ -34,6 +34,15 @@ describe("imports beside what is logged already", { skip: !available && "no Post
     const song = (ts: string, name: string, artist: string) => ({ ts, ms_played: 240_000, master_metadata_track_name: name, master_metadata_album_artist_name: artist, episode_name: null });
     const plays = [song("2026-12-20T10:04:00Z", "アイドル", "YOASOBI"), song("2026-12-21T10:04:00Z", "夜に駆ける", "YOASOBI"), song("2026-12-21T10:08:00Z", "Lemon", "米津玄師")];
     assert.deepEqual((await withoutHeard(user(), spotify(plays))).map((e) => [e.occurred_at.toISOString().slice(0, 10), e.seconds]), [["2026-12-20", 240]]);
+    await clear();
+  });
+
+  it("leaves out what the browser extension saw on netflix", async () => {
+    await add({ category: "watching", title: "S1:E1 The Pilot", series: "Midnight Diner", library: "Netflix", source: "browser", language: "ja", occurred_at: new Date("2026-12-21T20:00:12Z"), seconds: 1400, external_id: "browser:a" });
+    const file = ["Profile Name,Start Time,Duration,Title,Supplemental Video Type", "J,2026-12-21 20:00:10,00:23:30,Midnight Diner: Season 1: Pilot,", "J,2026-12-21 20:23:35,00:23:00,Midnight Diner: Season 1: Two,", "J,2026-12-21 09:00:00,00:23:00,Midnight Diner: Season 1: On the TV,"].join("\n");
+    const { entries } = readNetflixCsv(file, null, new Date(0), ["ja"], []);
+    assert.equal(entries.length, 3);
+    assert.deepEqual((await withoutSeen(userId, entries)).map((e) => e.title), ["Midnight Diner: Season 1: Two", "Midnight Diner: Season 1: On the TV"]);
     await clear();
   });
 });
