@@ -29,7 +29,8 @@ function words(text: string, language: string, segmenter: Intl.Segmenter | null)
   return [...segmenter.segment(text)].map((s) => ({ text: s.segment, index: s.index, isWord: Boolean(s.isWordLike) && !skip.test(s.segment) }));
 }
 
-type Picked = { line: number; index: number };
+/** `text` is the line as it was tapped, since another file can put a different one in its place. */
+type Picked = { line: number; index: number; text: string };
 /** `from` is the word a key opened it from, where focus goes back to after. */
 type Pick = (index: number, from?: HTMLElement) => void;
 type PickInLine = (line: number, index: number, from?: HTMLElement) => void;
@@ -352,7 +353,7 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
     isOpen.current = true;
     keyedFrom.current = from ? { word: from, line: from.closest("[data-line], .subtitle"), index } : null;
     controls.pause();
-    setPicked({ line, index });
+    setPicked({ line, index, text: lines![line]!.text });
     setDefinition({ ready: true, results: null });
     setSaveError(null);
     const request = ++latest.current;
@@ -384,6 +385,9 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
   const showing = useShown();
   const { full, toggle: toggleFull, exit: exitFull } = useFullScreen(screenFrame, drawOver, showing);
   useEffect(() => { if (!showing) exitFull(); }, [showing, exitFull]);
+  // A file chosen a moment ago can arrive while a word is open, which would then be saved with a line it is not from.
+  // Not on another page, because closing starts the video again.
+  useEffect(() => { if (showing && picked && lines?.[picked.line]?.text !== picked.text) close(); }, [showing, picked, lines, close]);
   const subtitles = useSubtitlePrefs();
   const bigVideo = useBigVideo();
   const available = Boolean(lines?.length);
