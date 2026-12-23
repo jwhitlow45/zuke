@@ -183,7 +183,7 @@ pnpm db:demo       # half a year of made-up data in an account named "demo"
 
 ## Credits
 
-Japanese word lookup uses [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project), the property of the [Electronic Dictionary Research and Development Group](https://www.edrdg.org/), used under its [license](https://www.edrdg.org/edrdg/licence.html), in the [jmdict-simplified](https://github.com/scriptin/jmdict-simplified) format. Every other language uses [Wiktionary](https://en.wiktionary.org) by way of [wty](https://github.com/yomidevs/wiktionary-to-yomitan), under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+Japanese word lookup uses [JMdict](https://www.edrdg.org/wiki/JMdict-EDICT_Dictionary_Project.html), the property of the [Electronic Dictionary Research and Development Group](https://www.edrdg.org/), used under its [license](https://www.edrdg.org/edrdg/licence.html), in the [jmdict-simplified](https://github.com/scriptin/jmdict-simplified) format. Which word a sentence means was learned from the [Tanaka Corpus](https://www.edrdg.org/wiki/Tanaka_Corpus.html) of [Tatoeba](https://tatoeba.org), under [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/). Every other language uses [Wiktionary](https://en.wiktionary.org) by way of [wty](https://github.com/yomidevs/wiktionary-to-yomitan), under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 ## License
 

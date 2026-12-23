@@ -35,6 +35,7 @@ const verb = (name: string, needs: WordClass[], ichidan: string, stem: number, e
 };
 
 verb("negative", ["adj-i"], "ない", 0, "ない", "こない", "しない");
+verb("negative", [], "ないで", 0, "ないで", "こないで", "しないで");
 verb("negative (ぬ)", [], "ぬ", 0, "ぬ", "こぬ", "せぬ");
 verb("without doing", [], "ず", 0, "ず", "こず", "せず");
 verb("passive", ["v1"], "られる", 0, "れる", "こられる", "される");

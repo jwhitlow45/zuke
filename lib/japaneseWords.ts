@@ -43,7 +43,9 @@ export async function tokenize(text: string): Promise<Token[]> {
       form: t.conjugated_form, type: t.conjugated_type,
     };
   });
-  return repaired(tokens).flatMap((t, i, all) => corrected(t, all[i - 1]));
+  // IPAdic knows ！ and ？ in full width only. The half width ones, which text is brought to before a lookup, it takes for nouns.
+  const marked = tokens.map((t) => (t.pos !== "記号" && !/[\p{L}\p{N}]/u.test(t.surface) ? { ...t, pos: "記号", detail: "一般" } : t));
+  return repaired(marked).flatMap((t, i, all) => corrected(t, all[i - 1], all[i + 1]));
 }
 
 /**
@@ -72,6 +74,10 @@ function repaired(tokens: Token[]): Token[] {
     if (sulks(t) && prev?.surface === "んで" && prev.detail === "接続助詞") {
       return [{ ...t, start: t.start + 1, surface: "ね", pos: "助詞", detail: "終助詞", base: "ね", reading: "ネ", form: "*", type: "*" }];
     }
+    // 夢みたい is "like a dream", not wanting to dream.
+    const dreams = (t: Token) => t.surface === "夢み" && t.base === "夢みる";
+    if (dreams(t) && next?.base === "たい") return [{ ...t, end: t.end - 1, surface: "夢", pos: "名詞", detail: "一般", base: "夢", reading: "ユメ", form: "*", type: "*" }];
+    if (t.base === "たい" && prev && dreams(prev)) return [{ ...t, start: t.start - 1, surface: `み${t.surface}`, pos: "名詞", detail: "非自立", base: "みたい", reading: `ミ${t.reading}`, form: "*", type: "*" }];
     return [t];
   });
 }
@@ -131,15 +137,47 @@ const JOINING = new Set(["接続詞", "連体詞", "副詞", "助詞"]);
 const MANNER = new Set(["いう", "言う", "っていう", "ていう", "という", "同じ"]);
 
 /** IPAdic's guesses that are wrong more often than right in everyday speech. */
-function corrected(t: Token, prev: Token | undefined): Token | Token[] {
-  // The は and ね of 日本はね, not 跳ねる, which follows が: 車がはねる.
-  if (t.surface === "はね" && t.pos === "動詞" && prev?.pos === "名詞") {
+function corrected(t: Token, prev: Token | undefined, next: Token | undefined): Token | Token[] {
+  // The かね of どうですかね and とかね, and the かな of いいかな, not money or kana, which something is done to.
+  if ((t.surface === "かね" || t.surface === "かな") && (t.detail === "一般" || t.detail === "自立") && prev?.pos !== "名詞" && !["を", "が", "も"].includes(next?.surface ?? "")) {
+    // The rest of CMとかね, below.
+    if (t.surface === "かね" && prev?.surface === "と") return { ...t, known: true, form: "*", type: "*", start: t.start + 1, surface: "ね", pos: "助詞", detail: "終助詞", base: "ね", reading: "ネ" };
+    return { ...t, known: true, form: "*", type: "*", pos: "助詞", detail: "終助詞", base: t.surface };
+  }
+  // CMとかね is とか and ね.
+  if (t.surface === "と" && t.pos === "助詞" && next?.surface === "かね" && (next.detail === "一般" || next.detail === "自立")) return { ...t, end: t.end + 1, surface: "とか", detail: "並立助詞", base: "とか", reading: "トカ" };
+  // The は and ね of 日本はね and ではね, not 跳ねる, which follows が: 車がはねる.
+  if (t.surface === "はね" && t.pos === "動詞" && (prev?.pos === "名詞" || (prev?.pos === "助詞" && ["で", "に", "と", "から"].includes(prev.surface)))) {
     const particle = { known: true, form: "*", type: "*" };
     return [
       { ...t, ...particle, end: t.start + 1, surface: "は", pos: "助詞", detail: "係助詞", base: "は", reading: "ハ" },
       { ...t, ...particle, start: t.start + 1, surface: "ね", pos: "助詞", detail: "終助詞", base: "ね", reading: "ネ" },
     ];
   }
+  // The いい of 何でもいいです is good. Nothing but an ending or a verb can follow the いい of 言います.
+  if (t.surface === "いい" && t.base === "いう" && t.form === "連用形" && (!next || copula(next) || (next.pos !== "助動詞" && next.pos !== "動詞"))) {
+    return { ...t, pos: "形容詞", detail: "自立", base: "いい", reading: "イイ", form: "基本形", type: "形容詞・イイ" };
+  }
+  // それでいい is それ and で, fine with that, not "so".
+  if (t.surface === "それで" && t.pos === "接続詞" && next && ["いい", "よい", "良い", "十分", "大丈夫"].includes(next.base)) {
+    return [{ ...t, end: t.end - 1, surface: "それ", pos: "名詞", detail: "代名詞", base: "それ", reading: "ソレ" }, { ...t, start: t.end - 1, surface: "で", pos: "助詞", detail: "格助詞", base: "で", reading: "デ" }];
+  }
+  // Three days, 三日 and 間. Read as one, 日間 has no 三日 before it.
+  if (t.surface === "日間" && t.detail === "接尾") return [{ ...t, end: t.start + 1, surface: "日", base: "日", reading: "ニチ" }, { ...t, start: t.start + 1, surface: "間", base: "間", reading: "カン" }];
+  // Three words, unless something after them makes them a name: 水の上 is a place somewhere, and nearly always "on the water".
+  const place = t.detail === "固有名詞" && next?.detail !== "接尾" ? /^(\p{Script=Han}+)の(\p{Script=Han}+)$/u.exec(t.surface) : null;
+  if (place) {
+    const [, first, last] = place;
+    const thing = { ...t, detail: "一般", reading: "" };
+    const of = t.start + first!.length;
+    return [
+      { ...thing, end: of, surface: first!, base: first! },
+      { ...t, start: of, end: of + 1, surface: "の", pos: "助詞", detail: "連体化", base: "の", reading: "ノ" },
+      { ...thing, start: of + 1, surface: last!, base: last! },
+    ];
+  }
+  // すべて君のせい is about you. くん follows a name.
+  if (t.surface === "君" && t.detail === "接尾" && ["副詞可能", "代名詞", "非自立"].includes(prev?.detail ?? "")) return { ...t, detail: "代名詞", reading: "キミ" };
   // 行った and 行って are nearly always 行く. Only something carried out, as in 調査を行った, is 行う.
   if (t.base === "行う" && t.surface.startsWith("行っ") && prev?.surface !== "を") return { ...t, base: "行く", reading: "イッ" };
   if (t.surface === "風" && prev && (prev.pos === "連体詞" || MANNER.has(prev.base))) return { ...t, reading: "フウ" };
@@ -174,6 +212,9 @@ const stem = (t: Token) => t.form.startsWith("連用");
  */
 function joinsPrevious(prev: Token, t: Token): boolean {
   if (prev.pos === "名詞" && prev.detail === "サ変接続") return t.pos === "動詞" && t.base === "する";
+  // The さ of 読まされた, which IPAdic reads as される after 読ま, and the さ of おいしくなさそう.
+  if (t.surface === "さ" && t.base === "する" && prev.type.startsWith("五段") && prev.form === "未然形") return true;
+  if (t.surface === "さ" && t.detail === "接尾" && prev.base === "ない") return true;
   // Helper verbs and adjectives: the いる of 食べている, the ちゃう of 食べちゃう, the にくい of 分かりにくい.
   // Not after だ, or the いい of これでいい would be part of で. Nor the いい and ほしい
   // of 食べていい and 食べてほしい, which mean what they say on their own.
@@ -183,6 +224,8 @@ function joinsPrevious(prev: Token, t: Token): boolean {
   if (!inflects(prev) || teForm(prev)) return false;
   // The そう of 降りそう and 楽しそう, seeming, but not the one of 降るそう, hearing that.
   if (t.surface === "そう" && t.detail === "接尾") return !copula(prev) && prev.form !== "基本形";
+  // The じゃん of 行かないじゃん asks for agreement, as じゃない does after a word that is whole.
+  if (t.base === "じゃん") return false;
   // After a word that is whole without them, these say something of their own: 行くべき, 行くらしい.
   if (t.base === "べし" || t.base === "らしい") return false;
   // です and だ are words of their own after anything, or tapping the です of 楽しかったです would find 楽しい.

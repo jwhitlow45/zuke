@@ -836,6 +836,56 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     assert.deepEqual(await best("聞いてみんな喜んだ", "知らせを"), ["聞く", "聞いて", "te"]);
   });
 
+  it("picks the word that fits the rest of the sentence", async () => {
+    const sense = (pos: string[], gloss: string, notes: string[] = []) => ({ pos, notes, glosses: [gloss] });
+    // With the numbers JMdict gives them, which the corrections are kept by.
+    const words: [number, boolean, string[], string[], ReturnType<typeof sense>[]][] = [
+      [1310640, true, ["止む"], ["やむ"], [sense(["v5m", "vi"], "to cease")]], [1490210, true, ["病む"], ["やむ"], [sense(["v5m", "vi", "vt"], "to fall ill")]],
+      [1012170, false, ["迄に"], ["までに"], [sense(["adv"], "by", ["uk"])]], [1525680, true, ["迄"], ["まで"], [sense(["prt"], "until (a time)", ["uk"])]],
+      [1305510, true, ["仕様がない"], ["しょうがない", "しようがない"], [sense(["exp", "adj-i"], "there's no (other) way", ["uk"])]], [1379620, true, ["生姜"], ["しょうが"], [sense(["n"], "ginger", ["uk"])]],
+      [2020140, true, ["行ってきます"], ["いってきます"], [sense(["exp"], "I'm off")]], [1587040, true, ["言う"], ["いう", "ゆう"], [sense(["v5u", "vt"], "to say")]],
+      [1576260, true, ["一日"], ["いちにち", "いちじつ"], [sense(["n", "adv"], "one day")]], [2225040, true, ["１日", "一日"], ["ついたち"], [sense(["n"], "first day of the month")]],
+      [1582710, true, ["日本"], ["にっぽん", "にほん"], [sense(["n"], "Japan")]], [1302680, true, ["山"], ["やま"], [sense(["n", "ctr"], "mountain")]], [2085690, false, ["山"], ["さん", "ざん"], [sense(["suf"], "Mt.")]],
+      [1589590, true, ["終わり"], ["おわり"], [sense(["n", "n-suf"], "end")]], [1589600, true, ["終わる"], ["おわる"], [sense(["v5r", "vi"], "to end")]],
+      [2733410, false, [], ["だよね"], [sense(["exp"], "it is, isn't it?")]], [2089020, true, [], ["だ"], [sense(["aux-v", "cop"], "be")]],
+      [2122590, false, ["って言うか"], ["っていうか"], [sense(["exp", "conj"], "or rather (say)", ["uk"])]], [2757880, false, ["って言う"], ["っていう"], [sense(["conj"], "meaning", ["uk"])]],
+      [1375610, true, ["成る"], ["なる"], [sense(["v5r", "vi"], "to become", ["uk"])]], [1212670, true, ["慣れる"], ["なれる"], [sense(["v1", "vi"], "to get used to")]],
+      [1432680, true, ["痛い"], ["いたい"], [sense(["adj-i"], "painful")]], [1577980, true, ["居る"], ["いる"], [sense(["v1", "vi"], "to be", ["uk"])]],
+      [2820690, true, [], ["いい"], [sense(["adj-i"], "good")]], [2028980, true, [], ["ね"], [sense(["prt"], "right?")]], [1008530, true, [], ["とか"], [sense(["prt"], "among other things")]],
+    ];
+    await query("DELETE FROM dictionary_terms");
+    await query("DELETE FROM dictionary_entries");
+    await query("INSERT INTO dictionary_entries (id, common, data) SELECT * FROM unnest($1::int[], $2::boolean[], $3::jsonb[])", [words.map((w) => w[0]), words.map((w) => w[1]), words.map(([, , kanji, kana, senses]) => JSON.stringify({ kanji, kana, senses }))]);
+    const terms = words.flatMap(([id, , kanji, kana]) => [...kanji, ...kana].map((t) => [t, id] as const));
+    await query("INSERT INTO dictionary_terms (term, entry_id) SELECT * FROM unnest($1::text[], $2::int[])", [terms.map((t) => t[0]), terms.map((t) => t[1])]);
+    // The tap falls on the bar.
+    const tapped = async (marked: string) => {
+      const [before, text] = marked.split("|") as [string, string];
+      const { results: [found], back } = await lookupAt(text, before, "ja");
+      return found && `${found.senses[0]!.glosses[0]}, ${found.reading?.split("、")[0] ?? found.word}, ${found.matched}, ${back}`;
+    };
+    const cases = {
+      // Rain stops, people fall ill.
+      "雨が|やむ": "to cease, やむ, やむ, 0",
+      // Particles that mean something together, which the first alone does not.
+      "9時|までに帰る": "by, までに, までに, 0", "駅|まで行く": "until (a time), まで, まで, 0",
+      "そう|だよね": "it is, isn't it?, だよね, だよね, 0", "英語|っていうか": "or rather (say), っていうか, っていうか, 0",
+      // Said as one. Neither ginger nor saying something.
+      "だって、|しょうがないじゃん": "there's no (other) way, しょうがない, しょうがない, 0", "|いってきます！": "I'm off, いってきます, いってきます, 0",
+      // A date, and a day. The number is part of either, wherever it is tapped.
+      "四月|一日に会う": "first day of the month, ついたち, 一日, 0", "|一日が過ぎる": "one day, いちにち, 一日, 0", "4月|1日に": "first day of the month, ついたち, 1日, 0", "4月1|日に": "first day of the month, ついたち, 1日, 1",
+      // As they are read in speech. A mark before the word does not make it a suffix.
+      "|日本に行く": "Japan, にほん, 日本, 0", "なに？|山とか": "mountain, やま, 山, 0",
+      "もう|終わりだよ": "end, おわり, 終わり, 0",
+      "強く|なれる": "to become, なる, なれる, 0", "仕事に|なれる": "to get used to, なれる, なれる, 0",
+      // Ouch, and an "er" after いて, where captions leave out the comma.
+      "|いてえ！": "painful, いたい, いてえ, 0", "バンドが|いてえその曲が": "to be, いる, いて, 0",
+      "何でも|いいです": "good, いい, いい, 0", "動物|とかね、いる": "among other things, とか, とか, 0", "動物とか|ね、いる": "right?, ね, ね, 0",
+    };
+    const answers = await Promise.all(Object.keys(cases).map(async (c) => [c, await tapped(c)]));
+    assert.deepEqual(Object.fromEntries(answers), cases);
+  });
+
   it("says how to recognize saved words, once for each word", async () => {
     await query("INSERT INTO dictionary_entries (id, common, data) VALUES (1, true, $1), (2, false, $2)", [JSON.stringify({ kanji: ["食べる"], kana: ["たべる"], senses: [{ pos: ["v1", "vt"] }, { pos: ["v1"] }] }), JSON.stringify({ kanji: ["食べる"], kana: ["ほか"], senses: [{ pos: ["n"] }] })]);
     await query("INSERT INTO dictionary_terms (term, entry_id) VALUES ('食べる', 1), ('食べる', 2)");
