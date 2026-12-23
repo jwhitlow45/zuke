@@ -399,6 +399,8 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
   const spoken = useLineNow(lines, controls, position, subtitlesUp, playing);
   const lookingUp = Boolean(full && picked);
   const shownLine = lookingUp ? picked!.line : spoken;
+  // Missing for a moment when a shorter file has just replaced a longer one.
+  const subtitleLine = subtitlesUp ? lines?.[shownLine] : undefined;
   const turned = useCallback(() => full === "window" && matchMedia("(orientation: portrait)").matches, [full]);
 
   // The word opens above its line, as near the word as the edges allow. Measured by
@@ -530,8 +532,8 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
   );
   const subtitleText = explaining
     ? <p className="subtitle">{lines === undefined ? "Still getting the subtitles" : `No ${languageName(language)} subtitles for this video yet`}</p>
-    : subtitlesUp && shownLine >= 0
-      ? <Subtitle ref={subtitle} line={lines![shownLine]!} number={shownLine} picked={picked?.line === shownLine ? picked.index : null} matched={matched} segmenter={segmenter} marker={marker} lookup={canLookUp} language={language} onPick={pick} turned={turned} />
+    : subtitleLine
+      ? <Subtitle ref={subtitle} line={subtitleLine} number={shownLine} picked={picked?.line === shownLine ? picked.index : null} matched={matched} segmenter={segmenter} marker={marker} lookup={canLookUp} language={language} onPick={pick} turned={turned} />
       : sizing && subtitlesUp
         ? <p className="subtitle">{subtitles.sizeName[0]!.toUpperCase() + subtitles.sizeName.slice(1)}</p>
         : null;
