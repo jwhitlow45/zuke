@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { disableMfa } from "../lib/auth";
+import { disableMfa, forgetAttempts } from "../lib/auth";
 import { hashPassword } from "../lib/crypto";
 import { one, pool, query } from "../lib/db";
 
@@ -28,6 +28,7 @@ async function main() {
   } else {
     const password = randomBytes(12).toString("base64url");
     await query("UPDATE users SET password_hash = $2 WHERE id = $1", [user.id, await hashPassword(password)]);
+    await forgetAttempts(pool(), user.id);
     console.log(`New password for ${username}: ${password}`);
   }
   await query("DELETE FROM sessions WHERE user_id = $1", [user.id]);

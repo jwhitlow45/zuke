@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
+import { promisify } from "node:util";
 
 import type http from "node:http";
 import { available, body, finish, serve } from "./helpers.mts";
 
 const { pool, query, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
+const { encrypt } = await import("../lib/crypto");
 const { alreadyHeard, observe } = await import("../lib/live");
 const { deleteEntry, insertEntry } = await import("../lib/entries");
 const { changeRule, resolve } = await import("../lib/review");
@@ -254,6 +257,20 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     await assert.rejects(account("other", invite), /invitation/);
   });
 
+  it("lets somebody who guessed too often in with the password set on the server", async () => {
+    await auth.createAccount({ username: "locked-out", password: "a long password", invite: await auth.createInvite(userId, null) });
+    const signIn = (password: string) => auth.signIn("locked-out", password, { ip: null, userAgent: "" });
+    for (let i = 0; i < 8; i++) await assert.rejects(signIn("wrong password"), /Wrong username/);
+    await assert.rejects(signIn("a long password"), /Too many/);
+    const { stdout } = await promisify(execFile)(process.execPath, ["--import", "tsx", "worker/cli.ts", "reset-password", "locked-out"]);
+    assert.ok((await signIn(stdout.trim().split(": ")[1]!)).token);
+  });
+  it("does not repeat a stored key when a source that needs no sign in is asked to sign in", async () => {
+    const { beginSignIn } = await import("../lib/connections");
+    const id = (await query<{ id: string }>("INSERT INTO connections (user_id, type, name, secret) VALUES ($1, 'wanikani', 'WaniKani', $2) RETURNING id", [userId, encrypt("a-key-nobody-may-see")]))[0]!.id;
+    await assert.rejects(beginSignIn({ id: userId, is_admin: false }, { id, type: "wanikani" }, "http://localhost"), /does not need a sign in/);
+    await query("DELETE FROM connections WHERE id = $1", [id]);
+  });
   it("ends every reset link of an account once one is used, and nobody else's", async () => {
     const id = await auth.createAccount({ username: "forgetful", password: "a long password", invite: await auth.createInvite(userId, null) });
     const [astray, second, invite, other] = await Promise.all([auth.createInvite(userId, id), auth.createInvite(userId, id), auth.createInvite(userId, null), auth.createInvite(userId, userId)]);

@@ -67,6 +67,10 @@ async function countAttempt(subjects: [subject: string, limit: number][]): Promi
   return () => query("DELETE FROM login_failures WHERE id = ANY($1::bigint[])", [counted]);
 }
 
+/** For a new password. Whoever forgot the old one has usually used up their attempts already. */
+export const forgetAttempts = (db: Queryable, userId: string) =>
+  db.query("DELETE FROM login_failures f USING users u WHERE u.id = $1 AND (f.subject = 'user:' || lower(u.username) OR starts_with(f.subject, 'user:' || lower(u.username) || '@'))", [userId]);
+
 // ------------------------------------------------------------------ accounts
 
 export async function hasUsers(): Promise<boolean> {
@@ -202,8 +206,7 @@ export async function resetPassword(token: string, password: string): Promise<vo
     await db.query("DELETE FROM invites WHERE user_id = $1", [userId]);
     await db.query("UPDATE users SET password_hash = $2 WHERE id = $1", [userId, hash]);
     await db.query("DELETE FROM sessions WHERE user_id = $1", [userId]);
-    // Whoever forgot a password has usually used up their attempts already.
-    await db.query("DELETE FROM login_failures f USING users u WHERE u.id = $1 AND (f.subject = 'user:' || lower(u.username) OR starts_with(f.subject, 'user:' || lower(u.username) || '@'))", [userId]);
+    await forgetAttempts(db, userId);
   });
 }
 
