@@ -165,12 +165,12 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
       },
       play,
       pause: () => { carryOn.current = false; video.current?.pause(); },
+      wanted: () => carryOn.current || (video.current ? !video.current.paused && !video.current.ended : false),
       time: () => (loaded.current && video.current ? video.current.currentTime : null),
     };
   }, []);
   const view = useViewing({
     id, href: `/watch?c=${connection}&id=${item.id}`, startAt, elsewhere: { position: item.position, at: viewing.playedAt ?? 0 }, tracked: track.counted, audio: track.id, controls, keepsPlace: true,
-    wanted: () => carryOn.current || (video.current ? !video.current.paused && !video.current.ended : false),
     clock: () => (loaded.current && video.current?.readyState ? { position: video.current.currentTime, length: Number.isFinite(video.current.duration) ? video.current.duration : (item.seconds ?? 0) } : null),
     describe: () => ({ connection, item: item.id, audio: track.id, stream: stream.current, subtitles: transcript ? transcript.language : "none" }),
   });

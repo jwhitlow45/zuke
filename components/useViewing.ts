@@ -38,8 +38,6 @@ type Options = {
   audio?: string;
   /** Null until the video has loaded and is where it should be. */
   clock: () => { position: number; length: number } | null;
-  /** Whether it is meant to be playing, even while it still loads. */
-  wanted: () => boolean;
   controls: Controls;
   /** Says what is playing, for the log. */
   describe: () => object;
@@ -199,10 +197,10 @@ export function useViewing(options: Options) {
   useEffect(() => {
     if (shown === showing.current) return;
     showing.current = shown;
-    const { controls, wanted } = latest.current;
+    const { controls } = latest.current;
     if (!shown) {
       hiddenAt.current = Date.now();
-      interrupted.current = wanted();
+      interrupted.current = controls.wanted();
       controls.pause();
       keep();
       report("leaving", "paused");

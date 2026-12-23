@@ -270,6 +270,8 @@ const HOLD_AFTER_SCROLL = 5000;
 /** `line` is the number of the line that was tapped, when that is what moved the video. */
 export type Controls = {
   seek(seconds: number, line?: number): void; play(): void; pause(): void;
+  /** Whether it is meant to be playing, even while it still loads. */
+  wanted(): boolean;
   /** Where the video is this moment, when the player can say. */
   time?(): number | null;
 };
@@ -338,8 +340,6 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
   }, [text.size]);
 
   const latest = useRef(0);
-  const isPlaying = useRef(playing);
-  isPlaying.current = playing;
   /** Whether looking something up is what stopped the video, so closing starts it again. */
   const interrupted = useRef(false);
   const isOpen = useRef(false);
@@ -348,8 +348,8 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
   /** The word a key opened, so focus can go into what opened and come back to it after. */
   const keyedFrom = useRef<{ word: HTMLElement; line: Element | null; index: number } | null>(null);
   const pick = useCallback<PickInLine>((line, index, from) => {
-    // Still true when a word was closed a moment ago and the video has not started again yet.
-    if (!isOpen.current) interrupted.current ||= isPlaying.current;
+    // Asked of the player, because a video that still loads after a jump, or after another word was closed, is not playing yet.
+    if (!isOpen.current) interrupted.current = controls.wanted();
     isOpen.current = true;
     keyedFrom.current = from ? { word: from, line: from.closest("[data-line], .subtitle"), index } : null;
     controls.pause();

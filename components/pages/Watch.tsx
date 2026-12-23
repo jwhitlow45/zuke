@@ -53,24 +53,24 @@ export function Watch({ videoId, title, channel, language, tracked, startAt }: {
   const jump = useRef<(to: number) => void>(() => {});
   /** Asked to play, and not heard back yet. The player may not even have loaded. */
   const starting = useRef(false);
+  const state = () => player.current?.getPlayerState?.() ?? UNSTARTED;
   const controls = useMemo(() => {
     const play = () => { starting.current = true; player.current?.playVideo?.(); };
     return {
       seek: (to: number) => { player.current?.seekTo?.(to, true); jump.current(to); play(); },
       play,
       pause: () => { starting.current = false; player.current?.pauseVideo?.(); },
+      wanted: () => starting.current || state() === PLAYING || state() === BUFFERING,
       time: () => {
         const now = player.current?.getPlayerState?.();
         return now === undefined || now === UNSTARTED || now === CUED ? null : (player.current?.getCurrentTime?.() ?? null);
       },
     };
   }, []);
-  const state = () => player.current?.getPlayerState?.() ?? UNSTARTED;
   const viewing = useViewing({
     id: videoId, href: `/watch?v=${videoId}`, startAt, tracked, controls,
     // Until it has played, the player says zero wherever it is about to start.
     clock: () => (state() === UNSTARTED || state() === CUED ? null : { position: player.current?.getCurrentTime?.() ?? 0, length: player.current?.getDuration?.() ?? 0 }),
-    wanted: () => starting.current || state() === PLAYING || state() === BUFFERING,
     describe: () => ({ video: videoId, language, subtitles: transcript === null ? "none" : undefined }),
   });
   const { playing, setPlaying, position, move, place } = viewing;
