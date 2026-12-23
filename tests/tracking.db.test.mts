@@ -13,7 +13,7 @@ const { pool, query, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { encrypt } = await import("../lib/crypto");
 const { alreadyHeard, observe } = await import("../lib/live");
-const { deleteEntry, insertEntry } = await import("../lib/entries");
+const { deleteEntry, insertEntry, mediaAlreadyLogged } = await import("../lib/entries");
 const { updateConnection } = await import("../lib/connections");
 const { changeRule, resolve } = await import("../lib/review");
 const { choices, DAY, dashboard, setCounting } = await import("../lib/stats");
@@ -387,6 +387,8 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     const read = (cursor: unknown) => plex.history!(c, { targets: ["ja"], rules: [], timezone: "UTC", dayStartHour: 0 }, { since: null, before: new Date(), cursor });
     const first = await read(null);
     assert.deepEqual([first.entries.length, first.cursor], [3, 100]);
+    for (const e of first.entries) assert.equal(await mediaAlreadyLogged(pool(), userId, e), false);
+    assert.equal(await transaction(async (db) => { for (const e of first.entries) { if (!(await mediaAlreadyLogged(db, userId, e))) await insertEntry(db, userId, e); } return (await db.query("SELECT 1 FROM entries WHERE series = 'Kept Show'")).rowCount; }), 3, "episodes watched on one evening were taken for the same one");
     assert.deepEqual(await read(100), { entries: [], cursor: null });
   });
 

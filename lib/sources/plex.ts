@@ -306,7 +306,9 @@ export const plex: Source = {
             category: "watching", title: episodeTitle(named), series: named.grandparentTitle ?? null, library: item?.librarySectionTitle ?? null, url: null,
             tracks: all.filter((x) => x.streamType === 2).map((x) => trackOf(x, x.selected === true)),
             originalLanguage: originalLanguageOf(shows.get(showKey(r) ?? "") ?? item, item),
-            subtitleLanguage: subtitle ? normalizeLanguage(subtitle.languageTag ?? subtitle.languageCode) : null, mediaRef: { plex: String(r.ratingKey) },
+            subtitleLanguage: subtitle ? normalizeLanguage(subtitle.languageTag ?? subtitle.languageCode) : null,
+            // Plex leaves the key out of what was deleted. A made-up one would make everything deleted look like one thing, watched over and over.
+            mediaRef: r.ratingKey ? { plex: String(r.ratingKey) } : {},
           },
           context,
         ),
