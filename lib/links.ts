@@ -4,6 +4,7 @@ import { guessOriginalLanguage, languageOfScript, normalizeLanguage } from "./la
 import { request } from "./net";
 import { knownSite, siteAt } from "./places";
 import { isoDurationSeconds, lookupPlaylist, lookupVideo, youtubeIds, ytDlp } from "./youtube";
+import { findLink } from "./youtubeIds";
 
 /** Turns a pasted link into a filled in log form. */
 
@@ -175,18 +176,18 @@ async function fromYtDlp(address: string): Promise<Described> {
 
 /** Any other page: whatever it says about itself in its metadata. */
 async function fromPage(address: string): Promise<Described> {
-  const page = await request(address, { allowPrivate: false, headers: { "User-Agent": "Mozilla/5.0 (compatible; Zuke)", Accept: "text/html,application/rss+xml,*/*" }, maxBytes: 40 * 1024 * 1024 });
-  if (/^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*<rss[\s>]/i.test(page.text)) return feedInfo(address, page.text);
+  const { text: page } = await request(address, { allowPrivate: false, headers: { "User-Agent": "Mozilla/5.0 (compatible; Zuke)", Accept: "text/html,application/rss+xml,*/*" }, maxBytes: 40 * 1024 * 1024 });
+  if (/^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*<rss[\s>]/i.test(page)) return feedInfo(address, page);
   const meta = (name: string) => {
-    const tag = new RegExp(`<meta[^>]+(?:property|name)=["']${name}["'][^>]*>`, "i").exec(page.text)?.[0];
+    const tag = new RegExp(`<meta[^>]+(?:property|name)=["']${name}["'][^>]*>`, "i").exec(page)?.[0];
     const content = tag && /content=(?:"([^"]*)"|'([^']*)')/i.exec(tag);
     return content ? unescapeXml(content[1] ?? content[2] ?? "") : undefined;
   };
-  const title = meta("og:title") ?? unescapeXml(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(page.text)?.[1] ?? "");
-  const seconds = clockSeconds(meta("video:duration") ?? meta("og:video:duration") ?? meta("music:duration")) ?? (isoDurationSeconds(/"duration"\s*:\s*"(P[^"]+)"/.exec(page.text)?.[1]) || null);
+  const title = meta("og:title") ?? unescapeXml(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(page)?.[1] ?? "");
+  const seconds = clockSeconds(meta("video:duration") ?? meta("og:video:duration") ?? meta("music:duration")) ?? (isoDurationSeconds(/"duration"\s*:\s*"(P[^"]+)"/.exec(page)?.[1]) || null);
   return {
     kind: "single", url: address, source: "link", category: "watching", title: title || new URL(address).hostname, series: meta("og:site_name") ?? null, seconds,
-    language: normalizeLanguage(/<html[^>]+lang=["']([^"']+)/i.exec(page.text)?.[1]) ?? languageOfScript(title), mediaRef: {},
+    language: normalizeLanguage(/<html[^>]+lang=["']([^"']+)/i.exec(page)?.[1]) ?? languageOfScript(title), mediaRef: {},
     note: seconds ? undefined : "This site does not say how long it is, so enter the time by hand.",
   };
 }
@@ -196,7 +197,7 @@ type Described = Omit<LinkInfo, "site">;
 
 async function describe(address: string): Promise<Described> {
   // Share sheets often send "Title https://link" as one string.
-  const found = /https?:\/\/[^\s<>"]+/i.exec(address)?.[0];
+  const found = findLink(address);
   if (!found || !URL.canParse(found) || found.length > 2000) throw new InvalidInput("Paste a full link, starting with https://.");
   const url = new URL(found);
   const host = url.hostname.toLowerCase();
@@ -217,7 +218,7 @@ async function describe(address: string): Promise<Described> {
 export async function lookupLink(address: string): Promise<LinkInfo> {
   const info = await describe(address);
   // Taken from the link as it came, since YouTube Music's turn into plain YouTube ones.
-  const asked = /https?:\/\/[^\s<>"]+/i.exec(address)![0];
+  const asked = findLink(address)!;
   const kind = knownSite(asked)?.kind;
   return { ...info, site: info.source === "podcast" ? (knownSite(asked)?.name ?? null) : siteAt(asked), category: kind && info.category === "watching" ? kind : info.category };
 }

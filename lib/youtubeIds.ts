@@ -16,7 +16,8 @@ export function youtubeIds(address: string): { video: string | null; playlist: s
     url.hostname === "youtu.be" ? first : ["shorts", "live", "embed", "v"].includes(first ?? "") ? second : url.searchParams.get("v");
   const list = url.searchParams.get("list");
   return {
-    video: candidate && VIDEO_ID.test(candidate) ? candidate : null,
+    // Followed by whatever else the link was written into, such as a full stop.
+    video: /^[A-Za-z0-9_-]{11}(?![A-Za-z0-9_-])/.exec(candidate ?? "")?.[0] ?? null,
     playlist: list && /^[A-Za-z0-9_-]{10,64}$/.test(list) ? list : null,
   };
 }
@@ -27,10 +28,20 @@ export function startSeconds(value: string | null | undefined): number {
   return Number(h ?? 0) * 3600 + Number(m ?? 0) * 60 + Number(s ?? 0);
 }
 
+const OPENS: Record<string, string> = { ")": "(", "]": "[", "}": "{", "）": "（", "」": "「", "』": "『", "】": "【", "〉": "〈", "》": "《" };
+
+/** Takes off what ends the sentence around a link. A closing bracket stays when the link itself opens one. */
+function withoutEnding(link: string): string {
+  const last = link.at(-1)!;
+  const partOfSentence = last in OPENS ? !link.includes(OPENS[last]!) : /[.,;:!?'、。，．！？…]/.test(last);
+  return partOfSentence ? withoutEnding(link.slice(0, -1)) : link;
+}
+
 /** The first link in some text. One to YouTube counts without its https://, the way people type it. */
 export function findLink(text: string): string | null {
-  const whole = /https?:\/\/\S+/i.exec(text)?.[0];
-  if (whole) return whole;
+  const whole = /https?:\/\/[^\s<>"]+/i.exec(text)?.[0];
+  // By itself, a link is taken as it is, since some do end this way.
+  if (whole) return whole === text.trim() ? whole : withoutEnding(whole);
   const bare = /(?:^|\s)((?:(?:www|m|music)\.)?(?:youtube\.com|youtu\.be)\/\S+)/i.exec(text)?.[1];
   return bare ? `https://${bare}` : null;
 }
