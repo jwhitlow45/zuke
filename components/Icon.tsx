@@ -13,6 +13,8 @@ export const ICON = {
   /** Out through a door. */
   signOut: "M9 20H5.5A1.5 1.5 0 0 1 4 18.5v-13A1.5 1.5 0 0 1 5.5 4H9M15 8l4 4-4 4M19 12H9",
   forward: "M9 5l7 7-7 7",
+  up: "M12 19.5v-15M5.5 11L12 4.5l6.5 6.5",
+  down: "M12 4.5v15M5.5 13l6.5 6.5 6.5-6.5",
   copy: "M9 9h11v11H9zM5 15H4V4h11v1",
   share: "M12 15V3.5M7.5 8L12 3.5 16.5 8M5 12v8h14v-8",
   /** Brings something in: an arrow down into a tray, the reverse of share. */

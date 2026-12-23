@@ -389,8 +389,12 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .scroll-table tr > :first-child { position: sticky; left: 0; z-index: 1; padding-right: 8px; background: var(--surface); }
 
 /* Four across or two by two. Three would leave one alone below. */
+.change { display: inline-flex; align-items: center; gap: 2px; margin-left: 7px; color: var(--muted); font-size: 13px; font-weight: 600; letter-spacing: 0; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .figures { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
-@container (min-width: 500px) { .figures { grid-template-columns: repeat(4, 1fr); } }
+.figures dd { white-space: nowrap; }
+/* The first time has its change beside it, so where room is short it gets more than the others. */
+@container (max-width: 300px) { .figures { grid-template-columns: 1.3fr 1fr; column-gap: 8px; } }
+@container (min-width: 540px) { .figures { grid-template-columns: 1.5fr 1fr 1fr 1fr; } }
 
 /* Facts with a dot between them. At the start of a line the dot falls outside the box, where it is cut off. */
 .dots { overflow: hidden; }

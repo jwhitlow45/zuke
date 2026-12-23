@@ -20,11 +20,24 @@ import { Card, Chevron, Empty } from "../ui";
 
 const NOTHING: Slice = { places: [], titles: [], subtitles: [] };
 
-function Stat({ label, value, note, href }: { label: string; value: string; note?: string; href?: string }) {
+/** How a time compares with the same number of days before it. Beside the time, so a range with nothing to compare to is as tall. */
+function Change({ percent }: { percent: number }) {
+  const size = `${Math.min(999, Math.abs(percent))}%`;
+  const said = percent === 0 ? "Same as before" : `${percent > 0 ? "Up" : "Down"} ${size} from before`;
+  return (
+    <span className="change" title={said}>
+      {percent !== 0 && <Icon d={percent > 0 ? ICON.up : ICON.down} size={12} weight={3.2} />}
+      <span aria-hidden>{size}</span>
+      <span className="sr-only">{said}</span>
+    </span>
+  );
+}
+
+function Stat({ label, value, change = null, note, href }: { label: string; value: string; change?: number | null; note?: string; href?: string }) {
   return (
     <div>
       <dt style={{ fontSize: 14, color: C.muted }}>{label}</dt>
-      <dd style={{ fontSize: 24, fontWeight: 650, letterSpacing: "-0.02em", lineHeight: 1.25 }}>{href ? <Link href={href} className="row-link" style={{ display: "inline" }}>{value}</Link> : value}</dd>
+      <dd style={{ fontSize: 24, fontWeight: 650, letterSpacing: "-0.02em", lineHeight: 1.25 }}>{href ? <Link href={href} className="row-link" style={{ display: "inline" }}>{value}</Link> : value}{change !== null && <Change percent={change} />}</dd>
       {note && <dd style={{ fontSize: 13, color: C.muted }}>{note}</dd>}
     </div>
   );
@@ -148,7 +161,7 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
             <Card style={{ containerType: "inline-size" }}>
               <Segmented fill label="Time range" value={range} onChange={(r) => go({ range: r })} options={RANGES.map((r) => ({ value: r, label: RANGE_LABELS[r] }))} style={{ marginBottom: 14 }} />
               <dl className="figures" style={{ marginBottom: 16 }}>
-                <Stat label={data.since ? together(`Since ${dayLabel(data.since)}`) : range === 365 ? "Past year" : `Past ${range} days`} value={duration(data.rangeSeconds)} href={historyHref(inRange)} note={change === null ? undefined : `${change >= 0 ? "Up" : "Down"} ${Math.abs(change)}% from before`} />
+                <Stat label={data.since ? together(`Since ${dayLabel(data.since)}`) : range === 365 ? "Past year" : `Past ${range} days`} value={duration(data.rangeSeconds)} href={historyHref(inRange)} change={change} />
                 <Stat label="Average per day" value={duration(data.rangeSeconds / counted)} />
                 <Stat label="Streak" value={plural(data.streak, "day")} note={`Longest: ${plural(data.longestStreak, "day")}`} />
                 <Stat label="All time" value={duration(data.allTimeSeconds)} href={historyHref(mine)} />
