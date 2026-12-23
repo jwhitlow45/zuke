@@ -67,7 +67,8 @@ async function describe(c: Connection, session: Metadata) {
   };
   const [item, show] = await Promise.all([load(session.ratingKey), load(session.grandparentRatingKey)]);
   if (details.size > 200) details.clear();
-  if (item) details.set(key, { item, show });
+  // Only a whole answer is kept, or one failure would hide what the show says about the language until a restart.
+  if (item && (show || !session.grandparentRatingKey)) details.set(key, { item, show });
   return { item, show };
 }
 

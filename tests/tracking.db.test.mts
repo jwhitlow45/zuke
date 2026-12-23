@@ -21,6 +21,7 @@ const { localDay } = await import("../lib/time");
 const { totpAt, currentStep } = await import("../lib/totp");
 const { anki } = await import("../lib/sources/anki");
 const { audiobookshelf } = await import("../lib/sources/audiobookshelf");
+const { jellyfin } = await import("../lib/sources/jellyfin");
 const { plex } = await import("../lib/sources/plex");
 const { TvListener } = await import("../lib/sources/youtubeTv");
 type Observed = import("../lib/entries").Observed;
@@ -390,6 +391,36 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     for (const e of first.entries) assert.equal(await mediaAlreadyLogged(pool(), userId, e), false);
     assert.equal(await transaction(async (db) => { for (const e of first.entries) { if (!(await mediaAlreadyLogged(db, userId, e))) await insertEntry(db, userId, e); } return (await db.query("SELECT 1 FROM entries WHERE series = 'Kept Show'")).rowCount; }), 3, "episodes watched on one evening were taken for the same one");
     assert.deepEqual(await read(100), { entries: [], cursor: null });
+  });
+
+  it("asks Plex again about a show it could not describe", async () => {
+    let busy = true;
+    const url = await serve((req, res) => {
+      const path = req.url!.split("?")[0]!;
+      const send = (data: unknown) => res.end(JSON.stringify({ MediaContainer: { Metadata: [data] } }));
+      if (path === "/status/sessions") return send({ ratingKey: "2", type: "episode", title: "One", grandparentTitle: "Show", grandparentRatingKey: "1", User: { title: "aki" }, Player: { state: "playing", machineIdentifier: "tv" } });
+      if (path === "/library/metadata/2") return send({ ratingKey: "2", type: "episode", title: "One" });
+      res.statusCode = busy ? 503 : 200;
+      return send({ ratingKey: "1", type: "show", title: "Show", Country: [{ tag: "Japan" }] });
+    });
+    const madeIn = async () => (await plex.poll({ id: "plex-busy", user_id: userId, type: "plex", name: "Plex", config: { url, account: "aki" }, secret: "k", state: { machine: "m" }, allow_private: true }, { targets: ["ja"], rules: [], timezone: "UTC", dayStartHour: 0 })).playing![0]!.item.originalLanguage;
+    assert.equal(await madeIn(), null);
+    busy = false;
+    assert.equal(await madeIn(), "ja");
+  });
+
+  it("asks Jellyfin again for a library it could not name", async () => {
+    let busy = true;
+    const url = await serve((req, res) => {
+      const path = req.url!.split("?")[0]!;
+      if (path === "/Sessions") return res.end(JSON.stringify([{ Id: "s", UserId: "u", UserName: "aki", DeviceId: "tv", NowPlayingItem: { Id: "e1", SeriesId: "show", SeriesName: "Show", Name: "One", Type: "Episode", MediaStreams: [] }, PlayState: {} }]));
+      if (path.endsWith("/Ancestors")) { res.statusCode = busy ? 503 : 200; return res.end(JSON.stringify([{ Type: "CollectionFolder", Name: "Anime" }])); }
+      res.end(JSON.stringify({ Id: "show", Name: "Show", Type: "Series" }));
+    });
+    const library = async () => (await jellyfin.poll({ id: "jf-busy", user_id: userId, type: "jellyfin", name: "Jellyfin", config: { url, account: "aki" }, secret: "k", state: {}, allow_private: true }, { targets: ["ja"], rules: [], timezone: "UTC", dayStartHour: 0 })).playing![0]!.item.library;
+    assert.equal(await library(), null);
+    busy = false;
+    assert.equal(await library(), "Anime");
   });
 
   it("brings in the past again when somebody else turns out to be the one watching", async () => {

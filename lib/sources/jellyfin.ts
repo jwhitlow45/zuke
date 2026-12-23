@@ -53,11 +53,12 @@ async function describe(c: Connection, userId: string, item: Item) {
   const user = encodeURIComponent(userId);
   const [show, ancestors] = await Promise.all([
     get<Item>(c, `/Users/${user}/Items/${encodeURIComponent(item.SeriesId ?? item.Id)}`).catch(() => undefined),
-    get<{ Type: string; Name: string }[]>(c, `/Items/${encodeURIComponent(item.SeriesId ?? item.Id)}/Ancestors?userId=${user}`).catch(() => []),
+    get<{ Type: string; Name: string }[]>(c, `/Items/${encodeURIComponent(item.SeriesId ?? item.Id)}/Ancestors?userId=${user}`).catch(() => undefined),
   ]);
-  const found = { show, library: ancestors.find((a) => a.Type === "CollectionFolder")?.Name ?? null };
+  const found = { show, library: ancestors?.find((a) => a.Type === "CollectionFolder")?.Name ?? null };
   if (details.size > 200) details.clear();
-  if (show) details.set(key, found);
+  // Only a whole answer is kept, or one failure would keep the library's rule from applying until a restart.
+  if (show && ancestors) details.set(key, found);
   return found;
 }
 
