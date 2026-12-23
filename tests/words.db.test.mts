@@ -830,6 +830,8 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     // Not 受ける as うけておった.
     assert.deepEqual(await best("うけとった。", "電報を"), ["受け取る", "うけとった", "past"]);
     assert.deepEqual(await best("すいませんでした", "お邪魔して"), ["済みません", "すいません", undefined]);
+    // The でした after ません is an ending, not a word of its own.
+    assert.deepEqual(await best("行きませんでした", "学校に"), ["行く", "行きませんでした", "polite negative past"]);
     // Everybody, not "don't try to hear".
     assert.deepEqual(await best("聞いてみんな喜んだ", "知らせを"), ["聞く", "聞いて", "te"]);
   });

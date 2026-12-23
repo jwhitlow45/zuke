@@ -201,7 +201,9 @@ export function units(tokens: Token[]): Unit[] {
   const found: Unit[] = [];
   tokens.forEach((t, i) => {
     const last = found.at(-1);
-    if (last && i > 0 && joinsPrevious(tokens[i - 1]!, t)) {
+    // The one です that is an ending: the past of 行きません is 行きませんでした. But すみません is a word of its own.
+    const politePast = t.surface === "でし" && tokens[i - 1]?.surface === "ん" && tokens[i - 2]?.base === "ます" && !/^(す[みい]|済み)$/.test(tokens[i - 3]?.surface ?? "");
+    if (last && i > 0 && (politePast || joinsPrevious(tokens[i - 1]!, t))) {
       last.tokens.push(t);
       last.end = t.end;
     } else found.push({ start: t.start, end: t.end, tokens: [t] });
