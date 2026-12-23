@@ -14,6 +14,7 @@ import { Back } from "../Back";
 import { TabStrip } from "../Choice";
 import { Filling, Quiet, Soon } from "../Lively";
 import { placeIn } from "../places";
+import { seenShelves, seeShelves } from "../seenShelves";
 import { PlayerControls } from "../PlayerControls";
 import { Reader } from "../Reader";
 import { SubtitleOptions } from "../SubtitleOptions";
@@ -52,13 +53,13 @@ function Tile({ connection, item }: { connection: string; item: LibraryItem }) {
 
 /** What is on the person's servers: what they are in the middle of, or what matches a search. */
 export function Shelves({ search, several }: { search: string; several: boolean }) {
-  const [shelves, setShelves] = useState<Shelf[] | null>(null);
+  const [shelves, setShelves] = useState<Shelf[] | null>(search ? null : seenShelves());
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let gone = false;
-    setShelves(null);
+    setShelves(search ? null : seenShelves());
     setError(null);
-    api<{ shelves: Shelf[] }>(`library?q=${encodeURIComponent(search)}`).then((r) => { if (!gone) setShelves(r.shelves); }, (err: Error) => { if (!gone) setError(err.message); });
+    api<{ shelves: Shelf[] }>(`library?q=${encodeURIComponent(search)}`).then((r) => { if (gone) return; setShelves(r.shelves); if (!search) seeShelves(r.shelves); }, (err: Error) => { if (!gone) setError(err.message); });
     return () => { gone = true; };
   }, [search]);
   if (error) return <Notice tone="error">{error}</Notice>;

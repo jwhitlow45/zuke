@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useContext, useLayoutEffect, useSyncExternalStore, type ReactElement } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useSyncExternalStore, type ReactElement } from "react";
+import { isDrawer, useDrawer } from "./Drawer";
 import { useVessel, VesselProvider } from "./Lively";
 
 /**
@@ -90,11 +91,16 @@ export function Stage() {
     if (from) fly(from);
     from = null;
   }, [at]);
+  const stage = useRef<HTMLDivElement>(null);
+  useDrawer(stage, current?.id, at === "page");
   if (!current) return null;
   return (
     <VesselProvider value={current.vessel}>
       <WhereContext value={at}>
-        <div className="shell stage" role={at === "page" ? "main" : "region"} aria-label={at === "page" ? undefined : "Player"} hidden={at === "away"} data-corner={at === "corner" || undefined} key={current.id}>{current.element}</div>
+        <div ref={stage} className="shell stage" role={at === "page" ? "main" : "region"} aria-label={at === "page" ? undefined : "Player"} hidden={at === "away"} data-corner={at === "corner" || undefined} data-phone={isDrawer() || undefined} key={current.id}>
+          <div className="above" aria-hidden>{Array.from({ length: 8 }, (_, i) => <i key={i} />)}</div>
+          <div className="drawer"><div className="pull" aria-hidden />{current.element}</div>
+        </div>
       </WhereContext>
     </VesselProvider>
   );

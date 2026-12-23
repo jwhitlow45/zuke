@@ -389,7 +389,7 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
  */
 @media (orientation: portrait) {
   .watch[data-big] { --below: calc(64px + var(--safe-bottom)); gap: 0; }
-  .stage:has(> .watch[data-big]) { padding-inline: 0; padding-bottom: 0; }
+  .stage:has(.watch[data-big]) { padding-inline: 0; padding-bottom: 0; }
   .watch[data-big] .screen { border-radius: 0; }
   /* The lines stay where they were, though their card now meets both edges. */
   .watch[data-big] > section { --inside: 6px 19px 4px 23px; --border: 0; --round: 0px; }
@@ -430,6 +430,38 @@ html:has(.screen[data-full="window"]:not([data-turns])) body { height: 100dvh; o
 /* Beside the notch, where YouTube's player leaves the page's own color to show. */
 html:has(.screen[data-full="window"]:not([data-moving], [data-turns])), html:has(.screen[data-full="window"]:not([data-moving], [data-turns])) body { background: #000; }
 .screen-place { aspect-ratio: 16 / 9; }
+
+/*
+ * On a phone, a video's page is a drawer over the Watch page, pulled down by scrolling up into the empty space above it.
+ * The space is more than any phone is tall. In it are places to snap to when let go halfway. See Drawer.tsx, which says
+ * what is a phone. The page's size does not: while a phone turns, it is that of a tablet for a moment, and a page built
+ * anew for that would hold up the turn.
+ */
+.above, .pull, .beneath { display: none; }
+.drawer { display: contents; }
+.before-stage:has(~ .stage[data-phone]) { height: 0; padding: 0; }
+.stage[data-phone]:not([data-corner]) { height: 100dvh; max-width: none; padding: 0; overflow-y: scroll; overscroll-behavior: none; scrollbar-width: none; }
+.stage[data-phone]:not([data-corner]) > .above { display: block; height: 1000px; }
+.above > i { display: block; height: 120px; scroll-snap-align: start; }
+.stage[data-phone]:not([data-corner]) > .drawer { display: block; position: relative; min-height: 100dvh; padding: 14px 14px calc(84px + var(--safe-bottom)); background: var(--ground); scroll-snap-align: start; }
+.stage[data-phone]:is([data-leaving], :has(.screen[data-full], .screen[data-moving], .watch[data-lookup])) { overflow-y: hidden; }
+.stage[data-phone] .player-seek { touch-action: none; }
+@media (orientation: portrait) {
+  .stage[data-phone]:not([data-corner]) { scroll-snap-type: y mandatory; }
+  .stage[data-phone]:has(.watch[data-big]) > .drawer { padding-inline: 0; padding-bottom: 0; }
+  /* Below the 4px where iOS looks for a plain bar at the top, or it would draw one of its own. */
+  .stage[data-phone]:not([data-corner]) .pull { display: block; position: absolute; z-index: 10; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 4px; background: var(--line-strong); }
+  .stage[data-pulled] > .drawer { border-radius: 22px 22px 0 0; box-shadow: 0 -6px 30px rgb(0 0 0 / .22); }
+  .before-stage:has(~ .stage[data-phone]) > .beneath { display: block; position: fixed; inset: 0; z-index: -1; max-width: none; overflow: hidden; visibility: hidden; opacity: calc(.4 + .6 * var(--uncovered, 0)); transform: scale(calc(.94 + .06 * var(--uncovered, 0))); }
+  .before-stage:has(~ .stage[data-phone]) > .beneath[data-uncovered] { visibility: visible; }
+  /* Or its color, which the root has as well, would cover the page beneath. */
+  html:has(.beneath) body { background: none; }
+}
+@media (orientation: landscape) {
+  /* Out of full screen, the page can be taller than the screen and scrolls. */
+  .stage[data-phone]:not([data-corner], :has(.screen:is([data-turns], [data-full]))) > .above { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .before-stage > .beneath { transform: none !important; } }
 @media (orientation: portrait) {
   /* The edges of the screen have turned too: its top is now the frame's left. */
   .screen[data-full="window"]:not([data-turns]) {

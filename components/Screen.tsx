@@ -95,7 +95,7 @@ function keepBottom() {
 }
 
 /** A tablet held sideways has room for the transcript beside the video, so only a phone fills its screen when turned. */
-const onPhone = () => typeof screen !== "undefined" && Math.min(screen.width, screen.height) < PHONE_WIDTH;
+export const onPhone = () => typeof screen !== "undefined" && Math.min(screen.width, screen.height) < PHONE_WIDTH;
 const heldUpright = () => screen.orientation.type.startsWith("portrait");
 const fillsDisplay = () => Boolean(document.fullscreenEnabled || (document as Doc).webkitFullscreenEnabled);
 

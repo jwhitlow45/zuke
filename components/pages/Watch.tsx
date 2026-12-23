@@ -139,14 +139,22 @@ export function Watch({ videoId, title, channel, language, tracked, startAt }: {
   );
 }
 
-export function WatchHome({ recent, words, libraries, search }: { recent: { video: string; title: string; series: string | null }[]; words: number; libraries: number; search: string }) {
+type Listed = { recent: { video: string; title: string; series: string | null }[]; words: number; libraries: number; search: string };
+
+/** The Watch page itself. Being here puts an open video away, unless it went on in the corner. */
+export function WatchHome(listed: Listed) {
+  const cornered = useInCorner();
+  // Asked again rather than taken from the last drawing, which was before the video left its own page.
+  useEffect(() => { if (!inCorner()) { clearStage(); putAway(); } }, [cornered]);
+  return <WatchList {...listed} />;
+}
+
+/** What is on the Watch page, which also shows from under a video as it is pulled down. */
+export function WatchList({ recent, words, libraries, search }: Listed) {
   const router = useRouter();
   const [text, setText] = useState(search);
   useEffect(() => setText(search), [search]);
   const { error, run } = useAction();
-  const cornered = useInCorner();
-  // Asked again rather than taken from the last drawing, which was before the video left its own page.
-  useEffect(() => { if (!inCorner()) { clearStage(); putAway(); } }, [cornered]);
   return (
     <>
       <PageTitle note={search ? undefined : "Videos played here log themselves. Tap a word in the transcript to look it up."} back={search ? "/watch" : undefined} aside={words > 0 && <Link href="/words" className="button small">{plural(words, "word")}</Link>}>Watch</PageTitle>
