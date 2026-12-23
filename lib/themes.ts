@@ -110,30 +110,84 @@ export const isTheme = (id: unknown): id is ThemeId => typeof id === "string" &&
 export const isAppearance = (value: unknown): value is Appearance => APPEARANCES.includes(value as Appearance);
 export const themeName = (id: ThemeId): string => THEMES[id].name;
 
-/** The same in every theme: a kind of immersion keeps its color, and red still means trouble. */
+/**
+ * What the graphs, the icons of the kinds, and what fills up are drawn in: one
+ * color for each kind, in the order of CATEGORIES. Chosen apart from the theme.
+ *
+ * Every set but the first was searched for so that any two of its colors can be
+ * told apart, also by color blind eyes. tests/themes.test.ts checks that.
+ */
+const GRAPHS = {
+  pickles: { name: "Pickles", light: ["#4a5bd0", "#e8a200", "#d8405a", "#b06fd8", "#3f8f3a"], dark: ["#6f80ee", "#cf8f0a", "#e25f78", "#a874d8", "#4a9c44"] },
+  sushi: { name: "Sushi", light: ["#ba4802", "#519d67", "#3a60b1", "#eb7297", "#d4ac1e"], dark: ["#d35604", "#439167", "#4c73cc", "#e66f9e", "#ba9a13"] },
+  sweets: { name: "Sweets", light: ["#c94d83", "#4eb89f", "#d6ab2f", "#764cb4", "#2f8cd3"], dark: ["#ed64ae", "#1f9778", "#c0970e", "#875fc5", "#52a0e4"] },
+  garden: { name: "Garden", light: ["#2f8334", "#d4aa23", "#d44b6a", "#2e83d3", "#7d43a2"], dark: ["#388733", "#bc990b", "#e85a79", "#419aed", "#965ab5"] },
+  sea: { name: "Sea", light: ["#008e9e", "#e2a224", "#d3574c", "#4855b9", "#67bf90"], dark: ["#008d9e", "#cb9116", "#d2544f", "#717ce3", "#52b479"] },
+  sunset: { name: "Sunset", light: ["#8e258f", "#e59a33", "#d94754", "#5962d0", "#0b99b1"], dark: ["#ac47af", "#d98811", "#e04a5f", "#6c79f1", "#2ba3b9"] },
+} satisfies Record<string, { name: string } & Record<Mode, string[]>>;
+
+export type GraphId = keyof typeof GRAPHS;
+export const GRAPH_IDS = Object.keys(GRAPHS) as GraphId[];
+export const DEFAULT_GRAPH: GraphId = "pickles";
+export const isGraph = (id: unknown): id is GraphId => typeof id === "string" && Object.hasOwn(GRAPHS, id);
+export const graphName = (id: GraphId): string => GRAPHS[id].name;
+
+const lightOf = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+export const contrast = (a: string, b: string) => (Math.max(lightOf(a), lightOf(b)) + 0.05) / (Math.min(lightOf(a), lightOf(b)) + 0.05);
+
+const INK = "#16130a";
+const mix = (color: string, share: number, into: string) => `color-mix(in oklab, ${color} ${share}%, ${into})`;
+
+/** The bars of the two lists and the map of the year, in shades of a set's own first and fourth color. */
+function shades(mode: Mode): Record<string, string> {
+  const [bar, ...heat] = mode === "light" ? [24, 28, 55, 82] : [38, 35, 60, 88];
+  return {
+    bar: mix("var(--stat-1)", bar!, "var(--surface)"), "bar-place": mix("var(--stat-4)", bar!, "var(--surface)"),
+    ...Object.fromEntries(heat.map((share, i) => [`heat-${i + 1}`, mix("var(--stat-1)", share, "var(--surface)")])),
+    "heat-4": mix("var(--stat-1)", 78, mode === "light" ? "black" : "white"),
+    // Any two colors of these sets are far enough apart to stand next to each other. The gray by day is a dark one, because a middle gray looks like some of them to color blind eyes.
+    "way-import": "var(--stat-5)", "way-playlist": "var(--stat-4)", ...(mode === "light" && { "way-hand": "#423d4b" }),
+  };
+}
+
+function graphColors(id: GraphId, mode: Mode, surface: string): Record<string, string> {
+  const colors = Object.fromEntries(GRAPHS[id][mode].flatMap((color, i) => [
+    [`stat-${i + 1}`, color],
+    // What is drawn on it. White on the darker colors by day, and yellow is too light for that.
+    [`on-stat-${i + 1}`, contrast(surface, color) >= 3 ? surface : INK],
+  ]));
+  // The first set goes with every theme, so there the themes keep the shades made for them.
+  return id === DEFAULT_GRAPH ? colors : { ...colors, ...shades(mode) };
+}
+
+/** The same in every theme: red still means trouble, and a word is marked in yellow. */
 const SHARED: Record<Mode, Record<string, string>> = {
   light: {
     danger: "#b3263f", good: "#2c6e28", badge: "#c22f4b", marker: "#ffd978",
-    nasu: "#4a5bd0", takuan: "#e8a200", ume: "#d8405a", shiba: "#b06fd8", kyuri: "#3f8f3a", nozawana: "#477314", narazuke: "#793942", daikon: "#a09ca7",
+    takuan: "#e8a200", "way-import": "#477314", "way-playlist": "#793942", "way-hand": "#a09ca7",
     /* The shadow of a list over the page. */
     lift: "0 10px 28px rgb(0 0 0 / .16)",
   },
   dark: {
     danger: "#ff8b9c", good: "#7ccb74", badge: "#c22f4b", marker: "#7a5a12",
-    nasu: "#6f80ee", takuan: "#cf8f0a", ume: "#e25f78", shiba: "#a874d8", kyuri: "#4a9c44", nozawana: "#477314", narazuke: "#824767", daikon: "#ccc8d3",
+    takuan: "#cf8f0a", "way-import": "#477314", "way-playlist": "#824767", "way-hand": "#ccc8d3",
     /* A dark card hides a light shadow, so the list lifts with a darker one. */
     lift: "0 12px 32px rgb(0 0 0 / .55)",
   },
 };
 
-export const themeColors = (id: ThemeId, mode: Mode): Record<string, string> => ({ ...THEMES[id][mode], ...SHARED[mode] });
+export const themeColors = (id: ThemeId, mode: Mode, graph: GraphId = DEFAULT_GRAPH): Record<string, string> => ({ ...THEMES[id][mode], ...SHARED[mode], ...graphColors(graph, mode, THEMES[id][mode].surface) });
 
 /** What is drawn over a video that fills the screen. Dark whatever the page is, because it is all on black. */
 const OVER_VIDEO = ["surface", "raised", "sunken", "line", "line-strong", "text", "muted", "accent", "on-accent", "accent-wash", "marker", "danger", "good", "takuan"];
 
-export function themeCss(id: ThemeId, appearance: Appearance): string {
+export function themeCss(id: ThemeId, appearance: Appearance, graph: GraphId): string {
   const variables = (colors: Record<string, string>) => Object.entries(colors).map(([name, value]) => `--${name}:${value}`).join(";");
-  const root = (mode: Mode) => `:root{color-scheme:${mode};${variables(themeColors(id, mode))}}`;
+  // The logo is the mark of the app, so its jar keeps the first colors whatever the graphs have.
+  const root = (mode: Mode) => `:root{color-scheme:${mode};${variables(themeColors(id, mode, graph))}}.logo-jar{${variables(graphColors(DEFAULT_GRAPH, mode, THEMES[id][mode].surface))}}`;
   const dark = themeColors(id, "dark");
   const page = appearance === "auto" ? `${root("light")}@media (prefers-color-scheme:dark){${root("dark")}}` : root(appearance);
   return `${page}.screen[data-full]{color-scheme:dark;${variables(Object.fromEntries(OVER_VIDEO.map((name) => [name, dark[name]!])))}}`;

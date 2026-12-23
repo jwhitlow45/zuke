@@ -88,7 +88,7 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
   const change = data.previousSeconds ? Math.round(((data.rangeSeconds - data.previousSeconds) / data.previousSeconds) * 100) : null;
   const otherSubtitles = data.subtitles.map((s) => s.name).filter((n) => n !== "none" && n !== "unknown" && !languages.includes(n)).sort();
   const subtitleColor = (name: string) =>
-    name === "none" ? "var(--kyuri)" : name === "unknown" ? C.lineStrong : languages.includes(name) ? "var(--nasu)" : (["var(--takuan)", "var(--ume)", "var(--shiba)"][otherSubtitles.indexOf(name)] ?? C.muted);
+    name === "none" ? "var(--stat-5)" : name === "unknown" ? C.lineStrong : languages.includes(name) ? "var(--stat-1)" : (["var(--stat-2)", "var(--stat-3)", "var(--stat-4)"][otherSubtitles.indexOf(name)] ?? C.muted);
   const subtitleName = (name: string) => (name === "none" ? "No subtitles" : name === "unknown" ? "Not known" : `${languageName(name)} subtitles`);
   // Everything here leads to the entries behind it, for the language picked above and the days the numbers cover.
   const today = data.days.at(-1)?.day ?? "";

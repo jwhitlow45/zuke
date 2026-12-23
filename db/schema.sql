@@ -32,6 +32,8 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS count_english_subtitles BOOLEAN NOT N
 ALTER TABLE users ADD COLUMN IF NOT EXISTS today_range INT NOT NULL DEFAULT 7 CHECK (today_range IN (7, 30, 90, 365));
 -- Colors of the app. Theme names are in lib/themes.ts, and appearance is light, dark, or as the device is set.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS theme TEXT NOT NULL DEFAULT 'eggplant';
+-- Colors of the graphs, also from lib/themes.ts.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS graph_colors TEXT NOT NULL DEFAULT 'pickles';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS appearance TEXT NOT NULL DEFAULT 'auto' CHECK (appearance IN ('auto', 'light', 'dark'));
 -- Highlight a saved word in every video, or only in the ones it was saved from.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS highlight_everywhere BOOLEAN NOT NULL DEFAULT true;

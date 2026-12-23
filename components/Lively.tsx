@@ -48,7 +48,7 @@ export function Logo({ width }: { width: number }) {
   return (
     // Lined up by baseline, which for the jar is its bottom edge, and then the word raised from there.
     <span style={{ display: "inline-flex", alignItems: "baseline" }}>
-      <span aria-hidden className="hop" style={{ width, flex: "none" }}><Vessel id="jar" today={FULL} goalSeconds={50} label="" lively={1} /></span>
+      <span aria-hidden className="hop logo-jar" style={{ width, flex: "none" }}><Vessel id="jar" today={FULL} goalSeconds={50} label="" lively={1} /></span>
       <span className={wordmark.className} style={{ position: "relative", top: -(outlineAboveBottom + INK_BELOW * size), marginLeft: width * 0.03, fontSize: size, fontWeight: 400, lineHeight: 1 }}>Zuke</span>
     </span>
   );
@@ -69,7 +69,7 @@ export function Pouring({ size }: { size: number }) {
       <g clipPath={`url(#${clip})`}>
         <rect width="160" height="208" fill={C.sunken} />
         <g className="filling-liquid"><g className="filling-waves">
-          {wave(top - 2, "var(--ume)")}{wave(top + height * 0.3, "var(--takuan)")}{wave(top + height * 0.62, "var(--nasu)")}
+          {wave(top - 2, "var(--stat-3)")}{wave(top + height * 0.3, "var(--stat-2)")}{wave(top + height * 0.62, "var(--stat-1)")}
         </g></g>
         {inside}
       </g>
@@ -90,7 +90,7 @@ export const Filling = ({ label, size = 84 }: { label?: ReactNode; size?: number
 const SPARKS = Array.from({ length: 12 }, (_, i) => {
   const angle = (i / 12) * Math.PI * 2 + 0.2;
   const far = 62 + (i % 3) * 16;
-  return { x: Math.round(Math.cos(angle) * far), y: Math.round(Math.sin(angle) * far * 0.9), color: ["var(--nasu)", "var(--takuan)", "var(--ume)", "var(--kyuri)", "var(--shiba)"][i % 5]!, size: 6 + (i % 3) * 2 };
+  return { x: Math.round(Math.cos(angle) * far), y: Math.round(Math.sin(angle) * far * 0.9), color: ["var(--stat-1)", "var(--stat-2)", "var(--stat-3)", "var(--stat-5)", "var(--stat-4)"][i % 5]!, size: 6 + (i % 3) * 2 };
 });
 
 function Burst() {

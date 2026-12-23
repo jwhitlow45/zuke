@@ -364,6 +364,8 @@ legend { padding: 0; }
 .theme-card { display: flex; flex-wrap: wrap; align-content: start; justify-content: space-between; gap: 7px 0; height: 100%; padding: 9px; border: 1px solid var(--line); border-bottom: 0; border-radius: 8px 8px 0 0; background: var(--surface); }
 .theme-card > i { height: 6px; margin-block: auto; border-radius: 3px; }
 .theme-card > i:nth-child(n + 3) { margin-right: 8%; }
+.theme-bars { flex: 1; align-self: end; display: flex; align-items: end; gap: 8%; }
+.theme-bars > span { flex: 1; display: flex; flex-direction: column-reverse; gap: 1px; overflow: hidden; border-radius: 3px 3px 0 0; }
 
 /* Everything the setup questions show, with its buttons always in reach of a thumb. */
 .welcome { max-width: 620px; min-height: 100dvh; margin: 0 auto; padding: 16px 16px 0; display: flex; flex-direction: column; }
@@ -996,9 +998,7 @@ button.place-row { cursor: pointer; border-radius: 6px; }
 .forms p { margin-top: 5px; font-size: 13px; line-height: 1.35; color: var(--muted); }
 .forms p i { margin: -2px 6px 0 0; }
 @container (max-width: 280px) { .forms table { --names: 58px; } }
-/* White on the darker colors by day. Yellow is too light for it, so it takes the ink it has in a transcript. */
-.kind-icon { --glyph: var(--surface); flex: none; display: block; }
-.kind-icon[data-kind="listening"] { --glyph: #16130a; }
+.kind-icon { flex: none; display: block; }
 /* The middle of the title's line on every page. No taps, because on a scrolled page it lies over what is there. */
 .saved-mark {
   position: fixed; z-index: 12; top: calc(11px + env(safe-area-inset-top, 0px)); right: 16px; display: grid; place-items: center; width: 46px; height: 46px;

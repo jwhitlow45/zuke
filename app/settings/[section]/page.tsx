@@ -28,7 +28,7 @@ const SECTIONS: Record<string, Section> = {
     title: "Time and days",
     show: (user) => <div className="settings-stack"><Time user={user} timezones={Intl.supportedValuesOf("timeZone")} /><TodayRange user={user} /></div>,
   },
-  theme: { title: "Theme", show: (user) => <ThemePicker theme={user.theme} appearance={user.appearance} /> },
+  theme: { title: "Theme", show: (user) => <ThemePicker theme={user.theme} appearance={user.appearance} graph_colors={user.graph_colors} /> },
   security: {
     title: "Signing in",
     show: async (user) => {

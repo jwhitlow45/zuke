@@ -2,21 +2,21 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { chosenTheme, chosenVessel } from "@/lib/session";
 import { barColors, themeCss } from "@/lib/themes";
-import { iconVersion } from "@/components/vesselIcon";
+import { iconQuery } from "@/components/vesselIcon";
 import { Stage } from "@/components/Stage";
 import "./globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {
   const vessel = await chosenVessel();
   const icons = `/icons/${vessel}`;
-  const v = `?v=${await iconVersion(vessel)}`;
+  const look = await iconQuery(vessel, await chosenTheme());
   return {
     title: "Zuke",
     // The browser extension recognizes a Zuke by this.
     applicationName: "Zuke",
     description: "Immersion tracking for language learners",
     appleWebApp: { capable: true, title: "Zuke", statusBarStyle: "default" },
-    icons: { icon: { url: `${icons}/icon.svg${v}`, type: "image/svg+xml" }, apple: `${icons}/180.png${v}` },
+    icons: { icon: { url: `${icons}/icon.svg${look}`, type: "image/svg+xml" }, apple: `${icons}/180.png${look}` },
   };
 }
 
@@ -34,10 +34,10 @@ export async function generateViewport(): Promise<Viewport> {
 export const dynamic = "force-dynamic";
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const { theme, appearance } = await chosenTheme();
+  const { theme, appearance, graph } = await chosenTheme();
   return (
     <html lang="en">
-      <head><style id="theme" dangerouslySetInnerHTML={{ __html: themeCss(theme, appearance) }} /></head>
+      <head><style id="theme" dangerouslySetInnerHTML={{ __html: themeCss(theme, appearance, graph) }} /></head>
       <body>
         {/* Moved into the head by React. Without credentials the browser asks for it as nobody in particular, and gets a jar. */}
         <link rel="manifest" href="/app.webmanifest" crossOrigin="use-credentials" />

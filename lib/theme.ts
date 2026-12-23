@@ -4,10 +4,10 @@ import type { Category } from "./categories";
  * Design tokens. The actual colors are CSS variables from lib/themes.ts, because
  * the theme and light and dark mode swap them.
  *
- * Zuke means pickled, so the palette is a plate of them: rice for the ground,
- * and one pickle for each kind of immersion. The order below was checked with a
- * color blindness validator in both modes. Changing a color or the order means
- * checking again.
+ * Zuke means pickled, so the first palette is a plate of them: rice for the
+ * ground, and one pickle for each kind of immersion. The order below was checked
+ * with a color blindness validator in both modes. Changing a color or the order
+ * means checking again.
  */
 export const C = {
   ground: "var(--ground)",
@@ -30,11 +30,20 @@ export const C = {
 export const muted = (color: string) => `color-mix(in oklab, ${color} 35%, var(--surface))`;
 
 export const CATEGORY_COLOR: Record<Category, string> = {
-  watching: "var(--nasu)",
-  listening: "var(--takuan)",
-  reading: "var(--ume)",
-  study: "var(--shiba)",
-  speaking: "var(--kyuri)",
+  watching: "var(--stat-1)",
+  listening: "var(--stat-2)",
+  reading: "var(--stat-3)",
+  study: "var(--stat-4)",
+  speaking: "var(--stat-5)",
+};
+
+/** What is drawn on top of those. */
+export const ON_CATEGORY: Record<Category, string> = {
+  watching: "var(--on-stat-1)",
+  listening: "var(--on-stat-2)",
+  reading: "var(--on-stat-3)",
+  study: "var(--on-stat-4)",
+  speaking: "var(--on-stat-5)",
 };
 
 export const R = { card: 18, control: 12, pill: 999 } as const;

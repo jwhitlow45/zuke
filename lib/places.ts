@@ -114,15 +114,15 @@ export type Way = "browser" | "tv" | "app" | "zuke" | "music" | "podcasts" | "im
  * no place can have both.
  */
 export const WAYS: Record<Way, { label: string; color: string }> = {
-  browser: { label: "Browser", color: "var(--nasu)" },
-  tv: { label: "TV", color: "var(--takuan)" },
-  app: { label: "App", color: "var(--takuan)" },
-  music: { label: "Music", color: "var(--takuan)" },
-  zuke: { label: "Zuke", color: "var(--ume)" },
-  podcasts: { label: "Podcasts", color: "var(--ume)" },
-  import: { label: "Import", color: "var(--nozawana)" },
-  playlist: { label: "Playlist", color: "var(--narazuke)" },
-  hand: { label: "By Hand", color: "var(--daikon)" },
+  browser: { label: "Browser", color: "var(--stat-1)" },
+  tv: { label: "TV", color: "var(--stat-2)" },
+  app: { label: "App", color: "var(--stat-2)" },
+  music: { label: "Music", color: "var(--stat-2)" },
+  zuke: { label: "Zuke", color: "var(--stat-3)" },
+  podcasts: { label: "Podcasts", color: "var(--stat-3)" },
+  import: { label: "Import", color: "var(--way-import)" },
+  playlist: { label: "Playlist", color: "var(--way-playlist)" },
+  hand: { label: "By Hand", color: "var(--way-hand)" },
 };
 
 /** Kept as the library, which is what tells the two apart. */

@@ -22,7 +22,7 @@ import { recordWatching } from "@/lib/player";
 import { changeRule, resolve } from "@/lib/review";
 import { clearSessionCookie, clientInfo, currentUser, rememberTheme, rememberVessel, safeReturn, sessionToken, setSessionCookie, setSsoCookie, takeSsoCookie } from "@/lib/session";
 import { finishSso, linkIdentity, readFlow, signInWithIdentity, SsoFailed, ssoConfig, startSso, unlinkIdentity } from "@/lib/sso";
-import { isAppearance, isTheme } from "@/lib/themes";
+import { isAppearance, isGraph, isTheme } from "@/lib/themes";
 import { isVessel } from "@/lib/vessels";
 import { PLAYED, seriesUsed, setCounting } from "@/lib/stats";
 import { isTimezone, zonedTime } from "@/lib/time";
@@ -280,11 +280,11 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
         if (!isRange(body.today_range)) throw new InvalidInput("Choose 7, 30, or 90 days, or a year.");
         await query("UPDATE users SET today_range = $2 WHERE id = $1", [user.id, body.today_range]);
       }
-      if (body.theme !== undefined || body.appearance !== undefined) {
-        const theme = body.theme ?? user.theme, appearance = body.appearance ?? user.appearance;
-        if (!isTheme(theme) || !isAppearance(appearance)) throw new InvalidInput("Choose a theme from the list.");
-        await query("UPDATE users SET theme = $2, appearance = $3 WHERE id = $1", [user.id, theme, appearance]);
-        await rememberTheme(theme, appearance);
+      if (body.theme !== undefined || body.appearance !== undefined || body.graph_colors !== undefined) {
+        const theme = body.theme ?? user.theme, appearance = body.appearance ?? user.appearance, graph = body.graph_colors ?? user.graph_colors;
+        if (!isTheme(theme) || !isAppearance(appearance) || !isGraph(graph)) throw new InvalidInput("Choose a theme from the list.");
+        await query("UPDATE users SET theme = $2, appearance = $3, graph_colors = $4 WHERE id = $1", [user.id, theme, appearance, graph]);
+        await rememberTheme(theme, appearance, graph);
       }
       if (body.timezone !== undefined || body.day_start_hour !== undefined) {
         const hour = Number(body.day_start_hour);

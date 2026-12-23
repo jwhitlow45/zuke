@@ -1,5 +1,5 @@
 import type { Category } from "@/lib/categories";
-import { CATEGORY_COLOR, muted } from "@/lib/theme";
+import { CATEGORY_COLOR, muted, ON_CATEGORY } from "@/lib/theme";
 
 const GLYPH: Record<Category, string> = {
   /** A screen, with the play mark filled in separately. */
@@ -19,7 +19,7 @@ const GLYPH: Record<Category, string> = {
 export function KindIcon({ kind, size = 22, faint }: { kind: Category; size?: number; faint?: boolean }) {
   const color = CATEGORY_COLOR[kind];
   return (
-    <svg className="kind-icon" data-kind={kind} width={size} height={size} viewBox="0 0 24 24" aria-hidden style={{ "--tile": faint ? muted(color) : color, ...(faint && { "--glyph": color }) } as React.CSSProperties}>
+    <svg className="kind-icon" data-kind={kind} width={size} height={size} viewBox="0 0 24 24" aria-hidden style={{ "--tile": faint ? muted(color) : color, "--glyph": faint ? color : ON_CATEGORY[kind] } as React.CSSProperties}>
       <rect width="24" height="24" rx="7" fill="var(--tile)" />
       <g transform="translate(4.8 4.8) scale(.6)" fill="none" stroke="var(--glyph)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
         <path d={GLYPH[kind]} />

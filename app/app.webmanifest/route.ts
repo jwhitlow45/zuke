@@ -1,6 +1,6 @@
 import { chosenTheme, chosenVessel } from "@/lib/session";
 import { barColors } from "@/lib/themes";
-import { iconVersion } from "@/components/vesselIcon";
+import { iconQuery } from "@/components/vesselIcon";
 
 /**
  * What a phone needs to install Zuke. One address for everybody, whatever they
@@ -10,9 +10,9 @@ import { iconVersion } from "@/components/vesselIcon";
 export async function GET() {
   const vessel = await chosenVessel();
   const icons = `/icons/${vessel}`;
-  const { theme, appearance } = await chosenTheme();
+  const { theme, appearance, graph } = await chosenTheme();
   const { color } = barColors(theme, appearance)[0]!;
-  const v = `?v=${await iconVersion(vessel)}`;
+  const look = await iconQuery(vessel, { theme, graph });
   const manifest = {
     // Stays the same whatever the icon is, so phones update the app they have.
     id: "/",
@@ -25,9 +25,9 @@ export async function GET() {
     background_color: color,
     theme_color: color,
     icons: [
-      { src: `${icons}/192.png${v}`, sizes: "192x192", type: "image/png" },
-      { src: `${icons}/512.png${v}`, sizes: "512x512", type: "image/png" },
-      { src: `${icons}/512.png${v}`, sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: `${icons}/192.png${look}`, sizes: "192x192", type: "image/png" },
+      { src: `${icons}/512.png${look}`, sizes: "512x512", type: "image/png" },
+      { src: `${icons}/512.png${look}`, sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
     // Adds Zuke to Android's share sheet, so a YouTube video can be sent straight to the log page.
     share_target: { action: "/log", method: "GET", params: { title: "title", text: "text", url: "url" } },
