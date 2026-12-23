@@ -102,16 +102,44 @@ const TranscriptLine = memo(function TranscriptLine({ line, number, current, pic
 /** About how many letters wide a text is, counting a kanji or kana as one. */
 const letters = (text: string) => [...text].reduce((sum, c) => sum + (c >= "\u1100" ? 1 : 0.56), 0);
 
+/**
+ * Makes the rows of a subtitle about equally long: as narrow as it gets without
+ * taking another row. Safari ignores `text-wrap: balance` where each row has a
+ * background of its own.
+ */
+function evenOut(line: HTMLElement) {
+  line.style.maxWidth = "";
+  if (line.firstElementChild!.getClientRects().length < 2) return;
+  const height = line.offsetHeight;
+  let fits = line.offsetWidth, tooNarrow = 0;
+  while (fits - tooNarrow > 1) {
+    const width = Math.round((fits + tooNarrow) / 2);
+    line.style.maxWidth = `${width}px`;
+    if (line.offsetHeight > height || line.scrollWidth > line.clientWidth) tooNarrow = width;
+    else fits = width;
+  }
+  // In letters, for the rows to stay as they are when the text changes its size.
+  line.style.maxWidth = `min(100%, ${(fits + 0.5) / parseFloat(getComputedStyle(line).fontSize)}em)`;
+}
+
 /** The line being spoken, over the video or under it, full screen. */
 const Subtitle = memo(function Subtitle({ line, number, picked, matched, segmenter, marker, lookup, language, onPick, turned, ref }: {
   line: Line; number: number; picked: number | null; matched: [number, number] | null; segmenter: Intl.Segmenter | null; marker: Marker | null; lookup: boolean; language: string;
-  onPick: PickInLine; turned: () => boolean; ref?: React.Ref<HTMLParagraphElement>;
+  onPick: PickInLine; turned: () => boolean; ref: React.RefObject<HTMLParagraphElement | null>;
 }) {
   const split = useMemo(() => words(line.text, language, segmenter), [line.text, language, segmenter]);
   const parts = useMemo(() => (marker ? marker(line.text, split) : split) as ReturnType<Marker>, [line.text, split, marker]);
+  // Once the words are there, since a word does not break and the text alone does.
+  useLayoutEffect(() => {
+    const p = ref.current!;
+    evenOut(p);
+    const resized = new ResizeObserver(() => evenOut(p));
+    resized.observe(p.parentElement!);
+    return () => resized.disconnect();
+  }, [ref, parts, lookup]);
   return (
     <p ref={ref} lang={language} className="subtitle" style={{ "--letters": letters(line.text) } as React.CSSProperties} onClick={lookup ? (e) => { e.stopPropagation(); const word = nearestWord(e, turned()); if (word) onPick(number, Number(word.dataset.index)); } : undefined}>
-      {lookup ? <Words parts={parts} picked={picked} matched={matched} onPick={(index, from) => onPick(number, index, from)} /> : line.text}
+      <span>{lookup ? <Words parts={parts} picked={picked} matched={matched} onPick={(index, from) => onPick(number, index, from)} /> : line.text}</span>
     </p>
   );
 });
@@ -586,11 +614,11 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
     </div>
   );
   const subtitleText = explaining
-    ? <p className="subtitle">{lines === undefined ? "Still getting the subtitles" : `No ${languageName(language)} subtitles for this video yet`}</p>
+    ? <p className="subtitle"><span>{lines === undefined ? "Still getting the subtitles" : `No ${languageName(language)} subtitles for this video yet`}</span></p>
     : subtitleLine
       ? <Subtitle ref={subtitle} line={subtitleLine} number={shownLine} picked={picked?.line === shownLine ? picked.index : null} matched={matched} segmenter={segmenter} marker={marker} lookup={canLookUp} language={language} onPick={pick} turned={turned} />
       : sizing && subtitlesUp
-        ? <p className="subtitle">{subtitles.sizeName[0]!.toUpperCase() + subtitles.sizeName.slice(1)}</p>
+        ? <p className="subtitle"><span>{subtitles.sizeName[0]!.toUpperCase() + subtitles.sizeName.slice(1)}</span></p>
         : null;
 
   return (
