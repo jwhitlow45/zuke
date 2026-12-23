@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { lineAt } from "../lib/subtitles";
+
+test("the line to show, when some run over others", () => {
+  const line = (start: number, end: number) => ({ start, end, text: "x" });
+  const at = (lines: ReturnType<typeof line>[], ...moments: number[]) => moments.map((t) => lineAt(lines, t));
+  // A sign in the middle of a long line.
+  assert.deepEqual(at([line(1, 30), line(4, 5)], 0.5, 1, 4.5, 5.5, 20, 30.5, 32), [-1, 0, 1, 0, 0, 0, -1]);
+  // One after another, with a pause. The last one stays up a moment longer.
+  assert.deepEqual(at([line(1, 2), line(6, 8)], 1.5, 2.5, 3.5, 5.9, 8.9, 9.1), [0, 0, -1, 1, 1, -1]);
+  // A watermark for the whole film does not fill every silence.
+  assert.deepEqual(at([line(0, 7200), ...Array.from({ length: 20 }, (_, i) => line(10 + i * 5, 12 + i * 5))], 5, 104, 106, 109), [0, -1, 20, -1]);
+  assert.deepEqual(at([], 1), [-1]);
+});

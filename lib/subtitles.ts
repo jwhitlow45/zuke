@@ -1,6 +1,23 @@
 import type { Line } from "./transcripts";
 
-/** Reads subtitle files into the lines of a transcript. */
+/** Reads subtitle files into the lines of a transcript, and finds the line to show. No server code: the page uses it too. */
+
+/** How long a line stays up after its time is over, so a short one can still be read. */
+const LINGER = 1;
+/** How many lines back one can still be running. Further back it is a watermark, or its end is wrong. */
+const STILL_RUNNING = 8;
+
+/** The number of the line to show at a moment, or -1. A long line comes back once a sign shown during it is gone. */
+export function lineAt(lines: Line[], now: number): number {
+  const latest = lines.findLastIndex((l) => l.start <= now + 0.15);
+  let last = -1, until = now - LINGER;
+  for (let i = latest; i >= 0 && i > latest - STILL_RUNNING; i--) {
+    const end = Math.max(lines[i]!.end, lines[i]!.start);
+    if (now < end) return i;
+    if (end > until) { last = i; until = end; }
+  }
+  return last;
+}
 
 const clock = (text: string): number => {
   const [, h, m, s, part] = /(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:[.,](\d{1,3}))?/.exec(text) ?? [];

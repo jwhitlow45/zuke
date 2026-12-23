@@ -7,6 +7,7 @@ import { clock } from "@/lib/format";
 import { cut, matchedRange } from "@/lib/matched";
 import { markerFor, sameWord, writtenInKana, type KnownWord, type Marker, type Part } from "@/lib/known";
 import { hasDictionary, languageName, usesLatinScript } from "@/lib/languages";
+import { lineAt } from "@/lib/subtitles";
 import { C } from "@/lib/theme";
 import type { Line } from "@/lib/transcripts";
 import { api, type ApiError } from "./api";
@@ -107,8 +108,6 @@ const Subtitle = memo(function Subtitle({ line, number, picked, matched, segment
   );
 });
 
-/** How long a line stays up after its time is over, so a short one can still be read. */
-const LINGER = 1;
 /** Pixels under a subtitle that a word can open into, rather than over the picture above it. */
 const ROOM_BELOW = 200;
 
@@ -121,11 +120,7 @@ function useLineNow(lines: Line[] | null | undefined, controls: Controls, positi
   const [line, setLine] = useState(-1);
   useEffect(() => {
     if (!active || !lines?.length) return setLine(-1);
-    const find = () => {
-      const now = controls.time?.() ?? position;
-      const i = lines.findLastIndex((l) => l.start <= now + 0.15);
-      setLine(i >= 0 && now < Math.max(lines[i]!.end, lines[i]!.start) + LINGER ? i : -1);
-    };
+    const find = () => setLine(lineAt(lines, controls.time?.() ?? position));
     find();
     if (!running) return;
     let frame = requestAnimationFrame(function tick() { find(); frame = requestAnimationFrame(tick); });
