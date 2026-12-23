@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Zuke",
-  "version": "1.4",
+  "version": "1.5",
   "description": "Tracks time spent watching videos in your target language and logs it to a self-hosted Zuke server.",
   "minimum_chrome_version": "116",
   "icons": { "48": "icon48.png", "128": "icon128.png" },
