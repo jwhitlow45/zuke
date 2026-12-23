@@ -2,7 +2,7 @@ import { judge, type NewEntry } from "../entries";
 import type { Playing } from "../live";
 import { guessOriginalLanguage, languageNamedIn, normalizeLanguage } from "../languages";
 import { matroskaSubtitles, type RemoteFile } from "../matroska";
-import { openStream, requestBytes, requestJson } from "../net";
+import { Missing, openStream, requestBytes, requestJson } from "../net";
 import { decodeSubtitles, readSubtitles } from "../subtitles";
 import { join, str, type Connection, type Library, type LibraryItem, type Source } from "./types";
 
@@ -89,8 +89,12 @@ const originalLanguageOf = (parent: Metadata | undefined, item?: Metadata) =>
 async function loadAll(c: Connection, keys: (string | undefined)[]): Promise<Map<string, Metadata>> {
   const wanted = [...new Set(keys.filter((k): k is string => Boolean(k) && /^\d+$/.test(k!)))];
   if (wanted.length === 0) return new Map();
-  const reply = await get(c, `/library/metadata/${wanted.join(",")}`);
-  return new Map((reply.MediaContainer.Metadata ?? []).map((m) => [String(m.ratingKey), m]));
+  const found = await get(c, `/library/metadata/${wanted.join(",")}`).then((r) => r.MediaContainer.Metadata ?? [], (err: unknown) => {
+    // How Plex says that it has none of them anymore.
+    if (err instanceof Missing) return [];
+    throw err;
+  });
+  return new Map(found.map((m) => [String(m.ratingKey), m]));
 }
 
 const HISTORY_PAGE = 100;

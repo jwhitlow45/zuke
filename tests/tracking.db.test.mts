@@ -21,6 +21,7 @@ const { localDay } = await import("../lib/time");
 const { totpAt, currentStep } = await import("../lib/totp");
 const { anki } = await import("../lib/sources/anki");
 const { audiobookshelf } = await import("../lib/sources/audiobookshelf");
+const { plex } = await import("../lib/sources/plex");
 const { TvListener } = await import("../lib/sources/youtubeTv");
 type Observed = import("../lib/entries").Observed;
 
@@ -367,6 +368,26 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     assert.deepEqual(await poll(), ["next 900", "offline 900"]);
     sessions = [session("next", at + 2 * hour, 1800), ...sessions.slice(1)];
     assert.deepEqual(await poll(), ["next 1800", "offline 900"]);
+  });
+
+  it("reads past viewing on Plex although everything in it was deleted since", async () => {
+    const watched = Date.parse("2026-02-01T20:00:00Z") / 1000;
+    const url = await serve((req, res) => {
+      const path = req.url!.split("?")[0]!;
+      const send = (data: unknown) => res.end(JSON.stringify({ MediaContainer: data }));
+      if (path === "/accounts") return send({ Account: [{ id: 1, name: "aki" }] });
+      // Plex leaves out the key of what it no longer has.
+      const episode = (index: number, minutes: number, ratingKey?: string) => ({ historyKey: `/status/sessions/history/${index}`, ratingKey, type: "episode", title: `Part ${index}`, grandparentTitle: "Kept Show", grandparentKey: "/library/metadata/40", parentIndex: 1, index, viewedAt: watched + minutes * 60 });
+      if (path === "/status/sessions/history/all") return send({ Metadata: req.url!.includes("Start=0") ? [episode(3, 60), episode(2, 30), episode(1, 0, "41"), ...Array.from({ length: 97 }, () => ({ type: "track" }))] : [{ historyKey: "/status/sessions/history/9", ratingKey: "900", type: "movie", title: "Gone", viewedAt: watched }] });
+      if (path === "/library/metadata/41") return send({ Metadata: [{ ratingKey: "41", type: "episode", title: "Part 1", grandparentTitle: "Kept Show", duration: 1_500_000, Media: [{ Part: [{ Stream: [{ streamType: 2, languageCode: "jpn", selected: true }] }] }] }] });
+      res.statusCode = 404;
+      res.end("<html><head><title>Not Found</title></head></html>");
+    });
+    const c = { id: connection.id, user_id: userId, type: "plex", name: "Plex", config: { url, account: "aki" }, secret: "k", state: {}, allow_private: true };
+    const read = (cursor: unknown) => plex.history!(c, { targets: ["ja"], rules: [], timezone: "UTC", dayStartHour: 0 }, { since: null, before: new Date(), cursor });
+    const first = await read(null);
+    assert.deepEqual([first.entries.length, first.cursor], [3, 100]);
+    assert.deepEqual(await read(100), { entries: [], cursor: null });
   });
 
   it("brings in the past again when somebody else turns out to be the one watching", async () => {
