@@ -56,6 +56,12 @@ img, svg { -webkit-user-drag: none; }
 .meant-here::before { content: ""; position: absolute; inset: -3px -8px -3px -26px; z-index: -1; border-radius: 9px; background: var(--accent-wash); }
 .meant-here:has(+ .meant-here)::before { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .meant-here + .meant-here::before { border-top-left-radius: 0; border-top-right-radius: 0; }
+/* The words of a phrase, with the one that was tapped marked. */
+.parts { display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr); margin-top: 6px; font-size: 14px; line-height: 1.4; }
+.parts > div { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; column-gap: 10px; align-items: baseline; margin-inline: -8px; padding: 2px 8px; border-radius: 9px; }
+.parts > [data-tapped] { background: var(--accent-wash); }
+.parts dt { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.parts dd { margin: 0; color: var(--muted); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* Words a phone has no room for, where an icon already says them. Screen readers still hear them. */
 @media (max-width: 520px) { .wide-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }

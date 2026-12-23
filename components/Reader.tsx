@@ -201,6 +201,16 @@ function Definition({ results, ready, error, language, known, onSave, room = 0, 
               </li>
             ))}
           </ol>
+          {r.parts && (
+            <dl className="parts" aria-label="Word by word">
+              {r.parts.map((p, i) => (
+                <div key={i} data-tapped={p.tapped || undefined}>
+                  <dt lang={language}>{p.text}</dt>
+                  <dd>{p.word !== p.text && <span lang={language}>{p.word}, </span>}{p.gloss}{p.steps.length > 0 && ` (${p.steps.join(", ")})`}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
         </li>
       ); })}
     </ol>
@@ -328,9 +338,7 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
   const showing = where === "page";
   const list = useRef<HTMLUListElement>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
-  /** `back` is how far before the tapped point the word begins, which can be on the line before. */
-  const [definition, setDefinition] = useState<{ ready: boolean; results: LookupResult[] | null; back?: number; error?: string }>({ ready: true, results: null });
-  const back = definition.back ?? 0;
+  const [definition, setDefinition] = useState<{ ready: boolean; results: LookupResult[] | null; error?: string }>({ ready: true, results: null });
   const [saveError, setSaveError] = useState<string | null>(null);
   const text = useTextSize();
   const canLookUp = hasDictionary(language);
@@ -397,7 +405,7 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
     const words = (text.slice(index) + (after && `\n${after}`)).slice(0, 60);
     const before = ((across && line > 0 ? `${lines![line - 1]!.text}\n` : "") + text.slice(0, index)).slice(-20);
     // A slow answer for an earlier word must not replace the one just tapped.
-    api<{ ready: boolean; results: LookupResult[]; back?: number }>(`lookup?language=${language}&text=${encodeURIComponent(words)}&before=${encodeURIComponent(before)}`).then((r) => { if (request === latest.current) setDefinition(r); }, (err: Error) => { if (request === latest.current) setDefinition({ ready: true, results: null, error: err.message }); });
+    api<{ ready: boolean; results: LookupResult[] }>(`lookup?language=${language}&text=${encodeURIComponent(words)}&before=${encodeURIComponent(before)}`).then((r) => { if (request === latest.current) setDefinition(r); }, (err: Error) => { if (request === latest.current) setDefinition({ ready: true, results: null, error: err.message }); });
   }, [lines, language, across, controls]);
   const close = useCallback(() => {
     isOpen.current = false;
@@ -535,6 +543,7 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
       }
       const line = lines![picked!.line]!;
       // A word that began on the line before or ends on the next takes that line along, so the card has all of it.
+      const back = r.back ?? 0;
       const runsOn = picked!.index - back + r.matched.length > line.text.length;
       const beganBefore = picked!.index < back && picked!.line > 0;
       const after = runsOn ? following(lines!, picked!.line, across) : "";
@@ -563,12 +572,13 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
     const text = picked && best && lines?.[picked.line]?.text;
     if (!text) return null;
     // The word can begin on the line before or end on the next. Only the part on this line is marked.
+    const back = best.back ?? 0;
     const earlier = picked.index < back ? (lines[picked.line - 1]?.text ?? "") : "";
     const range = matchedRange(earlier + text + following(lines, picked.line, across), earlier.length + picked.index - back, best.matched);
     if (!range) return null;
     const [from, to] = [Math.max(range[0], earlier.length) - earlier.length, Math.min(range[1], earlier.length + text.length) - earlier.length];
     return to > from ? [from, to] : null;
-  }, [picked, best, back, lines, across]);
+  }, [picked, best, lines, across]);
   // A new element for each word, so it always starts at the top.
   const word = picked && (
     <div key={`${picked.line}/${picked.index}`}>

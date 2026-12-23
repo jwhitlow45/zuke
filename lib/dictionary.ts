@@ -32,6 +32,9 @@ export type Sense = { pos: string[]; notes: string[]; glosses: string[] };
 /** Only what a lookup shows. The full records are three times the size. */
 type DictionaryData = { kanji: string[]; kana: string[]; senses: Sense[] };
 
+/** A word of a phrase as it is written there, its dictionary form, how it was made from that, and what it means there. */
+export type Part = { text: string; word: string; steps: string[]; gloss: string; tapped: boolean };
+
 /** What a lookup in any language answers with. */
 export type LookupResult = {
   id: number;
@@ -40,6 +43,8 @@ export type LookupResult = {
   reading: string | null;
   /** The part of the text that matched. */
   matched: string;
+  /** How many characters before the tapped point it begins, as the line is written. None when missing. */
+  back?: number;
   /** How the matched form was made, such as ["causative", "past"]. */
   steps: string[];
   /** The same, explained piece by piece. Japanese only, and missing where it is not certain. */
@@ -50,24 +55,26 @@ export type LookupResult = {
   senses: Sense[];
   /** How many of the first senses are what the word means where it was tapped. Japanese particles only, and missing where the sentence does not settle it. */
   fitting?: number;
+  /** What a phrase is made of. Japanese only, and missing where one of its words is not certain. */
+  parts?: Part[];
 };
 
 export async function loadDictionary(language: string, log: (message: string) => void): Promise<void> {
   await (language === "ja" ? loadJapaneseDictionary(log) : loadWiktionary(language, log));
 }
 
-/** `back` is how many characters before the tapped point the word that was looked up begins, as the line is written. */
-export type Lookup = { results: LookupResult[]; back: number };
+export type Lookup = { results: LookupResult[] };
 
 /**
  * Looks up the word at the start of `text`, whatever follows it. `before` is
  * the line up to there: in Japanese a tap can land in the middle of a word, on
- * the わ of 使わない, and the word is looked up from where it begins.
+ * the わ of 使わない, and the word is looked up from where it begins. In a
+ * phrase, such as どうしたの, any tap finds the phrase first and then the word.
  */
 export async function lookupAt(text: string, before: string, language: string): Promise<Lookup> {
-  if (language !== "ja") return { results: await lookupWiktionary(text, language, before), back: 0 };
-  const { results, back } = await lookupJapanese(text, before);
-  return { results: results.map((r) => ({ ...r, forms: conjugationTables(r.word, r.reading, [...new Set(r.senses.flatMap((s) => s.pos))], r.senses[0]?.glosses[0] ?? "") })), back };
+  if (language !== "ja") return { results: await lookupWiktionary(text, language, before) };
+  const results = await lookupJapanese(text, before);
+  return { results: results.map((r) => ({ ...r, forms: conjugationTables(r.word, r.reading, [...new Set(r.senses.flatMap((s) => s.pos))], r.senses[0]?.glosses[0] ?? "") })) };
 }
 
 export const lookup = async (text: string, language: string): Promise<LookupResult[]> => (await lookupAt(text, "", language)).results;
@@ -465,7 +472,7 @@ const WIDE_DIGITS = "０１２３４５６７８９";
 /** Words kuromoji knows in a spoken form that JMdict files under another: the ていう of 何ていうか. */
 const SPOKEN: Record<string, string> = { ていう: "っていう" };
 
-async function lookupJapanese(text: string, before = ""): Promise<Lookup> {
+async function lookupJapanese(text: string, before = ""): Promise<LookupResult[]> {
   const ahead = text.normalize("NFKC");
   // Space in front means the tap was not on a word, so what came before says nothing about it.
   const behind = /^\s/u.test(ahead) ? "" : before.normalize("NFKC");
@@ -480,8 +487,87 @@ async function lookupJapanese(text: string, before = ""): Promise<Lookup> {
   }
   const written = before.replaceAll("\n", "");
   const analysis = isJapanese(line) ? await analyze(line, tap, breaks) : null;
-  const shown = (found: Ranked[], back: number): Lookup => ({ results: found.slice(0, 12).map(({ id, word, reading, matched, steps, common, senses, conjugation, fitting }) => ({ id, word, reading, matched, steps, common, senses, conjugation, ...(fitting && { fitting }) })), back });
+  const { found, start } = await lookupTapped(line, tap, behind, analysis);
+  const phrase = analysis && await phraseAround(line, tap, start, start + (found[0]?.matched.length ?? 0), analysis);
+  const parts = analysis && found[0] && await partsOf(line, tap, phrase ?? { found: found[0], start }, analysis);
+  const all = [...(phrase ? [phrase] : []), ...found.filter((r) => r.id !== phrase?.found.id).map((r) => ({ found: r, start }))];
+  return all.slice(0, 12).map(({ found: { id, word, reading, matched, steps, common, senses, conjugation, fitting }, start }, i) => {
+    const back = start < tap ? writtenLength(written, line.slice(start, tap)) : 0;
+    return { id, word, reading, matched, steps, common, senses, conjugation, ...(fitting && { fitting }), ...(back && { back }), ...(i === 0 && parts && { parts }) };
+  });
+}
 
+/** Whether what is said between the two is small words that only meet, such as には, where each has a meaning of its own. */
+const onlyGrammar = (analysis: Analysis, start: number, end: number) => analysis.tokens.filter((t) => t.start >= start && t.end <= end).every((t) => linking(t) || t.detail === "非自立");
+
+/**
+ * The phrase that the word tapped is part of, from `from` to `to`, as a tap on the phrase's first word would
+ * find it. By itself a word in it can mislead: the した of どうしたの is "did", and the しれない of かもしれない
+ * "not become known".
+ */
+async function phraseAround(line: string, tap: number, from: number, to: number, analysis: Analysis): Promise<{ found: Ranked; start: number } | null> {
+  for (const { start } of analysis.units.filter((u) => u.start < from && tap - u.start < LONGEST_WORD)) {
+    const [found] = await searchJapanese(line, start, analysis);
+    const end = start + (found?.matched.length ?? 0);
+    if (found?.fits && end > tap && end >= to && !onlyGrammar(analysis, start, end)) return { found, start };
+  }
+  return null;
+}
+
+/** Particles that mean one thing wherever they are. What the rest do in a phrase is only told when it is certain. */
+const PLAIN_PARTICLES = new Set(["は", "が", "を", "まで", "より", "だけ", "くらい", "ぐらい", "ほど"]);
+
+/**
+ * The words a phrase is made of. Better none than a wrong one, so all of them have to be sure: a word written in
+ * kana is the one whose kanji the dictionary has in the phrase, or one that is usually written so, and the last one
+ * ends the phrase there too. Together they have to account for one of its spellings: いかが is 如何, which has no
+ * が and so no いか, squid. Not for what kuromoji mishears, nor for numbers, which are often read in a way of their
+ * own, nor for nouns that run together: the 品 of 作品 is not "elegance". And not for grammar, where the words have
+ * lost their meanings, as in について and ものの.
+ */
+async function partsOf(line: string, tap: number, { found: phrase, start }: { found: Ranked; start: number }, analysis: Analysis): Promise<Part[] | null> {
+  const end = start + phrase.matched.length;
+  const within = analysis.units.filter((u) => u.start >= start && u.start < end);
+  if (within.length < 2 || within.at(-1)!.end !== end || SAYINGS.has(phrase.matched) || onlyGrammar(analysis, start, end)) return null;
+  const tokens = within.flatMap((u) => u.tokens);
+  if (tokens[0]!.pos === "助詞" || tokens.some((t) => t.detail === "数") || tokens.every((t) => NOMINAL.has(t.pos)) || phrase.senses[0]!.pos.some((p) => GRAMMAR.has(p))) return null;
+  const kanjiIn = (word: string) => word.match(/\p{Script=Han}/gu) ?? [];
+  const inPhrase = new Set(phrase.spellings.flatMap(kanjiIn));
+  const parts: Part[] = [];
+  const accounted = new Set<string>();
+  for (const u of within) {
+    const text = line.slice(u.start, u.end);
+    const fitting = (await searchMeaning(line, u.start, analysis)).filter((r) => r.fits && r.id !== phrase.id && r.matched === text);
+    const spelled = kanjiIn(text).length > 0;
+    const same = fitting.find((r) => kanjiIn(r.word).length > 0 && r.spellings.some((s) => kanjiIn(s).length > 0 && kanjiIn(s).every((k) => inPhrase.has(k))));
+    const best = (spelled ? null : same) ?? fitting[0];
+    if (!best || (!spelled && best !== same && kanjiIn(best.word).length > 0 && !inKana([best.word], best.senses))) return null;
+    const word = spelled ? best.word : best.reading?.split("、")[0] ?? best.word;
+    if (u === within.at(-1) && ![phrase.word, phrase.reading ?? ""].some((p) => p.endsWith(word) || p.endsWith(text))) return null;
+    for (const s of [text, ...best.spellings]) for (const k of kanjiIn(s)) accounted.add(k);
+    const before = tokens[tokens.indexOf(u.tokens[0]!) - 1];
+    // The に of 静かに and 急に, which JMdict has no meaning for.
+    const adverb = text === "に" && u === within.at(-1) && before?.pos === "名詞" && !["代名詞", "非自立"].includes(before.detail) && phrase.senses[0]!.pos.includes("adv");
+    const particle = u.tokens[0]!.pos === "助詞";
+    const certain = !particle || best.fitting || PLAIN_PARTICLES.has(text);
+    parts.push({ text, word, steps: best.steps, gloss: adverb ? "makes an adverb" : certain ? best.senses[0]!.glosses.slice(0, particle ? 1 : 2).join(", ") : "particle", tapped: u.start <= tap && tap < u.end });
+  }
+  const particles = within.filter((u) => u.tokens[0]!.pos === "助詞").map((u) => line.slice(u.start, u.end));
+  const spelled = (s: string) => kanjiIn(s).every((k) => accounted.has(k)) && particles.every((p) => s.includes(p));
+  return phrase.spellings.length === 0 || phrase.spellings.some(spelled) ? parts : null;
+}
+
+/** What starts at `from`, with what a particle does there first when it is the answer. Within a longer one, such as からには, it has no meaning of its own. */
+async function searchMeaning(line: string, from: number, analysis: Analysis | null): Promise<Ranked[]> {
+  const found = await searchJapanese(line, from, analysis);
+  const at = analysis?.tokens.findIndex((t) => t.start === from) ?? -1;
+  const [first, ...rest] = found;
+  if (!first || at < 0 || first.matched !== analysis!.tokens[at]!.surface) return found;
+  return [{ ...first, ...fittingFirst(first.id, first.senses, meantHere(analysis!.tokens, at)) }, ...rest];
+}
+
+/** What the word tapped can be, best first, and where it starts, which can be before the tap. */
+async function lookupTapped(line: string, tap: number, behind: string, analysis: Analysis | null): Promise<{ found: Ranked[]; start: number }> {
   // A counter after a number goes with it: 2人 is ふたり, and 5日 いつか. JMdict spells these with wide digits.
   // Tapped on the number, they are looked up together too.
   const passed = /[0-9]+$/.exec(behind)?.[0] ?? "";
@@ -490,7 +576,7 @@ async function lookupJapanese(text: string, before = ""): Promise<Lookup> {
     const at = tap - passed.length;
     const wide = line.slice(0, at) + [...digits].map((d) => WIDE_DIGITS[Number(d)]).join("") + line.slice(at + digits.length);
     const found = (await searchJapanese(wide, at, analysis)).filter((r) => r.matched.length > digits.length && !r.doubtful);
-    if (found.length) return shown(found.map((r) => ({ ...r, matched: digits + r.matched.slice(digits.length) })), passed ? writtenLength(written, passed) : 0);
+    if (found.length) return { found: found.map((r) => ({ ...r, matched: digits + r.matched.slice(digits.length) })), start: at };
   }
 
   // The same with a number in kanji: the 日 of 二十日 is はつか. Not a word of old that only looks like one, as はたとせ for 二十年.
@@ -500,7 +586,7 @@ async function lookupJapanese(text: string, before = ""): Promise<Lookup> {
   if (number < counted && !digits) {
     const at = analysis!.tokens[number]!.start;
     const found = (await searchJapanese(line, at, analysis)).filter((r) => at + r.matched.length >= analysis!.tokens[counted]!.end && !r.doubtful && !r.senses.every((s) => s.notes.includes("arch")));
-    if (found.length) return shown(found, writtenLength(written, line.slice(at, tap)));
+    if (found.length) return { found, start: at };
   }
 
   // A tap inside a word looks it up from where it starts. Only what reaches the word tapped
@@ -509,7 +595,7 @@ async function lookupJapanese(text: string, before = ""): Promise<Lookup> {
   const word = analysis?.units.find((u) => u.start < tap && tap < u.end);
   for (const start of word?.tokens.map((t) => t.start).filter((at) => at < tap) ?? []) {
     const found = (await searchJapanese(line, start, analysis)).filter((r) => start + r.matched.length > tap && !r.doubtful);
-    if (found.length) return shown(found, writtenLength(written, line.slice(start, tap)));
+    if (found.length) return { found, start };
   }
   // A suffix tapped on its own goes with the word before it when the two are one word:
   // the 長 of 編集長, not 長 the height. A number's counter has its own way, above.
@@ -521,20 +607,16 @@ async function lookupJapanese(text: string, before = ""): Promise<Lookup> {
     // After a word, anything, as kuromoji sometimes takes a verb for a noun: the 始め|よう of 始めよう.
     const nominal = (r: Ranked) => stem.detail !== "接尾" || r.senses.some((s) => s.pos.some((p) => /^(n|pn|adj-na|adj-no|suf)$/.test(p)));
     const found = (await searchJapanese(line, stem.start, analysis)).filter((r) => stem.start + r.matched.length === suffix.end && !r.doubtful && nominal(r));
-    if (found.length) return shown(found, writtenLength(written, line.slice(stem.start, tap)));
+    if (found.length) return { found, start: stem.start };
   }
   // Nor is the middle of a name in kana a word of its own: the すけ of けいすけ is not 助, help. One in
   // kanji may be kuromoji's mistake, as with the 春野 of 春野菜, so the 野 there is still looked up.
   const inside = analysis?.tokens.find((t) => t.start < tap && tap < t.end);
-  if (inside && !/\p{Script=Han}/u.test(inside.surface) && aName(analysis!, inside)) return shown([], 0);
-  const found = await searchJapanese(line, tap, analysis);
-  const meanings = at < 0 ? [] : meantHere(analysis!.tokens, at);
-  // Only when the particle is the answer. Within a longer one, such as からには, it has no meaning of its own.
-  const [first, ...rest] = found;
-  return shown(first && first.matched === suffix?.surface ? [{ ...first, ...fittingFirst(first.id, first.senses, meanings) }, ...rest] : found, 0);
+  if (inside && !/\p{Script=Han}/u.test(inside.surface) && aName(analysis!, inside)) return { found: [], start: tap };
+  return { found: await searchMeaning(line, tap, analysis), start: tap };
 }
 
-type Ranked = LookupResult & { saying: boolean; noun: boolean; exact: boolean; otherScript: boolean; grammar: boolean; strained: boolean; fits: boolean; agrees: boolean; doubtful: boolean; counter: boolean; linking: boolean; partial: boolean; searchOnly: boolean; primary: boolean };
+type Ranked = LookupResult & { spellings: string[]; saying: boolean; noun: boolean; exact: boolean; otherScript: boolean; grammar: boolean; strained: boolean; fits: boolean; agrees: boolean; doubtful: boolean; counter: boolean; linking: boolean; partial: boolean; searchOnly: boolean; primary: boolean };
 
 /**
  * Whether an ending only spells the same as a longer verb that kuromoji heard:
@@ -671,7 +753,7 @@ async function searchJapanese(line: string, from: number, analysis: Analysis | n
       const readings = [...new Set([...kana.filter((k) => k === c.term || k === SAID_AS[c.term]), ...kana.filter((k) => toHiragana(k) === heard), ...kana])].slice(0, READINGS_SHOWN);
       const ordered = orderSenses(senses, kanji, token, analysis?.tokens[at - 1], analysis?.tokens[at + 1], first && from + c.matched.length <= (unitAt?.end ?? 0) ? first : undefined);
       results.set(row.id, {
-        id: row.id, word, reading: kanji.length ? readings.join("、") : null, matched: c.matched, conjugation: explained, steps: explained?.steps.map((s) => FORMS[s.form].name) ?? (forced ? [] : c.steps), common: row.common, senses: ordered, exact, otherScript, grammar,
+        id: row.id, word, spellings: kanji, reading: kanji.length ? readings.join("、") : null, matched: c.matched, conjugation: explained, steps: explained?.steps.map((s) => FORMS[s.form].name) ?? (forced ? [] : c.steps), common: row.common, senses: ordered, exact, otherScript, grammar,
         fits: fit, doubtful: doubtful && !spoken,
         strained: forced,
         agrees: analysis ? agrees(analysis, from, c.matched, kanji, kana, senses) : false,

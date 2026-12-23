@@ -734,6 +734,39 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     assert.equal((await lookup("バイ", "ja"))[0]!.word, "バイ");
   });
 
+  it("finds the phrase from any of its words, and says what each of them means", async () => {
+    // The meaning of a particle is told by its number in JMdict, so の has the real one.
+    const words: [number, string[], string[], string[], string, string[]?][] = [
+      [900, [], ["どうしたの"], ["exp"], "what's wrong?"], [901, ["如何"], ["どう"], ["adv"], "how", ["uk"]], [902, ["為る"], ["する"], ["vs-i"], "to do", ["uk"]], [1469800, [], ["の"], ["prt"], "indicates question"],
+      [904, ["床に就く", "床につく"], ["とこにつく"], ["exp", "v5k"], "to go to bed"], [905, ["床"], ["とこ", "ゆか"], ["n"], "bed"], [906, ["就く"], ["つく"], ["v5k"], "to take (a seat)"], [907, ["吐く"], ["つく"], ["v5k"], "to breathe out", ["uk"]], [908, [], ["に"], ["prt"], "at, in"],
+      [909, ["如何"], ["いかが"], ["adv"], "how", ["uk"]], [910, ["烏賊"], ["いか"], ["n"], "squid", ["uk"]], [911, [], ["が"], ["prt"], "indicates the subject"],
+      [912, [], ["には"], ["prt"], "for"], [913, [], ["は"], ["prt"], "indicates the topic"], [914, ["日本"], ["にほん"], ["n"], "Japan"],
+      [915, ["誰"], ["だれ"], ["pn"], "who", ["uk"]], [916, ["垂れ"], ["たれ", "だれ"], ["n"], "sauce", ["uk"]],
+    ];
+    await query("INSERT INTO dictionary_entries (id, common, data) SELECT * FROM unnest($1::int[], $2::boolean[], $3::jsonb[])", [words.map((w) => w[0]), words.map(() => true), words.map(([, kanji, kana, pos, gloss, notes]) => JSON.stringify({ kanji, kana, senses: [{ pos, notes: notes ?? [], glosses: [gloss] }] }))]);
+    const terms = words.flatMap(([id, kanji, kana]) => [...kanji, ...kana].map((t) => [t, id] as const));
+    await query("INSERT INTO dictionary_terms (term, entry_id) SELECT * FROM unnest($1::text[], $2::int[])", [terms.map((t) => t[0]), terms.map((t) => t[1])]);
+    try {
+      const tap = async (line: string, at: number) => (await lookupAt(line.slice(at), line.slice(0, at), "ja")).results;
+      const said = (r: Awaited<ReturnType<typeof tap>>) => r[0]?.parts?.map((p) => `${p.tapped ? "*" : ""}${p.text}: ${p.word}, ${p.gloss}`);
+      for (const [at, word] of [[2, "如何"], [4, "為る"], [6, "の"]] as const) {
+        const found = await tap("え、どうしたの？", at);
+        assert.deepEqual([found[0]!.word, found[0]!.back ?? 0, found[1]!.word, found[1]!.back ?? 0], ["どうしたの", at - 2, word, 0]);
+      }
+      assert.deepEqual(said(await tap("え、どうしたの？", 4)), ["どう: どう, how", "*した: する, to do", "の: の, indicates question"]);
+      // The つく the phrase is spelled with, not the one usually written in kana.
+      assert.deepEqual(said(await tap("床についた", 2)), ["床: 床, bed", "に: に, particle", "*ついた: つく, to take (a seat)"]);
+      // No squid in "how".
+      assert.equal(said(await tap("いかがですか", 0)), undefined);
+      // Small words that only meet keep their own meanings.
+      assert.equal((await tap("日本には", 3))[0]!.word, "は");
+      assert.equal((await tap("だれですか", 0))[0]!.word, "誰");
+    } finally {
+      await query("DELETE FROM dictionary_terms WHERE entry_id = ANY($1::int[])", [words.map((w) => w[0])]);
+      await query("DELETE FROM dictionary_entries WHERE id = ANY($1::int[])", [words.map((w) => w[0])]);
+    }
+  });
+
   it("reads unpunctuated speech the way kuromoji does", async () => {
     const entry = (kanji: string[], kana: string[], pos: string[], notes: string[] = []) => JSON.stringify({ kanji, kana, senses: [{ pos, notes, glosses: ["x"] }] });
     const words: [number, string[], string[], string[], string[]?, boolean?][] = [
@@ -746,7 +779,7 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     await query("INSERT INTO dictionary_entries (id, common, data) SELECT * FROM unnest($1::int[], $2::boolean[], $3::jsonb[])", [words.map((w) => w[0]), words.map((w) => w[5] ?? true), words.map(([, kanji, kana, pos, notes]) => entry(kanji, kana, pos, notes))]);
     const terms = words.flatMap(([id, kanji, kana]) => [...kanji, ...kana].map((t) => [t, id] as const));
     await query("INSERT INTO dictionary_terms (term, entry_id) SELECT * FROM unnest($1::text[], $2::int[])", [terms.map((t) => t[0]), terms.map((t) => t[1])]);
-    const first = async (text: string, before = "") => { const { results, back } = await lookupAt(text, before, "ja"); return [results[0]?.word, results[0]?.matched, back]; };
+    const first = async (text: string, before = "") => { const { results } = await lookupAt(text, before, "ja"); return [results[0]?.word, results[0]?.matched, results[0]?.back ?? 0]; };
     // ね, then これ: not a cat. うん, then そう: not shipping. いる, then か: not a dolphin.
     assert.deepEqual(await first("ねこれは"), ["ね", "ね", 0]);
     assert.deepEqual(await first("うんそうそう"), ["うん", "うん", 0]);
@@ -871,8 +904,8 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     // The tap falls on the bar.
     const tapped = async (marked: string) => {
       const [before, text] = marked.split("|") as [string, string];
-      const { results: [found], back } = await lookupAt(text, before, "ja");
-      return found && `${found.senses[0]!.glosses[0]}, ${found.reading?.split("、")[0] ?? found.word}, ${found.matched}, ${back}`;
+      const { results: [found] } = await lookupAt(text, before, "ja");
+      return found && `${found.senses[0]!.glosses[0]}, ${found.reading?.split("、")[0] ?? found.word}, ${found.matched}, ${found.back ?? 0}`;
     };
     const cases = {
       // Rain stops, people fall ill.
