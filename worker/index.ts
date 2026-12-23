@@ -26,12 +26,15 @@ let stopping = false;
 /** Waits longer after each failure, so a server that is switched off is not asked every 15 seconds all night. */
 const failures = new Map<string, number>();
 const MAX_BACKOFF_SECONDS = 300;
+const waitAfter = (failed: number) => Math.min(MAX_BACKOFF_SECONDS, 15 * 2 ** Math.min(failed, 6));
 
 type Due = Connection & { secret: never; last_polled_at: Date | null; created_at: Date };
 const running = new Set<string>();
 
 async function poll(row: Due) {
   running.add(row.id);
+  // Changed on the Sources page, which may be what it takes to read the past.
+  if (!row.last_polled_at) pastTrouble.delete(row.id);
   try {
     const connection = open(row as unknown as Connection & { secret: string | null });
     const context = await pollContext(connection.user_id, connection.id);
@@ -50,14 +53,14 @@ async function poll(row: Due) {
       for (const { entry, onDuplicate } of result.entries ?? []) await insertEntry(db, connection.user_id, entry, onDuplicate);
       for (const play of result.played ?? []) if (!(await alreadyHeard(db, connection, play))) await insertEntry(db, connection.user_id, play.entry);
       if (result.gone?.length) await db.query("DELETE FROM entries WHERE user_id = $1 AND external_id = ANY($2::text[])", [connection.user_id, result.gone]);
-      await db.query("UPDATE connections SET last_polled_at = now(), last_ok_at = now(), last_error = NULL, state = state || COALESCE($2::jsonb, '{}'), secret = COALESCE($3, secret), name = COALESCE($4, name) WHERE id = $1", [
-        connection.id, result.state ? JSON.stringify(result.state) : null, secret, result.name?.trim().slice(0, 80) || null,
+      await db.query("UPDATE connections SET last_polled_at = now(), last_ok_at = now(), last_error = $5, state = state || COALESCE($2::jsonb, '{}'), secret = COALESCE($3, secret), name = COALESCE($4, name) WHERE id = $1", [
+        connection.id, result.state ? JSON.stringify(result.state) : null, secret, result.name?.trim().slice(0, 80) || null, pastTrouble.get(connection.id)?.message ?? null,
       ]);
       return true;
     });
     if (!saved) return;
     await deliverWords(connection);
-    await readHistory(row, connection, context);
+    void readPast(row, connection, context);
     if (failures.delete(row.id)) log(`${row.type} "${row.name}" is working again`);
   } catch (err) {
     const message = explainError(err);
@@ -70,18 +73,45 @@ async function poll(row: Due) {
   }
 }
 
+/** Apart from `failures`, and read beside the polls. A past that is slow or broken must not keep Zuke from looking at what is playing now. */
+const pastTrouble = new Map<string, { failed: number; retryAt: number; message: string }>();
+const readingPast = new Set<string>();
+
+async function readPast(row: Due, connection: Connection, context: PollContext) {
+  const trouble = pastTrouble.get(row.id);
+  if (readingPast.has(row.id) || (trouble && performance.now() < trouble.retryAt)) return;
+  readingPast.add(row.id);
+  try {
+    await readHistory(row, connection, context);
+    if (pastTrouble.delete(row.id)) log(`${row.type} "${row.name}" can read the past again`);
+  } catch (err) {
+    const message = explainError(err).slice(0, 500);
+    const failed = (trouble?.failed ?? 0) + 1;
+    pastTrouble.set(row.id, { failed, retryAt: performance.now() + waitAfter(failed) * 1000, message });
+    if (failed === 1) log(`${row.type} "${row.name}" could not read the past: ${message}`);
+    await query("UPDATE connections SET last_error = $2 WHERE id = $1", [row.id, message]).catch(() => {});
+  } finally {
+    readingPast.delete(row.id);
+  }
+}
+
 type HistoryState = { before: string; cursor: unknown; found: number; done: boolean };
 
 /** One page of the past after each poll, so years of it never hold up what is playing now. */
 async function readHistory(row: Due, connection: Connection, context: PollContext) {
   const source = SOURCES[connection.type]!;
   const wanted = str(connection.config, "history");
-  const saved = connection.state.history as HistoryState | undefined;
-  if (!source.history || !wanted || saved?.done) return;
+  if (!source.history || !wanted) return;
+  // Read again, since the last page may have been saved after this poll began.
+  const saved = (await query<{ history: HistoryState | null }>("SELECT state->'history' AS history FROM connections WHERE id = $1", [connection.id]))[0]?.history;
+  if (saved?.done) return;
   const state = saved ?? { before: row.created_at.toISOString(), cursor: null, found: 0, done: false };
   const since = wanted === "all" ? null : zonedTime(wanted, context.dayStartHour, 0, context.timezone);
   const page = await source.history(connection, context, { since, before: new Date(state.before), cursor: state.cursor });
   await transaction(async (db) => {
+    const now = (await db.query<{ config: unknown }>("SELECT config FROM connections WHERE id = $1 FOR UPDATE", [connection.id])).rows[0];
+    // Changed while the page was on its way, perhaps to another person or start date.
+    if (!now || !isDeepStrictEqual(now.config, connection.config)) return;
     let found = state.found;
     for (const entry of page.entries) {
       // Years of other languages are of no use here, unlike a recent skip that may need undoing.
@@ -105,7 +135,7 @@ async function pollDue() {
     const source = SOURCES[row.type];
     if (!source || running.has(row.id)) continue;
     const failed = failures.get(row.id) ?? 0;
-    const wait = Math.max(source.intervalSeconds, failed ? Math.min(MAX_BACKOFF_SECONDS, 15 * 2 ** Math.min(failed, 6)) : 0);
+    const wait = Math.max(source.intervalSeconds, failed ? waitAfter(failed) : 0);
     if (row.last_polled_at && Date.now() - row.last_polled_at.getTime() < wait * 1000 - 500) continue;
     void poll(row);
   }
