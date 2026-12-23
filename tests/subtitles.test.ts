@@ -21,3 +21,10 @@ test("only real tags are taken out of a line", () => {
     ["白い", "hey you", "やあ", "x", "one two three", "x"],
   );
 });
+
+test("the reading beside a word is not part of the line", () => {
+  assert.equal(plainText("<ruby>漢字<rt>かんじ</rt></ruby>を<ruby>読<rp>(</rp><rt>よ</rt><rp>)</rp></ruby>む"), "漢字を読む");
+  // The end of the reading may be left out at the end of the word.
+  assert.equal(plainText("<ruby>漢字<rt>かんじ</ruby>を"), "漢字を");
+  assert.equal(plainText("start <rt>left open"), "start left open");
+});

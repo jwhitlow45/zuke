@@ -36,6 +36,8 @@ export function plainText(text: string): string {
   return text
     // Shapes drawn with text commands, such as the box behind a sign.
     .replace(/\{[^}]*\\p[1-9][^}]*\}.*?(?=\{[^}]*\\p0[^}]*\}|$)/gs, "")
+    // How a word is read, which would otherwise stand in the line as a second copy of it.
+    .replace(/<(rt|rp)\b[^<>]*>[^<]*(?:<\/\1>|(?=<\/ruby>))/gi, "")
     .replace(/<br\s*\/?>/gi, "\n")
     // A tag starts with a letter, or is the time of a word. Anything else in brackets was written to be read, such as <3 or <<ナレーター>>.
     .replace(/\{[^}]*\}|<\/?[a-z][^<>]*>|<[\d:]+\.\d+>/gi, "")
