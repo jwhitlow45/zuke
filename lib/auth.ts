@@ -226,8 +226,8 @@ async function startSession(userId: string, verified: boolean, userAgent: string
   return token;
 }
 
-// Compared against when the username does not exist, so the answer takes just
-// as long and does not reveal which usernames are real.
+// Compared against when there is no such username, or no password for it, so the
+// answer takes just as long and does not reveal which usernames are real.
 let decoy: Promise<string> | undefined;
 
 export async function signIn(username: string, password: string, client: { ip: string | null; userAgent: string }) {
@@ -238,14 +238,15 @@ export async function signIn(username: string, password: string, client: { ip: s
   const subjects: [string, number][] = client.ip ? [[`user:${name}@${client.ip}`, 8], [`user:${name}`, 100], [`ip:${client.ip}`, 40]] : [[`user:${name}`, 8]];
   const takeBack = await countAttempt(subjects);
 
-  // No password at all counts as a wrong one, checked against the decoy so it takes as long.
   const user = await one<{ id: string; password_hash: string | null; mfa: boolean }>(
     "SELECT id, password_hash, totp_enabled_at IS NOT NULL AS mfa FROM users WHERE lower(username) = lower($1)",
     [username.trim()],
   );
-  decoy ??= hashPassword("decoy password");
+  // Nobody knows this one, so nothing typed can match it.
+  decoy ??= hashPassword(newToken());
   const ok = await verifyPassword(password.slice(0, 200), user?.password_hash ?? (await decoy));
-  if (!user || !ok) throw new InvalidInput("Wrong username or password.");
+  // An account without a password is never let in here, whatever the decoy says.
+  if (!user?.password_hash || !ok) throw new InvalidInput("Wrong username or password.");
   await takeBack();
   return { token: await startSession(user.id, !user.mfa, client.userAgent), needsCode: user.mfa };
 }

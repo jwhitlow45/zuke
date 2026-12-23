@@ -287,6 +287,12 @@ describe("single sign-on", { skip: !available && "no Postgres on localhost:5433"
     }
   });
 
+  it("refuses every password for an account that has none", async () => {
+    const [{ id }] = (await query<{ id: string }>("INSERT INTO users (username, password_hash) VALUES ('no-password', NULL) RETURNING id")) as [{ id: string }];
+    for (const typed of ["", "null", "decoy password", "a long password"]) await assert.rejects(auth.signIn("no-password", typed, { ip: null, userAgent: "" }), /Wrong username or password/);
+    assert.equal((await query("SELECT 1 FROM sessions WHERE user_id = $1", [id])).length, 0);
+    await query("DELETE FROM users WHERE id = $1", [id]);
+  });
   it("does not unlink the only way into an account", async () => {
     const [made] = await query<{ id: string }>("INSERT INTO users (username, password_hash) VALUES ('Passwordless', NULL) RETURNING id");
     await sso.linkIdentity(made!.id, { issuer, subject: "person-passwordless", label: "p", username: null });
