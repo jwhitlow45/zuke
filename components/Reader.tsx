@@ -65,6 +65,9 @@ function nearestWord(e: MouseEvent<HTMLElement>, turned = false): HTMLElement | 
   return best && best.far < 40 ? best.word : null;
 }
 
+/** The words, cut where the match starts and ends inside one. */
+const pieces = <T extends Part>(parts: T[], picked: number | null, matched: [number, number] | null) => (picked !== null && matched ? cut(parts, ...matched) : parts);
+
 /**
  * The words of a line, each one a button where it can be looked up. `matched` is
  * the part of the line the dictionary matched from the word picked, which is
@@ -72,7 +75,7 @@ function nearestWord(e: MouseEvent<HTMLElement>, turned = false): HTMLElement | 
  */
 function Words({ parts, picked, matched, onPick }: { parts: ReturnType<Marker>; picked: number | null; matched: [number, number] | null; onPick: Pick }) {
   const active = (p: Part) => picked !== null && (matched ? p.index >= matched[0] && p.index < matched[1] : p.index === picked);
-  return (picked !== null && matched ? cut(parts, ...matched) : parts).map((p) =>
+  return pieces(parts, picked, matched).map((p) =>
     p.isWord ? (
       <span key={p.index} role="button" tabIndex={0} className="word" data-saved={p.saved || undefined} data-index={p.index} data-active={active(p)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(p.index, e.currentTarget); } }}>
         {p.text}
@@ -109,7 +112,7 @@ const letters = (text: string) => [...text].reduce((sum, c) => sum + (c >= "\u11
  */
 function evenOut(line: HTMLElement) {
   line.style.maxWidth = "";
-  if (line.firstElementChild!.getClientRects().length < 2) return;
+  if (line.lastElementChild!.getClientRects().length < 2) return;
   const height = line.offsetHeight;
   let fits = line.offsetWidth, tooNarrow = 0;
   while (fits - tooNarrow > 1) {
@@ -120,6 +123,21 @@ function evenOut(line: HTMLElement) {
   }
   // In letters, for the rows to stay as they are when the text changes its size.
   line.style.maxWidth = `min(100%, ${(fits + 0.5) / parseFloat(getComputedStyle(line).fontSize)}em)`;
+}
+
+/**
+ * What a subtitle says, on a background as wide as the words on each row. The
+ * rows overlap to look like one piece, which a see-through color would give away.
+ * So the background is solid and drawn behind a second copy of the words, and
+ * that copy is made see-through as a whole. `copy` has to break into the same rows.
+ */
+function OnBackground({ children, copy = children }: { children: ReactNode; copy?: ReactNode }) {
+  return (
+    <>
+      <span className="subtitle-back" aria-hidden><span className="subtitle-rows">{copy}</span></span>
+      <span className="subtitle-rows">{children}</span>
+    </>
+  );
 }
 
 /** The line being spoken, over the video or under it, full screen. */
@@ -139,7 +157,9 @@ const Subtitle = memo(function Subtitle({ line, number, picked, matched, segment
   }, [ref, parts, lookup]);
   return (
     <p ref={ref} lang={language} className="subtitle" style={{ "--letters": letters(line.text) } as React.CSSProperties} onClick={lookup ? (e) => { e.stopPropagation(); const word = nearestWord(e, turned()); if (word) onPick(number, Number(word.dataset.index)); } : undefined}>
-      <span>{lookup ? <Words parts={parts} picked={picked} matched={matched} onPick={(index, from) => onPick(number, index, from)} /> : line.text}</span>
+      <OnBackground copy={lookup ? pieces(parts, picked, matched).map((p) => <span key={p.index} className={p.isWord ? "whole" : undefined}>{p.text}</span>) : line.text}>
+        {lookup ? <Words parts={parts} picked={picked} matched={matched} onPick={(index, from) => onPick(number, index, from)} /> : line.text}
+      </OnBackground>
     </p>
   );
 });
@@ -614,11 +634,11 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
     </div>
   );
   const subtitleText = explaining
-    ? <p className="subtitle"><span>{lines === undefined ? "Still getting the subtitles" : `No ${languageName(language)} subtitles for this video yet`}</span></p>
+    ? <p className="subtitle"><OnBackground>{lines === undefined ? "Still getting the subtitles" : `No ${languageName(language)} subtitles for this video yet`}</OnBackground></p>
     : subtitleLine
       ? <Subtitle ref={subtitle} line={subtitleLine} number={shownLine} picked={picked?.line === shownLine ? picked.index : null} matched={matched} segmenter={segmenter} marker={marker} lookup={canLookUp} language={language} onPick={pick} turned={turned} />
       : sizing && subtitlesUp
-        ? <p className="subtitle"><span>{subtitles.sizeName[0]!.toUpperCase() + subtitles.sizeName.slice(1)}</span></p>
+        ? <p className="subtitle"><OnBackground>{subtitles.sizeName[0]!.toUpperCase() + subtitles.sizeName.slice(1)}</OnBackground></p>
         : null;
 
   return (

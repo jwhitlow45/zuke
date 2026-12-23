@@ -517,12 +517,13 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
   .screen[data-over] > .subtitles, .screen:has(> .player[data-lift]) > .subtitles { top: calc(50% + 100cqw * 9 / 32 + 10px); bottom: auto; transition: none; }
 }
 /* auto-phrase keeps a word and its particles on one line, where the browser knows how. */
-.subtitle { max-width: 100%; color: #fff; font-size: clamp(15px, var(--subtitle), 64px); line-height: 1.5; text-align: center; word-break: auto-phrase; line-break: strict; white-space: pre-line; -webkit-user-select: none; user-select: none; }
-/* Each row has a background as wide as its words. The rows stay clear of each other, because it is see-through and would show twice where two met. */
-.subtitle > span { padding: .08em .45em; border-radius: 8px; background: rgb(0 0 0 / .64); -webkit-box-decoration-break: clone; box-decoration-break: clone; pointer-events: auto; }
-.subtitle .word { padding: .25em 0; }
-.subtitle [data-saved] { padding: .25em 0; background: linear-gradient(transparent 62%, rgb(232 162 0 / .62) 62%, rgb(232 162 0 / .62) 82%, transparent 82%); }
-.screen[data-over] .subtitle [data-active="true"] { padding: .08em 0; }
+.subtitle { position: relative; isolation: isolate; max-width: 100%; padding: .15em 0; color: #fff; font-size: clamp(15px, var(--subtitle), 64px); line-height: 1.5; text-align: center; word-break: auto-phrase; line-break: strict; white-space: pre-line; -webkit-user-select: none; user-select: none; }
+/* Round enough to look soft, and little enough for the overlap to hide the corners between two rows of one width. */
+.subtitle-rows { padding: .3em .45em; border-radius: .22em; -webkit-box-decoration-break: clone; box-decoration-break: clone; pointer-events: auto; }
+.subtitle-back { position: absolute; inset: .15em 0; z-index: -1; opacity: .64; }
+.subtitle-back > .subtitle-rows { background: #000; color: #000; pointer-events: none; }
+.subtitle-back .whole { white-space: nowrap; }
+.subtitle [data-saved] { padding: .3em 0; background: linear-gradient(transparent 62%, rgb(232 162 0 / .62) 62%, rgb(232 162 0 / .62) 80%, transparent 80%); }
 .screen-dismiss { position: absolute; inset: 0; z-index: 2; }
 /* Behind another site's player, which starts again when it is tapped, and that closes the word too. */
 .screen:not([data-over]) > .screen-dismiss { z-index: -1; }
@@ -561,12 +562,12 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
  * video keeps its size as they come and go.
  */
 .screen[data-side]:not([data-over]) .subtitles { grid-area: under; position: static; box-sizing: border-box; min-height: calc(3 * clamp(15px, var(--subtitle), 64px) + 6px + var(--inset-b)); padding: 2px calc(12px + var(--inset-r)) calc(4px + var(--inset-b)) calc(12px + var(--inset-l)); align-items: center; }
-.screen[data-side]:not([data-over]) .subtitle > span { background: none; }
+.screen[data-side]:not([data-over]) .subtitle-back { display: none; }
 /* As large as fits beside the buttons, above the subtitles, and beside a word. */
 @container (orientation: landscape) {
   /* One line, for the video to be as large as it can. A long one gets smaller to fit, and the few that would get too small take two. */
   .screen[data-side]:not([data-over]) .subtitles { min-height: 0; height: var(--row); padding-top: 0; align-items: safe center; }
-  .screen[data-side]:not([data-over]) .subtitle { font-size: clamp(15px, min(var(--subtitle), (100cqw - 28px - var(--inset-l) - var(--inset-r)) / (var(--letters, 1) + 1)), 64px); line-height: 1.25; }
+  .screen[data-side]:not([data-over]) .subtitle { font-size: clamp(15px, min(var(--subtitle), (100cqw - 28px - var(--inset-l) - var(--inset-r)) / (var(--letters, 1) + 1)), 64px); padding-block: 0; line-height: 1.25; }
   .screen[data-side][data-full] .screen-video { --wide: 56px; --tall: 0px; width: min(100cqw - var(--wide), (100cqh - var(--tall)) * 16 / 9); }
   .screen[data-side]:not([data-over]):has(> .subtitles) .screen-video { --tall: var(--row); }
   .screen[data-side]:not([data-over]):has(> .screen-lookup) .screen-video { --wide: calc(56px + clamp(260px, 33cqw, 400px)); }
