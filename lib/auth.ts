@@ -198,6 +198,8 @@ export async function resetPassword(token: string, password: string): Promise<vo
     );
     const userId = row.rows[0]?.user_id;
     if (!userId) throw new InvalidInput("This link has expired or was already used.");
+    // One that went astray before must not undo this.
+    await db.query("DELETE FROM invites WHERE user_id = $1", [userId]);
     await db.query("UPDATE users SET password_hash = $2 WHERE id = $1", [userId, hash]);
     await db.query("DELETE FROM sessions WHERE user_id = $1", [userId]);
     // Whoever forgot a password has usually used up their attempts already.

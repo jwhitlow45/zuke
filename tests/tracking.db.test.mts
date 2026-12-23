@@ -254,6 +254,14 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     await assert.rejects(account("other", invite), /invitation/);
   });
 
+  it("ends every reset link of an account once one is used, and nobody else's", async () => {
+    const id = await auth.createAccount({ username: "forgetful", password: "a long password", invite: await auth.createInvite(userId, null) });
+    const [astray, second, invite, other] = await Promise.all([auth.createInvite(userId, id), auth.createInvite(userId, id), auth.createInvite(userId, null), auth.createInvite(userId, userId)]);
+    await auth.resetPassword(second, "another long password");
+    await assert.rejects(auth.resetPassword(astray, "a stranger's password"), /expired or was already used/);
+    assert.deepEqual([await auth.inviteKind(invite), await auth.inviteKind(other)], ["signup", "reset"]);
+  });
+
   it("imports Anki reviews by deck and day, including subdecks, without double counting", async () => {
     const day = Date.parse("2026-06-10T10:00:00Z");
     const url = await serve(async (req, res) => {
