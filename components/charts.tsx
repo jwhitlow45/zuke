@@ -136,7 +136,7 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
     setActive(Math.min(data.length - 1, Math.max(0, Math.floor(((e.clientX - left) / width) * data.length))));
   };
   const figure = useRef<HTMLElement>(null);
-  useBarSlide(figure, spots, top);
+  useBarSlide(figure, spots, top, goal);
   // A lifted finger leaves the numbers up to be read, and scrolling to the cards that follow the bar keeps it.
   // A tap anywhere but those cards puts the legend back.
   const isPicked = active !== null;

@@ -53,14 +53,14 @@ function leaving(el: HTMLElement, box: HTMLElement, frames: Keyframe[], timing: 
  * in from the left. All of them take the same time, so the ones with farther to go move faster, and they overshoot and
  * settle as the mark of a Segmented does. The lines across the graph move to the new scale with them.
  */
-export function useBarSlide(figure: RefObject<HTMLElement | null>, bars: (Spot & { id: string })[], top: number) {
+export function useBarSlide(figure: RefObject<HTMLElement | null>, bars: (Spot & { id: string })[], top: number, goal: number) {
   const was = useRef<Drawing | null>(null);
   useLayoutEffect(() => {
     const root = figure.current;
     const plot = root?.querySelector<HTMLElement>("[data-plot]");
     if (!root || !plot) { was.current = null; return; }
     const before = was.current?.plot === plot ? was.current : null;
-    const key = JSON.stringify([top, bars]);
+    const key = JSON.stringify([top, goal, bars]);
     if (before?.key === key) return;
 
     const find = (name: string) => new Map([...root.querySelectorAll<HTMLElement>(`[data-${name}]`)].map((el) => [el.getAttribute(`data-${name}`)!, el]));
