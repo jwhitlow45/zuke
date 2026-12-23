@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import { InvalidInput, judge, LIMITS, parseEntry, type NewEntry } from "./entries";
 import type { Rule } from "./decide";
 import { languageOfScript } from "./languages";
@@ -9,13 +10,35 @@ import { isZip, readZip } from "./zip";
 
 /** Readers for files exported from other services. Pure functions: the route decides what to store. */
 
+/**
+ * Excel still saves a CSV in the old encoding of the computer it runs on. Read as
+ * UTF-8, every letter outside English would be stored as a question mark.
+ */
+function decode(bytes: Buffer): string {
+  const utf16 = bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le" : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : null;
+  if (utf16) return new TextDecoder(utf16).decode(bytes);
+  const utf8 = bytes.toString("utf8");
+  if (isUtf8(bytes)) return utf8;
+  let read = 0, broken = 0;
+  for (let i = 0; i < utf8.length; i++) {
+    const c = utf8.charCodeAt(i);
+    if (c === 0xfffd) broken++;
+    else if (c > 0x7f) read++;
+  }
+  // A stray bad byte does not make the rest of the file anything else.
+  if (broken < read / 10) return utf8;
+  // Kana gives Japanese away, and hardly ever comes out of text that is not.
+  const japanese = new TextDecoder("shift_jis").decode(bytes);
+  return /[\u3041-\u3096\u30a1-\u30fa]/.test(japanese) ? japanese : new TextDecoder("windows-1252").decode(bytes);
+}
+
 /** Services send their exports as a zip, so the whole thing can be handed over without unpacking it first. */
 export function unpack(bytes: Buffer, wanted: RegExp, name: string): string[] {
-  if (!isZip(bytes)) return [bytes.toString("utf8").replaceAll("\0", "")];
+  if (!isZip(bytes)) return [decode(bytes).replaceAll("\0", "")];
   const found: string[] = [];
   try {
     // A Mac adds a hidden twin of every file it zips.
-    for (const file of readZip(bytes)) if (wanted.test(file.name) && !/(^|\/)(__MACOSX\/|\._)/.test(file.name)) found.push(file.data().toString("utf8"));
+    for (const file of readZip(bytes)) if (wanted.test(file.name) && !/(^|\/)(__MACOSX\/|\._)/.test(file.name)) found.push(decode(file.data()));
   } catch {
     throw new InvalidInput("That zip file is damaged or was cut short.");
   }

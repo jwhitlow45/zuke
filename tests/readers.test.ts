@@ -34,6 +34,15 @@ describe("files", () => {
     assert.throws(() => readZukeCsv("date,title,minutes\n2026-02-30,x,5", ["ja"], "UTC"), /Line 2: "2026-02-30" is not a date/);
     assert.deepEqual(readZukeCsv("date,title,minutes\n", ["ja"], "UTC"), []);
   });
+  it("reads files that are not saved as UTF-8", () => {
+    const titles = (bytes: Buffer) => readZukeCsv(unpack(bytes, /never/, "x")[0]!, ["ja"], "UTC").map((e) => e.title);
+    const saved = (...title: (string | number)[]) => Buffer.concat(["title,minutes\r\n", ...title, ",20\r\n"].map((part) => (typeof part === "string" ? Buffer.from(part) : Buffer.of(part))));
+    // よつばと! as Excel saves it in Japan, and Années as it does in the west.
+    assert.deepEqual(titles(saved(0x82, 0xe6, 0x82, 0xc2, 0x82, 0xce, 0x82, 0xc6, "!")), ["よつばと!"]);
+    assert.deepEqual(titles(saved("Ann", 0xe9, "es")), ["Années"]);
+    assert.deepEqual(titles(Buffer.concat([Buffer.of(0xff, 0xfe), Buffer.from("title,minutes\r\n日本語の本,20\r\n", "utf16le")])), ["日本語の本"]);
+    assert.deepEqual(titles(saved("しろくまカフェのはなし", 0xff)), ["しろくまカフェのはなし\ufffd"], "one bad byte spoils only itself");
+  });
   it("reads dates as the person who wrote them meant", () => {
     const at = (text: string) => { const d = readDate(text, "Asia/Tokyo"); return d && wallClock(d.at, "Asia/Tokyo"); };
     assert.deepEqual(["2026-12-01 08:00", "2026-12-01T08:00:00", "12/1/2026", "31/12/2026 9:05 PM", "2026-12-01T00:00:00Z", "Dec 5, 2026", "12/1/2026 12:15 am"].map(at), ["2026-12-01T08:00", "2026-12-01T08:00", "2026-12-01T12:00", "2026-12-31T21:05", "2026-12-01T09:00", "2026-12-05T12:00", "2026-12-01T00:15"]);
