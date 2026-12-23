@@ -468,7 +468,7 @@ export function PlaceList({ places, hrefFor, keep = places.length, empty }: { pl
   const router = useRouter();
   const max = Math.max(...places.map(wholeOf), 1);
   const [open, setOpen] = useState<string | null>(null);
-  const pointer = useRef("mouse");
+  const pointer = useRef("");
   const list = useRef<HTMLOListElement>(null);
   // A tap anywhere else closes it, as moving the mouse away would.
   useEffect(() => {
