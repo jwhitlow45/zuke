@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 
 /**
  * Two ways of choosing one thing, each with its own look: a segmented control
@@ -88,6 +88,9 @@ export function Segmented<T extends string | number | boolean | null>({ label, o
   );
 }
 
+/** A click that opens a link in another tab or window leaves this page as it is. */
+const opensElsewhere = (e: MouseEvent) => e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
+
 export type Tab = { id: string; label: ReactNode; href?: string; badge?: ReactNode };
 
 /** Parts of a page, or pages of one place. With `href`s they are links, otherwise buttons that call `onSelect`. */
@@ -100,7 +103,7 @@ export function TabStrip({ label, tabs, current, onSelect, style }: { label: str
   const row = tabs.map((t) => {
     const on = t.id === shown;
     return t.href ? (
-      <Link key={t.id} href={t.href} aria-current={on ? "page" : undefined} data-on={on || undefined} onClick={() => setShown(t.id)}>{inside(t)}</Link>
+      <Link key={t.id} href={t.href} aria-current={on ? "page" : undefined} data-on={on || undefined} onClick={(e) => { if (!opensElsewhere(e)) setShown(t.id); }}>{inside(t)}</Link>
     ) : (
       <button key={t.id} type="button" aria-pressed={on} data-on={on || undefined} onClick={() => { setShown(t.id); onSelect?.(t.id); }}>{inside(t)}</button>
     );
