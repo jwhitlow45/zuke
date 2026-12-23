@@ -31,8 +31,9 @@ export type HistoryFilter = {
 /** The parts of a filter that are shown and removed as one. The search has a box of its own. */
 export type FilterPart = "days" | "kind" | "place" | "subs" | "language" | "counted" | "title";
 
+/** Postgres has no year 0. */
 const isDay = (value: string | undefined): value is string =>
-  !!value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value);
+  !!value && value >= "0001" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value);
 const isCode = (value: string | undefined): value is string => !!value && value.length <= 20 && /^[a-z]{2,3}(-[a-z0-9]{1,8})*$/i.test(value);
 const text = (value: string | undefined, most: number) => value?.trim().slice(0, most) || undefined;
 const one = <T extends string>(value: string | undefined, allowed: readonly T[]) => (allowed as readonly string[]).includes(value ?? "") ? (value as T) : undefined;

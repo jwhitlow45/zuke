@@ -9,7 +9,7 @@ describe("history filter", () => {
       readFilter({ q: "  shirokuma ", kind: "watching", place: "YouTube", way: "tv", subs: "unknown", language: "ja", counted: "no", title: "Polar Bear Cafe", page: "2" }),
       { q: "shirokuma", kind: "watching", place: "YouTube", way: "tv", subs: "unknown", language: "ja", counted: "no", title: "Polar Bear Cafe" },
     );
-    assert.deepEqual(readFilter({ kind: "sleeping", way: "tv", subs: "<script>", language: "x", counted: "maybe", day: "2026-02-30", from: "yesterday" }), {});
+    assert.deepEqual(readFilter({ kind: "sleeping", way: "tv", subs: "<script>", language: "x", counted: "maybe", day: "2026-02-30", from: "yesterday", to: "0000-01-01" }), {});
     assert.deepEqual(readFilter({ place: "YouTube", way: "carrier pigeon" }), { place: "YouTube" });
     assert.deepEqual(readFilter({ subs: "none" }), { subs: "none" });
     assert.deepEqual(readFilter({ subs: "pt-BR" }), { subs: "pt-BR" });
