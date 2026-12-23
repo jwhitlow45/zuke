@@ -96,7 +96,12 @@ export class TvListener {
         if (await this.isOn(token)) {
           await this.connect(token);
           this.error = null;
-          while (this.sid && !this.stopped) await this.listen(token);
+          while (this.sid && !this.stopped) {
+            const [began, last] = [Date.now(), this.lastEvent];
+            await this.listen(token);
+            // YouTube holds each request open for minutes. One that was refused, or ended at once with nothing new, would be asked for again without end.
+            if (Date.now() - began < this.retryMs && (!this.sid || this.lastEvent === last)) await this.pause();
+          }
           continue;
         }
         this.error = null;
@@ -104,8 +109,12 @@ export class TvListener {
         if (!this.stopped) this.error = (err as Error).message || "The TV connection failed.";
       }
       this.disconnected();
-      if (!this.stopped) await new Promise((r) => setTimeout(r, this.retryMs));
+      await this.pause();
     }
+  }
+
+  private async pause() {
+    if (!this.stopped) await new Promise((r) => setTimeout(r, this.retryMs));
   }
 
   private async token(): Promise<string> {

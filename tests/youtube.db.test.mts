@@ -3,13 +3,36 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { available, finish } from "./helpers.mts";
+import { available, body, finish, serve } from "./helpers.mts";
 
 const { pool, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { youtubePlaylist } = await import("../lib/sources/youtubePlaylist");
+const { TvListener } = await import("../lib/sources/youtubeTv");
 const { lookupVideo } = await import("../lib/youtube");
 type Connection = import("../lib/sources/types").Connection;
+
+describe("YouTube on a TV", () => {
+  for (const [how, end] of [["is refused", 400], ["ends at once", 200]] as const) {
+    it(`does not connect over and over when the stream ${how}`, async () => {
+      let connections = 0, streams = 0;
+      process.env.YOUTUBE_LOUNGE_URL = await serve(async (req, res) => {
+        const path = req.url!.split("?")[0];
+        await body(req);
+        if (path === "/pairing/get_lounge_token_batch") return void res.end(JSON.stringify({ screens: [{ screenId: "s", loungeToken: "t" }] }));
+        if (path === "/pairing/get_screen_availability") return void res.end(JSON.stringify({ screens: [{ status: "online" }] }));
+        if (req.method === "GET") { streams++; res.statusCode = end; return void res.end(); }
+        connections++;
+        const events = JSON.stringify([[0, ["c", "sid"]], [1, ["S", "gs"]]]);
+        res.end(`${events.length}\n${events}`);
+      });
+      const tv = new TvListener("screen", 200);
+      await new Promise((r) => setTimeout(r, 700));
+      tv.stop();
+      assert.ok(connections >= 1 && connections <= 4 && streams <= 4, `${connections} connections and ${streams} streams in 0.7 seconds`);
+    });
+  }
+});
 
 const page = (id: string, seconds: number) => `<script>var ytInitialPlayerResponse = ${JSON.stringify({ videoDetails: { videoId: id, title: `動画 ${id}です`, author: "Ch", lengthSeconds: String(seconds) }, captions: { playerCaptionsTracklistRenderer: { captionTracks: [{ languageCode: "ja", kind: "asr" }] } } })};</script>`;
 const refusing = (status: string, reason: string) => `<script>var ytInitialPlayerResponse = ${JSON.stringify({ playabilityStatus: { status, reason } })};</script>`;
