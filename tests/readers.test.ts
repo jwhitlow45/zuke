@@ -6,7 +6,7 @@ import { classMatches, deinflect } from "../lib/japanese";
 import { clockSeconds, readFeed } from "../lib/links";
 import { readChunks } from "../lib/sources/youtubeTv";
 import { streaks } from "../lib/stats";
-import { dayStart, localDay, readDate, wallClock, zonedTime } from "../lib/time";
+import { isTimezone, dayStart, localDay, readDate, wallClock, zonedTime } from "../lib/time";
 import { chooseTrack, readJson3 } from "../lib/transcripts";
 import { isoDurationSeconds, readPlayerResponse, youtubeIds } from "../lib/youtube";
 import { pageForLink, startSeconds } from "../lib/youtubeIds";
@@ -187,6 +187,9 @@ describe("days", () => {
     const oneAm = new Date("2026-06-02T08:30:00Z"); // 1:30 am in Los Angeles
     assert.equal(localDay(oneAm, "America/Los_Angeles", 0), "2026-06-02");
     assert.equal(localDay(oneAm, "America/Los_Angeles", 4), "2026-06-01");
+  });
+  it("takes time zones by name only", () => {
+    assert.deepEqual(["Asia/Tokyo", "UTC", "+09:00", "-05:00", "Mars/Olympus", "", null].map(isTimezone), [true, true, false, false, false, false, false]);
   });
   it("handles clock changes", () => {
     assert.equal(zonedTime("2026-03-08", 12, 0, "America/Los_Angeles").toISOString(), "2026-03-08T19:00:00.000Z");

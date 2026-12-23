@@ -100,7 +100,8 @@ export function addDays(day: string, count: number): string {
 }
 
 export function isTimezone(value: unknown): value is string {
-  if (typeof value !== "string" || !value) return false;
+  // Postgres reads a bare offset such as "+09:00" the other way round, so its days would differ from localDay().
+  if (typeof value !== "string" || !value || /^[+-]/.test(value)) return false;
   try {
     new Intl.DateTimeFormat("en", { timeZone: value });
     return true;
