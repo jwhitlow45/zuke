@@ -9,6 +9,7 @@ import { dayLabel, duration, plural } from "@/lib/format";
 import { WAYS, type PlaceTotals, type Totals as Sum, type Way } from "@/lib/places";
 import { C, CATEGORY_COLOR, muted } from "@/lib/theme";
 import { Segmented } from "./Choice";
+import { KindIcon } from "./KindIcon";
 import { Chevron } from "./ui";
 import { SETTLE, useBarSlide } from "./useBarSlide";
 
@@ -20,8 +21,9 @@ type Day = { day: string } & Totals & Uncounted;
 const dayNumber = (day: string) => Date.parse(day) / 86_400_000;
 const totalOf = (d: Partial<Totals> = {}) => CATEGORIES.reduce((sum, c) => sum + (d[c] ?? 0), 0);
 
-const Swatch = ({ category, faint }: { category: Category; faint?: boolean }) => (
-  <span aria-hidden style={{ width: 10, height: 10, borderRadius: 3, background: faint ? muted(CATEGORY_COLOR[category]) : CATEGORY_COLOR[category], flex: "none" }} />
+/** What was left out of the time, in a paler color and without an icon, since any kind can be. */
+const LeftOut = ({ category }: { category: Category }) => (
+  <span aria-hidden style={{ width: 10, height: 10, borderRadius: 3, background: muted(CATEGORY_COLOR[category]), flex: "none" }} />
 );
 
 export function Legend({ shown, left, goal }: { shown: Category[]; left: Category[]; goal: number }) {
@@ -29,11 +31,11 @@ export function Legend({ shown, left, goal }: { shown: Category[]; left: Categor
     <ul style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", fontSize: 13, color: C.muted }}>
       {shown.map((c) => (
         <li key={c} style={{ display: "flex", alignItems: "center", gap: 7 }}>
-          <Swatch category={c} />
+          <KindIcon kind={c} size={18} />
           {CATEGORY_LABELS[c]}
         </li>
       ))}
-      {left[0] && <li style={{ display: "flex", alignItems: "center", gap: 7, whiteSpace: "nowrap" }}><Swatch category={left[0]} faint />Not counted</li>}
+      {left[0] && <li style={{ display: "flex", alignItems: "center", gap: 7, whiteSpace: "nowrap" }}><LeftOut category={left[0]} />Not counted</li>}
       {goal > 0 && (
         <li style={{ display: "flex", alignItems: "center", gap: 7 }}>
           <span aria-hidden style={{ width: 16, borderTop: `2px dashed ${C.muted}` }} />
@@ -168,7 +170,7 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
               <tr>
                 {["", "Total", ...shown, ...(left.length ? ["Not counted"] : [])].map((h, i) => (
                   <th key={i} scope="col" style={{ textAlign: i ? "right" : "left", padding: "4px 0 4px 10px", fontWeight: 600, fontSize: 13, color: C.muted, whiteSpace: "nowrap" }}>
-                    {CATEGORIES.includes(h as Category) ? <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Swatch category={h as Category} />{CATEGORY_LABELS[h as Category]}</span> : h}
+                    {CATEGORIES.includes(h as Category) ? <span style={{ display: "inline-flex", verticalAlign: "middle" }} title={CATEGORY_LABELS[h as Category]}><KindIcon kind={h as Category} size={20} /><span className="sr-only">{CATEGORY_LABELS[h as Category]}</span></span> : h}
                   </th>
                 ))}
               </tr>
@@ -192,13 +194,13 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
             <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", color: C.muted, fontSize: 13 }}>
               {parts.map((c) => (
                 <span key={c} style={{ display: "inline-flex", alignItems: "center", gap: 7, whiteSpace: "nowrap" }}>
-                  <Swatch category={c} />
-                  {/* All five names would need a third line. The colors are the same as in the legend this stands in for. */}
-                  <span className={parts.length + Number(skipped > 0) > 4 ? "sr-only" : undefined}>{CATEGORY_LABELS[c]}</span>
+                  <KindIcon kind={c} size={18} />
+                  {/* The legend this stands in for has the same icons with their names. */}
+                  <span className="sr-only">{CATEGORY_LABELS[c]}</span>
                   <span style={{ color: C.text }}>{duration(picked[c])}</span>
                 </span>
               ))}
-              {skipped > 0 && <span style={{ display: "inline-flex", alignItems: "center", gap: 7, whiteSpace: "nowrap" }}><Swatch category={left.find((c) => picked.uncounted?.[c])!} faint />Not counted {duration(skipped)}</span>}
+              {skipped > 0 && <span style={{ display: "inline-flex", alignItems: "center", gap: 7, whiteSpace: "nowrap" }}><LeftOut category={left.find((c) => picked.uncounted?.[c])!} />Not counted {duration(skipped)}</span>}
             </div>
           ) : (
             <Legend shown={shown.length || left.length ? shown : ["watching"]} left={left} goal={goal} />

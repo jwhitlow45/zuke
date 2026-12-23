@@ -3,8 +3,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { Category } from "@/lib/categories";
 import type { SeriesUsed } from "@/lib/stats";
-import { CATEGORY_COLOR } from "@/lib/theme";
 import { api } from "./api";
+import { KindIcon } from "./KindIcon";
 import { Field } from "./ui";
 
 /** Hiragana and katakana find each other, as do wide and narrow letters. */
@@ -93,7 +93,7 @@ export function SeriesField({ value, kind, onChange, onPick }: {
               // Chosen as the finger lifts, before the phone moves focus or sends a click to whatever is under the closed list.
               onTouchEnd={(e) => { if (moved.current) return; e.preventDefault(); pick(series); }}
             >
-              <span aria-hidden className="kind-dot" style={{ background: CATEGORY_COLOR[series.kind] }} />
+              <KindIcon kind={series.kind} size={20} />
               <span className="one-line"><Name name={series.name} typed={value} /></span>
               {series.place && <small>{series.place}</small>}
             </div>

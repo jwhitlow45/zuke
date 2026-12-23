@@ -6,6 +6,7 @@ import { C, CATEGORY_COLOR } from "@/lib/theme";
 import { duration } from "@/lib/format";
 import { knownSite, placeNamed, siteAt } from "@/lib/places";
 import { fromWallClock } from "@/lib/time";
+import { KindIcon } from "./KindIcon";
 import { LanguageSelect } from "./LanguageSelect";
 import { PlaceSelect } from "./PlaceSelect";
 import { SeriesField } from "./SeriesField";
@@ -109,7 +110,7 @@ export function EntryForm({ draft, languages, places, timezone, submitLabel, onS
         <div className="kinds">
           {CATEGORIES.map((c) => (
             <button type="button" key={c} aria-pressed={d.category === c} onClick={() => set({ category: c, kindChosen: true })}>
-              <span aria-hidden style={{ width: 10, height: 10, borderRadius: 3, background: CATEGORY_COLOR[c] }} />
+              <KindIcon kind={c} size={26} />
               {CATEGORY_LABELS[c]}
             </button>
           ))}

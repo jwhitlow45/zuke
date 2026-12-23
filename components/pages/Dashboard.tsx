@@ -8,11 +8,12 @@ import { clock, dayLabel, duration, plural, together } from "@/lib/format";
 import { historyHref, type HistoryFilter } from "@/lib/historyFilter";
 import { languageName } from "@/lib/languages";
 import type { Dashboard as Data, Slice } from "@/lib/stats";
-import { C, CATEGORY_COLOR, R } from "@/lib/theme";
+import { C, R } from "@/lib/theme";
 import { vesselInfo } from "@/lib/vessels";
 import { BarList, PlaceList, ShareBar, TimeChart, YearMap, type PickedBar } from "../charts";
 import { Segmented } from "../Choice";
 import { Icon, ICON } from "../Icon";
+import { KindIcon } from "../KindIcon";
 import { LivelyVessel } from "../Lively";
 import { Card, Chevron, Empty } from "../ui";
 
@@ -94,12 +95,12 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
                   <p style={{ fontSize: 48, fontWeight: 700, letterSpacing: "-0.04em", lineHeight: 1.05 }}>{duration(total)}</p>
                 </Link>
                 {data.goalSeconds > 0 && <p style={{ color: left > 0 ? C.muted : C.good, fontSize: 15, marginTop: 4 }}>{left > 0 ? `${duration(left)} to ${vesselInfo(vessel).toward}` : vesselInfo(vessel).done}</p>}
-                <ul style={{ marginTop: 12, display: "grid", gap: 4, fontSize: 14 }}>
+                <ul style={{ marginTop: 8, display: "flex", flexWrap: "wrap", columnGap: 18, fontSize: 15 }}>
                   {CATEGORIES.filter((c) => data.today[c] > 0).map((c) => (
                     <li key={c}>
-                      <Link href={historyHref({ ...mine, from: today, to: today, kind: c })} className="row-link tap-row" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <span aria-hidden style={{ width: 10, height: 10, borderRadius: 3, background: CATEGORY_COLOR[c] }} />
-                        <span style={{ flex: 1 }}>{CATEGORY_LABELS[c]}</span>
+                      <Link href={historyHref({ ...mine, from: today, to: today, kind: c })} className="row-link tap-row" title={CATEGORY_LABELS[c]} style={{ display: "flex", alignItems: "center", gap: 7, padding: "6px 0" }}>
+                        <KindIcon kind={c} />
+                        <span className="sr-only">{CATEGORY_LABELS[c]}</span>
                         <span style={{ fontVariantNumeric: "tabular-nums" }}>{duration(data.today[c])}</span>
                       </Link>
                     </li>

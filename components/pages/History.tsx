@@ -10,13 +10,14 @@ import type { HistoryOptions, HistoryTotals } from "@/lib/history";
 import { filterParts, historyHref, searchOnly, subtitleOrder, wayName, without, type HistoryFilter } from "@/lib/historyFilter";
 import { NAMED_BY_LIBRARY, placeLabel, SPOTIFY_MUSIC, type Way } from "@/lib/places";
 import type { Opening } from "@/lib/opening";
-import { C, CATEGORY_COLOR, muted } from "@/lib/theme";
+import { C } from "@/lib/theme";
 import { wallClock } from "@/lib/time";
 import { api } from "../api";
 import { BottomSheet } from "../BottomSheet";
 import { TabStrip } from "../Choice";
 import { EntryForm, type Draft } from "../EntryForm";
 import { Icon, ICON } from "../Icon";
+import { KindIcon } from "../KindIcon";
 import { Quiet } from "../Lively";
 import { Card, Notice } from "../ui";
 import { useAction } from "../useAction";
@@ -78,9 +79,9 @@ function Row({ entry, languages, places, timezone }: { entry: HistoryEntry; lang
     <li style={{ borderTop: `1px solid ${C.line}` }}>
       <button
         type="button" className="tap-row" aria-expanded={mode !== "closed"} onClick={() => go(mode === "closed" ? "open" : "closed")}
-        style={{ width: "100%", border: 0, background: "none", textAlign: "left", padding: "7px 0", display: "grid", gridTemplateColumns: "10px minmax(0,1fr) auto", gap: 10, lineHeight: 1.4, alignItems: "start" }}
+        style={{ width: "100%", border: 0, background: "none", textAlign: "left", padding: "7px 0", display: "grid", gridTemplateColumns: "22px minmax(0,1fr) auto", gap: 10, lineHeight: 1.4, alignItems: "start" }}
       >
-        <span aria-hidden style={{ width: 10, height: 10, borderRadius: 3, marginTop: 7, background: entry.counts ? CATEGORY_COLOR[entry.category] : muted(CATEGORY_COLOR[entry.category]) }} />
+        <KindIcon kind={entry.category} faint={!entry.counts} />
         <span style={{ minWidth: 0 }}>
           <span className="sr-only">{CATEGORY_LABELS[entry.category]}: </span>
           <span className={mode === "closed" ? "one-line" : undefined} style={{ display: "block", overflowWrap: "anywhere" }}><strong style={{ fontWeight: 600 }}>{named ? entry.series : entry.title}</strong>{named && ` ${entry.title}`}</span>
@@ -94,7 +95,7 @@ function Row({ entry, languages, places, timezone }: { entry: HistoryEntry; lang
       </button>
       {/* The top padding clears the row's hover highlight, which reaches the row's edge. */}
       {mode === "open" && (
-        <div style={{ padding: "10px 0 16px 20px", display: "grid", gap: 12, fontSize: 15 }}>
+        <div style={{ padding: "10px 0 16px 32px", display: "grid", gap: 12, fontSize: 15 }}>
           {entry.language_reason && <p style={{ color: C.muted }}>Counted as {languageName(entry.language)}. {entry.language_reason}</p>}
           {entry.notes && <p style={{ whiteSpace: "pre-wrap" }}>{entry.notes}</p>}
           {error && <Notice tone="error">{error}</Notice>}
@@ -261,9 +262,9 @@ function FilterSheet({ filter, totals, options, languages, onClose }: { filter: 
             <legend>Kind</legend>
             {/* Any is a choice of its own, so the group always shows what it lets through. */}
             <div className="chip-wrap">
-              <FilterChip on={!draft.kind} onClick={() => change({ ...draft, kind: undefined })} mark={<span aria-hidden className="kind-mark" style={{ boxShadow: `inset 0 0 0 1.5px ${C.muted}` }} />}>Any</FilterChip>
+              <FilterChip on={!draft.kind} onClick={() => change({ ...draft, kind: undefined })} mark={<></>}>Any</FilterChip>
               {CATEGORIES.map((c) => (
-                <FilterChip key={c} on={draft.kind === c} onClick={() => change({ ...draft, kind: draft.kind === c ? undefined : c, ...(c !== "watching" && draft.kind !== c && { subs: undefined }) })} mark={<span aria-hidden className="kind-mark" style={{ background: CATEGORY_COLOR[c] }} />}>
+                <FilterChip key={c} on={draft.kind === c} onClick={() => change({ ...draft, kind: draft.kind === c ? undefined : c, ...(c !== "watching" && draft.kind !== c && { subs: undefined }) })} mark={<KindIcon kind={c} size={20} />}>
                   {CATEGORY_LABELS[c]}
                 </FilterChip>
               ))}

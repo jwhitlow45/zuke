@@ -217,7 +217,6 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .filter-chip svg { color: var(--accent); animation: pop-in .28s var(--spring); }
 /* A chip with its own mark keeps its padding when chosen. Only a check needs the room. */
 .filter-chip.marked[aria-pressed="true"] { padding-left: 12px; }
-.filter-chip .kind-mark { flex: none; width: 10px; height: 10px; margin-right: 2px; border-radius: 3px; }
 
 /* Tall enough to tap, but drawn smaller, so a row of them stays light. */
 .token { position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 6px 0 11px; color: var(--text); font-size: 13.5px; font-weight: 600; text-decoration: none; white-space: nowrap; }
@@ -373,6 +372,7 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 /* Icons, not words, so the toggle leaves the title and the readout their room. */
 .time-chart .segmented > button { min-height: 32px; padding: 5px 11px; }
 @container (max-width: 400px) { .time-chart[data-crowded] { --readout: 66px; } }
+@container (max-width: 300px) { .time-chart { --readout: 66px; } }
 .chart-readout { margin-left: auto; }
 /* On a phone the title, a picked day, and the toggle do not fit on one line. The day's date says what the numbers are, so it takes the title's place. */
 @container (max-width: 440px) {
@@ -832,7 +832,9 @@ button.place-row { cursor: pointer; border-radius: 6px; }
 .suggestions [role="option"]:active { background: var(--accent-wash); }
 .suggestions b { font-weight: 700; }
 .suggestions small { color: var(--muted); font-size: 13px; white-space: nowrap; }
-.kind-dot { width: 10px; height: 10px; border-radius: 3px; }
+/* White on the darker colors by day. Yellow is too light for it, so it takes the ink it has in a transcript. */
+.kind-icon { --glyph: var(--surface); flex: none; display: block; }
+.kind-icon[data-kind="listening"] { --glyph: #16130a; }
 @keyframes suggest-in { from { opacity: 0; transform: translateY(-6px) scaleY(.96); } }
 
 @media (prefers-reduced-motion: reduce) {
