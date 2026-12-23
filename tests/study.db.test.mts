@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { available, body, finish, serve } from "./helpers.mts";
+import { available, body, finish, serve, standInFor } from "./helpers.mts";
 
 const { pool, query, ready, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { followRename } = await import("../lib/decks");
 const { insertEntry } = await import("../lib/entries");
 const { anki } = await import("../lib/sources/anki");
+const { wanikani } = await import("../lib/sources/wanikani");
 type Connection = import("../lib/sources/types").Connection;
 
 describe("study apps", { skip: !available && "no Postgres on localhost:5433" }, () => {
@@ -60,5 +61,25 @@ describe("study apps", { skip: !available && "no Postgres on localhost:5433" }, 
     assert.deepEqual(await logged(), [["Songs", 9], ["動詞", 5], ["日本語", 100]]);
     const [{ config }] = await query<{ config: { decks: object } }>("SELECT config FROM connections WHERE id = $1", [id]) as [{ config: { decks: object } }];
     assert.deepEqual(config.decks, { 日本語: "ja", 動詞: "ja", Songs: "ja" });
+  });
+
+  it("puts WaniKani answers on the day they were given, not the day Zuke heard of them", async () => {
+    const at = (daysAgo: number, time: string) => `${new Date(Date.now() - daysAgo * DAY).toISOString().slice(0, 10)}T${time}Z`;
+    let statistics: [subject: number, total: number, updated: string][] = [[1, 5, at(9, "10:00:00")], [2, 5, at(9, "10:00:00")]];
+    const restore = await standInFor(() => ({
+      json: { pages: { next_url: null }, data: statistics.map(([subject_id, total, data_updated_at]) => ({ data_updated_at, data: { subject_id, meaning_correct: total, meaning_incorrect: 0, reading_correct: 0, reading_incorrect: 0 } })) },
+    }));
+    try {
+      const id = await connect("wanikani", {});
+      const logged = () => query<{ day: string; units: number }>("SELECT to_char(occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') AS day, units FROM entries WHERE connection_id = $1 ORDER BY 1", [id]);
+      await look(wanikani, id);
+      assert.deepEqual(await logged(), []);
+      // Zuke was off for two days.
+      statistics = [[1, 8, at(2, "23:55:00")], [2, 6, at(1, "00:10:00")], [3, 2, at(1, "00:05:00")]];
+      await look(wanikani, id);
+      statistics = [[1, 9, at(1, "09:00:00")]];
+      await look(wanikani, id);
+      assert.deepEqual(await logged(), [{ day: at(2, "23:55:00").slice(0, 16).replace("T", " "), units: 3 }, { day: at(1, "00:05:00").slice(0, 16).replace("T", " "), units: 4 }]);
+    } finally { restore(); }
   });
 });
