@@ -407,7 +407,7 @@ function soundsLike(token: Token | undefined, kanji: string[], kana: string[]): 
  * kana, but that speech and captions write in kana all the time: the いう of
  * という, the しれ of かもしれない.
  */
-const OFTEN_IN_KANA = new Set(["言う", "知れる", "時", "後", "方", "中", "今", "本当", "多分", "何", "何で", "何か", "良い", "思う", "全部", "普通", "訳", "内", "所", "頃", "皆", "来る", "取る"]);
+const OFTEN_IN_KANA = new Set(["言う", "知れる", "誰", "時", "後", "方", "中", "今", "本当", "多分", "何", "何で", "何か", "良い", "思う", "全部", "普通", "訳", "内", "所", "頃", "皆", "来る", "取る"]);
 
 /**
  * What to show when nothing fits kuromoji's reading. Mostly it misread the

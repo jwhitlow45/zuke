@@ -159,6 +159,8 @@ function corrected(t: Token, prev: Token | undefined, next: Token | undefined): 
   if (t.surface === "いい" && t.base === "いう" && t.form === "連用形" && (!next || copula(next) || (next.pos !== "助動詞" && next.pos !== "動詞"))) {
     return { ...t, pos: "形容詞", detail: "自立", base: "いい", reading: "イイ", form: "基本形", type: "形容詞・イイ" };
   }
+  // The だれ of だれですか is who, not だれる, to be listless, nor a sauce.
+  if (t.surface === "だれ" && t.base === "だれる" && next && copula(next)) return { ...t, pos: "名詞", detail: "代名詞", base: "だれ", form: "*", type: "*" };
   // それでいい is それ and で, fine with that, not "so".
   if (t.surface === "それで" && t.pos === "接続詞" && next && ["いい", "よい", "良い", "十分", "大丈夫"].includes(next.base)) {
     return [{ ...t, end: t.end - 1, surface: "それ", pos: "名詞", detail: "代名詞", base: "それ", reading: "ソレ" }, { ...t, start: t.end - 1, surface: "で", pos: "助詞", detail: "格助詞", base: "で", reading: "デ" }];
