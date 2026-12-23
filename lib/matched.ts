@@ -8,6 +8,8 @@
  * assumed to start where it was tapped.
  */
 
+/** A letter with the marks that belong to it, which only become one character together: ﾊﾞ is バ. */
+const LETTER = /.[\p{M}ﾞﾟ]*/gsu;
 const tidy = (c: string) => (/\s/u.test(c) ? " " : c.normalize("NFKC").toLowerCase());
 
 /** How far into the line the match may start: past a quote, or a word like l' or dell'. */
@@ -15,21 +17,21 @@ const MOST_SKIPPED = 5;
 
 /** `from` is where the lookup started. Null when the match cannot be found as written. */
 export function matchedRange(text: string, from: number, matched: string): [number, number] | null {
-  const want = [...matched].map(tidy).join("").replace(/ +/g, " ").trim();
+  const want = (matched.match(LETTER) ?? []).map(tidy).join("").replace(/ +/g, " ").trim();
   if (!want) return null;
   let tidied = "";
   // Where in the line each tidied character came from, and where it ended.
   const starts: number[] = [];
   const ends: number[] = [];
-  for (let i = from; i < text.length && tidied.length < want.length + MOST_SKIPPED; ) {
-    const c = String.fromCodePoint(text.codePointAt(i)!);
+  for (const { 0: c, index } of text.slice(from).matchAll(LETTER)) {
+    if (tidied.length >= want.length + MOST_SKIPPED) break;
+    const i = from + index;
     const t = tidy(c);
     if (!(t === " " && (tidied.endsWith(" ") || tidied === ""))) {
       // Counted in the same units as indexOf below, which a character outside the basic plane takes two of.
       for (let k = 0; k < t.length; k++) { starts.push(i); ends.push(i + c.length); }
       tidied += t;
     }
-    i += c.length;
   }
   const at = tidied.indexOf(want);
   if (at < 0 || at > MOST_SKIPPED) return null;

@@ -23,6 +23,15 @@ describe("matched text", () => {
     assert.equal(covered("«Hola», dijo", "Hola", "Hola"), "Hola");
   });
 
+  it("takes a mark together with the letter it is on", () => {
+    assert.equal(covered("ﾊﾞｶだな", "ﾊﾞｶ", "バカ"), "ﾊﾞｶ");
+    assert.equal(covered("ｶﾒﾗのﾊﾟﾝ", "ﾊﾟﾝ", "パン"), "ﾊﾟﾝ");
+    // Files named or written on a Mac can keep an accent apart from its letter.
+    assert.equal(covered("か\u3099くせいです", "か\u3099くせい", "がくせい"), "か\u3099くせい");
+    assert.equal(covered("un cafe\u0301 noir", "cafe\u0301", "café"), "cafe\u0301");
+    assert.equal(covered("un café noir", "café", "cafe\u0301"), "café");
+  });
+
   it("counts characters outside the basic plane right", () => {
     assert.equal(covered("𠮟られた", "𠮟", "𠮟られた"), "𠮟られた");
   });
