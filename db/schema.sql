@@ -276,9 +276,6 @@ CREATE TABLE IF NOT EXISTS dictionary_terms (
   entry_id INTEGER NOT NULL REFERENCES dictionary_entries(id) ON DELETE CASCADE,
   PRIMARY KEY (term, entry_id)
 );
--- Loading the dictionary again deletes every entry, and each one deletes its
--- terms. Without this, each of those 200,000 deletes reads the whole table.
-CREATE INDEX IF NOT EXISTS dictionary_terms_entry ON dictionary_terms (entry_id);
 CREATE TABLE IF NOT EXISTS dictionary_versions (
   language TEXT PRIMARY KEY,
   version  TEXT        NOT NULL,
@@ -300,7 +297,6 @@ CREATE TABLE IF NOT EXISTS wiktionary_words (
   data     JSONB   NOT NULL,
   PRIMARY KEY (language, id)
 );
-CREATE INDEX IF NOT EXISTS wiktionary_words_key_idx ON wiktionary_words (language, key);
 
 -- Inflected forms and other spellings, pointing at the word to look up instead.
 CREATE TABLE IF NOT EXISTS wiktionary_forms (
@@ -312,8 +308,25 @@ CREATE TABLE IF NOT EXISTS wiktionary_forms (
   note     TEXT NOT NULL,
   PRIMARY KEY (language, key, word)
 );
--- The other way around: every form of a word, to find saved words in a transcript.
-CREATE INDEX IF NOT EXISTS wiktionary_forms_word_idx ON wiktionary_forms (language, word_key);
+
+-- Looked for first, because CREATE INDEX IF NOT EXISTS waits for every write to
+-- its table even when the index is there. The worker writes a whole dictionary in
+-- one transaction, which can take minutes, and a site started meanwhile would
+-- wait for it with the tables above locked, so nothing else would work either.
+DO $$ BEGIN
+  -- Loading the dictionary again deletes every entry, and each one deletes its
+  -- terms. Without this, each of those 200,000 deletes reads the whole table.
+  IF to_regclass('dictionary_terms_entry') IS NULL THEN
+    CREATE INDEX dictionary_terms_entry ON dictionary_terms (entry_id);
+  END IF;
+  IF to_regclass('wiktionary_words_key_idx') IS NULL THEN
+    CREATE INDEX wiktionary_words_key_idx ON wiktionary_words (language, key);
+  END IF;
+  -- The other way around: every form of a word, to find saved words in a transcript.
+  IF to_regclass('wiktionary_forms_word_idx') IS NULL THEN
+    CREATE INDEX wiktionary_forms_word_idx ON wiktionary_forms (language, word_key);
+  END IF;
+END $$;
 
 -- Words saved from a transcript, with the sentence they were heard in.
 CREATE TABLE IF NOT EXISTS saved_words (
