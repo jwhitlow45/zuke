@@ -462,7 +462,7 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
  * on an iPhone, it fills the page instead, turned on its side while the phone is
  * upright so the video still fills the screen.
  */
-.screen { --inset-l: 0px; --inset-r: 0px; --inset-t: 0px; --inset-b: 0px; position: relative; overflow: hidden; border-radius: 18px; background: #000; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.screen { --inset-l: 0px; --inset-r: 0px; --inset-t: 0px; --inset-b: 0px; position: relative; overflow: hidden; border-radius: 18px; background: #000; transition: border-radius .18s; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .screen-video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
 /* YouTube puts an inline frame here, which would leave a strip of black under the picture for the line it sits on. */
 .screen-video > iframe { display: block; }
@@ -478,6 +478,7 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
 /* On its way between the page and the whole screen. What is drawn on the video waits until it is there. */
 .screen[data-moving] { z-index: 60; border-radius: 0; will-change: transform; }
 .screen[data-moving] > :not(.screen-video) { visibility: hidden; }
+.screen[data-moving="turn"], .screen[data-moving="turn"] > .screen-video { background: none; }
 /* The page behind is cut to the screen as well. Taller, it would scroll out from under a swipe meant for the video. */
 html:has(.screen[data-full="window"]:not([data-turns]), .screen[data-moving]) { overflow: hidden; }
 html:has(.screen[data-full="window"]:not([data-turns])) body { height: 100dvh; overflow: hidden; }
@@ -638,7 +639,10 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
   .screen[data-turns]:not([data-full="screen"]) { position: fixed; inset: 0; z-index: 60; width: 100vw; height: 100dvh; }
   html:has(.screen[data-turns]:not([data-full="screen"])) { overflow: hidden; }
   html:has(.screen[data-turns]:not([data-full="screen"])) body { height: 100dvh; overflow: hidden; }
-  html:has(.screen[data-turns]:not([data-moving])), html:has(.screen[data-turns]:not([data-moving])) body { background: #000; }
+  /* The page is gone and only its color is left to fade out, around a picture still on its way. */
+  html:has(.screen[data-turns]) { background: #000; transition: background-color .25s; }
+  html:has(.screen[data-turns]) body { background: none; visibility: hidden; }
+  .screen[data-turns] { visibility: visible; }
   .watch:has(.screen[data-turns]) > section { flex: none; box-sizing: border-box; width: var(--kept-width); height: var(--kept-height); content-visibility: hidden; }
   .screen[data-turns]:not([data-full]) {
     --inset-b: env(safe-area-inset-bottom, 0px); --row: calc(1.5 * clamp(15px, var(--subtitle), 64px) + 6px + var(--inset-b));
