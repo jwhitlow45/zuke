@@ -139,6 +139,8 @@ export function PlayerControls({ video, controls, playing, position, length, onS
   if (!screen?.lookingUp) liftedBefore.current = visible;
   const lifted = screen?.lookingUp ? liftedBefore.current : visible;
   const away = Boolean(screen?.lookingUp);
+  // Also while it loads: a jump can take a server half a minute, and somebody may want to stop it or jump elsewhere.
+  const pressable = visible && !away && (!mouse || paused);
   const subtitles = screen?.subtitles;
   const full = Boolean(screen?.full);
   const percent = (seconds: number) => `${total ? Math.min(100, (seconds / total) * 100) : 0}%`;
@@ -164,13 +166,12 @@ export function PlayerControls({ video, controls, playing, position, length, onS
         // Not for a finger: two taps are how a phone shows the buttons and hides them again.
         onDoubleClick={() => { if (mouse) screen?.toggle(); }}
       />
-      {(buffering || (visible && !away && (!mouse || paused))) && (
+      {(buffering || pressable) && (
         <div className="player-middle">
-          {!mouse && !buffering && <button type="button" className="player-skip" aria-label="Back 10 seconds" onClick={() => skip(-10)}>{icon(BACK)}<span>10</span></button>}
-          {buffering ? <span className="player-waiting" role="status" aria-label="Loading" /> : (
-            <button type="button" className="player-big" aria-label={paused ? "Play" : "Pause"} onClick={() => { toggle(); poke(); }}>{icon(paused ? PLAY : PAUSE, paused)}</button>
-          )}
-          {!mouse && !buffering && <button type="button" className="player-skip" aria-label="Ahead 10 seconds" onClick={() => skip(10)}>{icon(AHEAD)}<span>10</span></button>}
+          {!mouse && pressable && <button type="button" className="player-skip" aria-label="Back 10 seconds" onClick={() => skip(-10)}>{icon(BACK)}<span>10</span></button>}
+          {pressable && <button type="button" className="player-big" aria-label={paused ? "Play" : "Pause"} onClick={() => { toggle(); poke(); }}>{icon(paused ? PLAY : PAUSE, paused)}</button>}
+          {buffering && <span className="player-waiting" role="status" aria-label="Loading" />}
+          {!mouse && pressable && <button type="button" className="player-skip" aria-label="Ahead 10 seconds" onClick={() => skip(10)}>{icon(AHEAD)}<span>10</span></button>}
         </div>
       )}
       <div className="player-bar" onPointerEnter={() => { holding.current = true; clearTimeout(hideTimer.current); }} onPointerLeave={() => { holding.current = false; poke(); }}>

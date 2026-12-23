@@ -87,8 +87,8 @@ export function useDrawer(stage: RefObject<HTMLElement | null>, id: string | und
     el.addEventListener("scroll", scrolled);
     el.addEventListener("scrollend", ended);
     el.addEventListener("touchstart", start, { passive: true });
-    el.addEventListener("touchend", end);
-    el.addEventListener("touchcancel", end);
+    el.addEventListener("touchend", end, { passive: true });
+    el.addEventListener("touchcancel", end, { passive: true });
     // Held sideways and out of full screen, the page has no such space, and the place in it is lost.
     const again = new ResizeObserver(() => { if (!pulling && !leaving) rest(); });
     again.observe(above);
