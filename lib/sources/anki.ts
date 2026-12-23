@@ -217,7 +217,7 @@ export const anki: Source = {
     return { entries, gone: [...elsewhere].filter((key) => !totals.has(key)).map((key) => `anki:${c.id}:${key}`), state: { synced: present, ids: { ...(c.state.ids as Record<string, number> | undefined), ...Object.fromEntries(present.map((d) => [d, ids[d]!])) } } };
   },
 
-  async send(c, word, deck, making) {
+  async send(c, word, deck, { making, readOtherwise }) {
     const noteType = str(c.config, "noteType") || NOTE_TYPE;
     if (noteType === NOTE_TYPE && !(await call<string[]>(c, "modelNames")).includes(NOTE_TYPE)) await createNoteType(c);
     if (!(await call<string[]>(c, "deckNames")).includes(deck)) {
@@ -226,12 +226,16 @@ export const anki: Source = {
     }
     const fields = fillFields(await call<string[]>(c, "modelFieldNames", { modelName: noteType }), word);
     if (!fields) throw new WordRefused(`The first field of "${noteType}" is not one Zuke recognizes. Choose another note type.`);
+    const add = async (allowDuplicate: boolean) => String(await call<number>(c, "addNote", { note: { deckName: deck, modelName: noteType, fields, tags: ["zuke"], options: { allowDuplicate, duplicateScope: "deck" } } }));
     try {
-      return String(await call<number>(c, "addNote", { note: { deckName: deck, modelName: noteType, fields, tags: ["zuke"], options: { allowDuplicate: false, duplicateScope: "deck" } } }));
+      return await add(false);
     } catch (err) {
       // Already having the card is as good as adding it.
       if (!/duplicate/i.test((err as Error).message)) throw err;
-      return (await notesFor(c, noteType, escapeHtml(word.word)))[0]?.toString() ?? null;
+      const there = (await notesFor(c, noteType, escapeHtml(word.word))).map(String);
+      const own = there.find((id) => !readOtherwise.includes(id));
+      // Anki tells notes apart by the word alone.
+      return own ?? (there.length ? add(true) : null);
     }
   },
 

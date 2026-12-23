@@ -154,8 +154,9 @@ export type Source = {
   /**
    * Adds one saved word as a flashcard, and says what the app calls it. Null when somebody else's card was there already.
    * `making` is told about a deck before it is made, so one that comes to be always counts, whatever fails after.
+   * `readOtherwise` are the cards of words that only look the same, which are not this word's own.
    */
-  send?(connection: Connection, word: SavedWord, deck: string, making: (deck: string) => Promise<void>): Promise<string | null>;
+  send?(connection: Connection, word: SavedWord, deck: string, about: { making: (deck: string) => Promise<void>; readOtherwise: string[] }): Promise<string | null>;
   /** Removes that card again. Does nothing when it is gone. */
   unsend?(connection: Connection, card: SentCard): Promise<void>;
   /** Called once a connection is removed or paused, for sources that hold something open. */

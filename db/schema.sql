@@ -350,15 +350,18 @@ CREATE TABLE IF NOT EXISTS saved_words (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS saved_words_user_idx ON saved_words (user_id, created_at DESC);
--- One copy of a word from each sentence. Copies from before this rule go first, keeping the oldest.
+-- One copy of a word from each sentence. 辛い read からい is another word than 辛い read つらい.
+-- Copies from before this rule go first, keeping the oldest.
 DO $$ BEGIN
-  IF to_regclass('saved_words_once_idx') IS NULL THEN
+  IF to_regclass('saved_words_each_idx') IS NULL THEN
     DELETE FROM saved_words w USING saved_words o
-      WHERE (o.user_id, o.language, o.word, o.sentence) = (w.user_id, w.language, w.word, w.sentence) AND (o.created_at, o.id) < (w.created_at, w.id);
+      WHERE (o.user_id, o.language, o.word, COALESCE(o.reading, ''), o.sentence) = (w.user_id, w.language, w.word, COALESCE(w.reading, ''), w.sentence) AND (o.created_at, o.id) < (w.created_at, w.id);
     -- Hashed, because a sentence can be longer than an index allows.
-    CREATE UNIQUE INDEX saved_words_once_idx ON saved_words (user_id, language, word, md5(sentence));
+    CREATE UNIQUE INDEX saved_words_each_idx ON saved_words (user_id, language, word, COALESCE(reading, ''), md5(sentence));
   END IF;
 END $$;
+-- The same rule from when it left out the reading.
+DROP INDEX IF EXISTS saved_words_once_idx;
 
 -- Which saved words each flashcard app already has.
 CREATE TABLE IF NOT EXISTS word_deliveries (

@@ -104,8 +104,8 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
       if (action === "modelNames") return say(["Zuke"]);
       if (action === "modelFieldNames") return say(["Word", "Reading", "Meaning", "Sentence", "Source", "Picture"]);
       if (action === "addNote") {
-        const { deckName, fields, tags } = params.note;
-        if ([...notes.values()].some((n) => n.deck === deckName && n.word === fields.Word)) return say(null, "cannot create note because it is a duplicate");
+        const { deckName, fields, tags, options } = params.note;
+        if (!options.allowDuplicate && [...notes.values()].some((n) => n.deck === deckName && n.word === fields.Word)) return say(null, "cannot create note because it is a duplicate");
         notes.set(++state.next, { deck: deckName, word: fields.Word, tag: tags[0] });
         return say(state.next);
       }
@@ -159,6 +159,47 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     assert.deepEqual(cards(), ["例三"]);
     assert.equal((await query("SELECT 1 FROM card_removals")).length, 0);
     await query("DELETE FROM connections WHERE id = $1", [c.id]);
+  });
+
+  it("keeps two words apart that are spelled the same", async () => {
+    const a = await pretendAnki();
+    const c = await connect("anki", { url: a.url, wordDeck: "Japanese" });
+    const save = (reading: string, sentence: string) => saveWord(userId, { language: "ja", word: "辛い", reading, sentence });
+    const cards = () => words(a).filter((w) => w === "辛い").length;
+    const [hard, spicy] = [await save("つらい", "辛いって辛い。"), await save("からい", "辛いって辛い。")];
+    assert.notEqual(hard, spicy);
+    assert.equal(await save("からい", "辛いって辛い。"), spicy);
+    await deliverWords(c);
+    assert.equal(cards(), 2);
+    const again = await save("からい、つらい", "もう一度。");
+    const more = await save("からい", "まだ辛い。");
+    await deliverWords(c);
+    assert.equal(cards(), 2, "another sentence shares the card of its own reading");
+    for (const id of [spicy, more, again]) await removeWord(userId, id);
+    await deliverWords(c);
+    assert.equal(cards(), 1);
+    await removeWord(userId, hard);
+    await deliverWords(c);
+    assert.equal(cards(), 0);
+    await query("DELETE FROM connections WHERE id = $1", [c.id]);
+  });
+
+  it("moves to telling saved words apart by their reading without losing any", async () => {
+    const db = await pool().connect();
+    try {
+      await db.query("BEGIN");
+      await db.query("DROP INDEX saved_words_each_idx");
+      const rows = [["辛い", "つらい"], ["辛い", "つらい"], ["辛い", "からい"], ["辛い", null], ["辛い", null]];
+      for (const [i, [word, reading]] of rows.entries()) await db.query("INSERT INTO saved_words (user_id, language, word, reading, sentence, created_at) VALUES ($1, 'ja', $2, $3, '同じ', now() + $4 * interval '1 second')", [userId, word, reading, i]);
+      const { readFile } = await import("node:fs/promises");
+      const schema = await readFile("db/schema.sql", "utf8");
+      await db.query(schema);
+      await db.query(schema);
+      assert.deepEqual((await db.query("SELECT reading FROM saved_words WHERE sentence = '同じ' ORDER BY created_at")).rows.map((r) => r.reading), ["つらい", "からい", null]);
+    } finally {
+      await db.query("ROLLBACK");
+      db.release();
+    }
   });
 
   it("looks after decks, and the time logged from them follows", async () => {

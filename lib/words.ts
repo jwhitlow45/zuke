@@ -3,7 +3,7 @@ import type { SavedWord } from "./cards";
 import { open } from "./connections";
 import { query, one, transaction } from "./db";
 import { InvalidInput, webUrl } from "./entries";
-import { writtenInKana, type KnownWord } from "./known";
+import { sameWord, writtenInKana, type KnownWord } from "./known";
 import { normalizeLanguage } from "./languages";
 import { CATALOG, WITH_DECKS } from "./sources/catalog";
 import { SOURCES } from "./sources";
@@ -31,7 +31,7 @@ export async function saveWord(userId: string, input: Record<string, unknown>): 
     `INSERT INTO saved_words (user_id, language, word, reading, meaning, sentence, matched, title, url, image_url, deck_connection, deck)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
      -- An update that changes nothing, because only then is the id of the first one returned.
-     ON CONFLICT (user_id, language, word, md5(sentence)) DO UPDATE SET word = EXCLUDED.word RETURNING id`,
+     ON CONFLICT (user_id, language, word, COALESCE(reading, ''), md5(sentence)) DO UPDATE SET word = EXCLUDED.word RETURNING id`,
     [userId, language, word, text(input.reading, 200), text(input.meaning, 1000) ?? "", sentence, text(input.matched, 200), text(input.title, 300), webUrl(input.url), webUrl(input.image_url), app, app && deck],
   );
   return row!.id;
@@ -160,6 +160,17 @@ async function decksThere(connection: Connection): Promise<Map<string, string> |
   return connection.type === "anki" || !shelf ? null : new Map((await shelf.list(connection)).map((d) => [d.id, d.name]));
 }
 
+/** The cards of words spelled like this one and read another way: 辛い, からい, for 辛い, つらい. */
+async function readOtherwise(connection: Connection, word: SavedWord): Promise<string[]> {
+  const alike = await query<{ card: string; word: string; reading: string | null }>(
+    `SELECT d.card, w.word, w.reading FROM word_deliveries d JOIN saved_words w ON w.id = d.word_id
+     WHERE d.connection_id = $1 AND d.card IS NOT NULL AND w.user_id = $2 AND w.language = $3 AND w.word = $4`,
+    [connection.id, connection.user_id, word.language, word.word],
+  );
+  const own = new Set(alike.filter((a) => sameWord(word, a)).map((a) => a.card));
+  return alike.map((a) => a.card).filter((card) => !own.has(card));
+}
+
 /** How long a delivery may go without a sign of life. Longer than one card can take, even when every answer comes at the last moment. */
 const TURN = "interval '5 minutes'";
 /** Whether the turn is still this delivery's own. Asking also makes it last longer. */
@@ -241,7 +252,7 @@ async function deliverRound(connection: Connection, stillMine: StillMine): Promi
     const deck = [deckFor(connection, word), deckFor(connection, { language: word.language })].find((d) => !decks || decks.has(d));
     if (deck === undefined) { stranded = true; continue; }
     try {
-      card = await SOURCES[connection.type]!.send!(connection, word, deck, (made) => countDeck(connection, made, word.language));
+      card = await SOURCES[connection.type]!.send!(connection, word, deck, { making: (made) => countDeck(connection, made, word.language), readOtherwise: await readOtherwise(connection, word) });
     } catch (err) {
       if (!(err instanceof WordRefused)) throw err;
       refused = err.message;
