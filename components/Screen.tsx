@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { flushSync } from "react-dom";
 
 /**
@@ -153,6 +153,16 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, holdEscape: 
     for (const t of tags) t.content = "#000000";
     return () => tags.forEach((t, i) => { t.content = was[i]!; });
   }, [full]);
+
+  // iOS pushes the picture inside another site's frame aside by as much as the notch takes, and what no longer
+  // fits is cut off. It leaves it alone on a page that stays clear of the notch.
+  useLayoutEffect(() => {
+    const tag = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+    if (full !== "window" || !tag || !frame.current?.querySelector("iframe")) return;
+    const was = tag.content;
+    tag.content = was.replace(/,\s*viewport-fit=cover/, "");
+    return () => { tag.content = was; };
+  }, [full, frame]);
 
   // Read from the screen rather than the page's shape, which a keyboard coming up also changes. Only on a phone:
   // a tablet held sideways has room for the transcript beside the video.

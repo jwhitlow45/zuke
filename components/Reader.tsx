@@ -103,6 +103,9 @@ const TranscriptLine = memo(function TranscriptLine({ line, number, current, pic
   );
 });
 
+/** About how many letters wide a text is, counting a kanji or kana as one. */
+const letters = (text: string) => [...text].reduce((sum, c) => sum + (c >= "\u1100" ? 1 : 0.56), 0);
+
 /** The line being spoken, over the video or under it, full screen. */
 const Subtitle = memo(function Subtitle({ line, number, picked, matched, segmenter, marker, lookup, language, onPick, turned, ref }: {
   line: Line; number: number; picked: number | null; matched: [number, number] | null; segmenter: Intl.Segmenter | null; marker: Marker | null; lookup: boolean; language: string;
@@ -111,7 +114,7 @@ const Subtitle = memo(function Subtitle({ line, number, picked, matched, segment
   const split = useMemo(() => words(line.text, language, segmenter), [line.text, language, segmenter]);
   const parts = useMemo(() => (marker ? marker(line.text, split) : split) as ReturnType<Marker>, [line.text, split, marker]);
   return (
-    <p ref={ref} lang={language} className="subtitle" onClick={lookup ? (e) => { e.stopPropagation(); const word = nearestWord(e, turned()); if (word) onPick(number, Number(word.dataset.index)); } : undefined}>
+    <p ref={ref} lang={language} className="subtitle" style={{ "--letters": letters(line.text) } as React.CSSProperties} onClick={lookup ? (e) => { e.stopPropagation(); const word = nearestWord(e, turned()); if (word) onPick(number, Number(word.dataset.index)); } : undefined}>
       {lookup ? <Words parts={parts} picked={picked} matched={matched} onPick={(index, from) => onPick(number, index, from)} /> : line.text}
     </p>
   );
