@@ -32,4 +32,23 @@ describe("deleted entries", { skip: !available && "no Postgres on localhost:5433
     });
     assert.deepEqual([(await report.waiting).renew, (await rows()).length], [true, 0]);
   });
+
+  it("stay deleted when anki and audiobookshelf list their past again, apart from what was added since", async () => {
+    for (const source of ["anki", "audiobookshelf"]) {
+      const report = (seconds: number, units: number) => transaction((db) => insertEntry(db, user.id, entry({ source, external_id: `${source}:c:day`, seconds, units, unit_name: "reviews" }), "set"));
+      const id = await report(600, 40);
+      assert.ok(await deleteEntry(user.id, id!));
+      assert.equal(await report(600, 40), null);
+      assert.deepEqual(await rows(), []);
+      const later = await report(900, 65);
+      assert.deepEqual((await rows()).map((r) => [r.seconds, r.units]), [[300, 25]], "only the reviews made after it was deleted");
+      await report(960, 70);
+      assert.deepEqual((await rows()).map((r) => [r.seconds, r.units]), [[360, 30]]);
+      assert.ok(await deleteEntry(user.id, later!));
+      assert.equal(await report(960, 70), null, "deleted a second time");
+      assert.deepEqual(await rows(), []);
+    }
+    const kept = await query("SELECT 1 FROM deleted_viewings WHERE user_id = $1 AND deleted_at > now() + interval '100 years'", [user.id]);
+    assert.equal(kept.length, 2, "remembered for as long as they can be listed");
+  });
 });

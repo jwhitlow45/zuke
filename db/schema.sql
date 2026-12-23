@@ -213,6 +213,10 @@ CREATE TABLE IF NOT EXISTS deleted_viewings (
   deleted_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, external_id)
 );
+-- What its source had reported by then, so time that source adds to it later still counts.
+-- Sources that list their past again and again are kept for good, with a deleted_at of infinity.
+ALTER TABLE deleted_viewings ADD COLUMN IF NOT EXISTS seconds INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE deleted_viewings ADD COLUMN IF NOT EXISTS units INTEGER NOT NULL DEFAULT 0;
 
 -- Overrides for what a file's audio tag says.
 CREATE TABLE IF NOT EXISTS language_rules (

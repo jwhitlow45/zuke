@@ -62,7 +62,18 @@ const clip = (value: string | null | undefined, max: number) => value?.replace(/
  */
 export type OnDuplicate = "ignore" | "set" | "grow" | "add";
 
+/** Sources that would bring a deleted entry back: a player still open, or Spotify's recently played list. */
+const REPLAYED = ["player", "browser", "spotify"];
+/** These report days or sessions of the past over and over, so theirs are remembered for good. Time added to one later still counts. */
+const RECOUNTED = ["anki", "audiobookshelf"];
+
 export async function insertEntry(db: Queryable, userId: string, entry: NewEntry, onDuplicate: OnDuplicate = "ignore"): Promise<string | null> {
+  if (entry.external_id && RECOUNTED.includes(entry.source) && onDuplicate !== "ignore") {
+    const deleted = (await db.query<{ seconds: number; units: number }>("SELECT seconds, units FROM deleted_viewings WHERE user_id = $1 AND external_id = $2", [userId, entry.external_id])).rows[0];
+    // Every total it reports from now on is taken as what came after the deletion.
+    if (deleted) entry = { ...entry, seconds: Math.round(entry.seconds) - deleted.seconds, units: entry.units && Math.max(0, entry.units - deleted.units) };
+    if (deleted && entry.seconds <= 0) return null;
+  }
   const row: Record<(typeof COLUMNS)[number], unknown> = {
     status: entry.status ?? "logged",
     language: entry.language ?? null,
@@ -106,9 +117,6 @@ export async function insertEntry(db: Queryable, userId: string, entry: NewEntry
 /** What a player hears back. `renew` asks it to count from here as a new viewing. */
 export type Counted = { tracked: boolean; reason?: string; renew?: boolean };
 
-/** Sources that would bring a deleted entry back: a player still open, or Spotify's recently played list. */
-const REPLAYED = ["player", "browser", "spotify"];
-
 /** Logs the running total of a player, which goes on reporting whatever the person does with the entry meanwhile. */
 export async function countViewing(user: User, entry: NewEntry & { external_id: string }): Promise<Counted> {
   const status = await transaction(async (db) => {
@@ -130,9 +138,17 @@ export async function countViewing(user: User, entry: NewEntry & { external_id: 
 
 export async function deleteEntry(userId: string, id: string): Promise<boolean> {
   return transaction(async (db) => {
-    const gone = (await db.query<{ source: string; external_id: string | null }>("DELETE FROM entries WHERE id::text = $1 AND user_id = $2 RETURNING source, external_id", [id, userId])).rows[0];
-    // Its page may still be open, and the next report would bring the entry back.
-    if (gone?.external_id && REPLAYED.includes(gone.source)) await db.query("INSERT INTO deleted_viewings (user_id, external_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [userId, gone.external_id]);
+    const gone = (await db.query<{ source: string; external_id: string | null; seconds: number; units: number }>(
+      "DELETE FROM entries WHERE id::text = $1 AND user_id = $2 RETURNING source, external_id, COALESCE(reported, seconds) AS seconds, COALESCE(units, 0) AS units", [id, userId],
+    )).rows[0];
+    // Its page may still be open, or its source may list it again, and the next report would bring the entry back.
+    if (gone?.external_id && [...REPLAYED, ...RECOUNTED].includes(gone.source)) {
+      await db.query(
+        `INSERT INTO deleted_viewings (user_id, external_id, seconds, units, deleted_at) VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN 'infinity' ELSE now() END)
+         ON CONFLICT (user_id, external_id) DO UPDATE SET seconds = deleted_viewings.seconds + EXCLUDED.seconds, units = deleted_viewings.units + EXCLUDED.units`,
+        [userId, gone.external_id, gone.seconds, gone.units, RECOUNTED.includes(gone.source)],
+      );
+    }
     return Boolean(gone);
   });
 }
