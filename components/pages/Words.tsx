@@ -13,7 +13,7 @@ import { Icon, ICON } from "../Icon";
 import { SaveFile } from "../SaveFile";
 import { Quiet } from "../Lively";
 import { hush } from "../Stage";
-import { Card, Notice, PageTitle } from "../ui";
+import { Card, Notice, PageTitle, Readings } from "../ui";
 import { useAction } from "../useAction";
 
 function Sentence({ word }: { word: WordView }) {
@@ -68,7 +68,7 @@ function Row({ word: w, showLanguage, phone, deckName }: { word: WordView; showL
         <span style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
           <span className="word-head" lang={w.language}>
             <strong style={{ fontSize: 19 }}>{w.word}</strong>
-            {w.reading && <span style={{ fontSize: 14 }}>{w.reading}</span>}
+            {w.reading && <span style={{ fontSize: 14 }}><Readings of={w.reading} /></span>}
           </span>
           <span className="one-line" style={{ marginLeft: "auto", flex: "none", maxWidth: "45%", fontSize: 13, color: failed ? C.danger : done.length ? C.good : C.muted }}>{failed ? "No card" : places.length ? `In ${places.join(", ")}` : showLanguage ? languageName(w.language) : null}</span>
         </span>

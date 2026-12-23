@@ -676,6 +676,7 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
 .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-wrap: wrap; }
 /* A word and how it is read, which goes under the word where there is no room beside it. */
 .word-head { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; column-gap: 10px; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.word-head > span > span { display: inline-block; }
 .word-head > span { color: var(--muted); line-height: 1.35; }
 .one-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
@@ -899,6 +900,34 @@ button.place-row { cursor: pointer; border-radius: 6px; }
 .conjugated .changes b { margin-right: 6px; font-size: 17px; }
 .conjugated .why { font-size: 13px; color: var(--muted); word-break: keep-all; }
 .conjugated .why > span { color: var(--text); }
+/* Opens downward, also right after it was put on the page. */
+.unfold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .26s ease-out; }
+.unfold[data-open="false"] { grid-template-rows: 0fr; }
+@starting-style { .unfold { grid-template-rows: 0fr; } }
+.unfold > div { min-height: 0; overflow: hidden; }
+.forms-button { flex: none; margin: 0 -6px; color: var(--muted); }
+.forms-button[aria-expanded="true"] { background: var(--accent-wash); color: var(--accent); }
+/* Every form of a word, with its endings in color. The type gets smaller with the room there is, as beside a video. */
+.forms { container-type: inline-size; margin: 2px 0 8px; }
+.forms table { --names: 74px; }
+.forms table { table-layout: fixed; }
+.forms :is(th, td) { padding: 4px 0 4px 8px; vertical-align: baseline; text-align: left; line-height: 1.35; border-bottom: 1px solid var(--line); }
+.forms :is(th, td):first-child { width: var(--names); padding-left: 0; }
+/* The negatives are the longer ones. */
+.forms td:nth-child(2) { width: calc((100cqw - var(--names)) * .45); }
+.forms th { font-size: 12.5px; font-weight: 400; color: var(--muted); }
+.forms thead :is(th, td) { padding-top: 0; }
+.forms td { font-size: clamp(13px, 4.7cqw, 17px); word-break: keep-all; overflow-wrap: anywhere; }
+.forms td > span { display: block; width: fit-content; }
+.forms em { color: var(--accent); font-style: normal; }
+/* As it is in the text, the way a word looked up is marked there. */
+.forms [data-said] { margin: -2px -5px; padding: 2px 5px; border-radius: 6px; background: var(--accent-wash); }
+.forms [data-said="exactly"] { font-weight: 600; }
+.forms rt { font-size: 10px; color: var(--muted); }
+.forms i { display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: var(--takuan); vertical-align: middle; }
+.forms p { margin-top: 5px; font-size: 13px; line-height: 1.35; color: var(--muted); }
+.forms p i { margin: -2px 6px 0 0; }
+@container (max-width: 280px) { .forms table { --names: 58px; } }
 /* White on the darker colors by day. Yellow is too light for it, so it takes the ink it has in a transcript. */
 .kind-icon { --glyph: var(--surface); flex: none; display: block; }
 .kind-icon[data-kind="listening"] { --glyph: #16130a; }

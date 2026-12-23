@@ -64,6 +64,11 @@ export function Notice({ tone = "info", children }: { tone?: "info" | "error" | 
   );
 }
 
+/** How a word is read. Where there is more than one way, a line only breaks between them. */
+export function Readings({ of }: { of: string }) {
+  return of.split("、").map((one, i, all) => <span key={one}>{one}{i < all.length - 1 && "、"}</span>);
+}
+
 export function Empty({ children }: { children: ReactNode }) {
   return <p style={{ color: C.muted }}>{children}</p>;
 }

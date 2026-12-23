@@ -16,13 +16,13 @@ type Row = "k" | "g" | "s" | "t" | "n" | "b" | "m" | "r" | "u";
  * but are kept apart so that nothing is built that nobody says, such as a
  * potential of a potential.
  */
-type Kind =
+export type Kind =
   | `v5${Row}` | "v5k-s" | "v5u-s" | "v5aru" | "v5r-i" | "v1" | "v1-s" | "vk" | "vs" | "vs-s" | "vz"
   | "causative" | "short causative" | "passive" | "potential" | "result" | "ongoing" | "going-on short" | "kudasaru"
   | "adj-i" | "tai" | "ii" | "nai" | "na" | "taru" | "noun" | "da" | "na-da" | "desu" | "masu" | "masen" | "te" | "te-adj" | "te-nai" | "te-naide" | "humble" | "de" | "dearu" | "plain" | "plain-i" | "end";
 
 /** `cut` comes off the end, `sound` is what the word's own ending turns into, and `add` is new. */
-type Rule = { cut: string; sound: string; add: string; to: Kind; form: Form; note?: Irregular };
+export type Rule = { cut: string; sound: string; add: string; to: Kind; form: Form; note?: Irregular };
 
 const RULES = new Map<Kind, Rule[]>();
 const rule = (from: Kind | Kind[], form: Form, change: string, to: Kind, note?: Irregular) => {
@@ -301,6 +301,7 @@ rule("ii", "looks-adj", "いい>よ+さそう", "na", "nai-sa");
 rule("ii", "looks-adj", "い>さそう", "na", "nai-sa");
 rule("nai", "looks-adj", "い>さそう", "na", "nai-sa");
 rule("nai", "too-much", "い>さすぎる", "v1", "nai-sa");
+rule("nai", "too-much", "い>すぎる", "v1");
 rule("nai", "naide", "で", "te-naide");
 for (const must of ["くちゃ", "きゃ", "くては", "ければ"]) for (const [no, to] of [["いけない", "nai"], ["ならない", "nai"], ["いけません", "masen"], ["なりません", "masen"]] as const) rule("nai", "must-full", `い>${must}${no}`, to);
 rule("nai", "must", "い>きゃ", "end");
@@ -433,8 +434,11 @@ const LONGEST_CHAIN = 10;
 /** Endings with a dictionary entry of their own, and one verb JMdict files as regular. */
 const AUXILIARIES: Record<string, Kind> = { ます: "masu", です: "desu", だ: "da", たい: "tai", らしい: "adj-i", ない: "nai", ござる: "v5aru", 御座る: "v5aru" };
 
+/** Adjectives that only happen to end in ない. They become 少なそう and 少なすぎる, never 少なさそう. */
+const NOT_NEGATIVE = ["少ない", "すくない", "危ない", "あぶない", "きたない", "幼ない", "おさない", "切ない", "せつない", "はかない"];
+
 /** JMdict's name for how an entry's word changes. None for a word that does not, or that only changes the way it did centuries ago. */
-function kindOf(pos: string, term: string): Kind | null {
+export function kindOf(pos: string, term: string): Kind | null {
   if (AUXILIARIES[term]) return AUXILIARIES[term];
   if (/^v5[kgstnbmru]$/.test(pos) || pos === "v5k-s" || pos === "v5u-s" || pos === "v5aru" || pos === "v5r-i" || pos === "v1" || pos === "v1-s" || pos === "vk" || pos === "vz") return pos as Kind;
   if (pos === "vn") return "v5n";
@@ -444,7 +448,7 @@ function kindOf(pos: string, term: string): Kind | null {
   // Any noun of doing takes する, though JMdict marks only some: お話しする, 扱いされる. One kanji alone is more likely part of a verb such as 罰する.
   if (pos === "n" && [...term].length > 1) return "noun";
   if (pos === "adj-ix") return "ii";
-  if (pos === "adj-i" || pos === "aux-adj") return /(ない|無い)$/.test(term) ? "nai" : "adj-i";
+  if (pos === "adj-i" || pos === "aux-adj") return /(ない|無い)$/.test(term) && !NOT_NEGATIVE.includes(term) ? "nai" : "adj-i";
   if (pos === "adj-na") return "na";
   if (pos === "adj-t") return "taru";
   return null;
@@ -452,6 +456,24 @@ function kindOf(pos: string, term: string): Kind | null {
 
 /** Whether an entry's word has any forms at all. */
 export const conjugates = (term: string, partsOfSpeech: string[]) => partsOfSpeech.some((p) => kindOf(p, term) !== null);
+
+/**
+ * `term` with the given forms put on, one after another, or null where one
+ * cannot follow another. Of several rules for a form, the first that `fits`.
+ */
+export function follow(term: string, kind: Kind, forms: Form[], fits: (rule: Rule, kind: Kind, word: string) => boolean): Step[] | null {
+  const steps: Step[] = [];
+  let word = term;
+  for (const form of forms) {
+    const r = RULES.get(kind)?.find((r) => r.form === form && word.endsWith(r.cut) && fits(r, kind, word));
+    if (!r) return null;
+    const from = word.length - r.cut.length;
+    word = word.slice(0, from) + r.sound + r.add;
+    steps.push({ form, text: word, from, cut: r.cut, sound: r.sound, add: r.add, note: r.note });
+    kind = r.to;
+  }
+  return steps;
+}
 
 /** Every way from `term` to `text`. */
 export function ways(text: string, term: string, partsOfSpeech: string[]): Step[][] {

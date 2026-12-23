@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { conjugation, ways } from "../lib/conjugation";
+import { conjugationTables } from "../lib/conjugationTable";
 
 /** The steps to a form, by name, or why there are none. */
 const steps = (text: string, term: string, pos: string) => conjugation(text, term, pos.split(" "))?.steps.map((s) => s.form).join(" ") ?? "unexplained";
@@ -110,5 +111,75 @@ describe("conjugation", () => {
     }
     // The dictionary form itself is no form of anything.
     assert.equal(conjugation("食べる", "食べる", ["v1"]), null);
+  });
+});
+
+describe("the conjugation table", () => {
+  /** A word's table as "row: plain, negative". Two ways to say one are joined with "or". */
+  const table = (term: string, reading: string | null, pos: string, meaning = "") =>
+    conjugationTables(term, reading, pos.split(" "), meaning).map((t) => Object.fromEntries(t.rows.map((r) => [r.name, [r.plain, r.negative].map((cells) => cells.map((c) => c.text).join(" or ")).filter(Boolean).join(", ")])));
+  /** The rows of the first table. */
+  const names = (...of: Parameters<typeof table>) => Object.keys(table(...of)[0]!);
+
+  // Written out by hand, not by the rules.
+  it("has every everyday form of a regular verb", () => {
+    assert.deepEqual(table("書く", "かく", "v5k"), [{
+      present: "書く, 書かない", polite: "書きます, 書きません", past: "書いた, 書かなかった", "polite past": "書きました, 書きませんでした", "te form": "書いて, 書かなくて or 書かないで",
+      ongoing: "書いている, 書いていない", "want to": "書きたい, 書きたくない", potential: "書ける, 書けない", passive: "書かれる, 書かれない", causative: "書かせる, 書かせない",
+      "causative passive": "書かされる or 書かせられる, 書かされない or 書かせられない", volitional: "書こう", command: "書け, 書くな", if: "書けば, 書かなければ", "if, when": "書いたら, 書かなかったら", "tari form": "書いたり, 書かなかったり",
+    }]);
+    assert.deepEqual(table("食べる", "たべる", "v1"), [{
+      present: "食べる, 食べない", polite: "食べます, 食べません", past: "食べた, 食べなかった", "polite past": "食べました, 食べませんでした", "te form": "食べて, 食べなくて or 食べないで",
+      ongoing: "食べている, 食べていない", "want to": "食べたい, 食べたくない", potential: "食べられる, 食べられない", passive: "食べられる, 食べられない", causative: "食べさせる, 食べさせない",
+      "causative passive": "食べさせられる, 食べさせられない", volitional: "食べよう", command: "食べろ, 食べるな", if: "食べれば, 食べなければ", "if, when": "食べたら, 食べなかったら", "tari form": "食べたり, 食べなかったり",
+    }]);
+    // 話さされる is hard to say, and nobody does.
+    assert.equal(table("話す", "はなす", "v5s")[0]!["causative passive"], "話させられる, 話させられない");
+  });
+
+  it("has the irregular verbs right", () => {
+    const suru = table("勉強", "べんきょう", "n vs")[0]!;
+    assert.deepEqual([suru.present, suru["te form"], suru.potential, suru.passive, suru.causative, suru.command, suru.if], ["勉強する, 勉強しない", "勉強して, 勉強しなくて or 勉強しないで", "勉強できる, 勉強できない", "勉強される, 勉強されない", "勉強させる, 勉強させない", "勉強しろ, 勉強するな", "勉強すれば, 勉強しなければ"]);
+    assert.equal(table("恋をする", "こいをする", "exp vs-i")[0]!.potential, "恋ができる, 恋ができない");
+    const kuru = conjugationTables("来る", "くる", ["vk"], "")[0]!;
+    assert.deepEqual(kuru.rows.slice(0, 3).map((r) => [...r.plain, ...r.negative].map((c) => c.text + c.kuru)), [["来るく", "来ないこ"], ["来ますき", "来ませんき"], ["来たき", "来なかったこ"]]);
+    assert.deepEqual([table("来る", "くる", "vk")[0]!.command, table("くる", null, "vk")[0]!.volitional], ["来い, 来るな", "こよう"]);
+    const iku = conjugationTables("行く", "いく", ["v5k-s"], "")[0]!;
+    assert.deepEqual(iku.rows.flatMap((r) => [...r.plain, ...r.negative]).filter((c) => c.note).map((c) => c.text), ["行った", "行って", "行っている", "行っていない", "行ったら", "行ったり"]);
+    assert.deepEqual([table("ある", null, "v5r-i")[0]!.present, table("ある", null, "v5r-i")[0]!["te form"]], ["ある, ない", "あって, なくて"]);
+    assert.equal(table("いらっしゃる", null, "v5aru")[0]!.command, "いらっしゃい, いらっしゃるな");
+    assert.equal(table("くれる", null, "v1-s")[0]!.command, "くれ, くれるな");
+  });
+
+  it("tells する verbs of one kanji apart by how they sound", () => {
+    const row = (term: string, reading: string) => { const t = table(term, reading, "vs-s")[0]!; return [t.present, t.potential, t.passive]; };
+    assert.deepEqual(row("愛する", "あいする"), ["愛する, 愛さない", "愛せる, 愛せない", "愛される, 愛されない"]);
+    assert.deepEqual(row("達する", "たっする"), ["達する, 達しない", undefined, "達せられる, 達せられない"]);
+    assert.deepEqual(row("課する", "かする"), ["課する, 課さない", "課せる, 課せない", "課せられる, 課せられない"]);
+  });
+
+  it("has adjectives of both kinds", () => {
+    assert.deepEqual(table("高い", "たかい", "adj-i"), [{
+      present: "高い, 高くない", polite: "高いです, 高くないです", past: "高かった, 高くなかった", "polite past": "高かったです, 高くなかったです", "te form": "高くて, 高くなくて", "adverb form": "高く",
+      if: "高ければ, 高くなければ", "if, when": "高かったら, 高くなかったら", "tari form": "高かったり, 高くなかったり", "noun form": "高さ", looks: "高そう, 高くなさそう", "too much": "高すぎる",
+    }]);
+    assert.deepEqual(table("静か", "しずか", "adj-na"), [{
+      present: "静かだ, 静かじゃない", polite: "静かです, 静かじゃないです", past: "静かだった, 静かじゃなかった", "polite past": "静かでした, 静かじゃなかったです", "te form": "静かで, 静かじゃなくて", "before a noun": "静かな, 静かじゃない", "adverb form": "静かに",
+      if: "静かなら, 静かじゃなければ", "if, when": "静かだったら, 静かじゃなかったら", "tari form": "静かだったり, 静かじゃなかったり", looks: "静かそう",
+    }]);
+    const ii = table("いい", null, "adj-ix")[0]!;
+    assert.deepEqual([ii.present, ii.past, ii.looks, ii["too much"]], ["いい, よくない", "よかった, よくなかった", "よさそう, よくなさそう", "よすぎる"]);
+    assert.deepEqual([table("ない", null, "adj-i")[0]!.present, table("ない", null, "adj-i")[0]!.looks], ["ない", "なさそう"]);
+    assert.deepEqual([table("少ない", "すくない", "adj-i")[0]!.looks, table("少ない", "すくない", "adj-i")[0]!["too much"]], ["少なそう, 少なくなさそう", "少なすぎる"]);
+    // Worried is an adjective, and to worry a verb.
+    assert.equal(table("心配", "しんぱい", "n vs adj-na").length, 2);
+  });
+
+  it("leaves out what nobody says", () => {
+    for (const [term, pos, meaning, never] of [["できる", "v1", "", "potential"], ["書ける", "v1", "to be able to write", "potential"], ["分かる", "v5r", "", "potential"], ["いる", "v1", "", "ongoing"], ["ある", "v5r-i", "", "ongoing"], ["かわいい", "adj-i", "", "looks"], ["申し訳ない", "adj-i", "", "looks"], ["愛", "n", "", "present"]] as const) {
+      assert.ok(!conjugationTables(term, null, [pos], meaning).some((t) => t.rows.some((r) => r.name === never)), `${term} ${never}`);
+    }
+    assert.ok(names("いる", null, "v1").includes("potential"));
+    assert.deepEqual(conjugationTables("大きな", null, ["adj-pn"], ""), []);
   });
 });

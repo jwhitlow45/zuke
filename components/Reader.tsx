@@ -14,11 +14,12 @@ import type { Line } from "@/lib/transcripts";
 import { api, type ApiError } from "./api";
 import { BottomSheet } from "./BottomSheet";
 import { Conjugated } from "./Conjugated";
+import { ConjugationTable, TableButton } from "./ConjugationTable";
 import { Icon, ICON } from "./Icon";
 import { Filling, Quiet, Soon } from "./Lively";
 import { BigVideoIcon, FullScreenIcon, ScreenContext, SubtitlesIcon, typing, useBigVideo, useFullScreen, useSubtitlePrefs, type ScreenState } from "./Screen";
 import { closeCorner, useShown, useWhere } from "./Stage";
-import { Card, Empty, Notice } from "./ui";
+import { Card, Empty, Notice, Readings } from "./ui";
 
 /**
  * A video with its transcript: follows along, and looks up any word tapped.
@@ -171,6 +172,8 @@ function Definition({ results, ready, error, language, known, onSave, room = 0, 
 }) {
   // Removing also forgets the sentences it was saved from earlier, so that takes a second tap.
   const [removing, setRemoving] = useState<number | null>(null);
+  /** The word whose conjugation table was opened last. Closed, it stays until it has folded away. */
+  const [table, setTable] = useState<{ id: number; open: boolean } | null>(null);
   if (error) return <div style={{ paddingRight: CLOSE_ROOM }}><Notice tone="error">{error}</Notice></div>;
   if (!ready) return <Filling size={56} label="The dictionary is still downloading. It takes about a minute the first time." />;
   if (!results) return <Soon><Filling size={56} label="Looking it up" /></Soon>;
@@ -182,11 +185,13 @@ function Definition({ results, ready, error, language, known, onSave, room = 0, 
           <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40, paddingRight: first || below ? room : CLOSE_ROOM }}>
             <div className="word-head" lang={language}>
               <strong style={{ fontSize: 24, lineHeight: 1.25, letterSpacing: 0 }}>{r.word}</strong>
-              {r.reading && <span style={{ fontSize: 16 }}>{r.reading}</span>}
+              {r.reading && <span style={{ fontSize: 16 }}><Readings of={r.reading} /></span>}
             </div>
+            {r.forms?.length ? <TableButton open={table?.id === r.id && table.open} onToggle={() => setTable({ id: r.id, open: !(table?.id === r.id && table.open) })} /> : null}
             <button type="button" className="button small" aria-pressed={saved} onClick={() => { const ask = saved && removing !== r.id; setRemoving(ask ? r.id : null); if (!ask) onSave(r); }} style={{ marginLeft: "auto", flex: "none", minWidth: 74, ...(saved ? { color: removing === r.id ? C.danger : C.good } : null) }}>{!saved ? "Save" : removing === r.id ? "Remove?" : "Saved"}</button>
           </div>
           {r.conjugation ? <Conjugated how={r.conjugation} language={language} /> : r.steps.length > 0 && <p style={{ fontSize: 13, color: C.muted }}><span lang={language}>{r.matched}</span>: {r.steps.join(", ")}</p>}
+          {r.forms && table?.id === r.id && <div className="unfold" data-open={table.open} inert={!table.open}><div><ConjugationTable tables={r.forms} how={r.conjugation} language={language} /></div></div>}
           <ol style={{ listStyle: "decimal", paddingLeft: 20, marginTop: 2, display: "grid", gap: 3, lineHeight: 1.4 }}>
             {r.senses.slice(0, 6).map((s, i) => (
               <li key={i}>

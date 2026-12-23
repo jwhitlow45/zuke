@@ -107,6 +107,7 @@ export const IRREGULAR = {
   honorific: "Other る verbs take り here.",
   "honorific-command": "Other る verbs take れ here.",
   suru: "Irregular verb.",
+  dekiru: "できる is another verb, used as the potential of する.",
   "kuru-ko": "来 is read こ here.",
   "kuru-ki": "来 is read き here.",
   "nai-sa": "ない and いい add さ here.",
@@ -115,6 +116,8 @@ export const IRREGULAR = {
   "su-serareru": "Other す verbs make される here.",
 } as const;
 export type Irregular = keyof typeof IRREGULAR;
+/** Whether it is about one form of a word rather than about the whole word. */
+export const aboutOneForm = (note: Irregular) => !["suru", "kuru-ko", "kuru-ki", "ii"].includes(note);
 
 export type Step = {
   form: Form;

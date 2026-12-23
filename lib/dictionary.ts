@@ -2,6 +2,7 @@ import { Readable } from "node:stream";
 import { createGunzip } from "node:zlib";
 import { conjugates, conjugation, ways } from "./conjugation";
 import { FORMS, type Conjugation } from "./conjugationForms";
+import { conjugationTables, type Table } from "./conjugationTable";
 import { one, query, transaction } from "./db";
 import { classMatches, deinflect, isJapanese, toHiragana } from "./japanese";
 import { lost, standsAlone, tokenizeLines, units, type Token, type Unit } from "./japaneseWords";
@@ -41,6 +42,8 @@ export type LookupResult = {
   steps: string[];
   /** The same, explained piece by piece. Japanese only, and missing where it is not certain. */
   conjugation?: Conjugation | null;
+  /** Its everyday forms, for a word that has any. Japanese only. */
+  forms?: Table[];
   common: boolean;
   senses: Sense[];
 };
@@ -58,7 +61,9 @@ export type Lookup = { results: LookupResult[]; back: number };
  * the わ of 使わない, and the word is looked up from where it begins.
  */
 export async function lookupAt(text: string, before: string, language: string): Promise<Lookup> {
-  return language === "ja" ? lookupJapanese(text, before) : { results: await lookupWiktionary(text, language, before), back: 0 };
+  if (language !== "ja") return { results: await lookupWiktionary(text, language, before), back: 0 };
+  const { results, back } = await lookupJapanese(text, before);
+  return { results: results.map((r) => ({ ...r, forms: conjugationTables(r.word, r.reading, [...new Set(r.senses.flatMap((s) => s.pos))], r.senses[0]?.glosses[0] ?? "") })), back };
 }
 
 export const lookup = async (text: string, language: string): Promise<LookupResult[]> => (await lookupAt(text, "", language)).results;
