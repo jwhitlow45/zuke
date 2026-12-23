@@ -346,6 +346,28 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     assert.deepEqual(rows, [{ title: "Dune", status: "skipped", seconds: 900 }, { title: "コンビニ人間", status: "logged", seconds: 1500 }, { title: "銀河鉄道の夜", status: "logged", seconds: 900 }]);
   });
 
+  it("leaves a deleted Audiobookshelf entry deleted, and takes in what was played offline earlier", async () => {
+    const at = Date.parse("2026-06-20T10:00:00Z"), hour = 3600_000;
+    const session = (id: string, updatedAt: number, timeListening = 900) => ({ id, mediaType: "book", displayTitle: id, mediaMetadata: { title: id, language: "ja" }, timeListening, startedAt: updatedAt - hour, updatedAt });
+    let sessions = [session("latest", at)];
+    const url = await serve((_, res) => res.end(JSON.stringify({ sessions })));
+    let state: Record<string, unknown> = {};
+    const poll = async () => {
+      const result = await audiobookshelf.poll({ id: connection.id, user_id: userId, type: "audiobookshelf", name: "ABS", config: { url }, secret: "k", state, allow_private: true }, { targets: ["ja"], rules: [], timezone: "UTC", dayStartHour: 0 });
+      await transaction(async (db) => { for (const e of result.entries!) await insertEntry(db, userId, e.entry, e.onDuplicate); });
+      state = { ...state, ...result.state };
+      return (await query<{ title: string; seconds: number }>("SELECT title, seconds FROM entries WHERE source = 'audiobookshelf' AND title IN ('latest', 'offline', 'next') ORDER BY title")).map((e) => `${e.title} ${e.seconds}`);
+    };
+    assert.deepEqual(await poll(), ["latest 900"]);
+    const [entry] = await query<{ id: string }>("SELECT id FROM entries WHERE source = 'audiobookshelf' AND title = 'latest'");
+    assert.ok(await deleteEntry(userId, entry!.id));
+    assert.deepEqual(await poll(), [], "a deleted entry came back");
+    sessions = [session("next", at + hour), session("latest", at), session("offline", at - 30 * hour)];
+    assert.deepEqual(await poll(), ["next 900", "offline 900"]);
+    sessions = [session("next", at + 2 * hour, 1800), ...sessions.slice(1)];
+    assert.deepEqual(await poll(), ["next 1800", "offline 900"]);
+  });
+
   it("follows a TV through play, ads, pause, and disconnect", async () => {
     let stream: http.ServerResponse | undefined;
     const chunk = (events: unknown[]) => { const s = JSON.stringify(events); return `${s.length}\n${s}`; };

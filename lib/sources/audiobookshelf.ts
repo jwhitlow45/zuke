@@ -35,12 +35,18 @@ export const audiobookshelf: Source = {
     // past the last one seen and let the newer total replace the older.
     const since = Number(c.state.since ?? 0) - 3600_000;
     let newest = Number(c.state.since ?? 0);
+    // When each of the latest sessions last grew. One that has not is left alone, or an entry deleted from History
+    // would come back. One never seen is new however old it is, since a phone hands over what it played offline later.
+    const known = c.state.seen as Record<string, number> | undefined;
+    const seen: Record<string, number> = {};
     const entries: NonNullable<PollResult["entries"]> = [];
     for (let page = 0; page < 500; page++) {
       const { sessions } = await get<{ sessions: Session[] }>(c, `/api/me/listening-sessions?itemsPerPage=${PAGE}&page=${page}`);
       for (const s of sessions) {
         newest = Math.max(newest, s.updatedAt);
-        if (s.updatedAt < since || (s.timeListening ?? 0) < 30) continue;
+        if (page === 0) seen[s.id] = s.updatedAt;
+        const read = page === 0 && known ? known[s.id] === s.updatedAt : s.updatedAt < since;
+        if (read || (s.timeListening ?? 0) < 30) continue;
         const title = s.displayTitle || s.mediaMetadata?.title || "Untitled";
         const series = s.mediaMetadata?.title ?? null;
         const entry: NewEntry = {
@@ -71,6 +77,6 @@ export const audiobookshelf: Source = {
       const last = sessions.at(-1);
       if (sessions.length < PAGE || !last || last.updatedAt < since) break;
     }
-    return { entries, state: { since: newest } };
+    return { entries, state: { since: newest, seen } };
   },
 };
