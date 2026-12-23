@@ -57,6 +57,7 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
       if (path === "/accounts") return send({ Account: [{ id: 1, name: "owner" }] });
       if (path === "/video/:/transcode/universal/decision") return send({ generalDecisionCode: 1000 });
       if (path === "/video/:/transcode/universal/start.m3u8") return res.end("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nsession/a/base/index.m3u8\n");
+      if (path?.endsWith("/base/index.m3u8")) return res.end("#EXTM3U\n#EXTINF:4,\n00000.ts\n");
       res.statusCode = path === "/library/sections" ? 200 : 404;
       res.end("{}");
     });
@@ -180,6 +181,16 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
     };
     assert.deepEqual(await started("1"), ["0", "0", "6000"]);
     assert.deepEqual(await started("0"), ["1", "1", null]);
+  });
+
+  it("lets a second player join a stream at a given second, without starting it again", async () => {
+    await media.startStream(user, plexId, "7", new URLSearchParams({ stream: "shared-by-two", exact: "1" }));
+    const before = asked.length;
+    const reply = await media.joinStream(user, plexId, new URLSearchParams({ stream: "shared-by-two", from: "62.704" }));
+    assert.deepEqual((await reply.text()).split("\n").slice(0, 4), ["#EXTM3U", "#EXT-X-START:TIME-OFFSET=62.70,PRECISE=YES", "#EXTINF:4,", `/api/media/${plexId}/hls/video/:/transcode/universal/session/a/base/00000.ts`]);
+    assert.deepEqual(asked.slice(before), ["GET /video/:/transcode/universal/session/a/base/index.m3u8"]);
+    assert.equal((await media.joinStream(user, plexId, new URLSearchParams({ stream: "never-started", from: "1" }))).status, 404);
+    await assert.rejects(media.joinStream(stranger, plexId, new URLSearchParams({ stream: "shared-by-two", from: "1" })), /not connected/);
   });
 
   it("answers an address no server could have with nothing found", async () => {

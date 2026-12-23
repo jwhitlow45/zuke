@@ -15,7 +15,7 @@ import { readNetflixCsv, readSpotify, readTakeout, readZukeCsv, toCsv, unpack } 
 import { hasDictionary, languageName, normalizeLanguage } from "@/lib/languages";
 import { explainError } from "@/lib/net";
 import { lookupLink } from "@/lib/links";
-import { browse, mediaTranscript, picture, resetSubtitles, shiftSubtitles, startStream, streamPart, subtitleChoices, applySubtitles } from "@/lib/media";
+import { applySubtitles, browse, joinStream, mediaTranscript, picture, resetSubtitles, shiftSubtitles, startStream, streamPart, subtitleChoices } from "@/lib/media";
 import { placeOf, type Origin } from "@/lib/places";
 import { recordWatching } from "@/lib/player";
 import { changeRule, resolve } from "@/lib/review";
@@ -535,6 +535,7 @@ export async function GET(req: NextRequest, { params }: Context) {
         const [, connection = "", what, ...rest] = route;
         if (what === "image") return picture(user, connection, rest[0] ?? "", rest[1] ?? "", req);
         if (what === "play") return startStream(user, connection, rest[0] ?? "", search);
+        if (what === "join") return joinStream(user, connection, search);
         // Taken from the address itself, because `route` has been decoded, and what is checked must be what is sent on.
         if (what === "hls") return streamPart(user, connection, req.nextUrl.pathname.slice(`/api/media/${connection}/hls`.length), req);
         return notFound();

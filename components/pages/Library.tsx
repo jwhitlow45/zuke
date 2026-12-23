@@ -20,6 +20,7 @@ import { SubtitleOptions } from "../SubtitleOptions";
 import { Icon, ICON } from "../Icon";
 import { Card, Notice } from "../ui";
 import { useShown } from "../Stage";
+import { useLockedSound, useNowPlaying } from "../useLockedSound";
 import { KEEP_HIDDEN, newSession, useViewing } from "../useViewing";
 import { ViewingStatus } from "../ViewingStatus";
 
@@ -149,33 +150,49 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
   const revive = useRef(() => {});
   const jump = useRef<(to: number) => void>(() => {});
   const match = useRef<((line: number) => void) | null>(null);
+  const start = useRef(() => {});
+  const setHeard = useRef<(playing: boolean) => void>(() => {});
+  const sound = useLockedSound(video, {
+    source: (from) => (loaded.current ? `/api/media/${connection}/join?${new URLSearchParams({ stream: stream.current, from: String(from) })}` : null),
+    setPlaying: (now) => setHeard.current(now), resume: () => start.current(),
+  });
   const controls = useMemo(() => {
     const play = () => {
+      if (sound.takes()) return sound.play();
+      sound.unlock();
       carryOn.current = !loaded.current;
       // Asked even before it has loaded, because a phone only allows sound that starts from a tap.
       void video.current?.play().catch(() => {});
       revive.current();
     };
+    start.current = play;
+    /** Moves without starting or stopping it. */
+    const go = (to: number) => {
+      jump.current(to);
+      if (sound.element()) sound.seek(to);
+      else if (video.current && loaded.current) video.current.currentTime = to;
+    };
     return {
+      go,
       seek: (to: number, line?: number) => {
         if (match.current && line !== undefined) return match.current(line);
-        jump.current(to);
-        if (video.current && loaded.current) video.current.currentTime = to;
+        go(to);
         play();
       },
       play,
-      pause: () => { carryOn.current = false; video.current?.pause(); },
-      wanted: () => carryOn.current || (video.current ? !video.current.paused && !video.current.ended : false),
-      time: () => (loaded.current && video.current ? video.current.currentTime : null),
+      pause: () => { carryOn.current = false; sound.pause(); video.current?.pause(); },
+      wanted: () => { const el = sound.element() ?? video.current; return carryOn.current || (el ? !el.paused && !el.ended : false); },
+      time: () => sound.time() ?? (loaded.current && video.current ? video.current.currentTime : null),
     };
-  }, []);
+  }, [sound]);
   const view = useViewing({
     id, href: `/watch?c=${connection}&id=${item.id}`, startAt, elsewhere: { position: item.position, at: viewing.playedAt ?? 0 }, tracked: track.counted, audio: track.id, controls, keepsPlace: true,
-    clock: () => (loaded.current && video.current?.readyState ? { position: video.current.currentTime, length: Number.isFinite(video.current.duration) ? video.current.duration : (item.seconds ?? 0) } : null),
+    clock: () => (loaded.current && video.current?.readyState ? { position: sound.time() ?? video.current.currentTime, length: Number.isFinite(video.current.duration) ? video.current.duration : (item.seconds ?? 0) } : null),
     describe: () => ({ connection, item: item.id, audio: track.id, stream: stream.current, subtitles: transcript === undefined ? undefined : transcript ? transcript.language : "none" }),
   });
   const { playing, setPlaying, seconds, position, move, place, restart } = view;
   jump.current = move;
+  setHeard.current = setPlaying;
   // Tapping a line while matching says "this is being spoken now", and moves every line by the difference.
   match.current = matching ? (line) => { const now = video.current?.currentTime; if (now !== undefined) changeShift(now - transcript!.lines[line]!.start); setMatching(false); } : null;
 
@@ -252,7 +269,7 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
       const now = Date.now();
       const slept = now - last > ASLEEP;
       last = now;
-      if (gone) return;
+      if (gone || sound.element()) return;
       if (slept && el.paused && loaded.current) { drop(); return again(); }
       still = el.currentTime !== spot || el.paused || el.ended || document.visibilityState === "hidden" ? 0 : still + 1;
       spot = el.currentTime;
@@ -300,10 +317,11 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
       // Tells the server to stop converting, which it would otherwise keep doing for minutes.
       beacon("watch", { connection, item: item.id, stream: session, session, started: Date.now(), seconds: 0, state: "stopped" });
     };
-  }, [connection, item.id, track.id, restarts, place, setPlaying]);
+  }, [connection, item.id, track.id, restarts, place, setPlaying, sound]);
 
   // Nobody kept the stream alive for this long, so what is left of it would stop after a few seconds.
   const shown = useShown();
+  useNowPlaying(shown, { title: item.title, artist: item.series ?? "", picture: `/api/media/${connection}/image/video/${item.id}?large` }, { play: controls.play, pause: controls.pause, to: controls.go, time: controls.time });
   const hiddenAt = useRef(0);
   useEffect(() => {
     if (!shown) hiddenAt.current = Date.now();
@@ -357,7 +375,7 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
       overlay={
         <PlayerControls
           video={video} controls={controls} playing={playing} position={position} length={item.seconds ?? 0}
-          onSeek={(to) => { jump.current(to); if (video.current && loaded.current) video.current.currentTime = to; }}
+          onSeek={controls.go}
         />
       }
       about={

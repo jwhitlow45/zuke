@@ -179,10 +179,32 @@ export async function startStream(user: User, id: string, itemId: string, search
   const session = search.get("stream") ?? "";
   if (!SESSION.test(session)) throw new InvalidInput("Missing session.");
   try {
-    return await playlist(opened, await opened.library.play(opened.connection, itemId, { audio: search.get("audio") || null, session, hevc: search.get("hevc") === "1", exact: search.get("exact") === "1" }));
+    const reply = await playlist(opened, await opened.library.play(opened.connection, itemId, { audio: search.get("audio") || null, session, hevc: search.get("hevc") === "1", exact: search.get("exact") === "1" }));
+    const text = await reply.text();
+    if (started.size > 200) started.delete(started.keys().next().value!);
+    started.set(`${id}:${session}`, text);
+    return new Response(text, { headers: reply.headers });
   } catch (err) {
     throw err instanceof InvalidInput ? err : new InvalidInput(explainError(err));
   }
+}
+
+/** The playlist each stream began with. Asking the server for it again would begin the stream again too. */
+const started = new Map<string, string>();
+
+/**
+ * The same stream for a second player, which goes on from a given second. Named in the playlist, because a player
+ * that is told later reads the first piece before it moves, and the server would start over from there.
+ */
+export async function joinStream(user: User, id: string, search: URLSearchParams): Promise<Response> {
+  const opened = await openLibrary(user.id, id);
+  const first = started.get(`${id}:${search.get("stream")}`);
+  const from = Number(search.get("from"));
+  if (!first || !(from >= 0)) return new Response(null, { status: 404 });
+  const prefix = `/api/media/${id}/hls`;
+  const inner = first.includes("#EXTINF") ? undefined : first.split("\n").find((line) => line.startsWith(prefix))?.slice(prefix.length);
+  const text = inner ? await (await playlist(opened, inner)).text() : first;
+  return new Response(text.replace("#EXTM3U", `#EXTM3U\n#EXT-X-START:TIME-OFFSET=${from.toFixed(2)},PRECISE=YES`), { headers: { "Content-Type": PLAYLIST, "Cache-Control": "no-store" } });
 }
 
 export async function streamPart(user: User, id: string, path: string, req: Request): Promise<Response> {
