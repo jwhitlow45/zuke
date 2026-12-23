@@ -832,6 +832,29 @@ button.place-row { cursor: pointer; border-radius: 6px; }
 .suggestions [role="option"]:active { background: var(--accent-wash); }
 .suggestions b { font-weight: 700; }
 .suggestions small { color: var(--muted); font-size: 13px; white-space: nowrap; }
+/* How a conjugated word is made: its pieces, and on a tap each step on the way. */
+.conjugated > button { display: flex; align-items: center; gap: 6px; width: 100%; padding: 2px 0 6px; border: 0; background: none; color: inherit; font: inherit; text-align: center; cursor: pointer; }
+.conjugated .pieces { display: flex; flex-wrap: wrap; gap: 2px; min-width: 0; }
+.conjugated .pieces > span { display: grid; align-content: start; padding: 3px 7px 5px; border-radius: 4px; background: var(--sunken); }
+.conjugated .pieces > span:first-child { border-radius: 10px 4px 4px 10px; }
+.conjugated .pieces > span:last-child { border-radius: 4px 10px 10px 4px; }
+.conjugated .pieces > span:only-child { border-radius: 10px; }
+.conjugated b { font-size: 18px; font-weight: 600; line-height: 1.35; }
+.conjugated .pieces > span:not(:first-child) b, .conjugated em { color: var(--accent); font-style: normal; }
+.conjugated small { font-size: 12px; line-height: 1.2; color: var(--muted); white-space: nowrap; }
+.conjugated > button > svg { flex: none; margin-left: auto; color: var(--muted); transition: rotate .22s var(--spring); }
+.conjugated > button[aria-expanded="true"] > svg { rotate: 180deg; }
+.conjugated .changes { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .24s ease-out; }
+.conjugated > button[aria-expanded="true"] + .changes { grid-template-rows: 1fr; }
+.conjugated .changes > ol { min-height: 0; margin: 0; padding: 0; overflow: hidden; list-style: none; font-size: 14px; line-height: 1.35; color: var(--text); }
+.conjugated .changes li { position: relative; padding: 0 0 8px 24px; }
+/* The dots and the line between them, ending at the word as it was said. */
+.conjugated .changes li::before { content: ""; position: absolute; left: 5px; top: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); }
+.conjugated .changes li:last-child::before { background: var(--accent); }
+.conjugated .changes li:not(:last-child)::after { content: ""; position: absolute; left: 8.5px; top: 19px; bottom: -5px; width: 1px; background: var(--line-strong); }
+.conjugated .changes b { margin-right: 6px; font-size: 17px; }
+.conjugated .why { font-size: 13px; color: var(--muted); word-break: keep-all; }
+.conjugated .why > span { color: var(--text); }
 /* White on the darker colors by day. Yellow is too light for it, so it takes the ink it has in a transcript. */
 .kind-icon { --glyph: var(--surface); flex: none; display: block; }
 .kind-icon[data-kind="listening"] { --glyph: #16130a; }

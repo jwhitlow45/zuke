@@ -12,6 +12,7 @@ import { C } from "@/lib/theme";
 import type { Line } from "@/lib/transcripts";
 import { api, type ApiError } from "./api";
 import { BottomSheet } from "./BottomSheet";
+import { Conjugated } from "./Conjugated";
 import { Filling, Quiet, Soon } from "./Lively";
 import { BigVideoIcon, FullScreenIcon, ScreenContext, SubtitlesIcon, typing, useBigVideo, useFullScreen, useSubtitlePrefs, type ScreenState } from "./Screen";
 import { useShown } from "./Stage";
@@ -169,7 +170,7 @@ function Definition({ results, ready, error, language, known, onSave, room = 0, 
             {r.reading && <span lang={language} className="one-line" style={{ fontSize: 16, color: C.muted }}>{r.reading}</span>}
             <button type="button" className="button small" aria-pressed={saved} onClick={() => { const ask = saved && removing !== r.id; setRemoving(ask ? r.id : null); if (!ask) onSave(r); }} style={{ marginLeft: "auto", flex: "none", minWidth: 74, ...(saved ? { color: removing === r.id ? C.danger : C.good } : null) }}>{!saved ? "Save" : removing === r.id ? "Remove?" : "Saved"}</button>
           </div>
-          {r.steps.length > 0 && <p style={{ fontSize: 13, color: C.muted }}><span lang={language}>{r.matched}</span>: {r.steps.join(", ")}</p>}
+          {r.conjugation ? <Conjugated how={r.conjugation} language={language} /> : r.steps.length > 0 && <p style={{ fontSize: 13, color: C.muted }}><span lang={language}>{r.matched}</span>: {r.steps.join(", ")}</p>}
           <ol style={{ listStyle: "decimal", paddingLeft: 20, marginTop: 2, display: "grid", gap: 3, lineHeight: 1.4 }}>
             {r.senses.slice(0, 6).map((s, i) => (
               <li key={i}>
