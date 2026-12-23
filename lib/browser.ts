@@ -2,7 +2,7 @@ import type { User } from "./auth";
 import { countViewing, InvalidInput, judge, languageContext, LIMITS, webUrl, type Observed } from "./entries";
 import { languageOfScript, normalizeLanguage } from "./languages";
 import { knownSite, siteAt } from "./places";
-import { lookupVideo, videoItem, youtubeIds } from "./youtube";
+import { lookupVideo, videoItem, youtubeIds, YoutubeRefused, type Video } from "./youtube";
 
 /**
  * Time watched on other sites, reported by the browser extension.
@@ -61,7 +61,12 @@ async function describe(url: string, input: Record<string, unknown>): Promise<Ob
 
   const id = youtubeIds(url)?.video;
   if (id) {
-    const video = await lookupVideo(id);
+    const video = await lookupVideo(id).catch((err: unknown): Video | null => {
+      if (!(err instanceof YoutubeRefused)) throw err;
+      // The page it plays in knows enough to count it by.
+      const title = string(playing.title), channel = string(playing.series) ?? "";
+      return title ? { id, title, channel, seconds: 0, language: null, likelyLanguage: languageOfScript(title) ?? languageOfScript(channel) } : null;
+    });
     if (!video) return null;
     const item = videoItem(video, subtitleLanguage);
     return { ...item, category, library: name, tracks: audio.language ? [audio] : item.tracks };

@@ -100,6 +100,20 @@ describe("time watched in a browser", { skip: !available && "no Postgres on loca
     assert.deepEqual((await dashboard(other, null, 7)).places, [{ name: "TVer", ...by(420, 2) }, { name: "YouTube", ...by(300) }, { name: "YouTube Music", ...by(60) }]);
   });
 
+  it("goes by what the page says when YouTube will not answer Zuke", async () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = async () => new Response("", { status: 429 });
+    try {
+      const watch = (id: string, playing: object | null) => recordBrowsing(user, report({ url: `https://www.youtube.com/watch?v=${id}`, playing }));
+      assert.deepEqual(await watch("refused0001", { title: "朝の散歩", series: "散歩", audio: { language: "ja", name: null } }), { tracked: true, title: "朝の散歩", reason: undefined });
+      assert.match((await watch("refused0002", { title: "夜の散歩", series: "散歩", audio: null })).reason ?? "", /History/);
+      assert.equal((await watch("refused0003", null)).tracked, false);
+      assert.deepEqual(await query("SELECT media_ref, status, seconds FROM entries WHERE title = '朝の散歩' AND user_id = $1", [user.id]), [{ media_ref: { youtube: "refused0001" }, status: "logged", seconds: 120 }]);
+    } finally {
+      globalThis.fetch = real;
+    }
+  });
+
   it("keeps running totals, and refuses nonsense", async () => {
     const watching = report({ url: "https://example.org/a", page: "Cats", playing: { audio: { language: "ja" } }, seconds: 10 });
     await recordBrowsing(user, watching);

@@ -30,6 +30,9 @@ type PlayerResponse = {
   streamingData?: { adaptiveFormats?: { audioTrack?: { id?: string } }[] };
 };
 
+/** YouTube would not say, which is no news about the video. Asking again later can work. */
+export class YoutubeRefused extends Error {}
+
 const ORIGINAL_AUDIO = ".4";
 
 /**
@@ -41,10 +44,15 @@ const ORIGINAL_AUDIO = ".4";
  */
 export function readPlayerResponse(html: string): Video | null {
   const match = /ytInitialPlayerResponse\s*=\s*(\{.*?\});(?:var|<\/script>)/s.exec(html);
-  if (!match) return null;
+  // A page asking for consent or for proof of being human.
+  if (!match) throw new YoutubeRefused("YouTube did not answer about that video.");
   const player = JSON.parse(match[1]!) as PlayerResponse;
   const details = player.videoDetails;
-  if (!details) return null;
+  if (!details) {
+    // Private videos ask for a sign in as well, so only the reason tells the two apart.
+    if (/\bbot\b/i.test(player.playabilityStatus?.reason ?? "")) throw new YoutubeRefused("YouTube did not answer about that video.");
+    return null;
+  }
   const captions = player.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
   const automatic = captions.filter((c) => c.kind === "asr");
   const original = player.streamingData?.adaptiveFormats?.find((f) => f.audioTrack?.id?.endsWith(ORIGINAL_AUDIO))?.audioTrack?.id;
@@ -71,13 +79,13 @@ export function isoDurationSeconds(value: string | undefined): number {
   return m ? Number(m[1] ?? 0) * 86400 + Number(m[2] ?? 0) * 3600 + Number(m[3] ?? 0) * 60 + Number(m[4] ?? 0) : 0;
 }
 
-/** The official API, used only when a key is configured and the page did not work. */
-async function viaApi(id: string): Promise<Video | null> {
+/** The official API, used only when a key is configured and the page did not work. Undefined when it was not asked or did not answer. */
+async function viaApi(id: string): Promise<Video | null | undefined> {
   const key = process.env.YOUTUBE_API_KEY;
-  if (!key) return null;
+  if (!key) return undefined;
   const url = `https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails&id=${id}&key=${encodeURIComponent(key)}`;
   const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
-  if (!res.ok) return null;
+  if (!res.ok) return undefined;
   const item = ((await res.json()) as { items?: ApiVideo[] }).items?.[0];
   if (!item) return null;
   return {
@@ -90,29 +98,42 @@ async function viaApi(id: string): Promise<Video | null> {
   };
 }
 
-// A TV reports the same video every few seconds, so remember recent answers.
-const recent = new Map<string, Video>();
+async function viaPage(id: string): Promise<Video | null> {
+  const res = await fetch(`https://www.youtube.com/watch?v=${id}`, {
+    // The cookie answers the consent page shown in Europe.
+    headers: { "Accept-Language": "en", Cookie: "SOCS=CAI" },
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new YoutubeRefused(`YouTube answered with status ${res.status}.`);
+  return readPlayerResponse(await res.text());
+}
 
+// A TV reports the same video every few seconds, so remember recent answers.
+const recent = new Map<string, { video: Video | null; until: number }>();
+/** A private video can be opened up, and a live stream gets a length once it ends. */
+const CHANGES_MS = 10 * 60_000;
+
+/** Null when the video is private or was removed. Throws when YouTube did not say. */
 export async function lookupVideo(id: string): Promise<Video | null> {
   if (!VIDEO_ID.test(id)) return null;
   const known = recent.get(id);
-  if (known) return known;
+  if (known && known.until > Date.now()) return known.video;
   let video: Video | null = null;
+  let problem: unknown = null;
   try {
-    const res = await fetch(`https://www.youtube.com/watch?v=${id}`, {
-      // The cookie answers the consent page shown in Europe.
-      headers: { "Accept-Language": "en", Cookie: "SOCS=CAI" },
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (res.ok) video = readPlayerResponse(await res.text());
+    video = await viaPage(id);
   } catch (err) {
-    if (!process.env.YOUTUBE_API_KEY) throw err;
+    problem = err;
   }
-  video ??= await viaApi(id);
-  if (video) {
-    if (recent.size > 500) recent.delete(recent.keys().next().value!);
-    recent.set(id, video);
+  if (!video) {
+    const answer = await viaApi(id);
+    if (answer === undefined && problem) throw problem;
+    video = answer ?? null;
   }
+  recent.delete(id);
+  if (recent.size > 500) recent.delete(recent.keys().next().value!);
+  recent.set(id, { video, until: video?.seconds ? Infinity : Date.now() + CHANGES_MS });
   return video;
 }
 
