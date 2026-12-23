@@ -121,6 +121,8 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
       await insertEntry(db, userId, live("track/x", 10, 200));
       return insertEntry(db, userId, live("track/y", 30, 200));
     });
+    // Made once the viewing was over, as live entries are.
+    await query("UPDATE entries SET created_at = occurred_at + (seconds + 60) * interval '1 second' WHERE connection_id = $1", [spotify.id]);
     assert.ok(await deleteEntry(userId, id!));
     const heard = (play: ReturnType<typeof song>) => transaction((db) => alreadyHeard(db, spotify, play));
     assert.equal(await heard(song("track/a", -1.5, 200)), true, "inside the stretch");

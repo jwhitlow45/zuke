@@ -37,14 +37,15 @@ const liveKey = (connection: { id: string; type: string }, key: string) => `${co
 /**
  * Whether a play read later from a player's own list was heard already: logged
  * live, deleted after it was, or inside a longer entry. After a pause, the live
- * entry may begin long before the list says the play ended.
+ * entry may begin long before the list says the play ended. It is made about a
+ * minute after the viewing is over, so one made later than that covers the play.
  */
 export async function alreadyHeard(db: Queryable, connection: { id: string; user_id: string; type: string }, { key, entry }: { key: string; entry: NewEntry }): Promise<boolean> {
   const start = entry.occurred_at;
   const end = new Date(start.getTime() + entry.seconds * 1000);
   const found = await db.query(
     `SELECT 1 FROM entries WHERE user_id = $1 AND connection_id = $2 AND (
-       starts_with(external_id, $3) AND occurred_at BETWEEN $4::timestamptz - interval '30 minutes' AND $5
+       starts_with(external_id, $3) AND occurred_at <= $5 AND (occurred_at >= $4::timestamptz - interval '30 minutes' OR created_at > $4::timestamptz + interval '90 seconds')
        OR occurred_at < $5::timestamptz - interval '30 seconds' AND occurred_at + seconds * interval '1 second' > $4::timestamptz + interval '30 seconds')
      UNION ALL
      SELECT 1 FROM deleted_viewings WHERE user_id = $1 AND starts_with(external_id, $3)

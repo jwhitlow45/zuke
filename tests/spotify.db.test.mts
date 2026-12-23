@@ -50,6 +50,8 @@ describe("listening on Spotify", { skip: !available && "no Postgres on localhost
       const { playing = [], played = [], state } = await spotify.poll(c, context);
       await observe(c, playing, new Date());
       await transaction(async (db) => { for (const play of played) if (!(await alreadyHeard(db, c, play))) await insertEntry(db, userId, play.entry); });
+      // The database has a clock of its own, which is not the one of this story.
+      await query("UPDATE entries SET created_at = $2 WHERE connection_id = $1 AND created_at > $2::timestamptz + interval '1 day'", [c.id, new Date()]);
       c.state = { ...c.state, ...state };
     }
     return query<{ title: string; seconds: number }>("SELECT title, seconds FROM entries WHERE connection_id = $1 ORDER BY occurred_at", [c.id]);
@@ -69,6 +71,14 @@ describe("listening on Spotify", { skip: !available && "no Postgres on localhost
       (minute) => (minute < 4 ? { is_playing: true, item: track("y") } : minute < 14 ? { is_playing: false, item: track("y") } : null),
       (minute) => (minute >= 4 ? [ended("y", 4)] : []));
     assert.equal(heard.length, 1);
+  });
+
+  it("counts a song once that was finished long after it was paused", async () => {
+    const heard = await listen(await connect({ songs: "count" }), 56,
+      (minute) => (minute < 2 || (minute >= 40 && minute < 42) ? { is_playing: true, item: track("p") } : minute < 40 ? { is_playing: false, item: track("p") } : null),
+      (minute) => (minute >= 42 ? [ended("p", 42)] : []));
+    assert.equal(heard.length, 1);
+    assert.ok(Math.abs(heard[0]!.seconds - 4 * 60) <= 40, `${heard[0]!.seconds}`);
   });
 
   it("still finds songs that only the list knows about", async () => {
