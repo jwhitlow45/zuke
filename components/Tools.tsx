@@ -1,0 +1,112 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
+import { Icon, ICON } from "./Icon";
+
+/** What the items of every list are built from, so that a row looks and works the same on each page. */
+
+/** An item that opens in place. `head` is what it always shows, and `behind` is drawn under the whole of it. */
+export function OpenRow({ open, onToggle, head, behind, columns, style, children }: { open: boolean; onToggle: () => void; head: ReactNode; behind?: ReactNode; columns?: string; style?: CSSProperties; children: ReactNode }) {
+  return (
+    <li style={style}>
+      {behind}
+      <button type="button" className="tap-row row-button" aria-expanded={open} onClick={onToggle} style={columns ? { gridTemplateColumns: columns, gap: 10, alignItems: "center" } : undefined}>{head}</button>
+      {open && <div className="unfold row-body"><div>{children}</div></div>}
+    </li>
+  );
+}
+
+/** What can be done with one item, on one line even on a small phone: what people do most in words, the rest as icons at the end. */
+export function Actions({ tools, children }: { tools: ReactNode; children?: ReactNode }) {
+  return <div className="actions">{children}<span className="tools">{tools}</span></div>;
+}
+
+/**
+ * A choice on a line of its own: what it is about at the start, what is chosen
+ * at the end. The `select` inside is see-through and covers the line, so a tap
+ * anywhere opens it, and the value lines up without relying on how wide each
+ * browser makes a select. `idle` is for a value that changes nothing, such as Any in a filter.
+ */
+export function Pick({ label, value, idle, children }: { label: ReactNode; value: string; idle?: boolean; children: ReactNode }) {
+  return <label className="panel-line pick" data-idle={idle || undefined}><span>{label}</span><span className="picked" aria-hidden><span className="one-line">{value}</span><Icon d={ICON.pick} size={16} /></span>{children}</label>;
+}
+
+type Going = { icon?: string; after?: string; children: ReactNode } & (Omit<ComponentProps<typeof Link>, "children"> | Omit<ComponentProps<"button">, "children">);
+
+/** An action in words, colored and without a box, so the line reads as one with the icons at its end. With `href` it is a link. */
+export function Action({ icon, after, children, ...rest }: Going) {
+  const inside = <>{icon && <Icon d={icon} size={16} />}<span>{children}</span>{after && <Icon d={after} size={15} />}</>;
+  return "href" in rest ? <Link className="action" {...rest}>{inside}</Link> : <button type="button" className="action" {...(rest as ComponentProps<"button">)}>{inside}</button>;
+}
+
+/** An action plain enough to need no words. Its name is read out, and shows under a mouse. */
+export function Tool({ name, icon, size = 20, weight, className, children, ...rest }: {
+  name: string; size?: number; weight?: number;
+  /** One of `ICON`. Something drawn in another way goes inside instead. */
+  icon?: string;
+} & Omit<ComponentProps<"button">, "name">) {
+  // A new icon is drawn anew, so whatever moves it in plays again.
+  return <button type="button" className={className ? `round ${className}` : "round"} aria-label={name} title={name} {...rest}>{icon ? <Icon key={icon} d={icon} size={size} weight={weight} /> : children}</button>;
+}
+
+/** A quick double tap is one tap to whoever makes it, not a yes to a question they have not seen. */
+const TOO_SOON = 350;
+
+/**
+ * Takes a second tap, unless `ask` is off. The check takes the trash can's
+ * place at the same size, so that tap lands where the first did. Tapping
+ * anything else puts the trash can back.
+ */
+export function RemoveTool({ verb = "Remove", of, ask = true, onAsk, onRemove, disabled }: {
+  verb?: string;
+  /** Names the item, where the rows are not opened one by one. */
+  of?: string;
+  ask?: boolean;
+  /** For a row that says what goes along with it while it asks. */
+  onAsk?: (asking: boolean) => void;
+  onRemove: () => void; disabled?: boolean;
+}) {
+  const button = useRef<HTMLSpanElement>(null);
+  const [asking, setAsking] = useState(false);
+  const since = useRef(0);
+  const told = useRef(onAsk);
+  told.current = onAsk;
+  const turn = (on: boolean) => { since.current = Date.now(); setAsking(on); told.current?.(on); };
+  useEffect(() => {
+    if (!asking) return;
+    const elsewhere = (e: MouseEvent) => { if (!button.current?.contains(e.target as Node)) { setAsking(false); told.current?.(false); } };
+    document.addEventListener("click", elsewhere, true);
+    return () => document.removeEventListener("click", elsewhere, true);
+  }, [asking]);
+  const name = asking ? `Confirm ${verb.toLowerCase()}` : verb;
+  return (
+    <span ref={button}>
+      <Tool
+        name={name} aria-label={of ? `${name}: ${of}` : name} icon={asking ? ICON.check : ICON.trash} weight={asking ? 2.6 : undefined} className={asking ? "remove armed" : "remove"} disabled={disabled}
+        onClick={() => { if (ask && !asking) turn(true); else if (!ask || Date.now() - since.current > TOO_SOON) onRemove(); }}
+      />
+    </span>
+  );
+}
+
+/** One less, one more. Without `onLess` or `onMore` there is nothing further that way. */
+export function Stepper({ label, less, more, onLess, onMore, children }: { label: string; less: string; more: string; onLess?: () => void; onMore?: () => void; children: ReactNode }) {
+  return (
+    <span className="stepper" role="group" aria-label={label}>
+      <button type="button" aria-label={less} title={less} disabled={!onLess} onClick={onLess}><Icon d={ICON.minus} size={18} weight={2.4} /></button>
+      <span role="status">{children}</span>
+      <button type="button" aria-label={more} title={more} disabled={!onMore} onClick={onMore}><Icon d={ICON.plus} size={18} weight={2.4} /></button>
+    </span>
+  );
+}
+
+/** Shows nothing where the clipboard does not work, which is anywhere but https and localhost. The text beside it can always be selected. */
+export function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  // Asked after the first render, because this is also drawn on the server.
+  const [works, setWorks] = useState(false);
+  useEffect(() => setWorks(Boolean(navigator.clipboard)), []);
+  if (!works) return null;
+  return <Action icon={copied ? ICON.check : ICON.copy} style={{ justifySelf: "start" }} onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true))}>{copied ? "Copied" : "Copy"}</Action>;
+}

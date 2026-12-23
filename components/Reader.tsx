@@ -16,11 +16,12 @@ import { api, type ApiError } from "./api";
 import { BottomSheet } from "./BottomSheet";
 import { Conjugated } from "./Conjugated";
 import { ConjugationTable, TableButton } from "./ConjugationTable";
-import { Icon, ICON } from "./Icon";
+import { ICON } from "./Icon";
 import { MarkButton } from "./MarkButton";
 import { Filling, Quiet, Soon } from "./Lively";
 import { BigVideoIcon, FullScreenIcon, ScreenContext, SubtitlesIcon, onItsSide, typing, useBigVideo, useFullScreen, useSubtitlePrefs, type ScreenState } from "./Screen";
 import { closeCorner, useShown, useWhere } from "./Stage";
+import { Tool } from "./Tools";
 import { Card, Empty, Notice, Readings } from "./ui";
 
 /**
@@ -210,7 +211,7 @@ const CLOSE_ROOM = "var(--close-room, 48px)";
 /** A bookmark, filled in the color saved words have in the transcript. `sure` when the next tap removes the word. */
 function SaveButton({ saved, sure, onClick }: { saved: boolean; sure: boolean; onClick: () => void }) {
   const label = !saved ? "Save" : sure ? "Remove?" : "Saved";
-  return <button type="button" className={saved && sure ? "round save-button armed" : "round save-button"} aria-label={label} title={label} aria-pressed={saved} onClick={onClick}><Icon key={label} d={saved && sure ? ICON.check : ICON.save} size={22} weight={2} /></button>;
+  return <Tool key={label} name={label} icon={saved && sure ? ICON.check : ICON.save} size={22} weight={2} className={saved && sure ? "save-button armed" : "save-button"} aria-pressed={saved} onClick={onClick} />;
 }
 
 function Definition({ results, ready, error, language, known, onSave, onMark, below = false }: {
@@ -674,24 +675,22 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
                 {drawOver && <Link href={corner.href} className="corner-picture" aria-hidden tabIndex={-1} />}
                 <div className="corner-row">
                   <Link href={corner.href} className="corner-title">{corner.title}</Link>
-                  <button type="button" className="round" aria-label={playing ? "Pause" : "Play"} title={playing ? "Pause" : "Play"} onClick={() => { if (controls.wanted()) controls.pause(); else controls.play(); }}><Icon d={playing ? ICON.pause : ICON.play} size={22} /></button>
-                  <button type="button" className="round" aria-label="Close" title="Close" onClick={closeCorner}><Icon d={ICON.cross} size={20} /></button>
+                  <Tool name={playing ? "Pause" : "Play"} icon={playing ? ICON.pause : ICON.play} size={22} onClick={() => { if (controls.wanted()) controls.pause(); else controls.play(); }} />
+                  <Tool name="Close" icon={ICON.cross} onClick={closeCorner} />
                 </div>
               </>
             )}
             {full && !overlay && (
               <div className="screen-side">
-                <button type="button" className="round" aria-label="Leave full screen" title="Leave full screen" onClick={() => exitFull()}><FullScreenIcon full /></button>
+                <Tool name="Leave full screen" onClick={() => exitFull()}><FullScreenIcon full /></Tool>
                 <span style={{ flex: 1 }} />
-                {subtitles.on && available && <button type="button" className="round" aria-label={`Subtitle size: ${subtitles.sizeName}`} title="Subtitle size" onClick={cycleSize} style={{ fontSize: 15 }}>Aa</button>}
-                <button type="button" className="round" aria-label="Subtitles" title="Subtitles" aria-pressed={subtitles.on && available} onClick={toggleSubtitles}><SubtitlesIcon on={subtitles.on && available} /></button>
+                {subtitles.on && available && <Tool name="Subtitle size" aria-label={`Subtitle size: ${subtitles.sizeName}`} onClick={cycleSize} style={{ fontSize: 15 }}>Aa</Tool>}
+                <Tool name="Subtitles" aria-pressed={subtitles.on && available} onClick={toggleSubtitles}><SubtitlesIcon on={subtitles.on && available} /></Tool>
               </div>
             )}
             {lookingUp && (
               <div className="screen-lookup" role="dialog" aria-label="Dictionary" data-below={(drawOver && spot?.below) || undefined}>
-                <button type="button" className="round screen-lookup-close" aria-label="Close" title="Close" onClick={close}>
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg>
-                </button>
+                <Tool name="Close" icon={ICON.cross} className="screen-lookup-close" onClick={close} />
                 {word}
               </div>
             )}
@@ -715,18 +714,18 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
           <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", flex: "none" }}>
             {tools}
             {marked.length > 0 && lines && (
-              <button type="button" className="round" aria-label="Highlight saved words" title="Highlight saved words" aria-pressed={marks} onClick={toggleMarks}>
+              <Tool name="Highlight saved words" aria-pressed={marks} onClick={toggleMarks}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 11l7.5-7.5a1.8 1.8 0 0 1 2.5 0l1.5 1.5a1.8 1.8 0 0 1 0 2.5L13 15M9 11l4 4M9 11l-1.5 3.5 2 2L13 15" /><path className="marker-line" d="M4 21h16" /></svg>
-              </button>
+              </Tool>
             )}
             {/* One control in two halves, so the two letters read as a pair and not as stray text. */}
             <span className="text-size" role="group" aria-label="Text size">
               <button type="button" aria-label="Smaller text" title="Smaller text" disabled={text.smallest} onClick={() => resize(-1)} style={{ fontSize: 13 }}>A</button>
               <button type="button" aria-label="Larger text" title="Larger text" disabled={text.largest} onClick={() => resize(1)} style={{ fontSize: 19 }}>A</button>
             </span>
-            <button type="button" className="round when-upright" aria-label="Maximize video" title="Maximize video" aria-pressed={bigVideo.big} onClick={bigVideo.toggle}>
+            <Tool name="Maximize video" className="when-upright" aria-pressed={bigVideo.big} onClick={bigVideo.toggle}>
               <span key={String(bigVideo.big)} className={bigVideo.pressed ? "pop-in" : undefined} style={{ display: "grid" }}><BigVideoIcon big={bigVideo.big} /></span>
-            </button>
+            </Tool>
           </span>
         </div>
         {lines === undefined ? <Filling label="Getting the transcript" /> : lines === null ? <div style={{ padding: "4px 8px 8px" }}><Quiet>{missing}</Quiet></div> : (

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Icon, ICON } from "./Icon";
 
 /** Returns to the page before this one, or to `href` when Zuke was opened right here. With `always`, it goes to `href` every time. */
 export function Back({ href, always }: { href: string; always?: boolean }) {
@@ -18,7 +19,7 @@ export function Back({ href, always }: { href: string; always?: boolean }) {
         router.back();
       }}
     >
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 5l-7 7 7 7" /></svg>
+      <Icon d={ICON.back} size={24} />
     </Link>
   );
 }

@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { LAND, onSide, straighten, type Still } from "@/lib/turning";
+import { Tool } from "./Tools";
 
 /**
  * Full screen for a video together with its subtitles and a word looked up.
@@ -393,8 +394,8 @@ export function FullScreenButton() {
   if (!screen) return null;
   const label = screen.full ? "Leave full screen" : "Full screen";
   return (
-    <button type="button" className="round" aria-label={label} title={label} onClick={screen.toggle} style={{ flex: "none" }}>
+    <Tool name={label} onClick={screen.toggle} style={{ flex: "none" }}>
       <FullScreenIcon full={Boolean(screen.full)} />
-    </button>
+    </Tool>
   );
 }

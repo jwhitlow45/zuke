@@ -13,10 +13,10 @@ export function GoalSlider({ label, note, minutes, onChange, big, aside }: { lab
   const text = minutes ? duration(minutes * 60) : "No goal";
   return (
     <div>
-      <div style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, lineHeight: 1.5 }}>
         <span style={{ marginRight: "auto", minWidth: 0 }}><strong>{label}</strong> {note && <span style={{ fontSize: 14, color: C.muted }}>{note}</span>}</span>
         <strong style={{ fontSize: big ? 28 : 20, letterSpacing: "-0.03em", whiteSpace: "nowrap" }}>{text}</strong>
-        {aside}
+        {aside && <span className="tools" style={{ margin: "-6px -10px -6px -6px" }}>{aside}</span>}
       </div>
       <input type="range" aria-label={`${label}, goal for each day`} aria-valuetext={minutes ? `${text} a day` : text} min={0} max={steps.length - 1} step={1} value={steps.indexOf(minutes)} onChange={(e) => onChange(steps[Number(e.target.value)]!)} style={{ display: "block" }} />
     </div>

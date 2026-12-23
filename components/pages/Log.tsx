@@ -13,6 +13,7 @@ import { api } from "../api";
 import { EntryForm, emptyDraft, type Draft } from "../EntryForm";
 import { Icon, ICON } from "../Icon";
 import { Tiny } from "../Lively";
+import { Action, Stepper } from "../Tools";
 import { Card, Notice, PageTitle } from "../ui";
 import { useAction } from "../useAction";
 import { newSession } from "../useViewing";
@@ -55,7 +56,7 @@ function Timer({ onStop, onDiscard }: { onStop: (timer: Timed) => void; onDiscar
     addEventListener("storage", follow);
     return () => { clearInterval(tick); removeEventListener("storage", follow); };
   }, []);
-  if (!timer) return <button type="button" className="button small" onClick={() => change({ started: Date.now() })}><Icon d={ICON.timer} size={16} />Start a timer</button>;
+  if (!timer) return <Action icon={ICON.timer} onClick={() => change({ started: Date.now() })}>Start a timer</Action>;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
       {/* Says the time is still going, even when the seconds are out of sight. */}
@@ -67,7 +68,7 @@ function Timer({ onStop, onDiscard }: { onStop: (timer: Timed) => void; onDiscar
           Stop
         </button>
       )}
-      <button type="button" className="button small quiet" onClick={() => { change(null); if (timer.stopped) onDiscard(); }}>Discard</button>
+      <Action style={{ marginLeft: 8 }} onClick={() => { change(null); if (timer.stopped) onDiscard(); }}>Discard</Action>
     </div>
   );
 }
@@ -84,9 +85,7 @@ function Episodes({ info, onUse }: { info: LinkInfo; onUse: (count: number) => v
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
       <span style={{ fontWeight: 600, fontSize: 14, flex: 1 }}>Episodes watched{info.episodes ? ` (of\u00a0${info.episodes})` : ""}</span>
-      <button type="button" className="button small" aria-label="One fewer" onClick={() => pick(count - 1)}>−</button>
-      <strong style={{ minWidth: 24, textAlign: "center", fontVariantNumeric: "tabular-nums" }}>{count}</strong>
-      <button type="button" className="button small" aria-label="One more" onClick={() => pick(count + 1)}>+</button>
+      <Stepper label="Episodes watched" less="One fewer" more="One more" onLess={count > 1 ? () => pick(count - 1) : undefined} onMore={count < most ? () => pick(count + 1) : undefined}>{count}</Stepper>
     </div>
   );
 }
@@ -215,15 +214,14 @@ export function Log({ languages, places, timezone, recent, shared }: { languages
               </div>
             )}
             {(info?.kind === "playlist" || info?.kind === "choices") && info.choices && (
-              <ul style={{ marginTop: 14, maxHeight: 340, overflowY: "auto" }}>
+              <ul className="rows scroll-list" style={{ marginTop: 14, maxHeight: 340 }}>
                 {info.choices.map((c, i) => (
-                  <li key={i} style={{ borderTop: `1px solid ${C.line}` }}>
+                  <li key={i}>
                     <button
-                      type="button"
-                      style={{ width: "100%", border: 0, background: "none", textAlign: "left", padding: "10px 2px", display: "flex", gap: 12, minHeight: 44 }}
+                      type="button" className="tap-row row-button" style={{ gridTemplateColumns: "minmax(0, 1fr) auto", gap: 12, minHeight: 44, alignItems: "center" }}
                       onClick={() => (info.kind === "playlist" && c.url ? (setLink(c.url), void look(c.url)) : fill(fromInfo(info, { title: c.title, series: info.title, minutes: minutes(c.seconds), url: c.url ?? info.url }), CHOICES))}
                     >
-                      <span style={{ flex: 1 }}>{c.title}</span>
+                      <span style={{ overflowWrap: "anywhere" }}>{c.title}</span>
                       <span style={{ color: C.muted }}>{c.seconds ? duration(c.seconds) : ""}</span>
                     </button>
                   </li>

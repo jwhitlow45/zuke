@@ -18,7 +18,8 @@ import { seenShelves, seeShelves } from "../seenShelves";
 import { PlayerControls } from "../PlayerControls";
 import { Reader } from "../Reader";
 import { SubtitleOptions } from "../SubtitleOptions";
-import { Icon, ICON } from "../Icon";
+import { ICON } from "../Icon";
+import { Action, Tool } from "../Tools";
 import { Card, Notice } from "../ui";
 import { closeCorner, inCorner, useWhere } from "../Stage";
 import { inSystemWindow, onSystemWindow, toggleSystemWindow } from "../systemWindow";
@@ -400,7 +401,7 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
           <div style={{ display: "flex", alignItems: "center" }}>
             <Back href={item.show ? `/watch?c=${connection}&show=${item.show}` : "/watch"} always />
             <h1 className="clamp" title={name} style={{ fontSize: 17, overflowWrap: "anywhere", flex: 1 }}>{item.title}</h1>
-            {next && <Link href={link(connection, next)} className="button small" title={next.title} style={{ flex: "none", marginLeft: 8 }}>Next</Link>}
+            {next && <Action after={ICON.forward} href={link(connection, next)} title={next.title} style={{ marginLeft: 12 }}>Next</Action>}
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, fontSize: 14, color: C.muted }}>
             {audio.length > 1 ? (
@@ -415,9 +416,7 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
       lines={transcript === undefined ? undefined : lines}
       missing={<>{transcriptError ?? `This has no ${languageName(language)} subtitles.`} <button type="button" className="link" onClick={() => setOptions(true)}>Add{"\u00a0"}some</button></>}
       tools={
-        <button type="button" className="round" aria-label="Subtitle options" title="Subtitle options" aria-expanded={options} onClick={() => setOptions(!options)}>
-          <Icon d={ICON.subtitles} size={20} />
-        </button>
+        <Tool name="Subtitle options" icon={ICON.subtitles} aria-expanded={options} onClick={() => setOptions(!options)} />
       }
       panel={options ? {
         label: "Subtitle options", onClose: () => { setOptions(false); setMatching(false); },

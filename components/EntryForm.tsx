@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CATEGORIES, CATEGORY_LABELS, SPEAKING_PRESETS, STUDY_PRESETS, type Category } from "@/lib/categories";
+import { SPEAKING_PRESETS, STUDY_PRESETS, type Category } from "@/lib/categories";
 import { C, CATEGORY_COLOR } from "@/lib/theme";
 import { duration } from "@/lib/format";
 import { knownSite, placeNamed, siteAt } from "@/lib/places";
 import { fromWallClock } from "@/lib/time";
-import { KindIcon } from "./KindIcon";
+import { KindTiles } from "./KindIcon";
 import { LanguageSelect } from "./LanguageSelect";
 import { PlaceSelect } from "./PlaceSelect";
 import { SeriesField } from "./SeriesField";
@@ -106,17 +106,7 @@ export function EntryForm({ draft, languages, places, timezone, submitLabel, onS
         );
       }}
     >
-      <fieldset style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-        <legend className="sr-only">Kind</legend>
-        <div className="kinds">
-          {CATEGORIES.map((c) => (
-            <button type="button" key={c} aria-pressed={d.category === c} onClick={() => set({ category: c, kindChosen: true })}>
-              <KindIcon kind={c} size={26} />
-              {CATEGORY_LABELS[c]}
-            </button>
-          ))}
-        </div>
-      </fieldset>
+      <KindTiles value={d.category} onPick={(category) => set({ category, kindChosen: true })} />
 
       <Field label="Title"><input className="field" value={d.title} onChange={(e) => set({ title: e.target.value })} maxLength={300} required /></Field>
       {presets.length > 0 && (

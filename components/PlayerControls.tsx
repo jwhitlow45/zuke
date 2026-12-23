@@ -6,6 +6,7 @@ import type { Controls } from "./Reader";
 import { FullScreenIcon, SubtitlesIcon, typing, useScreen } from "./Screen";
 import { useShown } from "./Stage";
 import { hasSystemWindow, toggleSystemWindow } from "./systemWindow";
+import { Tool } from "./Tools";
 
 /**
  * Buttons over a library video. The browser's own would bring their own full
@@ -183,24 +184,24 @@ export function PlayerControls({ video, controls, playing, position, length, onS
           onPointerUp={commit} onPointerCancel={commit} onBlur={commit}
         />
         <div className="player-row">
-          {mouse && <button type="button" className="round" aria-label={paused ? "Play" : "Pause"} onClick={toggle}>{icon(paused ? PLAY : PAUSE, paused)}</button>}
+          {mouse && <Tool name={paused ? "Play" : "Pause"} onClick={toggle}>{icon(paused ? PLAY : PAUSE, paused)}</Tool>}
           <span className="player-time">{clock(now)}<span style={{ opacity: 0.7 }}> / {clock(total)}</span></span>
           <span style={{ flex: 1 }} />
-          <button type="button" className="round player-speed" aria-label={`Speed: ${speedName(rate)}`} title="Playback speed" onClick={() => { nextSpeed(); poke(); }}>{speedName(rate)}</button>
+          <Tool name="Playback speed" className="player-speed" aria-label={`Speed: ${speedName(rate)}`} onClick={() => { nextSpeed(); poke(); }}>{speedName(rate)}</Tool>
           {full && subtitles && (
-            <button type="button" className="round" aria-label="Subtitles" title="Subtitles" aria-pressed={subtitles.on && subtitles.available} onClick={() => { subtitles.toggle(); poke(); }}>
+            <Tool name="Subtitles" aria-pressed={subtitles.on && subtitles.available} onClick={() => { subtitles.toggle(); poke(); }}>
               <SubtitlesIcon on={subtitles.on && subtitles.available} />
-            </button>
+            </Tool>
           )}
           {full && subtitles?.on && subtitles.available && (
-            <button type="button" className="round" aria-label={`Subtitle size: ${subtitles.sizeName}`} title="Subtitle size" onClick={() => { subtitles.cycleSize(); poke(); }} style={{ fontSize: 15 }}>Aa</button>
+            <Tool name="Subtitle size" aria-label={`Subtitle size: ${subtitles.sizeName}`} onClick={() => { subtitles.cycleSize(); poke(); }} style={{ fontSize: 15 }}>Aa</Tool>
           )}
-          {airplay && <button type="button" className="round" aria-label="AirPlay" title="AirPlay" onClick={() => (video.current as AppleVideo | null)?.webkitShowPlaybackTargetPicker?.()}>{icon(AIRPLAY)}</button>}
+          {airplay && <Tool name="AirPlay" onClick={() => (video.current as AppleVideo | null)?.webkitShowPlaybackTargetPicker?.()}>{icon(AIRPLAY)}</Tool>}
           {pip && (
-            <button type="button" className="round" aria-label="Picture in picture" title="Picture in picture" onClick={() => { if (video.current) toggleSystemWindow(video.current); }}>{icon(PIP)}</button>
+            <Tool name="Picture in picture" onClick={() => { if (video.current) toggleSystemWindow(video.current); }}>{icon(PIP)}</Tool>
           )}
-          {mouse && <button type="button" className="round" aria-label={muted ? "Sound on" : "Mute"} title={muted ? "Sound on" : "Mute"} onClick={() => { if (video.current) video.current.muted = !muted; }}>{icon(muted ? SILENT : SOUND)}</button>}
-          {screen && <button type="button" className="round" aria-label={full ? "Leave full screen" : "Full screen"} title={full ? "Leave full screen" : "Full screen"} onClick={screen.toggle}><FullScreenIcon full={full} /></button>}
+          {mouse && <Tool name={muted ? "Sound on" : "Mute"} onClick={() => { if (video.current) video.current.muted = !muted; }}>{icon(muted ? SILENT : SOUND)}</Tool>}
+          {screen && <Tool name={full ? "Leave full screen" : "Full screen"} onClick={screen.toggle}><FullScreenIcon full={full} /></Tool>}
         </div>
       </div>
     </div>

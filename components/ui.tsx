@@ -1,19 +1,20 @@
 import { cloneElement, useId, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { C, R } from "@/lib/theme";
 import { Back } from "./Back";
+import { Icon, ICON } from "./Icon";
 
 /** Small shared pieces. No state, so server and client components can both use them. */
 
 /** Says that a row leads to another page. */
-export const Chevron = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ color: C.muted }}><path d="M9 5l7 7-7 7" /></svg>
-);
+export const Chevron = () => <RowMark d={ICON.forward} />;
+/** What a row does, at its end, all in one column down a list. */
+export const RowMark = ({ d }: { d: string }) => <span className="row-mark"><Icon d={d} size={16} weight={2.4} /></span>;
 
 export function Card({ title, aside, children, style }: { title?: string; aside?: ReactNode; children: ReactNode; style?: CSSProperties }) {
   return (
     <section style={{ background: C.surface, border: `1px solid ${C.line}`, borderRadius: R.card, padding: 16, minWidth: 0, ...style }}>
       {title && (
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, marginBottom: 10 }}>
+        <div className="card-head">
           <h2 style={{ fontSize: 17 }}>{title}</h2>
           {aside}
         </div>

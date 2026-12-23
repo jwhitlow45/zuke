@@ -9,10 +9,18 @@ export const ICON = {
   cross: "M7 7l10 10M17 7L7 17",
   /** Turns back on itself, for doing something again. */
   again: "M4 12a8 8 0 1 0 2.4-5.7M4 3.5V9h5.5",
+  /** The other way around: gets the newest of something. */
+  reload: "M20 12a8 8 0 1 1-2.4-5.7M20 3v5h-5",
+  search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20",
+  filter: "M4 6h16M7 12h10M10 18h4",
   back: "M15 5l-7 7 7 7",
   /** Out through a door. */
   signOut: "M9 20H5.5A1.5 1.5 0 0 1 4 18.5v-13A1.5 1.5 0 0 1 5.5 4H9M15 8l4 4-4 4M19 12H9",
   forward: "M9 5l7 7-7 7",
+  /** Opens what is under it. */
+  more: "M6 9l6 6 6-6",
+  /** Picks one of several, where a single chevron would say that something opens underneath. */
+  pick: "M8 9.5l4-4 4 4M8 14.5l4 4 4-4",
   up: "M12 19.5v-15M5.5 11L12 4.5l6.5 6.5",
   down: "M12 4.5v15M5.5 13l6.5 6.5 6.5-6.5",
   copy: "M9 9h11v11H9zM5 15H4V4h11v1",
@@ -37,6 +45,7 @@ export const ICON = {
   /** Keeps a word. Filled in once it is kept. */
   save: "M7 4h10a1 1 0 0 1 1 1v15l-6-4.4L6 20V5a1 1 0 0 1 1-1z",
   /** A card with lines of writing, for saved words. */
+  deck: "M4.5 9.5h15v10h-15zM6.5 6.5h11M8.5 3.5h7",
   words: "M5 4.5h14v15H5zM8.5 9h7M8.5 12.5h7M8.5 16h4",
 } as const;
 

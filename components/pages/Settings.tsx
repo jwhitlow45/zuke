@@ -11,11 +11,12 @@ import type { Choice } from "@/lib/stats";
 import { C } from "@/lib/theme";
 import { api, ApiError } from "../api";
 import { GoalSlider } from "../GoalSlider";
-import { Icon, ICON } from "../Icon";
+import { ICON } from "../Icon";
 import { LanguageSelect } from "../LanguageSelect";
-import { TimezoneSelect } from "../TimezoneSelect";
+import { TimezoneSelect, zoneLabel } from "../TimezoneSelect";
 import { Segmented } from "../Choice";
-import { Card, Empty, Field, Notice } from "../ui";
+import { Action, Actions, CopyButton, Pick, RemoveTool } from "../Tools";
+import { Card, Empty, Field, Notice, RowMark } from "../ui";
 import { Quiet } from "../Lively";
 import { clearStage } from "../Stage";
 import { ssoNotice } from "../ssoNotice";
@@ -32,26 +33,19 @@ const stack = { display: "grid", gap: 12 } as const;
 
 /** Shown once, since only a hash of it is stored. */
 function Secret({ label, value, note }: { label: string; value: string; note?: ReactNode }) {
-  const [copied, setCopied] = useState(false);
-  // The clipboard only works over https or on localhost, so the text itself can always be selected.
-  const canCopy = typeof navigator !== "undefined" && Boolean(navigator.clipboard);
   return (
     <div style={{ display: "grid", gap: 8 }}>
       <Field label={label} help={note}><input className="field" readOnly value={value} onFocus={(e) => e.currentTarget.select()} style={{ fontFamily: "ui-monospace, monospace", fontSize: 16 }} /></Field>
-      {canCopy && <button type="button" className="button small" style={{ justifySelf: "start" }} onClick={() => void navigator.clipboard.writeText(value).then(() => setCopied(true))}><Icon d={copied ? ICON.check : ICON.copy} size={16} />{copied ? "Copied" : "Copy"}</button>}
+      <CopyButton key={value} text={value} />
     </div>
   );
 }
 
 function Recipe({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  // As above, but asked after the first render, because this one is also drawn on the server.
-  const [canCopy, setCanCopy] = useState(false);
-  useEffect(() => setCanCopy(Boolean(navigator.clipboard)), []);
   return (
     <div style={{ display: "grid", gap: 8, padding: 12, borderRadius: 12, background: C.sunken }}>
       <p style={{ fontSize: 14, color: C.text, overflowWrap: "anywhere", userSelect: "all", WebkitUserSelect: "all" }}>{text}</p>
-      {canCopy && <button type="button" className="button small" style={{ justifySelf: "start" }} onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true))}><Icon d={copied ? ICON.check : ICON.copy} size={16} />{copied ? "Copied" : "Copy"}</button>}
+      <CopyButton text={text} />
     </div>
   );
 }
@@ -61,7 +55,6 @@ const SAVE_AFTER = 600;
 /** Saves by itself a moment after the last change, so a slider can move freely without a request for every step. */
 export function Learning({ user }: { user: User }) {
   const [languages, setLanguages] = useState(user.languages);
-  const [removing, setRemoving] = useState<string | null>(null);
   // Only what changed is sent, so this page cannot undo what another one did meanwhile. Null removes a language.
   const unsent = useRef(new Map<string, number | null>());
   const { save, error } = useSaver(async () => {
@@ -82,16 +75,7 @@ export function Learning({ user }: { user: User }) {
           <GoalSlider
             key={l.language} label={languageName(l.language)} minutes={l.goal_minutes}
             onChange={(minutes) => change(l.language, minutes)}
-            aside={languages.length > 1 && (
-              <button
-                // Quiet until pressed, so two of them do not outshout the goals. The check takes the same spot, so the second tap lands on it.
-                type="button" className={removing === l.language ? "round goal-remove armed" : "round goal-remove"}
-                aria-label={removing === l.language ? `Stop tracking ${languageName(l.language)}` : `Remove ${languageName(l.language)}`} title={removing === l.language ? "Stop tracking" : "Remove"}
-                onClick={() => { if (removing !== l.language) return setRemoving(l.language); setRemoving(null); change(l.language, null); }}
-              >
-                <Icon d={removing === l.language ? ICON.check : ICON.trash} weight={removing === l.language ? 2.6 : 2.2} />
-              </button>
-            )}
+            aside={languages.length > 1 && <RemoveTool of={languageName(l.language)} onRemove={() => change(l.language, null)} />}
           />
         ))}
         <LanguageSelect aria-label="Add a language" extra={[{ value: "", label: "Add a language" }]} value="" onChange={(e) => { const v = e.target.value; if (v && !languages.some((l) => l.language === v)) change(v, 30); }} />
@@ -166,6 +150,8 @@ export function Counting({ choices, show, english }: { choices: Choice[]; show: 
   );
 }
 
+const startOf = (hour: number) => (hour === 0 ? "Midnight" : together(`${hour} am`));
+
 export function Time({ user, timezones }: { user: User; timezones: string[] }) {
   const [timezone, setTimezone] = useState(user.timezone);
   const [hour, setHour] = useState(user.day_start_hour);
@@ -175,16 +161,17 @@ export function Time({ user, timezones }: { user: User; timezones: string[] }) {
     send({ timezone: zone, day_start_hour: start });
   };
   return (
-    <Card>
-      <div style={stack}>
-        <Field label="Time zone"><TimezoneSelect zones={timezones} value={timezone} onChange={(zone) => save(zone, hour)} /></Field>
-        <Field label="New day starts at" help="Decides which day something counts for. Later counts a late night for the evening before.">
-          <select className="field" value={hour} onChange={(e) => save(timezone, Number(e.target.value))}>
-            {Array.from({ length: 7 }, (_, h) => <option key={h} value={h}>{h === 0 ? "Midnight" : together(`${h} am`)}</option>)}
+    <Card style={{ paddingBlock: 4 }}>
+      <Pick label="Time zone" value={zoneLabel(timezone)}><TimezoneSelect className="" zones={timezones} value={timezone} onChange={(zone) => save(zone, hour)} /></Pick>
+      <div style={{ borderTop: `1px solid ${C.line}`, paddingBottom: 12 }}>
+        <Pick label="New day starts at" value={startOf(hour)}>
+          <select value={hour} aria-describedby="day-start" onChange={(e) => save(timezone, Number(e.target.value))}>
+            {Array.from({ length: 7 }, (_, h) => <option key={h} value={h}>{startOf(h)}</option>)}
           </select>
-        </Field>
-        {error && <Notice tone="error">{error}</Notice>}
+        </Pick>
+        <p id="day-start" style={{ fontSize: 13, color: C.muted, textWrap: "pretty" }}>Decides which day something counts for. Later counts a late night for the evening before.</p>
       </div>
+      {error && <Notice tone="error">{error}</Notice>}
     </Card>
   );
 }
@@ -424,11 +411,11 @@ Content-Type: application/json
       {error && <Notice tone="error">{error}</Notice>}
       {tokens.length > 0 && (
         <Card title="Tokens in use" style={{ paddingBottom: 8 }}>
-          <ul>
-            {tokens.map((t, i) => (
-              <li key={t.id} style={{ display: "flex", alignItems: "center", gap: 10, borderTop: i ? `1px solid ${C.line}` : 0, padding: "8px 0" }}>
-                <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{t.name} <span style={{ color: C.muted, fontSize: 14 }}>{t.last_used ? `used ${t.last_used}` : "never used"}</span></span>
-                <button type="button" className="button small danger" disabled={busy} onClick={() => run(async () => { await api(`tokens/${t.id}`, { method: "DELETE" }); setMade(null); setShortcut(null); router.refresh(); })}>Revoke</button>
+          <ul className="rows">
+            {tokens.map((t) => (
+              <li key={t.id} className="fixed-row">
+                <Facts name={t.name} facts={t.last_used ? together(`used ${t.last_used}`) : "never used"} />
+                <Actions tools={<RemoveTool verb="Revoke" of={t.name} disabled={busy} onRemove={() => void run(async () => { await api(`tokens/${t.id}`, { method: "DELETE" }); setMade(null); setShortcut(null); router.refresh(); })} />} />
               </li>
             ))}
           </ul>
@@ -438,32 +425,28 @@ Content-Type: application/json
   );
 }
 
+/** What a row that does not open says: a name, and what is known about it underneath. */
+const Facts = ({ name, facts }: { name: ReactNode; facts: ReactNode }) => <span className="facts"><span>{name}</span>{facts && <small>{facts}</small>}</span>;
+
 export function Rules({ rules, languages }: { rules: Rule[]; languages: string[] }) {
   const router = useRouter();
   const { busy, error, run } = useAction();
   const change = (id: string, choice: string) => run(async () => { await api(`rules/${id}`, { method: "PATCH", body: { choice } }); router.refresh(); });
   if (rules.length === 0) return <Card><Empty>None yet. When the audio language of a show is unclear, Zuke asks once and remembers the answer here.</Empty></Card>;
   return (
-    <Card style={{ padding: "8px 16px" }}>
-      <ul>
-        {rules.map((r, i) => (
-          <li key={r.id} style={{ display: "flex", alignItems: "center", gap: 10, borderTop: i ? `1px solid ${C.line}` : 0, padding: "8px 0" }}>
-            {/* One row each, now that Forget is an icon. The name takes what the controls leave and wraps there. */}
-            <span style={{ flex: "1 1 0", minWidth: 0, overflowWrap: "anywhere" }}>
-              {r.value}
-              {r.scope === "library" && <span style={{ display: "block", color: C.muted, fontSize: 14 }}>Whole library{r.connection ? ` on\u00a0${r.connection}` : ""}</span>}
-            </span>
-            <span style={{ display: "flex", gap: 8, flex: "none" }}>
-              <select className="field" aria-label={`What ${r.value} counts as`} disabled={busy} value={r.action === "skip" ? "skip" : r.language ?? ""} onChange={(e) => change(r.id, e.target.value)}
-                style={{ width: "auto", minHeight: 40, padding: "6px 30px 6px 10px", backgroundPosition: "right 8px center" }}>
+    <Card style={{ padding: "4px 16px" }}>
+      <ul className="rows first-plain">
+        {rules.map((r) => (
+          <li key={r.id} className="fixed-row">
+            <Facts name={r.value} facts={r.scope === "library" && `Whole library${r.connection ? ` on\u00a0${r.connection}` : ""}`} />
+            <span className="plain-select" style={{ fontSize: 14 }}>
+              <select aria-label={`What ${r.value} counts as`} disabled={busy} value={r.action === "skip" ? "skip" : r.language ?? ""} onChange={(e) => change(r.id, e.target.value)}>
                 {/* A language no longer being learned stays visible, so the list says what the rule does now. */}
                 {[...languages, ...(r.language && !languages.includes(r.language) ? [r.language] : [])].map((l) => <option key={l} value={l} disabled={!languages.includes(l)}>{languageName(l)}</option>)}
                 <option value="skip">Not counted</option>
               </select>
-              <button type="button" className="button small bare" aria-label={`Forget ${r.value}`} title="Forget" disabled={busy} style={{ color: C.muted }} onClick={() => run(async () => { await api(`rules/${r.id}`, { method: "DELETE" }); router.refresh(); })}>
-                <Icon d={ICON.trash} />
-              </button>
             </span>
+            <Actions tools={<RemoveTool verb="Forget" of={r.value} disabled={busy} onRemove={() => void run(async () => { await api(`rules/${r.id}`, { method: "DELETE" }); router.refresh(); })} />} />
           </li>
         ))}
       </ul>
@@ -481,24 +464,21 @@ export function People({ members, me }: { members: Member[]; me: string }) {
   return (
     <Card>
       <div style={stack}>
-        <ul style={{ marginTop: -10 }}>
-          {members.map((m, i) => (
-            <li key={m.id} style={{ borderTop: i ? `1px solid ${C.line}` : 0, padding: "10px 0", display: "grid", gap: 8 }}>
-              <span style={{ overflowWrap: "anywhere" }}>{m.username} <span style={{ color: C.muted, fontSize: 14 }}>{confirming === m.id ? "Their whole log goes too" : [m.is_admin ? "admin" : null, !m.password ? "single sign-on only" : m.mfa ? "two-factor on" : "two-factor off"].filter(Boolean).join(", ")}</span></span>
+        <ul className="rows first-plain" style={{ marginTop: -8 }}>
+          {members.map((m) => (
+            <li key={m.id} className="fixed-row">
+              <Facts name={m.username} facts={confirming === m.id ? "Their whole log goes too" : [m.is_admin ? "admin" : null, !m.password ? "single sign-on only" : m.mfa ? "two-factor on" : "two-factor off"].filter(Boolean).join(", ")} />
               {m.id !== me && (
-                <span style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                  <button type="button" className="button small" disabled={busy} onClick={() => make(`users/${m.id}/reset-link`, `Password reset link for ${m.username}`)}>Password reset link</button>
-                  <button type="button" className="button small danger" disabled={busy} onClick={() => (confirming === m.id ? run(async () => { await api(`users/${m.id}`, { method: "DELETE" }); setConfirming(null); router.refresh(); }) : setConfirming(m.id))}>
-                    {confirming === m.id ? "Confirm?" : "Delete"}
-                  </button>
-                </span>
+                <Actions tools={<RemoveTool verb="Delete" of={m.username} disabled={busy} onAsk={(asking) => setConfirming(asking ? m.id : null)} onRemove={() => void run(async () => { await api(`users/${m.id}`, { method: "DELETE" }); setConfirming(null); router.refresh(); })} />}>
+                  <Action aria-label={`Password reset link for ${m.username}`} disabled={busy} onClick={() => make(`users/${m.id}/reset-link`, `Password reset link for ${m.username}`)}><span className="wide-text">Password </span><span className="starts">reset{"\u00a0"}link</span></Action>
+                </Actions>
               )}
             </li>
           ))}
         </ul>
         {link && <Secret label={link.label} value={link.url} note="Works once, for three days." />}
         {error && <Notice tone="error">{error}</Notice>}
-        <button type="button" className="button" style={{ justifySelf: "start" }} disabled={busy} onClick={() => make("invites", "Invitation link")}>Invite someone</button>
+        <Action icon={ICON.plus} style={{ justifySelf: "start", marginBlock: -8 }} disabled={busy} onClick={() => make("invites", "Invitation link")}>Invite someone</Action>
       </div>
     </Card>
   );
@@ -542,7 +522,7 @@ export function Reload({ className }: { className?: string }) {
       >
         <span>{busy ? "Reloading" : "Reload Zuke"}</span>
         <span className="one-line" style={{ color: C.muted, textAlign: "right" }}>Gets the newest version</span>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ color: C.muted }}><path d="M20 12a8 8 0 1 1-2.4-5.7M20 3v5h-5" /></svg>
+        <RowMark d={ICON.reload} />
       </button>
       <RowError>{error}</RowError>
     </>
@@ -556,8 +536,7 @@ export function SignOut({ username, className }: { username: string; className?:
     <>
       <button type="button" className={className} disabled={busy} onClick={() => void run(async () => { await api("logout", { body: {} }).catch(evenSignedOut); clearStage(); router.replace("/login"); router.refresh(); })}>
         <span className="one-line">Sign out of {username}</span>
-        {/* The last column in a settings row, which lines it up with the icons above. A plain button ignores it. */}
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ color: C.muted, gridColumn: 3 }}><path d={ICON.signOut} /></svg>
+        <RowMark d={ICON.signOut} />
       </button>
       <RowError>{error}</RowError>
     </>

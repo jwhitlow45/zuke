@@ -6,6 +6,8 @@ import { useRef, useState } from "react";
 import { plural } from "@/lib/format";
 import { C } from "@/lib/theme";
 import { api } from "../api";
+import { ICON } from "../Icon";
+import { Action } from "../Tools";
 import { Card, Field, Notice } from "../ui";
 import { useAction } from "../useAction";
 
@@ -78,7 +80,7 @@ function Importer({ kind }: { kind: keyof typeof KINDS }) {
         </div>
         {/* The browser's own file box shows a second button and its own words, so it stays hidden behind this one. */}
         <input ref={input} type="file" accept={k.accept} hidden onChange={(e) => { choose(e.target.files?.[0]); e.target.value = ""; }} />
-        <button type="button" className="button small" disabled={busy} onClick={() => input.current?.click()} aria-label={`Choose a file: ${k.title}`}>{file ? "Change" : "Choose file"}</button>
+        <Action icon={file ? ICON.edit : ICON.import} disabled={busy} onClick={() => input.current?.click()} aria-label={`Choose a file: ${k.title}`}>{file ? "Change" : "Choose file"}</Action>
       </div>
       {!file && !result && (
         <details className="more" style={{ fontSize: 14, margin: "-8px 0 -4px" }}>
@@ -116,9 +118,9 @@ export function Import({ waiting, failed }: { waiting: number; failed: { title: 
     <div className="columns">
       {waiting > 0 && <Notice>{plural(waiting, "video")} still being checked.</Notice>}
       <Card>
-        <ul>
-          {kinds.map((kind, i) => (
-            <li key={kind} style={{ borderTop: i ? `1px solid ${C.line}` : 0, padding: `${i ? 12 : 0}px 0 ${i === kinds.length - 1 ? 0 : 12}px` }}><Importer kind={kind} /></li>
+        <ul className="rows first-plain" style={{ marginBlock: -12 }}>
+          {kinds.map((kind) => (
+            <li key={kind} style={{ paddingBlock: 12 }}><Importer kind={kind} /></li>
           ))}
         </ul>
       </Card>

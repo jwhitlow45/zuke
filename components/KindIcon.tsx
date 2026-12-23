@@ -1,4 +1,4 @@
-import type { Category } from "@/lib/categories";
+import { CATEGORIES, CATEGORY_LABELS, type Category } from "@/lib/categories";
 import { CATEGORY_COLOR, muted, ON_CATEGORY } from "@/lib/theme";
 
 const GLYPH: Record<Category, string> = {
@@ -26,5 +26,17 @@ export function KindIcon({ kind, size = 22, faint }: { kind: Category; size?: nu
         {kind === "watching" && <path d="M9.8 8.5v7l5.8-3.5z" fill="var(--glyph)" strokeWidth="1.5" />}
       </g>
     </svg>
+  );
+}
+
+/** One of the five kinds, each with its color. `value` is empty while nothing is chosen, and a tap on the chosen one is passed on too. */
+export function KindTiles({ value, onPick }: { value?: Category; onPick: (kind: Category) => void }) {
+  return (
+    <fieldset style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+      <legend className="sr-only">Kind</legend>
+      <div className="kinds">
+        {CATEGORIES.map((c) => <button type="button" key={c} aria-pressed={value === c} onClick={() => onPick(c)}><KindIcon kind={c} size={26} />{CATEGORY_LABELS[c]}</button>)}
+      </div>
+    </fieldset>
   );
 }

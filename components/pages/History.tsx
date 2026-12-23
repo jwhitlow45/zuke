@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition, type ReactNode } from "react";
-import { CATEGORIES, CATEGORY_LABELS, type Category } from "@/lib/categories";
+import { useRef, useState, useTransition } from "react";
+import { CATEGORY_LABELS, type Category } from "@/lib/categories";
 import { dayLabel, duration, minutesText, plural } from "@/lib/format";
 import { languageName } from "@/lib/languages";
 import type { HistoryOptions, HistoryTotals } from "@/lib/history";
@@ -17,8 +17,9 @@ import { BottomSheet } from "../BottomSheet";
 import { TabStrip } from "../Choice";
 import { EntryForm, type Draft } from "../EntryForm";
 import { Icon, ICON } from "../Icon";
-import { KindIcon } from "../KindIcon";
+import { KindIcon, KindTiles } from "../KindIcon";
 import { Quiet } from "../Lively";
+import { Action, Actions, OpenRow, Pick, RemoveTool, Tool } from "../Tools";
 import { Card, Notice } from "../ui";
 import { useAction } from "../useAction";
 
@@ -59,9 +60,7 @@ const subtitles = (e: HistoryEntry) => (e.subtitle_language === "none" ? "no sub
 function Row({ entry, languages, places, timezone }: { entry: HistoryEntry; languages: string[]; places: string[]; timezone: string }) {
   const router = useRouter();
   const [mode, setMode] = useState<"closed" | "open" | "edit">("closed");
-  const [confirming, setConfirming] = useState(false);
   const { busy, error, run } = useAction();
-  const go = (next: typeof mode) => { setMode(next); setConfirming(false); };
   const draft: Draft = {
     title: entry.title, series: entry.series ?? "", category: entry.category, site: entry.place ?? "", language: entry.language ?? languages[0] ?? "ja", minutes: String(Math.round((entry.seconds / 60) * 10) / 10),
     when: wallClock(new Date(entry.occurred_at), timezone), subtitle_language: entry.subtitle_language ?? "", url: entry.url ?? "", notes: entry.notes ?? "",
@@ -75,12 +74,12 @@ function Row({ entry, languages, places, timezone }: { entry: HistoryEntry; lang
     entry.units ? `${entry.units.toLocaleString("en")} ${entry.unit_name}` : null,
   ].filter(Boolean);
 
+  const opens = entry.open.zuke || entry.open.site;
+  const reason = entry.language_reason && <p style={{ color: C.muted }}>Counted as {languageName(entry.language)}. {entry.language_reason}</p>;
   return (
-    <li style={{ borderTop: `1px solid ${C.line}` }}>
-      <button
-        type="button" className="tap-row" aria-expanded={mode !== "closed"} onClick={() => go(mode === "closed" ? "open" : "closed")}
-        style={{ width: "100%", border: 0, background: "none", textAlign: "left", padding: "7px 0", display: "grid", gridTemplateColumns: "22px minmax(0,1fr) auto", gap: 10, lineHeight: 1.4, alignItems: "start" }}
-      >
+    <OpenRow
+      open={mode !== "closed"} onToggle={() => setMode(mode === "closed" ? "open" : "closed")} columns="22px minmax(0,1fr) auto"
+      head={<>
         <KindIcon kind={entry.category} faint={!entry.counts} />
         <span style={{ minWidth: 0 }}>
           <span className="sr-only">{CATEGORY_LABELS[entry.category]}: </span>
@@ -92,60 +91,51 @@ function Row({ entry, languages, places, timezone }: { entry: HistoryEntry; lang
           <span style={entry.counts ? { fontWeight: 600 } : { color: C.muted }}>{minutesText(entry.minutes, entry.seconds > 0)}</span>
           <span style={{ color: C.muted, fontSize: 13 }}>{entry.at}</span>
         </span>
-      </button>
-      {/* The top padding clears the row's hover highlight, which reaches the row's edge. */}
-      {mode === "open" && (
-        <div style={{ padding: "10px 0 16px 32px", display: "grid", gap: 12, fontSize: 15 }}>
-          {entry.language_reason && <p style={{ color: C.muted }}>Counted as {languageName(entry.language)}. {entry.language_reason}</p>}
-          {entry.notes && <p style={{ whiteSpace: "pre-wrap" }}>{entry.notes}</p>}
-          {error && <Notice tone="error">{error}</Notice>}
-          <div className="entry-actions">
-            {entry.open.zuke && <Link className="button small" href={entry.open.zuke}><Icon d={ICON.play} size={15} /><span><span className="wide-text">Open in </span>Zuke</span></Link>}
-            {entry.open.site && <a className="button small" href={entry.open.site.url} target="_blank" rel="noreferrer"><span><span className="wide-text">Open in </span>{entry.open.site.name}</span><Icon d={ICON.away} size={15} /></a>}
-            {/* Changing the entry sits apart from going to what it was, at the end of the row. */}
-            <span style={{ display: "flex", gap: "inherit", marginLeft: "auto" }}>
-              <button type="button" className="button small bare" aria-label="Edit" title="Edit" onClick={() => go("edit")}><Icon d={ICON.edit} /></button>
-              <button
-                // The check takes the trash can's place at the same width, so the second tap lands where the first did.
-                type="button" className={confirming ? "button small danger bare armed" : "button small danger bare"} disabled={busy}
-                aria-label={confirming ? "Confirm delete" : "Delete"} title={confirming ? "Confirm delete" : "Delete"}
-                onClick={() => (confirming ? run(async () => { await api(`entries/${entry.id}`, { method: "DELETE" }); router.refresh(); }) : setConfirming(true))}
-              >
-                <Icon d={confirming ? ICON.check : ICON.trash} weight={confirming ? 2.6 : 2.2} />
-              </button>
-            </span>
-          </div>
-        </div>
-      )}
-      {mode === "edit" && (
-        <div style={{ padding: "4px 0 20px" }}>
+      </>}
+    >
+      {mode === "edit" ? (
+        <div style={{ paddingBottom: 10 }}>
           <EntryForm
-            languages={languages} places={places} timezone={timezone} submitLabel="Save changes" draft={draft} onCancel={() => go("open")}
+            languages={languages} places={places} timezone={timezone} submitLabel="Save changes" draft={draft} onCancel={() => setMode("open")}
             onSubmit={async (body, typed) => {
               // The boxes show less than is stored, so what was not touched goes back exactly as it came.
               const kept = { ...(typed.minutes === draft.minutes && { seconds: entry.seconds, keep_seconds: true }), ...(typed.when === draft.when && { occurred_at: entry.occurred_at }), ...(typed.site === draft.site && { site: entry.site }), units: entry.units, unit_name: entry.unit_name };
               await api(`entries/${entry.id}`, { method: "PATCH", body: { ...body, ...kept } });
-              go("closed");
+              setMode("closed");
               router.refresh();
             }}
           />
         </div>
+      ) : (
+        <div style={{ paddingLeft: 32, display: "grid", gap: 8, fontSize: 15 }}>
+          {opens && reason}
+          {entry.notes && <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{entry.notes}</p>}
+          {error && <Notice tone="error">{error}</Notice>}
+          <Actions
+            tools={<>
+              <Tool name="Edit" icon={ICON.edit} onClick={() => setMode("edit")} />
+              <RemoveTool verb="Delete" disabled={busy} onRemove={() => void run(async () => { await api(`entries/${entry.id}`, { method: "DELETE" }); router.refresh(); })} />
+            </>}
+          >
+            {entry.open.zuke && <Action icon={ICON.play} href={entry.open.zuke}><span className="wide-text">Open in </span>Zuke</Action>}
+            {entry.open.site && <Action after={ICON.away} href={entry.open.site.url} target="_blank" rel="noreferrer"><span className="wide-text">Open in </span>{entry.open.site.name}</Action>}
+            {/* With nowhere to go, the reason shares the line rather than leaving it empty. */}
+            {!opens && reason}
+          </Actions>
+        </div>
       )}
-    </li>
+    </OpenRow>
   );
 }
 
 export function Tabs({ current, reviewCount }: { current: "history" | "review" | "skipped"; reviewCount: number }) {
   const tabs = [
     { id: "history", href: "/history", label: "Logged" },
-    { id: "review", href: "/review", label: "To check", badge: reviewCount > 0 && <span className="count">{reviewCount > 99 ? "99+" : reviewCount}</span> },
+    { id: "review", href: "/review", label: "Review", badge: reviewCount > 0 && <span className="count">{reviewCount > 99 ? "99+" : reviewCount}</span> },
     { id: "skipped", href: "/review?show=skipped", label: "Skipped" },
   ];
   return <TabStrip label="Entries" tabs={tabs} current={current} style={{ marginBottom: 12 }} />;
 }
-
-const FILTER = "M4 6h16M7 12h10M10 18h4";
-const MAGNIFIER = "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20";
 
 export function History({ entries, languages, places, timezone, filter, totals, options, page, hasMore }: {
   entries: HistoryEntry[]; languages: string[]; places: string[]; timezone: string;
@@ -164,12 +154,12 @@ export function History({ entries, languages, places, timezone, filter, totals, 
         <div className="search-field">
           <input className="field" type="search" name="q" defaultValue={filter.q} placeholder="Search titles and series" aria-label="Search titles and series" />
           <button className="round" aria-label="Search">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d={MAGNIFIER} /></svg>
+            <Icon d={ICON.search} size={20} />
           </button>
         </div>
         {kept.map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
         <button ref={opener} type="button" className="button icon-button" data-on={parts.length > 0 || undefined} aria-haspopup="dialog" aria-label={parts.length ? `Filters, ${parts.length} on` : "Filters"} onClick={() => setChoosing(true)}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d={FILTER} /></svg>
+          <Icon d={ICON.filter} size={20} />
           {parts.length > 0 && <span key={parts.length} className="pop-in" aria-hidden>{parts.length}</span>}
         </button>
       </form>
@@ -188,7 +178,7 @@ export function History({ entries, languages, places, timezone, filter, totals, 
           <p role="status" style={{ color: C.muted, fontSize: 14 }}>
             {[plural(totals.count, "entry", "entries"), totals.seconds || !totals.uncounted ? duration(totals.seconds) : null, totals.uncounted ? `${duration(totals.uncounted)}${"\u00a0"}not${"\u00a0"}counted` : null].filter(Boolean).join(" · ")}
           </p>
-          {parts.length > 1 && <Link href={historyHref(searchOnly(filter))} scroll={false} style={{ fontSize: 14, fontWeight: 600, textDecoration: "none" }}>Clear filters</Link>}
+          {parts.length > 1 && <Action href={historyHref(searchOnly(filter))} scroll={false}>Clear filters</Action>}
         </div>
       )}
       {entries.length === 0 && (
@@ -201,25 +191,20 @@ export function History({ entries, languages, places, timezone, filter, totals, 
       <div className="columns">
         {[...days].map(([day, list]) => (
           <Card key={day} title={dayLabel(day, { weekday: "short", month: "short", day: "numeric", year: "numeric" })} aside={<span style={{ color: C.muted, fontVariantNumeric: "tabular-nums" }}>{minutesText(list[0]!.day_minutes, list[0]!.day_seconds > 0)}</span>} style={{ paddingBottom: 8 }}>
-            <ul>{list.map((e) => <Row key={e.id} entry={e} languages={languages} places={places} timezone={timezone} />)}</ul>
+            <ul className="rows">{list.map((e) => <Row key={e.id} entry={e} languages={languages} places={places} timezone={timezone} />)}</ul>
           </Card>
         ))}
       </div>
       {(page > 1 || hasMore) && (
         <div style={{ display: "flex", justifyContent: "space-between", marginTop: 18 }}>
-          {page > 1 ? <Link className="button" href={historyHref(filter, page - 1)}><Icon d={ICON.back} />Newer</Link> : <span />}
-          {hasMore && <Link className="button" href={historyHref(filter, page + 1)}>Older<Icon d={ICON.forward} /></Link>}
+          {page > 1 ? <Action icon={ICON.back} href={historyHref(filter, page - 1)}>Newer</Action> : <span />}
+          {hasMore && <Action after={ICON.forward} href={historyHref(filter, page + 1)}>Older</Action>}
         </div>
       )}
       {choosing && <FilterSheet filter={filter} totals={totals} options={options} languages={languages} onClose={() => { setChoosing(false); opener.current?.focus(); }} />}
     </>
   );
 }
-
-/** A chip with a mark of its own, such as a kind's color, keeps it when chosen instead of showing a check. */
-const FilterChip = ({ on, onClick, mark, children }: { on: boolean; onClick: () => void; mark?: ReactNode; children: ReactNode }) => (
-  <button type="button" className={mark ? "filter-chip marked" : "filter-chip"} aria-pressed={on} onClick={onClick}>{mark ?? (on && <Icon d={ICON.check} size={16} weight={2.6} />)}{children}</button>
-);
 
 /**
  * Every change shows at once, so the count on the button below is always what
@@ -237,9 +222,14 @@ function FilterSheet({ filter, totals, options, languages, onClose }: { filter: 
     moved.current = true;
     startTransition(() => (first ? router.push(href, { scroll: false }) : router.replace(href, { scroll: false })));
   };
-  const pick = <K extends keyof HistoryFilter>(key: K, value: HistoryFilter[K]) => change({ ...draft, [key]: draft[key] === value ? undefined : value });
   const subtitles = subtitleOrder(options.subtitles, languages);
   const watching = !draft.kind || draft.kind === "watching";
+  // Only what tells entries apart is worth asking about.
+  const lines = ([
+    { key: "subs", name: "Subtitles", options: watching ? subtitles.map((v) => ({ value: v, label: v === "none" ? "None" : v === "unknown" ? "Not known" : languageName(v) })) : [] },
+    { key: "language", name: "Language", options: options.languages.length > 1 ? options.languages.map((v) => ({ value: v, label: languageName(v) })) : [] },
+    { key: "counted", name: "Time", options: options.leavesOut ? [{ value: "yes", label: "Counted" }, { value: "no", label: "Not counted" }] : [] },
+  ] as const).filter((l) => l.options.length > 0);
   const placeValue = (place: string, way?: Way) => JSON.stringify([place, way ?? ""]);
   const on = filterParts(draft).length > 0;
   return (
@@ -249,7 +239,7 @@ function FilterSheet({ filter, totals, options, languages, onClose }: { filter: 
           <div className="filters-head" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: 36 }}>
             {/* The sheet opens with this in focus. The first field would be the date, and a phone would open its picker. */}
             <h2 tabIndex={-1} ref={(el) => el?.setAttribute("autofocus", "")} style={{ fontSize: 19, outline: "none" }}>Filters</h2>
-            {on && <button type="button" className="button quiet small" style={{ marginRight: -14 }} onClick={() => change(searchOnly(draft))}>Clear</button>}
+            {on && <Action onClick={() => change(searchOnly(draft))}>Clear</Action>}
           </div>
           <fieldset>
             <legend>Days</legend>
@@ -258,56 +248,31 @@ function FilterSheet({ filter, totals, options, languages, onClose }: { filter: 
               <label><span className="hint">To</span><input className="field" type="date" value={draft.to ?? ""} min={draft.from} onChange={(e) => change({ ...draft, to: e.target.value || undefined })} /></label>
             </div>
           </fieldset>
-          <fieldset>
-            <legend>Kind</legend>
-            {/* Any is a choice of its own, so the group always shows what it lets through. */}
-            <div className="chip-wrap">
-              <FilterChip on={!draft.kind} onClick={() => change({ ...draft, kind: undefined })} mark={<></>}>Any</FilterChip>
-              {CATEGORIES.map((c) => (
-                <FilterChip key={c} on={draft.kind === c} onClick={() => change({ ...draft, kind: draft.kind === c ? undefined : c, ...(c !== "watching" && draft.kind !== c && { subs: undefined }) })} mark={<KindIcon kind={c} size={20} />}>
-                  {CATEGORY_LABELS[c]}
-                </FilterChip>
+          <KindTiles value={draft.kind} onPick={(c) => change({ ...draft, kind: draft.kind === c ? undefined : c, ...(c !== "watching" && draft.kind !== c && { subs: undefined }) })} />
+          {(options.places.length > 0 || lines.length > 0) && (
+            <div className="panel roomy">
+              {options.places.length > 0 && (
+                <Pick label="Where" idle={!draft.place} value={draft.place ? filterParts({ place: draft.place, way: draft.way })[0]!.label : "Anywhere"}>
+                  <select value={draft.place ? placeValue(draft.place, draft.way) : ""} onChange={(e) => { const [place, way] = e.target.value ? (JSON.parse(e.target.value) as [string, Way | ""]) : []; change({ ...draft, place: place || undefined, way: way || undefined }); }}>
+                    <option value="">Anywhere</option>
+                    {/* A place that was off the list, from an old link, stays chosen rather than silently switching to anywhere. */}
+                    {draft.place && !options.places.some((p) => p.name === draft.place) && <option value={placeValue(draft.place, draft.way)}>{filterParts({ place: draft.place, way: draft.way })[0]!.label}</option>}
+                    {options.places.map((p) => [
+                      <option key={p.name} value={placeValue(p.name)}>{p.name}</option>,
+                      ...(p.ways.length > 1 ? p.ways.map((w) => <option key={`${p.name} ${w}`} value={placeValue(p.name, w)}>{"\u2003"}{wayName(p.name, w)}</option>) : []),
+                    ])}
+                  </select>
+                </Pick>
+              )}
+              {lines.map((l) => (
+                <Pick key={l.key} label={l.name} idle={!draft[l.key]} value={l.options.find((o) => o.value === draft[l.key])?.label ?? "Any"}>
+                  <select value={draft[l.key] ?? ""} onChange={(e) => change({ ...draft, [l.key]: e.target.value || undefined })}>
+                    <option value="">Any</option>
+                    {l.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </select>
+                </Pick>
               ))}
             </div>
-          </fieldset>
-          {options.places.length > 0 && (
-            <label style={{ display: "grid", gap: 6 }}>
-              <span className="legend">Where</span>
-              <select className="field" value={draft.place ? placeValue(draft.place, draft.way) : ""} onChange={(e) => { const [place, way] = e.target.value ? (JSON.parse(e.target.value) as [string, Way | ""]) : []; change({ ...draft, place: place || undefined, way: way || undefined }); }}>
-                <option value="">Anywhere</option>
-                {/* A place that was off the list, from an old link, stays chosen rather than silently switching to anywhere. */}
-                {draft.place && !options.places.some((p) => p.name === draft.place) && <option value={placeValue(draft.place, draft.way)}>{filterParts({ place: draft.place, way: draft.way })[0]!.label}</option>}
-                {options.places.map((p) => [
-                  <option key={p.name} value={placeValue(p.name)}>{p.name}</option>,
-                  ...(p.ways.length > 1 ? p.ways.map((w) => <option key={`${p.name} ${w}`} value={placeValue(p.name, w)}>{"\u2003"}{wayName(p.name, w)}</option>) : []),
-                ])}
-              </select>
-            </label>
-          )}
-          {watching && subtitles.length > 0 && (
-            <fieldset>
-              <legend>Subtitles</legend>
-              <div className="chip-wrap">
-                {subtitles.map((s) => <FilterChip key={s} on={draft.subs === s} onClick={() => pick("subs", s)}>{s === "none" ? "None" : s === "unknown" ? "Not known" : languageName(s)}</FilterChip>)}
-              </div>
-            </fieldset>
-          )}
-          {options.languages.length > 1 && (
-            <fieldset>
-              <legend>Language</legend>
-              <div className="chip-wrap">
-                {options.languages.map((l) => <FilterChip key={l} on={draft.language === l} onClick={() => pick("language", l)}>{languageName(l)}</FilterChip>)}
-              </div>
-            </fieldset>
-          )}
-          {options.leavesOut && (
-            <fieldset>
-              <legend>Time</legend>
-              <div className="chip-wrap">
-                <FilterChip on={draft.counted === "yes"} onClick={() => pick("counted", "yes")}>Counted</FilterChip>
-                <FilterChip on={draft.counted === "no"} onClick={() => pick("counted", "no")}>Not counted</FilterChip>
-              </div>
-            </fieldset>
           )}
           <div className="filters-done">
             {/* While the count catches up it fades rather than changing its words twice. */}
@@ -356,11 +321,10 @@ function ReviewCard({ group: g, languages, skipped }: { group: Group; languages:
       </div>
       <p style={{ color: C.muted, fontSize: 14 }}>{[placeLabel(g), !NAMED_BY_LIBRARY.includes(g.source) && g.library, plural(g.count, "session")].filter(Boolean).join(" · ")}</p>
       {g.reason && <p style={{ marginTop: 6, fontSize: 15 }}>{g.reason}</p>}
-      {/* One row of answers. Skip is quiet and sits at the end, level with the time above it. */}
-      <div role="group" aria-label="Count as" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 12 }}>
-        <span aria-hidden style={{ color: C.muted, fontSize: 14, marginRight: 2, whiteSpace: "nowrap" }}>Count as</span>
+      <div role="group" aria-label="Count as" className="answers">
+        <span aria-hidden style={{ color: C.muted, fontSize: 14, whiteSpace: "nowrap" }}>Count as</span>
         {ordered.map((l, i) => <button type="button" key={l} className={i === 0 ? "button small primary" : "button small"} disabled={busy} aria-label={`Count as ${languageName(l)}`} onClick={() => answer("count", l)}>{languageName(l)}</button>)}
-        {!skipped && <button type="button" className="button small quiet" disabled={busy} style={{ marginLeft: "auto", marginRight: -10, paddingInline: 10 }} onClick={() => answer("skip")}>Skip</button>}
+        {!skipped && <Action disabled={busy} style={{ marginLeft: "auto" }} onClick={() => answer("skip")}>Skip</Action>}
       </div>
       <label style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8, fontSize: 14, color: C.muted, minWidth: 0 }}>
         <span style={{ flex: "none" }}>Next time</span>

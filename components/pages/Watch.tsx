@@ -14,6 +14,8 @@ import { putAway } from "../places";
 import { Reader } from "../Reader";
 import { FullScreenButton } from "../Screen";
 import { clearStage, inCorner, useInCorner } from "../Stage";
+import { ICON } from "../Icon";
+import { Action } from "../Tools";
 import { Card, Notice, PageTitle } from "../ui";
 import { useAction } from "../useAction";
 import { useViewing } from "../useViewing";
@@ -157,7 +159,7 @@ export function WatchList({ recent, words, libraries, search }: Listed) {
   const { error, run } = useAction();
   return (
     <>
-      <PageTitle note={search ? undefined : "Videos played here log themselves. Tap a word in the transcript to look it up."} back={search ? "/watch" : undefined} aside={words > 0 && <Link href="/words" className="button small">{plural(words, "word")}</Link>}>Watch</PageTitle>
+      <PageTitle note={search ? undefined : "Videos played here log themselves. Tap a word in the transcript to look it up."} back={search ? "/watch" : undefined} aside={words > 0 && <Action icon={ICON.words} href="/words">{plural(words, "word")}</Action>}>Watch</PageTitle>
       <div className="columns">
         <Card>
           <form style={{ display: "grid", gap: 10 }} onSubmit={(e) => { e.preventDefault(); void run(async () => {

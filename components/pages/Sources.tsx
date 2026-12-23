@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import type { ConnectionView } from "@/lib/connections";
@@ -11,9 +10,10 @@ import { automaticDeck, type Discovery } from "@/lib/sources/types";
 import { C } from "@/lib/theme";
 import { api } from "../api";
 import { Segmented } from "../Choice";
-import { Icon, ICON } from "../Icon";
+import { ICON } from "../Icon";
 import { LanguageSelect } from "../LanguageSelect";
 import { SaveFile } from "../SaveFile";
+import { Action, Actions, RemoveTool, Tool } from "../Tools";
 import { Card, Chevron, Field, Notice } from "../ui";
 import { useAction } from "../useAction";
 import { useFocusFirst } from "../useFocusFirst";
@@ -196,32 +196,36 @@ function ConnectionCard({ connection: c, ...rest }: { connection: ConnectionView
     c.config.history && !c.history?.done ? `Bringing in the past: ${c.history?.found ?? 0} so far` : c.history?.done ? `${c.history.found} from before` : null,
     c.waiting ? `${plural(c.waiting, "word")} waiting` : null,
   ].filter((x) => x !== null);
+  const about = (
+    <div className="dots" style={{ color: C.muted, fontSize: 14, overflowWrap: "anywhere" }}>
+      {facts.length ? <ul>{facts.map((f) => <li key={f}>{f}</li>)}</ul> : entry.summary}
+    </div>
+  );
+  // It has nothing to change, so what is known about it shares the line with the icons.
+  const fixed = entry.type === "youtube-tv" && !(c.enabled && c.last_error);
   return (
     <Card>
       <div style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
         <h2 style={{ fontSize: 18, flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{c.name}</h2>
         <span role="status" style={{ fontSize: 14, fontWeight: 600, color: confirming ? C.muted : c.enabled && c.last_error ? C.danger : c.enabled && c.last_ok_at ? C.good : C.muted }}>{confirming ? "Logged time stays" : state}</span>
       </div>
-      <div className="dots" style={{ color: C.muted, fontSize: 14, overflowWrap: "anywhere" }}>
-        {facts.length ? <ul>{facts.map((f) => <li key={f}>{f}</li>)}</ul> : entry.summary}
-      </div>
+      {!fixed && about}
       {c.enabled && c.last_error && <div style={{ marginTop: 12 }}><Notice tone="error">{c.last_error} Zuke keeps trying.</Notice></div>}
       {error && <div style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></div>}
       {editing ? (
         <ConnectionForm entry={entry} existing={c} {...rest} onDone={() => { setEditing(false); refresh(); }} />
       ) : (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
-          {entry.type !== "youtube-tv" && <button type="button" className="button small" onClick={() => setEditing(true)}><Icon d={ICON.edit} size={16} />Change</button>}
-          {entry.words && <Link href="/settings/decks" className="button small">Decks</Link>}
-          <button type="button" className="button small" disabled={busy} onClick={() => run(async () => { await api(`connections/${c.id}`, { method: "PATCH", body: { enabled: !c.enabled } }); refresh(); })}><Icon d={c.enabled ? ICON.pause : ICON.play} size={16} />{c.enabled ? "Pause" : "Resume"}</button>
-          <button
-            // The check takes the trash can's place at the same size, so the second tap lands where the first did.
-            type="button" className={confirming ? "button small danger bare armed" : "button small danger bare"} disabled={busy} style={{ marginLeft: "auto" }}
-            aria-label={confirming ? "Confirm remove" : "Remove"} title={confirming ? "Confirm remove" : "Remove"}
-            onClick={() => (confirming ? run(async () => { await api(`connections/${c.id}`, { method: "DELETE" }); refresh(); }) : setConfirming(true))}
+        <div style={{ margin: `${fixed ? 0 : 6}px 0 -8px` }}>
+          <Actions
+            tools={<>
+              <Tool name={c.enabled ? "Pause" : "Resume"} icon={c.enabled ? ICON.pause : ICON.play} disabled={busy} onClick={() => run(async () => { await api(`connections/${c.id}`, { method: "PATCH", body: { enabled: !c.enabled } }); refresh(); })} />
+              <RemoveTool disabled={busy} onAsk={setConfirming} onRemove={() => void run(async () => { await api(`connections/${c.id}`, { method: "DELETE" }); refresh(); })} />
+            </>}
           >
-            <Icon d={confirming ? ICON.check : ICON.trash} weight={confirming ? 2.6 : 2.2} />
-          </button>
+            {fixed && about}
+            {entry.type !== "youtube-tv" && <Action icon={ICON.edit} onClick={() => setEditing(true)}>Change</Action>}
+            {entry.words && <Action icon={ICON.words} href="/settings/decks">Decks</Action>}
+          </Actions>
         </div>
       )}
     </Card>
@@ -232,7 +236,7 @@ function ConnectionCard({ connection: c, ...rest }: { connection: ConnectionView
 function AddRow({ open, name, label, about, onToggle }: { open: boolean; name: string; label: string; about: string; onToggle: () => void }) {
   const id = useId();
   return (
-    <button type="button" className="tap-row add-row" aria-expanded={open} aria-label={name} aria-describedby={id} onClick={onToggle}>
+    <button type="button" className="tap-row row-button add-row" aria-expanded={open} aria-label={name} aria-describedby={id} onClick={onToggle}>
       <span style={{ minWidth: 0 }}>
         <strong>{label}</strong>
         <span id={id} style={{ display: "block", color: C.muted, fontSize: 14, lineHeight: 1.4 }}>{about}</span>
@@ -252,14 +256,14 @@ export function Sources({ problem, browser, ...props }: Props & { problem?: stri
       {problem && <Notice tone="error">{problem}</Notice>}
       {connections.map((c) => <ConnectionCard key={c.id} connection={c} {...rest} />)}
       <Card title={connections.length ? "Add another" : "Connect a source"}>
-        <ul>
-          {offered.map((entry, i) => (
-            <li key={entry.type} style={{ borderTop: i ? `1px solid ${C.line}` : 0 }}>
+        <ul className="rows first-plain">
+          {offered.map((entry) => (
+            <li key={entry.type}>
               <AddRow open={adding === entry.type} name={`Connect ${entry.label}`} label={entry.label} about={entry.summary} onToggle={() => setAdding(adding === entry.type ? null : entry.type)} />
               {adding === entry.type && <div style={{ paddingBottom: 12 }}><ConnectionForm entry={entry} {...rest} onDone={() => { setAdding(null); router.refresh(); }} /></div>}
             </li>
           ))}
-          <li style={{ borderTop: `1px solid ${C.line}` }}>
+          <li>
             <AddRow
               open={adding === "browser"} name="Get the browser extension" label="Browser extension" onToggle={() => setAdding(adding === "browser" ? null : "browser")}
               about={browser ? `Installed. Last used ${browser.replace(" ", "\u00a0")}.` : "Counts YouTube, Netflix, Crunchyroll, and any site you add, on a\u00a0computer."}

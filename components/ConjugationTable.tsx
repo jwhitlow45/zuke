@@ -2,12 +2,12 @@
 
 import { aboutOneForm, IRREGULAR, type Conjugation } from "@/lib/conjugationForms";
 import type { Cell, Table } from "@/lib/conjugationTable";
-import { Icon } from "./Icon";
+import { Tool } from "./Tools";
 
 const GRID = "M4 5.5h16v13H4zM4 9.8h16M4 14.2h16M10 5.5v13";
 
 export function TableButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
-  return <button type="button" className="round forms-button" aria-label="Conjugation table" title="Conjugation table" aria-expanded={open} onClick={onToggle}><Icon d={GRID} size={21} weight={1.9} /></button>;
+  return <Tool name="Conjugation table" icon={GRID} size={21} weight={1.9} className="forms-button" aria-expanded={open} onClick={onToggle} />;
 }
 
 /** 来 is written the same in every form, so how it is read stands above it. */

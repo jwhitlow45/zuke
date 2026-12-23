@@ -64,10 +64,12 @@ img, svg { -webkit-user-drag: none; }
 .parts dd { margin: 0; color: var(--muted); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* Words a phone has no room for, where an icon already says them. Screen readers still hear them. */
-@media (max-width: 520px) { .wide-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
-/* What to do with a History entry, kept to one line on a phone where it can be. */
-.entry-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-@media (max-width: 520px) { .entry-actions { gap: 6px; } .entry-actions .button.small:not(.bare) { padding-inline: 10px; } }
+@media (max-width: 520px) {
+  .wide-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* What is left then begins the line. */
+  .wide-text + .starts { display: inline-block; }
+  .wide-text + .starts::first-letter { text-transform: uppercase; }
+}
 
 /* 16px or more, or iOS zooms the page when a field is tapped. */
 .field {
@@ -123,14 +125,9 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
   text-decoration: none;
 }
 .button.small { min-height: 40px; padding: 6px 14px; gap: 6px; font-size: 14px; }
-/* An action plain enough to need no words, such as edit or delete. */
-.button.small.bare { min-width: 40px; padding: 6px 10px; }
 .button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .button.quiet { background: none; border-color: transparent; color: var(--accent); }
 .button.danger { color: var(--danger); }
-/* Asking to be pressed again: the same size, so the second tap lands on it. */
-.button.danger.armed { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, var(--surface)); }
-.button.danger.armed svg { animation: pop-in .28s var(--spring); }
 .button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-wash); }
 
 /*
@@ -155,11 +152,6 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .tabs > .mark { position: absolute; bottom: 0; left: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--accent); }
 .segmented[data-ready] > .mark, .tabs[data-ready] > .mark { transition: translate .4s var(--spring), width .4s var(--spring); }
 
-.filter-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; padding: 6px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--text); font-size: 14px; font-weight: 600; white-space: nowrap; }
-.filter-chip[aria-pressed="true"] { padding-left: 8px; border-color: var(--accent); background: var(--accent-wash); }
-.filter-chip svg { color: var(--accent); animation: pop-in .28s var(--spring); }
-/* A chip with its own mark keeps its padding when chosen. Only a check needs the room. */
-.filter-chip.marked[aria-pressed="true"] { padding-left: 12px; }
 
 /* Tall enough to tap, but drawn smaller, so a row of them stays light. */
 .token { position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 6px 0 11px; color: var(--text); font-size: 13.5px; font-weight: 600; text-decoration: none; white-space: nowrap; }
@@ -210,14 +202,9 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .main-tile > .count { position: absolute; top: 6px; right: 8px; }
 .settings-list { display: grid; gap: 14px; }
 .link { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; }
-/* Goes somewhere else in Zuke: the chevron says so, as in the settings list, so it needs no underline. */
 /* A line either side of a few words, between two ways of doing the same thing. */
 .or-line { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; }
 .or-line::before, .or-line::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
-.go-link { display: inline-flex; align-items: center; gap: 2px; color: var(--accent); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
-.go-link svg { margin-right: -3px; }
-/* Saves a file. The icon says what pressing it does, so it needs no underline either. */
-.file-link { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; white-space: nowrap; }
 /* A filled shape, because a change of text color alone was too easy to miss. */
 .topbar .nav-link { border-radius: 999px; }
 /* No bolder than the others, since a wider word would push its neighbors along. */
@@ -232,15 +219,78 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 /* A row that opens something. What lights up reaches past the text on both sides, so it does not look cramped. */
 .tap-row { position: relative; isolation: isolate; }
 .tap-row::before { content: ""; position: absolute; z-index: -1; inset: 0 -8px; border-radius: 10px; }
-.add-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; width: 100%; padding: 9px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
-.add-row > svg { transition: rotate .22s var(--spring); }
-.add-row[aria-expanded="true"] > svg { rotate: 90deg; }
+.row-button { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; padding: 7px 0; border: 0; background: none; color: inherit; font: inherit; line-height: 1.4; text-align: left; }
+.add-row { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; }
+.add-row > .row-mark { transition: rotate .22s var(--spring); }
+.add-row[aria-expanded="true"] > .row-mark { rotate: 90deg; }
+/* The last column in a settings row. A plain button ignores that. */
+.row-mark { display: grid; grid-column: -2; color: var(--muted); }
+
+/* A list in a card. The line above the first item parts it from a title, so a list with none goes without. */
+.rows > li { border-top: 1px solid var(--line); }
+.rows.first-plain > li:first-child { border-top: 0; }
+/* What is under an open row. It reaches past the text on both sides, as the light on the row does, because its edges cut off what slides open. */
+.row-body { margin-inline: -12px; }
+.row-body > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 2px 12px 6px; }
+/* A row with everything in sight: a name and what is known about it, then what can be done. */
+.fixed-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding-block: 4px; }
+.facts { display: grid; flex: 1; min-width: 0; line-height: 1.35; overflow-wrap: anywhere; }
+.facts > small { color: var(--muted); font-size: 13px; }
+
+/* What can be done with one item: in words at the start of the line, as icons at its end. */
+.actions { display: flex; flex-wrap: wrap; align-items: center; column-gap: 18px; min-height: 40px; }
+/* Text takes what the icons leave, and wraps there. */
+.actions > :is(p, .dots) { flex: 1 1 0; min-width: 0; }
+/* The icons, not the circles around them, end where the text above does. */
+.tools { display: flex; margin: 0 -10px 0 auto; }
+.tools .round { color: var(--muted); }
+.action { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.action:disabled { opacity: .5; }
+/* A card's title, and what goes with it at the end of the line, which makes the line no taller. */
+.card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 10px; }
+.card-head .action { margin-block: -10px; }
+/* What can be set about one item, on ground of its own so it does not read as more of the list. */
+.panel { display: grid; grid-template-columns: minmax(0, 1fr); padding: 2px 12px; border-radius: 12px; background: var(--sunken); }
+.panel > * + * { border-top: 1px solid var(--line); }
+.panel > :not(.actions, .panel-line) { margin-block: 10px; }
+.panel > * + p { padding-top: 10px; margin-top: 0; }
+/* A name at one end and its value at the other, so everything on the panel shares the same two edges. */
+.panel-line { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 40px; color: inherit; font-size: 14px; text-decoration: none; }
+.panel-line > span:first-child { flex: none; }
+.picked { display: flex; align-items: center; gap: 4px; min-width: 0; margin-right: -3px; color: var(--muted); }
+.picked > svg { flex: none; }
+.pick .picked { color: var(--accent); font-weight: 600; }
+.pick[data-idle] .one-line { color: var(--muted); font-weight: 400; }
+/* In a card or a sheet of nothing else, at the size of the text there. */
+.panel.roomy .panel-line, section > .panel-line, section > div:not(.panel) > .panel-line { min-height: 48px; font-size: 16px; }
+.pick select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border: 0; opacity: 0; font-size: 16px; }
+.pick:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+.pick:has(select:disabled) { opacity: .5; }
+/* Decks inside another stand further in, on a line drawn from the one around them. Their settings do not, which leaves those room on a phone. */
+.decks { --branch: color-mix(in srgb, var(--muted) 45%, var(--surface)); }
+.decks > li { --step: 24px; --at: calc(var(--level) * var(--step)); position: relative; }
+.decks > li + li { border-top: 0; }
+.decks > li + li > .row-button::after { content: ""; position: absolute; top: 0; left: calc(var(--at) + 40px); right: 0; height: 1px; background: var(--line); }
+.decks .row-button { padding-left: var(--at); }
+.decks .row-body { position: relative; z-index: 2; }
+/* Over the light on a row under the mouse, which would hide it, and under the panel of an open one. */
+.deck-line { --at: calc(var(--level) * var(--step)); position: absolute; z-index: 1; top: 0; bottom: 0; left: calc(var(--at) + 14px); border-left: 2px solid var(--branch); pointer-events: none; }
+/* Ends at the middle of the tile, which stays at the top of the row however much is written beside it. */
+.deck-line.bend { bottom: auto; width: 10px; height: 27px; border-bottom: 2px solid var(--branch); border-bottom-left-radius: 9px; }
+.deck-line.down { top: 41px; }
+.decks .row-mark { transition: rotate .22s var(--spring); }
+.decks .row-button[aria-expanded="true"] > .row-mark { rotate: 180deg; }
+.deck-mark { position: relative; align-self: start; margin-top: 4px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--sunken); color: var(--muted); }
+.deck-mark[data-on] { background: var(--accent-wash); color: var(--accent); }
+/* How a language is confirmed. Skip is quiet and sits at the end, level with the time above it. */
+.answers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.saves { display: flex; gap: 16px; }
+@media (max-width: 360px) { .saves { gap: 12px; } .answers { gap: 6px; } }
 
 @media (hover: hover) {
-  /* Not one asking to be pressed again, which keeps its own color under the pointer that just pressed it. */
-  .button:not(:disabled, [aria-pressed="true"], .armed):hover { background: var(--sunken); }
+  .button:not(:disabled, [aria-pressed="true"]):hover { background: var(--sunken); }
   .button.primary:not(:disabled):hover { background: var(--accent); filter: brightness(1.08); }
-  .filter-chip:not([aria-pressed="true"]):hover, .shortcut:hover { border-color: var(--line-strong); }
+  .shortcut:hover { border-color: var(--line-strong); }
   .segmented > button:not([aria-checked="true"]):hover, .tabs > :not([data-on]):hover { color: var(--text); }
   .preset:not([aria-pressed="true"]):hover { background: var(--line); }
   .nav-link:hover { color: var(--text); }
@@ -709,8 +759,9 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
 .over .sheet-close { display: none; }
 .round { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--text); font-weight: 700; }
 .round:disabled { opacity: .35; }
-.round.goal-remove { align-self: center; width: 36px; height: 36px; margin: -4px 0; color: var(--muted); }
-.round.armed { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
+.round.remove, .round.armed { color: var(--danger); }
+.round[aria-disabled="true"] { opacity: .4; }
+.round.armed { background: color-mix(in srgb, var(--danger) 14%, transparent); }
 .round.armed svg { animation: pop-in .28s var(--spring); }
 
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 16px 12px; }
@@ -812,9 +863,9 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
 :root { --spring: cubic-bezier(.3, 1.7, .5, 1); }
 /* A smaller bounce, for things that move a long way or sit close to others. */
 :root { --settle: cubic-bezier(.3, 1.25, .5, 1); }
-.button, .tile, .round, .tab-icon, .setting, .vessel, .theme, .filter-chip, .token, .preset, .shortcut { transition: transform .22s var(--spring), background .12s; }
+.button, .tile, .round, .action, .tab-icon, .setting, .vessel, .theme, .token, .preset, .shortcut { transition: transform .22s var(--spring), background .12s; }
 .segmented > button, .tabs > a, .tabs > button { transition: color .15s, transform .22s var(--spring); }
-.button:not(:disabled):active, .round:not(:disabled):active, .filter-chip:active, .token:active, .preset:active, .segmented > button:active { transform: scale(.94); }
+.button:not(:disabled):active, .round:not(:disabled):active, .action:not(:disabled):active, .token:active, .preset:active, .segmented > button:active { transform: scale(.94); }
 .shortcut:active { transform: scale(.97); }
 .tile:active, .vessel:active, .theme:active { transform: scale(.97); }
 .tabbar a:active .tab-icon { transform: scale(.86); }
@@ -854,10 +905,8 @@ button.place-row { cursor: pointer; border-radius: 6px; }
 .icon-button[data-on] { border-color: var(--accent); background: var(--accent-wash); color: var(--accent); }
 .filters { display: grid; gap: 14px; }
 .filters fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
-.filters legend, .filters .legend { padding: 0; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
-.filters .legend { margin-bottom: 0; }
+.filters legend { padding: 0; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
 .filters .hint { display: block; margin-bottom: 4px; font-size: 13px; color: var(--muted); }
-.chip-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
 /* Always in reach, however long the list of places above it. */
 .filters-done { position: sticky; bottom: 0; padding-top: 6px; background: var(--surface); }
 .over .sheet { max-height: calc(100dvh - 24px); }
@@ -969,10 +1018,6 @@ button.place-row { cursor: pointer; border-radius: 6px; }
 .mark-button[aria-pressed="false"] { color: var(--muted); }
 .mark-button[aria-pressed="true"] { color: color-mix(in srgb, var(--takuan) 82%, var(--text)); }
 .mark-button svg { animation: pop-in .32s var(--spring); }
-/* What a word leads to at the start of the line, and what can be done with it at the end, on one line even on a small phone. */
-.word-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.word-tools { display: flex; margin: 0 -10px 0 auto; }
-.word-tools .round:not(.armed, .mark-button) { color: var(--muted); }
 .save-button[aria-pressed="true"]:not(.armed) { color: color-mix(in srgb, var(--takuan) 82%, var(--text)); }
 .save-button[aria-pressed="true"]:not(.armed) path { fill: currentColor; }
 .save-button[aria-pressed="true"] svg { animation: pop-in .32s var(--spring); }
@@ -1035,8 +1080,8 @@ button.place-row { cursor: pointer; border-radius: 6px; }
  * control itself grows a little or the row makes room.
  */
 @media (pointer: coarse) {
-  :where(.button.small, .filter-chip, .preset, .token, .round, .back, .go-link, .file-link, .readout, .columns > .row-link, dd > .row-link, .segmented > button, .text-size > button) { position: relative; }
-  :is(.button.small, .filter-chip, .preset, .token, .round, .back, .go-link, .file-link, .readout, .columns > .row-link, dd > .row-link, .segmented > button, .text-size > button)::after {
+  :where(.button.small, .preset, .token, .round, .back, .action, .readout, .columns > .row-link, dd > .row-link, .segmented > button, .text-size > button) { position: relative; }
+  :is(.button.small, .preset, .token, .round, .back, .action, .readout, .columns > .row-link, dd > .row-link, .segmented > button, .text-size > button)::after {
     content: ""; position: absolute; top: 50%; left: 50%; width: max(100%, 44px); height: max(100%, 44px); translate: -50% -50%;
   }
   /* Rows close together share the gap between them. Any more, and one would take the taps meant for the next. */

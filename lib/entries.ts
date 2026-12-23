@@ -136,7 +136,7 @@ export async function countViewing(user: User, entry: NewEntry & { external_id: 
   const day = (at: Date) => localDay(at, user.timezone, user.day_start_hour);
   // An entry belongs to the day it began, so one that runs past the end of the day would hide the next day's time.
   const renew = day(entry.occurred_at) !== day(new Date()) || undefined;
-  return status === "review" ? { tracked: true, renew, reason: "Logged. Check it in\u00a0History." } : { tracked: true, renew };
+  return status === "review" ? { tracked: true, renew, reason: "Logged. Review it in\u00a0History." } : { tracked: true, renew };
 }
 
 export async function deleteEntry(userId: string, id: string): Promise<boolean> {

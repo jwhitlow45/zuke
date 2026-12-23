@@ -51,7 +51,7 @@ export function Nav({ reviewCount, account }: { reviewCount: number; account: st
   const to = (href: string) => (href === "/watch" && video) || href;
   const [more, setMore] = useState(false);
   useEffect(() => { setMore(reviewCount > lastCount); lastCount = reviewCount; }, [reviewCount]);
-  const waiting = reviewCount > 0 && <span className="count" data-more={more || undefined}>{reviewCount > 99 ? "99+" : reviewCount}<span className="sr-only"> to check</span></span>;
+  const waiting = reviewCount > 0 && <span className="count" data-more={more || undefined}>{reviewCount > 99 ? "99+" : reviewCount}<span className="sr-only"> to review</span></span>;
   return (
     <>
       <nav className="topbar" aria-label="Main" style={{ alignItems: "center", gap: 6, marginBottom: 28 }}>

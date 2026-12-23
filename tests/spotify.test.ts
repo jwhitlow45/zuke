@@ -39,7 +39,7 @@ describe("songs read from the recently played list", () => {
   it("counts each back from when it ended, to the end of the one before and at most its length", () => {
     const items = [play("c", "マリーゴールド", 4, 12), play("a", "Lemon", 4, 4, "JPU901800001"), play("b", "Idol", 3, 6.5), play("old", "アイドル", 3, -10)];
     const { played, until } = playedSongs(items, at(-5), at(20), "conn", context);
-    // Idol has no language. Lemon is a guess for To check, and マリーゴールド ran from 6.5 to 12, but only 4 minutes long.
+    // Idol has no language. Lemon is a guess for Review, and マリーゴールド ran from 6.5 to 12, but only 4 minutes long.
     assert.deepEqual(played.map((p) => [p.key, p.entry.title, p.entry.status, p.entry.occurred_at.toISOString(), p.entry.seconds, p.entry.estimated]), [
       ["track/a", "Lemon", "review", "2026-12-21T22:00:00.000Z", 240, true],
       ["track/c", "マリーゴールド", "logged", "2026-12-21T22:08:00.000Z", 240, true],

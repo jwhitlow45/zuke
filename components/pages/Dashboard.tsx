@@ -16,6 +16,7 @@ import { Segmented } from "../Choice";
 import { Icon, ICON } from "../Icon";
 import { KindIcon } from "../KindIcon";
 import { LivelyVessel } from "../Lively";
+import { Action } from "../Tools";
 import { Card, Chevron, Empty } from "../ui";
 
 const NOTHING: Slice = { places: [], titles: [], subtitles: [] };
@@ -105,7 +106,7 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
       <h1 className="sr-only">Today</h1>
       {data.reviewCount > 0 && (
         <Link href="/review" className="row-link" style={{ display: "flex", alignItems: "center", gap: 12, padding: "9px 14px 9px 16px", borderRadius: R.card, background: C.accentWash, fontWeight: 600 }}>
-          <span style={{ flex: 1 }}>{plural(data.reviewCount, "item")} to check</span>
+          <span style={{ flex: 1 }}>{plural(data.reviewCount, "item")} to review</span>
           <Chevron />
         </Link>
       )}
@@ -185,7 +186,7 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
               <Card title="Where it came from" aside={
                 // The day takes the link's place without changing the size of the heading.
                 <span className="aside-swap">
-                  <Link href="/settings/counting" className="go-link" inert={Boolean(bar)} style={bar ? { visibility: "hidden" } : undefined}>What counts<Icon d={ICON.forward} size={15} weight={2.6} /></Link>
+                  <Action after={ICON.forward} href="/settings/counting" inert={Boolean(bar)} style={bar ? { visibility: "hidden" } : undefined}>What counts</Action>
                   {note}
                 </span>
               }>{data.places.length ? <PlaceList places={slice.places} hrefFor={(place, way) => historyHref({ ...scope, place, way })} keep={data.places.length} empty={nothing ?? undefined} /> : <Empty>Nothing in this period.</Empty>}</Card>

@@ -14,7 +14,7 @@ import { str, type Connection, type Heard, type Source } from "./types";
  * counted only when asked for, and only when their title or artist is written
  * in a script that settles the language, or a rule names the artist's language.
  * Otherwise the country in the song's ISRC, where its label registered it, is
- * taken as a guess that waits in To check.
+ * taken as a guess that waits in Review.
  *
  * Every few minutes the list of recently played songs is read as well, for songs
  * the live check missed, such as ones played offline.
@@ -97,7 +97,7 @@ export function songLanguage(track: Pick<Track, "name" | "artists" | "album" | "
 type Song = Pick<Track, "id" | "name" | "artists" | "album" | "external_ids" | "external_urls">;
 type Found = NonNullable<ReturnType<typeof songLanguage>>;
 
-/** One song, named by its first artist, since that is who an answer in To check is remembered for. */
+/** One song, named by its first artist, since that is who an answer in Review is remembered for. */
 function songItem(track: Song, found: Found): Observed {
   return {
     category: "listening", library: SPOTIFY_MUSIC, title: track.name, series: track.artists[0]?.name || "Unknown artist",

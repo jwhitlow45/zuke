@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import { useShown } from "./Stage";
+import { ICON } from "./Icon";
+import { Tool } from "./Tools";
 
 const FAR_ENOUGH = 80;
 /** Pixels per millisecond over the last moment before letting go. One touch event alone is too jumpy to judge by. */
@@ -108,9 +110,7 @@ export function BottomSheet({ label, about, modal, onSlide, onClose, children }:
   const content = (
     <aside ref={sheet} className="sheet" aria-label={modal ? undefined : label} role={modal ? "presentation" : undefined}>
       <div className="grabber" aria-hidden />
-      <button type="button" className="round sheet-close" aria-label="Close" onClick={leave}>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg>
-      </button>
+      <Tool name="Close" icon={ICON.cross} className="sheet-close" onClick={leave} />
       <div ref={body} className="sheet-body">{typeof children === "function" ? children(leave) : children}</div>
     </aside>
   );
