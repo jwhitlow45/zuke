@@ -154,12 +154,10 @@ export async function countDeck(connection: Connection, deck: string, language: 
 /** Kept before cards are deleted, because their reviews vanish with them and the time already logged should stay. */
 export const noteRemoval = (connectionId: string) => query("UPDATE connections SET state = state || jsonb_build_object('removed', $2::text) WHERE id = $1", [connectionId, new Date().toISOString()]);
 
-/** What each deck is called. An Anki deck is known by its name already. The other apps are asked. */
-async function deckNames(connection: Connection): Promise<(deck: string) => string> {
+/** The decks there are, and what each is called. Null for Anki, which knows a deck by its name and makes one that is not there. */
+async function decksThere(connection: Connection): Promise<Map<string, string> | null> {
   const shelf = SOURCES[connection.type]?.decks;
-  if (connection.type === "anki" || !shelf) return (deck) => deck;
-  const names = new Map((await shelf.list(connection)).map((d) => [d.id, d.name]));
-  return (deck) => names.get(deck) ?? deck;
+  return connection.type === "anki" || !shelf ? null : new Map((await shelf.list(connection)).map((d) => [d.id, d.name]));
 }
 
 /** How long a delivery may go without a sign of life. Longer than one card can take, even when every answer comes at the last moment. */
@@ -215,7 +213,7 @@ async function deliverRound(connection: Connection, stillMine: StillMine): Promi
   const waiting = await query<SavedWord>(
     `SELECT ${COLUMNS} FROM saved_words w
      WHERE w.user_id = $1 AND ($3::text IS NULL OR w.language = $3) AND NOT EXISTS (SELECT 1 FROM word_deliveries d WHERE d.word_id = w.id AND d.connection_id = $2)
-     ORDER BY w.created_at LIMIT ${PER_ROUND}`,
+     ORDER BY w.created_at`,
     [connection.user_id, connection.id, only],
   );
   const unplaced = await query<{ language: string }>(
@@ -223,7 +221,8 @@ async function deliverRound(connection: Connection, stillMine: StillMine): Promi
     [connection.id],
   );
   if (waiting.length === 0 && unplaced.length === 0) return 0;
-  const nameOf = await deckNames(connection);
+  const decks = await decksThere(connection);
+  const nameOf = (deck: string) => decks?.get(deck) ?? deck;
   // Cards sent before Zuke kept their deck went where saved words went then, which is most likely where they go now.
   for (const { language } of unplaced) {
     const deck = deckFor(connection, { language });
@@ -233,11 +232,14 @@ async function deliverRound(connection: Connection, stillMine: StillMine): Promi
       [connection.id, language, deck, nameOf(deck)],
     );
   }
-  let sent = 0;
+  let sent = 0, stranded = false;
   for (const word of waiting) {
-    if (!(await stillMine())) break;
+    if (sent >= PER_ROUND || !(await stillMine())) break;
     let refused: string | null = null, card: string | null = null;
-    const deck = deckFor(connection, word);
+    // A deck deleted in the app itself takes nothing more. A word picked for it goes where saved words go, as
+    // when it is deleted here. With that one gone too it waits for another choice, and holds up nothing else.
+    const deck = [deckFor(connection, word), deckFor(connection, { language: word.language })].find((d) => !decks || decks.has(d));
+    if (deck === undefined) { stranded = true; continue; }
     try {
       card = await SOURCES[connection.type]!.send!(connection, word, deck, (made) => countDeck(connection, made, word.language));
     } catch (err) {
@@ -252,5 +254,6 @@ async function deliverRound(connection: Connection, stillMine: StillMine): Promi
     if (!kept.length && !refused) await query("INSERT INTO card_removals (connection_id, card, word, reading, deck) VALUES ($1, $2, $3, $4, $5)", [connection.id, card, word.word, word.reading, deck]);
     sent++;
   }
+  if (stranded) throw new Error("That deck is no longer there.");
   return sent;
 }

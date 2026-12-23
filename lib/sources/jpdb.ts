@@ -21,15 +21,17 @@ async function find(c: Connection, { word, reading }: { word: string; reading: s
   return vocabulary.find((v) => v[2] === word && reading?.split("、").includes(v[3])) ?? vocabulary.find((v) => v[2] === word || v[3] === word);
 }
 
+async function listDecks(c: Connection) {
+  const { decks } = await call<{ decks: [number, string, number, boolean][] }>(c, "list-user-decks", { fields: ["id", "name", "vocabulary_count", "is_built_in"] });
+  return decks.map(([id, name, cards, builtIn]) => ({ id: String(id), name, cards, builtIn }));
+}
+
 export const jpdb: Source = {
   // Only confirms that the key still works. Words are sent as they are saved.
   intervalSeconds: 900,
 
   decks: {
-    async list(c) {
-      const { decks } = await call<{ decks: [number, string, number, boolean][] }>(c, "list-user-decks", { fields: ["id", "name", "vocabulary_count", "is_built_in"] });
-      return decks.map(([id, name, cards, builtIn]) => ({ id: String(id), name, cards, builtIn }));
-    },
+    list: listDecks,
     create: (c, name) => call(c, "deck/create-empty", { name }),
     rename: (c, id, name) => call(c, "deck/rename", { id: Number(id), name }),
     remove: (c, id) => call(c, "deck/delete", { id: Number(id) }),
@@ -62,6 +64,10 @@ export const jpdb: Source = {
       deck = Number(sent.deck ?? str(c.config, "wordDeck"));
       [vid, sid] = (await find(c, sent)) ?? [];
     }
-    if (deck && vid !== undefined) await call(c, "deck/remove-vocabulary", { id: deck, vocabulary: [[vid, sid]] });
+    if (!deck || vid === undefined) return;
+    await call(c, "deck/remove-vocabulary", { id: deck, vocabulary: [[vid, sid]] }).catch(async (err: unknown) => {
+      // A deck deleted on jpdb took its words along.
+      if ((await listDecks(c)).some((d) => d.id === String(deck))) throw err;
+    });
   },
 };

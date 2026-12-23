@@ -309,6 +309,47 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     } finally { restore(); }
   });
 
+  it("sends words around a deck that was deleted on Mochi or jpdb", async () => {
+    const calls: string[] = [];
+    let decks: { id: string; name: string }[] = [{ id: "usual", name: "Usual" }];
+    const restore = await standInFor((host, path, req, text) => {
+      calls.push(`${path} ${text}`);
+      if (path.startsWith("/api/decks/")) return { json: { docs: path.includes("bookmark") ? [] : decks } };
+      if (path === "/api/cards/") return decks.some((d) => text.includes(`"deck-id":"${d.id}"`)) ? { json: { id: "card" } } : { status: 422 };
+      if (path === "/api/v1/list-user-decks") return { json: { decks: [[7, "Anime", 12, false]] } };
+      if (path === "/api/v1/deck/remove-vocabulary") return { status: 400, json: { error: "bad_deck" } };
+      return { json: {} };
+    });
+    try {
+      const c = await connect("mochi", { wordDeck: "usual" });
+      const before = (await listWords(userId)).map((w) => w.id);
+      await query("INSERT INTO word_deliveries (word_id, connection_id, card, deck) SELECT unnest($1::uuid[]), $2, 'x', 'usual'", [before, c.id]);
+      const save = (word: string, deck: string) => saveWord(userId, { language: "ja", word, sentence: `${word}。`, deck: { connection: c.id, deck } });
+      const went = async () => Object.fromEntries((await query<{ word: string; deck: string }>("SELECT w.word, d.deck FROM word_deliveries d JOIN saved_words w ON w.id = d.word_id WHERE d.connection_id = $1 AND w.id <> ALL($2::uuid[])", [c.id, before])).map((r) => [r.word, r.deck]));
+      const ids = [await save("一番", "deleted"), await save("二番", "usual")];
+      await deliverWords(c);
+      assert.deepEqual(await went(), { 一番: "usual", 二番: "usual" }, "one picked for it goes where saved words go");
+      // Where saved words go is gone. More words wait for it than are sent at once, and the one after them still goes.
+      decks = [{ id: "other", name: "Other" }];
+      for (let i = 0; i < 21; i++) ids.push(await save(`待つ${i}`, "deleted"));
+      ids.push(await save("最後", "other"));
+      await assert.rejects(deliverWords(c), /no longer there/);
+      assert.deepEqual(await went(), { 一番: "usual", 二番: "usual", 最後: "other" });
+      await query("UPDATE connections SET config = '{\"wordDeck\":\"other\"}' WHERE id = $1", [c.id]);
+      await deliverWords({ ...c, config: { wordDeck: "other" } });
+      assert.equal(Object.keys(await went()).length, 23, "and they go once another is chosen, some at a time");
+      await query("DELETE FROM saved_words WHERE id = ANY($1::uuid[])", [ids]);
+      // On jpdb the words went with the deck, so there is nothing left to remove. A deck that is there is tried again.
+      const jpdb = await connect("jpdb", {});
+      await query("INSERT INTO card_removals (connection_id, card, word) VALUES ($1, '5:1:2', '食べる')", [jpdb.id]);
+      await deliverWords(jpdb);
+      assert.equal((await query("SELECT 1 FROM card_removals")).length, 0);
+      await query("INSERT INTO card_removals (connection_id, card, word) VALUES ($1, '7:1:2', '食べる')", [jpdb.id]);
+      await assert.rejects(deliverWords(jpdb));
+      await query("DELETE FROM connections WHERE id = ANY($1::uuid[])", [[c.id, jpdb.id]]);
+    } finally { restore(); }
+  });
+
   it("keeps words waiting while Anki is closed", async () => {
     const c = await connect("anki", { url: "http://127.0.0.1:9", wordDeck: "Deck" });
     await assert.rejects(deliverWords(c));
