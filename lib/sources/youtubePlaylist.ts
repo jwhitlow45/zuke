@@ -26,9 +26,11 @@ export const youtubePlaylist: Source = {
     const id = youtubeIds(str(c.config, "url"))?.playlist;
     if (!id) throw new Error("The playlist link is not valid.");
     const list = await lookupPlaylist(id);
-    const seen = Array.isArray(c.state.seen) ? new Set(c.state.seen as string[]) : null;
+    // Missing for connections from before it was kept, which have only ever followed one playlist as far as Zuke knows.
+    const sameList = c.state.playlist === undefined || c.state.playlist === id;
+    const seen = Array.isArray(c.state.seen) && sameList ? new Set(c.state.seen as string[]) : null;
     // The first look only notes what is already there.
-    if (!seen) return { name: list.title, state: { seen: list.videos.map((v) => v.id) } };
+    if (!seen) return { name: list.title, state: { playlist: id, seen: list.videos.map((v) => v.id) } };
 
     const entries: NonNullable<PollResult["entries"]> = [];
     for (const { id: videoId } of list.videos.filter((v) => !seen.has(v.id)).slice(0, MAX_LOOKUPS_PER_POLL)) {
@@ -49,6 +51,6 @@ export const youtubePlaylist: Source = {
         },
       });
     }
-    return { name: list.title, entries, state: { seen: [...seen] } };
+    return { name: list.title, entries, state: { playlist: id, seen: [...seen] } };
   },
 };
