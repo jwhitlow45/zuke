@@ -4,7 +4,7 @@ import { forgetTranscripts, open, pollContext } from "../lib/connections";
 import { pool, query, ready, transaction } from "../lib/db";
 import { followRename } from "../lib/decks";
 import { dictionaryReady, loadDictionary } from "../lib/dictionary";
-import { insertEntry, judge, mediaAlreadyLogged, videoAlreadyLogged } from "../lib/entries";
+import { insertEntry, judge, mediaAlreadyLogged, takeOver, videoAlreadyLogged } from "../lib/entries";
 import { alreadyHeard, observe } from "../lib/live";
 import { hasDictionary } from "../lib/languages";
 import { explainError } from "../lib/net";
@@ -56,6 +56,7 @@ async function poll(row: Due) {
         if (secret) await db.query("UPDATE connections SET secret = $2 WHERE id = $1", [connection.id, secret]);
         return false;
       }
+      await takeOver(db, connection, (result.entries ?? []).map((e) => e.entry));
       for (const { entry, onDuplicate } of result.entries ?? []) await insertEntry(db, connection.user_id, entry, onDuplicate);
       for (const play of result.played ?? []) if (!(await alreadyHeard(db, connection, play))) await insertEntry(db, connection.user_id, play.entry);
       if (result.gone?.length) await db.query("DELETE FROM entries WHERE user_id = $1 AND external_id = ANY($2::text[])", [connection.user_id, result.gone]);

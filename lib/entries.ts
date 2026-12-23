@@ -153,6 +153,40 @@ export async function deleteEntry(userId: string, id: string): Promise<boolean> 
   });
 }
 
+/**
+ * Gives the entries of a connection that was removed to the one now reporting the
+ * same past. Its id is part of theirs, so adding Anki or Audiobookshelf again
+ * would otherwise log all of it a second time.
+ */
+export async function takeOver(db: Queryable, connection: { id: string; user_id: string; type: string }, entries: NewEntry[]): Promise<void> {
+  if (!RECOUNTED.includes(connection.type)) return;
+  const own = `${connection.type}:${connection.id}:`;
+  const split = (externalId: string) => [externalId.slice(0, own.length), externalId.slice(own.length)] as const;
+  const listed = new Map(entries.flatMap((e) => (e.external_id?.startsWith(own) ? [[split(e.external_id)[1], e]] : [])));
+  if (listed.size === 0) return;
+  const left = (await db.query<{ id: string; external_id: string; occurred_at: Date }>(
+    "SELECT id, external_id, occurred_at FROM entries WHERE user_id = $1 AND source = $2 AND connection_id IS NULL AND external_id IS NOT NULL ORDER BY created_at DESC, id", [connection.user_id, connection.type],
+  )).rows.filter((e) => listed.has(split(e.external_id)[1]));
+  // Two people's Anki can share the name of a deck, but not the moment of a review.
+  const same = [...new Set(left.filter((e) => listed.get(split(e.external_id)[1])!.occurred_at.getTime() === e.occurred_at.getTime()).map((e) => split(e.external_id)[0]))];
+  const taken = new Map(left.filter((e) => same.includes(split(e.external_id)[0])).reverse().map((e) => [split(e.external_id)[1], e.id]));
+  if (taken.size === 0) return;
+  await db.query(
+    `UPDATE entries e SET connection_id = $2, external_id = $3::text || t.key,
+       -- Its deck may have been set to another language this time.
+       language = CASE WHEN e.source = 'anki' AND e.language_reason = t.reason THEN t.language ELSE e.language END
+     FROM unnest($4::uuid[], $5::text[], $6::text[], $7::text[]) AS t(id, key, language, reason)
+     WHERE e.id = t.id AND NOT EXISTS (SELECT 1 FROM entries WHERE user_id = $1 AND external_id = $3::text || t.key)`,
+    [connection.user_id, connection.id, own, [...taken.values()], [...taken.keys()], ...(["language", "language_reason"] as const).map((k) => [...taken.keys()].map((key) => listed.get(key)![k] ?? null))],
+  );
+  await db.query(
+    `UPDATE deleted_viewings d SET external_id = $2::text || substr(external_id, length($2) + 1)
+     WHERE user_id = $1 AND left(external_id, length($2)) = ANY($3::text[])
+       AND NOT EXISTS (SELECT 1 FROM deleted_viewings WHERE user_id = $1 AND external_id = $2::text || substr(d.external_id, length($2) + 1))`,
+    [connection.user_id, own, same],
+  );
+}
+
 /** Everything the language decision needs to know about one user. */
 export async function languageContext(userId: string, connectionId: string | null) {
   const [languages, rules] = await Promise.all([
