@@ -41,7 +41,7 @@ export function SubtitleOptions({ connection, item, language, transcript, shift,
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
       {transcript && (
         <section>
-          <h3 style={{ fontSize: 16, minHeight: 42, display: "flex", alignItems: "center", paddingRight: 46 }}>Timing</h3>
+          <h3 style={{ fontSize: 16, minHeight: 42, display: "flex", alignItems: "center", paddingRight: "var(--close-room, 46px)" }}>Timing</h3>
           <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
             <span className="stepper" role="group" aria-label="Subtitle timing">
               <button type="button" aria-label="Show the lines half a second earlier" title="Earlier" onClick={() => onShift(shift - STEP)}><Icon d={ICON.minus} size={18} weight={2.4} /></button>
