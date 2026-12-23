@@ -322,6 +322,7 @@ export function YearMap({ year, hrefFor }: { year: { day: string; seconds: numbe
   const offset = new Date(`${year[0]!.day}T00:00:00Z`).getUTCDay();
   const CELL = 13, STEP = 16;
   const weeks = Math.ceil((year.length + offset) / 7);
+  const width = weeks * STEP - (STEP - CELL);
   const activeDays = year.filter((d) => d.seconds > 0).length;
   const picked = active === null ? null : year[active];
   const months = year.flatMap((d, i) => (d.day.endsWith("-01") ? [{ label: dayLabel(d.day, { month: "short" }), week: Math.floor((i + offset) / 7) }] : []));
@@ -329,8 +330,9 @@ export function YearMap({ year, hrefFor }: { year: { day: string; seconds: numbe
     <figure>
       <div ref={scroller} className="scroll-x" tabIndex={0} aria-label="Past year, day by day" onPointerLeave={(e) => { if (e.pointerType === "mouse") setActive(null); }}>
         {/* Never smaller than a finger can point at. A wide card stretches it to its edges. */}
-        <svg viewBox={`0 0 ${weeks * STEP - (STEP - CELL)} ${7 * STEP + 18}`} role="img" aria-label={`${plural(activeDays, "day")} with immersion in the past year.`} style={{ display: "block", width: "100%", minWidth: weeks * STEP - (STEP - CELL) }}>
-          {months.map((m) => <text key={m.week} x={m.week * STEP} y={11} fontSize="12" fill={C.muted}>{m.label}</text>)}
+        <svg viewBox={`0 0 ${width} ${7 * STEP + 18}`} role="img" aria-label={`${plural(activeDays, "day")} with immersion in the past year.`} style={{ display: "block", width: "100%", minWidth: width }}>
+          {/* A month that has just begun is wider than its one column, so its name ends where the map does. */}
+          {months.map((m) => <text key={m.week} {...(m.week === weeks - 1 ? { x: width, textAnchor: "end" } : { x: m.week * STEP })} y={11} fontSize="12" fill={C.muted}>{m.label}</text>)}
           {year.map((d, i) => (
             <g
               key={d.day} style={hrefFor ? { cursor: "pointer" } : undefined}
