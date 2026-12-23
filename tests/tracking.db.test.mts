@@ -66,6 +66,17 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
       assert.equal(e?.seconds, 300, key);
     }
   });
+  it("counts what is watched after a night on pause for the new day", async () => {
+    const item = show({ tracks: [{ language: "jpn", title: null, selected: true }] });
+    const start = Date.parse("2026-05-02T22:00:00Z");
+    const look = (hours: number, seconds: number, playing: boolean) => observe(connection, [{ key: "overnight", playing, item }], new Date(start + hours * 3600_000 + seconds * 1000));
+    for (let at = 0; at < 600; at += 15) await look(0, at, true);
+    for (let hour = 0; hour < 20; hour++) await look(hour, 600, false);
+    for (let at = 0; at <= 3000; at += 15) await look(20, at, true);
+    await observe(connection, [], new Date(start + 22 * 3600_000));
+    const rows = await query<{ day: string; seconds: number }>("SELECT (occurred_at AT TIME ZONE 'UTC')::date::text AS day, seconds FROM entries WHERE external_id LIKE $1 ORDER BY occurred_at", [`plex:${connection.id}:overnight:%`]);
+    assert.deepEqual(rows, [{ day: "2026-05-02", seconds: 600 }, { day: "2026-05-03", seconds: 3000 }]);
+  });
   it("ignores something opened for a moment", async () => assert.equal((await play("brief", show(), every15(0, 45, "play"))).length, 0));
   it("sends a mistagged show to review, then remembers the answer for the next episode", async () => {
     const [first] = await play("bear1", show(), every15(0, 600, "play"));

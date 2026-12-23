@@ -1,5 +1,6 @@
 import { transaction, type Queryable } from "./db";
 import { insertEntry, judge, languageContext, type NewEntry, type Observed } from "./entries";
+import { localDay } from "./time";
 
 /**
  * Turns repeated "what is playing right now?" snapshots into watched time.
@@ -68,26 +69,9 @@ export async function observe(
   await transaction(async (db) => {
     const rows = (await db.query<Row>("SELECT * FROM live_sessions WHERE connection_id = $1 FOR UPDATE", [connection.id])).rows;
     const byKey = new Map(rows.map((r) => [r.key, r]));
-
-    // A server can list one device twice for a while, once as it was left and once as it plays now.
-    const seen = new Map<string, Playing>();
-    for (const p of current) seen.set(p.key, { ...p, playing: p.playing || seen.get(p.key)?.playing === true });
-
-    for (const p of seen.values()) {
-      const row = byKey.get(p.key);
-      byKey.delete(p.key);
-      await db.query(
-        `INSERT INTO live_sessions (connection_id, key, started_at, last_seen_at, playing, seconds, item)
-         VALUES ($1, $2, $3, $3, $4, 0, $5)
-         ON CONFLICT (connection_id, key) DO UPDATE SET last_seen_at = $3, playing = $4, seconds = live_sessions.seconds + $6`,
-        [connection.id, p.key, now, p.playing, JSON.stringify(p.item), row ? creditSeconds(row.playing, row.last_seen_at, now) : 0],
-      );
-    }
-
-    for (const row of byKey.values()) {
-      if (now.getTime() - row.last_seen_at.getTime() < GRACE_MS) continue;
+    const finish = async (row: Row) => {
       await db.query("DELETE FROM live_sessions WHERE connection_id = $1 AND key = $2", [connection.id, row.key]);
-      if (row.seconds < MIN_SECONDS) continue;
+      if (row.seconds < MIN_SECONDS) return;
       await insertEntry(db, connection.user_id, {
         ...judge(row.item, context),
         // Restated because judge() returns a partial type for these three.
@@ -99,6 +83,30 @@ export async function observe(
         connection_id: connection.id,
         external_id: `${liveKey(connection, row.key)}${row.started_at.getTime()}`,
       });
+    };
+    const { timezone, day_start_hour } = (await db.query<{ timezone: string; day_start_hour: number }>("SELECT timezone, day_start_hour FROM users WHERE id = $1", [connection.user_id])).rows[0]!;
+    const day = (at: Date) => localDay(at, timezone, day_start_hour);
+
+    // A server can list one device twice for a while, once as it was left and once as it plays now.
+    const seen = new Map<string, Playing>();
+    for (const p of current) seen.set(p.key, { ...p, playing: p.playing || seen.get(p.key)?.playing === true });
+
+    for (const p of seen.values()) {
+      let row = byKey.get(p.key);
+      byKey.delete(p.key);
+      // Left paused overnight. An entry belongs to the day it began, so going on in the same one would hide today's time.
+      if (row && p.playing && !row.playing && day(row.started_at) !== day(now)) {
+        await finish(row);
+        row = undefined;
+      }
+      await db.query(
+        `INSERT INTO live_sessions (connection_id, key, started_at, last_seen_at, playing, seconds, item)
+         VALUES ($1, $2, $3, $3, $4, 0, $5)
+         ON CONFLICT (connection_id, key) DO UPDATE SET last_seen_at = $3, playing = $4, seconds = live_sessions.seconds + $6`,
+        [connection.id, p.key, now, p.playing, JSON.stringify(p.item), row ? creditSeconds(row.playing, row.last_seen_at, now) : 0],
+      );
     }
+
+    for (const row of byKey.values()) if (now.getTime() - row.last_seen_at.getTime() >= GRACE_MS) await finish(row);
   });
 }
