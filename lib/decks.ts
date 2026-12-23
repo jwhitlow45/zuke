@@ -152,7 +152,7 @@ const remember = (c: Connection, change: (name: string) => string | null, also?:
   });
 
 /** Reviews are stored under the deck's name. Left under the old one, the last two weeks would be logged again under the new one. */
-const followRename = (c: Connection, from: string, to: string) =>
+export const followRename = (c: Connection, from: string, to: string) =>
   remember(c, (name) => (isPartOf(name, from) ? to + name.slice(from.length) : name), async (db) => {
     const moved = "CASE WHEN deck = $2 OR starts_with(deck, $2 || '::') THEN $3 || substr(deck, length($2) + 1) ELSE deck END";
     await db.query(`UPDATE word_deliveries SET deck = ${moved}, deck_name = ${moved} WHERE connection_id = $1`, [c.id, from, to]);

@@ -48,7 +48,7 @@ const shelf: DeckShelf = {
     return Object.entries(ids).map(([name, id]) => {
       const s = stats[id];
       // The deck every collection starts with has no numbers while it is empty, and Anki brings it back when it is deleted.
-      return { id: name, name, cards: s ? (s.total_in_deck ?? null) : 0, due: s && s.new_count + s.learn_count + s.review_count, builtIn: id === 1 };
+      return { id: name, name, cards: s ? (s.total_in_deck ?? null) : 0, due: s && s.new_count + s.learn_count + s.review_count, builtIn: id === DEFAULT_DECK };
     });
   },
   create: (c, name) => call(c, "createDeck", { deck: name }),
@@ -82,6 +82,19 @@ export const deckMap = (config: Record<string, unknown>): Record<string, string>
 /** The nearest deck around this one that has a language, which it follows until it gets one of its own. */
 export const deckAround = (deck: string, languages: Record<string, string>): string | null =>
   Object.keys(languages).filter((name) => isInside(deck, name)).sort((a, b) => b.length - a.length)[0] ?? null;
+
+/** The deck every collection starts with has this id in all of them, so it says nothing about being the same deck. */
+const DEFAULT_DECK = 1;
+
+/** Chosen decks that go by another name now. Taken for new ones, their whole past would be logged a second time. Decks inside others come first, since each takes along what is inside it. */
+function renamedDecks(c: Connection, chosen: string[], ids: Record<string, number>): { from: string; to: string }[] {
+  const before = (c.state.ids ?? {}) as Record<string, number>;
+  const names = new Map(Object.entries(ids).map(([name, id]) => [id, name]));
+  return chosen
+    .filter((name) => !(name in ids) && before[name] !== DEFAULT_DECK && names.has(before[name]!))
+    .sort((a, b) => b.length - a.length)
+    .map((name) => ({ from: name, to: names.get(before[name]!)! }));
+}
 
 const NOTE_TYPE = "Zuke";
 const NOTE_FIELDS = ["Word", "Reading", "Meaning", "Sentence", "Source", "Picture"];
@@ -148,8 +161,11 @@ export const anki: Source = {
 
   async poll(c, { timezone, dayStartHour }) {
     const chosen = deckMap(c.config);
-    if (Object.keys(chosen).length === 0) return { state: { synced: [] } };
-    const all = await call<string[]>(c, "deckNames");
+    if (Object.keys(chosen).length === 0) return { state: { synced: [], ids: {} } };
+    const ids = await call<Record<string, number>>(c, "deckNamesAndIds");
+    const renamed = renamedDecks(c, Object.keys(chosen), ids);
+    if (renamed.length) return { renamed };
+    const all = Object.keys(ids);
     const present = Object.keys(chosen).filter((d) => all.includes(d));
     const known = readBefore(c, present);
     const changed = [...present.filter((d) => !known.includes(d)), ...known.filter((d) => !chosen[d])];
@@ -198,7 +214,7 @@ export const anki: Source = {
       // Anki forgets the reviews of a deleted card. The time was still spent.
       return { entry, onDuplicate: t.first < removed && !isWhole(t.deck) ? "grow" : "set" };
     });
-    return { entries, gone: [...elsewhere].filter((key) => !totals.has(key)).map((key) => `anki:${c.id}:${key}`), state: { synced: present } };
+    return { entries, gone: [...elsewhere].filter((key) => !totals.has(key)).map((key) => `anki:${c.id}:${key}`), state: { synced: present, ids: { ...(c.state.ids as Record<string, number> | undefined), ...Object.fromEntries(present.map((d) => [d, ids[d]!])) } } };
   },
 
   async send(c, word, deck, making) {

@@ -33,6 +33,8 @@ export type PollResult = {
   played?: Heard[];
   /** External ids of entries whose time is now part of another one. */
   gone?: string[];
+  /** Decks that were given another name in their app. Nothing else comes with it: what Zuke knows them by has to change first. */
+  renamed?: { from: string; to: string }[];
   /** What it is called where it comes from, for sources that can be renamed there. */
   name?: string;
   /** Only what changed. The rest stays as it is. */

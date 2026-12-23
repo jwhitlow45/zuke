@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { appSecret, encrypt } from "../lib/crypto";
 import { forgetTranscripts, open, pollContext } from "../lib/connections";
 import { pool, query, ready, transaction } from "../lib/db";
+import { followRename } from "../lib/decks";
 import { dictionaryReady, loadDictionary } from "../lib/dictionary";
 import { insertEntry, judge, mediaAlreadyLogged, videoAlreadyLogged } from "../lib/entries";
 import { alreadyHeard, observe } from "../lib/live";
@@ -39,6 +40,11 @@ async function poll(row: Due) {
     const connection = open(row as unknown as Connection & { secret: string | null });
     const context = await pollContext(connection.user_id, connection.id);
     const result = await SOURCES[connection.type]!.poll(connection, context);
+    if (result.renamed) {
+      // Read again under the new names within seconds, since this look is not marked as done.
+      for (const { from, to } of result.renamed) await followRename(connection, from, to);
+      return;
+    }
     if (result.playing) await observe(connection, result.playing);
     // Entries and the cursor that says they were read are saved together, so a
     // crash between the two can neither lose nor double count anything.
