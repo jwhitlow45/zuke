@@ -58,29 +58,34 @@ const WAVES = "q20 -10 40 0t40 0".repeat(6);
 /** Twice as wide as the drawing, so it can slide by one full wave and start over unseen. */
 const wave = (y: number, color: string) => <path key={color} d={`M-160 ${y}${WAVES}V460H-160Z`} fill={color} />;
 
-/** The chosen drawing filling up, swelling a little, and starting over. For anything worth waiting for. */
-export function Filling({ label, size = 84 }: { label?: ReactNode; size?: number }) {
+/** The chosen drawing with what fills it, which the styles around it move. */
+export function Pouring({ size }: { size: number }) {
   const clip = useId();
   const { body, top, bottom, view = [0, 208], inside, over } = DRAWINGS[vesselInfo(useContext(Chosen)).id];
   const height = bottom - top;
   return (
-    <div role="status" className="filling">
-      <svg viewBox={`0 ${view[0]} 160 ${view[1]}`} width={size} height={(size * view[1]) / 160} aria-hidden className="filling-drawing" style={{ "--empty": `${height + 14}px` } as React.CSSProperties}>
-        <clipPath id={clip}><path d={body} /></clipPath>
-        <g clipPath={`url(#${clip})`}>
-          <rect width="160" height="208" fill={C.sunken} />
-          <g className="filling-liquid"><g className="filling-waves">
-            {wave(top - 2, "var(--ume)")}{wave(top + height * 0.3, "var(--takuan)")}{wave(top + height * 0.62, "var(--nasu)")}
-          </g></g>
-          {inside}
-        </g>
-        <path d={body} {...line} />
-        {over?.(false)}
-      </svg>
-      {label && <span style={{ fontSize: 15, color: C.muted }}>{label}</span>}
-    </div>
+    <svg viewBox={`0 ${view[0]} 160 ${view[1]}`} width={size} height={(size * view[1]) / 160} aria-hidden className="filling-drawing" style={{ "--empty": `${height + 14}px` } as React.CSSProperties}>
+      <clipPath id={clip}><path d={body} /></clipPath>
+      <g clipPath={`url(#${clip})`}>
+        <rect width="160" height="208" fill={C.sunken} />
+        <g className="filling-liquid"><g className="filling-waves">
+          {wave(top - 2, "var(--ume)")}{wave(top + height * 0.3, "var(--takuan)")}{wave(top + height * 0.62, "var(--nasu)")}
+        </g></g>
+        {inside}
+      </g>
+      <path d={body} {...line} />
+      {over?.(false)}
+    </svg>
   );
 }
+
+/** The same filling up, swelling a little, and starting over. For anything worth waiting for. */
+export const Filling = ({ label, size = 84 }: { label?: ReactNode; size?: number }) => (
+  <div role="status" className="filling">
+    <Pouring size={size} />
+    {label && <span style={{ fontSize: 15, color: C.muted }}>{label}</span>}
+  </div>
+);
 
 const SPARKS = Array.from({ length: 12 }, (_, i) => {
   const angle = (i / 12) * Math.PI * 2 + 0.2;

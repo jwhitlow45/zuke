@@ -20,6 +20,7 @@ import { Quiet } from "../Lively";
 import { clearStage } from "../Stage";
 import { ssoNotice } from "../ssoNotice";
 import { useAction } from "../useAction";
+import { HomeScreenNote } from "../HomeScreenNote";
 import { useSaver } from "../useSaver";
 import { VesselPicker } from "../Vessel";
 
@@ -63,7 +64,7 @@ export function Learning({ user }: { user: User }) {
   const [removing, setRemoving] = useState<string | null>(null);
   // Only what changed is sent, so this page cannot undo what another one did meanwhile. Null removes a language.
   const unsent = useRef(new Map<string, number | null>());
-  const { save, saved, error } = useSaver(async () => {
+  const { save, error } = useSaver(async () => {
     const changes = [...unsent.current];
     if (changes.length === 0) return;
     await api("settings", { body: { changes: changes.map(([language, goal_minutes]) => ({ language, goal_minutes })) } });
@@ -75,7 +76,7 @@ export function Learning({ user }: { user: User }) {
     save(undefined);
   };
   return (
-    <Card title="Each day" aside={<span role="status" style={{ fontSize: 13, color: C.good }}>{saved && "Saved"}</span>}>
+    <Card title="Each day">
       <div style={{ display: "grid", gap: 8 }}>
         {languages.map((l) => (
           <GoalSlider
@@ -108,7 +109,7 @@ export function Counting({ choices, show, english }: { choices: Choice[]; show: 
   // Only what changed is sent, so a page left open cannot undo what was chosen on another device.
   const unsent = useRef<Choice[]>([]);
   const unsentRest = useRef<{ show_uncounted?: boolean; count_english_subtitles?: boolean }>({});
-  const { save, saved, error } = useSaver(async () => {
+  const { save, error } = useSaver(async () => {
     const counting = unsent.current, rest = unsentRest.current;
     unsent.current = [];
     unsentRest.current = {};
@@ -161,7 +162,6 @@ export function Counting({ choices, show, english }: { choices: Choice[]; show: 
           <input type="checkbox" role="switch" className="switch" checked={shown} onChange={(e) => { setShown(e.target.checked); unsentRest.current.show_uncounted = e.target.checked; save(undefined); }} />
         </label>
       </Card>
-      <span role="status" style={{ fontSize: 13, color: C.good, minHeight: 20 }}>{saved && "Saved"}</span>
     </div>
   );
 }
@@ -169,18 +169,16 @@ export function Counting({ choices, show, english }: { choices: Choice[]; show: 
 export function Time({ user, timezones }: { user: User; timezones: string[] }) {
   const [timezone, setTimezone] = useState(user.timezone);
   const [hour, setHour] = useState(user.day_start_hour);
-  const { save: send, saved, error } = useSaver((body: { timezone: string; day_start_hour: number }) => api("settings", { body }));
+  const { save: send, error } = useSaver((body: { timezone: string; day_start_hour: number }) => api("settings", { body }));
   const save = (zone: string, start: number) => {
     setTimezone(zone); setHour(start);
     send({ timezone: zone, day_start_hour: start });
   };
   return (
     <Card>
-      <div style={{ ...stack, position: "relative" }}>
-        {/* On the empty side of the first label, so nothing moves when it comes and goes. */}
-        <span role="status" style={{ position: "absolute", right: 0, fontSize: 13, color: C.good }}>{saved && "Saved"}</span>
+      <div style={stack}>
         <Field label="Time zone"><TimezoneSelect zones={timezones} value={timezone} onChange={(zone) => save(zone, hour)} /></Field>
-        <Field label="New day starts at" help="Later counts a late night for the evening before.">
+        <Field label="New day starts at" help="Decides which day something counts for. Later counts a late night for the evening before.">
           <select className="field" value={hour} onChange={(e) => save(timezone, Number(e.target.value))}>
             {Array.from({ length: 7 }, (_, h) => <option key={h} value={h}>{h === 0 ? "Midnight" : together(`${h} am`)}</option>)}
           </select>
@@ -191,15 +189,16 @@ export function Time({ user, timezones }: { user: User; timezones: string[] }) {
   );
 }
 
+/** The name of a control that is several buttons, which a label cannot be around. */
+const Named = ({ name, children }: { name: string; children: ReactNode }) => <div style={{ display: "grid", gap: 6 }}><span aria-hidden style={{ fontSize: 14, fontWeight: 600 }}>{name}</span>{children}</div>;
+
 export function TodayRange({ user }: { user: User }) {
   const [range, setRange] = useState(user.today_range);
-  const { save, saved, error } = useSaver((body: { today_range: Range }) => api("settings", { body }));
+  const { save, error } = useSaver((body: { today_range: Range }) => api("settings", { body }));
   return (
     <Card>
       <div style={stack}>
-        <Segmented fill label="Range Today opens with" value={range} onChange={(r) => { setRange(r); save({ today_range: r }); }} options={RANGES.map((r) => ({ value: r, label: RANGE_LABELS[r] }))} />
-        {/* Kept to its own line, so the control above does not move when it comes and goes. */}
-        <span role="status" style={{ fontSize: 13, color: C.good, minHeight: 20, marginTop: -6 }}>{saved && "Saved"}</span>
+        <Named name="Today opens with"><Segmented fill label="Range Today opens with" value={range} onChange={(r) => { setRange(r); save({ today_range: r }); }} options={RANGES.map((r) => ({ value: r, label: RANGE_LABELS[r] }))} /></Named>
         {error && <Notice tone="error">{error}</Notice>}
       </div>
     </Card>
@@ -208,12 +207,11 @@ export function TodayRange({ user }: { user: User }) {
 
 export function Highlights({ everywhere }: { everywhere: boolean }) {
   const [chosen, setChosen] = useState(everywhere);
-  const { save, saved, error } = useSaver((body: { highlight_everywhere: boolean }) => api("settings", { body }));
+  const { save, error } = useSaver((body: { highlight_everywhere: boolean }) => api("settings", { body }));
   return (
     <Card>
       <div style={stack}>
-        <Segmented fill label="Highlight a saved word in" value={chosen} onChange={(on) => { setChosen(on); save({ highlight_everywhere: on }); }} options={[{ value: true, label: "All videos" }, { value: false, label: "Only where it was saved" }]} />
-        <span role="status" style={{ fontSize: 13, color: C.good, minHeight: 20, marginTop: -6 }}>{saved && "Saved"}</span>
+        <Named name="Highlight saved words in"><Segmented fill label="Highlight saved words in" value={chosen} onChange={(on) => { setChosen(on); save({ highlight_everywhere: on }); }} options={[{ value: true, label: "All videos" }, { value: false, label: "Only where saved" }]} /></Named>
         {error && <Notice tone="error">{error}</Notice>}
       </div>
     </Card>
@@ -509,13 +507,10 @@ export function People({ members, me }: { members: Member[]; me: string }) {
 export function Filling({ user }: { user: User }) {
   const [vessel, setVessel] = useState(user.vessel);
   const { save, saved, error } = useSaver((id: string) => api("vessel", { body: { vessel: id } }));
-  // An iPhone keeps the icon an app was added with. This only exists there, and says whether Zuke was opened from the home screen.
-  const [onHomeScreen, setOnHomeScreen] = useState(false);
-  useEffect(() => setOnHomeScreen((navigator as { standalone?: boolean }).standalone === true), []);
   return (
     <Card title="Container">
       <VesselPicker row languages={user.languages.map((l) => l.language)} value={vessel} onChange={(id) => { setVessel(id); save(id); }} />
-      {saved && onHomeScreen && <p role="status" style={{ fontSize: 13, color: C.muted, marginTop: 6 }}>To update the Home{"\u00a0"}Screen icon, remove Zuke and add it{"\u00a0"}again.</p>}
+      {saved && <HomeScreenNote />}
       {error && <Notice tone="error">{error}</Notice>}
     </Card>
   );

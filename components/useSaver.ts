@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { showSaved } from "./SavedMark";
 
 /**
  * Saves the newest value by itself, a moment after the last change.
@@ -32,6 +33,7 @@ export function useSaver<T>(send: (value: T) => Promise<unknown>, wait = 0) {
         }
       }
       setSaved(true);
+      showSaved();
       setError(null);
       router.refresh();
     } catch (err) {

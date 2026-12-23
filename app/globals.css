@@ -182,6 +182,7 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .nav-link[aria-current="page"] { color: var(--text); font-weight: 700; }
 .back { flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin-left: -10px; color: var(--text); border-radius: 999px; }
 
+.settings-stack { display: grid; gap: 14px; }
 .settings-group { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
 .settings-group > li + li { border-top: 1px solid var(--line); }
 .setting { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 14px 6px 16px; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; text-decoration: none; }
@@ -998,6 +999,29 @@ button.place-row { cursor: pointer; border-radius: 6px; }
 /* White on the darker colors by day. Yellow is too light for it, so it takes the ink it has in a transcript. */
 .kind-icon { --glyph: var(--surface); flex: none; display: block; }
 .kind-icon[data-kind="listening"] { --glyph: #16130a; }
+/* The middle of the title's line on every page. No taps, because on a scrolled page it lies over what is there. */
+.saved-mark {
+  position: fixed; z-index: 12; top: calc(11px + env(safe-area-inset-top, 0px)); right: 16px; display: grid; place-items: center; width: 46px; height: 46px;
+  border-radius: 50%; background: var(--surface); box-shadow: 0 0 0 1px var(--line-strong), 0 6px 18px rgb(0 0 0 / .2); pointer-events: none; animation: saved both;
+}
+/* Below the menu, where the title is there. */
+@media (min-width: 820px) { .saved-mark { top: 90px; right: max(32px, calc((100vw - 1080px) / 2 + 32px)); } }
+@keyframes saved {
+  0% { transform: translateY(-14px) scale(.3); opacity: 0; animation-timing-function: cubic-bezier(.3, 0, .4, 1); }
+  9% { transform: scale(1.12, 1.06); opacity: 1; }
+  14% { transform: scale(.96, 1.03); }
+  18%, 88% { transform: none; opacity: 1; animation-timing-function: cubic-bezier(.6, 0, .9, .6); }
+  100% { transform: translateY(-12px) scale(.4); opacity: 0; }
+}
+/* Fills in one go, hops once it is full, and then gets its check. */
+.saved-mark .filling-drawing { animation: saved-hop .55s .8s both; }
+.saved-mark .filling-liquid { animation: saved-pour .75s .12s cubic-bezier(.35, 0, .3, 1) both; }
+@keyframes saved-pour { from { transform: translateY(var(--empty)); } 78% { transform: translateY(-10px); } to { transform: none; } }
+@keyframes saved-hop { 22% { transform: scale(1.14, .86); } 48% { transform: translateY(-6px) scale(.9, 1.12); } 72% { transform: scale(1.09, .92); } 88% { transform: scale(.98, 1.03); } }
+.saved-check { position: absolute; right: -4px; bottom: -3px; border-radius: 50%; box-shadow: 0 0 0 2px var(--surface); animation: saved-check .4s 1s var(--spring) both; }
+.saved-check path { stroke-dasharray: 1; animation: saved-stroke .25s 1.12s ease-out both; }
+@keyframes saved-check { from { transform: scale(0) rotate(-40deg); } }
+@keyframes saved-stroke { from { stroke-dashoffset: 1; } }
 @keyframes suggest-in { from { opacity: 0; transform: translateY(-6px) scaleY(.96); } }
 
 @media (prefers-reduced-motion: reduce) {

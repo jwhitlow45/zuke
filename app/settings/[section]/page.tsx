@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { Decks } from "@/components/pages/Decks";
 import { Counting, Highlights, NoPassword, Password, People, Rules, SignOut, SingleSignOn, Time, TodayRange, Tokens, TwoFactor, type Member, type Rule, type Token } from "@/components/pages/Settings";
@@ -20,9 +20,14 @@ import { WITH_DECKS } from "@/lib/sources/catalog";
 
 type Section = { title: string; note?: ReactNode; show: (user: User) => ReactNode | Promise<ReactNode> };
 
+/** Settings that had a page of their own, which a phone may still have open. */
+const MOVED: Record<string, string> = { highlights: "decks", today: "time" };
+
 const SECTIONS: Record<string, Section> = {
-  time: { title: "Time zone", note: "Decides which day something counts for.", show: (user) => <Time user={user} timezones={Intl.supportedValuesOf("timeZone")} /> },
-  today: { title: "Today's range", note: "How far back Today looks when it opens.", show: (user) => <TodayRange user={user} /> },
+  time: {
+    title: "Time and days",
+    show: (user) => <div className="settings-stack"><Time user={user} timezones={Intl.supportedValuesOf("timeZone")} /><TodayRange user={user} /></div>,
+  },
   theme: { title: "Theme", show: (user) => <ThemePicker theme={user.theme} appearance={user.appearance} /> },
   security: {
     title: "Signing in",
@@ -38,24 +43,21 @@ const SECTIONS: Record<string, Section> = {
     },
   },
   decks: {
-    title: "Flash card decks",
+    title: "Words and decks",
     show: async (user) => {
-      const [connections, saved] = await Promise.all([listConnections(user.id), one<{ n: number }>("SELECT count(*)::int AS n FROM saved_words WHERE user_id = $1", [user.id])]);
+      const [connections, words] = await Promise.all([listConnections(user.id), one<{ saved: number; everywhere: boolean }>("SELECT highlight_everywhere AS everywhere, (SELECT count(*)::int FROM saved_words WHERE user_id = u.id) AS saved FROM users u WHERE id = $1", [user.id])]);
       return (
-        <div style={{ display: "grid", gap: 16 }}>
-          {saved!.n > 0 && (
+        <div className="settings-stack">
+          {words!.saved > 0 && (
             <ul className="settings-group">
-              <li><Link href="/words?from=decks" className="setting"><span>Saved words</span><span style={{ color: C.muted }}>{saved!.n.toLocaleString("en")}</span><Chevron /></Link></li>
+              <li><Link href="/words?from=decks" className="setting"><span>Saved words</span><span style={{ color: C.muted }}>{words!.saved.toLocaleString("en")}</span><Chevron /></Link></li>
             </ul>
           )}
+          <Highlights everywhere={words!.everywhere} />
           <Decks connections={connections.filter((c) => WITH_DECKS.includes(c.type))} languages={user.languages.map((l) => l.language)} />
         </div>
       );
     },
-  },
-  highlights: {
-    title: "Highlighted words", note: "Which videos highlight a saved word in their transcript and subtitles.",
-    show: async (user) => <Highlights everywhere={(await one<{ everywhere: boolean }>("SELECT highlight_everywhere AS everywhere FROM users WHERE id = $1", [user.id]))!.everywhere} />,
   },
   shortcuts: {
     title: "Phone shortcuts", note: "Open or log something from another app.",
@@ -104,6 +106,7 @@ const SECTIONS: Record<string, Section> = {
 
 export default async function Page({ params }: { params: Promise<{ section: string }> }) {
   const { section } = await params;
+  if (Object.hasOwn(MOVED, section)) redirect(`/settings/${MOVED[section]}`);
   const page = Object.hasOwn(SECTIONS, section) ? SECTIONS[section]! : notFound();
   const user = await requireUser({ allowWithoutMfa: section === "security" });
   if (needsMfaSetup(user)) {

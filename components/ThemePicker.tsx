@@ -38,7 +38,7 @@ function Look({ theme, mode }: { theme: ThemeId; mode: Mode }) {
 
 export function ThemePicker({ theme, appearance }: { theme: ThemeId; appearance: Appearance }) {
   const [chosen, setChosen] = useState({ theme, appearance });
-  const { save, saved, error } = useSaver((body: { theme: ThemeId; appearance: Appearance }) => api("settings", { body }));
+  const { save, error } = useSaver((body: { theme: ThemeId; appearance: Appearance }) => api("settings", { body }));
   const choose = (change: Partial<typeof chosen>) => {
     const next = { ...chosen, ...change };
     setChosen(next);
@@ -61,7 +61,6 @@ export function ThemePicker({ theme, appearance }: { theme: ThemeId; appearance:
             </label>
           ))}
         </div>
-        <span role="status" style={{ fontSize: 13, color: C.good, minHeight: 20, marginTop: -6 }}>{saved && "Saved"}</span>
         {error && <Notice tone="error">{error}</Notice>}
       </div>
     </Card>
