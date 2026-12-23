@@ -154,7 +154,7 @@ const POS: Record<string, string> = {
 const posName = (p: string) => POS[p] ?? (p.startsWith("v1") ? "ichidan verb" : p.startsWith("v5") ? "godan verb" : p.startsWith("vs-") ? "irregular verb" : null);
 const NOTES: Record<string, string> = { uk: "usually written in kana", col: "colloquial", sl: "slang", arch: "archaic", hon: "honorific", hum: "humble", pol: "polite", vulg: "vulgar", derog: "derogatory", abbr: "abbreviation", fam: "familiar", fem: "feminine", male: "masculine", dated: "dated", form: "formal", obs: "obsolete", rare: "rare", "on-mim": "onomatopoeia", id: "idiom", net: "internet slang", chn: "children's language" };
 
-/** Kept clear at the top right for a close button. A sheet closed by a swipe has none, and says so in its styles. */
+/** Kept clear at the top right for a close button. A sheet closed by a swipe, or a card closed by a tap beside it, has none, and says so in its styles. */
 const CLOSE_ROOM = "var(--close-room, 48px)";
 
 /** The best match comes first in full view. Everything else is a scroll away. */
@@ -164,10 +164,8 @@ function SaveButton({ saved, sure, onClick }: { saved: boolean; sure: boolean; o
   return <button type="button" className={saved && sure ? "round save-button armed" : "round save-button"} aria-label={label} title={label} aria-pressed={saved} onClick={onClick}><Icon key={label} d={saved && sure ? ICON.check : ICON.save} size={22} weight={2} /></button>;
 }
 
-function Definition({ results, ready, error, language, known, onSave, room = 0, below = false }: {
+function Definition({ results, ready, error, language, known, onSave, below = false }: {
   results: LookupResult[] | null; ready: boolean; error?: string; language: string; known: KnownWord[]; onSave: (result: LookupResult) => void;
-  /** The same space beside what is further down. */
-  room?: number | string;
   /** Whether something above takes the line beside the close button. */
   below?: boolean;
 }) {
@@ -183,7 +181,7 @@ function Definition({ results, ready, error, language, known, onSave, room = 0, 
     <ol style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
       {results.map((r, first) => { const saved = known.some((k) => sameWord(k, r)); return (
         <li key={r.id} style={first ? { borderTop: `1px solid ${C.line}`, paddingTop: 8 } : undefined}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40, paddingRight: first || below ? room : CLOSE_ROOM }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40, paddingRight: first || below ? 0 : CLOSE_ROOM }}>
             <div className="word-head" lang={language}>
               <strong style={{ fontSize: 24, lineHeight: 1.25, letterSpacing: 0 }}>{r.word}</strong>
               {r.reading && <span style={{ fontSize: 16 }}><Readings of={r.reading} /></span>}
@@ -282,10 +280,10 @@ function useWordDecks(language: string, wanted: boolean) {
   return { apps, chosen: many ? chosen : null, choose: setChosen, deck: many && connection && deck ? { connection, deck } : null };
 }
 
-function DeckPicker({ apps, chosen, onChoose, room }: { apps: DeckChoice[]; chosen: string; onChoose: (key: string) => void; room: string }) {
+function DeckPicker({ apps, chosen, onChoose }: { apps: DeckChoice[]; chosen: string; onChoose: (key: string) => void }) {
   const options = (a: DeckChoice) => a.decks.map((d) => <option key={d.id} value={deckKey(a.connection, d.id)}>{deckLabel(d.name)}</option>);
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 40, paddingRight: room, fontSize: 15 }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 40, paddingRight: CLOSE_ROOM, fontSize: 15 }}>
       <span style={{ color: C.muted, flex: "none" }}>Save{"\u00a0"}to</span>
       <span className="plain-select">
         <select aria-label="Deck for saved words" value={chosen} onChange={(e) => onChoose(e.target.value)}>
@@ -582,9 +580,9 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
   // A new element for each word, so it always starts at the top.
   const word = picked && (
     <div key={`${picked.line}/${picked.index}`}>
-      {decks.chosen && definition.results?.length ? <DeckPicker apps={decks.apps} chosen={decks.chosen} onChoose={decks.choose} room={CLOSE_ROOM} /> : null}
+      {decks.chosen && definition.results?.length ? <DeckPicker apps={decks.apps} chosen={decks.chosen} onChoose={decks.choose} /> : null}
       {saveError && <Notice tone="error">{saveError}</Notice>}
-      <Definition {...definition} language={language} known={known} onSave={(r) => void toggleSaved(r)} room={full ? CLOSE_ROOM : 0} below={Boolean(decks.chosen && definition.results?.length)} />
+      <Definition {...definition} language={language} known={known} onSave={(r) => void toggleSaved(r)} below={Boolean(decks.chosen && definition.results?.length)} />
     </div>
   );
   const subtitleText = explaining
@@ -607,7 +605,7 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
           >
             {video}
             {overlay}
-            {drawOver && lookingUp && <div className="screen-dismiss" onClick={close} />}
+            {lookingUp && <div className="screen-dismiss" onClick={close} />}
             {full && (drawOver ? subtitleText : subtitlesUp || explaining) && <div ref={measureSubtitles} className="subtitles">{subtitleText}</div>}
             {where === "corner" && (
               <>

@@ -521,8 +521,11 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
 .subtitle .word { padding: .15em 0; }
 .subtitle [data-saved] { padding: .15em 0; background: linear-gradient(transparent 64%, rgb(232 162 0 / .62) 64%, rgb(232 162 0 / .62) 86%, transparent 86%); }
 .screen-dismiss { position: absolute; inset: 0; z-index: 2; }
+/* Behind another site's player, which starts again when it is tapped, and that closes the word too. */
+.screen:not([data-over]) > .screen-dismiss { z-index: -1; }
 /* A word opens over the paused video, above its line and as near the word as the edges allow. */
 .screen-lookup {
+  --close-room: 0px;
   --w: min(400px, calc(100% - 24px - var(--inset-l) - var(--inset-r)));
   position: absolute; z-index: 4; width: var(--w); bottom: calc(var(--above, 90px) + 10px);
   left: clamp(calc(12px + var(--inset-l)), calc(var(--x, 50%) - var(--w) / 2), calc(100% - 12px - var(--inset-r) - var(--w)));
@@ -534,6 +537,9 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
 /* Under the line instead, where there is room there, as under subtitles held upright. */
 .screen-lookup[data-below] { top: calc(var(--under) + 10px); bottom: auto; max-height: calc(100% - var(--under) - 22px - var(--inset-b)); transform-origin: 50% 0; }
 .screen[data-full] .screen-lookup-close { position: absolute; top: 6px; right: 6px; z-index: 1; width: 40px; height: 40px; background: var(--sunken); color: var(--text); }
+/* A tap beside the card closes it. The button is still there for a keyboard and a screen reader. */
+.screen[data-full] .screen-lookup-close:not(:focus-visible) { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.screen-lookup:has(> .screen-lookup-close:focus-visible) { --close-room: 48px; }
 /*
  * YouTube's player comes with buttons of its own and must stay clear, so ours
  * go beside it. A phone held sideways is wider than the video, so there the
@@ -541,8 +547,8 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
  */
 .screen[data-side][data-full] { --row: calc(1.5 * clamp(15px, var(--subtitle), 64px) + 6px + var(--inset-b)); display: grid; grid-template: "left video side lookup" minmax(0, 1fr) "under under under under" auto / minmax(0, 1fr) auto minmax(56px, 1fr) auto; }
 .screen[data-side][data-full] .screen-video { grid-area: video; place-self: center; width: 100%; height: auto; aspect-ratio: 16 / 9; }
-.screen-side { grid-area: side; display: flex; flex-direction: column; align-items: center; padding: 10px 0; animation: appear .2s ease-out .16s backwards; }
-.screen-side .round { color: #fff; }
+.screen-side { grid-area: side; display: flex; flex-direction: column; align-items: center; padding: 10px 0; animation: appear .2s ease-out .16s backwards; pointer-events: none; }
+.screen-side .round { color: #fff; pointer-events: auto; }
 /* Over the video, they stay above it and rise clear of YouTube's own bar while that is up. */
 .screen[data-side][data-over] .subtitles { inset-inline: max(64px, (100cqw - 100cqh * 16 / 9) / 2 + 10px); }
 .screen[data-side][data-over]:not([data-low]) .subtitles { bottom: calc(66px + var(--inset-b)); }
