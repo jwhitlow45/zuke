@@ -1,3 +1,4 @@
+import { one } from "../db";
 import { judge, type Observed } from "../entries";
 import { languageOfCountry, languageOfScript, normalizeLanguage } from "../languages";
 import { pickRule, type Rule } from "../decide";
@@ -187,6 +188,10 @@ async function recentlyPlayed(c: Connection, token: string, context: { rules: Ru
   // A sign-in from before Zuke asked to read this list is refused, and the live check goes on without it.
   if (reply.status !== 200) return { state: { heardAt: Date.now() } };
   const after = Number(c.state.heardUntil ?? c.created_at?.getTime() ?? Date.now());
-  const { played, until } = playedSongs((JSON.parse(reply.text) as { items: Played[] }).items ?? [], after, Date.now() - SETTLED_MS, c.id, context);
+  // A song on repeat, or the last one of the day while it shows as paused, is in the list before the live check has logged it.
+  // Only then can the two be compared, so the list is read up to where the live check is still counting.
+  const counting = await one<{ since: Date | null }>("SELECT min(started_at) AS since FROM live_sessions WHERE connection_id = $1", [c.id]);
+  const before = Math.min(Date.now() - SETTLED_MS, counting?.since?.getTime() ?? Infinity);
+  const { played, until } = playedSongs((JSON.parse(reply.text) as { items: Played[] }).items ?? [], after, before, c.id, context);
   return { played, state: { heardAt: Date.now(), heardUntil: until } };
 }

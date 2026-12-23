@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import { after, afterEach, before, describe, it, mock } from "node:test";
+import { available, finish, standInFor } from "./helpers.mts";
+
+const { pool, query, ready, transaction } = await import("../lib/db");
+const auth = await import("../lib/auth");
+const { insertEntry } = await import("../lib/entries");
+const { alreadyHeard, observe } = await import("../lib/live");
+const { spotify } = await import("../lib/sources/spotify");
+type Connection = import("../lib/sources/types").Connection;
+type Answer = { status?: number; json?: unknown };
+
+describe("listening on Spotify", { skip: !available && "no Postgres on localhost:5433" }, () => {
+  const context = { targets: ["ja"], rules: [], timezone: "UTC", dayStartHour: 0 };
+  const start = Date.parse("2026-12-20T10:00:00Z");
+  const MINUTE = 60_000;
+  let userId = "";
+  let restore = () => {};
+  /** What Spotify answers, by path. */
+  let spotifySays: (path: string, form: URLSearchParams) => Answer = () => ({ status: 204 });
+
+  before(async () => {
+    await ready();
+    userId = await auth.createAccount({ username: "Listener", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
+    restore = await standInFor((host, path, _req, text) => spotifySays(host + path, new URLSearchParams(text)));
+  });
+  afterEach(() => mock.timers.reset());
+  after(async () => { restore(); await finish(() => pool().end()); });
+
+  const connect = async (config: object = {}): Promise<Connection> => {
+    const [row] = await query<{ id: string }>("INSERT INTO connections (user_id, type, name) VALUES ($1, 'spotify', 'Spotify') RETURNING id", [userId]);
+    return { id: row!.id, user_id: userId, type: "spotify", name: "Spotify", config: { clientId: "id", ...config }, secret: JSON.stringify({ clientSecret: "shh", refreshToken: "r1" }), state: {}, allow_private: false, created_at: new Date(start - MINUTE) };
+  };
+  const track = (id: string, minutes = 4) => ({ type: "track", id, name: `歌の${id}`, duration_ms: minutes * MINUTE, artists: [{ id: "a", name: "Artist" }], album: { name: "Album" }, external_urls: { spotify: `https://open.spotify.com/track/${id}` } });
+  const granted = { json: { access_token: "a", expires_in: 3600 } };
+
+  /** Looks every 40 seconds, storing each answer the way the worker does. */
+  const listen = async (c: Connection, minutes: number, now: (minute: number) => unknown, list: (minute: number) => { track: unknown; played_at: string }[]) => {
+    mock.timers.enable({ apis: ["Date"], now: start });
+    let minute = 0;
+    spotifySays = (path) => {
+      if (path.includes("/api/token")) return granted;
+      if (path.includes("recently-played")) return { json: { items: list(minute) } };
+      const playing = now(minute);
+      return playing ? { json: playing } : { status: 204 };
+    };
+    for (; minute < minutes; minute += 2 / 3) {
+      mock.timers.setTime(start + Math.round(minute * MINUTE));
+      const { playing = [], played = [], state } = await spotify.poll(c, context);
+      await observe(c, playing, new Date());
+      await transaction(async (db) => { for (const play of played) if (!(await alreadyHeard(db, c, play))) await insertEntry(db, userId, play.entry); });
+      c.state = { ...c.state, ...state };
+    }
+    return query<{ title: string; seconds: number }>("SELECT title, seconds FROM entries WHERE connection_id = $1 ORDER BY occurred_at", [c.id]);
+  };
+  const ended = (id: string, minute: number) => ({ track: track(id), played_at: new Date(start + minute * MINUTE).toISOString() });
+
+  it("counts a song on repeat once, although the list names every play of it while it is still on", async () => {
+    const heard = await listen(await connect({ songs: "count" }), 28,
+      (minute) => (minute < 16 ? { is_playing: true, item: track("x") } : null),
+      (minute) => [4, 8, 12, 16].filter((m) => m <= minute).map((m) => ended("x", m)));
+    assert.equal(heard.length, 1);
+    assert.ok(Math.abs(heard[0]!.seconds - 16 * 60) <= 40, `${heard[0]!.seconds}`);
+  });
+
+  it("counts the last song once, although Spotify goes on showing it as paused", async () => {
+    const heard = await listen(await connect({ songs: "count" }), 26,
+      (minute) => (minute < 4 ? { is_playing: true, item: track("y") } : minute < 14 ? { is_playing: false, item: track("y") } : null),
+      (minute) => (minute >= 4 ? [ended("y", 4)] : []));
+    assert.equal(heard.length, 1);
+  });
+
+  it("still finds songs that only the list knows about", async () => {
+    const heard = await listen(await connect({ songs: "count" }), 32,
+      (minute) => (minute >= 16 && minute < 20 ? { is_playing: true, item: track("d") } : null),
+      (minute) => (minute >= 16 ? ["a", "b", "c", "d"].map((id, i) => ended(id, 4 * (i + 2))).filter((p) => Date.parse(p.played_at) <= start + minute * MINUTE) : []));
+    assert.deepEqual(heard.map((e) => e.title), ["歌のa", "歌のb", "歌のc", "歌のd"]);
+  });
+});
