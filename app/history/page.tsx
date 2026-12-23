@@ -2,8 +2,9 @@ import { History, Tabs } from "@/components/pages/History";
 import { Shell } from "@/components/Shell";
 import { PageTitle } from "@/components/ui";
 import { one } from "@/lib/db";
-import { readHistory } from "@/lib/history";
-import { readFilter } from "@/lib/historyFilter";
+import { redirect } from "next/navigation";
+import { PAGE, readHistory } from "@/lib/history";
+import { historyHref, readFilter } from "@/lib/historyFilter";
 import { requireUser } from "@/lib/session";
 import { placeLabel, placeOf } from "@/lib/places";
 import { readParams } from "@/lib/params";
@@ -17,6 +18,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     readHistory(user, filter, page),
     one<{ n: number }>("SELECT count(*)::int AS n FROM entries WHERE user_id = $1 AND status = 'review'", [user.id]),
   ]);
+  // Deleting the last entry of the last page leaves nothing to show there, which would read as if nothing was logged.
+  if (page > 1 && history.rows.length === 0) redirect(historyHref(filter, Math.max(1, Math.ceil((await readHistory(user, filter, 1)).totals.count / PAGE))));
   return (
     <Shell user={user}>
       <PageTitle>History</PageTitle>
