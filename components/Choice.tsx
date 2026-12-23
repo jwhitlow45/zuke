@@ -59,7 +59,8 @@ export function Segmented<T extends string | number | boolean | null>({ label, o
   const { mark, ready } = useMark(box, shown);
   const choose = (next: T) => {
     setShown(next);
-    if (next !== value) onChange(next);
+    // Compared with the last tap, not with `value`: that stays behind while a page loads, and going back to it is a choice too.
+    if (next !== shown) onChange(next);
   };
   // Arrow keys move the choice, as in any group of radio buttons.
   const move = (e: KeyboardEvent, i: number) => {
