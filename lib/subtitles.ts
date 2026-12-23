@@ -100,8 +100,21 @@ export function readSubtitles(file: string): Line[] {
   return tidy(/^\[Events\]/m.test(text) ? readAss(text) : readCues(text));
 }
 
-/** Older Japanese subtitle files are often in Shift JIS or EUC-JP, and nothing in the file says so. */
-export function decodeSubtitles(bytes: Uint8Array): string {
+/** The encodings older files are in, and what only the right one is full of. Each can often be read as another, as nonsense. */
+type Older = [encoding: string, own: RegExp];
+const HIRAGANA = /\p{Script=Hiragana}/gu;
+const JAPANESE: Older[] = [["shift_jis", HIRAGANA], ["euc-jp", HIRAGANA]];
+/** The commonest words, which are written the same in China, Taiwan, and Hong Kong. */
+const CHINESE = /[的是我你他不在一有了好大人]/g;
+/** Whole words, since any byte at all is a letter in this one. */
+const CYRILLIC: Older[] = [["windows-1251", /[а-џґ]{3,}/g]];
+const OLDER: Record<string, Older[]> = {
+  zh: [["gb18030", CHINESE], ["big5", CHINESE]], yue: [["big5", CHINESE], ["gb18030", CHINESE]],
+  ko: [["euc-kr", /[가-힣]/g]], ru: CYRILLIC, uk: CYRILLIC, bg: CYRILLIC, sr: CYRILLIC,
+};
+
+/** Older subtitle files are often in an encoding of their own, and nothing in the file says so. `language` is what it should be in. */
+export function decodeSubtitles(bytes: Uint8Array, language?: string | null): string {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be").decode(bytes);
   const read = (encoding: string) => {
@@ -113,8 +126,9 @@ export function decodeSubtitles(bytes: Uint8Array): string {
   };
   const utf8 = read("utf-8");
   if (utf8 !== null) return utf8;
-  // Each can often be read as the other, as nonsense. Only the right one has hiragana in it.
-  const hiragana = (text: string) => text.match(/\p{Script=Hiragana}/gu)?.length ?? 0;
-  const japanese = ["shift_jis", "euc-jp"].map(read).filter((t) => t !== null).sort((a, b) => hiragana(b) - hiragana(a))[0];
-  return japanese ?? new TextDecoder("windows-1252").decode(bytes);
+  const tried = (encodings: Older[]) => encodings.flatMap(([encoding, own]) => { const text = read(encoding); return text === null ? [] : [{ text, count: text.match(own)?.length ?? 0 }]; });
+  // A guess at another language needs something to show for it. Japanese does not, as before.
+  const others = tried(OLDER[language ?? ""] ?? []).filter((t) => t.count > 0);
+  const best = [...tried(JAPANESE), ...others].sort((a, b) => b.count - a.count)[0];
+  return best?.text ?? new TextDecoder("windows-1252").decode(bytes);
 }

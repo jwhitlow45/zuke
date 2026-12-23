@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { lineAt, plainText } from "../lib/subtitles";
+import { decodeSubtitles, lineAt, plainText } from "../lib/subtitles";
 
 test("the line to show, when some run over others", () => {
   const line = (start: number, end: number) => ({ start, end, text: "x" });
@@ -27,4 +27,26 @@ test("the reading beside a word is not part of the line", () => {
   // The end of the reading may be left out at the end of the word.
   assert.equal(plainText("<ruby>漢字<rt>かんじ</ruby>を"), "漢字を");
   assert.equal(plainText("start <rt>left open"), "start left open");
+});
+
+test("files in older encodings, by the language they are known to be in", () => {
+  const files: [language: string, text: string, saved: string][] = [
+    ["zh", "我喜欢猫，你呢？", "ced2cfb2bbb6c3a8a3acc4e3c4d8a3bf"],
+    ["zh", "我不喜歡貓，你呢？這是我的", "a7daa4a3b3dfc577bfdfa141a741a94fa148b36fac4fa7daaaba"],
+    ["yue", "佢係我朋友，你識佢", "ca5cab59a7daaa42a4cda141a741c3d1ca5c"],
+    ["ko", "나는 고양이가 좋아", "b3aab4c220b0edbee7c0ccb0a120c1c1bec6"],
+    ["ru", "Привет, как дела?", "cff0e8e2e5f22c20eae0ea20e4e5ebe03f"],
+    ["uk", "Привіт, як справи?", "cff0e8e2b3f22c20ffea20f1eff0e0e2e83f"],
+    ["ja", "昨日の夜は寿司を食べた", "8df093fa82cc96e982cd8ef58e6982f0904882d782bd"],
+    ["ja", "昨日の夜は寿司を食べた", "baf2c6fca4cecceba4cfbcf7bbcaa4f2bfa9a4d9a4bf"],
+    ["es", "¿Qué tal? Mañana, señor.", "bf5175e92074616c3f204d61f1616e612c207365f16f722e"],
+  ];
+  for (const [language, text, saved] of files) assert.equal(decodeSubtitles(Buffer.from(saved, "hex"), language), text);
+  // Somebody may well read along in Japanese to a video in another language, and nothing else is ever taken for one of these.
+  const japanese = files.filter(([language]) => language === "ja");
+  for (const language of ["zh", "yue", "ko", "ru", "es", undefined]) for (const [, text, saved] of japanese) assert.equal(decodeSubtitles(Buffer.from(saved, "hex"), language), text, `${language}`);
+  for (const language of ["zh", "ko", "ru"]) {
+    assert.equal(decodeSubtitles(Buffer.from("猫が好き"), language), "猫が好き");
+    assert.equal(decodeSubtitles(Buffer.from("\xbfQu\xe9 tal?", "latin1"), language), "¿Qué tal?");
+  }
 });
