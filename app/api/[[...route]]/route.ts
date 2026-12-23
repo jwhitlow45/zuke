@@ -197,7 +197,7 @@ async function runImport(kind: string | undefined, req: NextRequest, user: auth.
       const texts = await exported(req, /Streaming_?History[^/]*\.json$/i, "streaming history");
       const { rules } = await languageContext(user.id, null);
       const entries = readSpotify(texts, { since: sinceDate(req), songs: req.nextUrl.searchParams.has("songs"), targets, rules, timezone: user.timezone, dayStartHour: user.day_start_hour });
-      return json({ added: await bulkInsert(user.id, await withoutHeard(user.id, entries)), review: entries.some((e) => e.status === "review") });
+      return json({ added: await bulkInsert(user.id, await withoutHeard(user, entries)), review: entries.some((e) => e.status === "review") });
     }
     case "playlist": {
       const body = await readBody(req);

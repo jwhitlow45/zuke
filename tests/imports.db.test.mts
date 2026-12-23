@@ -11,6 +11,7 @@ type NewEntry = import("../lib/entries").NewEntry;
 
 describe("imports beside what is logged already", { skip: !available && "no Postgres on localhost:5433" }, () => {
   let userId = "";
+  const user = () => ({ id: userId, timezone: "UTC", day_start_hour: 0 });
   before(async () => { userId = await auth.createAccount({ username: "Imports", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" }); });
   after(() => finish(() => pool().end()));
 
@@ -21,9 +22,18 @@ describe("imports beside what is logged already", { skip: !available && "no Post
   it("does not take a spotify file twice after the start of the day was changed", async () => {
     const episode = (ts: string) => ({ ts, ms_played: 1_200_000, episode_name: "第1回", episode_show_name: "ゆる言語学ラジオ", spotify_episode_uri: "spotify:episode:a", master_metadata_track_name: null });
     const plays = [episode("2026-02-02T01:30:00Z"), episode("2026-02-02T20:30:00Z")];
-    assert.equal(await add(...(await withoutHeard(userId, spotify(plays)))), 1);
+    assert.equal(await add(...(await withoutHeard(user(), spotify(plays)))), 1);
     assert.equal(spotify(plays, 4).length, 2, "the first one belongs to the evening before now");
-    assert.equal(await add(...(await withoutHeard(userId, spotify(plays, 4)))), 0);
+    assert.equal(await add(...(await withoutHeard(user(), spotify(plays, 4)))), 0);
+    await clear();
+  });
+
+  it("leaves out the songs of days on which zuke was listening along", async () => {
+    const live = (title: string, artist: string, at: string): NewEntry => ({ category: "listening", title, series: artist, library: "Spotify (Music)", source: "spotify", language: "ja", occurred_at: new Date(at), seconds: 240, media_ref: { spotify: title }, external_id: `spotify:c:${title}` });
+    await add(live("夜に駆ける", "YOASOBI", "2026-12-21T10:00:00Z"), live("Lemon", "米津玄師", "2026-12-21T10:04:00Z"));
+    const song = (ts: string, name: string, artist: string) => ({ ts, ms_played: 240_000, master_metadata_track_name: name, master_metadata_album_artist_name: artist, episode_name: null });
+    const plays = [song("2026-12-20T10:04:00Z", "アイドル", "YOASOBI"), song("2026-12-21T10:04:00Z", "夜に駆ける", "YOASOBI"), song("2026-12-21T10:08:00Z", "Lemon", "米津玄師")];
+    assert.deepEqual((await withoutHeard(user(), spotify(plays))).map((e) => [e.occurred_at.toISOString().slice(0, 10), e.seconds]), [["2026-12-20", 240]]);
     await clear();
   });
 });

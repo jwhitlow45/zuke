@@ -4,7 +4,7 @@ import { one, query, transaction } from "./db";
 import { decideLanguage, pickRule, type AudioTrack, type Rule } from "./decide";
 import type { User } from "./auth";
 import { normalizeLanguage } from "./languages";
-import { placeNamed, siteAt } from "./places";
+import { placeNamed, siteAt, SPOTIFY_MUSIC } from "./places";
 import { localDay } from "./time";
 
 /** Immersion entries: what they are, how they are validated, and how they are stored. */
@@ -223,14 +223,17 @@ export async function mediaAlreadyLogged(db: Queryable, userId: string, entry: N
  * export covers those too. And what an earlier import brought in under another
  * day, before somebody changed when their days start or where they are.
  */
-export async function withoutHeard(userId: string, entries: NewEntry[]): Promise<NewEntry[]> {
-  const rows = await query<{ occurred_at: Date; title: string; series: string | null; ref: string | null; imported: boolean }>(
-    "SELECT occurred_at, title, series, media_ref->>'spotify' AS ref, external_id LIKE 'spotify-history:%' AS imported FROM entries WHERE user_id = $1 AND source = 'spotify' AND external_id IS NOT NULL", [userId],
+export async function withoutHeard(user: Pick<User, "id" | "timezone" | "day_start_hour">, entries: NewEntry[]): Promise<NewEntry[]> {
+  const rows = await query<{ occurred_at: Date; title: string; series: string | null; library: string | null; language: string | null; ref: string | null; imported: boolean }>(
+    "SELECT occurred_at, title, series, library, language, media_ref->>'spotify' AS ref, external_id LIKE 'spotify-history:%' AS imported FROM entries WHERE user_id = $1 AND source = 'spotify' AND external_id IS NOT NULL", [user.id],
   );
   const near = (a: Date, b: Date) => Math.abs(a.getTime() - b.getTime()) < 12 * 3600_000;
   const same = (e: { occurred_at: Date; title: string }) => `${e.occurred_at.getTime()} ${e.title}`;
   const imported = new Set(rows.filter((r) => r.imported).map(same)), tracked = rows.filter((r) => !r.imported);
-  return entries.filter((e) => !imported.has(same(e)) && !tracked.some((r) => near(r.occurred_at, e.occurred_at) && (e.media_ref?.spotify ? r.ref === e.media_ref.spotify : r.series === e.series)));
+  // Songs are heard one at a time but imported as one entry a day, so only the day and the language can be compared.
+  const day = (e: Pick<NewEntry, "occurred_at" | "language">) => `${localDay(e.occurred_at, user.timezone, user.day_start_hour)} ${e.language}`;
+  const songs = new Set(tracked.filter((r) => r.library === SPOTIFY_MUSIC).map(day));
+  return entries.filter((e) => !imported.has(same(e)) && !(e.library === SPOTIFY_MUSIC ? songs.has(day(e)) : tracked.some((r) => near(r.occurred_at, e.occurred_at) && (e.media_ref?.spotify ? r.ref === e.media_ref.spotify : r.series === e.series))));
 }
 
 export class InvalidInput extends Error {}
