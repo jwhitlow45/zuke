@@ -196,6 +196,8 @@ type SignIn = { user: string; until: number; redirect: string; connection: Conne
  */
 export async function beginSignIn(actor: Actor, input: ConnectionInput & { id?: unknown }, origin: string): Promise<{ url: string }> {
   const existing = typeof input.id === "string" ? await loadConnection(actor, input.id) : undefined;
+  // Anything else keeps its key as it is, and one that cannot be read would end up in the log.
+  if (existing && existing.type !== "spotify") throw new InvalidInput("This source does not need a sign in.");
   let secret = input.secret;
   if (existing && !secret) secret = (JSON.parse(existing.secret) as { clientSecret: string }).clientSecret;
   const connection = await draft(actor, { ...input, secret }, existing);
