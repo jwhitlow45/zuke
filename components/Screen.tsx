@@ -23,6 +23,41 @@ const UPRIGHT = "(orientation: portrait)";
 /** The short side of the largest phones, in CSS pixels, and less than any tablet's. */
 const PHONE_WIDTH = 600;
 
+/** YouTube's player and a library's video are both this shape on screen, whatever box they are given. */
+const SHAPE = 16 / 9;
+/** Where a picture is on screen: its center, how wide it is, and how far it is turned, in degrees. */
+type Spot = { x: number; y: number; width: number; turn: number };
+
+const center = (r: DOMRect) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+/** Upright, a frame that fills the page lies on its side. */
+const onItsSide = (frame: HTMLElement) => frame.dataset.full === "window" && matchMedia(UPRIGHT).matches;
+const pictureIn = (frame: HTMLElement): Spot => {
+  const box = frame.querySelector<HTMLElement>(".screen-video")!;
+  return { ...center(box.getBoundingClientRect()), width: Math.min(box.offsetWidth, box.offsetHeight * SHAPE), turn: onItsSide(frame) ? 90 : 0 };
+};
+
+/**
+ * Moves the frame so its picture goes from one spot to another. Only the
+ * compositor works on it, so the video keeps playing through it.
+ */
+function glide(frame: HTMLElement, from: Spot, to: Spot, duration: number, easing: string) {
+  const box = frame.querySelector<HTMLElement>(".screen-video")!;
+  const [w, h] = [frame.offsetWidth, frame.offsetHeight];
+  const width = Math.min(box.offsetWidth, box.offsetHeight * SHAPE);
+  const middle = frame.dataset.full === "window" ? { x: w / 2, y: h / 2 } : center(frame.getBoundingClientRect());
+  // How far the picture is from the middle of its frame, which subtitles under it push it away from.
+  const off = { x: box.offsetLeft + box.offsetWidth / 2 - w / 2, y: box.offsetTop + box.offsetHeight / 2 - h / 2 };
+  const pose = (s: Spot) => {
+    const scale = s.width / width, a = (s.turn * Math.PI) / 180;
+    const [x, y] = [off.x * scale, off.y * scale];
+    return `translate(${s.x - middle.x - (x * Math.cos(a) - y * Math.sin(a))}px, ${s.y - middle.y - (x * Math.sin(a) + y * Math.cos(a))}px) rotate(${s.turn}deg) scale(${scale})`;
+  };
+  const animation = frame.animate([{ transform: pose(from), transformOrigin: "50% 50%" }, { transform: pose(to), transformOrigin: "50% 50%" }], { duration, easing, fill: "both" });
+  // Safari may count from the last frame it drew, which is long ago on a page that stood still, and be done at once.
+  animation.startTime = performance.now();
+  return animation;
+}
+
 const fullscreenElement = () => document.fullscreenElement ?? (document as Doc).webkitFullscreenElement ?? null;
 const keyboard = () => (navigator as Navigator & { keyboard?: Keyboard }).keyboard;
 
@@ -34,6 +69,33 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, holdEscape: 
   const [full, setFull] = useState<Full>(null);
   const fullNow = useRef(full);
   fullNow.current = full;
+  /** Ends the move under way at once, for another one to begin. */
+  const settle = useRef<(() => void) | null>(null);
+  const move = useCallback((from: Spot, to: Spot, duration: number, easing: string, then?: () => void) => {
+    const el = frame.current!;
+    el.toggleAttribute("data-moving", true);
+    const animation = glide(el, from, to, duration, easing);
+    const done = () => {
+      if (settle.current !== done) return;
+      settle.current = null;
+      then?.();
+      animation.cancel();
+      el.toggleAttribute("data-moving", false);
+    };
+    settle.current = done;
+    animation.finished.then(done, done);
+  }, [frame]);
+  /** `byTurning` is after the phone already turned the page, so the picture grows where it is instead of turning. */
+  const fill = useCallback((byTurning: boolean) => {
+    const el = frame.current;
+    if (!el) return;
+    settle.current?.();
+    const from = pictureIn(el);
+    flushSync(() => setFull("window"));
+    if (calm()) return;
+    const to = pictureIn(el);
+    move(byTurning ? { ...to, width: to.width * 0.62 } : from, to, 300, "cubic-bezier(.2, .85, .25, 1)");
+  }, [frame, move]);
   useEffect(() => {
     const changed = () => {
       const on = fullscreenElement() === frame.current && frame.current !== null;
@@ -52,22 +114,36 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, holdEscape: 
     try {
       if (document.fullscreenEnabled) await el.requestFullscreen({ navigationUI: "hide" });
       else if (doc.webkitFullscreenEnabled && el.webkitRequestFullscreen) await el.webkitRequestFullscreen();
-      else return setFull("window");
+      else return fill(byTurning);
     } catch {
-      return setFull("window");
+      return fill(byTurning);
     }
     // A phone held upright turns sideways. One already sideways is left free, so turning it upright leaves again.
     // A computer refuses, which changes nothing.
     if (!byTurning && matchMedia(UPRIGHT).matches) (screen.orientation as Lockable | undefined)?.lock?.("landscape").catch(() => {});
     if (holdEscape) keyboard()?.lock?.(["Escape"]).catch(() => {});
-  }, [frame, holdEscape]);
+  }, [frame, holdEscape, fill]);
 
-  const exit = useCallback(() => {
+  const exit = useCallback((byTurning = false) => {
+    const el = frame.current;
+    if (fullNow.current === "window" && el) {
+      // Another page is open, and its scrolling is its own.
+      if (!el.checkVisibility()) return setFull(null);
+      settle.current?.();
+      const leave = () => { flushSync(() => setFull(null)); toTop(el); };
+      if (calm()) return leave();
+      if (byTurning) {
+        leave();
+        return move({ x: innerWidth / 2, y: innerHeight / 2, width: innerWidth, turn: 0 }, pictureIn(el), 300, "cubic-bezier(.2, .85, .25, 1)");
+      }
+      const place = el.parentElement!.getBoundingClientRect();
+      return move(pictureIn(el), { ...center(place), width: place.width, turn: 0 }, 260, "cubic-bezier(.3, .7, .3, 1)", leave);
+    }
     setFull(null);
     if (!fullscreenElement()) return;
     const doc = document as Doc;
     void (document.exitFullscreen ? document.exitFullscreen().catch(() => {}) : doc.webkitExitFullscreen?.());
-  }, []);
+  }, [frame, move]);
 
   // Black above and below the video in the home screen app, where the page's own color would show as a strip.
   useEffect(() => {
@@ -85,14 +161,31 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, holdEscape: 
     if (!followTurns || !orientation || Math.min(screen.width, screen.height) >= PHONE_WIDTH) return;
     const turned = () => {
       if (!orientation.type.startsWith("portrait")) { if (!fullNow.current) void enter(true); }
-      else if (fullNow.current) exit();
+      else if (fullNow.current) exit(true);
     };
+    // The page's shape changes before it is drawn again, so the page never shows sideways for a moment first.
+    // Not where the browser fills the display, which it refuses until the phone says it has turned.
+    const shape = matchMedia(UPRIGHT);
+    if (!document.fullscreenEnabled && !(document as Doc).webkitFullscreenEnabled) shape.addEventListener("change", turned);
     orientation.addEventListener("change", turned);
-    return () => orientation.removeEventListener("change", turned);
+    return () => { shape.removeEventListener("change", turned); orientation.removeEventListener("change", turned); };
   }, [followTurns, enter, exit]);
 
   const toggle = useCallback(() => { if (full) exit(); else void enter(); }, [full, enter, exit]);
   return { full, toggle, exit };
+}
+
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/**
+ * An iPhone can leave the page scrolled when it turns upright, with the top of
+ * the video out of sight, and only once it has settled at its new size.
+ */
+function toTop(frame: HTMLElement) {
+  const up = () => { if (frame.checkVisibility()) scrollTo({ top: 0, behavior: "instant" }); };
+  up();
+  addEventListener("resize", up);
+  setTimeout(() => { removeEventListener("resize", up); up(); }, 700);
 }
 
 const SIZES = [4.4, 5.6, 7.2];

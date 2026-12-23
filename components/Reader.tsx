@@ -540,33 +540,33 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
     <ScreenContext.Provider value={screenState}>
     <div ref={frame} className="watch" data-lookup={(picked && !full) || panel ? true : undefined} data-big={bigVideo.big || undefined}>
       <div className="watch-main">
-        <div
-          ref={screenFrame} className="screen" data-full={full ?? undefined} data-over={drawOver || undefined}
-          style={{ "--subtitle": `${subtitles.size}cqmin`, ...(spot ? { "--x": `${spot.x}px`, "--above": `${spot.above}px`, "--under": `${spot.under}px` } : null) } as React.CSSProperties}
-        >
-          {video}
-          {overlay}
-          {drawOver ? (
-            <>
-              {lookingUp && <div className="screen-dismiss" onClick={close} />}
-              {full && subtitleText && <div className="subtitles">{subtitleText}</div>}
-            </>
-          ) : full && (
-            <div className="screen-strip">
-              <button type="button" className="round" aria-label="Subtitles" title="Subtitles" aria-pressed={subtitles.on && available} onClick={toggleSubtitles}><SubtitlesIcon on={subtitles.on && available} /></button>
-              <div className="subtitles">{subtitleText}</div>
-              {subtitles.on && available && <button type="button" className="round" aria-label={`Subtitle size: ${subtitles.sizeName}`} title="Subtitle size" onClick={cycleSize} style={{ fontSize: 15 }}>Aa</button>}
-              <button type="button" className="round" aria-label="Leave full screen" title="Leave full screen" onClick={exitFull}><FullScreenIcon full /></button>
-            </div>
-          )}
-          {lookingUp && (
-            <div className="screen-lookup" role="dialog" aria-label="Dictionary" data-below={(drawOver && spot?.below) || undefined}>
-              <button type="button" className="round screen-lookup-close" aria-label="Close" title="Close" onClick={close}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg>
-              </button>
-              {word}
-            </div>
-          )}
+        {/* Keeps the video's place in the page while it fills the screen, for it to come back to. */}
+        <div className="screen-place">
+          <div
+            ref={screenFrame} className="screen" data-full={full ?? undefined} data-over={drawOver || undefined} data-side={!overlay || undefined} data-low={(playing || lookingUp) || undefined}
+            style={{ "--subtitle": `${subtitles.size}cqmin`, ...(spot ? { "--x": `${spot.x}px`, "--above": `${spot.above}px`, "--under": `${spot.under}px` } : null) } as React.CSSProperties}
+          >
+            {video}
+            {overlay}
+            {drawOver && lookingUp && <div className="screen-dismiss" onClick={close} />}
+            {full && (drawOver ? subtitleText : subtitlesUp || explaining) && <div className="subtitles">{subtitleText}</div>}
+            {full && !overlay && (
+              <div className="screen-side">
+                <button type="button" className="round" aria-label="Leave full screen" title="Leave full screen" onClick={() => exitFull()}><FullScreenIcon full /></button>
+                <span style={{ flex: 1 }} />
+                {subtitles.on && available && <button type="button" className="round" aria-label={`Subtitle size: ${subtitles.sizeName}`} title="Subtitle size" onClick={cycleSize} style={{ fontSize: 15 }}>Aa</button>}
+                <button type="button" className="round" aria-label="Subtitles" title="Subtitles" aria-pressed={subtitles.on && available} onClick={toggleSubtitles}><SubtitlesIcon on={subtitles.on && available} /></button>
+              </div>
+            )}
+            {lookingUp && (
+              <div className="screen-lookup" role="dialog" aria-label="Dictionary" data-below={(drawOver && spot?.below) || undefined}>
+                <button type="button" className="round screen-lookup-close" aria-label="Close" title="Close" onClick={close}>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg>
+                </button>
+                {word}
+              </div>
+            )}
+          </div>
         </div>
         <div className="about">{about}</div>
         {picked && !full && (

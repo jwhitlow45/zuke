@@ -459,7 +459,13 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
 }
 .screen[data-full] .screen-video { flex: 1 1 0; min-height: 0; height: 100%; aspect-ratio: auto; object-fit: contain; }
 .screen[data-full="window"] { position: fixed; inset: 0; z-index: 60; width: 100vw; height: 100dvh; }
-html:has(.screen[data-full="window"]) { overflow: hidden; }
+/* On its way between the page and the whole screen. What is drawn on the video waits until it is there. */
+.screen[data-moving] { z-index: 60; border-radius: 0; will-change: transform; }
+.screen[data-moving] > :not(.screen-video) { visibility: hidden; }
+/* The page behind is cut to the screen as well. Taller, it would scroll out from under a swipe meant for the video. */
+html:has(.screen[data-full="window"], .screen[data-moving]) { overflow: hidden; }
+html:has(.screen[data-full="window"]) body { height: 100dvh; overflow: hidden; }
+.screen-place { aspect-ratio: 16 / 9; }
 @media (orientation: portrait) {
   /* The edges of the screen have turned too: its top is now the frame's left. */
   .screen[data-full="window"] {
@@ -488,7 +494,7 @@ html:has(.screen[data-full="window"]) { overflow: hidden; }
 .player-bar { position: absolute; inset: auto 0 0; padding: 0 calc(6px + var(--inset-r)) calc(2px + var(--inset-b)) calc(6px + var(--inset-l)); opacity: 0; pointer-events: none; transition: opacity .2s; }
 .player[data-shown] .player-bar { opacity: 1; pointer-events: auto; }
 .player-row { display: flex; align-items: center; height: 44px; }
-.player .round, .screen-strip .round { color: #fff; }
+.player .round { color: #fff; }
 .screen[data-full] .round { width: 44px; height: 44px; }
 .screen[data-full] .player-row { height: 48px; }
 .player-speed { width: auto; min-width: 48px; padding: 0 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -535,15 +541,30 @@ html:has(.screen[data-full="window"]) { overflow: hidden; }
 .screen-lookup[data-below] { top: calc(var(--under) + 10px); bottom: auto; max-height: calc(100% - var(--under) - 22px - var(--inset-b)); transform-origin: 50% 0; }
 .screen[data-full] .screen-lookup-close { position: absolute; top: 6px; right: 6px; z-index: 1; width: 40px; height: 40px; background: var(--sunken); color: var(--text); }
 /*
- * YouTube's player must not be covered, so its subtitles go under it and a word
- * beside it. The subtitles run the full width either way, so opening a word does
- * not rewrap the line it came from.
+ * YouTube's player comes with buttons of its own and must stay clear, so ours
+ * go beside it. A phone held sideways is wider than the video, so there the
+ * video still has the full height.
  */
-.screen[data-full]:not([data-over]) { display: grid; grid-template: "video lookup" minmax(0, 1fr) "strip strip" auto / minmax(0, 1fr) auto; }
-.screen:not([data-over]) .screen-video { grid-area: video; }
-.screen-strip { grid-area: strip; display: flex; align-items: center; gap: 4px; padding: 4px calc(6px + var(--inset-r)) calc(4px + var(--inset-b)) calc(6px + var(--inset-l)); background: #000; }
-.screen-strip .subtitles { position: static; flex: 1; min-width: 0; min-height: calc(3 * clamp(15px, var(--subtitle), 64px)); align-items: center; }
-.screen-strip .subtitle { background: none; }
+.screen[data-side][data-full] { display: grid; grid-template: "left video side lookup" minmax(0, 1fr) "under under under under" auto / minmax(0, 1fr) auto minmax(56px, 1fr) auto; }
+.screen[data-side][data-full] .screen-video { grid-area: video; place-self: center; width: 100%; height: auto; aspect-ratio: 16 / 9; }
+.screen-side { grid-area: side; display: flex; flex-direction: column; align-items: center; padding: 10px 0; animation: appear .2s ease-out .16s backwards; }
+.screen-side .round { color: #fff; }
+/* Over the video, they stay above it and rise clear of YouTube's own bar while that is up. */
+.screen[data-side][data-over] .subtitles { inset-inline: max(64px, (100cqw - 100cqh * 16 / 9) / 2 + 10px); }
+.screen[data-side][data-over]:not([data-low]) .subtitles { bottom: calc(66px + var(--inset-b)); }
+/*
+ * Under the video, they run the full width whether or not a word is open, so
+ * opening one does not rewrap the line it came from. Always as tall as two
+ * lines, so the video keeps its size as they come and go.
+ */
+.screen[data-side]:not([data-over]) .subtitles { grid-area: under; position: static; box-sizing: border-box; min-height: calc(3 * clamp(15px, var(--subtitle), 64px) + 6px + var(--inset-b)); padding: 2px calc(12px + var(--inset-r)) calc(4px + var(--inset-b)) calc(12px + var(--inset-l)); align-items: center; }
+.screen[data-side]:not([data-over]) .subtitle { background: none; }
+/* As large as fits beside the buttons, above the subtitles, and beside a word. */
+@container (orientation: landscape) {
+  .screen[data-side][data-full] .screen-video { --wide: 56px; --tall: 0px; width: min(100cqw - var(--wide), (100cqh - var(--tall)) * 16 / 9); }
+  .screen[data-side]:not([data-over]):has(> .subtitles) .screen-video { --tall: calc(3 * clamp(15px, var(--subtitle), 64px) + 6px + var(--inset-b)); }
+  .screen[data-side]:not([data-over]):has(> .screen-lookup) .screen-video { --wide: calc(56px + clamp(260px, 36cqw, 400px)); }
+}
 .screen:not([data-over]) .screen-lookup { grid-area: lookup; position: relative; inset: auto; width: clamp(260px, 36cqw, 400px); max-height: none; padding-top: calc(8px + var(--inset-t)); padding-right: calc(12px + var(--inset-r)); border-radius: 0; border-left: 1px solid var(--line); box-shadow: none; animation: panel-in .22s ease-out; }
 @keyframes panel-in { from { opacity: 0; transform: translateX(28px); } }
 @keyframes panel-up { from { opacity: 0; transform: translateY(20px); } }
@@ -553,8 +574,8 @@ html:has(.screen[data-full="window"]) { overflow: hidden; }
  * covers neither and moves neither.
  */
 @media (orientation: portrait) {
-  .screen[data-full="screen"]:not([data-over]) { grid-template: "." minmax(0, 1fr) "video" auto "strip" auto "lookup" minmax(0, 1fr) / minmax(0, 1fr); }
-  .screen[data-full="screen"]:not([data-over]) .screen-video { height: auto; aspect-ratio: 16 / 9; }
+  .screen[data-side][data-full="screen"] { grid-template: "side" minmax(0, 1fr) "video" auto "under" auto "lookup" minmax(0, 1fr) / minmax(0, 1fr); }
+  .screen[data-side][data-full="screen"] .screen-side { flex-direction: row-reverse; align-items: flex-start; padding: calc(8px + var(--inset-t)) 8px; }
   .screen[data-full="screen"]:not([data-over]) .screen-lookup { width: auto; padding: 10px 12px calc(12px + var(--inset-b)); border: 0; border-radius: 16px 16px 0 0; animation-name: panel-up; }
 }
 .transcript { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
