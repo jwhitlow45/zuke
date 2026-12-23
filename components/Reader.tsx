@@ -11,6 +11,7 @@ import { hasDictionary, languageName, usesLatinScript } from "@/lib/languages";
 import { lineAt } from "@/lib/subtitles";
 import { C, R } from "@/lib/theme";
 import type { Line } from "@/lib/transcripts";
+import { whenSaid } from "@/lib/whenSaid";
 import { api, type ApiError } from "./api";
 import { BottomSheet } from "./BottomSheet";
 import { Conjugated } from "./Conjugated";
@@ -47,12 +48,6 @@ type PickInLine = (line: number, index: number, from?: HTMLElement) => void;
  */
 /** The line after `line`, as far as a word tapped at the end of `line` can run on into it, when words run across lines at all. */
 const following = (lines: Line[], line: number, across: boolean) => (across ? (lines[line + 1]?.text ?? "") : "");
-
-/** When these lines are said, with a little air around them, but none of what is said before and after. */
-function whenSaid(lines: Line[], from: number, to: number): { start: number; end: number } {
-  const { start } = lines[from]!, { end } = lines[to]!;
-  return { start: Math.max(0, start - 0.2, Math.min(start, lines[from - 1]?.end ?? 0)), end: Math.min(end + 0.3, Math.max(end, lines[to + 1]?.start ?? Infinity)) };
-}
 
 function nearestWord(e: MouseEvent<HTMLElement>, turned = false): HTMLElement | null {
   const hit = (e.target as HTMLElement).closest<HTMLElement>(".word");
@@ -536,7 +531,7 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
       const beganBefore = picked!.index < back && picked!.line > 0;
       const after = runsOn ? following(lines!, picked!.line, across) : "";
       const sentence = (beganBefore ? lines![picked!.line - 1]!.text : "") + line.text + after;
-      const heard_at = heard && { ...heard, ...whenSaid(lines!, picked!.line - Number(beganBefore), picked!.line + Number(after !== "")) };
+      const heard_at = heard && { ...heard, ...whenSaid(lines!, picked!.line - Number(beganBefore), picked!.line + Number(after !== ""), language) };
       const meaning = r.senses.slice(0, 3).map((s) => s.glosses.join("; ")).join("\n");
       const { id } = await api<{ id: string }>("words", { body: { language, word: r.word, reading: r.reading, meaning, sentence, matched: r.matched, ...cite(line), heard_at, deck: decks.deck } });
       changeKnown((all) => [...all, { ids: [id], word: r.word, reading: r.reading, kana: writtenInKana(r.matched), pos: r.senses.flatMap((s) => s.pos), forms: [], videos: thisVideo ? [thisVideo] : [] }]);
