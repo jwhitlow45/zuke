@@ -20,6 +20,12 @@ describe("files", () => {
     assert.equal(rows[0]!.title, 'He said "hi", then\nleft');
     assert.equal(rows[1]!.title, "'=cmd()");
   });
+  it("takes a spreadsheet with millions of blank lines", () => {
+    const before = process.memoryUsage().heapUsed;
+    const rows = parseCsv(`title,minutes\r\nA,5\r\n${"\r\n".repeat(2_000_000)}${",\n".repeat(100)}B,6`);
+    assert.deepEqual(rows, [{ title: "A", minutes: "5" }, { title: "B", minutes: "6" }]);
+    assert.ok(process.memoryUsage().heapUsed - before < 150e6, "none of them is kept");
+  });
   it("reads Zuke's CSV with only a title and minutes, and names the bad line", () => {
     const [e] = readZukeCsv("date,title,minutes\n2026-03-08,Podcast,30\n", ["ja"], "America/Los_Angeles");
     assert.deepEqual([e!.language, e!.seconds, e!.category, e!.occurred_at.toISOString()], ["ja", 1800, "watching", "2026-03-08T19:00:00.000Z"]);

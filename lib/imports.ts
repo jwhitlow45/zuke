@@ -50,6 +50,13 @@ export function parseCsv(input: string): Record<string, string>[] {
   const text = input.replace(/^\uFEFF/, "");
   const rows: string[][] = [];
   let row: string[] = [], cell = "", quoted = false;
+  const endRow = () => {
+    row.push(cell.replace(/\r$/, ""));
+    // Blank ones go at once. Millions of them, which fit in a small file, would otherwise fill the memory.
+    if (row.some((v) => v.trim())) rows.push(row);
+    row = [];
+    cell = "";
+  };
   for (let i = 0; i < text.length; i++) {
     const c = text[i]!;
     if (quoted) {
@@ -58,12 +65,12 @@ export function parseCsv(input: string): Record<string, string>[] {
       else cell += c;
     } else if (c === '"') quoted = true;
     else if (c === ",") row.push(cell), (cell = "");
-    else if (c === "\n") row.push(cell.replace(/\r$/, "")), rows.push(row), (row = []), (cell = "");
+    else if (c === "\n") endRow();
     else cell += c;
   }
-  if (cell || row.length) row.push(cell.replace(/\r$/, "")), rows.push(row);
+  endRow();
   const header = (rows.shift() ?? []).map((h) => h.trim().toLowerCase());
-  return rows.filter((r) => r.some((v) => v.trim())).map((r) => Object.fromEntries(header.map((h, i) => [h, (r[i] ?? "").trim()])));
+  return rows.map((r) => Object.fromEntries(header.map((h, i) => [h, (r[i] ?? "").trim()])));
 }
 
 /** Cells starting with these run as formulas when a spreadsheet opens the file, and titles come from strangers. */
