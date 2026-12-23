@@ -66,8 +66,10 @@ function Row({ word: w, showLanguage, phone, deckName }: { word: WordView; showL
     <li style={{ borderTop: `1px solid ${C.line}` }}>
       <button type="button" className="tap-row" aria-expanded={open} onClick={() => { setOpen(!open); setRemoving(false); }} style={{ width: "100%", border: 0, background: "none", textAlign: "left", padding: "8px 0", display: "grid", gap: 1, lineHeight: 1.45 }}>
         <span style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
-          <strong lang={w.language} style={{ fontSize: 19, flex: "none" }}>{w.word}</strong>
-          {w.reading && <span lang={w.language} className="one-line" style={{ color: C.muted, fontSize: 14 }}>{w.reading}</span>}
+          <span className="word-head" lang={w.language}>
+            <strong style={{ fontSize: 19 }}>{w.word}</strong>
+            {w.reading && <span style={{ fontSize: 14 }}>{w.reading}</span>}
+          </span>
           <span className="one-line" style={{ marginLeft: "auto", flex: "none", maxWidth: "45%", fontSize: 13, color: failed ? C.danger : done.length ? C.good : C.muted }}>{failed ? "No card" : places.length ? `In ${places.join(", ")}` : showLanguage ? languageName(w.language) : null}</span>
         </span>
         <span className={open ? undefined : "one-line"} style={{ fontSize: 15, whiteSpace: open ? "pre-line" : undefined }}>{open ? w.meaning : w.meaning.split("\n")[0]}</span>

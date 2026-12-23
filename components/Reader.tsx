@@ -180,8 +180,10 @@ function Definition({ results, ready, error, language, known, onSave, room = 0, 
       {results.map((r, first) => { const saved = known.some((k) => sameWord(k, r)); return (
         <li key={r.id} style={first ? { borderTop: `1px solid ${C.line}`, paddingTop: 8 } : undefined}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40, paddingRight: first || below ? room : CLOSE_ROOM }}>
-            <strong lang={language} style={{ fontSize: 24, lineHeight: 1.25, letterSpacing: 0, flex: "none", maxWidth: "60%", overflowWrap: "anywhere" }}>{r.word}</strong>
-            {r.reading && <span lang={language} className="one-line" style={{ fontSize: 16, color: C.muted }}>{r.reading}</span>}
+            <div className="word-head" lang={language}>
+              <strong style={{ fontSize: 24, lineHeight: 1.25, letterSpacing: 0 }}>{r.word}</strong>
+              {r.reading && <span style={{ fontSize: 16 }}>{r.reading}</span>}
+            </div>
             <button type="button" className="button small" aria-pressed={saved} onClick={() => { const ask = saved && removing !== r.id; setRemoving(ask ? r.id : null); if (!ask) onSave(r); }} style={{ marginLeft: "auto", flex: "none", minWidth: 74, ...(saved ? { color: removing === r.id ? C.danger : C.good } : null) }}>{!saved ? "Save" : removing === r.id ? "Remove?" : "Saved"}</button>
           </div>
           {r.conjugation ? <Conjugated how={r.conjugation} language={language} /> : r.steps.length > 0 && <p style={{ fontSize: 13, color: C.muted }}><span lang={language}>{r.matched}</span>: {r.steps.join(", ")}</p>}

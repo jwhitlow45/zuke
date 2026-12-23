@@ -674,6 +674,9 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
 .plain-select::after { content: ""; position: absolute; right: 2px; top: 11px; width: 7px; height: 7px; border: solid; border-width: 0 2px 2px 0; transform: rotate(45deg); pointer-events: none; }
 
 .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-wrap: wrap; }
+/* A word and how it is read, which goes under the word where there is no room beside it. */
+.word-head { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; column-gap: 10px; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.word-head > span { color: var(--muted); line-height: 1.35; }
 .one-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
 /* One row of five on any phone, where chips would wrap onto two. */
