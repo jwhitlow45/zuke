@@ -30,13 +30,13 @@ export function eased(time: number): number {
   return 3 * high * high * (1 - high) + high ** 3;
 }
 
-/** The same for something on a spring: a little too far at about half the time, and then back. */
-export const sprung = (time: number) => (time >= 1 ? 1 : 1 - Math.exp(-5.6 * time) * (Math.cos(5.7 * time) + (5.6 / 5.7) * Math.sin(5.7 * time)));
+/** The same for something that slides into place: under way sooner, then slower and slower, and never too far. */
+export const sliding = (time: number) => (1 - (1 + 8 * time) * Math.exp(-8 * time)) / (1 - 9 * Math.exp(-8));
 
 /**
  * `screen` is the phone's short and long side. `at` goes from 0, before the turn,
  * to 1, after it, and is how far iOS has come. `own` is how far the picture is to
- * have come by then, which may go past 1 for a bounce.
+ * have come by then.
  */
 export function straighten(from: Still, to: Still, [short, long]: [number, number], at: number, own = at): Shift {
   const sides = (s: Still): [number, number] => (s.angle % 180 ? [long, short] : [short, long]);
@@ -53,6 +53,6 @@ export function straighten(from: Still, to: Still, [short, long]: [number, numbe
   const grown = between(from.page[0], to.page[0], at) / to.page[0];
   const middle = (i: 0 | 1) => between(sides(from)[i], sides(to)[i], at) / 2 - between(corner(from)[i], corner(to)[i], at);
   // Halfway it lies across the screen, where a wide one would not fit. So it grows late, and shrinks early.
-  const width = between(from.width, to.width, to.angle % 180 ? at ** 2 + Math.max(0, own - 1) : own < 1 ? 1 - (1 - own) ** 2 : own);
+  const width = between(from.width, to.width, to.angle % 180 ? at ** 2 : 1 - (1 - own) ** 2);
   return { x: (x + middle(0)) / grown - to.x, y: (y + middle(1)) / grown - to.y, turn: between(from.angle + from.turn, to.angle + to.turn, at) - angle, scale: width / (to.width * grown) };
 }

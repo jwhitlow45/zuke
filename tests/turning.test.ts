@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { eased, sprung, straighten, type Still } from "../lib/turning";
+import { eased, sliding, straighten, type Still } from "../lib/turning";
 
 const PHONE: [number, number] = [393, 852];
 const upright: Still = { x: 196.5, y: 116.6, width: 365, turn: 0, page: [393, 793], angle: 0 };
@@ -39,12 +39,13 @@ test("a picture already on its side stays still while the page turns to it", () 
   }
 });
 
-test("the landing goes a little too far and comes to rest", () => {
-  const way = Array.from({ length: 101 }, (_, i) => sprung(i / 100));
+test("the picture slides into place without going too far", () => {
+  const way = Array.from({ length: 101 }, (_, i) => sliding(i / 100));
   assert.equal(way[0], 0);
   assert.equal(way[100], 1);
-  assert.ok(Math.max(...way) > 1.03 && Math.max(...way) < 1.07);
-  assert.ok(Math.abs(way[99]! - 1) < 0.01);
+  for (let i = 1; i <= 100; i++) assert.ok(way[i]! > way[i - 1]!, `back at ${i}`);
+  // Hardly moving by the end.
+  assert.ok(way[100]! - way[95]! < 0.002);
   near(eased(0.5), 0.5, "halfway");
   assert.ok(eased(0.1) < 0.05);
 });

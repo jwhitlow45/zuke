@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { eased, sprung, straighten, type Still } from "@/lib/turning";
+import { eased, sliding, straighten, type Still } from "@/lib/turning";
 
 /**
  * Full screen for a video together with its subtitles and a word looked up.
@@ -26,8 +26,8 @@ const PHONE_WIDTH = 600;
 
 /** YouTube's player and a library's video are both this shape on screen, whatever box they are given. */
 const SHAPE = 16 / 9;
-/** The same bounce as `--settle` in globals.css. */
-const LANDING = "cubic-bezier(.3, 1.25, .5, 1)";
+/** Without the bounce other things here land with. On something as large as a video it is too much. */
+const LANDING = "cubic-bezier(.3, .1, .1, 1)";
 /** Where a picture is on screen: its center, how wide it is, and how far it is turned, in degrees. */
 type Spot = { x: number; y: number; width: number; turn: number };
 
@@ -63,8 +63,8 @@ function glide(frame: HTMLElement, from: Spot, to: Spot, duration: number, easin
 
 /** How long iOS takes to turn the page, and how much of that is over by the time a script hears of it. */
 const TURN = 300, HEARD_AFTER = 30;
-/** The picture lands with a bounce, like everything else here, which takes a little longer. */
-const LAND = 540;
+/** The picture slides on for a moment after the turn, so that it does not stop short with it. */
+const LAND = 460;
 /**
  * How far an iPhone has the page turned, right even before the turned page is
  * drawn, which `screen.orientation` is not. Undefined elsewhere: Android turns a
@@ -76,7 +76,7 @@ const pageAngle = () => ("standalone" in navigator ? (window as { orientation?: 
 function straightIn(frame: HTMLElement, from: Still, to: Still) {
   const box = frame.getBoundingClientRect(), steps = 32;
   const animation = frame.animate(Array.from({ length: steps + 1 }, (_, i) => {
-    const s = straighten(from, to, [Math.min(screen.width, screen.height), Math.max(screen.width, screen.height)], eased(Math.min(1, (i / steps) * (LAND / TURN))), sprung(i / steps));
+    const s = straighten(from, to, [Math.min(screen.width, screen.height), Math.max(screen.width, screen.height)], eased(Math.min(1, (i / steps) * (LAND / TURN))), sliding(i / steps));
     return { transform: `translate(${s.x}px, ${s.y}px) rotate(${s.turn}deg) scale(${s.scale})`, transformOrigin: `${to.x - box.left}px ${to.y - box.top}px` };
   }), { duration: LAND, fill: "both" });
   animation.startTime = performance.now() - HEARD_AFTER;
