@@ -32,16 +32,27 @@ function decode(bytes: Buffer): string {
   return /[\u3041-\u3096\u30a1-\u30fa]/.test(japanese) ? japanese : new TextDecoder("windows-1252").decode(bytes);
 }
 
+/** Far more than any export unpacks to, all its files together. Stops a small zip made to fill all memory. */
+const LARGEST = 512 * 1024 * 1024;
+
 /** Services send their exports as a zip, so the whole thing can be handed over without unpacking it first. */
 export function unpack(bytes: Buffer, wanted: RegExp, name: string): string[] {
   if (!isZip(bytes)) return [decode(bytes).replaceAll("\0", "")];
   const found: string[] = [];
+  let size = 0;
   try {
-    // A Mac adds a hidden twin of every file it zips.
-    for (const file of readZip(bytes)) if (wanted.test(file.name) && !/(^|\/)(__MACOSX\/|\._)/.test(file.name)) found.push(decode(file.data()));
+    for (const file of readZip(bytes)) {
+      // A Mac adds a hidden twin of every file it zips.
+      if (!wanted.test(file.name) || /(^|\/)(__MACOSX\/|\._)/.test(file.name)) continue;
+      const data = file.data();
+      size += data.length;
+      if (size > LARGEST) break;
+      found.push(decode(data));
+    }
   } catch {
     throw new InvalidInput("That zip file is damaged or was cut short.");
   }
+  if (size > LARGEST) throw new InvalidInput("That is too large.");
   if (found.length === 0) throw new InvalidInput(`There is no ${name} in that zip file.`);
   return found;
 }
