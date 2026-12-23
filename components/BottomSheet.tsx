@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, type ReactNode } from "react";
+import { useShown } from "./Stage";
 
 const FAR_ENOUGH = 80;
 /** Pixels per millisecond over the last moment before letting go. One touch event alone is too jumpy to judge by. */
@@ -95,11 +96,14 @@ export function BottomSheet({ label, about, modal, onSlide, onClose, children }:
     return () => { el.removeEventListener("touchstart", start); el.removeEventListener("touchmove", move); el.removeEventListener("touchend", end); el.removeEventListener("touchcancel", end); };
   }, [leave]);
 
+  // One left open beside a video stays there while another page is in front, and that page's keys are not meant for it.
+  const shown = useShown();
   useEffect(() => {
+    if (!shown) return;
     const key = (e: KeyboardEvent) => e.key === "Escape" && leave();
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [leave]);
+  }, [leave, shown]);
 
   const content = (
     <aside ref={sheet} className="sheet" aria-label={modal ? undefined : label} role={modal ? "presentation" : undefined}>
