@@ -88,6 +88,9 @@ CREATE TABLE IF NOT EXISTS sso_identities (
   PRIMARY KEY (issuer, subject),
   UNIQUE (user_id, issuer)
 );
+-- At first written the way the provider does, some with a slash at the end, where Settings did not find them.
+UPDATE sso_identities s SET issuer = rtrim(issuer, '/') WHERE issuer LIKE '%/'
+  AND NOT EXISTS (SELECT 1 FROM sso_identities o WHERE o.issuer = rtrim(s.issuer, '/') AND (o.subject = s.subject OR o.user_id = s.user_id));
 
 CREATE TABLE IF NOT EXISTS api_tokens (
   id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),

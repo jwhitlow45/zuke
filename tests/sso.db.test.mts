@@ -28,8 +28,10 @@ type Mock = {
   claims: Record<string, unknown>;
   signer: "rsa" | "ec" | "stranger" | "none";
   userinfo: Record<string, unknown>;
+  /** "/" for a provider whose name for itself ends in one, as Authentik's does. */
+  slash: "" | "/";
 };
-const fresh = (): Mock => ({ auth: "client_secret_basic", methods: ["client_secret_basic", "client_secret_post"], sub: "person-1", claims: { preferred_username: "aki" }, signer: "rsa", userinfo: {} });
+const fresh = (): Mock => ({ auth: "client_secret_basic", methods: ["client_secret_basic", "client_secret_post"], sub: "person-1", claims: { preferred_username: "aki" }, signer: "rsa", userinfo: {}, slash: "" });
 let mock = fresh();
 const grants = new Map<string, { challenge: string; nonce: string; redirect: string; sub: string }>();
 const SECRET = "top:secret value";
@@ -63,7 +65,7 @@ const issuer = await serve(async (req, res) => {
   switch (url.pathname) {
     case "/.well-known/openid-configuration":
       return send(200, {
-        issuer, authorization_endpoint: `${issuer}/authorize`, token_endpoint: `${issuer}/token`, jwks_uri: `${issuer}/jwks`, userinfo_endpoint: `${issuer}/userinfo`,
+        issuer: issuer + mock.slash, authorization_endpoint: `${issuer}/authorize`, token_endpoint: `${issuer}/token`, jwks_uri: `${issuer}/jwks`, userinfo_endpoint: `${issuer}/userinfo`,
         token_endpoint_auth_methods_supported: mock.methods, code_challenge_methods_supported: ["S256"], response_types_supported: ["code"],
       });
     case "/authorize": {
@@ -72,7 +74,7 @@ const issuer = await serve(async (req, res) => {
       assert.equal(q.get("code_challenge_method"), "S256");
       const code = randomUUID();
       grants.set(code, { challenge: q.get("code_challenge")!, nonce: q.get("nonce")!, redirect: q.get("redirect_uri")!, sub: mock.sub });
-      res.writeHead(302, { Location: `${q.get("redirect_uri")}?${new URLSearchParams({ code, state: q.get("state")!, iss: issuer })}` });
+      res.writeHead(302, { Location: `${q.get("redirect_uri")}?${new URLSearchParams({ code, state: q.get("state")!, iss: issuer + mock.slash })}` });
       return res.end();
     }
     case "/token": {
@@ -84,7 +86,7 @@ const issuer = await serve(async (req, res) => {
       const verifier = createHash("sha256").update(form.get("code_verifier") ?? "").digest("base64url");
       if (!grant || grant.challenge !== verifier || grant.redirect !== form.get("redirect_uri")) return send(400, { error: "invalid_grant" });
       const now = Math.floor(Date.now() / 1000);
-      return send(200, { access_token: `at-${grant.sub}`, token_type: "Bearer", id_token: jwt({ iss: issuer, sub: grant.sub, aud: "zuke", exp: now + 300, iat: now, nonce: grant.nonce, ...mock.claims }) });
+      return send(200, { access_token: `at-${grant.sub}`, token_type: "Bearer", id_token: jwt({ iss: issuer + mock.slash, sub: grant.sub, aud: "zuke", exp: now + 300, iat: now, nonce: grant.nonce, ...mock.claims }) });
     }
     case "/jwks":
       return send(200, { keys: [{ ...rsa.publicKey.export({ format: "jwk" }), kid: "rsa-1", use: "sig", alg: "RS256" }, { ...ec.publicKey.export({ format: "jwk" }), kid: "ec-1", use: "sig", alg: "ES256" }] });
@@ -269,6 +271,20 @@ describe("single sign-on", { skip: !available && "no Postgres on localhost:5433"
     assert.deepEqual(await sso.linkedIdentity(member, issuer), { label: "shared" }, "the earlier link stays");
     assert.equal(await sso.linkIdentity(member, { ...identity, subject: "person-new-one", label: "newer" }), "linked");
     assert.deepEqual((await query("SELECT subject FROM sso_identities WHERE user_id = $1", [member])).map((r) => r.subject), ["person-new-one"]);
+  });
+
+  it("shows and unlinks an account at a provider whose issuer ends in a slash", async () => {
+    mock.slash = "/";
+    mock.sub = "person-slash";
+    for (const address of [issuer, `${issuer}/`]) {
+      configure({ OIDC_ISSUER: address });
+      const { identity } = await complete({ kind: "link", userId: member });
+      assert.equal(await sso.linkIdentity(member, identity), "linked");
+      const configured = sso.ssoConfig()!.issuer;
+      assert.deepEqual(await sso.linkedIdentity(member, configured), { label: "aki" });
+      await sso.unlinkIdentity(member, configured);
+      assert.equal(await sso.signInWithIdentity(identity, "test", { create: false }), null, "unlinked means it no longer signs in");
+    }
   });
 
   it("does not unlink the only way into an account", async () => {

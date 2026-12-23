@@ -17,6 +17,7 @@ import { request, requestJson } from "./net";
  */
 
 export type SsoConfig = {
+  /** Without the slash that some providers end theirs in, so that it is the same however it was typed. */
   issuer: string;
   clientId: string;
   clientSecret: string | null;
@@ -209,7 +210,7 @@ export function readFlow(cookie: string | null | undefined): Flow | null {
   }
 }
 
-/** `subject` is who it is. `label` and `username` are only names for people to read. */
+/** `issuer` is written as in SsoConfig and `subject` is who it is. `label` and `username` are only names for people to read. */
 export type Identity = { issuer: string; subject: string; label: string; username: string | null };
 
 /** Checks what the provider sent back and trades the code for an ID token, which says who signed in. */
@@ -230,7 +231,7 @@ export async function finishSso(flow: Flow | null, params: URLSearchParams): Pro
   const tokens = await redeem(config, provider, code, flow.verifier);
   const claims = await checkIdToken(tokens.id_token, config, provider, flow.nonce);
   const { state: _state, nonce: _nonce, verifier: _verifier, issuer: _issuer, expires: _expires, ...purpose } = flow;
-  return { purpose, identity: { issuer: provider.issuer, subject: claims.sub, ...(await namesFor(claims, tokens.access_token, provider)) } };
+  return { purpose, identity: { issuer: config.issuer, subject: claims.sub, ...(await namesFor(claims, tokens.access_token, provider)) } };
 }
 
 /** The provider says which way it takes the client's secret. With no secret, Zuke is a public client and PKCE alone proves the request. */
