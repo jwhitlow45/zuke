@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { gzipSync } from "node:zlib";
 import { after, before, describe, it } from "node:test";
 import { available, body, finish, serve, standInFor } from "./helpers.mts";
 
@@ -13,7 +14,7 @@ const { insertEntry } = await import("../lib/entries");
 const { anki, fillFields } = await import("../lib/sources/anki");
 const { wanikani } = await import("../lib/sources/wanikani");
 const { spotify, finishSpotify } = await import("../lib/sources/spotify");
-const { lookup, lookupAt } = await import("../lib/dictionary");
+const { loadDictionary, lookup, lookupAt } = await import("../lib/dictionary");
 const { participle, readRow } = await import("../lib/wiktionary");
 const { candidates, lookupKey } = await import("../lib/spelling");
 type Connection = import("../lib/sources/types").Connection;
@@ -475,6 +476,36 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     const [student] = await lookup("学生们都来了", "zh");
     assert.deepEqual([student!.word, student!.reading], ["学生", "學生 xuéshēng"]);
     assert.deepEqual(await lookup("!!", "es"), []);
+  });
+
+  it("survives a dictionary download that drops halfway, and holds no transaction open for it", async () => {
+    const word = (id: number) => JSON.stringify({ id: String(id), kanji: [], kana: [{ text: `かな${id}`, common: true, tags: [] }], sense: [{ partOfSpeech: ["n"], misc: [], info: [], gloss: [{ text: "x" }] }] });
+    const file = gzipSync(`{"words":[\n${[1, 2, 3].map(word).join(",\n")}\n]}`);
+    let how: "cut" | "short" | "whole" = "cut";
+    let open = -1;
+    const url = await serve(async (_, res) => {
+      if (how !== "cut") return void res.end(how === "short" ? file.subarray(0, -20) : file);
+      res.setHeader("Content-Length", file.length);
+      res.write(file.subarray(0, 20));
+      await new Promise((r) => setTimeout(r, 100));
+      open = (await query("SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND state LIKE 'idle in transaction%'")).length;
+      res.destroy();
+    });
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (to: string, options?: RequestInit) => (String(to).startsWith(url) ? real(to, options) : Response.json({ tag_name: "1", assets: [{ name: "jmdict-eng-1.json.tgz", browser_download_url: url }] }))) as typeof fetch;
+    await query("INSERT INTO dictionary_entries (id, common, data) VALUES (9, true, '{}')");
+    try {
+      await assert.rejects(loadDictionary("ja", () => {}));
+      assert.equal(open, 0);
+      how = "short";
+      await assert.rejects(loadDictionary("ja", () => {}), /unexpected end of file/);
+      how = "whole";
+      await assert.rejects(loadDictionary("ja", () => {}), /only 3 words/, "the first and the last line are read too");
+      assert.deepEqual(await query("SELECT id FROM dictionary_entries"), [{ id: 9 }], "what was there before is kept");
+    } finally {
+      globalThis.fetch = real;
+      await query("DELETE FROM dictionary_entries WHERE id = 9");
+    }
   });
 
   it("does not join a particle to the start of the next word", async () => {

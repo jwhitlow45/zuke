@@ -1,7 +1,5 @@
-import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
 import { createGunzip } from "node:zlib";
-import type { ReadableStream } from "node:stream/web";
 import { one, query, transaction } from "./db";
 import { classMatches, deinflect, isJapanese, toHiragana } from "./japanese";
 import { lost, standsAlone, tokenizeLines, units, type Token, type Unit } from "./japaneseWords";
@@ -82,10 +80,25 @@ function compact(word: Word): { id: number; common: boolean; data: DictionaryDat
 }
 
 /**
- * Downloads and loads the dictionary. Read line by line, since the file has one
- * word per line: parsing all 118 MB at once would need several times that in
- * memory, which a small home server may not have.
+ * The words of the file, which has one on each line. Parsing all 118 MB at once
+ * would need several times that in memory, which a small home server may not have.
  */
+async function* wordsIn(file: Buffer): AsyncGenerator<Word> {
+  const read = (line: string) => (line.startsWith('{"id":')
+    // Cut at the last brace, because what follows a word is a comma, or on the
+    // final line the bracket that closes the whole list.
+    ? [JSON.parse(line.slice(0, line.lastIndexOf("}") + 1)) as Word] : []);
+  let rest = "";
+  // Not readline, which says nothing when the file turns out to be cut short.
+  for await (const text of Readable.from([file]).pipe(createGunzip()).setEncoding("utf8") as AsyncIterable<string>) {
+    const lines = (rest + text).split("\n");
+    rest = lines.pop()!;
+    for (const line of lines) yield* read(line);
+  }
+  yield* read(rest);
+}
+
+/** Downloads and loads the dictionary. */
 async function loadJapaneseDictionary(log: (message: string) => void): Promise<void> {
   const release = (await (await fetch(RELEASE, { headers: { "User-Agent": "Zuke" }, signal: AbortSignal.timeout(20_000) })).json()) as {
     tag_name: string;
@@ -95,16 +108,14 @@ async function loadJapaneseDictionary(log: (message: string) => void): Promise<v
   if (!asset) throw new Error("The dictionary download could not be found.");
   log(`downloading dictionary ${release.tag_name}`);
   const res = await fetch(asset.browser_download_url, { signal: AbortSignal.timeout(600_000) });
-  if (!res.ok || !res.body) throw new Error(`The dictionary download failed with status ${res.status}.`);
+  if (!res.ok) throw new Error(`The dictionary download failed with status ${res.status}.`);
+  // All 12 MB of it before the database is involved, or a slow download holds one
+  // of its few connections, and one that drops is an error nobody is waiting for.
+  const file = Buffer.from(await res.arrayBuffer());
 
-  // One transaction, so a download that dies halfway leaves nothing behind.
+  // One transaction, so a load that dies halfway leaves nothing behind.
   const count = await transaction(async (db) => {
     await db.query("DELETE FROM dictionary_entries");
-    // Opened only now, with nothing to wait for before the loop below. Lines it
-    // reads before the loop starts are lost, which once cost the first 9,516
-    // words, それとも among them.
-    const source = Readable.fromWeb(res.body as ReadableStream).pipe(createGunzip());
-    const lines = createInterface({ input: source, crlfDelay: Infinity });
     let batch: ReturnType<typeof compact>[] = [];
     let total = 0;
     const flush = async () => {
@@ -118,11 +129,8 @@ async function loadJapaneseDictionary(log: (message: string) => void): Promise<v
       total += batch.length;
       batch = [];
     };
-    for await (const line of lines) {
-      if (!line.startsWith('{"id":')) continue;
-      // Cut at the last brace, because what follows a word is a comma, or on the
-      // final line the bracket that closes the whole list.
-      batch.push(compact(JSON.parse(line.slice(0, line.lastIndexOf("}") + 1)) as Word));
+    for await (const word of wordsIn(file)) {
+      batch.push(compact(word));
       if (batch.length >= 2000) await flush();
     }
     await flush();
