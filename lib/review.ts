@@ -35,7 +35,8 @@ export async function reviewGroups(userId: string, status: "review" | "skipped")
  *
  * Remembering a library also settles everything else waiting from that library,
  * since asking again about the next show in it is what the rule is meant to
- * prevent.
+ * prevent. A dub picked on purpose stays skipped, as the rule leaves it alone
+ * the next time too.
  */
 export async function resolve(userId: string, input: Record<string, unknown>): Promise<number> {
   const from = input.status === "skipped" ? "skipped" : "review";
@@ -72,7 +73,7 @@ export async function resolve(userId: string, input: Record<string, unknown>): P
         userId, scopeConnection, remember, value.slice(0, 300), count ? "assume" : "skip", language,
       ]);
       if (remember === "library") {
-        const rest = await db.query(`${set} AND library = $5 AND connection_id::text IS NOT DISTINCT FROM $6`, [...values, library, connectionId]);
+        const rest = await db.query(`${set} AND library = $5 AND connection_id::text IS NOT DISTINCT FROM $6 AND dub IS NOT TRUE`, [...values, library, connectionId]);
         total += rest.rowCount ?? 0;
       }
     }

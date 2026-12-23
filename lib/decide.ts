@@ -30,6 +30,8 @@ export type Decision = {
   language: string | null;
   tagged: string | null;
   reason: string;
+  /** Another language was picked in a file that has one the user learns, or the track says so by name. No wrong tag, then. */
+  dub?: boolean;
 };
 
 const trackLanguage = (t: AudioTrack) => languageNamedIn(t.title) ?? normalizeLanguage(t.language);
@@ -78,7 +80,7 @@ export function decideLanguage({ tracks, originalLanguage, targets, rule }: Evid
         reason: `Tagged ${languageName(heard)}, but this was made in ${languageName(originalLanguage)} and the file has no ${languageName(originalLanguage)} track. The tag may be wrong.`,
       };
     }
-    return { status: "skipped", language: heard, tagged, reason: `The audio track is ${languageName(heard)}.` };
+    return { status: "skipped", language: heard, tagged, reason: `The audio track is ${languageName(heard)}.`, dub: named !== null || targets.some(hasTrackIn) };
   }
 
   if (originalLanguage && !originalIsTarget) {

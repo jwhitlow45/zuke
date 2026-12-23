@@ -178,6 +178,8 @@ ALTER TABLE entries ADD COLUMN IF NOT EXISTS skipped_at TIMESTAMPTZ;
 ALTER TABLE entries ADD COLUMN IF NOT EXISTS reported INTEGER;
 -- Where it was watched, only when somebody said so. Otherwise lib/places.ts works it out.
 ALTER TABLE entries ADD COLUMN IF NOT EXISTS site TEXT;
+-- Skipped because another language was picked on purpose, not because of a wrong tag. Null when nobody knows.
+ALTER TABLE entries ADD COLUMN IF NOT EXISTS dub BOOLEAN;
 -- Links and the followed playlist used to share the name of an imported history.
 UPDATE entries SET source = CASE WHEN external_id LIKE 'youtube-playlist:%' THEN 'youtube-playlist' ELSE 'link' END
   WHERE source = 'youtube' AND external_id IS DISTINCT FROM NULL AND external_id NOT LIKE 'youtube-import:%';

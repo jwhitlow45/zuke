@@ -29,6 +29,8 @@ export type Entry = {
   subtitle_language: string | null;
   tagged_language: string | null;
   language_reason: string | null;
+  /** See Decision in lib/decide.ts. Null for what was stored before this was kept. */
+  dub: boolean | null;
   units: number | null;
   unit_name: string | null;
   notes: string | null;
@@ -43,7 +45,7 @@ export const LIMITS = { title: 300, series: 200, site: 60, url: 2000, notes: 200
 
 const COLUMNS = [
   "status", "language", "category", "title", "series", "source", "library", "site", "url", "occurred_at", "seconds", "estimated",
-  "subtitle_language", "tagged_language", "language_reason", "units", "unit_name", "notes", "media_ref", "connection_id", "external_id",
+  "subtitle_language", "tagged_language", "language_reason", "dub", "units", "unit_name", "notes", "media_ref", "connection_id", "external_id",
 ] as const;
 
 const clip = (value: string | null | undefined, max: number) => value?.replace(/\0/g, "").trim().slice(0, max) || null;
@@ -90,6 +92,7 @@ export async function insertEntry(db: Queryable, userId: string, entry: NewEntry
     subtitle_language: entry.subtitle_language ?? null,
     tagged_language: entry.tagged_language ?? null,
     language_reason: entry.language_reason ?? null,
+    dub: entry.dub ?? null,
     units: entry.units ?? null,
     unit_name: entry.unit_name ?? null,
     notes: clip(entry.notes, LIMITS.notes),
@@ -219,7 +222,7 @@ export type Observed = {
 export function judge(
   item: Observed,
   context: { targets: string[]; rules: Rule[] },
-): Pick<NewEntry, "status" | "language" | "tagged_language" | "language_reason" | "category" | "title" | "series" | "library" | "url" | "subtitle_language" | "media_ref"> {
+): Pick<NewEntry, "status" | "language" | "tagged_language" | "language_reason" | "dub" | "category" | "title" | "series" | "library" | "url" | "subtitle_language" | "media_ref"> {
   const decision = decideLanguage({
     tracks: item.tracks,
     originalLanguage: item.originalLanguage,
@@ -231,6 +234,7 @@ export function judge(
     language: decision.language,
     tagged_language: decision.tagged,
     language_reason: decision.status === "review" && item.reviewReason ? item.reviewReason : decision.reason,
+    dub: decision.dub ?? null,
     category: item.category,
     title: item.title,
     series: item.series,
@@ -263,7 +267,14 @@ export async function videoAlreadyLogged(userId: string, videoId: string, around
  */
 export async function mediaAlreadyLogged(db: Queryable, userId: string, entry: NewEntry): Promise<boolean> {
   const ref = Object.entries(entry.media_ref ?? {})[0];
-  if (!ref) return false;
+  if (!ref) {
+    // Deleted from its server, which only knows the title now. What was tracked while it played has the time it really took.
+    return (await db.query(
+      `SELECT 1 FROM entries WHERE user_id = $1 AND lower(title) = lower($2) AND lower(COALESCE(series, '')) = lower($3) AND COALESCE(external_id, '') NOT LIKE '%-history:%'
+       AND occurred_at BETWEEN $4::timestamptz - interval '12 hours' AND $4::timestamptz + interval '12 hours' LIMIT 1`,
+      [userId, entry.title, entry.series ?? "", entry.occurred_at],
+    )).rows.length > 0;
+  }
   const found = await db.query(
     `SELECT 1 FROM entries WHERE user_id = $1 AND media_ref->>$2 = $3 AND external_id IS DISTINCT FROM $5
      AND occurred_at BETWEEN $4::timestamptz - interval '12 hours' AND $4::timestamptz + interval '12 hours' LIMIT 1`,

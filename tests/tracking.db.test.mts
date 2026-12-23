@@ -100,6 +100,16 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     const [dub] = await play("dub", show({ series: "Frieren", tracks: [{ language: "jpn", title: null, selected: false }, { language: "eng", title: null, selected: true }] }), every15(0, 600, "play"));
     assert.equal(dub!.status, "skipped");
   });
+  it("moves a whole library that was skipped over a wrong tag, and leaves its dubs", async () => {
+    const english = { language: "eng", title: null, selected: true };
+    const at = (name: string, tracks: Observed["tracks"]) => play(name, show({ series: name, title: "One", library: "Shelf", originalLanguage: null, tracks }), every15(0, 600, "play"));
+    for (const [name, tracks] of [["Wrong 1", [english]], ["Wrong 2", [english]], ["Real dub", [{ ...english, language: "jpn", selected: false }, english]], ["Named dub", [{ ...english, title: "English Dub" }]]] as const) assert.equal((await at(name, [...tracks]))[0]!.status, "skipped", name);
+    assert.equal(await resolve(userId, { status: "skipped", source: "plex", name: "Wrong 1", library: "Shelf", connection_id: connection.id, action: "count", language: "ja", remember: "library" }), 2);
+    const rows = await query<{ series: string; status: string }>("SELECT series, status FROM entries WHERE user_id = $1 AND library = 'Shelf' ORDER BY series", [userId]);
+    assert.deepEqual(rows.map((r) => [r.series, r.status]), [["Named dub", "skipped"], ["Real dub", "skipped"], ["Wrong 1", "logged"], ["Wrong 2", "logged"]]);
+    await query("DELETE FROM entries WHERE user_id = $1 AND library = 'Shelf'", [userId]);
+    await query("DELETE FROM language_rules WHERE user_id = $1 AND value = 'Shelf'", [userId]);
+  });
   it("sends a song guessed from its label to review, then counts the artist from the answer", async () => {
     const guessed = show({ category: "listening", title: "Songs", series: "Kenshi Yonezu", library: "Spotify (Music)", originalLanguage: "ja", subtitleLanguage: null, mediaRef: {}, tracks: [{ language: null, title: null, selected: true }], reviewReason: "Guessed from the label, which is in Japan." });
     const [e] = await play("label/ja/Kenshi Yonezu", guessed, every15(0, 240, "play"));
@@ -392,7 +402,44 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     assert.deepEqual([first.entries.length, first.cursor], [3, 100]);
     for (const e of first.entries) assert.equal(await mediaAlreadyLogged(pool(), userId, e), false);
     assert.equal(await transaction(async (db) => { for (const e of first.entries) { if (!(await mediaAlreadyLogged(db, userId, e))) await insertEntry(db, userId, e); } return (await db.query("SELECT 1 FROM entries WHERE series = 'Kept Show'")).rowCount; }), 3, "episodes watched on one evening were taken for the same one");
-    assert.deepEqual(await read(100), { entries: [], cursor: null });
+    // A film has no neighbors to take a length from, so nobody's guess is made for it.
+    const last = await read(100);
+    assert.deepEqual([last.entries.map((e) => [e.title, e.seconds, e.notes]), last.cursor], [[["Gone", 0, "Deleted from Plex, so its length is not known."]], null]);
+  });
+
+  it("gives a film deleted from Plex its own length, never that of another", async () => {
+    const watched = Date.parse("2026-02-03T20:00:00Z") / 1000;
+    const film = (title: string, released: string, more: object = {}) => ({ type: "movie", title, originallyAvailableAt: released, viewedAt: watched, ...more });
+    const url = await serve((req, res) => {
+      const [path, search] = req.url!.split("?") as [string, string];
+      const send = (data: unknown) => res.end(JSON.stringify({ MediaContainer: data }));
+      if (path === "/accounts") return send({ Account: [{ id: 1, name: "aki" }] });
+      if (path === "/status/sessions/history/all") return send({ Metadata: [film("Kept", "2001-07-20", { ratingKey: "50" }), film("Back Again", "2004-11-20"), film("Known Elsewhere", "2008-07-19"), film("Tracked", "2013-07-20"), film("Nobody Knows", "2004-08-07")] });
+      if (path === "/library/metadata/50") return send({ Metadata: [film("Kept", "2001-07-20", { ratingKey: "50", duration: 7_500_000 })] });
+      // Another film of the same name is not the one that was watched.
+      if (path === "/hubs/search") return send({ Hub: [{ type: "movie", Metadata: new URLSearchParams(search).get("query") === "Back Again" ? [film("Back Again", "1970-01-01", { duration: 1000 }), film("Back Again", "2004-11-20", { duration: 7_140_000 })] : [] }] });
+      res.statusCode = 404;
+      res.end();
+    });
+    const real = globalThis.fetch;
+    process.env.TMDB_API_KEY = "k";
+    globalThis.fetch = (async (address: string) => {
+      const { pathname, searchParams } = new URL(address);
+      const results = searchParams.get("query") === "Known Elsewhere" ? [{ id: 1, title: "Another", release_date: "2008-01-01" }, { id: 2, title: "Under another name", release_date: "2008-07-19" }] : [];
+      return Response.json(pathname.endsWith("/search/movie") ? { results } : { runtime: pathname.endsWith("/2") ? 101 : 5 });
+    }) as typeof fetch;
+    try {
+      const c = { id: connection.id, user_id: userId, type: "plex", name: "Plex", config: { url, account: "aki" }, secret: "k", state: {}, allow_private: true };
+      const { entries } = await plex.history!(c, { targets: ["ja"], rules: [], timezone: "UTC", dayStartHour: 0 }, { since: null, before: new Date(), cursor: null });
+      assert.deepEqual(entries.map((e) => [e.title, e.seconds]), [["Kept", 7500], ["Back Again", 7140], ["Known Elsewhere", 6060], ["Tracked", 0], ["Nobody Knows", 0]]);
+      // What was tracked while it played has the real time, so its past is not logged a second time.
+      await transaction((db) => insertEntry(db, userId, { category: "watching", title: "Tracked", source: "plex", language: "ja", occurred_at: new Date((watched - 6000) * 1000), seconds: 5900, external_id: "plex:old:tv:1" }));
+      const logged = await Promise.all(entries.map((e) => mediaAlreadyLogged(pool(), userId, e)));
+      assert.deepEqual(entries.filter((_, i) => logged[i]).map((e) => e.title), ["Tracked"]);
+    } finally {
+      globalThis.fetch = real;
+      delete process.env.TMDB_API_KEY;
+    }
   });
 
   it("asks Plex again about a show it could not describe", async () => {
