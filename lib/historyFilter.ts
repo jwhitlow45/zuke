@@ -5,7 +5,7 @@ import { WAYS, type Way } from "./places";
 
 /**
  * What History is narrowed to. It lives in the address, so a link from the
- * dashboard opens History already narrowed, and Back undoes a change.
+ * dashboard opens History already narrowed, and Back returns to all of it.
  *
  * No server code, so the browser can import it.
  */

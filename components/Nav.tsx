@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { C } from "@/lib/theme";
 import { vesselInfo } from "@/lib/vessels";
-import { isApp, leadUp } from "./above";
+import { leadUp } from "./above";
 import { opensElsewhere } from "./Choice";
 import { Logo, useVessel } from "./Lively";
 import { openVideo, placesOf } from "./places";
@@ -60,9 +60,6 @@ export function Nav({ reviewCount, account }: { reviewCount: number; account: st
   // A tab goes back to where it was left, and Watch to the video that was open. Tapped again from there, it goes to its first page.
   const [video, setVideo] = useState<string | null>(null);
   const [left, setLeft] = useState<Partial<Record<Tab, Left | null>>>({});
-  // Tabs are beside each other in an app, not one after another, and all of them lead back to Today.
-  const [beside, setBeside] = useState(false);
-  useEffect(() => setBeside(isApp() && section !== "/"), [section]);
   useEffect(() => {
     setVideo(section === "/watch" ? null : openVideo());
     setLeft(Object.fromEntries(KEPT.map((t) => [t, section === t ? null : leftAt(account, t)])));
@@ -80,7 +77,8 @@ export function Nav({ reviewCount, account }: { reviewCount: number; account: st
       href: (href === "/watch" && video) || back?.href || href, className: "nav-link", "aria-current": section === href ? ("page" as const) : undefined,
       // Scrolled to where it was once it is there, in place of to its top.
       scroll: back ? false : undefined,
-      replace: beside,
+      // Tabs are beside each other, not one after another, and all of them lead back to Today.
+      replace: section !== "/",
       onClick: (e: MouseEvent) => {
         if (opensElsewhere(e)) return;
         returnTo(account, href, back);
