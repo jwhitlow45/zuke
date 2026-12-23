@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { CATEGORIES, CATEGORY_LABELS, RANGE_LABELS, RANGES, type Range } from "@/lib/categories";
-import { clock, dayLabel, duration, plural, together } from "@/lib/format";
+import { clock, dayLabel, duration, minutesBetween, minutesText, plural, together } from "@/lib/format";
 import { historyHref, type HistoryFilter } from "@/lib/historyFilter";
 import { languageName } from "@/lib/languages";
 import type { Dashboard as Data, Slice } from "@/lib/stats";
@@ -113,12 +113,12 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
                 </Link>
                 {data.goalSeconds > 0 && <p style={{ color: left > 0 ? C.muted : C.good, fontSize: 15, marginTop: 4 }}>{left > 0 ? `${duration(left)} to ${vesselInfo(vessel).toward}` : vesselInfo(vessel).done}</p>}
                 <ul style={{ marginTop: 8, display: "flex", flexWrap: "wrap", columnGap: 18, fontSize: 15 }}>
-                  {CATEGORIES.filter((c) => data.today[c] > 0).map((c) => (
+                  {CATEGORIES.filter((c) => data.today[c] > 0).map((c, i, kinds) => (
                     <li key={c}>
                       <Link href={historyHref({ ...mine, from: today, to: today, kind: c })} className="row-link tap-row" title={CATEGORY_LABELS[c]} style={{ display: "flex", alignItems: "center", gap: 7, padding: "6px 0" }}>
                         <KindIcon kind={c} />
                         <span className="sr-only">{CATEGORY_LABELS[c]}</span>
-                        <span style={{ fontVariantNumeric: "tabular-nums" }}>{duration(data.today[c])}</span>
+                        <span style={{ fontVariantNumeric: "tabular-nums" }}>{minutesText(minutesBetween(kinds.slice(0, i).reduce((s, k) => s + data.today[k], 0), data.today[c]), true)}</span>
                       </Link>
                     </li>
                   ))}

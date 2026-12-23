@@ -7,6 +7,9 @@ export function duration(seconds: number): string {
   return minutesText(Math.round(seconds / 60), seconds > 0);
 }
 
+/** Rounds the running total on both sides of some time, so neighbors never round the same half minute twice. */
+export const minutesBetween = (before: number, seconds: number) => Math.round((before + seconds) / 60) - Math.round(before / 60);
+
 /** Whole minutes rounded elsewhere, such as rows rounded to add up to their total. `some` says there was any time at all. */
 export function minutesText(minutes: number, some = minutes > 0): string {
   if (some && minutes === 0) return "<1m";

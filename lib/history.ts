@@ -1,6 +1,7 @@
 import type { User } from "./auth";
 import type { Category } from "./categories";
 import { query } from "./db";
+import { minutesBetween } from "./format";
 import type { HistoryFilter } from "./historyFilter";
 import { opening, type OpenFrom, type Opening } from "./opening";
 import { addUpPlaces, partOf, type Origin, type Way } from "./places";
@@ -43,9 +44,6 @@ export type HistoryRow = Origin & {
   day_minutes: number;
   open: Opening;
 };
-
-/** Rounds the running total on both sides of some time, so neighbors never round the same half minute twice. */
-const minutesBetween = (before: number, seconds: number) => Math.round((before + seconds) / 60) - Math.round(before / 60);
 
 /** Everything the filter lets through, not only this page. */
 export type HistoryTotals = { count: number; seconds: number; uncounted: number };
