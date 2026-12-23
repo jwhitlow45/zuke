@@ -389,7 +389,8 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .scroll-table tr > :first-child { position: sticky; left: 0; z-index: 1; padding-right: 8px; background: var(--surface); }
 
 /* Four across or two by two. Three would leave one alone below. */
-.change { display: inline-flex; align-items: center; gap: 2px; margin-left: 7px; color: var(--muted); font-size: 13px; font-weight: 600; letter-spacing: 0; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Raised from the line the time stands on until its middle is level with the middle of the time's figures. */
+.change { display: inline-flex; align-items: center; gap: 2px; margin-left: 7px; vertical-align: .21em; color: var(--muted); font-size: 13px; font-weight: 600; letter-spacing: 0; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .figures { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
 .figures dd { white-space: nowrap; }
 /* The first time has its change beside it, so where room is short it gets more than the others. */
