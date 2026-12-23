@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import type { ConnectionView } from "@/lib/connections";
 import type { DeckView } from "@/lib/decks";
+import { branches, type Branch } from "@/lib/deckTree";
 import { plural, together } from "@/lib/format";
 import { languageName } from "@/lib/languages";
 import { AUTOMATIC } from "@/lib/sources/types";
@@ -13,7 +14,8 @@ import { api } from "../api";
 import { Icon, ICON } from "../Icon";
 import { LanguageSelect } from "../LanguageSelect";
 import { Filling, Quiet, Soon } from "../Lively";
-import { Card, Field, Notice } from "../ui";
+import { Action, Actions, OpenRow, Pick, Tool } from "../Tools";
+import { Card, Field, Notice, RowMark } from "../ui";
 import { useAction } from "../useAction";
 import { useFocusFirst } from "../useFocusFirst";
 
@@ -61,68 +63,78 @@ function NameForm({ anki, start = "", action, languages = [], around, onSave, on
 
 type Change = (path: string, body: object, method?: string) => Promise<void>;
 
-function Row({ connection: c, deck, inside, languages, onChange }: { connection: ConnectionView; deck: DeckView; inside: number; languages: string[]; onChange: Change }) {
+function Row({ connection: c, deck, branch: { depth, through, parent }, inside, languages, onChange }: { connection: ConnectionView; deck: DeckView; branch: Branch; inside: number; languages: string[]; onChange: Change }) {
   const anki = c.type === "anki";
   const [open, setOpen] = useState(false);
-  const [doing, setDoing] = useState<"rename" | "delete" | null>(null);
+  const [doing, setDoing] = useState<"rename" | "delete" | "why" | null>(null);
   const { busy, error, run } = useAction();
-  const depth = anki ? deck.name.split("::").length - 1 : 0;
   const facts = [
-    // One that follows the deck around it needs no saying.
-    deck.language && !deck.follows && together(`Counts as ${languageName(deck.language)}`), deck.saved && together("Saved words go here"),
+    // An open row says the rest underneath. One that follows the deck around it needs no saying at all.
+    deck.language && !deck.follows && !open && together(`Counts as ${languageName(deck.language)}`),
     deck.cards !== null && `${plural(deck.cards, anki ? "card" : "word")}${deck.due ? together(`, ${deck.due.toLocaleString("en")} due`) : ""}`,
-    deck.words > 0 && plural(deck.words, "saved word"),
+    deck.words > 0 && !open && plural(deck.words, "saved word"),
   ].filter(Boolean);
   const count = (language: string) => {
     const { [deck.id]: _, ...others } = (c.config.decks as Record<string, string> | undefined) ?? {};
     return run(() => onChange(`connections/${c.id}`, { config: { decks: language ? { ...others, [deck.id]: language } : others } }, "PATCH"));
   };
-  const text = (
+  const head = (
     <>
-      <span className={open ? undefined : "one-line"} style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{leafOf(deck.name)}</span>
-      {facts.length > 0 && <span style={{ fontSize: 14, color: C.muted }}>{facts.join("\u00a0\u00b7 ")}</span>}
+      {/* The deck that saved words go to carries the mark they are saved with. */}
+      <span className="deck-mark" data-on={deck.saved || undefined} role={deck.saved ? "img" : undefined} aria-label={deck.saved ? "Saved words go here" : undefined} title={deck.saved ? "Saved words go here" : undefined}><Icon d={deck.saved ? ICON.save : ICON.deck} size={17} /></span>
+      <span style={{ minWidth: 0 }}>
+        <span className={open ? undefined : "one-line"} style={{ display: "block", fontWeight: 600, overflowWrap: "anywhere" }}>{leafOf(deck.name)}</span>
+        {facts.length > 0 && <span style={{ display: "block", fontSize: 13, color: C.muted }}>{facts.join("\u00a0\u00b7 ")}</span>}
+      </span>
+      {(!deck.builtIn || anki) && <RowMark d={ICON.more} />}
     </>
   );
-  const box = { width: "100%", border: 0, background: "none", textAlign: "left", padding: "7px 0", display: "grid", lineHeight: 1.4 } as const;
+  const inset = { "--level": depth } as CSSProperties;
+  const lines = (
+    <>
+      {through.map((level) => <span key={level} className="deck-line" aria-hidden style={{ "--level": level } as CSSProperties} />)}
+      {depth > 0 && <span className="deck-line bend" aria-hidden style={{ "--level": depth - 1 } as CSSProperties} />}
+      {parent && <span className="deck-line down" aria-hidden />}
+    </>
+  );
+  const columns = "30px minmax(0, 1fr) auto";
+  // Nothing about the app's own decks can be changed, except in Anki what they count as.
+  if (deck.builtIn && !anki) return <li style={inset}>{lines}<div className="row-button" style={{ gridTemplateColumns: columns, gap: 10, alignItems: "center" }}>{head}</div></li>;
+  const same = deck.follows && `Same as ${leafOf(deck.follows)}`;
   return (
-    <li style={{ borderTop: `1px solid ${C.line}`, paddingLeft: depth * 16 }}>
-      {/* Nothing about the app's own decks can be changed, except in Anki what they count as. */}
-      {deck.builtIn && !anki ? <div style={box}>{text}</div> : <button type="button" className="tap-row" aria-expanded={open} style={box} onClick={() => { setOpen(!open); setDoing(null); }}>{text}</button>}
-      {open && (
-        <div style={{ paddingBottom: 12, display: "grid", gap: 10 }}>
-          {error && <Notice tone="error">{error}</Notice>}
-          {doing === "rename" ? (
-            <NameForm anki={anki} start={deck.name} action="Rename" onSave={(name) => onChange(`decks/${c.id}/rename`, { deck: deck.id, name })} onDone={() => setDoing(null)} />
-          ) : doing === "delete" ? (
-            <>
-              <Notice tone="error">{consequence(c.type, deck, inside)}</Notice>
-              <div style={{ display: "flex", gap: 8 }}>
-                <button type="button" className="button small danger" disabled={busy} onClick={() => run(() => onChange(`decks/${c.id}/remove`, { deck: deck.id }))}>{busy ? "Deleting" : "Delete deck"}</button>
-                <button type="button" className="button small" disabled={busy} onClick={() => setDoing(null)}>Keep</button>
-              </div>
-            </>
-          ) : (
-            <>
-              {deck.words > 0 && (
-                <div><Link className="button small" href={wordsIn(c, deck)}><Icon d={ICON.words} size={16} />{deck.words === 1 ? "See its saved word" : `See its ${plural(deck.words, "saved word")}`}</Link></div>
-              )}
-              {anki && (
-                <label style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: 12, alignItems: "center" }}>
-                  <span style={{ fontSize: 14, fontWeight: 600 }}>Counts as</span>
-                  <LanguageSelect mine={languages} disabled={busy} extra={[{ value: "", label: deck.follows ? `Same as ${leafOf(deck.follows)}` : "Not counted" }]} value={deck.follows ? "" : (deck.language ?? "")} onChange={(e) => void count(e.target.value)} />
-                </label>
-              )}
-              {!deck.builtIn && (
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <button type="button" className="button small" onClick={() => setDoing("rename")}><Icon d={ICON.edit} size={16} />Rename</button>
-                  {deck.needed ? <span style={{ fontSize: 14, color: C.muted, textWrap: "pretty" }}>Saved words go here, so it cannot be{"\u00a0"}deleted.</span> : <button type="button" className="button small danger" onClick={() => setDoing("delete")}><Icon d={ICON.trash} size={16} />Delete</button>}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      )}
-    </li>
+    <OpenRow open={open} onToggle={() => { setOpen(!open); setDoing(null); }} columns={columns} style={inset} behind={lines} head={head}>
+      <div className="panel">
+        {error && <Notice tone="error">{error}</Notice>}
+        {doing === "rename" ? (
+          <NameForm anki={anki} start={deck.name} action="Rename" onSave={(name) => onChange(`decks/${c.id}/rename`, { deck: deck.id, name })} onDone={() => setDoing(null)} />
+        ) : doing === "delete" ? (
+          // Asked in words rather than with a second tap, because in most apps nothing brings a deck back.
+          <div style={{ display: "grid", gap: 10 }}>
+            <p role="alert" style={{ fontSize: 15, color: C.danger, textWrap: "pretty" }}>{consequence(c.type, deck, inside)}</p>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button type="button" className="button small danger" disabled={busy} onClick={() => run(() => onChange(`decks/${c.id}/remove`, { deck: deck.id }))}>{busy ? "Deleting" : "Delete deck"}</button>
+              <button type="button" className="button small quiet" disabled={busy} onClick={() => setDoing(null)}>Keep</button>
+            </div>
+          </div>
+        ) : (
+          <>
+            {anki && (
+              <Pick label="Counts as" value={same || (deck.language ? languageName(deck.language) : "Not counted")}>
+                <LanguageSelect className="" mine={languages} disabled={busy} extra={[{ value: "", label: same || "Not counted" }]} value={deck.follows ? "" : (deck.language ?? "")} onChange={(e) => void count(e.target.value)} />
+              </Pick>
+            )}
+            {deck.words > 0 && <Link className="panel-line" href={wordsIn(c, deck)}><span>Saved words</span><span className="picked">{deck.words.toLocaleString("en")}<Icon d={ICON.forward} size={16} weight={2.4} /></span></Link>}
+            {!deck.builtIn && (
+              // Faded rather than gone, so that tapping it can say why.
+              <Actions tools={<Tool name="Delete" icon={ICON.trash} className="remove" aria-disabled={deck.needed || undefined} onClick={() => setDoing(deck.needed && doing === "why" ? null : deck.needed ? "why" : "delete")} />}>
+                <Action icon={ICON.edit} onClick={() => setDoing("rename")}>Rename</Action>
+              </Actions>
+            )}
+            {doing === "why" && <p role="status" style={{ fontSize: 14, color: C.muted, textWrap: "pretty" }}>Saved words go here, so it cannot be{"\u00a0"}deleted.</p>}
+          </>
+        )}
+      </div>
+    </OpenRow>
   );
 }
 
@@ -143,35 +155,36 @@ function Shelf({ connection: c, languages, alone }: { connection: ConnectionView
   const wordDeck = String(c.config.wordDeck ?? "");
   const anki = c.type === "anki";
   const known = wordDeck === "" || (anki && wordDeck === AUTOMATIC) || decks?.some((d) => d.id === wordDeck);
+  // Only Anki puts decks inside others. Two colons in another app are a part of the name.
+  const tree = decks ? (anki ? branches(decks.map((d) => d.name)) : decks.map(() => ({ depth: 0, through: [], parent: false }))) : [];
   return (
     <Card style={{ paddingBottom: decks?.length ? 8 : 16 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 40 }}>
         <h2 style={{ fontSize: 17, flex: 1, minWidth: 0 }} className="one-line">{c.mine || alone ? c.name : `${c.name}, ${c.username}`}</h2>
-        {decks && !adding && <button type="button" className="button small" onClick={() => setAdding(true)}><Icon d={ICON.plus} size={16} />New deck</button>}
+        {decks && !adding && <Action icon={ICON.plus} onClick={() => setAdding(true)}>New deck</Action>}
       </div>
       {!decks && !problem && <Soon><Filling size={56} label={`Asking ${c.name}`} /></Soon>}
       {problem && (
         <div style={{ display: "grid", gap: 10, justifyItems: "start", marginTop: 8 }}>
           <Notice tone="error">{problem}</Notice>
-          <button type="button" className="button small" disabled={busy} onClick={() => run(load)}>Try again</button>
+          <Action icon={ICON.again} disabled={busy} onClick={() => run(load)}>Try again</Action>
         </div>
       )}
       {decks && !problem && (
         <>
           {adding && <div style={{ margin: "4px 0 14px" }}><NameForm anki={anki} action="Create" languages={anki ? languages : []} around={(name) => decks.filter((d) => d.language && name.startsWith(`${d.name}::`)).at(-1)?.language ?? null} onSave={(name, language) => change(`decks/${c.id}/create`, { name, language })} onDone={() => setAdding(false)} /></div>}
-          <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40, fontSize: 14 }}>
-            <span style={{ flex: "none" }}>Saved words go{"\u00a0"}to</span>
-            <span className="plain-select">
-              <select aria-label={`Where ${c.name} puts saved words`} disabled={busy} value={wordDeck} onChange={(e) => { const to = e.target.value; void run(() => change(`connections/${c.id}`, { config: { wordDeck: to } }, "PATCH")); }}>
+          <div className="panel" style={{ marginBottom: 6 }}>
+            <Pick label="Saved words go to" value={wordDeck === "" ? "Nowhere" : anki && wordDeck === AUTOMATIC ? "A deck per language" : (decks.find((d) => d.id === wordDeck)?.name ?? (anki ? wordDeck : "A deck that is gone"))}>
+              <select disabled={busy} value={wordDeck} onChange={(e) => { const to = e.target.value; void run(() => change(`connections/${c.id}`, { config: { wordDeck: to } }, "PATCH")); }}>
                 <option value="">Nowhere</option>
                 {anki && <option value={AUTOMATIC}>A{"\u00a0"}deck per language</option>}
                 {!known && <option value={wordDeck}>{anki ? wordDeck : "A deck that is gone"}</option>}
                 {decks.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
               </select>
-            </span>
+            </Pick>
           </div>
           {error && <div style={{ marginBottom: 10 }}><Notice tone="error">{error}</Notice></div>}
-          <ul>{decks.map((d) => <Row key={d.id} connection={c} deck={d} inside={anki ? decks.filter((o) => o.name.startsWith(`${d.name}::`)).length : 0} languages={languages} onChange={change} />)}</ul>
+          <ul className="rows first-plain decks">{decks.map((d, i) => <Row key={d.id} connection={c} deck={d} branch={tree[i]!} inside={anki ? decks.filter((o) => o.name.startsWith(`${d.name}::`)).length : 0} languages={languages} onChange={change} />)}</ul>
         </>
       )}
     </Card>
