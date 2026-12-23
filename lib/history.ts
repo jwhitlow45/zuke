@@ -85,14 +85,25 @@ export async function readHistory(user: User, filter: HistoryFilter, page: numbe
 
   const [rows, subtitles, languages] = await Promise.all([
     query<Omit<HistoryRow, "open" | "minutes" | "day_minutes" | "at"> & Pick<OpenFrom, "media_ref" | "connection"> & { before: number; day_before: number | null; total_count: number; total_seconds: number; total_uncounted: number }>(
-      `SELECT *, min(before) FILTER (WHERE counts) OVER (PARTITION BY day) AS day_before FROM (
-       SELECT id, ${DAY}::text AS day, COALESCE(sum(seconds) FILTER (WHERE ${counts}) OVER (PARTITION BY ${DAY}), 0)::int AS day_seconds, ${counts} AS counts, language, category, title, series, source, library, site, ${PLAYED} AS played, url, occurred_at, seconds,
+      // Everything that matches is added up on every page, so only what the sums need is carried
+      // along, and the rest is read for the entries of this page alone. Years of entries fit that way.
+      `WITH matching AS MATERIALIZED (
+         SELECT id, occurred_at, seconds, ${DAY} AS day, ${counts} AS counts FROM entries WHERE ${where.join(" AND ")}
+       ), running AS (
+         SELECT *, sum(seconds) OVER (PARTITION BY counts ORDER BY occurred_at DESC, id ROWS UNBOUNDED PRECEDING) - seconds AS before FROM matching
+       ), page AS (
+         SELECT * FROM running ORDER BY occurred_at DESC, id LIMIT ${limit} OFFSET ${offset}
+       ), days AS (
+         SELECT day, COALESCE(sum(seconds) FILTER (WHERE counts), 0)::int AS day_seconds, (min(before) FILTER (WHERE counts))::float8 AS day_before
+         FROM running WHERE day IN (SELECT day FROM page) GROUP BY day
+       ), totals AS (
+         SELECT count(*)::int AS total_count, COALESCE(sum(seconds) FILTER (WHERE counts), 0)::float8 AS total_seconds, COALESCE(sum(seconds) FILTER (WHERE NOT counts), 0)::float8 AS total_uncounted FROM matching
+       )
+       SELECT id, day::text, day_seconds, counts, language, category, title, series, source, library, site, ${PLAYED} AS played, url, page.occurred_at, page.seconds,
          estimated, subtitle_language, tagged_language, language_reason, units, unit_name, notes, media_ref,
          (SELECT jsonb_build_object('id', c.id, 'type', c.type, 'url', c.config->>'url', 'machine', c.state->>'machine') FROM connections c WHERE c.id = entries.connection_id) AS connection,
-         (sum(seconds) OVER (PARTITION BY ${counts} ORDER BY occurred_at DESC, id ROWS UNBOUNDED PRECEDING) - seconds)::float8 AS before,
-         count(*) OVER ()::int AS total_count, COALESCE(sum(seconds) FILTER (WHERE ${counts}) OVER (), 0)::float8 AS total_seconds, COALESCE(sum(seconds) FILTER (WHERE NOT ${counts}) OVER (), 0)::float8 AS total_uncounted
-       FROM entries WHERE ${where.join(" AND ")}
-       ) page ORDER BY occurred_at DESC, id LIMIT ${limit} OFFSET ${offset}`,
+         before::float8, day_before, total_count, total_seconds, total_uncounted
+       FROM page JOIN entries USING (id) JOIN days USING (day) CROSS JOIN totals ORDER BY page.occurred_at DESC, id`,
       params,
     ),
     query<{ name: string }>("SELECT DISTINCT COALESCE(subtitle_language, 'unknown') AS name FROM entries WHERE user_id = $1 AND status = 'logged' AND category = 'watching'", [user.id]),

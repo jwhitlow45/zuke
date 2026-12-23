@@ -106,6 +106,24 @@ describe("history with a database", { skip: !available && "no Postgres on localh
     for (const r of rows) assert.ok(Math.abs(r.minutes - r.seconds / 60) < 1, r.title);
   });
 
+  it("goes on adding up over the pages, with a day split between two of them", async () => {
+    // One and a half minutes each: 40 on the later day, and 50 on the one before, so its first 20 are on the first page.
+    const at = (day: number, i: number) => new Date(Date.parse(`2026-10-0${day}T01:00:00Z`) + i * 120_000);
+    await transaction(async (db) => {
+      for (const [day, count] of [[5, 40], [4, 50]] as const) for (let i = 0; i < count; i++) await insertEntry(db, user.id, { category: "reading", title: `${day}.${i}`, source: "manual", language: "ja", occurred_at: at(day, i), seconds: 90 });
+    });
+    const [first, second, third] = await Promise.all([1, 2, 3].map((page) => readHistory(user, { kind: "reading" }, page)));
+    assert.deepEqual([first!, second!, third!].map((p) => [p.rows.length, p.hasMore]), [[60, true], [30, false], [0, false]]);
+    assert.deepEqual([first!.totals, second!.totals], [{ count: 90, seconds: 8100, uncounted: 0 }, { count: 90, seconds: 8100, uncounted: 0 }]);
+    const rows = [...first!.rows, ...second!.rows];
+    assert.deepEqual([first!.rows[0], first!.rows.at(-1), second!.rows[0], second!.rows.at(-1)].map((r) => r!.title), ["5.39", "4.30", "4.29", "4.0"]);
+    for (const [, list] of Map.groupBy(rows, (r) => r.day)) {
+      assert.equal(new Set(list.map((r) => `${r.day_minutes} ${r.day_seconds}`)).size, 1, "both pages say the same about the day");
+      assert.equal(list.reduce((sum, r) => sum + r.minutes, 0), list[0]!.day_minutes);
+    }
+    assert.equal(rows.reduce((sum, r) => sum + r.minutes, 0), 135);
+  });
+
   it("offers each series once, newest first, with where it was watched last", async () => {
     await transaction(async (db) => {
       // The same show typed by hand later, in other letters and somewhere else.
