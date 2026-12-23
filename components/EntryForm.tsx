@@ -13,6 +13,7 @@ import { SeriesField } from "./SeriesField";
 import { Field, Notice } from "./ui";
 import { useAction } from "./useAction";
 import { useFocusFirst } from "./useFocusFirst";
+import { More } from "./Unfold";
 
 /** The one form for logging and editing, whatever filled it in. */
 
@@ -144,8 +145,7 @@ export function EntryForm({ draft, languages, places, timezone, submitLabel, onS
         )}
       </div>
 
-      <details className="more">
-        <summary>Date, link, and{"\u00a0"}notes</summary>
+      <More label={<>Date, link, and{"\u00a0"}notes</>}>
         <div style={{ display: "grid", gap: 14, marginTop: 10 }}>
           {/* A row of its own. Half of one cuts off the time. */}
           <Field label="When (empty for now)"><input className="field" type="datetime-local" value={d.when} onChange={(e) => set({ when: e.target.value })} /></Field>
@@ -164,7 +164,7 @@ export function EntryForm({ draft, languages, places, timezone, submitLabel, onS
           </Field>
           <Field label="Notes"><textarea className="field" rows={2} value={d.notes} onChange={(e) => set({ notes: e.target.value })} maxLength={2000} /></Field>
         </div>
-      </details>
+      </More>
 
       {error && <Notice tone="error">{error}</Notice>}
       <div style={{ display: "flex", gap: 8 }}>

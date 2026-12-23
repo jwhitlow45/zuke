@@ -20,6 +20,7 @@ import { Card, Empty, Field, Notice, RowMark } from "../ui";
 import { Quiet } from "../Lively";
 import { clearStage } from "../Stage";
 import { ssoNotice } from "../ssoNotice";
+import { Unfold } from "../Unfold";
 import { useAction } from "../useAction";
 import { HomeScreenNote } from "../HomeScreenNote";
 import { useSaver } from "../useSaver";
@@ -344,12 +345,13 @@ export function NoPassword({ name }: { name: string | null }) {
 }
 
 /** One set of instructions, closed until wanted. Opening one closes the others. */
-function Guide({ title, note, children }: { title: string; note: string; children: ReactNode }) {
+function Guide({ title, note, open, onToggle, children }: { title: string; note: string; open: string | null; onToggle: (title: string | null) => void; children: ReactNode }) {
+  const on = open === title;
   return (
-    <details className="guide" name="guide">
-      <summary><span><strong>{title}</strong><span>{note}</span></span></summary>
-      <div className="guide-body">{children}</div>
-    </details>
+    <div className="guide">
+      <button type="button" aria-expanded={on} onClick={() => onToggle(on ? null : title)}><span><strong>{title}</strong><span>{note}</span></span><RowMark d={ICON.more} /></button>
+      <Unfold open={on}><div className="guide-body">{children}</div></Unfold>
+    </div>
   );
 }
 
@@ -363,18 +365,20 @@ export function Tokens({ tokens }: { tokens: Token[] }) {
   useEffect(() => setOrigin(location.origin), []);
   const [made, setMade] = useState<string | null>(null);
   const [shortcut, setShortcut] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const guides = { open, onToggle: setOpen };
   const { busy, error, run } = useAction();
   const create = async (name: string) => { const { token } = await api<{ token: string }>("tokens", { body: { name } }); router.refresh(); return token; };
   const add = <p>In the Shortcuts app, tap{"\u00a0"}+ and paste this description.</p>;
   return (
     <div className="columns">
       <Card style={{ padding: 0, overflow: "hidden" }}>
-        <Guide title="Watch in Zuke" note="iPhone: share a video to open it here">
+        <Guide title="Watch in Zuke" note="iPhone: share a video to open it here" {...guides}>
           {add}
           <Recipe text={`Make a shortcut named Watch in Zuke. ${FROM_SHARE_SHEET} URL encode that link. Then open the URL ${origin}/watch?url= with the encoded link added directly to the end. Do not ask me anything and do not show a result.`} />
           <p>iOS opens links in Safari instead of the Home{"\u00a0"}Screen app, so sign in there{"\u00a0"}once.</p>
         </Guide>
-        <Guide title="Log to Zuke" note="iPhone: log a video without opening Zuke">
+        <Guide title="Log to Zuke" note="iPhone: log a video without opening Zuke" {...guides}>
           {shortcut ? (
             <>
               {add}
@@ -388,10 +392,10 @@ export function Tokens({ tokens }: { tokens: Token[] }) {
             </>
           )}
         </Guide>
-        <Guide title="Android" note="Share videos straight to Zuke">
+        <Guide title="Android" note="Share videos straight to Zuke" {...guides}>
           <p>Install Zuke from the browser menu. It then shows up when sharing a{"\u00a0"}video.</p>
         </Guide>
-        <Guide title="Custom script" note="Log anything from another program">
+        <Guide title="Custom script" note="Log anything from another program" {...guides}>
           <p>Send this with a token. Without a link, send title, seconds, category, and language.</p>
           <pre className="scroll-x" style={{ padding: 14, borderRadius: 12, background: C.sunken, color: C.text, fontSize: 13, margin: 0 }}>{`POST ${origin}/api/ingest
 Authorization: Bearer <token>

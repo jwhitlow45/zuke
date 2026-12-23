@@ -22,6 +22,7 @@ import { Filling, Quiet, Soon } from "./Lively";
 import { BigVideoIcon, FullScreenIcon, ScreenContext, SubtitlesIcon, onItsSide, typing, useBigVideo, useFullScreen, useSubtitlePrefs, type ScreenState } from "./Screen";
 import { closeCorner, useShown, useWhere } from "./Stage";
 import { Tool } from "./Tools";
+import { Unfold } from "./Unfold";
 import { Card, Empty, Notice, Readings } from "./ui";
 
 /**
@@ -222,7 +223,7 @@ function Definition({ results, ready, error, language, known, onSave, onMark, be
   // Removing also forgets the sentences it was saved from earlier, so that takes a second tap.
   const [removing, setRemoving] = useState<number | null>(null);
   /** The word whose conjugation table was opened last. Closed, it stays until it has folded away. */
-  const [table, setTable] = useState<{ id: number; open: boolean } | null>(null);
+  const [table, setTable] = useState<number | null>(null);
   if (error) return <div style={{ paddingRight: CLOSE_ROOM }}><Notice tone="error">{error}</Notice></div>;
   if (!ready) return <Filling size={56} label="The dictionary is still downloading. It takes about a minute the first time." />;
   if (!results) return <Soon><Filling size={56} label="Looking it up" /></Soon>;
@@ -236,12 +237,12 @@ function Definition({ results, ready, error, language, known, onSave, onMark, be
               <strong style={{ fontSize: 24, lineHeight: 1.25, letterSpacing: 0 }}>{r.word}</strong>
               {r.reading && <span style={{ fontSize: 16 }}><Readings of={r.reading} /></span>}
             </div>
-            {r.forms?.length ? <TableButton open={table?.id === r.id && table.open} onToggle={() => setTable({ id: r.id, open: !(table?.id === r.id && table.open) })} /> : null}
+            {r.forms?.length ? <TableButton open={table === r.id} onToggle={() => setTable(table === r.id ? null : r.id)} /> : null}
             {kept && <MarkButton on={!kept.plain} onClick={() => onMark(kept)} />}
             <SaveButton saved={saved} sure={removing === r.id} onClick={() => { const ask = saved && removing !== r.id; setRemoving(ask ? r.id : null); if (!ask) onSave(r); }} />
           </div>
           {r.conjugation ? <Conjugated how={r.conjugation} language={language} /> : r.steps.length > 0 && <p style={{ fontSize: 13, color: C.muted }}><span lang={language}>{r.matched}</span>: {r.steps.join(", ")}</p>}
-          {r.forms && table?.id === r.id && <div className="unfold" data-open={table.open} inert={!table.open}><div><ConjugationTable tables={r.forms} how={r.conjugation} language={language} /></div></div>}
+          {r.forms && <Unfold open={table === r.id}><ConjugationTable tables={r.forms} how={r.conjugation} language={language} /></Unfold>}
           <ol className="senses" style={{ listStyle: "decimal", paddingLeft: 20, marginTop: r.fitting ? 5 : 2, display: "grid", gap: 3, lineHeight: 1.4 }}>
             {r.senses.slice(0, 6).map((s, i) => (
               <li key={i} className={i < (r.fitting ?? 0) ? "meant-here" : undefined}>

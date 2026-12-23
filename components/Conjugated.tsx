@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { FORMS, IRREGULAR, type Conjugation, type Irregular, type Step } from "@/lib/conjugationForms";
-import { Icon, ICON } from "./Icon";
+import { ICON } from "./Icon";
+import { RowMark } from "./ui";
+import { Unfold } from "./Unfold";
 
 const OPEN = "zuke-conjugation-steps";
 
@@ -45,9 +47,9 @@ export function Conjugated({ how, language }: { how: Conjugation; language: stri
             <span key={i}><b lang={language}>{p.text}</b><small>{p.form ? FORMS[p.form].name : irregular ? "irregular" : "\u00a0"}</small></span>
           ))}
         </span>
-        <Icon d={ICON.more} />
+        <RowMark d={ICON.more} />
       </button>
-      <div className="changes" inert={!open}>
+      <Unfold open={open} className="changes">
         <ol>
           <li><p><b lang={language}>{how.term}</b> dictionary form</p></li>
           {how.steps.map((s, i) => {
@@ -61,7 +63,7 @@ export function Conjugated({ how, language }: { how: Conjugation; language: stri
             );
           })}
         </ol>
-      </div>
+      </Unfold>
     </div>
   );
 }

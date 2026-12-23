@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { Icon, ICON } from "./Icon";
+import { Unfold } from "./Unfold";
 
 /** What the items of every list are built from, so that a row looks and works the same on each page. */
 
@@ -12,7 +13,7 @@ export function OpenRow({ open, onToggle, head, behind, columns, style, children
     <li style={style}>
       {behind}
       <button type="button" className="tap-row row-button" aria-expanded={open} onClick={onToggle} style={columns ? { gridTemplateColumns: columns, gap: 10, alignItems: "center" } : undefined}>{head}</button>
-      {open && <div className="unfold row-body"><div>{children}</div></div>}
+      <Unfold open={open} className="row-fold">{children}</Unfold>
     </li>
   );
 }

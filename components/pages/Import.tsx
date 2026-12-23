@@ -8,6 +8,7 @@ import { C } from "@/lib/theme";
 import { api } from "../api";
 import { ICON } from "../Icon";
 import { Action } from "../Tools";
+import { More } from "../Unfold";
 import { Card, Field, Notice } from "../ui";
 import { useAction } from "../useAction";
 
@@ -83,11 +84,10 @@ function Importer({ kind }: { kind: keyof typeof KINDS }) {
         <Action icon={file ? ICON.edit : ICON.import} disabled={busy} onClick={() => input.current?.click()} aria-label={`Choose a file: ${k.title}`}>{file ? "Change" : "Choose file"}</Action>
       </div>
       {!file && !result && (
-        <details className="more" style={{ fontSize: 14, margin: "-8px 0 -4px" }}>
-          <summary>{kind === "csv" ? "What it should contain" : "How to get the file"}</summary>
+        <More label={kind === "csv" ? "What it should contain" : "How to get the file"} style={{ fontSize: 14, margin: "-8px 0 -4px" }}>
           <ol className="steps" style={{ marginTop: 2 }}>{k.steps.map((s) => <li key={s}>{s}</li>)}</ol>
           <p style={{ color: C.muted, marginTop: 6 }}>{k.help}</p>
-        </details>
+        </More>
       )}
       {file && (
         <>

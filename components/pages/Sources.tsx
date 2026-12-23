@@ -15,6 +15,7 @@ import { LanguageSelect } from "../LanguageSelect";
 import { SaveFile } from "../SaveFile";
 import { Action, Actions, RemoveTool, Tool } from "../Tools";
 import { Card, Chevron, Field, Notice } from "../ui";
+import { Unfold } from "../Unfold";
 import { useAction } from "../useAction";
 import { useFocusFirst } from "../useFocusFirst";
 
@@ -260,7 +261,7 @@ export function Sources({ problem, browser, ...props }: Props & { problem?: stri
           {offered.map((entry) => (
             <li key={entry.type}>
               <AddRow open={adding === entry.type} name={`Connect ${entry.label}`} label={entry.label} about={entry.summary} onToggle={() => setAdding(adding === entry.type ? null : entry.type)} />
-              {adding === entry.type && <div style={{ paddingBottom: 12 }}><ConnectionForm entry={entry} {...rest} onDone={() => { setAdding(null); router.refresh(); }} /></div>}
+              <Unfold open={adding === entry.type} className="row-fold"><ConnectionForm entry={entry} {...rest} onDone={() => { setAdding(null); router.refresh(); }} /></Unfold>
             </li>
           ))}
           <li>
@@ -268,7 +269,7 @@ export function Sources({ problem, browser, ...props }: Props & { problem?: stri
               open={adding === "browser"} name="Get the browser extension" label="Browser extension" onToggle={() => setAdding(adding === "browser" ? null : "browser")}
               about={browser ? `Installed. Last used ${browser.replace(" ", "\u00a0")}.` : "Counts YouTube, Netflix, Crunchyroll, and any site you add, on a\u00a0computer."}
             />
-            {adding === "browser" && <GetExtension />}
+            <Unfold open={adding === "browser"} className="row-fold"><GetExtension /></Unfold>
           </li>
         </ul>
       </Card>
