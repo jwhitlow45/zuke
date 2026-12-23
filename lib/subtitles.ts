@@ -36,7 +36,9 @@ export function plainText(text: string): string {
   return text
     // Shapes drawn with text commands, such as the box behind a sign.
     .replace(/\{[^}]*\\p[1-9][^}]*\}.*?(?=\{[^}]*\\p0[^}]*\}|$)/gs, "")
-    .replace(/\{[^}]*\}|<[^>]*>/g, "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    // A tag starts with a letter, or is the time of a word. Anything else in brackets was written to be read, such as <3 or <<ナレーター>>.
+    .replace(/\{[^}]*\}|<\/?[a-z][^<>]*>|<[\d:]+\.\d+>/gi, "")
     .replace(/&(#?\w+);/g, entity)
     // Postgres cannot store this one.
     .replace(/\0/g, "")

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { lineAt } from "../lib/subtitles";
+import { lineAt, plainText } from "../lib/subtitles";
 
 test("the line to show, when some run over others", () => {
   const line = (start: number, end: number) => ({ start, end, text: "x" });
@@ -12,4 +12,12 @@ test("the line to show, when some run over others", () => {
   // A watermark for the whole film does not fill every silence.
   assert.deepEqual(at([line(0, 7200), ...Array.from({ length: 20 }, (_, i) => line(10 + i * 5, 12 + i * 5))], 5, 104, 106, 109), [0, -1, 20, -1]);
   assert.deepEqual(at([], 1), [-1]);
+});
+
+test("only real tags are taken out of a line", () => {
+  assert.deepEqual(["5 < 6 and 7 > 2", "I <3 you >.<", "<<ナレーター>>こんにちは", "<もしもし>", "a <- b -> c"].map(plainText), ["5 < 6 and 7 > 2", "I <3 you >.<", "<<ナレーター>>こんにちは", "<もしもし>", "a <- b -> c"]);
+  assert.deepEqual(
+    ['<font color="#fff">白</font>い', "<c.yellow>hey</c> <00:00:01.500>you", "<v Aki>やあ</v>", "<01:02:03.004>x", "one<br>two<BR/>three", "<i>x</i>"].map(plainText),
+    ["白い", "hey you", "やあ", "x", "one two three", "x"],
+  );
 });
