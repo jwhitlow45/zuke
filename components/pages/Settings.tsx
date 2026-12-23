@@ -518,7 +518,7 @@ export function Filling({ user }: { user: User }) {
 const evenSignedOut = (err: unknown) => { if (!(err instanceof ApiError && err.status === 401)) throw err; };
 const intoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
 /** Under a row of the settings list, whose edges the row itself fills. The last one would open behind the tab bar, so it scrolls clear of it. */
-const RowError = ({ children }: { children: string | null }) => (children ? <div ref={intoView} style={{ margin: "2px 14px 12px", scrollMarginBottom: "calc(84px + env(safe-area-inset-bottom))" }}><Notice tone="error">{children}</Notice></div> : null);
+const RowError = ({ children }: { children: string | null }) => (children ? <div ref={intoView} style={{ margin: "2px 14px 12px", scrollMarginBottom: "calc(84px + var(--safe-bottom))" }}><Notice tone="error">{children}</Notice></div> : null);
 
 /**
  * Does what a browser's hard refresh does. An app on a home screen has no such

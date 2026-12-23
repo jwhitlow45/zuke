@@ -83,6 +83,21 @@ function straightIn(frame: HTMLElement, from: Still, to: Still) {
   return animation;
 }
 
+/**
+ * Keeps the space an iPhone needs at the bottom, for `--safe-bottom` in globals.css. Without viewport-fit=cover iOS
+ * says it needs none there, and the page still reaches the edge of the screen. In Safari, its own buttons are there.
+ */
+function keepBottom() {
+  if (!(navigator as { standalone?: boolean }).standalone) return;
+  const probe = document.createElement("div");
+  probe.style.cssText = "position: fixed; visibility: hidden; height: env(safe-area-inset-bottom, 0px)";
+  document.body.append(probe);
+  const said = probe.offsetHeight;
+  probe.remove();
+  // Sideways it is less than the 34px of a phone held upright, which is what it is kept for.
+  if (said) document.documentElement.style.setProperty("--kept-bottom", `${matchMedia(UPRIGHT).matches ? said : 34}px`);
+}
+
 /** A tablet held sideways has room for the transcript beside the video, so only a phone fills its screen when turned. */
 const onPhone = () => typeof screen !== "undefined" && Math.min(screen.width, screen.height) < PHONE_WIDTH;
 const heldUpright = () => screen.orientation.type.startsWith("portrait");
@@ -193,11 +208,16 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, foreign: boo
   // is turned as well, because the whole page moves when that changes.
   const keepClear = foreign && (full === "window" || (followTurns && onPhone() && !fillsDisplay()));
   useLayoutEffect(() => {
-    const tag = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
-    if (!keepClear || !tag) return;
-    const was = tag.content;
-    tag.content = was.replace(/,\s*viewport-fit=cover/, "");
-    return () => { tag.content = was; };
+    if (!keepClear) return;
+    keepBottom();
+    const COVER = ", viewport-fit=cover";
+    const tags = () => [...document.querySelectorAll<HTMLMetaElement>('meta[name="viewport"]')];
+    const clear = () => { for (const t of tags()) if (t.content.includes(COVER)) t.content = t.content.replace(COVER, ""); };
+    clear();
+    // On the way from one page to another, Next.js puts a tag of its own there after this has run.
+    const watcher = new MutationObserver(clear);
+    watcher.observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ["content"] });
+    return () => { watcher.disconnect(); for (const t of tags()) if (!t.content.includes(COVER)) t.content += COVER; };
   }, [keepClear]);
 
   // A phone draws the turned page before it runs any script, and only then turns what is on screen. So the styles

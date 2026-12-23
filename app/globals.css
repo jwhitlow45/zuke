@@ -1,6 +1,9 @@
 /* Only what an inline style cannot do: hover, focus, media queries, and the base document. The colors are in lib/themes.ts. */
 
 :root { --sheet: min(38dvh, 310px); }
+/* What an iPhone needs at the bottom for its own bar. On a page with YouTube's player it says 0 and draws the page down there all the same, so Screen.tsx keeps what it said before. */
+:root { --safe-bottom: env(safe-area-inset-bottom, 0px); }
+@media (orientation: portrait) { :root { --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--kept-bottom, 0px)); } }
 
 * { box-sizing: border-box; }
 
@@ -249,7 +252,7 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 @supports (-webkit-touch-callout: none) { .top-edge { display: block; } }
 
 /* Phones first. The bottom bar becomes a top bar once there is room for one. */
-.shell { max-width: 1080px; margin: 0 auto; padding: 14px 14px calc(84px + env(safe-area-inset-bottom)); }
+.shell { max-width: 1080px; margin: 0 auto; padding: 14px 14px calc(84px + var(--safe-bottom)); }
 .before-stage { padding-bottom: 0; }
 .stage { padding-top: 0; }
 .topbar { display: none; }
@@ -259,7 +262,7 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
   z-index: 10;
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+  padding: 6px 4px calc(6px + var(--safe-bottom));
   background: var(--surface);
   border-top: 1px solid var(--line);
 }
@@ -353,7 +356,7 @@ legend { padding: 0; }
 
 /* Everything the setup questions show, with its buttons always in reach of a thumb. */
 .welcome { max-width: 620px; min-height: 100dvh; margin: 0 auto; padding: 16px 16px 0; display: flex; flex-direction: column; }
-.welcome-actions { position: sticky; bottom: 0; display: flex; gap: 10px; margin: auto -16px 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--ground); }
+.welcome-actions { position: sticky; bottom: 0; display: flex; gap: 10px; margin: auto -16px 0; padding: 12px 16px calc(12px + var(--safe-bottom)); background: var(--ground); }
 .tile { display: grid; gap: 0; padding: 10px 14px; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); text-align: left; line-height: 1.35; }
 .tile[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-wash); }
 input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--accent); cursor: pointer; }
@@ -366,7 +369,7 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
  */
 @property --shown { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --pulled { syntax: "<length>"; inherits: false; initial-value: 0px; }
-.watch { --above: 14px; --below: calc(84px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; height: calc(100dvh - var(--above) - max(var(--below), var(--shown) + 8px)); transition: --shown .16s ease-in; }
+.watch { --above: 14px; --below: calc(84px + var(--safe-bottom)); display: flex; flex-direction: column; gap: 10px; height: calc(100dvh - var(--above) - max(var(--below), var(--shown) + 8px)); transition: --shown .16s ease-in; }
 .watch[data-lookup]:not([data-leaving]) { --shown: calc(var(--sheet) - var(--pulled)); transition: --shown .18s ease-out; }
 .watch[data-lookup][data-pulled] { transition: none; }
 .watch > section { flex: 1 1 0; min-height: 150px; display: flex; flex-direction: column; }
@@ -379,7 +382,7 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
  * video still shows, since without it the black box explains nothing.
  */
 @media (orientation: portrait) {
-  .watch[data-big] { --below: calc(64px + env(safe-area-inset-bottom)); gap: 0; }
+  .watch[data-big] { --below: calc(64px + var(--safe-bottom)); gap: 0; }
   .stage:has(> .watch[data-big]) { padding-inline: 0; padding-bottom: 0; }
   .watch[data-big] .screen { border-radius: 0; }
   /* The lines stay where they were, though their card now meets both edges. */
@@ -440,7 +443,7 @@ html:has(.screen[data-full="window"]:not([data-moving], [data-turns])), html:has
 .stage[data-corner] :is(.watch, .watch-main, .screen-place) { display: contents; }
 .stage[data-corner] :is(.about, .sheet, .watch > section), .screen[data-corner] > .player { display: none; }
 .screen[data-corner] {
-  position: fixed; inset: auto 8px calc(69px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: 144px minmax(0, 1fr); align-items: center;
+  position: fixed; inset: auto 8px calc(69px + var(--safe-bottom)); display: grid; grid-template-columns: 144px minmax(0, 1fr); align-items: center;
   border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); box-shadow: 0 6px 24px rgb(0 0 0 / .22);
 }
 .screen[data-corner] > .screen-video, .corner-picture { grid-area: 1 / 1; align-self: stretch; }
@@ -454,8 +457,8 @@ html:has(.screen[data-full="window"]:not([data-moving], [data-turns])), html:has
 .screen[data-flying] { z-index: 9; overflow: visible; border-color: transparent; background: none; box-shadow: none; }
 .screen[data-flying] > :not(.screen-video) { visibility: hidden; }
 /* Room to scroll the end of the page out from under it. */
-html:has(.screen[data-corner]:not([data-elsewhere])) .shell:not(.stage) { padding-bottom: calc(168px + env(safe-area-inset-bottom)); }
-html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bottom: calc(330px + env(safe-area-inset-bottom)); }
+html:has(.screen[data-corner]:not([data-elsewhere])) .shell:not(.stage) { padding-bottom: calc(168px + var(--safe-bottom)); }
+html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bottom: calc(330px + var(--safe-bottom)); }
 
 /* The player's own buttons. They fade away while it plays, and stay while it is paused. */
 .player { position: absolute; inset: 0; z-index: 1; color: #fff; }
@@ -593,7 +596,7 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
   .screen[data-side][data-lines][data-turns]:not([data-full])::after { content: ""; grid-area: 2 / 1 / auto / -1; height: var(--row); }
 }
 @media (orientation: portrait) {
-  /* A page with YouTube's player stays clear of the bar at the bottom of an iPhone, which then shows the page's own color. That of the tab bar, for it to still reach the edge. */
+  /* Where a page with YouTube's player ends above the bottom of the screen, the page's own color shows there. That of the tab bar, for it to still reach the edge. */
   html:has(.screen[data-side][data-turns]) { background: var(--surface); }
   html:has(.screen[data-side][data-turns]) body { background: none; }
   html:has(.screen[data-side][data-turns]) body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--ground); }
@@ -628,7 +631,7 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
 /* Taller than it looks, to be easy to catch. */
 .grabber { height: 20px; touch-action: none; display: grid; place-items: center; }
 .grabber::before { content: ""; width: 40px; height: 5px; border-radius: 9px; background: var(--line-strong); }
-.sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 0 16px calc(12px + env(safe-area-inset-bottom)); }
+.sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 0 16px calc(12px + var(--safe-bottom)); }
 .sheet .sheet-close { position: absolute; top: 20px; right: 16px; z-index: 1; background: var(--sunken); }
 /* A finger swipes the sheet away. The button is still there for a keyboard and a screen reader. */
 @media (pointer: coarse) and (max-width: 819.9px), (pointer: coarse) and (max-aspect-ratio: 999/1000) {
@@ -693,7 +696,7 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
 @media (min-width: 820px) {
   .shell { padding: 24px 32px 64px; }
   .before-stage { padding-bottom: 0; }
-  .stage { padding-top: 0; padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+  .stage { padding-top: 0; padding-bottom: calc(24px + var(--safe-bottom)); }
   .columns { gap: 16px; }
   .topbar { display: flex; }
   .tabbar { display: none; }
@@ -714,9 +717,9 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
   .screen[data-corner] { inset: auto 20px 20px auto; width: 358px; grid-template-columns: minmax(0, 1fr); }
   html:has(.screen[data-corner]:not([data-elsewhere])) .shell:not(.stage) { padding-bottom: 290px; }
   .watch { --above: 88px; }
-  .watch { --below: calc(24px + env(safe-area-inset-bottom)); }
+  .watch { --below: calc(24px + var(--safe-bottom)); }
   /* No tab bar to meet. */
-  @media (orientation: portrait) { .watch[data-big] { --below: env(safe-area-inset-bottom, 0px); } }
+  @media (orientation: portrait) { .watch[data-big] { --below: var(--safe-bottom); } }
 }
 
 @media (min-width: 1000px) {
