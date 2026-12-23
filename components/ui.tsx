@@ -45,7 +45,7 @@ export function Field({ label, help, after, children }: { label: string; help?: 
   return (
     <div style={{ display: "grid", gap: 6, minWidth: 0 }}>
       <label style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 6 }}>
-        <span style={{ fontSize: 14, fontWeight: 600 }}>{label}</span>
+        <span style={{ fontSize: 14, fontWeight: 600, overflowWrap: "anywhere" }}>{label}</span>
         {help ? cloneElement(children, { "aria-describedby": id }) : children}
       </label>
       {/* Outside the label, or screen readers read the whole hint as the field's name. */}

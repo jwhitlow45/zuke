@@ -419,7 +419,7 @@ Content-Type: application/json
           <ul>
             {tokens.map((t, i) => (
               <li key={t.id} style={{ display: "flex", alignItems: "center", gap: 10, borderTop: i ? `1px solid ${C.line}` : 0, padding: "8px 0" }}>
-                <span style={{ flex: 1 }}>{t.name} <span style={{ color: C.muted, fontSize: 14 }}>{t.last_used ? `used ${t.last_used}` : "never used"}</span></span>
+                <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{t.name} <span style={{ color: C.muted, fontSize: 14 }}>{t.last_used ? `used ${t.last_used}` : "never used"}</span></span>
                 <button type="button" className="button small danger" disabled={busy} onClick={() => run(async () => { await api(`tokens/${t.id}`, { method: "DELETE" }); setMade(null); setShortcut(null); router.refresh(); })}>Revoke</button>
               </li>
             ))}
@@ -476,7 +476,7 @@ export function People({ members, me }: { members: Member[]; me: string }) {
         <ul style={{ marginTop: -10 }}>
           {members.map((m, i) => (
             <li key={m.id} style={{ borderTop: i ? `1px solid ${C.line}` : 0, padding: "10px 0", display: "grid", gap: 8 }}>
-              <span>{m.username} <span style={{ color: C.muted, fontSize: 14 }}>{confirming === m.id ? "Their whole log goes too" : [m.is_admin ? "admin" : null, !m.password ? "single sign-on only" : m.mfa ? "two-factor on" : "two-factor off"].filter(Boolean).join(", ")}</span></span>
+              <span style={{ overflowWrap: "anywhere" }}>{m.username} <span style={{ color: C.muted, fontSize: 14 }}>{confirming === m.id ? "Their whole log goes too" : [m.is_admin ? "admin" : null, !m.password ? "single sign-on only" : m.mfa ? "two-factor on" : "two-factor off"].filter(Boolean).join(", ")}</span></span>
               {m.id !== me && (
                 <span style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                   <button type="button" className="button small" disabled={busy} onClick={() => make(`users/${m.id}/reset-link`, `Password reset link for ${m.username}`)}>Password reset link</button>
@@ -550,7 +550,7 @@ export function SignOut({ username, className }: { username: string; className?:
   return (
     <>
       <button type="button" className={className} disabled={busy} onClick={() => void run(async () => { await api("logout", { body: {} }).catch(evenSignedOut); clearStage(); router.replace("/login"); router.refresh(); })}>
-        <span>Sign out of {username}</span>
+        <span className="one-line">Sign out of {username}</span>
         {/* The last column in a settings row, which lines it up with the icons above. A plain button ignores it. */}
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ color: C.muted, gridColumn: 3 }}><path d={ICON.signOut} /></svg>
       </button>
