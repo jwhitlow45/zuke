@@ -90,7 +90,8 @@ export function EntryForm({ draft, languages, places, timezone, submitLabel, onS
   return (
     <form
       ref={form}
-      onKeyDown={onCancel && ((e) => { if (e.key === "Escape") onCancel(); })}
+      // Escape also takes back characters while Japanese is being typed. Safari says so only with the old key code.
+      onKeyDown={onCancel && ((e) => { if (e.key === "Escape" && !e.nativeEvent.isComposing && e.keyCode !== 229) onCancel(); })}
       style={{ display: "grid", gap: 14 }}
       // Anything typed while it saves would be lost with the form.
       inert={busy}

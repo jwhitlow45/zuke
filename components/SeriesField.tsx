@@ -108,6 +108,8 @@ export function SeriesField({ value, kind, onChange, onPick }: {
         onBlur={() => setOpen(false)}
         onChange={(e) => { onChange(e.target.value); setOpen(true); setActive(-1); }}
         onKeyDown={(e) => {
+          // While Japanese is being typed, these keys choose and confirm the characters. Safari says so only with the old key code.
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
           if (!shown.length) {
             if (e.key === "ArrowDown") start();
             return;
