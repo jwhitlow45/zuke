@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { C } from "@/lib/theme";
 import { BottomSheet } from "./BottomSheet";
 import { Notice } from "./ui";
@@ -41,6 +41,8 @@ async function share(file: File): Promise<boolean> {
 export function SaveFile({ path, method, name, ask, className, children }: { path: string; method?: "POST"; name: string; ask?: { title: string; about: ReactNode }; className?: string; children: ReactNode }) {
   const [ready, setReady] = useState<File | null>(null);
   const [asking, setAsking] = useState(false);
+  /** Counts the times it was asked for, so a file that arrives after Cancel is let go. */
+  const asked = useRef(0);
   const { busy, error, setError, run } = useAction();
   const make = async () => {
     const res = await fetch(path, { method });
@@ -58,9 +60,10 @@ export function SaveFile({ path, method, name, ask, className, children }: { pat
   const press = () => {
     if (!ask || (isApplePhone() && canShare())) return void run(hand);
     setAsking(true);
-    void run(async () => setReady(await make()));
+    const turn = ++asked.current;
+    void run(async () => { const file = await make(); if (turn === asked.current) setReady(file); });
   };
-  const close = () => { setAsking(false); setReady(null); setError(null); };
+  const close = () => { asked.current++; setAsking(false); setReady(null); setError(null); };
   return (
     <>
       <button type="button" className={className} disabled={busy && !asking} onClick={press}>{busy && !asking ? "Preparing" : ready && !asking ? "Ready. Tap to save" : children}</button>
