@@ -2,19 +2,24 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useLayoutEffect } from "react";
+import { arrowTo, isBefore } from "./above";
+import { opensElsewhere } from "./Choice";
 import { Icon, ICON } from "./Icon";
 
-/** Returns to the page before this one, or to `href` when Zuke was opened right here. With `always`, it goes to `href` every time. */
-export function Back({ href, always }: { href: string; always?: boolean }) {
+/** Leads to the page above this one, wherever somebody came from. */
+export function Back({ href }: { href: string }) {
   const router = useRouter();
+  useLayoutEffect(() => arrowTo(href), [href]);
   return (
     <Link
       href={href}
+      // In its place, so the browser's own way back does not lead down here again.
+      replace
       aria-label="Back"
       className="back"
       onClick={(e) => {
-        // Counts only pages of this site, so it never leads out of Zuke. Older browsers follow the link.
-        if (always || !(window as { navigation?: { canGoBack: boolean } }).navigation?.canGoBack) return;
+        if (opensElsewhere(e) || !isBefore(href)) return;
         e.preventDefault();
         router.back();
       }}

@@ -24,7 +24,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   ]);
   return (
     <Shell user={user}>
-      <Log languages={user.languages.map((l) => l.language)} places={places} timezone={user.timezone} recent={recent.map((r) => ({ ...r, place: placeOf(r).site }))} shared={shared} />
+      <Log account={user.id} languages={user.languages.map((l) => l.language)} places={places} timezone={user.timezone} recent={recent.map((r) => ({ ...r, place: placeOf(r).site }))} shared={shared} />
     </Shell>
   );
 }

@@ -123,7 +123,7 @@ export function Watch({ videoId, title, channel, language, tracked, startAt }: {
         <>
           {problem && <div style={{ marginBottom: 10 }}><Notice tone="error">{problem} <Link href={`/log?url=${encodeURIComponent(`https://youtu.be/${videoId}`)}`}>Log it</Link></Notice></div>}
           <div style={{ display: "flex", alignItems: "center" }}>
-            <Back href="/watch" always />
+            <Back href="/watch" />
             <h1 className="clamp" title={title} style={{ fontSize: 17, overflowWrap: "anywhere", flex: 1 }}>{title}</h1>
             <FullScreenButton />
           </div>

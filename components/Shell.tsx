@@ -3,6 +3,7 @@ import type { User } from "@/lib/auth";
 import { one } from "@/lib/db";
 import { VesselProvider } from "./Lively";
 import { Beneath } from "./Drawer";
+import { Fresh } from "./Fresh";
 import { Nav } from "./Nav";
 import { SavedMark } from "./SavedMark";
 
@@ -14,7 +15,7 @@ export async function Shell({ user, beneath, children }: { user: User; beneath?:
       <div className={beneath ? "shell before-stage" : "shell"}>
         <SavedMark />
         <Nav reviewCount={waiting?.n ?? 0} account={user.id} />
-        {beneath ? <><Beneath>{beneath}</Beneath>{children}</> : <main>{children}</main>}
+        {beneath ? <><Beneath>{beneath}</Beneath>{children}</> : <main><Fresh>{children}</Fresh></main>}
       </div>
     </VesselProvider>
   );

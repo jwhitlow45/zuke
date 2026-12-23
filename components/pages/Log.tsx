@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Category } from "@/lib/categories";
 import { clock, duration, plural } from "@/lib/format";
 import { languageName } from "@/lib/languages";
@@ -13,6 +13,7 @@ import { api } from "../api";
 import { EntryForm, emptyDraft, type Draft } from "../EntryForm";
 import { Icon, ICON } from "../Icon";
 import { Tiny } from "../Lively";
+import { forgetForm, formLeft, keepForm } from "../tabs";
 import { Action, Stepper } from "../Tools";
 import { Card, Notice, PageTitle } from "../ui";
 import { useAction } from "../useAction";
@@ -93,7 +94,10 @@ function Episodes({ info, onUse }: { info: LinkInfo; onUse: (count: number) => v
 /** What a link or an earlier entry fills in, but the person may have chosen first. */
 const CHOICES = ["category", "kindChosen", "language", "subtitle_language", "when", "notes"] as const;
 
-export function Log({ languages, places, timezone, recent, shared }: { languages: string[]; places: string[]; timezone: string; recent: Recent[]; shared: string | null }) {
+/** All of it, so it reads the same after a visit to another page. */
+type Kept = { link: string; info: LinkInfo | null; typed: Draft; own: Partial<Draft>; timedFrom: string | null; attempt: { id: string; text: string } };
+
+export function Log({ account, languages, places, timezone, recent, shared }: { account: string; languages: string[]; places: string[]; timezone: string; recent: Recent[]; shared: string | null }) {
   const router = useRouter();
   const blank = emptyDraft(languages[0] ?? "ja");
   const [link, setLink] = useState(shared ?? "");
@@ -106,6 +110,8 @@ export function Log({ languages, places, timezone, recent, shared }: { languages
 
   /** The form as it stands, and the parts of it somebody entered by hand. Nothing filled in later may wipe those. */
   const typed = useRef(draft);
+  /** What was last put into the form, which tells what was entered since. */
+  const loaded = useRef(draft);
   const own = useRef<Partial<Draft>>({});
   const timed = useRef(false);
   const timedFrom = useRef("");
@@ -116,18 +122,22 @@ export function Log({ languages, places, timezone, recent, shared }: { languages
 
   const load = (next: Draft) => {
     typed.current = next;
+    loaded.current = next;
     setDraft(next);
     setVersion((v) => v + 1);
     setSaved(null);
   };
+  const entered = (): Partial<Draft> => ({ ...own.current, ...Object.fromEntries(Object.entries(typed.current).filter(([key, value]) => value !== loaded.current[key as keyof Draft] && (key !== "category" || typed.current.kindChosen))) });
   const fill = (next: Partial<Draft>, keep: readonly (keyof Draft)[]) => {
-    const entered = { ...own.current, ...Object.fromEntries(Object.entries(typed.current).filter(([key, value]) => value !== draft[key as keyof Draft] && (key !== "category" || typed.current.kindChosen))) };
-    own.current = Object.fromEntries(Object.entries(entered).filter(([key]) => (keep as string[]).includes(key) || (key === "minutes" && timed.current)));
+    own.current = Object.fromEntries(Object.entries(entered()).filter(([key]) => (keep as string[]).includes(key) || (key === "minutes" && timed.current)));
     load({ ...blank, ...next, ...own.current, source: next.source ?? (timed.current ? "timer" : undefined), estimated: next.estimated && !own.current.minutes });
   };
   const stopTimer = (timer: Timed) => {
+    const from = wallClock(new Date(timer.started), timezone);
+    // Already in the form that was kept, where the minutes may have been changed by hand since.
+    if (timed.current && timedFrom.current === from) return;
     timed.current = true;
-    timedFrom.current = wallClock(new Date(timer.started), timezone);
+    timedFrom.current = from;
     fill({ ...typed.current, source: typed.current.source ?? "timer" }, Object.keys(blank) as (keyof Draft)[]);
     const minutes = (own.current.minutes = String(minutesOf(timer)));
     // An entry belongs to the day it began, and by the time this one is logged it may be past midnight.
@@ -146,7 +156,7 @@ export function Log({ languages, places, timezone, recent, shared }: { languages
   const fromInfo = (i: LinkInfo, patch: Partial<Draft> = {}): Partial<Draft> => ({
     title: i.title, series: i.series ?? "", category: i.category, url: i.url,
     // A page that only describes a show leaves the place to whoever watched it.
-    site: i.site ?? (typed.current.site === draft.site ? "" : typed.current.site),
+    site: i.site ?? entered().site ?? "",
     source: i.source, media_ref: i.mediaRef, estimated: true, minutes: minutes(i.seconds),
     language: i.language ?? blank.language, ...patch, whole: patch.minutes ?? minutes(i.seconds),
   });
@@ -161,6 +171,29 @@ export function Log({ languages, places, timezone, recent, shared }: { languages
       if (found.kind === "single") fill(fromInfo(found), keep);
       if (found.kind === "episodes") fill(fromInfo(found, { title: `${found.title}, 1 episode` }), keep);
     });
+
+  const keep = () => {
+    if (!link && !info && JSON.stringify(typed.current) === JSON.stringify(blank)) forgetForm(account);
+    else keepForm(account, { link, info, typed: typed.current, own: entered(), timedFrom: timed.current ? timedFrom.current : null, attempt: attempt.current } satisfies Kept);
+  };
+  // Before the first look at the page, and before the timer adds its time. A link that was just shared starts over.
+  useLayoutEffect(() => {
+    const left = shared ? null : formLeft<Kept>(account);
+    if (!left) return;
+    own.current = left.own;
+    timed.current = left.timedFrom !== null;
+    timedFrom.current = left.timedFrom ?? "";
+    attempt.current = left.attempt;
+    setLink(left.link);
+    setInfo(left.info);
+    load(left.typed);
+  }, []);
+  const opened = useRef(false);
+  useEffect(() => {
+    // The first time it is still empty, and what was kept shows right after.
+    if (opened.current) keep();
+    opened.current = true;
+  });
 
   // A link shared from another app is looked up right away. The ref keeps
   // React's development double run from asking twice.
@@ -253,11 +286,14 @@ export function Log({ languages, places, timezone, recent, shared }: { languages
             places={places}
             timezone={timezone}
             submitLabel="Log it"
-            onChange={(d) => { typed.current = d; }}
+            onChange={(d) => { typed.current = d; if (opened.current) keep(); }}
             onSubmit={async (body) => {
               const text = JSON.stringify(body);
               if (attempt.current.text !== text) attempt.current = { id: newSession(), text };
+              keep();
               await api("entries", { body: { ...body, form: attempt.current.id } });
+              // Also when somebody went to another page meanwhile, where nothing below reaches the form.
+              forgetForm(account);
               attempt.current = { id: "", text: "" };
               if (timed.current) { writeTimer(null); setTimers((n) => n + 1); }
               timed.current = false;

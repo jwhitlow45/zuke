@@ -1,0 +1,91 @@
+"use client";
+
+/**
+ * Where each tab was left, so going to another one and back returns to the same
+ * page with the same filters, as far down as it was. Today always starts over,
+ * because it is about now, and Watch remembers its video in places.ts.
+ */
+
+export const TABS = ["/", "/watch", "/log", "/history", "/settings"] as const;
+export type Tab = (typeof TABS)[number];
+export const KEPT = ["/log", "/history", "/settings"] as const satisfies readonly Tab[];
+const isKept = (tab: Tab | undefined): tab is (typeof KEPT)[number] => (KEPT as readonly (Tab | undefined)[]).includes(tab);
+
+/** Pages without a tab of their own, and the tab that stays selected on them. */
+const PART_OF: Record<string, Tab> = { "/sources": "/settings", "/import": "/settings", "/review": "/history", "/words": "/watch" };
+
+const under = (path: string, page: string) => path === page || path.startsWith(`${page}/`);
+
+/** The tab a page belongs to. Saved words opened from the decks in Settings stay part of Settings. */
+export function tabOf(path: string, params: URLSearchParams): Tab | undefined {
+  if (under(path, "/words") && params.get("from") === "decks") return "/settings";
+  return Object.entries(PART_OF).find(([page]) => under(path, page))?.[1] ?? TABS.find((tab) => (tab === "/" ? path === "/" : under(path, tab)));
+}
+
+/** Pages with choices in their address. Elsewhere it holds news, such as a sign-in that failed or a link shared from another app, which should not happen twice. */
+const WITH_CHOICES = ["/history", "/review", "/words"];
+
+/** The address to come back to. */
+export function addressOf(path: string, params: URLSearchParams): string {
+  const query = WITH_CHOICES.some((page) => under(path, page)) ? params.toString() : "";
+  return query ? `${path}?${query}` : path;
+}
+
+export type Left = { href: string; y: number; at: number };
+
+/** Coming back later than this is a fresh start, as it is for a video that was open. */
+const KEPT_FOR = 6 * 3600_000;
+export const isFresh = <T extends { at: number }>(kept: T | null, now = Date.now()): kept is T => !!kept && now - kept.at < KEPT_FOR;
+
+// Two people can share a computer, and one should not land on what the other had open.
+const key = (account: string, tab: Tab) => `zuke-tab:${account}:${tab}`;
+const formKey = (account: string) => `zuke-log-form:${account}`;
+
+function read<T extends { at: number }>(name: string): T | null {
+  try {
+    const kept = JSON.parse(localStorage.getItem(name) ?? "null") as T | null;
+    return isFresh(kept) ? kept : null;
+  } catch {
+    return null;
+  }
+}
+
+export const leftAt = (account: string, tab: Tab) => read<Left>(key(account, tab));
+
+export function keepTab(account: string, tab: Tab | undefined, href: string, y: number): void {
+  if (isKept(tab)) localStorage.setItem(key(account, tab), JSON.stringify({ href, y, at: Date.now() } satisfies Left));
+}
+
+/** What was entered on Log and not logged yet. */
+export const formLeft = <T>(account: string) => read<{ form: T; at: number }>(formKey(account))?.form ?? null;
+export const keepForm = (account: string, form: unknown) => localStorage.setItem(formKey(account), JSON.stringify({ form, at: Date.now() }));
+export const forgetForm = (account: string) => localStorage.removeItem(formKey(account));
+
+const START_OVER = "zuke-start-over";
+/** The tab of the page that is already open was tapped. What the link itself cannot undo, such as an open row or a half filled form, goes with this. */
+export function startOver(account: string, tab: Tab): void {
+  if (tab === "/log") forgetForm(account);
+  window.dispatchEvent(new Event(START_OVER));
+}
+export function onStartOver(then: () => void): () => void {
+  window.addEventListener(START_OVER, then);
+  return () => window.removeEventListener(START_OVER, then);
+}
+
+/** Forgotten on the way there, and kept again once it opens. A page that is gone is then only offered once. */
+const forgetTab = (account: string, tab: Tab) => localStorage.removeItem(key(account, tab));
+
+let landing: Left | null = null;
+/** A tab was tapped that goes back to where it was left. */
+export function returnTo(account: string, tab: Tab, left: Left | null): void {
+  landing = left;
+  if (left) forgetTab(account, tab);
+}
+
+/** For a page that just opened: as far down as it was, if a tab returned to it. */
+export function land(href: string): void {
+  if (!landing) return;
+  const y = landing.href === href ? landing.y : 0;
+  landing = null;
+  window.scrollTo({ top: y, behavior: "instant" });
+}

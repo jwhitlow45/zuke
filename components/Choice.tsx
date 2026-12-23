@@ -89,7 +89,7 @@ export function Segmented<T extends string | number | boolean | null>({ label, o
 }
 
 /** A click that opens a link in another tab or window leaves this page as it is. */
-const opensElsewhere = (e: MouseEvent) => e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
+export const opensElsewhere = (e: MouseEvent) => e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
 
 export type Tab = { id: string; label: ReactNode; href?: string; badge?: ReactNode };
 

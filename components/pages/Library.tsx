@@ -399,7 +399,7 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
         <>
           {problem && <div style={{ marginBottom: 10 }}><Notice tone="error">{problem} <button type="button" className="link" onClick={controls.play}>Try{"\u00a0"}again</button></Notice></div>}
           <div style={{ display: "flex", alignItems: "center" }}>
-            <Back href={item.show ? `/watch?c=${connection}&show=${item.show}` : "/watch"} always />
+            <Back href={item.show ? `/watch?c=${connection}&show=${item.show}` : "/watch"} />
             <h1 className="clamp" title={name} style={{ fontSize: 17, overflowWrap: "anywhere", flex: 1 }}>{item.title}</h1>
             {next && <Action after={ICON.forward} href={link(connection, next)} title={next.title} style={{ marginLeft: 12 }}>Next</Action>}
           </div>
