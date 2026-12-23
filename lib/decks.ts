@@ -165,6 +165,13 @@ export const followRename = (c: Connection, from: string, to: string) =>
          AND NOT EXISTS (SELECT 1 FROM entries o WHERE o.user_id = e.user_id AND o.external_id = $3 || substr(e.external_id, length($2) + 1))`,
       [c.user_id, `anki:${c.id}:${from}`, `anki:${c.id}:${to}`, from, to],
     );
+    // A day deleted from History would come back under the new name.
+    await db.query(
+      `UPDATE deleted_viewings d SET external_id = $3 || substr(d.external_id, length($2) + 1)
+       WHERE d.user_id = $1 AND starts_with(d.external_id, $2) AND substr(d.external_id, length($2) + 1) ~ '^(::.*)?:\\d{4}-\\d{2}-\\d{2}$'
+         AND NOT EXISTS (SELECT 1 FROM deleted_viewings o WHERE o.user_id = d.user_id AND o.external_id = $3 || substr(d.external_id, length($2) + 1))`,
+      [c.user_id, `anki:${c.id}:${from}`, `anki:${c.id}:${to}`],
+    );
   });
 
 export async function removeDeck(actor: Actor, id: string, input: { deck?: unknown }): Promise<void> {

@@ -5,7 +5,7 @@ import { available, body, finish, serve, standInFor } from "./helpers.mts";
 const { pool, query, ready, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { followRename } = await import("../lib/decks");
-const { insertEntry } = await import("../lib/entries");
+const { deleteEntry, insertEntry } = await import("../lib/entries");
 const { anki } = await import("../lib/sources/anki");
 const { wanikani } = await import("../lib/sources/wanikani");
 type Connection = import("../lib/sources/types").Connection;
@@ -54,13 +54,16 @@ describe("study apps", { skip: !available && "no Postgres on localhost:5433" }, 
     await look(anki, id);
     assert.deepEqual(await logged(), [["Japanese", 90], ["Japanese::Verbs", 5], ["Songs", 9]]);
 
+    // A day deleted from History stays deleted under the new name.
+    await deleteEntry(userId, (await query<{ id: string }>("SELECT id FROM entries WHERE connection_id = $1 AND series = 'Songs'", [id]))[0]!.id);
+
     // Verbs moves out of the deck around it at the same time.
-    decks = { Default: decks.Default!, 日本語: decks.Japanese!, 動詞: decks["Japanese::Verbs"]!, Songs: decks.Songs! };
+    decks = { Default: decks.Default!, 日本語: decks.Japanese!, 動詞: decks["Japanese::Verbs"]!, 歌: decks.Songs! };
     decks["日本語"]!.reviews.push([Date.now() - 1000, 10_000]);
     await look(anki, id);
-    assert.deepEqual(await logged(), [["Songs", 9], ["動詞", 5], ["日本語", 100]]);
+    assert.deepEqual(await logged(), [["動詞", 5], ["日本語", 100]]);
     const [{ config }] = await query<{ config: { decks: object } }>("SELECT config FROM connections WHERE id = $1", [id]) as [{ config: { decks: object } }];
-    assert.deepEqual(config.decks, { 日本語: "ja", 動詞: "ja", Songs: "ja" });
+    assert.deepEqual(config.decks, { 日本語: "ja", 動詞: "ja", 歌: "ja" });
   });
 
   it("puts WaniKani answers on the day they were given, not the day Zuke heard of them", async () => {
