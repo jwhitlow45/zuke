@@ -340,8 +340,8 @@ export function webUrl(value: unknown): string | null {
   return raw;
 }
 
-/** Validates an entry a person or a script submitted. Used by the form, the API, and CSV import alike. */
-export function parseEntry(input: Record<string, unknown>, targets: string[]): NewEntry {
+/** Validates an entry a person or a script submitted. Used by the form, the API, and CSV import alike. `kept` is for one whose time stays as it is, which can be none at all. */
+export function parseEntry(input: Record<string, unknown>, targets: string[], kept = false): NewEntry {
   if (!isCategory(input.category)) throw new InvalidInput(`Category must be one of: ${CATEGORIES.join(", ")}.`);
   const seconds = Number(input.seconds);
   if (!Number.isFinite(seconds) || seconds < 0 || seconds > LIMITS.maxSeconds) throw new InvalidInput("Time must be between 0 and 24 hours.");
@@ -358,7 +358,7 @@ export function parseEntry(input: Record<string, unknown>, targets: string[]): N
   const subtitles = input.subtitle_language;
   const units = input.units === undefined || input.units === null || input.units === "" ? null : Number(input.units);
   if (units !== null && (!Number.isInteger(units) || units < 0 || units > 10_000_000)) throw new InvalidInput("Amount must be a whole number.");
-  if (seconds === 0 && !units) throw new InvalidInput("Enter how long it took.");
+  if (seconds === 0 && !units && !kept) throw new InvalidInput("Enter how long it took.");
 
   const media: Record<string, string> = {};
   if (input.media_ref && typeof input.media_ref === "object") {

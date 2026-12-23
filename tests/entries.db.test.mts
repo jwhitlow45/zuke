@@ -5,7 +5,7 @@ import { available, body, finish, serve } from "./helpers.mts";
 
 const { pool, query, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
-const { countViewing, deleteEntry, insertEntry, takeOver } = await import("../lib/entries");
+const { countViewing, deleteEntry, insertEntry, parseEntry, takeOver } = await import("../lib/entries");
 const { anki } = await import("../lib/sources/anki");
 const { audiobookshelf } = await import("../lib/sources/audiobookshelf");
 type NewEntry = import("../lib/entries").NewEntry;
@@ -51,6 +51,14 @@ describe("deleted entries", { skip: !available && "no Postgres on localhost:5433
     }
     const kept = await query("SELECT 1 FROM deleted_viewings WHERE user_id = $1 AND deleted_at > now() + interval '100 years'", [user.id]);
     assert.equal(kept.length, 2, "remembered for as long as they can be listed");
+  });
+});
+
+describe("an entry that is edited", () => {
+  it("may have no time at all when its time was left as it is", () => {
+    const typed = { title: "葬送のフリーレン", category: "watching", language: "ja", seconds: 0 };
+    assert.throws(() => parseEntry(typed, ["ja"]), /how long/);
+    assert.equal(parseEntry(typed, ["ja"], true).seconds, 0);
   });
 });
 
