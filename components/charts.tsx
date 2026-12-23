@@ -92,7 +92,8 @@ const ViewIcon = ({ d, name }: { d: string; name: string }) => (
  */
 export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title: string; days: Day[]; goalSeconds: number; hrefFor?: (from: string, to: string) => string; onPick?: (bar: PickedBar | null) => void }) {
   const router = useRouter();
-  const [active, setPicked] = useState<number | null>(null);
+  // By its days and not its place, because the bars change under it with Back, the arrow keys, or a new day.
+  const [pickedId, setPickedId] = useState<string | null>(null);
   // A pinned bar stays picked as the pointer moves on or leaves. Only an unpinned one follows a resting mouse.
   // A tap pins too, since Safari can tell a scroll after it as a mouse leaving.
   const [pinned, setPinned] = useState(false);
@@ -106,6 +107,13 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
   const left = CATEGORIES.filter((c) => data.some((d) => d.uncounted?.[c]));
   // Four or five labels are the most that fit side by side on a phone.
   const labelEvery = data.length <= 7 ? 1 : Math.ceil(data.length / 4.5);
+  const spots = data.map((d, i) => ({
+    // The last day too, because a day and the week that starts on it are different bars.
+    id: `${d.key} ${d.last}`, first: dayNumber(d.key), last: dayNumber(d.last),
+    left: (i / data.length) * 100, width: 100 / data.length, height: ((totalOf(d) + totalOf(d.uncounted)) / top) * 100,
+  }));
+  const place = spots.findIndex((s) => s.id === pickedId);
+  const active = place < 0 ? null : place;
   const picked = active === null ? null : data[active];
   const parts = picked ? shown.filter((c) => picked[c] > 0) : [];
   const skipped = totalOf(picked?.uncounted);
@@ -114,10 +122,11 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
   // A drag calls this on every move, and the cards that follow only need to hear when the bar changes.
   const told = useRef<string | null>(null);
   const setActive = (i: number | null) => {
-    setPicked(i);
     const bar = i === null ? null : data[i] ?? null;
-    if ((bar?.key ?? null) === told.current) return;
-    told.current = bar?.key ?? null;
+    const id = bar && spots[i!]!.id;
+    setPickedId(id);
+    if (id === told.current) return;
+    told.current = id;
     onPick?.(bar && { key: bar.key, last: bar.last, label: bar.label });
   };
 
@@ -127,17 +136,14 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
     setActive(Math.min(data.length - 1, Math.max(0, Math.floor(((e.clientX - left) / width) * data.length))));
   };
   const figure = useRef<HTMLElement>(null);
-  const spots = data.map((d, i) => ({
-    // The last day too, because a day and the week that starts on it are different bars.
-    id: `${d.key} ${d.last}`, first: dayNumber(d.key), last: dayNumber(d.last),
-    left: (i / data.length) * 100, width: 100 / data.length, height: ((totalOf(d) + totalOf(d.uncounted)) / top) * 100,
-  }));
   useBarSlide(figure, spots, top);
   // A lifted finger leaves the numbers up to be read, and scrolling to the cards that follow the bar keeps it.
   // A tap anywhere but those cards puts the legend back.
   const isPicked = active !== null;
   const unpick = useRef(() => {});
   unpick.current = () => { setPinned(false); setActive(null); };
+  // Its bar is gone. Before the paint, so the cards never show it beside bars that do not have it.
+  useLayoutEffect(() => { if (pickedId !== null && active === null) unpick.current(); }, [pickedId, active]);
   useEffect(() => {
     if (!isPicked) return;
     const away = (e: Event) => { if (!figure.current?.contains(e.target as Node) && !(e.target as Element).closest?.("[data-follows-pick]")) unpick.current(); };
