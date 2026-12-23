@@ -2,23 +2,19 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { hasUsers, needsMfaSetup, userForSession, type User } from "./auth";
+import { secure, SESSION_COOKIE, sessionCookieOptions } from "./sessionCookie";
 import { vesselInfo, type VesselId } from "./vessels";
 
 /** Connects lib/auth.ts to the browser's cookie. */
 
-const NAME = "zuke_session";
 const VESSEL = "zuke_vessel";
 
-// Browsers drop Secure cookies on plain http, which is how this runs on a home
-// network or a tailnet. So the flag follows the address the app is served from.
-const secure = () => process.env.APP_URL?.startsWith("https://") ?? false;
-
 export async function sessionToken(): Promise<string | null> {
-  return (await cookies()).get(NAME)?.value ?? null;
+  return (await cookies()).get(SESSION_COOKIE)?.value ?? null;
 }
 
 export async function setSessionCookie(token: string): Promise<void> {
-  (await cookies()).set(NAME, token, { httpOnly: true, sameSite: "lax", secure: secure(), path: "/", maxAge: 30 * 86400 });
+  (await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions());
   const user = await userForSession(token);
   if (user) await rememberVessel(user.vessel);
 }
@@ -29,7 +25,7 @@ export async function rememberVessel(id: string): Promise<void> {
 }
 
 export async function clearSessionCookie(): Promise<void> {
-  (await cookies()).delete(NAME);
+  (await cookies()).delete(SESSION_COOKIE);
 }
 
 const SSO = "zuke_sso";
