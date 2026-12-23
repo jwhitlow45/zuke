@@ -112,8 +112,12 @@ const REPLAYED = ["player", "browser", "spotify"];
 /** Logs the running total of a player, which goes on reporting whatever the person does with the entry meanwhile. */
 export async function countViewing(user: User, entry: NewEntry & { external_id: string }): Promise<Counted> {
   const status = await transaction(async (db) => {
-    if ((await db.query("SELECT 1 FROM deleted_viewings WHERE user_id = $1 AND external_id = $2", [user.id, entry.external_id])).rowCount) return null;
     const id = await insertEntry(db, user.id, entry, "grow");
+    // Looked up only now, because one being deleted at this moment holds up the line above until it is gone.
+    if ((await db.query("SELECT 1 FROM deleted_viewings WHERE user_id = $1 AND external_id = $2", [user.id, entry.external_id])).rowCount) {
+      await db.query("DELETE FROM entries WHERE id = $1", [id]);
+      return null;
+    }
     return (await db.query<{ status: EntryStatus }>("SELECT status FROM entries WHERE id = $1", [id])).rows[0]!.status;
   });
   if (!status) return { tracked: false, renew: true, reason: "Deleted from\u00a0History." };
