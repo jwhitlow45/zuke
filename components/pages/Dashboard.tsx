@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { CATEGORIES, CATEGORY_LABELS, RANGE_LABELS, RANGES, type Range } from "@/lib/categories";
 import { clock, dayLabel, duration, plural, together } from "@/lib/format";
 import { historyHref, type HistoryFilter } from "@/lib/historyFilter";
@@ -42,10 +42,13 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
     return () => clearInterval(timer);
   }, [router, live]);
 
+  // Ahead of what is shown while a choice loads, so a second one made meanwhile adds to the first.
+  const asked = useRef({ language, range });
+  useEffect(() => { if (!loading) asked.current = { language, range }; }, [loading, language, range]);
   const go = (next: { language?: string | null; range?: Range }) => {
+    asked.current = { ...asked.current, ...next };
+    const { language: l, range: r } = asked.current;
     const params = new URLSearchParams();
-    const l = next.language === undefined ? language : next.language;
-    const r = next.range ?? range;
     if (l && languages.length > 1) params.set("language", l);
     // The range chosen in Settings needs no address of its own.
     if (r !== usual) params.set("range", String(r));
