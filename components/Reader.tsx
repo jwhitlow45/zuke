@@ -198,10 +198,11 @@ function Definition({ results, ready, error, language, known, onSave, room = 0, 
           </div>
           {r.conjugation ? <Conjugated how={r.conjugation} language={language} /> : r.steps.length > 0 && <p style={{ fontSize: 13, color: C.muted }}><span lang={language}>{r.matched}</span>: {r.steps.join(", ")}</p>}
           {r.forms && table?.id === r.id && <div className="unfold" data-open={table.open} inert={!table.open}><div><ConjugationTable tables={r.forms} how={r.conjugation} language={language} /></div></div>}
-          <ol style={{ listStyle: "decimal", paddingLeft: 20, marginTop: 2, display: "grid", gap: 3, lineHeight: 1.4 }}>
+          <ol className="senses" style={{ listStyle: "decimal", paddingLeft: 20, marginTop: r.fitting ? 5 : 2, display: "grid", gap: 3, lineHeight: 1.4 }}>
             {r.senses.slice(0, 6).map((s, i) => (
-              <li key={i}>
-                {s.glosses.join("; ")} <span style={{ fontSize: 13, color: C.muted }}>{[...new Set([...s.pos.map(posName), ...s.notes.map((n) => NOTES[n] ?? (n.length > 6 ? n : null))])].filter(Boolean).join(", ")}</span>
+              <li key={i} className={i < (r.fitting ?? 0) ? "meant-here" : undefined}>
+                {i < (r.fitting ?? 0) && <span className="sr-only">In this sentence: </span>}
+                {s.glosses.join("; ")} <span style={{ fontSize: 13, color: C.muted }}>{[...new Set([...s.pos.map(posName), ...s.notes.map((n) => NOTES[n] ?? (n.length > 6 ? n.replace(/\S(?=[～〜])/g, "$&\u2060") : null))])].filter(Boolean).join(", ")}</span>
               </li>
             ))}
           </ol>

@@ -6,6 +6,7 @@ import { FORMS, type Conjugation } from "./conjugationForms";
 import { conjugationTables, type Table } from "./conjugationTable";
 import { one, query, transaction } from "./db";
 import { classMatches, deinflect, isJapanese, toHiragana } from "./japanese";
+import { fittingFirst, meantHere } from "./particles";
 import { lost, standsAlone, tokenizeLines, units, type Token, type Unit } from "./japaneseWords";
 import { loadWiktionary, lookupWiktionary } from "./wiktionary";
 
@@ -47,6 +48,8 @@ export type LookupResult = {
   forms?: Table[];
   common: boolean;
   senses: Sense[];
+  /** How many of the first senses are what the word means where it was tapped. Japanese particles only, and missing where the sentence does not settle it. */
+  fitting?: number;
 };
 
 export async function loadDictionary(language: string, log: (message: string) => void): Promise<void> {
@@ -477,7 +480,7 @@ async function lookupJapanese(text: string, before = ""): Promise<Lookup> {
   }
   const written = before.replaceAll("\n", "");
   const analysis = isJapanese(line) ? await analyze(line, tap, breaks) : null;
-  const shown = (found: Ranked[], back: number): Lookup => ({ results: found.slice(0, 12).map(({ id, word, reading, matched, steps, common, senses, conjugation }) => ({ id, word, reading, matched, steps, common, senses, conjugation })), back });
+  const shown = (found: Ranked[], back: number): Lookup => ({ results: found.slice(0, 12).map(({ id, word, reading, matched, steps, common, senses, conjugation, fitting }) => ({ id, word, reading, matched, steps, common, senses, conjugation, ...(fitting && { fitting }) })), back });
 
   // A counter after a number goes with it: 2人 is ふたり, and 5日 いつか. JMdict spells these with wide digits.
   // Tapped on the number, they are looked up together too.
@@ -524,7 +527,11 @@ async function lookupJapanese(text: string, before = ""): Promise<Lookup> {
   // kanji may be kuromoji's mistake, as with the 春野 of 春野菜, so the 野 there is still looked up.
   const inside = analysis?.tokens.find((t) => t.start < tap && tap < t.end);
   if (inside && !/\p{Script=Han}/u.test(inside.surface) && aName(analysis!, inside)) return shown([], 0);
-  return shown(await searchJapanese(line, tap, analysis), 0);
+  const found = await searchJapanese(line, tap, analysis);
+  const meanings = at < 0 ? [] : meantHere(analysis!.tokens, at);
+  // Only when the particle is the answer. Within a longer one, such as からには, it has no meaning of its own.
+  const [first, ...rest] = found;
+  return shown(first && first.matched === suffix?.surface ? [{ ...first, ...fittingFirst(first.id, first.senses, meanings) }, ...rest] : found, 0);
 }
 
 type Ranked = LookupResult & { saying: boolean; noun: boolean; exact: boolean; otherScript: boolean; grammar: boolean; strained: boolean; fits: boolean; agrees: boolean; doubtful: boolean; counter: boolean; linking: boolean; partial: boolean; searchOnly: boolean; primary: boolean };

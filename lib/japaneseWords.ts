@@ -12,11 +12,12 @@ import kuromoji from "kuromoji";
  */
 
 /**
- * `known` is false for a guess at a word IPAdic does not have. `form` and
+ * `detail` divides `pos`, and `kind` divides `detail`: a 名詞 that is a 固有名詞
+ * that is a 地域. `known` is false for a guess at a word IPAdic does not have. `form` and
  * `type` are how a word that conjugates is conjugated here, such as 連用形 and
  * 一段, and "*" for one that does not.
  */
-export type Token = { start: number; end: number; surface: string; pos: string; detail: string; base: string; reading: string; known: boolean; form: string; type: string };
+export type Token = { start: number; end: number; surface: string; pos: string; detail: string; kind: string; base: string; reading: string; known: boolean; form: string; type: string };
 /** One word as a reader would tap it: 食べさせられなかった, not its six pieces. */
 export type Unit = { start: number; end: number; tokens: Token[] };
 
@@ -39,7 +40,7 @@ export async function tokenize(text: string): Promise<Token[]> {
     const start = text.indexOf(t.surface_form, at);
     at = start + t.surface_form.length;
     return {
-      start, end: at, surface: t.surface_form, pos: t.pos, detail: t.pos_detail_1, base: t.basic_form, reading: t.reading ?? "", known: t.word_type === "KNOWN",
+      start, end: at, surface: t.surface_form, pos: t.pos, detail: t.pos_detail_1, kind: t.pos_detail_2, base: t.basic_form, reading: t.reading ?? "", known: t.word_type === "KNOWN",
       form: t.conjugated_form, type: t.conjugated_type,
     };
   });
