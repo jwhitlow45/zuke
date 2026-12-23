@@ -98,7 +98,7 @@ function mkv({ indexed, indexFirst = false }: { indexed: boolean; indexFirst?: b
   return Buffer.concat([el(0x1a45dfa3, el(0x4282, Buffer.from("matroska"))), write(first.index, first.places).segment]);
 }
 
-test("mkv: subtitles from a whole file, and what there is in one that is only partly downloaded", async () => {
+test("mkv: subtitles from a whole file, and none from one that is only partly downloaded", async () => {
   let read = 0;
   const lines = async (bytes: Buffer) => {
     read = 0;
@@ -113,9 +113,19 @@ test("mkv: subtitles from a whole file, and what there is in one that is only pa
     assert.deepEqual(await lines(file), all);
     // A download that keeps room for the whole file leaves zeros where nothing has arrived yet.
     const partly = Buffer.concat([file.subarray(0, Math.floor(file.length * 0.6)), Buffer.alloc(2_000_000)]);
-    const found = await lines(partly);
-    assert.ok(found!.length >= 2 && found!.length < 6);
-    assert.deepEqual(found, all.slice(0, found!.length));
+    // What it has so far would be kept for good, without the rest.
+    await assert.rejects(lines(partly), /^Error: That video could not be read\.$/);
     assert.ok(read < 100_000, `went on through ${read} bytes of nothing`);
+    await assert.rejects(lines(file.subarray(0, Math.floor(file.length * 0.6))), /^Error: That video could not be read\.$/);
+    // Every line comes before the index, so one that is cut short does no harm.
+    assert.deepEqual(await lines(file.subarray(0, file.length - 10)), all);
+  }
+  const front = mkv({ indexed: true, indexFirst: true });
+  for (const share of [0.3, 0.6, 0.99]) {
+    const arrived = front.subarray(0, Math.floor(front.length * share));
+    for (const partly of [arrived, Buffer.concat([arrived, Buffer.alloc(front.length - arrived.length)])]) {
+      if (share === 0.99 && partly.length === front.length) continue; // Only the end of the last line is missing.
+      await assert.rejects(lines(partly), /^Error: That video could not be read\.$/, `${share}`);
+    }
   }
 });

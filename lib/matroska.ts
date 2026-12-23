@@ -37,6 +37,8 @@ const FIRST_GUESS = 1024;
 /** The longest an element's id and size can be together. */
 const LONGEST_HEADER = 12;
 const AT_ONCE = 8;
+/** Thrown rather than returning the lines there are, because those are kept, and the rest of a download would never be read. */
+const unfinished = () => new Error("That video could not be read.");
 
 type Header = { id: number; size: number; length: number };
 
@@ -106,10 +108,14 @@ async function inBatches<T, R>(items: T[], work: (item: T) => Promise<R>): Promi
 /** Hands out bytes from a stream in order, and throws the rest away without keeping it. */
 class Feed {
   private held: Buffer = Buffer.alloc(0);
+  private received = 0;
+  /** How many bytes were used up so far. */
+  get passed(): number { return this.received - this.held.length; }
   constructor(private source: AsyncIterator<Buffer>) {}
   private async more(): Promise<boolean> {
     const next = await this.source.next();
     if (next.done) return false;
+    this.received += next.value.length;
     this.held = this.held.length ? Buffer.concat([this.held, next.value]) : next.value;
     return true;
   }
@@ -138,14 +144,17 @@ class Feed {
   }
 }
 
-async function scan(file: RemoteFile, from: number, track: Track, seconds: (ticks: number) => number): Promise<Line[]> {
+/** `end` is where the file says its contents stop, or Infinity when it does not. */
+async function scan(file: RemoteFile, from: number, end: number, track: Track, seconds: (ticks: number) => number): Promise<Line[]> {
   const lines: Line[] = [];
   const source = (await file.stream(from))[Symbol.asyncIterator]();
   const feed = new Feed(source);
   let clusterTime = 0;
+  let readAll = false;
   try {
     for (let h = await feed.header(); h; h = await feed.header()) {
-      if (h.id === ID.cluster) continue; // Its contents follow directly.
+      if (h.id === ID.cluster) { readAll = false; continue; } // Its contents follow directly.
+      if (h.id === ID.cues) readAll = true; // The index comes after what it lists.
       if (h.id === ID.clusterTime && h.size <= 8) clusterTime = number((await feed.take(h.size)) ?? undefined);
       else if (h.id === ID.blockGroup && h.size <= MOST_BLOCK) {
         const group = await feed.take(h.size);
@@ -157,6 +166,7 @@ async function scan(file: RemoteFile, from: number, track: Track, seconds: (tick
   } finally {
     await source.return?.();
   }
+  if (!readAll && end !== Infinity && from + feed.passed < end) throw unfinished();
   return lines;
 }
 
@@ -165,7 +175,8 @@ export async function matroskaSubtitles(file: RemoteFile, choose: (tracks: Subti
   const head = await file.read(0, HEAD);
   const start = [...children(head)].find((c) => c.id === ID.segment);
   if (!start || head.readUInt32BE(0) !== 0x1a45dfa3) return null;
-  const segment = start.at + header(head, start.at)!.length;
+  const { length: opening, size } = header(head, start.at)!;
+  const segment = start.at + opening;
 
   const parts = new Map<number, Buffer>();
   const places = new Map<number, number>();
@@ -198,17 +209,23 @@ export async function matroskaSubtitles(file: RemoteFile, choose: (tracks: Subti
     return [...children(cue.data)].filter((c) => c.id === ID.cuePositions && number(child(c.data, ID.cueTrack)) === track.number)
       .map((c) => ({ time, cluster: number(child(c.data, ID.cueCluster)), relative: child(c.data, ID.cueRelative), duration: child(c.data, ID.cueDuration) }));
   });
-  if (index.length === 0 || index.some((c) => !c.relative)) return tidy(await scan(file, firstCluster ?? segment, track, seconds));
+  if (index.length === 0 || index.some((c) => !c.relative)) return tidy(await scan(file, firstCluster ?? segment, segment + size, track, seconds));
 
   // Positions count from the end of a cluster's own header, whose length varies.
   const clusters = [...new Set(index.map((c) => c.cluster))];
-  const lengths = new Map(await inBatches(clusters, async (at) => [at, header(await file.read(segment + at, 12), 0)!.length] as const));
+  const lengths = new Map(await inBatches(clusters, async (at) => {
+    const h = header(await file.read(segment + at, LONGEST_HEADER), 0);
+    if (!h) throw unfinished();
+    return [at, h.length] as const;
+  }));
   const lines = await inBatches(index, async (cue) => {
     const at = segment + cue.cluster + lengths.get(cue.cluster)! + number(cue.relative);
     let bytes = await file.read(at, FIRST_GUESS);
     const h = header(bytes, 0);
+    if (bytes.every((byte) => byte === 0)) throw unfinished();
     if (!h || h.id !== ID.blockGroup || h.size > MOST_BLOCK) return null;
     if (h.length + h.size > bytes.length) bytes = await file.read(at, h.length + h.size);
+    if (h.length + h.size > bytes.length) throw unfinished();
     const found = readGroup(track, bytes.subarray(h.length, h.length + h.size));
     return found && { start: seconds(cue.time), end: seconds(cue.time + (found.duration || number(cue.duration))), text: found.text };
   });
