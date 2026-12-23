@@ -246,8 +246,12 @@ export async function updateConnection(actor: Actor, id: string, input: Connecti
 export async function deleteConnection(actor: Actor, id: string): Promise<void> {
   await loadConnection(actor, id);
   await query("DELETE FROM connections WHERE id = $1", [id]);
-  await query("DELETE FROM transcripts WHERE starts_with(media_key, $1)", [`media:${id}:`]);
+  await forgetTranscripts();
 }
+
+/** Subtitles read from a media server go with it. They are kept beside YouTube's, which belong to nobody, so nothing in the database ties them to their connection. */
+export const forgetTranscripts = () =>
+  query("DELETE FROM transcripts WHERE starts_with(media_key, 'media:') AND NOT EXISTS (SELECT 1 FROM connections WHERE id::text = split_part(media_key, ':', 2))");
 
 export async function pollContext(userId: string, connectionId: string | null) {
   const [context, user] = await Promise.all([

@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { appSecret, encrypt } from "../lib/crypto";
-import { open, pollContext } from "../lib/connections";
+import { forgetTranscripts, open, pollContext } from "../lib/connections";
 import { pool, query, ready, transaction } from "../lib/db";
 import { dictionaryReady, loadDictionary } from "../lib/dictionary";
 import { insertEntry, judge, mediaAlreadyLogged, videoAlreadyLogged } from "../lib/entries";
@@ -157,6 +157,8 @@ async function cleanUp() {
   await query("DELETE FROM invites WHERE expires_at < now()");
   await query("DELETE FROM login_failures WHERE failed_at < now() - interval '1 day'");
   await query("DELETE FROM import_items WHERE error IS NOT NULL AND retry_at < now() - interval '7 days'");
+  // One can still be on its way as its connection is removed.
+  await forgetTranscripts();
 }
 
 const dictionaryRetryAt = new Map<string, number>();

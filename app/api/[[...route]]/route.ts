@@ -4,7 +4,7 @@ import { iconPng } from "@/components/vesselIcon";
 import { recordBrowsing } from "@/lib/browser";
 import { ankiFile } from "@/lib/cards";
 import { isRange } from "@/lib/categories";
-import { beginSignIn, createConnection, deleteConnection, finishSignIn, listConnections, open, testConnection, updateConnection } from "@/lib/connections";
+import { beginSignIn, createConnection, deleteConnection, finishSignIn, forgetTranscripts, listConnections, open, testConnection, updateConnection } from "@/lib/connections";
 import { DatabaseUnavailable, one, query, ready, transaction } from "@/lib/db";
 import { createDeck, listDecks, removeDeck, renameDeck, wordDeckChoices } from "@/lib/decks";
 import { dictionaryReady, lookupAt } from "@/lib/dictionary";
@@ -625,7 +625,9 @@ export async function DELETE(req: NextRequest, context: Context) {
       case "users":
         requireAdmin(user);
         if (id === user.id) throw new InvalidInput("You cannot delete your own account here.");
-        return (await query("DELETE FROM users WHERE id::text = $1 RETURNING id", [id])).length ? ok() : notFound();
+        if (!(await query("DELETE FROM users WHERE id::text = $1 RETURNING id", [id])).length) return notFound();
+        await forgetTranscripts();
+        return ok();
       default:
         return notFound();
     }
