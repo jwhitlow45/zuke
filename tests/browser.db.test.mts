@@ -106,7 +106,9 @@ describe("time watched in a browser", { skip: !available && "no Postgres on loca
     globalThis.fetch = async () => new Response("", { status: 429 });
     try {
       const watch = (id: string, playing: object | null) => recordBrowsing(user, report({ url: `https://www.youtube.com/watch?v=${id}`, playing }));
-      assert.deepEqual(await watch("refused0001", { title: "朝の散歩", series: "散歩", audio: { language: "ja", name: null } }), { tracked: true, title: "朝の散歩", reason: undefined });
+      // In the first minutes after midnight it began the day before, which is not what this is about.
+      const { renew, ...heard } = await watch("refused0001", { title: "朝の散歩", series: "散歩", audio: { language: "ja", name: null } });
+      assert.deepEqual(heard, { tracked: true, title: "朝の散歩", reason: undefined });
       assert.match((await watch("refused0002", { title: "夜の散歩", series: "散歩", audio: null })).reason ?? "", /History/);
       assert.equal((await watch("refused0003", null)).tracked, false);
       assert.deepEqual(await query("SELECT media_ref, status, seconds FROM entries WHERE title = '朝の散歩' AND user_id = $1", [user.id]), [{ media_ref: { youtube: "refused0001" }, status: "logged", seconds: 120 }]);
