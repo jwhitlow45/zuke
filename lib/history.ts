@@ -60,9 +60,11 @@ export type HistoryOptions = {
 export async function readHistory(user: User, filter: HistoryFilter, page: number): Promise<{ rows: HistoryRow[]; hasMore: boolean; totals: HistoryTotals; options: HistoryOptions; placesUsed: string[] }> {
   const origins = await originsOf(user.id);
   const out = await leftOut(user.id, origins);
-  const params: unknown[] = [user.id, user.timezone, user.day_start_hour, out];
+  const learning = user.languages.map((l) => l.language);
+  const params: unknown[] = [user.id, user.timezone, user.day_start_hour, out, learning];
   const add = (value: unknown) => `$${params.push(value)}`;
-  const counts = `NOT ${ORIGIN_KEY} = ANY($4::text[])`;
+  // A language somebody no longer learns stays here, but adds to nothing on the dashboard either.
+  const counts = `(NOT ${ORIGIN_KEY} = ANY($4::text[]) AND COALESCE(language = ANY($5::text[]), false))`;
   const where = ["user_id = $1", "status = 'logged'"];
   if (filter.q) where.push(`strpos(lower(title || ' ' || COALESCE(series, '')), lower(${add(filter.q)})) > 0`);
   if (filter.from) where.push(`${DAY} >= ${add(filter.from)}::date`);
@@ -118,7 +120,7 @@ export async function readHistory(user: User, filter: HistoryFilter, page: numbe
       places: addUpPlaces(origins, Infinity).map((p) => ({ name: p.name, ways: p.ways.map((w) => w.way) })),
       subtitles: subtitles.map((s) => s.name),
       languages: languages.map((l) => l.language),
-      leavesOut: out.length > 0,
+      leavesOut: out.length > 0 || languages.some((l) => !learning.includes(l.language)),
     },
     placesUsed: await placesUsed(user.id, origins),
   };

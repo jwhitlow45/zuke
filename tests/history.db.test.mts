@@ -78,6 +78,14 @@ describe("history with a database", { skip: !available && "no Postgres on localh
     assert.deepEqual(await titles({ counted: "yes" }), ["Reply 1988", "Core 2k", "Late", "Kitchen", "S01E01"]);
   });
 
+  it("counts nothing in a language that is no longer learned, as the dashboard does", async () => {
+    const japanese = { ...user, languages: user.languages.filter((l) => l.language === "ja") };
+    const { rows, totals, options } = await readHistory(japanese, {}, 1);
+    assert.deepEqual(rows.filter((r) => !r.counts).map((r) => r.title), ["Reply 1988", "Songs"]);
+    assert.deepEqual([totals.seconds, totals.uncounted, options.leavesOut], [1200 + 600 + 300 + 400, 900 + 1800, true]);
+    assert.deepEqual((await readHistory(japanese, { counted: "no" }, 1)).rows.map((r) => r.title), ["Reply 1988", "Songs"]);
+  });
+
   it("offers only what there is to narrow by", async () => {
     const { options } = await readHistory(user, { kind: "study" }, 1);
     assert.deepEqual(options.subtitles.toSorted(), ["en", "ko", "none", "unknown"]);
