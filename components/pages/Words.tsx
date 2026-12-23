@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { escapeHtml } from "@/lib/cards";
 import { plural, together } from "@/lib/format";
 import { languageName } from "@/lib/languages";
 import { C } from "@/lib/theme";
@@ -22,8 +23,9 @@ function Sentence({ word }: { word: WordView }) {
 
 /** Opens the AnkiMobile app with the card filled in. It has no share target, only this address. */
 function ankiMobile(w: WordView): string {
-  const back = [w.reading, w.meaning, w.sentence, w.url].filter(Boolean).join("<br><br>").replace(/\n/g, "<br>");
-  const fields = { type: "Basic", deck: "Default", fldFront: w.word, fldBack: back, tags: "zuke", "x-success": location.href };
+  // Anki reads fields as HTML, so a < in a meaning would hide what follows it.
+  const back = [w.reading, w.meaning, w.sentence, w.url].flatMap((s) => (s ? [escapeHtml(s)] : [])).join("<br><br>").replace(/\n/g, "<br>");
+  const fields = { type: "Basic", deck: "Default", fldFront: escapeHtml(w.word), fldBack: back, tags: "zuke", "x-success": location.href };
   return `anki://x-callback-url/addnote?${Object.entries(fields).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&")}`;
 }
 
