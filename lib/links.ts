@@ -1,7 +1,7 @@
 import type { Category } from "./categories";
 import { InvalidInput } from "./entries";
 import { guessOriginalLanguage, languageOfScript, normalizeLanguage } from "./languages";
-import { request } from "./net";
+import { requestBytes, type RequestOptions } from "./net";
 import { knownSite, siteAt } from "./places";
 import { isoDurationSeconds, lookupPlaylist, lookupVideo, youtubeIds, ytDlp } from "./youtube";
 import { findLink } from "./youtubeIds";
@@ -33,6 +33,18 @@ const getJson = async <T>(url: string, init?: RequestInit): Promise<T> => {
   if (!res.ok) throw new InvalidInput(`${new URL(url).hostname} answered with status ${res.status}.`);
   return (await res.json()) as T;
 };
+
+/** Not every page is in UTF-8. Aozora Bunko and other old Japanese sites write in Shift_JIS, and say so. */
+async function getText(address: string, options: RequestOptions): Promise<string> {
+  const { bytes, headers } = await requestBytes(address, options);
+  const start = bytes.subarray(0, 2048).toString("latin1");
+  const named = /charset=["']?([\w-]+)/i.exec(headers["content-type"] ?? "")?.[1] ?? /^\s*<\?xml[^>]+encoding=["']([\w-]+)/i.exec(start)?.[1] ?? /<meta[^>]+charset=["']?([\w-]+)/i.exec(start)?.[1];
+  try {
+    return new TextDecoder(named).decode(bytes);
+  } catch {
+    return bytes.toString("utf8");
+  }
+}
 
 /**
  * Sites handed to yt-dlp. A fixed list, because yt-dlp fetches whatever it is
@@ -141,8 +153,8 @@ async function fromApple(address: string, showId: string, episodeId: string | nu
   const episodes = results.filter((r) => r.kind === "podcast-episode");
   // The show's own feed is preferred because it states the language. Older shows
   // outlive their web hosts, though, and Apple still has their recent episodes.
-  const info = await request(show.feedUrl, { allowPrivate: false, maxBytes: 40 * 1024 * 1024 }).then(
-    ({ text }) => feedInfo(address, text),
+  const info = await getText(show.feedUrl, { allowPrivate: false, maxBytes: 40 * 1024 * 1024 }).then(
+    (text) => feedInfo(address, text),
     (err: unknown): Described => {
       if (episodes.length === 0) throw err;
       const title = show.collectionName ?? show.trackName ?? "Podcast";
@@ -176,7 +188,7 @@ async function fromYtDlp(address: string): Promise<Described> {
 
 /** Any other page: whatever it says about itself in its metadata. */
 async function fromPage(address: string): Promise<Described> {
-  const { text: page } = await request(address, { allowPrivate: false, headers: { "User-Agent": "Mozilla/5.0 (compatible; Zuke)", Accept: "text/html,application/rss+xml,*/*" }, maxBytes: 40 * 1024 * 1024 });
+  const page = await getText(address, { allowPrivate: false, headers: { "User-Agent": "Mozilla/5.0 (compatible; Zuke)", Accept: "text/html,application/rss+xml,*/*" }, maxBytes: 40 * 1024 * 1024 });
   if (/^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*<rss[\s>]/i.test(page)) return feedInfo(address, page);
   const meta = (name: string) => {
     const tag = new RegExp(`<meta[^>]+(?:property|name)=["']${name}["'][^>]*>`, "i").exec(page)?.[0];
