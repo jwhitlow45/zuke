@@ -126,6 +126,8 @@ async function readHistory(row: Due, connection: Connection, context: PollContex
 }
 
 async function pollDue() {
+  // One that ends while the rows are read could look due again in them, without what it just saved. Polled from that, WaniKani's answers would count twice.
+  const busy = new Set(running);
   const rows = await query<Due>("SELECT * FROM connections WHERE enabled");
   const enabled = new Set(rows.map((r) => r.id));
   for (const source of Object.values(SOURCES)) {
@@ -133,7 +135,7 @@ async function pollDue() {
   }
   for (const row of rows) {
     const source = SOURCES[row.type];
-    if (!source || running.has(row.id)) continue;
+    if (!source || busy.has(row.id)) continue;
     const failed = failures.get(row.id) ?? 0;
     const wait = Math.max(source.intervalSeconds, failed ? waitAfter(failed) : 0);
     // A clock that was set back leaves the last poll in the future, so a long way ahead is as due as a long way behind.
