@@ -363,6 +363,13 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 }
 /* Two lines of colors above the graph, whatever is in them. More would push the bars down from under the finger that picked one. */
 .time-chart { --readout: 44px; }
+/* The first click on a bar pins it and the second goes to its days, so only the pinned bar shows the hand.
+   The picked bar stands out by the others fading. While one is pinned, the bar under the mouse fades less. */
+.time-bar { cursor: default; border-radius: 8px; }
+.time-bar[data-goes] { cursor: pointer; }
+.time-fill { transition: opacity .12s; }
+.time-fill[data-dim] { opacity: .4; }
+@media (hover: hover) { .time-chart[data-pinned] .time-bar:hover > .time-fill[data-dim] { opacity: .7; } }
 /* Icons, not words, so the toggle leaves the title and the readout their room. */
 .time-chart .segmented > button { min-height: 32px; padding: 5px 11px; }
 @container (max-width: 400px) { .time-chart[data-crowded] { --readout: 66px; } }

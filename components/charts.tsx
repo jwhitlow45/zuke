@@ -80,18 +80,19 @@ const ViewIcon = ({ d, name }: { d: string; name: string }) => (
 );
 
 /**
- * `hrefFor` is where a bar leads. A mouse goes there with a click, since
- * hovering already shows the numbers. A finger first picks a bar to read, and
- * then goes there with a second tap on it, or on the numbers. A drag never goes.
+ * `hrefFor` is where a bar leads. A mouse resting on a bar shows its numbers,
+ * and a click pins the bar, so it stays picked while the cards below are read.
+ * A finger picks and pins with one tap. A second click or tap on the pinned bar,
+ * or on its numbers, goes. A drag never goes.
  * `onPick` hears which bar is picked, for other cards to show its days.
  */
 export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title: string; days: Day[]; goalSeconds: number; hrefFor?: (from: string, to: string) => string; onPick?: (bar: PickedBar | null) => void }) {
   const router = useRouter();
   const [active, setPicked] = useState<number | null>(null);
-  const press = useRef<{ x: number; was: number | null; moved: boolean; type: string } | null>(null);
-  // Only a bar a mouse is resting on lets go when the mouse leaves. After a tap, Safari can tell a scroll as a mouse
-  // leaving, and the bar picked by the finger should stay while its cards are read.
-  const hovered = useRef(false);
+  // A pinned bar stays picked as the pointer moves on or leaves. Only an unpinned one follows a resting mouse.
+  // A tap pins too, since Safari can tell a scroll after it as a mouse leaving.
+  const [pinned, setPinned] = useState(false);
+  const press = useRef<{ x: number; was: number | null; moved: boolean } | null>(null);
   const [table, setTable] = useState(false);
   const data = buckets(days);
   const daily = days.length <= 31;
@@ -126,16 +127,18 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
   // A tap anywhere but those cards puts the legend back.
   const isPicked = active !== null;
   const unpick = useRef(() => {});
-  unpick.current = () => setActive(null);
+  unpick.current = () => { setPinned(false); setActive(null); };
   useEffect(() => {
     if (!isPicked) return;
     const away = (e: Event) => { if (!figure.current?.contains(e.target as Node) && !(e.target as Element).closest?.("[data-follows-pick]")) unpick.current(); };
+    const escape = (e: KeyboardEvent) => { if (e.key === "Escape") unpick.current(); };
     document.addEventListener("click", away);
-    return () => document.removeEventListener("click", away);
+    document.addEventListener("keydown", escape);
+    return () => { document.removeEventListener("click", away); document.removeEventListener("keydown", escape); };
   }, [isPicked]);
 
   return (
-    <figure ref={figure} className="time-chart" data-crowded={shown.length + Number(left.length > 0) + Number(goal > 0) > 6 || undefined} data-picked={(picked && !table) || undefined}>
+    <figure ref={figure} className="time-chart" data-crowded={shown.length + Number(left.length > 0) + Number(goal > 0) > 6 || undefined} data-picked={(picked && !table) || undefined} data-pinned={(pinned && !table) || undefined}>
       {/* Clear of the key below, which would otherwise crowd the toggle. */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 10 }}>
         <h2 style={{ fontSize: 17, whiteSpace: "nowrap" }}>{title}</h2>
@@ -145,7 +148,7 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
           ) : <><strong>{duration(totalOf(picked))}</strong> <span style={{ color: C.muted }}>{picked.label}</span></>)}
         </span>
         <Segmented
-          label="Show as" value={table} onChange={(t) => { setTable(t); setActive(null); }} style={{ flex: "none" }}
+          label="Show as" value={table} onChange={(t) => { setTable(t); unpick.current(); }} style={{ flex: "none" }}
           options={[{ value: false, label: <ViewIcon d={BARS} name="Graph" /> }, { value: true, label: <ViewIcon d={ROWS} name="Table" /> }]}
         />
       </div>
@@ -193,7 +196,7 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
             <Legend shown={shown.length || left.length ? shown : ["watching"]} left={left} goal={goal} />
           )}
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", columnGap: 8 }} onPointerLeave={(e) => { if (e.pointerType === "mouse" && hovered.current) setActive(null); }}>
+        <div style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", columnGap: 8 }} onPointerLeave={(e) => { if (e.pointerType !== "mouse") return; press.current = null; if (!pinned) setActive(null); }}>
           <div style={{ position: "relative", width: 32, height: HEIGHT, fontSize: 12, color: C.muted, fontVariantNumeric: "tabular-nums" }}>
             {/* The lines between hours need no label once there is an hour to read them against. */}
             {ticks.filter((t) => top < 3600 || t % 3600 === 0).map((t) => (
@@ -207,8 +210,16 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
             {/* Up and down still scrolls the page. Sideways belongs to the bars. */}
             <div
               style={{ position: "absolute", inset: 0, display: "flex", touchAction: "pan-y" }}
-              onPointerDown={(e) => { press.current = { x: e.clientX, was: active, moved: false, type: e.pointerType }; hovered.current = e.pointerType === "mouse"; follow(e); }}
-              onPointerMove={(e) => { if (press.current && Math.abs(e.clientX - press.current.x) > 8) press.current.moved = true; if (!press.current) hovered.current = e.pointerType === "mouse"; follow(e); }}
+              onPointerDown={(e) => { press.current = { x: e.clientX, was: pinned ? active : null, moved: false }; if (!pinned) follow(e); }}
+              onPointerMove={(e) => {
+                const p = press.current;
+                if (p && Math.abs(e.clientX - p.x) > 8) p.moved = true;
+                // A drag carries the pick along, even off a pinned bar. A mouse only passing over leaves a pinned bar be.
+                if (p ? p.moved || !pinned : !pinned) follow(e);
+              }}
+              onPointerUp={() => { if (press.current?.moved) { press.current = null; setPinned(true); } }}
+              // The page scrolled instead. A bar picked only by landing on it is let go.
+              onPointerCancel={() => { press.current = null; if (!pinned) setActive(null); }}
             >
               {data.map((d, i) => (
                 <button
@@ -219,14 +230,16 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
                   onClick={(e) => {
                     const p = press.current;
                     press.current = null;
-                    setActive(i);
                     // A key press has no pointer, and a click from one has a detail of 0.
-                    const go = e.detail === 0 || (p && !p.moved && (p.type === "mouse" || p.was === i));
-                    if (go && hrefFor) router.push(hrefFor(d.key, d.last));
+                    if (hrefFor && (e.detail === 0 || (p && !p.moved && p.was === i))) return router.push(hrefFor(d.key, d.last));
+                    setActive(i);
+                    setPinned(true);
                   }}
-                  style={{ flex: 1, minWidth: 0, border: 0, padding: 0, background: active === i ? C.sunken : "none", display: "flex", flexDirection: "column", justifyContent: "flex-end", alignItems: "center" }}
+                  className="time-bar"
+                  data-goes={(pinned && active === i && Boolean(hrefFor)) || undefined}
+                  style={{ flex: 1, minWidth: 0, border: 0, padding: 0, background: "none", display: "flex", flexDirection: "column", justifyContent: "flex-end", alignItems: "center" }}
                 >
-                  <span className="grow-up" style={{ animationDelay: `${Math.round((i / data.length) * 260)}ms`, display: "flex", flexDirection: "column", width: "calc(100% - 2px)", maxWidth: 24, height: `${((totalOf(d) + totalOf(d.uncounted)) / top) * 100}%`, gap: 2, borderRadius: "4px 4px 0 0", overflow: "hidden", opacity: isPicked && active !== i ? 0.4 : 1, transition: "opacity .12s" }}>
+                  <span className="grow-up time-fill" data-dim={(isPicked && active !== i) || undefined} style={{ animationDelay: `${Math.round((i / data.length) * 260)}ms`, display: "flex", flexDirection: "column", width: "calc(100% - 2px)", maxWidth: 24, height: `${((totalOf(d) + totalOf(d.uncounted)) / top) * 100}%`, gap: 2, borderRadius: "4px 4px 0 0", overflow: "hidden" }}>
                     {[...left].reverse().map((c) => d.uncounted?.[c] ? <span key={`left ${c}`} style={{ flex: `${d.uncounted[c]} 0 0`, minHeight: 1, background: muted(CATEGORY_COLOR[c]) }} /> : null)}
                     {[...shown].reverse().filter((c) => d[c] > 0).map((c) => (
                       <span key={c} style={{ flex: `${d[c]} 0 0`, minHeight: 1, background: CATEGORY_COLOR[c] }} />
@@ -265,7 +278,7 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
 const HEAT = [{ from: 1, label: "under 30m" }, { from: 1800, label: "30m" }, { from: 3600, label: "1h" }, { from: 7200, label: "2h or more" }];
 const heatLevel = (seconds: number) => HEAT.filter((h) => seconds >= h.from).length;
 
-/** Days lead where `hrefFor` says, as the bars of TimeChart do: a click with a mouse, or a second tap with a finger. */
+/** Days lead where `hrefFor` says: a click with a mouse, or a second tap with a finger. */
 export function YearMap({ year, hrefFor }: { year: { day: string; seconds: number }[]; hrefFor?: (day: string) => string }) {
   const router = useRouter();
   const scroller = useRef<HTMLDivElement>(null);
