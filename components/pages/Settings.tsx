@@ -103,20 +103,23 @@ export function Counting({ choices, show }: { choices: Choice[]; show: boolean }
   const [shown, setShown] = useState(show);
   // Only what changed is sent, so a page left open cannot undo what was chosen on another device.
   const unsent = useRef<Choice[]>([]);
-  const { save, saved, error } = useSaver(async (body: { show_uncounted?: boolean }) => {
-    const counting = unsent.current;
+  const unsentShow = useRef<boolean>(undefined);
+  const { save, saved, error } = useSaver(async () => {
+    const counting = unsent.current, show_uncounted = unsentShow.current;
     unsent.current = [];
+    unsentShow.current = undefined;
     try {
-      await api("settings", { body: { ...body, counting } });
+      await api("settings", { body: { show_uncounted, counting } });
     } catch (err) {
       unsent.current = [...counting.filter((c) => !unsent.current.some((u) => samePart(u, c))), ...unsent.current];
+      unsentShow.current ??= show_uncounted;
       throw err;
     }
   });
   const change = (choice: Choice) => {
     setList((old) => old.map((c) => (samePart(c, choice) ? choice : c)));
     unsent.current = [...unsent.current.filter((c) => !samePart(c, choice)), choice];
-    save({ show_uncounted: shown });
+    save(undefined);
   };
   const toggle = (c: Choice, label: ReactNode) => (
     <label className="switch-row">
@@ -145,7 +148,7 @@ export function Counting({ choices, show }: { choices: Choice[]; show: boolean }
       <Card style={{ padding: "6px 16px" }}>
         <label className="switch-row">
           <span>Show uncounted sources in{"\u00a0"}graphs<span style={{ display: "block", fontSize: 13, color: C.muted }}>In muted colors, never in{"\u00a0"}totals</span></span>
-          <input type="checkbox" role="switch" className="switch" checked={shown} onChange={(e) => { setShown(e.target.checked); save({ show_uncounted: e.target.checked }); }} />
+          <input type="checkbox" role="switch" className="switch" checked={shown} onChange={(e) => { setShown(e.target.checked); unsentShow.current = e.target.checked; save(undefined); }} />
         </label>
       </Card>
       <span role="status" style={{ fontSize: 13, color: C.good, minHeight: 20 }}>{saved && "Saved"}</span>
