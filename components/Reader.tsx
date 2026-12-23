@@ -5,7 +5,7 @@ import type { DeckChoice } from "@/lib/decks";
 import type { LookupResult } from "@/lib/dictionary";
 import { clock } from "@/lib/format";
 import { cut, matchedRange } from "@/lib/matched";
-import { markerFor, sameWord, writtenInKana, type KnownWord, type Marker, type Part } from "@/lib/known";
+import { markerFor, sameWord, videoOf, writtenInKana, type KnownWord, type Marker, type Part } from "@/lib/known";
 import { hasDictionary, languageName, usesLatinScript } from "@/lib/languages";
 import { lineAt } from "@/lib/subtitles";
 import { C } from "@/lib/theme";
@@ -196,9 +196,10 @@ function useTextSize() {
 
 const MARKS_KEY = "zuke-mark-saved";
 
-/** Every saved word of this language, and whether to mark them. */
-function useKnownWords(language: string) {
+/** Every saved word of this language, and which of them to mark in this video. */
+function useKnownWords(language: string, video: string | null) {
   const [known, setKnown] = useState<KnownWord[]>([]);
+  const [everywhere, setEverywhere] = useState(true);
   const [marks, setMarks] = useState(true);
   useEffect(() => setMarks(localStorage.getItem(MARKS_KEY) !== "off"), []);
   const latest = useRef(0);
@@ -207,13 +208,14 @@ function useKnownWords(language: string) {
   const load = useCallback(() => {
     const request = ++latest.current;
     // Only decoration depends on it, so a failure is not worth a message.
-    api<{ words: KnownWord[] }>(`words?language=${language}`).then((r) => { if (request === latest.current) setKnown(r.words); }, () => {});
+    api<{ words: KnownWord[]; everywhere: boolean }>(`words?language=${language}`).then((r) => { if (request === latest.current) { setKnown(r.words); setEverywhere(r.everywhere); } }, () => {});
   }, [language]);
   // Again on every return to the video, because words can be removed on another page meanwhile.
   const shown = useShown();
   useEffect(() => { if (shown && hasDictionary(language)) load(); }, [shown, language, load]);
   const toggleMarks = () => setMarks((on) => { localStorage.setItem(MARKS_KEY, on ? "off" : "on"); return !on; });
-  return { known, change, load, marks, toggleMarks };
+  const marked = useMemo(() => (everywhere ? known : known.filter((k) => video && k.videos.includes(video))), [everywhere, known, video]);
+  return { known, change, load, marked, marks, toggleMarks };
 }
 
 /** Says which app and deck, in a select's value. */
@@ -302,9 +304,10 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
   const [saveError, setSaveError] = useState<string | null>(null);
   const text = useTextSize();
   const canLookUp = hasDictionary(language);
-  const { known, change: changeKnown, load: loadKnown, marks, toggleMarks } = useKnownWords(language);
+  const thisVideo = useMemo(() => (lines?.[0] ? videoOf(cite(lines[0]).url) : null), [lines, cite]);
+  const { known, change: changeKnown, load: loadKnown, marked, marks, toggleMarks } = useKnownWords(language, thisVideo);
   const decks = useWordDecks(language, canLookUp);
-  const marker = useMemo(() => (marks && known.length ? markerFor(known, language) : null), [marks, known, language]);
+  const marker = useMemo(() => (marks && marked.length ? markerFor(marked, language) : null), [marks, marked, language]);
   const segmenter = useMemo(() => (typeof Intl.Segmenter === "function" ? new Intl.Segmenter(language, { granularity: "word" }) : null), [language]);
   const current = lines ? lines.findLastIndex((l) => l.start <= position + 0.15) : -1;
 
@@ -494,7 +497,7 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
       const sentence = (picked!.index < back ? (lines![picked!.line - 1]?.text ?? "") : "") + line.text + (runsOn ? following(lines!, picked!.line, across) : "");
       const meaning = r.senses.slice(0, 3).map((s) => s.glosses.join("; ")).join("\n");
       const { id } = await api<{ id: string }>("words", { body: { language, word: r.word, reading: r.reading, meaning, sentence, matched: r.matched, ...cite(line), deck: decks.deck } });
-      changeKnown((all) => [...all, { ids: [id], word: r.word, reading: r.reading, kana: writtenInKana(r.matched), pos: r.senses.flatMap((s) => s.pos), forms: [] }]);
+      changeKnown((all) => [...all, { ids: [id], word: r.word, reading: r.reading, kana: writtenInKana(r.matched), pos: r.senses.flatMap((s) => s.pos), forms: [], videos: thisVideo ? [thisVideo] : [] }]);
       // The rules for Japanese are here already. For the rest, only the server knows the other forms of a word.
       if (language !== "ja") loadKnown();
     } catch (err) {
@@ -587,7 +590,7 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
           </div>
           <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", flex: "none" }}>
             {tools}
-            {known.length > 0 && lines && (
+            {marked.length > 0 && lines && (
               <button type="button" className="round" aria-label="Highlight saved words" title="Highlight saved words" aria-pressed={marks} onClick={toggleMarks}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 11l7.5-7.5a1.8 1.8 0 0 1 2.5 0l1.5 1.5a1.8 1.8 0 0 1 0 2.5L13 15M9 11l4 4M9 11l-1.5 3.5 2 2L13 15" /><path className="marker-line" d="M4 21h16" /></svg>
               </button>

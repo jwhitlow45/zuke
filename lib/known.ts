@@ -1,5 +1,6 @@
 import { classMatches, deinflect, isJapanese, toHiragana } from "./japanese";
 import { candidates, lookupKey, unspaced } from "./spelling";
+import { youtubeIds } from "./youtubeIds";
 
 /** Finding saved words in a transcript, in whatever form they appear there. No server code: it runs while a page is drawn. */
 
@@ -14,7 +15,17 @@ export type KnownWord = {
   pos: string[];
   /** Other spellings, as `lookupKey` writes them. Japanese has rules for those instead. */
   forms: string[];
+  /** The videos it was saved from, as `videoOf` names them. */
+  videos: string[];
 };
+
+/** Names the video a saved word's link leads to, whichever moment it opens at and whatever address Zuke had when it was saved. */
+export function videoOf(link: string | null): string | null {
+  if (!link || !URL.canParse(link)) return null;
+  const { pathname, searchParams } = new URL(link);
+  const [connection, id] = [searchParams.get("c"), searchParams.get("id")];
+  return youtubeIds(link)?.video ?? (pathname === "/watch" && connection && id ? `${connection}/${id}` : null);
+}
 
 const readings = (reading: string | null) => reading?.split("、") ?? [];
 

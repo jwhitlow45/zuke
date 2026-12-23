@@ -11,7 +11,7 @@ import { ICON, Icon } from "./Icon";
 import { SaveFile } from "./SaveFile";
 import { Chevron, PageTitle } from "./ui";
 
-type Summary = { broken: string | null; choices: number; shortcuts: number; decks: string | null; people: number; uncounted: number };
+type Summary = { broken: string | null; choices: number; shortcuts: number; decks: string | null; people: number; uncounted: number; everywhere: boolean };
 
 const Row = ({ href, label, value, current }: { href: string; label: string; value?: ReactNode; current: boolean }) => (
   <li>
@@ -42,6 +42,7 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
             (SELECT count(*)::int FROM api_tokens WHERE user_id = $1) AS shortcuts,
             (SELECT string_agg(name, ', ' ORDER BY created_at) FROM connections WHERE user_id = $1 AND type = ANY($2::text[])) AS decks,
             (SELECT count(*)::int FROM uncounted WHERE user_id = $1) AS uncounted,
+            (SELECT highlight_everywhere FROM users WHERE id = $1) AS everywhere,
             (SELECT count(*)::int FROM users) AS people`,
     [user.id, WITH_DECKS],
   ))!;
@@ -65,6 +66,7 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
           {row("/settings/counting", "What counts", s.uncounted ? `${s.uncounted} left out` : "Everything")}
           {row("/settings/choices", "Language choices", s.choices ? `${s.choices} remembered` : "None yet")}
           {row("/settings/decks", "Flash card decks", s.decks ?? "None yet")}
+          {row("/settings/highlights", "Highlighted words", s.everywhere ? "All videos" : "Where saved")}
           {row("/settings/shortcuts", "Phone shortcuts", s.shortcuts ? plural(s.shortcuts, "token") : "None yet")}
           {row("/settings/time", "Time zone", user.timezone.split("/").at(-1)!.replaceAll("_", " "))}
           {row("/settings/today", "Today's range", RANGE_LABELS[user.today_range])}

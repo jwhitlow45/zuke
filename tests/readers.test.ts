@@ -10,7 +10,7 @@ import { dayStart, localDay, readDate, wallClock, zonedTime } from "../lib/time"
 import { chooseTrack, readJson3 } from "../lib/transcripts";
 import { isoDurationSeconds, readPlayerResponse, youtubeIds } from "../lib/youtube";
 import { pageForLink, startSeconds } from "../lib/youtubeIds";
-import { markerFor, sameWord, type KnownWord } from "../lib/known";
+import { markerFor, sameWord, videoOf, type KnownWord } from "../lib/known";
 import { steady } from "../lib/steady";
 
 describe("files", () => {
@@ -191,7 +191,12 @@ describe("Japanese", () => {
 });
 
 describe("saved words in a transcript", () => {
-  const saved = (word: string, reading: string | null, pos: string, more: Partial<KnownWord> = {}): KnownWord => ({ ids: ["1"], word, reading, kana: false, pos: pos.split(" "), forms: [], ...more });
+  it("knows the video a word was saved from, whatever moment and address the link has", () => {
+    assert.equal(videoOf("https://www.youtube.com/watch?v=abcdefghijk&t=12s"), "abcdefghijk");
+    assert.equal(videoOf("https://zuke.example.com/watch?c=plex&id=42&t=9"), videoOf("http://localhost:3939/watch?c=plex&id=42"));
+    for (const other of ["https://example.com/a", "https://www.youtube.com/playlist?list=PL0123456789", "not a link", null]) assert.equal(videoOf(other), null);
+  });
+  const saved = (word: string, reading: string | null, pos: string, more: Partial<KnownWord> = {}): KnownWord => ({ ids: ["1"], word, reading, kana: false, pos: pos.split(" "), forms: [], videos: [], ...more });
   const mark = (line: string, words: KnownWord[], language = "ja") => {
     const parts = [...new Intl.Segmenter(language, { granularity: "word" }).segment(line)].map((s) => ({ text: s.segment, index: s.index, isWord: Boolean(s.isWordLike) }));
     const marked = markerFor(words, language)(line, parts);

@@ -193,6 +193,20 @@ export function TodayRange({ user }: { user: User }) {
   );
 }
 
+export function Highlights({ everywhere }: { everywhere: boolean }) {
+  const [chosen, setChosen] = useState(everywhere);
+  const { save, saved, error } = useSaver((body: { highlight_everywhere: boolean }) => api("settings", { body }));
+  return (
+    <Card>
+      <div style={stack}>
+        <Segmented fill label="Highlight a saved word in" value={chosen} onChange={(on) => { setChosen(on); save({ highlight_everywhere: on }); }} options={[{ value: true, label: "All videos" }, { value: false, label: "Only where it was saved" }]} />
+        <span role="status" style={{ fontSize: 13, color: C.good, minHeight: 20, marginTop: -6 }}>{saved && "Saved"}</span>
+        {error && <Notice tone="error">{error}</Notice>}
+      </div>
+    </Card>
+  );
+}
+
 export function TwoFactor({ user, required, must, onDone }: { user: User; required: boolean; must: boolean; onDone?: () => void }) {
   const router = useRouter();
   const [setup, setSetup] = useState<{ secret: string; url: string; qr: string } | null>(null);

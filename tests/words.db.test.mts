@@ -775,10 +775,12 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
   it("says how to recognize saved words, once for each word", async () => {
     await query("INSERT INTO dictionary_entries (id, common, data) VALUES (1, true, $1), (2, false, $2)", [JSON.stringify({ kanji: ["食べる"], kana: ["たべる"], senses: [{ pos: ["v1", "vt"] }, { pos: ["v1"] }] }), JSON.stringify({ kanji: ["食べる"], kana: ["ほか"], senses: [{ pos: ["n"] }] })]);
     await query("INSERT INTO dictionary_terms (term, entry_id) VALUES ('食べる', 1), ('食べる', 2)");
-    await saveWord(userId, { language: "ja", word: "食べる", reading: "たべる", sentence: "たべた", matched: "たべた" });
+    await saveWord(userId, { language: "ja", word: "食べる", reading: "たべる", sentence: "たべた", matched: "たべた", url: "http://localhost:3939/watch?c=plex&id=42&t=9" });
     await saveWord(userId, { language: "es", word: "hablar", sentence: "Hablaba" });
     const known = (await knownWords(userId, "ja")).find((k) => k.word === "食べる")!;
     assert.deepEqual([known.ids.length, known.pos.toSorted(), known.kana], [2, ["v1", "vt"], true]);
+    // The first one was saved from a link that names no video.
+    assert.deepEqual(known.videos, ["plex/42"]);
     assert.deepEqual((await knownWords(userId, "es")).find((k) => k.word === "hablar")!.forms, ["hablaba"]);
     assert.deepEqual(await knownWords(userId, "fr"), []);
   });

@@ -287,6 +287,7 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       if (body.changes !== undefined) await auth.changeLanguages(user.id, body.changes);
       if (body.counting !== undefined) await setCounting(user.id, body.counting);
       if (typeof body.show_uncounted === "boolean") await query("UPDATE users SET show_uncounted = $2 WHERE id = $1", [user.id, body.show_uncounted]);
+      if (typeof body.highlight_everywhere === "boolean") await query("UPDATE users SET highlight_everywhere = $2 WHERE id = $1", [user.id, body.highlight_everywhere]);
       if (body.today_range !== undefined) {
         if (!isRange(body.today_range)) throw new InvalidInput("Choose 7, 30, or 90 days, or a year.");
         await query("UPDATE users SET today_range = $2 WHERE id = $1", [user.id, body.today_range]);
@@ -554,7 +555,8 @@ export async function GET(req: NextRequest, { params }: Context) {
       case "words": {
         const language = normalizeLanguage(search.get("language"));
         if (!language) throw new InvalidInput("Choose a language.");
-        return json({ words: await knownWords(user.id, language) });
+        const [words, settings] = await Promise.all([knownWords(user.id, language), one<{ everywhere: boolean }>("SELECT highlight_everywhere AS everywhere FROM users WHERE id = $1", [user.id])]);
+        return json({ words, everywhere: settings!.everywhere });
       }
       case "words.csv": {
         const words = await listWords(user.id, 100_000);

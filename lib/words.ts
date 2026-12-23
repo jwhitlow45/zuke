@@ -3,7 +3,7 @@ import type { SavedWord } from "./cards";
 import { open } from "./connections";
 import { query, one, transaction } from "./db";
 import { InvalidInput, webUrl } from "./entries";
-import { sameWord, writtenInKana, type KnownWord } from "./known";
+import { sameWord, videoOf, writtenInKana, type KnownWord } from "./known";
 import { normalizeLanguage } from "./languages";
 import { CATALOG, WITH_DECKS } from "./sources/catalog";
 import { SOURCES } from "./sources";
@@ -77,11 +77,12 @@ export const wordDecks = (userId: string) =>
 
 /** Everything needed to recognize the saved words of one language in a transcript. */
 export async function knownWords(userId: string, language: string): Promise<KnownWord[]> {
-  const rows = await query<{ id: string; word: string; reading: string | null; matched: string | null }>(
-    "SELECT id, word, reading, matched FROM saved_words WHERE user_id = $1 AND language = $2 ORDER BY created_at", [userId, language],
+  const rows = await query<{ id: string; word: string; reading: string | null; matched: string | null; url: string | null }>(
+    "SELECT id, word, reading, matched, url FROM saved_words WHERE user_id = $1 AND language = $2 ORDER BY created_at", [userId, language],
   );
   const known = [...Map.groupBy(rows, (r) => `${r.word}/${r.reading ?? ""}`).values()].map((copies): KnownWord => ({
     ids: copies.map((c) => c.id), word: copies[0]!.word, reading: copies[0]!.reading, kana: copies.some((c) => c.matched !== null && writtenInKana(c.matched)), pos: [], forms: [],
+    videos: [...new Set(copies.flatMap((c) => videoOf(c.url) ?? []))],
   }));
   if (known.length === 0) return known;
   if (language === "ja") {

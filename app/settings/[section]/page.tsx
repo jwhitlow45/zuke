@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { Decks } from "@/components/pages/Decks";
-import { Counting, NoPassword, Password, People, Rules, SignOut, SingleSignOn, Time, TodayRange, Tokens, TwoFactor, type Member, type Rule, type Token } from "@/components/pages/Settings";
+import { Counting, Highlights, NoPassword, Password, People, Rules, SignOut, SingleSignOn, Time, TodayRange, Tokens, TwoFactor, type Member, type Rule, type Token } from "@/components/pages/Settings";
 import { SettingsFrame } from "@/components/SettingsFrame";
 import { Shell } from "@/components/Shell";
 import { shownName } from "@/components/ssoNotice";
@@ -50,6 +50,10 @@ const SECTIONS: Record<string, Section> = {
         </div>
       );
     },
+  },
+  highlights: {
+    title: "Highlighted words", note: "Which videos highlight a saved word in their transcript and subtitles.",
+    show: async (user) => <Highlights everywhere={(await one<{ everywhere: boolean }>("SELECT highlight_everywhere AS everywhere FROM users WHERE id = $1", [user.id]))!.everywhere} />,
   },
   shortcuts: {
     title: "Phone shortcuts", note: "Open or log something from another app.",
