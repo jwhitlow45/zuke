@@ -113,7 +113,8 @@ services:
 
   worker-dev:
     <<: *dev
-    command: node_modules/.bin/tsx watch worker/index.ts
+    # The site reads .env.local by itself. Without the same APP_SECRET, the worker cannot read the tokens it saves.
+    command: node_modules/.bin/tsx watch --env-file-if-exists=.env.local worker/index.ts
     ports: []
 
 volumes:
