@@ -111,3 +111,12 @@ test("a phrase counts as its words", { skip }, async () => {
   for (const term of ["雨が降る", "あめがふる"]) await query("INSERT INTO dictionary_terms (term, entry_id) VALUES ($1, 9)", [term]);
   assert.deepEqual((await wordsSaid([{ text: "雨が降る" }])).map((w) => w.word), ["雨", "降る"]);
 });
+
+test("two words the tokenizer does not know are two words, and a set form says nothing about its verb", { skip }, async () => {
+  for (const [id, kanji, kana, pos] of [[11, [], ["モフモン"], "n"], [12, [], ["ゲロッパ"], "n"], [13, ["行く"], ["いく"], "v5k-s"], [14, ["行かん"], ["いかん"], "exp"]] as const) {
+    await query("INSERT INTO dictionary_entries (id, common, data) VALUES ($1, true, $2)", [id, JSON.stringify({ kanji, kana, senses: [{ pos: [pos], notes: [], glosses: ["x"] }] })]);
+    for (const term of [...kanji, ...kana]) await query("INSERT INTO dictionary_terms (term, entry_id) VALUES ($1, $2)", [term, id]);
+  }
+  assert.deepEqual((await wordsSaid([{ text: "モフモンがゲロッパを食べた" }])).map((w) => w.word), ["モフモン", "ゲロッパ", "食べる"]);
+  assert.deepEqual((await wordsSaid([{ text: "行かん。" }, { text: "行く。" }, { text: "行った。" }])).map((w) => [w.word, w.spots.length / 3]), [["行く", 2], ["行かん", 1]]);
+});

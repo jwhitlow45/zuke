@@ -12,6 +12,7 @@ node_modules
 .next
 dist
 backups
+books
 out
 *.tsbuildinfo
 *.md

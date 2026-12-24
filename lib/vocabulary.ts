@@ -1,3 +1,4 @@
+import { chapterKey } from "./bookText";
 import { InvalidInput } from "./entries";
 import { one, query, transaction } from "./db";
 import { dictionaryReady, lookupAt, type LookupResult } from "./dictionary";
@@ -6,14 +7,14 @@ import { openLibrary, transcriptKey } from "./media";
 import type { Line } from "./transcripts";
 
 /**
- * Which words are said in a video, and which of them somebody knows.
+ * Which words are said in a video or written in a book, and which of them somebody knows.
  *
  * Only Japanese for now. Its dictionary numbers every word the same way in each
  * version, so 居る on a card and いる in a line count as one word.
  */
 
 /** Goes up when the words of a transcript would come out differently. */
-const VERSION = 2;
+const VERSION = 3;
 
 /** `line`, `from`, and `length`, for each time it is said, one after another. */
 type Spots = number[];
@@ -42,11 +43,13 @@ function wordAt(results: LookupResult[], tokens: Token[], unit: Unit, done: numb
   return word ?? results.find((r) => reach(r)[0] >= done);
 }
 
+type Word = Omit<Said, "spots">;
+/** What a word turned out to be where it came up first. Asking again each time would take ten times as long. */
+type Met = Map<string, { word: Word; matched: string; within: boolean }[]>;
+
 /** Every word said in these lines, the most frequent first. */
-export async function wordsSaid(lines: Pick<Line, "text">[]): Promise<Said[]> {
+export async function wordsSaid(lines: Pick<Line, "text">[], met: Met = new Map()): Promise<Said[]> {
   const said = new Map<number, Said>();
-  /** What a word turned out to be where it came up first. Asking again each time would take ten times as long. */
-  const met = new Map<string, { result: LookupResult; matched: string; within: boolean }[]>();
   for (const [number, { text }] of lines.entries()) {
     const line = text.normalize("NFC");
     if (line.length !== text.length) continue;
@@ -55,7 +58,8 @@ export async function wordsSaid(lines: Pick<Line, "text">[]): Promise<Said[]> {
     for (const unit of words) {
       const head = unit.tokens[0]!;
       if (unit.start < done || !counts(head, tokens[tokens.indexOf(head) - 1])) continue;
-      const key = `${head.base}/${head.pos}/${head.detail}`, before = met.get(key) ?? [];
+      // A word the tokenizer does not know has no base, and two of those are not the same word.
+      const key = `${head.base === "*" ? head.surface : head.base}/${head.pos}/${head.detail}`, before = met.get(key) ?? [];
       let found = before.find((m) => m.within || line.startsWith(m.matched, unit.start));
       let spot: [from: number, length: number] = [unit.start, found?.within ? unit.end - unit.start : (found?.matched.length ?? 0)];
       if (!found) {
@@ -63,38 +67,55 @@ export async function wordsSaid(lines: Pick<Line, "text">[]): Promise<Said[]> {
         const result = wordAt(results, tokens, unit, done);
         if (!result) continue;
         const from = unit.start - (result.back ?? 0);
-        found = { result, matched: result.matched, within: from === unit.start && result.matched.length <= unit.end - unit.start };
+        // 行かん has an entry of its own, which says nothing about the next 行く.
+        const itself = result.word === head.base || Boolean(result.reading?.split("、").includes(head.base));
+        found = { word: { id: result.id, word: result.word, reading: result.reading, meaning: result.senses[0]?.glosses.join("; ") ?? "" }, matched: result.matched, within: itself && from === unit.start && result.matched.length <= unit.end - unit.start };
         spot = [from, result.matched.length];
         // One that began before this word says nothing about it standing elsewhere.
         if (from === unit.start) met.set(key, [...before, found]);
       }
       done = spot[0] + spot[1];
-      const { id, word, reading, senses } = found.result;
-      const entry = said.get(id) ?? { id, word, reading, meaning: senses[0]?.glosses.join("; ") ?? "", spots: [] };
+      const entry = said.get(found.word.id) ?? { ...found.word, spots: [] };
       entry.spots.push(number, ...spot);
-      said.set(id, entry);
+      said.set(found.word.id, entry);
     }
   }
   return [...said.values()].sort((a, b) => b.spots.length - a.spots.length);
 }
 
+/** Everything that has lines of text: transcripts, and the chapters of books. `read` is what somebody has read of a chapter. */
+export const TEXTS = `(
+  SELECT media_key, language, lines, shift, fetched_at, NULL::int4multirange AS read FROM transcripts
+  UNION ALL SELECT c.media_key, b.language, c.lines, 0, c.made_at, c.read FROM book_chapters c JOIN books b ON b.id = c.book_id)`;
+
 const working = new Map<string, Promise<void>>();
+
+/** Whether the list of a text's words is made. Undefined where there is no such text. */
+const isMade = async (key: string) => (await one<{ done: boolean }>(
+  `SELECT v.media_key IS NOT NULL AS done FROM ${TEXTS} t LEFT JOIN vocabularies v ON v.media_key = t.media_key AND v.made_from = t.fetched_at AND v.version = $2 WHERE t.media_key = $1`, [key, VERSION],
+))?.done;
 
 /** Makes the list of a transcript's words, unless there is one already. */
 export async function prepareVocabulary(key: string): Promise<void> {
-  const row = await one<{ fetched_at: Date; done: boolean }>(
-    "SELECT t.fetched_at, v.media_key IS NOT NULL AS done FROM transcripts t LEFT JOIN vocabularies v ON v.media_key = t.media_key AND v.made_from = t.fetched_at AND v.version = $2 WHERE t.media_key = $1", [key, VERSION],
-  );
-  if (!row || row.done) return;
+  if ((await isMade(key)) !== false) return;
   const work = working.get(key) ?? make(key).finally(() => working.delete(key));
   working.set(key, work);
   await work;
 }
 
+/** A book uses the same words in each of its chapters, which makes all after the first take a fraction of the time. */
+let sameBook: { id: string; met: Met } | null = null;
+function metBefore(key: string): Met | undefined {
+  const [kind, id] = key.split(":");
+  if (kind !== "book") return undefined;
+  if (sameBook?.id !== id) sameBook = { id: id!, met: new Map() };
+  return sameBook!.met;
+}
+
 async function make(key: string) {
   // As text, since JavaScript's dates drop the microseconds.
-  const { lines, made_from } = (await one<{ lines: Line[]; made_from: string }>("SELECT lines, fetched_at::text AS made_from FROM transcripts WHERE media_key = $1", [key]))!;
-  const words = await wordsSaid(lines);
+  const { lines, made_from } = (await one<{ lines: Line[]; made_from: string }>(`SELECT lines, fetched_at::text AS made_from FROM ${TEXTS} t WHERE media_key = $1`, [key]))!;
+  const words = await wordsSaid(lines, metBefore(key));
   await transaction(async (db) => {
     await db.query("INSERT INTO vocabularies (media_key, made_from, version) VALUES ($1, $2, $3) ON CONFLICT (media_key) DO UPDATE SET made_from = EXCLUDED.made_from, version = EXCLUDED.version", [key, made_from, VERSION]);
     await db.query("DELETE FROM vocabulary_words WHERE media_key = $1", [key]);
@@ -106,19 +127,25 @@ async function make(key: string) {
   });
 }
 
-/** For the worker: the next transcript that has no list yet. */
+/**
+ * For the worker: the next transcript that has no list yet, and after those the
+ * next chapter. A novel can take minutes, so the chapters somebody is about to
+ * read go first.
+ */
 export async function prepareNextVocabulary(): Promise<boolean> {
   if (!(await dictionaryReady("ja"))) return false;
-  const next = await one<{ media_key: string }>(
-    `SELECT t.media_key FROM transcripts t WHERE t.language = 'ja' AND NOT EXISTS (SELECT 1 FROM vocabularies v WHERE v.media_key = t.media_key AND v.made_from = t.fetched_at AND v.version = $1)
-     ORDER BY t.fetched_at DESC LIMIT 1`, [VERSION],
-  );
+  const missing = (key: string, made: string) => `NOT EXISTS (SELECT 1 FROM vocabularies v WHERE v.media_key = ${key} AND v.made_from = ${made} AND v.version = $1)`;
+  const next = (await one<{ media_key: string }>(`SELECT t.media_key FROM transcripts t WHERE t.language = 'ja' AND ${missing("t.media_key", "t.fetched_at")} ORDER BY t.fetched_at DESC LIMIT 1`, [VERSION]))
+    ?? (await one<{ media_key: string }>(
+      `SELECT c.media_key FROM book_chapters c JOIN books b ON b.id = c.book_id WHERE b.language = 'ja' AND c.letters > 0 AND ${missing("c.media_key", "c.made_at")}
+       ORDER BY c.number < b.chapter, COALESCE(b.read_at, b.added_at) DESC, c.number LIMIT 1`, [VERSION],
+    ));
   if (next) await prepareVocabulary(next.media_key);
   return Boolean(next);
 }
 
 export const forgetVocabularies = async () => {
-  await query("DELETE FROM vocabularies v WHERE NOT EXISTS (SELECT 1 FROM transcripts t WHERE t.media_key = v.media_key)");
+  await query("DELETE FROM vocabularies v WHERE NOT EXISTS (SELECT 1 FROM transcripts t WHERE t.media_key = v.media_key) AND NOT EXISTS (SELECT 1 FROM book_chapters c WHERE c.media_key = v.media_key)");
   await query("DELETE FROM vocabulary_words w WHERE NOT EXISTS (SELECT 1 FROM vocabularies v WHERE v.media_key = w.media_key)");
   await query("DELETE FROM learned_cards l WHERE NOT EXISTS (SELECT 1 FROM connections c WHERE c.id = l.connection_id)");
 };
@@ -130,29 +157,32 @@ const KNOWN = `COALESCE(
 
 export type VocabularyWord = Said & { known: boolean };
 
-/** The words of one video, or null when it has no transcript yet. */
-export async function vocabulary(userId: string, video: { youtube: string } | { connection: string; item: string }): Promise<VocabularyWord[] | null> {
+/** The words of one video, or null when it has no transcript yet. Those of a chapter are null until the worker has listed them, since a long one takes up to a minute. */
+export async function vocabulary(userId: string, video: { youtube: string } | { connection: string; item: string } | { book: string; chapter: number }): Promise<VocabularyWord[] | null> {
   // Whoever cannot open the server cannot see what is on it either.
   if ("connection" in video) await openLibrary(userId, video.connection);
-  const key = "youtube" in video ? `youtube:${video.youtube}:ja` : transcriptKey(video.connection, video.item, "ja");
-  if (!(await one("SELECT 1 FROM transcripts WHERE media_key = $1", [key])) || !(await dictionaryReady("ja"))) return null;
-  await prepareVocabulary(key);
+  if ("book" in video && !(await one("SELECT 1 FROM books WHERE id::text = $1 AND user_id = $2 AND language = 'ja'", [video.book, userId]))) return null;
+  const key = "youtube" in video ? `youtube:${video.youtube}:ja` : "book" in video ? chapterKey(video.book, video.chapter) : transcriptKey(video.connection, video.item, "ja");
+  if (!(await dictionaryReady("ja"))) return null;
+  if (!("book" in video)) await prepareVocabulary(key);
+  if (!(await isMade(key))) return null;
   return query<VocabularyWord>(`SELECT w.entry_id AS id, w.word, w.reading, w.meaning, w.spots, ${KNOWN} AS known FROM vocabulary_words w WHERE w.media_key = $2 ORDER BY cardinality(w.spots) DESC, w.spots[1], w.spots[2]`, [userId, key]);
 }
 
 /**
  * How much somebody knows of each of these videos, in percent. Left out are those whose words are not listed yet, and all
- * of them for somebody who knows no words at all, since 0% on every picture tells nobody anything.
+ * of them for somebody who knows no words at all, since 0% on every picture tells nobody anything. Keys that share one
+ * of the `names` are told together, such as the chapters of a book.
  */
-export async function shares(userId: string, keys: string[]): Promise<Map<string, number>> {
-  const rows = await query<{ media_key: string; share: number }>(
+export async function shares(userId: string, keys: string[], names = keys): Promise<Map<string, number>> {
+  const rows = await query<{ name: string; share: number }>(
     `WITH learned AS (SELECT DISTINCT l.entry_id FROM learned_cards l JOIN connections c ON c.id = l.connection_id WHERE c.user_id = $1 AND l.entry_id IS NOT NULL)
-     SELECT w.media_key, floor(100.0 * COALESCE(sum(cardinality(w.spots)) FILTER (WHERE COALESCE(k.known, l.entry_id IS NOT NULL)), 0) / sum(cardinality(w.spots)))::int AS share
-     FROM vocabulary_words w LEFT JOIN learned l ON l.entry_id = w.entry_id LEFT JOIN known_words k ON k.user_id = $1 AND k.entry_id = w.entry_id
-     WHERE w.media_key = ANY($2::text[]) AND (EXISTS (SELECT 1 FROM learned) OR EXISTS (SELECT 1 FROM known_words WHERE user_id = $1 AND known))
-     GROUP BY 1`, [userId, keys],
+     SELECT n.name, floor(100.0 * COALESCE(sum(cardinality(w.spots)) FILTER (WHERE COALESCE(k.known, l.entry_id IS NOT NULL)), 0) / sum(cardinality(w.spots)))::int AS share
+     FROM unnest($2::text[], $3::text[]) n(media_key, name) JOIN vocabulary_words w ON w.media_key = n.media_key LEFT JOIN learned l ON l.entry_id = w.entry_id LEFT JOIN known_words k ON k.user_id = $1 AND k.entry_id = w.entry_id
+     WHERE (EXISTS (SELECT 1 FROM learned) OR EXISTS (SELECT 1 FROM known_words WHERE user_id = $1 AND known))
+     GROUP BY 1`, [userId, keys, names],
   );
-  return new Map(rows.map((r) => [r.media_key, r.share]));
+  return new Map(rows.map((r) => [r.name, r.share]));
 }
 
 export async function sayKnown(userId: string, entryId: string, known: boolean): Promise<void> {

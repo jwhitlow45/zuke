@@ -7,7 +7,7 @@ import { available, finish } from "./helpers.mts";
 
 const { pool, query, ready } = await import("../lib/db");
 const { whereSaid } = await import("../lib/said");
-const { sayKnown, prepareVocabulary } = await import("../lib/vocabulary");
+const { forgetVocabularies, prepareNextVocabulary, prepareVocabulary, sayKnown, vocabulary } = await import("../lib/vocabulary");
 const { fetchNextWanted, forgetWanted, keyOf, sharesOf, wantWatched } = await import("../lib/wanted");
 type User = import("../lib/auth").User;
 
@@ -88,6 +88,33 @@ test("how much of a video is known shows only to whoever may see it", { skip }, 
   assert.deepEqual(await sharesOf(user(ben), videos, [`media:${plex}:8`]), { "youtube:aaaaaaaaaaa": 25 });
   assert.deepEqual(await wanted(), []);
   assert.deepEqual(await sharesOf({ id: ada, languages: [{ ...languages[0]!, language: "es" }] }, videos, []), {});
+});
+
+test("a word is found in books, as far as somebody has read", { skip }, async () => {
+  const id = (await query<{ id: string }>("INSERT INTO books (user_id, kind, title, language, pictures, letters, read_at) VALUES ($1, 'text', 'Night', 'ja', '[]', 30, now()) RETURNING id", [ben]))[0]!.id;
+  const chapter = (number: number, title: string | null, read: string, ...texts: string[]) =>
+    query("INSERT INTO book_chapters (media_key, book_id, number, title, lines, letters, read) VALUES ($1, $2, $3, $4, $5, 10, $6)", [`book:${id}:${number}`, id, number, title, JSON.stringify(texts.map((text) => ({ text }))), read]);
+  await chapter(0, "First", "{[0,2)}", "雨だ。", "また雨が降る。猫だった。", "猫が食べた。");
+  await chapter(1, null, "{}", "猫だ。");
+  const cat = await save(ben, "ja", "猫", "ねこ", "猫だ。");
+  const inBooks = async () => (await whereSaid(ben, cat))!.videos.filter((v) => v.written);
+  assert.deepEqual(await inBooks(), []);
+  assert.equal(await vocabulary(ben, { book: id, chapter: 0 }), null, "not listed yet");
+
+  while (await prepareNextVocabulary());
+  // Only the sentence, and nothing of what comes later in the book.
+  assert.deepEqual(await inBooks(), [{ title: "First", series: "Night", url: `/read?b=${id}&ch=0`, written: true, times: 1, lines: [{ at: 1, text: "猫だった。", from: 0, length: 1 }] }]);
+  await query("UPDATE book_chapters SET read = '{[0,9)}' WHERE book_id = $1", [id]);
+  assert.deepEqual((await inBooks()).map((v) => [v.title, v.lines.map((l) => l.at)]).sort(), [["First", [1, 2]]], "the sentence it was saved from is left out");
+
+  assert.deepEqual((await vocabulary(ben, { book: id, chapter: 0 }))!.map((w) => [w.word, w.known, w.spots]), [["雨", false, [0, 0, 1, 1, 2, 1]], ["猫", true, [1, 7, 1, 2, 0, 1]], ["降る", false, [1, 4, 2]], ["食べる", false, [2, 2, 3]]]);
+  const asked = [`book:${id}`, `book:${id}:0`, `book:${id}:1`, `book:${id}:2`];
+  assert.deepEqual(await sharesOf({ id: ben, languages }, asked, []), { [`book:${id}`]: 42, [`book:${id}:0`]: 33, [`book:${id}:1`]: 100 });
+  assert.deepEqual([await sharesOf({ id: ada, languages }, asked, []), await vocabulary(ada, { book: id, chapter: 0 })], [{}, null], "not for anybody else");
+
+  await query("DELETE FROM books WHERE id = $1", [id]);
+  await forgetVocabularies();
+  assert.equal((await query("SELECT 1 FROM vocabulary_words WHERE media_key LIKE 'book:%'")).length, 0);
 });
 
 test("missing transcripts are fetched one at a time, and YouTube's slowly", { skip }, async () => {

@@ -531,3 +531,44 @@ CREATE TABLE IF NOT EXISTS wanted_transcripts (
   tries     INTEGER     NOT NULL DEFAULT 0,
   retry_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- ------------------------------------------------------------------- books
+-- Books and manga somebody added to read in Zuke. Their text is here, and so in
+-- every backup. Their pictures are files, in a folder of BOOK_DIR named by id.
+CREATE TABLE IF NOT EXISTS books (
+  id        UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id   UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind      TEXT        NOT NULL CHECK (kind IN ('text', 'manga')),
+  title     TEXT        NOT NULL,
+  series    TEXT,
+  author    TEXT,
+  language  TEXT        NOT NULL,
+  -- Width and height of each picture, by its number. Those of a manga are its pages.
+  pictures  JSONB       NOT NULL DEFAULT '[]',
+  cover     INTEGER,
+  -- Letters and digits in all of it.
+  letters   INTEGER     NOT NULL DEFAULT 0,
+  -- Where somebody is: a chapter, and in it a line, or for a manga a page.
+  chapter   INTEGER     NOT NULL DEFAULT 0,
+  place     INTEGER     NOT NULL DEFAULT 0,
+  -- How much of the book comes before that, from 0 to 1.
+  progress  REAL        NOT NULL DEFAULT 0,
+  read_at   TIMESTAMPTZ,
+  added_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS books_user ON books (user_id);
+
+-- A manga is one chapter, and its lines are the text of its bubbles.
+CREATE TABLE IF NOT EXISTS book_chapters (
+  -- As the lists of words name it, beside the keys of transcripts.
+  media_key TEXT           PRIMARY KEY,
+  book_id   UUID           NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+  number    INTEGER        NOT NULL,
+  title     TEXT,
+  lines     JSONB          NOT NULL,
+  letters   INTEGER        NOT NULL DEFAULT 0,
+  -- The lines or pages somebody has read, so that going back counts nothing twice.
+  read      INT4MULTIRANGE NOT NULL DEFAULT '{}',
+  made_at   TIMESTAMPTZ    NOT NULL DEFAULT now(),
+  UNIQUE (book_id, number)
+);

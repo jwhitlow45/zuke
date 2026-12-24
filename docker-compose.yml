@@ -17,6 +17,7 @@ x-app: &app
     - ALL
   volumes:
     - ${BACKUP_FOLDER:-zuke-backups}:/backups
+    - ${BOOK_FOLDER:-zuke-books}:/books
   depends_on:
     postgres:
       condition: service_healthy
@@ -124,3 +125,4 @@ services:
 volumes:
   zuke-data:
   zuke-backups:
+  zuke-books:

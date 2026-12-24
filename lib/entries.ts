@@ -67,7 +67,7 @@ const clip = (value: string | null | undefined, max: number) => value?.replace(/
 export type OnDuplicate = "ignore" | "set" | "grow" | "add";
 
 /** Sources that would bring a deleted entry back: a player still open, or Spotify's recently played list. */
-const REPLAYED = ["player", "browser", "spotify"];
+const REPLAYED = ["player", "reader", "browser", "spotify"];
 /** These report days or sessions of the past over and over, so theirs are remembered for good. Time added to one later still counts. */
 const RECOUNTED = ["anki", "audiobookshelf"];
 
@@ -125,10 +125,10 @@ export async function insertEntry(db: Queryable, userId: string, entry: NewEntry
 /** What a player hears back. `renew` asks it to count from here as a new viewing. */
 export type Counted = { tracked: boolean; reason?: string; renew?: boolean };
 
-/** Logs the running total of a player, which goes on reporting whatever the person does with the entry meanwhile. */
-export async function countViewing(user: User, entry: NewEntry & { external_id: string }): Promise<Counted> {
+/** Logs the running total of a player, which goes on reporting whatever the person does with the entry meanwhile. `amount` works out its units in the same transaction. */
+export async function countViewing(user: User, entry: NewEntry & { external_id: string }, amount?: (db: Queryable) => Promise<number | null>): Promise<Counted> {
   const status = await transaction(async (db) => {
-    const id = await insertEntry(db, user.id, entry, "grow");
+    const id = await insertEntry(db, user.id, amount ? { ...entry, units: await amount(db) } : entry, "grow");
     // Looked up only now, because one being deleted at this moment holds up the line above until it is gone.
     if ((await db.query("SELECT 1 FROM deleted_viewings WHERE user_id = $1 AND external_id = $2", [user.id, entry.external_id])).rowCount) {
       await db.query("DELETE FROM entries WHERE id = $1", [id]);

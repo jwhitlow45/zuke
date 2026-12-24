@@ -105,7 +105,7 @@ export const CATALOG: CatalogEntry[] = [
 ];
 
 const OTHER_LABELS: Record<string, string> = {
-  manual: "Logged by hand", youtube: "YouTube", player: "Watched in Zuke", timer: "Timer", api: "API", import: "Import", netflix: "Netflix",
+  manual: "Logged by hand", youtube: "YouTube", player: "Watched in Zuke", reader: "Read in Zuke", timer: "Timer", api: "API", import: "Import", netflix: "Netflix",
   link: "Link", anilist: "AniList", podcast: "Podcast", browser: "Browser",
 };
 

@@ -22,11 +22,12 @@ export type KnownWord = {
   plain?: boolean;
 };
 
-/** Names the video a saved word's link leads to, whichever moment it opens at and whatever address Zuke had when it was saved. */
+/** Names the video or book a saved word's link leads to, whichever moment it opens at and whatever address Zuke had when it was saved. */
 export function videoOf(link: string | null): string | null {
   if (!link || !URL.canParse(link)) return null;
   const { pathname, searchParams } = new URL(link);
-  const [connection, id] = [searchParams.get("c"), searchParams.get("id")];
+  const [connection, id, book] = [searchParams.get("c"), searchParams.get("id"), searchParams.get("b")];
+  if (pathname === "/read" && book) return `book/${book}`;
   return youtubeIds(link)?.video ?? (pathname === "/watch" && connection && id ? `${connection}/${id}` : null);
 }
 

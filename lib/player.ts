@@ -11,6 +11,12 @@ import { lookupVideo, videoUrl } from "./youtube";
  * nothing: the next one carries the full amount.
  */
 export async function recordWatching(user: User, input: Record<string, unknown>): Promise<Counted> {
+  const report = readReport(input);
+  return input.connection ? recordPlayback(user, report, input) : recordYouTube(user, report, input);
+}
+
+/** What a page says about the time spent on it. Also for a book, which is read and not watched. */
+export function readReport(input: Record<string, unknown>): Report {
   const session = String(input.session ?? "");
   if (!/^[a-z0-9-]{8,64}$/i.test(session)) throw new InvalidInput("Missing session.");
   const started = new Date(Number(input.started));
@@ -18,9 +24,7 @@ export async function recordWatching(user: User, input: Record<string, unknown>)
   // Days, because a page that could not reach the server keeps its total until it can.
   if (!(elapsed >= -60 && elapsed < 7 * 86_400)) throw new InvalidInput("Bad start time.");
   // A page cannot have played for longer than it has been open.
-  const seconds = Math.min(Math.max(0, Number(input.seconds) || 0), elapsed + 5);
-  const report = { session, started, seconds };
-  return input.connection ? recordPlayback(user, report, input) : recordYouTube(user, report, input);
+  return { session, started, seconds: Math.min(Math.max(0, Number(input.seconds) || 0), elapsed + 5) };
 }
 
 async function recordYouTube(user: User, { session, started, seconds }: Report, input: Record<string, unknown>): Promise<Counted> {

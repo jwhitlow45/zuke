@@ -43,6 +43,7 @@ export function opening(entry: OpenFrom): Opening {
   const c = entry.connection;
   const zuke =
     kind === "youtube" && id ? `/watch?v=${encodeURIComponent(id)}`
+    : kind === "book" && id ? `/read?b=${encodeURIComponent(id)}`
     : id && c && c.type === kind && LIBRARIES.includes(kind!) ? `/watch?${new URLSearchParams({ c: c.id, id })}`
     : null;
   const named = entry.url && linkName(entry.url);

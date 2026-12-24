@@ -3,6 +3,8 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import * as auth from "@/lib/auth";
 import { iconPng } from "@/components/vesselIcon";
 import { addBackup, backUp, fileName, openBackup, restoreBackup } from "@/lib/backup";
+import { addText, openPicture, receiveBook, removeFiles, unpackBook } from "@/lib/bookFiles";
+import { booksOf, deleteBook, openChapter, placeIn, recordReading, setBookLanguage } from "@/lib/books";
 import { recordBrowsing } from "@/lib/browser";
 import { ankiFile } from "@/lib/cards";
 import { isRange } from "@/lib/categories";
@@ -57,6 +59,7 @@ const ok = () => json({ ok: true });
 const MAX_JSON = 1024 * 1024;
 const MAX_IMPORT = 200 * 1024 * 1024;
 const MAX_SUBTITLES = 5 * 1024 * 1024;
+const MAX_MOKURO = 30 * 1024 * 1024;
 
 async function readBytes(req: NextRequest, max: number): Promise<Buffer> {
   const chunks: Uint8Array[] = [];
@@ -236,6 +239,7 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
   if (area === "import") return runImport(id, req, user);
   if (area === "transcript") return changeTranscript(id, req, user);
   if (area === "backups") return changeBackups(id, action, req, user);
+  if (area === "books") return changeBooks(id, action, req, user);
   const body = await readBody(req);
   const token = (await sessionToken())!;
   switch (area) {
@@ -414,6 +418,20 @@ async function changeBackups(id: string | undefined, action: string | undefined,
   await backup.file.close();
   const token = (await sessionToken())!;
   return slowly(async () => { await restoreBackup(id); return json({ signedIn: Boolean(await auth.userForSession(token)) }); });
+}
+
+/** `books` takes in the file of one, `books/<id>/text` the text of a manga, and `books/<id>/reading` what somebody read of it. */
+async function changeBooks(id: string | undefined, action: string | undefined, req: NextRequest, user: auth.User): Promise<Response> {
+  if (!id) {
+    const name = (req.nextUrl.searchParams.get("name") ?? "").replace(/[\u0000-\u001f]/g, "").slice(0, 200);
+    const received = await receiveBook((req.body ?? []) as AsyncIterable<Uint8Array>);
+    return slowly(async () => json({ id: await unpackBook(user, received, name) }));
+  }
+  if (action === "text") {
+    await addText(user.id, id, await readText(req, MAX_MOKURO));
+    return ok();
+  }
+  return action === "reading" ? json(await recordReading(user, id, await readBody(req))) : notFound();
 }
 
 /** `transcript/file` carries a subtitle file as it is, and says what it is for in the address. */
@@ -596,7 +614,8 @@ export async function GET(req: NextRequest, { params }: Context) {
         return json({ transcript: await fromOutside(connection ? mediaTranscript(user, connection, search.get("id") ?? "", language) : youtubeTranscript(search.get("video") ?? "", language)) });
       }
       case "vocabulary": {
-        const connection = search.get("c");
+        const connection = search.get("c"), book = search.get("book");
+        if (book) return json({ words: await vocabulary(user.id, { book, chapter: Number(search.get("chapter")) || 0 }) });
         return json({ words: await vocabulary(user.id, connection ? { connection, item: search.get("id") ?? "" } : { youtube: search.get("video") ?? "" }) });
       }
       case "subtitles":
@@ -639,6 +658,14 @@ export async function GET(req: NextRequest, { params }: Context) {
         if (!language) throw new InvalidInput("Choose a language.");
         const [words, settings] = await Promise.all([knownWords(user.id, language), one<{ everywhere: boolean }>("SELECT highlight_everywhere AS everywhere FROM users WHERE id = $1", [user.id])]);
         return json({ words, everywhere: settings!.everywhere });
+      }
+      case "books": {
+        const [, id = "", what, number = ""] = route;
+        const found = what === "chapters" ? await openChapter(user.id, id, Number(number)) : what === "place" ? await placeIn(user.id, id) : null;
+        if (found) return json(found);
+        const shown = what === "pictures" && /^\d{1,4}$/.test(number) && (await placeIn(user.id, id)) ? await openPicture(id, Number(number)) : null;
+        // The same address is always the same picture.
+        return shown ? new Response(new Uint8Array(shown.bytes), { headers: { "Content-Type": shown.type, "Cache-Control": "private, max-age=2592000, immutable", "X-Content-Type-Options": "nosniff" } }) : notFound();
       }
       case "backups": {
         requireAdmin(user);
@@ -690,6 +717,11 @@ export async function PATCH(req: NextRequest, context: Context) {
       return ok();
     }
     if (area === "rules") return (await changeRule(user.id, id, body.choice, user.languages.map((l) => l.language))) ? ok() : notFound();
+    if (area === "books") {
+      const language = normalizeLanguage(String(body.language ?? ""));
+      if (!language) throw new InvalidInput("Choose a language.");
+      return (await setBookLanguage(user.id, id, language)) ? ok() : notFound();
+    }
     if (area === "subtitle-rules") return (await changeSubtitleRule(user.id, id, body.choice)) ? ok() : notFound();
     if (area === "entries") {
       const kept = body.keep_seconds === true;
@@ -727,12 +759,17 @@ export async function DELETE(req: NextRequest, context: Context) {
         return ok();
       case "tokens":
         return (await query("DELETE FROM api_tokens WHERE id::text = $1 AND user_id = $2 RETURNING id", [id, user.id])).length ? ok() : notFound();
-      case "users":
+      case "books":
+        return (await deleteBook(user.id, id)) ? ok() : notFound();
+      case "users": {
         requireAdmin(user);
         if (id === user.id) throw new InvalidInput("You cannot delete your own account here.");
+        const books = await booksOf(id);
         if (!(await query("DELETE FROM users WHERE id::text = $1 RETURNING id", [id])).length) return notFound();
         await forgetTranscripts();
+        await removeFiles(books);
         return ok();
+      }
       default:
         return notFound();
     }

@@ -21,6 +21,7 @@ if (available) await root.query(`CREATE DATABASE ${name}`);
 process.env.DATABASE_URL = admin.replace(/\/[^/]*$/, `/${name}`);
 // The worker writes one as soon as there is somebody to back up.
 export const backups = process.env.BACKUP_DIR = await mkdtemp(path.join(tmpdir(), "zuke-backups-"));
+export const books = process.env.BOOK_DIR = await mkdtemp(path.join(tmpdir(), "zuke-books-"));
 
 const servers: http.Server[] = [];
 export const serve = async (handler: http.RequestListener) => {
@@ -54,5 +55,5 @@ export async function finish(closePool: () => Promise<void>) {
   await closePool();
   await root.query(`DROP DATABASE ${name} WITH (FORCE)`);
   await root.end();
-  await rm(backups, { recursive: true, force: true });
+  for (const folder of [backups, books]) await rm(folder, { recursive: true, force: true });
 }

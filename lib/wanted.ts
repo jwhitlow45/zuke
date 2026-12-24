@@ -99,7 +99,9 @@ export const keyOf = (video: string, language: string) => {
 
 const AT_ONCE = 300, SOON = 24;
 
-/** For the pictures of videos on a page: how much of each somebody knows. `soon` are the ones to have ready next. Only Japanese has lists of words. */
+const BOOK = /^book:([0-9a-f-]{36})(?::(\d{1,4}))?$/;
+
+/** For the pictures of videos and books on a page: how much of each somebody knows. `soon` are the ones to have ready next. Only Japanese has lists of words. */
 export async function sharesOf(user: Pick<User, "id" | "languages">, videos: unknown, soon: unknown): Promise<Record<string, number>> {
   if (!user.languages.some((l) => l.language === "ja") || !Array.isArray(videos)) return {};
   const own = new Set((await query<{ id: string }>("SELECT id FROM connections WHERE user_id = $1", [user.id])).map((c) => c.id));
@@ -107,6 +109,12 @@ export async function sharesOf(user: Pick<User, "id" | "languages">, videos: unk
   const theirs = (list: unknown[]) => list.map(String).filter((v) => /^youtube:[A-Za-z0-9_-]{11}$/.test(v) || (/^media:[^:]+:[^:]{1,100}$/.test(v) && own.has(v.split(":")[1]!)));
   const keys = new Map(theirs(videos.slice(0, AT_ONCE)).map((v) => [keyOf(v, "ja"), v]));
   if (Array.isArray(soon) && soon.length) await wantSoon(user.id, theirs(soon.slice(0, SOON)).map((v) => keyOf(v, "ja")));
-  const found = await shares(user.id, [...keys.keys()]);
-  return Object.fromEntries([...found].map(([key, share]) => [keys.get(key)!, share]));
+  // A whole book, or one chapter of it.
+  const books = videos.slice(0, AT_ONCE).map(String).filter((v) => BOOK.test(v));
+  const chapters = books.length === 0 ? [] : await query<{ media_key: string; name: string }>(
+    `SELECT c.media_key, n.name FROM unnest($2::text[], $3::text[], $4::int[]) n(name, book, chapter) JOIN books b ON b.id::text = n.book AND b.user_id = $1
+     JOIN book_chapters c ON c.book_id = b.id AND c.number = COALESCE(n.chapter, c.number)`, [user.id, books, books.map((b) => BOOK.exec(b)![1]), books.map((b) => BOOK.exec(b)![2] ?? null)],
+  );
+  const found = await shares(user.id, [...keys.keys(), ...chapters.map((c) => c.media_key)], [...keys.values(), ...chapters.map((c) => c.name)]);
+  return Object.fromEntries(found);
 }

@@ -46,7 +46,7 @@ export type Recap = {
 };
 
 /** Sources that saw when something played. The others know the day, or when somebody wrote it down. */
-const CLOCKED = ["plex", "jellyfin", "emby", "youtube-tv", "browser", "player", "audiobookshelf", "timer"];
+const CLOCKED = ["plex", "jellyfin", "emby", "youtube-tv", "browser", "player", "reader", "audiobookshelf", "timer"];
 /** Fewer than this say nothing about when somebody likes to watch. */
 const ENOUGH = 10;
 const BINGE = { seconds: 3600, count: 2 };

@@ -26,7 +26,7 @@ const clock = (text: string): number => {
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", nbsp: " ", quot: '"', apos: "'", lrm: "", rlm: "" };
 
-function entity(whole: string, name: string): string {
+export function entity(whole: string, name: string): string {
   if (!name.startsWith("#")) return ENTITIES[name] ?? whole;
   const code = /^#x/i.test(name) ? Number.parseInt(name.slice(2), 16) : Number(name.slice(1));
   return code > 0 && code < 0xd800 || code > 0xdfff && code <= 0x10ffff ? String.fromCodePoint(code) : whole;

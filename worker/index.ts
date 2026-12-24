@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { backUpWhenDue, WORKER } from "../lib/backup";
+import { clearUploads } from "../lib/bookFiles";
 import { audioOf, fetchNextClip, forgetClips } from "../lib/clips";
 import { appSecret, encrypt } from "../lib/crypto";
 import { forgetTranscripts, open, pollContext } from "../lib/connections";
@@ -230,6 +231,7 @@ async function cleanUp() {
   await forgetVocabularies();
   await forgetWanted();
   await forgetClips();
+  await clearUploads();
 }
 
 const dictionaryRetryAt = new Map<string, number>();
@@ -295,7 +297,7 @@ async function main() {
   void every(20, "dictionary", ensureDictionaries);
   void every(600, "looking for missing transcripts", wantWatched);
   void every(15, "transcripts of watched videos", () => fetchNextWanted());
-  void every(10, "words in transcripts", prepareNextVocabulary);
+  void every(10, "words in transcripts and books", prepareNextVocabulary);
   void every(60, "learned words", readNextLearned);
   void every(60, "backup", () => backUpWhenDue());
 }

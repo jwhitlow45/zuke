@@ -28,7 +28,7 @@ import { addDays, localDay, zonedTime } from "./time";
 /** What a backup holds, each table after those it refers to. */
 export const KEPT = [
   "users", "user_languages", "recovery_codes", "sso_identities", "api_tokens", "connections", "entries", "uncounted", "deleted_viewings", "language_rules",
-  "subtitle_rules", "live_sessions", "import_items", "transcripts", "saved_words", "word_audio", "word_deliveries", "card_removals", "known_words",
+  "subtitle_rules", "live_sessions", "import_items", "transcripts", "saved_words", "word_audio", "word_deliveries", "card_removals", "known_words", "books", "book_chapters",
 ] as const;
 /** What comes back by itself, is over soon, or would let somebody in again who was shut out since. A test makes sure every table is in one of the two. */
 export const LEFT_OUT = [
