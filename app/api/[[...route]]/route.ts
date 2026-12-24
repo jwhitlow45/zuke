@@ -29,6 +29,7 @@ import { isVessel } from "@/lib/vessels";
 import { PLAYED, seriesUsed, setCounting } from "@/lib/stats";
 import { isTimezone, zonedTime } from "@/lib/time";
 import { furiganaOf } from "@/lib/furigana";
+import { sayKnown, vocabulary } from "@/lib/vocabulary";
 import { youtubeTranscript } from "@/lib/transcripts";
 import { AudioPending, audioOf, audioReply } from "@/lib/clips";
 import { highlightWord, knownWords, listWords, removeWord, saveWord, sendWordsNow } from "@/lib/words";
@@ -254,6 +255,9 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       return json({ updated: await resolve(user.id, body) });
     case "watch":
       return json(await fromOutside(recordWatching(user, body)));
+    case "vocabulary":
+      await sayKnown(user.id, id ?? "", body.known === true);
+      return ok();
     case "furigana": {
       const lines = Array.isArray(body.lines) ? body.lines.slice(0, 5000).map((l) => String(l).slice(0, 500)) : [];
       return json({ rubies: await furiganaOf(lines) });
@@ -586,6 +590,10 @@ export async function GET(req: NextRequest, { params }: Context) {
         if (!language) throw new InvalidInput("Choose a language.");
         const connection = search.get("c");
         return json({ transcript: await fromOutside(connection ? mediaTranscript(user, connection, search.get("id") ?? "", language) : youtubeTranscript(search.get("video") ?? "", language)) });
+      }
+      case "vocabulary": {
+        const connection = search.get("c");
+        return json({ words: await vocabulary(user.id, connection ? { connection, item: search.get("id") ?? "" } : { youtube: search.get("video") ?? "" }) });
       }
       case "subtitles":
         return json({ files: await fromOutside(subtitleChoices(user, search.get("c") ?? "", search.get("id") ?? "")) });

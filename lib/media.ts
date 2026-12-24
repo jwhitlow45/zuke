@@ -218,7 +218,7 @@ export async function streamPart(user: User, id: string, path: string, req: Requ
 
 // ------------------------------------------------------------------- transcripts
 
-const transcriptKey = (id: string, itemId: string, language: string) => `media:${id}:${itemId}:${language}`;
+export const transcriptKey = (id: string, itemId: string, language: string) => `media:${id}:${itemId}:${language}`;
 const reading = new Map<string, Promise<Transcript | null>>();
 
 export async function mediaTranscript(user: User, id: string, itemId: string, language: string): Promise<Transcript | null> {

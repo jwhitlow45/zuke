@@ -464,3 +464,42 @@ CREATE TABLE IF NOT EXISTS backup_trouble (
   id      INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
   message TEXT NOT NULL
 );
+
+-- Which words a transcript has, worked out once for each. `made_from` is the transcript's fetched_at, so another
+-- subtitle file in its place is noticed, and `version` goes up when the words would come out differently.
+-- Neither is tied to its transcript, or restoring a backup could not empty that table. The daily clean up removes what is left over.
+CREATE TABLE IF NOT EXISTS vocabularies (
+  media_key TEXT PRIMARY KEY,
+  made_from TIMESTAMPTZ NOT NULL,
+  version   INTEGER     NOT NULL
+);
+CREATE TABLE IF NOT EXISTS vocabulary_words (
+  media_key TEXT    NOT NULL,
+  -- JMdict's number for the word, which stays the same in every version of it.
+  entry_id  INTEGER NOT NULL,
+  word      TEXT    NOT NULL,
+  reading   TEXT,
+  meaning   TEXT    NOT NULL,
+  -- Every time it is said: which line, from which letter, and how many.
+  spots     INTEGER[] NOT NULL,
+  PRIMARY KEY (media_key, entry_id)
+);
+CREATE INDEX IF NOT EXISTS vocabulary_words_entry_idx ON vocabulary_words (entry_id);
+
+-- Cards of other apps that somebody remembers by now. `entry_id` is empty for one the dictionary does not have.
+CREATE TABLE IF NOT EXISTS learned_cards (
+  connection_id UUID NOT NULL,
+  card          TEXT NOT NULL,
+  entry_id      INTEGER,
+  PRIMARY KEY (connection_id, card)
+);
+CREATE INDEX IF NOT EXISTS learned_cards_entry_idx ON learned_cards (entry_id);
+
+-- What somebody said about a word themselves, which counts more than any card.
+CREATE TABLE IF NOT EXISTS known_words (
+  user_id  UUID    NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  entry_id INTEGER NOT NULL,
+  known    BOOLEAN NOT NULL,
+  said_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, entry_id)
+);

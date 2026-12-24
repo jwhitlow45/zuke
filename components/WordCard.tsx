@@ -24,7 +24,7 @@ import { Unfold } from "./Unfold";
 const CLOSE_ROOM = "var(--close-room, 48px)";
 
 /** A bookmark, filled in the color saved words have in the transcript. `sure` when the next tap removes the word. */
-function SaveButton({ saved, sure, onClick }: { saved: boolean; sure: boolean; onClick: () => void }) {
+export function SaveButton({ saved, sure, onClick }: { saved: boolean; sure: boolean; onClick: () => void }) {
   const label = !saved ? "Save" : sure ? "Remove?" : "Saved";
   return <Tool key={label} name={label} icon={saved && sure ? ICON.check : ICON.save} size={22} weight={2} className={saved && sure ? "save-button armed" : "save-button"} aria-pressed={saved} onClick={onClick} />;
 }

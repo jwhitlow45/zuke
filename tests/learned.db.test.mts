@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { available, body, finish, serve } from "./helpers.mts";
+import { pool, query, one } from "../lib/db";
+import { plainWord, readLearned, wordsOnCards } from "../lib/learned";
+import { sayKnown, vocabulary, wordsSaid } from "../lib/vocabulary";
+import type { Connection } from "../lib/sources/types";
+
+const skip = available ? false : "Postgres is not running.";
+after(() => finish(() => pool().end()));
+
+const ENTRIES: [id: number, common: boolean, kanji: string[], kana: string[], pos: string, gloss: string][] = [
+  [1, true, ["食べる"], ["たべる"], "v1", "to eat"], [2, true, ["猫"], ["ねこ"], "n", "cat"], [3, true, ["生"], ["なま"], "n", "raw"], [4, true, ["生"], ["せい"], "n", "life"],
+  [5, true, ["雨"], ["あめ"], "n", "rain"], [6, true, ["魚"], ["さかな"], "n", "fish"], [7, true, ["勉強"], ["べんきょう"], "vs", "study"], [8, true, ["あ"], ["あ"], "int", "ah"],
+];
+
+before(async () => {
+  if (skip) return;
+  await query("INSERT INTO dictionary_versions (language, version, loaded_at) VALUES ('ja', '1', now())");
+  for (const [id, common, kanji, kana, pos, gloss] of ENTRIES) {
+    await query("INSERT INTO dictionary_entries (id, common, data) VALUES ($1, $2, $3)", [id, common, JSON.stringify({ kanji, kana, senses: [{ pos: [pos], notes: [], glosses: [gloss] }] })]);
+    for (const term of new Set([...kanji, ...kana])) await query("INSERT INTO dictionary_terms (term, entry_id) VALUES ($1, $2)", [term, id]);
+  }
+});
+
+test("a field is read without its markup and furigana", () => {
+  assert.equal(plainWord("<b>食[た]べる</b>[sound:a.mp3]"), "食べる");
+  assert.equal(plainWord("<ruby>猫<rt>ねこ</rt></ruby>"), "猫");
+  assert.equal(plainWord("食[た]べ 物[もの]"), "食べ物");
+  assert.equal(plainWord("〜ながら (while)<br>ながら"), "ながら");
+  assert.equal(plainWord("&nbsp;雨、天気"), "雨");
+});
+
+test("the word on a card is found whichever field it is in", { skip }, async () => {
+  const cards = await wordsOnCards([
+    { card: "a", kind: "Core", fields: ["1", "猫が魚を食べる。", "to eat", "食べる", "たべる"] },
+    { card: "b", kind: "Core", fields: ["2", "生の魚", "raw", "生", "なま"] },
+    { card: "c", kind: "Core", fields: ["3", "生と死", "life", "生", "せい"] },
+    { card: "d", kind: "Core", fields: ["4", "変な言葉", "nothing", "変言葉", "へん"] },
+    { card: "e", kind: "Basic", fields: ["cat", "猫"] },
+    { card: "k1", kind: "Kana", fields: ["あ", "a"] },
+    { card: "k2", kind: "Kana", fields: ["あ", "a"] },
+  ]);
+  assert.deepEqual(Object.fromEntries(cards), { a: 1, b: 3, c: 4, d: null, e: 2, k1: null, k2: null });
+});
+
+test("a field found once is kept for later cards", { skip }, async () => {
+  const kanji = (from: number, length: number) => Array.from({ length }, (_, i) => ({ card: String(from + i), kind: "Kanji", fields: [["猫", "魚", "雨"][i % 3]!, "x"] }));
+  const fields = {};
+  assert.deepEqual([...new Set((await wordsOnCards(kanji(0, 30), fields)).values())], [null]);
+  assert.deepEqual([...(await wordsOnCards(kanji(90, 1), fields)).values()], [null]);
+  assert.deepEqual(fields, { Kanji: -1 });
+});
+
+test("words of a video are known from cards and from what somebody says", { skip }, async () => {
+  const [{ id: user }] = await query<{ id: string }>("INSERT INTO users (username, password_hash) VALUES ('learner', 'x') RETURNING id") as [{ id: string }];
+  const asked: { action: string; params: Record<string, unknown> }[] = [];
+  let remembered = [11, 12];
+  const NOTES: Record<number, string> = { 11: "食べる", 12: "猫", 13: "雨" };
+  const url = await serve(async (req, res) => {
+    const { action, params } = JSON.parse(await body(req)) as (typeof asked)[number];
+    asked.push({ action, params });
+    const result = action === "findNotes" ? remembered : (params.notes as number[]).map((noteId) => ({ noteId, modelName: "Core", fields: { English: { value: "x", order: 1 }, Word: { value: NOTES[noteId], order: 0 } } }));
+    res.end(JSON.stringify({ result, error: null }));
+  });
+  const [connection] = await query<Connection>(
+    "INSERT INTO connections (user_id, type, name, config, allow_private) VALUES ($1, 'anki', 'Anki', $2, true) RETURNING *", [user, JSON.stringify({ url, decks: { Core: "ja", "Core::Korean": "ko", French: "fr" } })],
+  );
+  await readLearned({ ...connection!, secret: "" });
+  assert.match(String(asked[0]!.params.query), /^\("deck:Core"\) -"deck:Core::Korean" prop:ivl>=7$/);
+
+  await query("INSERT INTO transcripts (media_key, language, automatic, lines) VALUES ('youtube:abcdefghijk:ja', 'ja', false, $1)", [JSON.stringify([
+    { start: 0, end: 1, text: "猫が魚を食べた" }, { start: 1, end: 2, text: "猫が雨を見た" }, { start: 2, end: 3, text: "うん、毎日勉強します" },
+  ])]);
+  const words = async () => Object.fromEntries((await vocabulary(user, { youtube: "abcdefghijk" }))!.map((w) => [w.word, [w.known, w.spots]]));
+  assert.deepEqual(await words(), { 猫: [true, [0, 0, 1, 1, 0, 1]], 食べる: [true, [0, 4, 3]], 魚: [false, [0, 2, 1]], 雨: [false, [1, 2, 1]], 勉強: [false, [2, 5, 5]] });
+
+  await sayKnown(user, "6", true);
+  await sayKnown(user, "2", false);
+  const after = await words();
+  assert.deepEqual([after.魚![0], after.猫![0]], [true, false]);
+  await assert.rejects(sayKnown(user, "999", true), /not in the dictionary/);
+
+  // Forgotten again, and one more learned: only the new one is read.
+  remembered = [12, 13];
+  asked.length = 0;
+  await readLearned({ ...connection!, secret: "" });
+  assert.deepEqual(asked.map((a) => a.params.notes).filter(Boolean), [[13]]);
+  const later = await words();
+  assert.deepEqual([later.食べる![0], later.雨![0]], [false, true]);
+  assert.equal(await vocabulary(user, { youtube: "zzzzzzzzzzz" }), null);
+
+  // Another file in place of the first.
+  await query("UPDATE transcripts SET lines = $1, fetched_at = now() WHERE media_key = 'youtube:abcdefghijk:ja'", [JSON.stringify([{ start: 0, end: 1, text: "魚" }])]);
+  assert.deepEqual(Object.keys(await words()), ["魚"]);
+  assert.ok(await one("SELECT 1 FROM connections WHERE state ? 'learnedAt'"));
+});
+
+test("a phrase counts as its words", { skip }, async () => {
+  await query("INSERT INTO dictionary_entries (id, common, data) VALUES (9, true, $1)", [JSON.stringify({ kanji: ["雨が降る"], kana: ["あめがふる"], senses: [{ pos: ["exp", "v5r"], notes: [], glosses: ["to rain"] }] })]);
+  await query("INSERT INTO dictionary_entries (id, common, data) VALUES (10, true, $1)", [JSON.stringify({ kanji: ["降る"], kana: ["ふる"], senses: [{ pos: ["v5r"], notes: [], glosses: ["to fall"] }] })]);
+  await query("INSERT INTO dictionary_terms (term, entry_id) VALUES ('降る', 10), ('ふる', 10)");
+  for (const term of ["雨が降る", "あめがふる"]) await query("INSERT INTO dictionary_terms (term, entry_id) VALUES ($1, 9)", [term]);
+  assert.deepEqual((await wordsSaid([{ text: "雨が降る" }])).map((w) => w.word), ["雨", "降る"]);
+});

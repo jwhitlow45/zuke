@@ -28,12 +28,12 @@ import { addDays, localDay, zonedTime } from "./time";
 /** What a backup holds, each table after those it refers to. */
 export const KEPT = [
   "users", "user_languages", "recovery_codes", "sso_identities", "api_tokens", "connections", "entries", "uncounted", "deleted_viewings", "language_rules",
-  "subtitle_rules", "live_sessions", "import_items", "transcripts", "saved_words", "word_audio", "word_deliveries", "card_removals",
+  "subtitle_rules", "live_sessions", "import_items", "transcripts", "saved_words", "word_audio", "word_deliveries", "card_removals", "known_words",
 ] as const;
 /** What comes back by itself, is over soon, or would let somebody in again who was shut out since. A test makes sure every table is in one of the two. */
 export const LEFT_OUT = [
   "sessions", "invites", "login_failures", "backup_trouble", "youtube_clips",
-  "dictionary_entries", "dictionary_terms", "dictionary_versions", "wiktionary_words", "wiktionary_forms",
+  "vocabularies", "vocabulary_words", "learned_cards", "dictionary_entries", "dictionary_terms", "dictionary_versions", "wiktionary_words", "wiktionary_forms",
 ] as const;
 
 /** Goes up when older versions could no longer make sense of a file. New tables and columns are noticed without it. */

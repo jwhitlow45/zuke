@@ -22,24 +22,27 @@ export function useTextSize() {
 }
 
 const FURIGANA_KEY = "zuke-furigana";
+export type Furigana = "off" | "new" | "all";
 
-/** The kana over the kanji of each line. `before` is called just before the lines change their height. */
-export function useFurigana(lines: Line[] | null | undefined, language: string, before: RefObject<() => void>) {
-  const [on, setOn] = useState(false);
-  const [rubies, setRubies] = useState<Ruby[][] | null>(null);
-  useEffect(() => setOn(localStorage.getItem(FURIGANA_KEY) === "on"), []);
+/** The kana over the kanji of each line, over all or only where `known` has no word. `before` is called just before the lines change their height. */
+export function useFurigana(lines: Line[] | null | undefined, language: string, before: RefObject<() => void>, known: Map<number, [from: number, to: number][]> | null) {
+  const [mode, setMode] = useState<Furigana>("off");
+  const [all, setAll] = useState<Ruby[][] | null>(null);
+  useEffect(() => { const kept = localStorage.getItem(FURIGANA_KEY); if (kept === "new") setMode(kept); /* "on" is from when it was only on or off. */ else if (kept === "all" || kept === "on") setMode("all"); }, []);
+  const on = mode !== "off";
   // Lines that only moved in time are read the same.
   const said = useMemo(() => (on && language === "ja" && lines?.length ? JSON.stringify({ lines: lines.map((l) => l.text) }) : null), [on, language, lines]);
   useEffect(() => {
-    if (!said) { before.current(); return setRubies(null); }
+    if (!said) { before.current(); return setAll(null); }
     let gone = false;
     api<{ rubies: Ruby[][] }>("furigana", { body: JSON.parse(said) as object })
-      .then((r) => { if (!gone) { before.current(); setRubies(r.rubies); } })
+      .then((r) => { if (!gone) { before.current(); setAll(r.rubies); } })
       // The lines are there all the same, and turning it on again asks again.
       .catch(() => {});
     return () => { gone = true; };
   }, [said, before]);
-  return { on, rubies, toggle: () => { localStorage.setItem(FURIGANA_KEY, on ? "off" : "on"); setOn(!on); } };
+  const rubies = useMemo(() => (mode === "new" && known ? (all?.map((line, i) => { const words = known.get(i); return words ? line.filter(([at]) => !words.some(([from, to]) => at >= from && at < to)) : line; }) ?? null) : all), [mode, all, known]);
+  return { mode, rubies, choose: (next: Furigana) => { localStorage.setItem(FURIGANA_KEY, next); setMode(next); } };
 }
 
 const VEIL_KEY = "zuke-listen-first";
@@ -109,7 +112,7 @@ export function TranscriptOptions({ text, marks, furigana, veil, after, children
   /** Left out when there are no saved words in this language to highlight. */
   marks: { on: boolean; toggle: () => void } | null;
   /** Left out for other languages than Japanese. */
-  furigana: { on: boolean; toggle: () => void } | null;
+  furigana: { mode: Furigana; choose: (mode: Furigana) => void } | null;
   veil: { on: boolean; toggle: () => void };
   after: { mode: AfterLine; setMode: (mode: AfterLine) => void };
   children?: ReactNode;
@@ -125,7 +128,12 @@ export function TranscriptOptions({ text, marks, furigana, veil, after, children
         </span>
       </div>
       {marks && <label className="switch-row">Highlight saved words<input type="checkbox" role="switch" className="switch" checked={marks.on} onChange={marks.toggle} /></label>}
-      {furigana && <label className="switch-row">Furigana<input type="checkbox" role="switch" className="switch" checked={furigana.on} onChange={furigana.toggle} /></label>}
+      {furigana && (
+        <div className="switch-row" style={{ flexWrap: "wrap", rowGap: 4 }}>
+          Furigana
+          <Segmented label="Furigana" value={furigana.mode} onChange={furigana.choose} options={[{ value: "off", label: "Off" }, { value: "new", label: "New\u00a0words" }, { value: "all", label: "All" }]} />
+        </div>
+      )}
       <label className="switch-row">Blur lines until{"\u00a0"}tapped<input type="checkbox" role="switch" className="switch" checked={veil.on} onChange={veil.toggle} /></label>
       <div className="switch-row" style={{ flexWrap: "wrap", rowGap: 4, paddingBottom: 6 }}>
         After each{"\u00a0"}line

@@ -20,8 +20,10 @@ import { BigVideoIcon, FullScreenIcon, ScreenContext, SubtitlesIcon, onItsSide, 
 import { closeCorner, useShown, useWhere } from "./Stage";
 import { Tool } from "./Tools";
 import { LettersIcon, TranscriptOptions, useAfterLine, useFurigana, useTextSize, useVeil } from "./TranscriptOptions";
+import { ShareRing, useVocabulary, VideoWords } from "./VideoWords";
 import { Card, Notice } from "./ui";
 import type { Ruby } from "@/lib/furigana";
+import type { VocabularyWord } from "@/lib/vocabulary";
 import { DeckPicker, Definition, useKnownWords, useWordDecks } from "./WordCard";
 
 /**
@@ -237,7 +239,7 @@ export type Controls = {
   time?(): number | null;
 };
 
-export function Reader({ video, overlay, drawOver = true, about, options, onOptionsClose, lines, missing, note, automatic = false, language, position, playing, controls, cite, heard, corner }: {
+export function Reader({ video, words: wordsOf, overlay, drawOver = true, about, options, onOptionsClose, lines, missing, note, automatic = false, language, position, playing, controls, cite, heard, corner }: {
   video: ReactNode;
   /** The player's own buttons, drawn over the video. */
   overlay?: ReactNode;
@@ -260,6 +262,8 @@ export function Reader({ video, overlay, drawOver = true, about, options, onOpti
   cite: (line: Line) => { title: string; url: string | null; image_url: string | null };
   /** The video and sound track, when the audio of a sentence can be cut from it for the card. */
   heard?: { connection: string; item: string; audio: string } | { youtube: string };
+  /** Where the server has the words that are said in it. Left out for languages it does not count them in. */
+  words?: string;
   /** For the corner of other pages: what plays, the way back to it, and whether the system already shows it in a window. */
   corner: { title: string; href: string; elsewhere?: boolean };
 }) {
@@ -270,7 +274,9 @@ export function Reader({ video, overlay, drawOver = true, about, options, onOpti
   const [definition, setDefinition] = useState<{ ready: boolean; results: LookupResult[] | null; error?: string }>({ ready: true, results: null });
   const [saveError, setSaveError] = useState<string | null>(null);
   const text = useTextSize();
-  const [choosing, setChoosing] = useState(false);
+  /** Which menu is open under the video. A word opened from the list of words goes over it, and closed, the list is there again. */
+  const [menu, setMenu] = useState<"options" | "words" | null>(null);
+  const wordsPlace = useRef({ top: 0, all: false });
   const canLookUp = hasDictionary(language);
   const thisVideo = useMemo(() => (lines?.[0] ? videoOf(cite(lines[0]).url) : null), [lines, cite]);
   const { known, change: changeKnown, load: loadKnown, marked, marks, toggleMarks } = useKnownWords(language, thisVideo);
@@ -310,7 +316,8 @@ export function Reader({ video, overlay, drawOver = true, about, options, onOpti
     anchor.current = row ? { row, above: row.offsetTop - box!.scrollTop } : null;
   };
   const resize = (by: number) => { holdPlace.current(); text.change(by); };
-  const furigana = useFurigana(lines, language, holdPlace);
+  const vocabulary = useVocabulary(wordsOf, lines);
+  const furigana = useFurigana(lines, language, holdPlace, vocabulary.known);
   useLayoutEffect(() => {
     if (anchor.current && list.current) list.current.scrollTop = anchor.current.row.offsetTop - anchor.current.above;
     anchor.current = null;
@@ -324,6 +331,16 @@ export function Reader({ video, overlay, drawOver = true, about, options, onOpti
   const across = automatic && language === "ja";
   /** The word a key opened, so focus can go into what opened and come back to it after. */
   const keyedFrom = useRef<{ word: HTMLElement; line: Element | null; index: number } | null>(null);
+  const askAbout = useCallback((line: number, index: number) => {
+    const text = lines![line]!.text;
+    // What leads up to the tap, so a tap on the わ of 使わない finds 使う. Automatic
+    // captions break lines mid-word, so the lines before and after count too, with a
+    // line break between, since that is often where a word ends as well.
+    const after = following(lines!, line, across);
+    const words = (text.slice(index) + (after && `\n${after}`)).slice(0, 60);
+    const before = ((across && line > 0 ? `${lines![line - 1]!.text}\n` : "") + text.slice(0, index)).slice(-20);
+    return api<{ ready: boolean; results: LookupResult[] }>(`lookup?language=${language}&text=${encodeURIComponent(words)}&before=${encodeURIComponent(before)}`);
+  }, [lines, language, across]);
   const pick = useCallback<PickInLine>((line, index, from) => {
     // Asked of the player, because a video that still loads after a jump, or after another word was closed, is not playing yet.
     if (!isOpen.current) interrupted.current = controls.wanted();
@@ -334,16 +351,9 @@ export function Reader({ video, overlay, drawOver = true, about, options, onOpti
     setDefinition({ ready: true, results: null });
     setSaveError(null);
     const request = ++latest.current;
-    const text = lines![line]!.text;
-    // What leads up to the tap, so a tap on the わ of 使わない finds 使う. Automatic
-    // captions break lines mid-word, so the lines before and after count too, with a
-    // line break between, since that is often where a word ends as well.
-    const after = following(lines!, line, across);
-    const words = (text.slice(index) + (after && `\n${after}`)).slice(0, 60);
-    const before = ((across && line > 0 ? `${lines![line - 1]!.text}\n` : "") + text.slice(0, index)).slice(-20);
     // A slow answer for an earlier word must not replace the one just tapped.
-    api<{ ready: boolean; results: LookupResult[] }>(`lookup?language=${language}&text=${encodeURIComponent(words)}&before=${encodeURIComponent(before)}`).then((r) => { if (request === latest.current) setDefinition(r); }, (err: Error) => { if (request === latest.current) setDefinition({ ready: true, results: null, error: err.message }); });
-  }, [lines, language, across, controls]);
+    askAbout(line, index).then((r) => { if (request === latest.current) setDefinition(r); }, (err: Error) => { if (request === latest.current) setDefinition({ ready: true, results: null, error: err.message }); });
+  }, [lines, askAbout, controls]);
   const close = useCallback(() => {
     isOpen.current = false;
     setPicked(null);
@@ -442,7 +452,7 @@ export function Reader({ video, overlay, drawOver = true, about, options, onOpti
   lineNow.current = current;
   useEffect(() => {
     const box = list.current;
-    const about = picked ? picked.line : choosing ? lineNow.current : -1;
+    const about = picked ? picked.line : menu ? lineNow.current : -1;
     const row = about < 0 ? null : box?.querySelector<HTMLElement>(`[data-line="${about}"]`);
     if (!box || !row) return;
     const hidden = () => row.offsetTop + row.offsetHeight - box.scrollTop - box.clientHeight;
@@ -455,7 +465,7 @@ export function Reader({ video, overlay, drawOver = true, about, options, onOpti
     const push = new ResizeObserver(() => { const by = hidden(); if (by > 0) box.scrollTop += by + 4; });
     push.observe(box);
     return () => push.disconnect();
-  }, [picked, choosing]);
+  }, [picked, menu]);
 
   // Pressing play on the video itself means the same as closing.
   const stopped = useRef(true);
@@ -477,7 +487,7 @@ export function Reader({ video, overlay, drawOver = true, about, options, onOpti
     }
   };
   const saving = useRef(new Set<number>());
-  const toggleSaved = async (r: LookupResult) => {
+  const toggleSaved = async (r: LookupResult, at: { line: number; index: number }) => {
     // A second tap while the first is on its way would undo it, or do it twice.
     if (saving.current.has(r.id)) return;
     saving.current.add(r.id);
@@ -489,14 +499,14 @@ export function Reader({ video, overlay, drawOver = true, about, options, onOpti
         changeKnown((all) => all.filter((k) => k.word !== before.word || k.reading !== before.reading));
         return;
       }
-      const line = lines![picked!.line]!;
+      const line = lines![at.line]!;
       // A word that began on the line before or ends on the next takes that line along, so the card has all of it.
       const back = r.back ?? 0;
-      const runsOn = picked!.index - back + r.matched.length > line.text.length;
-      const beganBefore = picked!.index < back && picked!.line > 0;
-      const after = runsOn ? following(lines!, picked!.line, across) : "";
-      const sentence = (beganBefore ? lines![picked!.line - 1]!.text : "") + line.text + after;
-      const heard_at = heard && { ...heard, ...whenSaid(lines!, picked!.line - Number(beganBefore), picked!.line + Number(after !== ""), language) };
+      const runsOn = at.index - back + r.matched.length > line.text.length;
+      const beganBefore = at.index < back && at.line > 0;
+      const after = runsOn ? following(lines!, at.line, across) : "";
+      const sentence = (beganBefore ? lines![at.line - 1]!.text : "") + line.text + after;
+      const heard_at = heard && { ...heard, ...whenSaid(lines!, at.line - Number(beganBefore), at.line + Number(after !== ""), language) };
       const meaning = cardMeaning(r.senses);
       const { id } = await api<{ id: string }>("words", { body: { language, word: r.word, reading: r.reading, meaning, sentence, matched: r.matched, ...cite(line), heard_at, deck: decks.deck } });
       changeKnown((all) => [...all, { ids: [id], word: r.word, reading: r.reading, kana: writtenInKana(r.matched), pos: r.senses.flatMap((s) => s.pos), forms: [], videos: thisVideo ? [thisVideo] : [] }]);
@@ -506,6 +516,18 @@ export function Reader({ video, overlay, drawOver = true, about, options, onOpti
       setSaveError((err as Error).message);
     } finally {
       saving.current.delete(r.id);
+    }
+  };
+
+  /** The list knows one meaning of a word. A card gets all that the dictionary says about it there. */
+  const saveFromList = async (w: VocabularyWord) => {
+    const at = { line: w.spots[0]!, index: w.spots[1]! };
+    try {
+      const { results } = await askAbout(at.line, at.index), found = results.find((r) => r.id === w.id);
+      if (found) await toggleSaved(found, at);
+      else setSaveError("The dictionary could not find that word again. Open it in the transcript to save it.");
+    } catch (err) {
+      setSaveError((err as Error).message);
     }
   };
 
@@ -534,7 +556,7 @@ export function Reader({ video, overlay, drawOver = true, about, options, onOpti
     <div key={`${picked.line}/${picked.index}`}>
       {decks.chosen && definition.results?.length ? <DeckPicker apps={decks.apps} chosen={decks.chosen} onChoose={decks.choose} /> : null}
       {saveError && <Notice tone="error">{saveError}</Notice>}
-      <Definition {...definition} language={language} known={known} onSave={(r) => void toggleSaved(r)} onMark={(k) => void toggleMark(k)} below={Boolean(decks.chosen && definition.results?.length)} />
+      <Definition {...definition} language={language} known={known} onSave={(r) => void toggleSaved(r, picked)} onMark={(k) => void toggleMark(k)} below={Boolean(decks.chosen && definition.results?.length)} />
     </div>
   );
   const subtitleText = explaining
@@ -547,7 +569,7 @@ export function Reader({ video, overlay, drawOver = true, about, options, onOpti
 
   return (
     <ScreenContext.Provider value={screenState}>
-    <div ref={frame} className="watch" data-lookup={(picked && !full) || choosing ? true : undefined} data-big={bigVideo.big || undefined}>
+    <div ref={frame} className="watch" data-lookup={(picked && !full) || menu ? true : undefined} data-big={bigVideo.big || undefined}>
       <div className="watch-main">
         {/* Keeps the video's place in the page while it fills the screen, for it to come back to. */}
         <div className="screen-place">
@@ -591,8 +613,16 @@ export function Reader({ video, overlay, drawOver = true, about, options, onOpti
             {word}
           </BottomSheet>
         )}
-        {!picked && choosing && (
-          <BottomSheet label="Transcript options" onSlide={followSheet} onClose={() => { setChoosing(false); onOptionsClose?.(); }}>
+        {!picked && menu === "words" && vocabulary.words && (
+          <BottomSheet label="Words" about="words" onSlide={followSheet} onClose={() => setMenu(null)}>
+            <VideoWords
+              vocabulary={vocabulary} language={language} isSaved={(w) => known.some((k) => sameWord(k, w))} error={saveError} place={wordsPlace}
+              onOpen={(w) => pick(w.spots[0]!, w.spots[1]!)} onSave={(w) => void saveFromList(w)}
+            />
+          </BottomSheet>
+        )}
+        {!picked && menu === "options" && (
+          <BottomSheet label="Transcript options" about="options" onSlide={followSheet} onClose={() => { setMenu(null); onOptionsClose?.(); }}>
             {lines ? (
               <TranscriptOptions
                 text={{ larger: text.largest ? undefined : () => resize(1), smaller: text.smallest ? undefined : () => resize(-1) }}
@@ -612,13 +642,14 @@ export function Reader({ video, overlay, drawOver = true, about, options, onOpti
             {note && <span style={{ fontSize: 13, color: C.muted }}>{note}</span>}
           </div>
           <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", flex: "none" }}>
-            {(lines || options) && <Tool name="Transcript options" aria-expanded={choosing} onClick={() => { if (choosing) onOptionsClose?.(); setChoosing(!choosing); }}><LettersIcon /></Tool>}
+            {vocabulary.share !== null && <Tool name={`${vocabulary.share}% known`} className="pop-in" aria-expanded={menu === "words"} onClick={() => { if (menu === "options") onOptionsClose?.(); setMenu(menu === "words" ? null : "words"); }}><ShareRing share={vocabulary.share} /></Tool>}
+            {(lines || options) && <Tool name="Transcript options" aria-expanded={menu === "options"} onClick={() => { if (menu === "options") onOptionsClose?.(); setMenu(menu === "options" ? null : "options"); }}><LettersIcon /></Tool>}
             <Tool name="Maximize video" className="when-upright" aria-pressed={bigVideo.big} onClick={bigVideo.toggle}>
               <span key={String(bigVideo.big)} className={bigVideo.pressed ? "pop-in" : undefined} style={{ display: "grid" }}><BigVideoIcon big={bigVideo.big} /></span>
             </Tool>
           </span>
         </div>
-        {lines === undefined ? <Filling label="Getting the transcript" /> : lines === null ? <div style={{ padding: "4px 8px 8px" }}><Quiet>{missing(() => setChoosing(true))}</Quiet></div> : (
+        {lines === undefined ? <Filling label="Getting the transcript" /> : lines === null ? <div style={{ padding: "4px 8px 8px" }}><Quiet>{missing(() => setMenu("options"))}</Quiet></div> : (
           <ul ref={list} className="transcript" style={{ position: "relative", "--size": `${text.size}px`, "--time": (lines.at(-1)?.start ?? 0) < 3600 ? "40px" : "52px" } as React.CSSProperties} onTouchMove={hold} onWheel={hold}>
             {lines.map((l, i) => <TranscriptLine key={i} line={l} rubies={furigana.rubies?.[i]} number={i} current={i === current} repeats={after.mode === "repeat" && i === after.line} veiled={veiled.covers(i)} picked={picked?.line === i ? picked : null} matched={picked?.line === i ? matched : null} looking={looking && picked?.line === i} segmenter={segmenter} marker={marker} lookup={canLookUp} language={language} onSeek={seek} onGoOn={goOn} onLift={veiled.lift} onPick={pick} />)}
           </ul>

@@ -756,7 +756,7 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
 .grabber { height: 20px; touch-action: none; display: grid; place-items: center; }
 .grabber::before { content: ""; width: 40px; height: 5px; border-radius: 9px; background: var(--line-strong); }
 .sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 0 16px calc(12px + var(--safe-bottom)); }
-.sheet .sheet-close { position: absolute; top: 20px; right: 16px; z-index: 1; background: var(--sunken); }
+.sheet .sheet-close { position: absolute; top: 20px; right: 16px; z-index: 2; background: var(--sunken); }
 /* A finger swipes the sheet away. The button is still there for a keyboard and a screen reader. */
 @media (pointer: coarse) and (max-width: 819.9px), (pointer: coarse) and (max-aspect-ratio: 999/1000) {
   .sheet { --close-room: 0px; }
@@ -810,6 +810,21 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 .line:has(> p[data-read]) > button { height: calc(var(--size) * 2.15); padding-top: calc(var(--size) * .42); }
 .subtitle[data-read] { line-height: 2.05; }
 .subtitle[data-read] .subtitle-rows { padding-top: .78em; }
+.share-ring { overflow: visible; }
+.share-ring circle { stroke: var(--line-strong); }
+.share-ring circle + circle { stroke: var(--accent); transition: stroke-dasharray .45s var(--spring); }
+.share-ring text { fill: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+/* A word of the video: opens where it is said, and on the right what can be done with it without going there. */
+.video-word { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; }
+/* Stays while the list goes by under it, or the close button of a wide screen would cover what is at the end of a row. */
+.video-words-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; min-height: calc(var(--close-room, 46px) - 2px); padding-right: var(--close-room, 46px); background: var(--surface); }
+.video-word-times { padding-inline: 8px 2px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.known-button { color: var(--muted); }
+.known-button svg { stroke: currentColor; }
+.known-button path { opacity: 0; }
+.known-button[aria-pressed="true"] circle { fill: var(--good); stroke: var(--good); }
+.known-button[aria-pressed="true"] path { opacity: 1; stroke: var(--surface); }
+.known-button[aria-pressed="true"] svg { animation: pop-in .28s var(--spring); }
 /* Blurred by the shadow of its letters, which costs a phone far less than a filter on each of a few hundred lines. */
 :is(.line > p, .subtitle) { --ink: var(--text); transition: color .22s ease-out, text-shadow .22s ease-out; }
 .subtitle { --ink: #fff; }

@@ -162,11 +162,16 @@ export type Source = {
   send?(connection: Connection, word: SavedWord, deck: string, about: { making: (deck: string) => Promise<void>; readOtherwise: string[]; audio: () => Promise<Buffer | null> }): Promise<string | null>;
   /** Removes that card again. Does nothing when it is gone. */
   unsend?(connection: Connection, card: SentCard): Promise<void>;
+  /** The cards somebody remembers by now, with what is on those that are not among `had`. `languages` leaves out the decks of others. */
+  learned?(connection: Connection, languages: string[], had: Set<string>): Promise<{ cards: string[]; added: LearnedCard[] }>;
   /** Called once a connection is removed or paused, for sources that hold something open. */
   stop?(connectionId: string): void;
   /** Connections currently held open. */
   open?(): string[];
 };
+
+/** `kind` is shared by cards that are filled in the same way, so which field has the word is found once for all of them. */
+export type LearnedCard = { card: string; kind: string; fields: string[] };
 
 /** The deck choice that lets Zuke make and pick decks itself. */
 export const AUTOMATIC = "zuke:automatic";

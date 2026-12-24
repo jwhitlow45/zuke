@@ -4,7 +4,7 @@ import { normalizeLanguage } from "../languages";
 import { requestJson } from "../net";
 import { dayStart, localDay } from "../time";
 import { cardFields, escapeHtml, played, type CardField, type SavedWord } from "../cards";
-import { AUTOMATIC, join, str, WordRefused, type Connection, type DeckShelf, type PollResult, type Source } from "./types";
+import { AUTOMATIC, join, str, WordRefused, type Connection, type DeckShelf, type LearnedCard, type PollResult, type Source } from "./types";
 
 /**
  * Anki, through the AnkiConnect add-on.
@@ -141,12 +141,20 @@ export function fillFields(names: string[], word: SavedWord, audio = ""): Record
   return filled;
 }
 
+/** Text in the way Anki searches for it, letter by letter. */
+const exactly = (text: string) => text.replace(/([\\"*_:])/g, "\\$1");
+/** The colons between a deck and the one inside it stay as they are. */
+const inDeck = (deck: string) => `"deck:${deck.replace(/([\\"*_])/g, "\\$1")}"`;
+
+/** Anki leaves a week or more until it asks again. After a day or two it is too early to tell. */
+const REMEMBERED_DAYS = 7;
+const NOTES_AT_ONCE = 250;
+
 /** Notes Zuke made for a word. Its tag keeps apart the ones somebody made on their own. */
 async function notesFor(c: Connection, noteType: string, word: string): Promise<number[]> {
   // A note type that was deleted took its notes along.
   if (!(await call<string[]>(c, "modelNames")).includes(noteType)) return [];
   const [first] = await call<string[]>(c, "modelFieldNames", { modelName: noteType });
-  const exactly = (text: string) => text.replace(/([\\"*_:])/g, "\\$1");
   return call<number[]>(c, "findNotes", { query: `tag:zuke "note:${exactly(noteType)}" "${exactly(first ?? "")}:${exactly(word)}"` });
 }
 
@@ -220,6 +228,21 @@ export const anki: Source = {
       return { entry, onDuplicate: t.first < removed && !isWhole(t.deck) ? "grow" : "set" };
     });
     return { entries, gone: [...elsewhere].filter((key) => !totals.has(key)).map((key) => `anki:${c.id}:${key}`), state: { synced: present, ids: { ...(c.state.ids as Record<string, number> | undefined), ...Object.fromEntries(present.map((d) => [d, ids[d]!])) } } };
+  },
+
+  async learned(c, languages, had) {
+    const decks = deckMap(c.config), wanted = Object.keys(decks).filter((d) => languages.includes(decks[d]!));
+    if (wanted.length === 0) return { cards: [], added: [] };
+    // A search for a deck finds the ones inside it too, which can have another language.
+    const others = Object.keys(decks).filter((d) => !wanted.includes(d) && wanted.some((w) => isInside(d, w)));
+    const query = `(${wanted.map(inDeck).join(" OR ")}) ${others.map((d) => `-${inDeck(d)}`).join(" ")} prop:ivl>=${REMEMBERED_DAYS}`;
+    const cards = [...new Set(await call<number[]>(c, "findNotes", { query }))].map(String);
+    const missing = cards.filter((id) => !had.has(id)), added: LearnedCard[] = [];
+    for (let i = 0; i < missing.length; i += NOTES_AT_ONCE) {
+      const notes = await call<{ noteId?: number; modelName: string; fields: Record<string, { value: string; order: number }> }[]>(c, "notesInfo", { notes: missing.slice(i, i + NOTES_AT_ONCE).map(Number) });
+      for (const n of notes) if (n.noteId) added.push({ card: String(n.noteId), kind: n.modelName, fields: Object.values(n.fields).sort((a, b) => a.order - b.order).map((f) => f.value) });
+    }
+    return { cards, added };
   },
 
   async send(c, word, deck, { making, readOtherwise, audio }) {

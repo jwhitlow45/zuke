@@ -54,6 +54,7 @@ async function fill() {
   await query("INSERT INTO word_audio (word_id, audio) VALUES ($1, $2)", [word!.id, Buffer.concat([Buffer.from(Array.from({ length: 256 }, (_, i) => i)), randomBytes(300_000)])]);
   await query("INSERT INTO word_deliveries (word_id, connection_id, card) VALUES ($1, $2, '1')", [word!.id, plex!.id]);
   await query("INSERT INTO card_removals (connection_id, word) VALUES ($1, '古い')", [plex!.id]);
+  await query("INSERT INTO known_words (user_id, entry_id, known) VALUES ($1, 1578850, true)", [ada]);
   return { ada, ben: other!.id };
 }
 

@@ -1,0 +1,134 @@
+"use client";
+
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { plural } from "@/lib/format";
+import type { Line } from "@/lib/transcripts";
+import type { VocabularyWord } from "@/lib/vocabulary";
+import { api } from "./api";
+import { Icon, ICON } from "./Icon";
+import { Tool } from "./Tools";
+import { Notice, Readings } from "./ui";
+import { More } from "./Unfold";
+import { SaveButton } from "./WordCard";
+
+/** How much of a video somebody understands by its words, and the ones to learn first. */
+
+const times = (w: VocabularyWord) => w.spots.length / 3;
+
+export type Vocabulary = ReturnType<typeof useVocabulary>;
+
+/** `video` is how the server finds it, as the address of its transcript has it. */
+export function useVocabulary(video: string | undefined, lines: Line[] | null | undefined) {
+  const [words, setWords] = useState<VocabularyWord[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // Another file has other words. The same lines at other times have not.
+  const said = useMemo(() => (lines?.length ? lines.map((l) => l.text).join("\n") : null), [lines]);
+  useEffect(() => {
+    setWords(null);
+    if (!video || !said) return;
+    let gone = false;
+    // The video plays and its lines can be read without this, so nothing is said when it fails.
+    api<{ words: VocabularyWord[] | null }>(`vocabulary?${video}`).then((r) => { if (!gone) setWords(r.words); }, () => {});
+    return () => { gone = true; };
+  }, [video, said]);
+
+  /** Shown at once, and put back if the server did not take it. */
+  const say = useCallback(async (id: number, known: boolean) => {
+    const set = (to: boolean) => setWords((all) => all && all.map((w) => (w.id === id ? { ...w, known: to } : w)));
+    setError(null);
+    set(known);
+    try {
+      await api(`vocabulary/${id}`, { body: { known } });
+    } catch (err) {
+      set(!known);
+      setError((err as Error).message);
+    }
+  }, []);
+
+  const share = useMemo(() => {
+    const all = words?.reduce((sum, w) => sum + times(w), 0);
+    return all ? Math.floor((words!.reduce((sum, w) => sum + (w.known ? times(w) : 0), 0) / all) * 100) : null;
+  }, [words]);
+  /** Where words are said that need no help reading, by line. */
+  const known = useMemo(() => {
+    if (!words) return null;
+    const found = new Map<number, [from: number, to: number][]>();
+    for (const { spots, known } of words) {
+      if (known) for (let i = 0; i < spots.length; i += 3) found.set(spots[i]!, [...(found.get(spots[i]!) ?? []), [spots[i + 1]!, spots[i + 1]! + spots[i + 2]!]]);
+    }
+    return found;
+  }, [words]);
+  return { words, share, known, say, error };
+}
+
+/** An empty circle to tick, and a full one once it is. A gray check alone looks ticked already. */
+const KnownIcon = () => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="12" cy="12" r="9.2" /><path d="M7.8 12.4l2.9 2.9 5.6-6" strokeWidth="2.3" /></svg>;
+
+const AROUND = 2 * Math.PI * 13;
+
+/** As full as the share of words somebody knows. */
+export function ShareRing({ share }: { share: number }) {
+  return (
+    <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden className="share-ring">
+      <circle cx="16" cy="16" r="13" fill="none" strokeWidth="3" />
+      {share > 0 && <circle cx="16" cy="16" r="13" fill="none" strokeWidth="3" strokeLinecap="round" strokeDasharray={`${(share / 100) * AROUND} ${AROUND}`} transform="rotate(-90 16 16)" />}
+      <text x="16" y="16" dy=".36em" textAnchor="middle" fontSize={share === 100 ? 9 : 11}>{share}</text>
+    </svg>
+  );
+}
+
+function Row({ word: w, language, saved, onOpen, onKnown, onSave }: { word: VocabularyWord; language: string; saved: boolean; onOpen: () => void; onKnown: () => void; onSave: () => void }) {
+  // Removing also forgets the sentences it was saved from earlier, so that takes a second tap.
+  const [sure, setSure] = useState(false);
+  return (
+    <li className="video-word">
+      <button type="button" className="row-button" onClick={onOpen}>
+        <span className="word-head" lang={language}>
+          <strong style={{ fontSize: 18 }}>{w.word}</strong>
+          {w.reading && <span style={{ fontSize: 14 }}><Readings of={w.reading} /></span>}
+        </span>
+        <span className="one-line" style={{ fontSize: 14, color: "var(--muted)" }}>{w.meaning}</span>
+      </button>
+      <span className="video-word-times" aria-label={`Said ${plural(times(w), "time")}`}>×{times(w)}</span>
+      <Tool name="Known" className="known-button" aria-pressed={w.known} onClick={onKnown}><KnownIcon /></Tool>
+      <SaveButton saved={saved} sure={sure} onClick={() => { const ask = saved && !sure; setSure(ask); if (!ask) onSave(); }} />
+    </li>
+  );
+}
+
+const AT_FIRST = 60;
+
+/** `place` keeps how far down the list was, since a word opened from it takes its place for a while. */
+export function VideoWords({ vocabulary, language, isSaved, error, place, onOpen, onSave }: {
+  vocabulary: Vocabulary; language: string; isSaved: (word: VocabularyWord) => boolean; error: string | null; place: { current: { top: number; all: boolean } };
+  onOpen: (word: VocabularyWord) => void; onSave: (word: VocabularyWord) => void;
+}) {
+  const words = vocabulary.words!;
+  const top = useRef<HTMLDivElement>(null);
+  const [all, setAll] = useState(place.current.all);
+  // As they were when this opened. A word that left the list as it was tapped could not be put back.
+  const [unknown] = useState(() => new Set(words.filter((w) => !w.known).map((w) => w.id)));
+  useLayoutEffect(() => {
+    const box = top.current!.closest<HTMLElement>(".sheet-body");
+    if (!box) return;
+    box.scrollTop = place.current.top;
+    const keep = () => { place.current.top = box.scrollTop; };
+    box.addEventListener("scroll", keep, { passive: true });
+    return () => box.removeEventListener("scroll", keep);
+  }, [place]);
+  const row = (w: VocabularyWord) => <Row key={w.id} word={w} language={language} saved={isSaved(w)} onOpen={() => onOpen(w)} onKnown={() => void vocabulary.say(w.id, !w.known)} onSave={() => onSave(w)} />;
+  const learn = words.filter((w) => unknown.has(w.id)), known = words.filter((w) => !unknown.has(w.id));
+  return (
+    <div ref={top}>
+      <p className="video-words-head">
+        <strong style={{ fontSize: 20 }}>{vocabulary.share}% known</strong>
+        <span style={{ fontSize: 14, color: "var(--muted)" }}>{plural(words.filter((w) => !w.known).length, "word")} to{"\u00a0"}learn</span>
+      </p>
+      {(error ?? vocabulary.error) && <Notice tone="error">{error ?? vocabulary.error}</Notice>}
+      {learn.length > 0 && <ul className="rows first-plain">{learn.slice(0, all ? undefined : AT_FIRST).map(row)}</ul>}
+      {!all && learn.length > AT_FIRST && <button type="button" className="more" onClick={() => { place.current.all = true; setAll(true); }}>{learn.length - AT_FIRST} more<Icon d={ICON.more} size={18} /></button>}
+      {known.length > 0 && <More label={`${plural(known.length, "known word")}`} style={{ borderTop: "1px solid var(--line)" }}><ul className="rows">{known.map(row)}</ul></More>}
+      <p style={{ marginTop: 8, fontSize: 13, color: "var(--muted)" }}>Anki cards count as known at a week between{"\u00a0"}reviews, WaniKani words at{"\u00a0"}Guru.</p>
+    </div>
+  );
+}

@@ -9,10 +9,12 @@ import { dictionaryReady, loadDictionary } from "../lib/dictionary";
 import { insertEntry, judge, mediaAlreadyLogged, takeOver, videoAlreadyLogged } from "../lib/entries";
 import { alreadyHeard, observe } from "../lib/live";
 import { hasDictionary } from "../lib/languages";
+import { readNextLearned } from "../lib/learned";
 import { explainError } from "../lib/net";
 import { SOURCES } from "../lib/sources";
 import { str, type Connection, type PollContext } from "../lib/sources/types";
 import { zonedTime } from "../lib/time";
+import { forgetVocabularies, prepareNextVocabulary } from "../lib/vocabulary";
 import { deliverWords, sendWordsNow } from "../lib/words";
 import { lookupVideo, videoItem, youtubeIds, YoutubeRefused } from "../lib/youtube";
 
@@ -222,6 +224,7 @@ async function cleanUp() {
   await query("DELETE FROM import_items WHERE error IS NOT NULL AND retry_at < now() - interval '7 days'");
   // One can still be on its way as its connection is removed.
   await forgetTranscripts();
+  await forgetVocabularies();
   await forgetClips();
 }
 
@@ -280,6 +283,8 @@ async function main() {
   void every(2, "youtube audio", fetchClip);
   void every(3600, "clean up", cleanUp);
   void every(20, "dictionary", ensureDictionaries);
+  void every(10, "words in transcripts", prepareNextVocabulary);
+  void every(60, "learned words", readNextLearned);
   void every(60, "backup", () => backUpWhenDue());
 }
 

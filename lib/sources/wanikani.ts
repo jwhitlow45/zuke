@@ -1,6 +1,6 @@
 import { requestJson } from "../net";
 import { localDay } from "../time";
-import type { Connection, PollResult, Source } from "./types";
+import type { Connection, LearnedCard, PollResult, Source } from "./types";
 
 /**
  * WaniKani reports how many answers were given, but never how long they took.
@@ -12,6 +12,11 @@ type Stats = {
   pages: { next_url: string | null };
   data: { data_updated_at?: string; data: { subject_id: number; meaning_correct: number; meaning_incorrect: number; reading_correct: number; reading_incorrect: number } }[];
 };
+
+type Pages<T> = { pages: { next_url: string | null }; data: { id: number; data: T }[] };
+/** Followed only within WaniKani, since the token goes along with it. */
+const nextPage = (page: { pages: { next_url: string | null } }) => (page.pages.next_url?.startsWith(`${BASE}/`) ? page.pages.next_url : null);
+const SUBJECTS_AT_ONCE = 500;
 
 const BASE = "https://api.wanikani.com/v2";
 const DEFAULT_SECONDS_PER_ANSWER = 5;
@@ -48,8 +53,7 @@ export const wanikani: Source = {
         const known = days.get(day);
         days.set(day, { answers: (known?.answers ?? 0) + answers, first: known && known.first < at ? known.first : at });
       }
-      // Followed only within WaniKani, since the token goes along with it.
-      url = page.pages.next_url?.startsWith(`${BASE}/`) ? page.pages.next_url : null;
+      url = nextPage(page);
     }
     const state = { totals, since: startedAt.toISOString() };
     if (days.size === 0) return { state };
@@ -74,5 +78,27 @@ export const wanikani: Source = {
       },
     }));
     return { entries, state };
+  },
+
+  /** Guru and above, which is also when WaniKani moves on to the next words. */
+  async learned(c, languages, had) {
+    if (!languages.includes("ja")) return { cards: [], added: [] };
+    const cards: string[] = [], added: LearnedCard[] = [];
+    let url: string | null = `${BASE}/assignments?subject_types=vocabulary,kana_vocabulary&srs_stages=5,6,7,8,9`;
+    while (url) {
+      const page: Pages<{ subject_id: number }> = await get(c, url);
+      cards.push(...page.data.map((a) => String(a.data.subject_id)));
+      url = nextPage(page);
+    }
+    const missing = cards.filter((id) => !had.has(id));
+    for (let i = 0; i < missing.length; i += SUBJECTS_AT_ONCE) {
+      url = `${BASE}/subjects?ids=${missing.slice(i, i + SUBJECTS_AT_ONCE).join(",")}`;
+      while (url) {
+        const page: Pages<{ characters: string; readings?: { reading: string }[] }> = await get(c, url);
+        added.push(...page.data.map((s) => ({ card: String(s.id), kind: "vocabulary", fields: [s.data.characters, ...(s.data.readings ?? []).map((r) => r.reading)] })));
+        url = nextPage(page);
+      }
+    }
+    return { cards, added };
   },
 };
