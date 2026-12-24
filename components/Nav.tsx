@@ -21,7 +21,7 @@ const icon = (path: string) => (
 const LINKS: { href: Tab; label: string; icon: ReactNode }[] = [
   // Without an icon here, because it is whatever the person fills.
   { href: "/", label: "Today", icon: null },
-  { href: "/watch", label: "Watch", icon: icon("M4 5h16v11H4zM10 8.5v4l3.5-2zM8 20h8") },
+  { href: "/watch", label: "Library", icon: icon("M4 4.5h4v15H4zM8 7.5h4v12H8zM13.6 6.4l3.8-1 3.6 13.4-3.8 1z") },
   { href: "/log", label: "Log", icon: icon("M12 5v14M5 12h14") },
   { href: "/history", label: "History", icon: icon("M5 6h14M5 12h14M5 18h9") },
   { href: "/settings", label: "Settings", icon: icon("M4 8h9M17 8h3M4 16h3M11 16h9M15 6v4M9 14v4") },
@@ -57,7 +57,7 @@ export function Nav({ reviewCount, account }: { reviewCount: number; account: st
     return () => { keep(); window.removeEventListener("scroll", move); window.removeEventListener("pagehide", keep); };
   }, [account, section, address]);
   useLayoutEffect(() => leadUp(pathname, params, router), [pathname, params, router]);
-  // A tab goes back to where it was left, and Watch to the video that was open. Tapped again from there, it goes to its first page.
+  // A tab goes back to where it was left, and Library to the video that was open. Tapped again from there, it goes to its first page.
   const [video, setVideo] = useState<string | null>(null);
   const [left, setLeft] = useState<Partial<Record<Tab, Left | null>>>({});
   useEffect(() => {
@@ -82,7 +82,7 @@ export function Nav({ reviewCount, account }: { reviewCount: number; account: st
       onClick: (e: MouseEvent) => {
         if (opensElsewhere(e)) return;
         returnTo(account, href, back);
-        // A video goes on playing, and Watch has nothing else to put back.
+        // A video goes on playing, and Library has nothing else to put back.
         if (address !== href || href === "/watch") return;
         // With a shared link still in the address, starting over would only look it up again.
         if (params.size) again.current = true;

@@ -501,7 +501,7 @@ html:has(.screen[data-full="window"]:not([data-moving], [data-turns])), html:has
 .screen-place { aspect-ratio: 16 / 9; }
 
 /*
- * On a phone, a video's page is a drawer over the Watch page, pulled down by scrolling up into the empty space above it.
+ * On a phone, a video's page is a drawer over the Library page, pulled down by scrolling up into the empty space above it.
  * The space is more than any phone is tall. In it are places to snap to when let go halfway. See Drawer.tsx, which says
  * what is a phone. The page's size does not: while a phone turns, it is that of a tablet for a moment, and a page built
  * anew for that would hold up the turn.

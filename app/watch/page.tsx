@@ -52,7 +52,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     } catch (err) {
       return (
         <Shell user={user}>
-          <PageTitle back="/watch">Watch</PageTitle>
+          <PageTitle back="/watch">Library</PageTitle>
           <Card><Empty>This could not be opened. {explainError(err)}</Empty></Card>
         </Shell>
       );
@@ -67,7 +67,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   });
   const languages = user.languages.map((l) => l.language);
   const language = video?.language ?? video?.likelyLanguage ?? languages[0]!;
-  if (!video) return <Shell user={user}><PageTitle back="/watch">Watch</PageTitle><Card>{refused ? <Unanswered key={id} /> : <Empty>YouTube has no details for that video. It may be private or{"\u00a0"}removed.</Empty>}</Card></Shell>;
+  if (!video) return <Shell user={user}><PageTitle back="/watch">Library</PageTitle><Card>{refused ? <Unanswered key={id} /> : <Empty>YouTube has no details for that video. It may be private or{"\u00a0"}removed.</Empty>}</Card></Shell>;
   return (
     <Shell user={user} beneath={<WatchList {...await listed(user)} search="" />}>
       <OnStage id={video.id}>

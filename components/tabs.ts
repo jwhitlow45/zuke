@@ -3,7 +3,7 @@
 /**
  * Where each tab was left, so going to another one and back returns to the same
  * page with the same filters, as far down as it was. Today always starts over,
- * because it is about now, and Watch remembers its video in places.ts.
+ * because it is about now, and Library remembers its video in places.ts.
  */
 
 export const TABS = ["/", "/watch", "/log", "/history", "/settings"] as const;

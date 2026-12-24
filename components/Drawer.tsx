@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import { onPhone } from "./Screen";
 
 /**
- * On a phone held upright, a video's page is a drawer over the Watch page:
+ * On a phone held upright, a video's page is a drawer over the Library page:
  * pulled down far or fast enough, it goes away.
  *
  * The pull is the phone's own scrolling, through empty space above the page. A

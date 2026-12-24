@@ -27,7 +27,7 @@ const NOTHING = {
 
 type Options = {
   id: string;
-  /** Where the Watch tab returns to. */
+  /** Where the Library tab returns to. */
   href: string;
   /** Asked for by the link, in seconds. Zero means wherever it was left. */
   startAt: number;

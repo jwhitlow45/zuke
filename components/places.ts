@@ -62,7 +62,7 @@ export function stillOpen(video: string): void {
   if (read<Open>(open())?.video === video) markOpen(video);
 }
 
-/** The video the Watch tab returns to. */
+/** The video the Library tab returns to. */
 export function openVideo(): string | null {
   const last = read<Open>(open());
   const place = last && placeIn(last.video);

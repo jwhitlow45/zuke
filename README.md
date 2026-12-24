@@ -134,11 +134,11 @@ The button with two letters holds the options: text size, furigana over the kanj
 
 For Japanese, the ring shows how many of the words said you know, in percent. Tap it for the ones you do not, the most frequent first, and mark or save them there. Zuke knows a word from Anki once its card has 3 days between reviews, from WaniKani at Guru, and from you when you tick it. Furigana can be left off the words you know.
 
-Tap a word on the Saved words page to find every other time it was said in what you watched, each a tap away from playing. For that, Zuke gets the transcripts of videos you watched elsewhere too, one YouTube video every few minutes so that YouTube does not turn it away. Pictures on the Watch page show how much of a video you know.
+Tap a word on the Saved words page to find every other time it was said in what you watched, each a tap away from playing. For that, Zuke gets the transcripts of videos you watched elsewhere too, one YouTube video every few minutes so that YouTube does not turn it away. Pictures on the Library page show how much of a video you know.
 
 ### Books and manga
 
-Add a book on the Watch page. Zuke remembers where you are in it on every device, and counts the time while you scroll, turn pages, or tap words. Characters count the first time you read them. Tap a word to look it up, and save it with its sentence. The link on a saved word leads back to its paragraph.
+Add a book on the Library page. Zuke remembers where you are in it on every device, and counts the time while you scroll, turn pages, or tap words. Characters count the first time you read them. Tap a word to look it up, and save it with its sentence. The link on a saved word leads back to its paragraph.
 
 - **EPUB**: books with copy protection (DRM) cannot be opened.
 - **Plain text**: files from [Aozora Bunko](https://www.aozora.gr.jp) keep their furigana and chapters.
