@@ -2,108 +2,29 @@
 
 import Link from "next/link";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyPress, type MouseEvent, type ReactNode } from "react";
-import { cardMeaning } from "@/lib/senses";
-import type { Lookup, LookupResult, Name } from "@/lib/dictionary";
 import { clock } from "@/lib/format";
-import { cut, matchedRange } from "@/lib/matched";
-import { markerFor, sameWord, splitWords, videoOf, writtenInKana, type KnownWord, type Marker, type Part } from "@/lib/known";
-import { hasDictionary, languageName } from "@/lib/languages";
+import type { Marker } from "@/lib/known";
+import { languageName } from "@/lib/languages";
 import { lineAt } from "@/lib/subtitles";
 import { C, R } from "@/lib/theme";
 import type { Line } from "@/lib/transcripts";
 import { whenSaid } from "@/lib/whenSaid";
-import { api, type ApiError } from "./api";
 import { BottomSheet } from "./BottomSheet";
 import { Icon, ICON } from "./Icon";
 import { Filling, Quiet } from "./Lively";
+import { nearestWord, pieces, read, useHeldPlace, useInView, useLookup, useParts, useSheetFrame, Words, type Picked, type PickInLine, type Source } from "./Lookup";
 import { BigVideoIcon, FullScreenIcon, ScreenContext, SubtitlesIcon, onItsSide, typing, useBigVideo, useFullScreen, useSubtitlePrefs, type ScreenState } from "./Screen";
-import { closeCorner, useShown, useWhere } from "./Stage";
+import { closeCorner, useWhere } from "./Stage";
 import { Tool } from "./Tools";
 import { LettersIcon, TranscriptOptions, useAfterLine, useFurigana, useTextSize, useVeil } from "./TranscriptOptions";
 import { ShareRing, useVocabulary, VideoWords } from "./VideoWords";
-import { Card, Notice } from "./ui";
+import { Card } from "./ui";
 import type { Ruby } from "@/lib/furigana";
-import type { VocabularyWord } from "@/lib/vocabulary";
-import { DeckPicker, Definition, useKnownWords, useWordDecks } from "./WordCard";
 
 /**
  * A video with its transcript: follows along, and looks up any word tapped.
  * Knows nothing about where the video comes from.
  */
-
-/** Brings together the words that one reading runs across, such as 二十 and 日 under はつか. */
-function joined(parts: Part[], rubies: Ruby[] | undefined): Part[] {
-  if (!rubies?.length) return parts;
-  return parts.reduce<Part[]>((all, p) => {
-    const last = all.at(-1);
-    if (!last || !rubies.some(([at, length]) => at < p.index && at + length > p.index)) return [...all, p];
-    return [...all.slice(0, -1), { ...last, text: last.text + p.text, isWord: last.isWord || p.isWord }];
-  }, []);
-}
-
-/** A part of a line with the small kana over its kanji. */
-function read({ text, index }: Part, rubies: Ruby[] | undefined): ReactNode {
-  const over = rubies?.filter(([at, length]) => at >= index && at + length <= index + text.length);
-  if (!over?.length) return text;
-  let done = 0;
-  const shown = over.flatMap(([at, length, kana]) => {
-    const [from, to] = [at - index, at - index + length], plain = text.slice(done, from);
-    done = to;
-    return [plain, <ruby key={at}>{text.slice(from, to)}<rt>{kana}</rt></ruby>];
-  });
-  return <>{shown}{text.slice(done)}</>;
-}
-
-/** `text` is the line as it was tapped, since another file can put a different one in its place. */
-type Picked = { line: number; index: number; text: string };
-/** `from` is the word a key opened it from, where focus goes back to after. */
-type Pick = (index: number, from?: HTMLElement) => void;
-type PickInLine = (line: number, index: number, from?: HTMLElement) => void;
-
-/**
- * A finger often lands beside a short word, so anywhere on a line counts as the
- * word closest to it. `turned` is for a video turned on its side, where rows of
- * text run up and down the screen.
- */
-/** The line after `line`, as far as a word tapped at the end of `line` can run on into it, when words run across lines at all. */
-const following = (lines: Line[], line: number, across: boolean) => (across ? (lines[line + 1]?.text ?? "") : "");
-
-function nearestWord(e: MouseEvent<HTMLElement>, turned = false): HTMLElement | null {
-  const hit = (e.target as HTMLElement).closest<HTMLElement>(".word");
-  if (hit) return hit;
-  let best: { word: HTMLElement; far: number } | null = null;
-  for (const word of e.currentTarget.querySelectorAll<HTMLElement>(".word")) {
-    for (const r of word.getClientRects()) {
-      const dx = Math.max(r.left - e.clientX, 0, e.clientX - r.right);
-      const dy = Math.max(r.top - e.clientY, 0, e.clientY - r.bottom);
-      // Another row of text is further away than another word on the same one.
-      const far = turned ? dx * 3 + dy : dx + dy * 3;
-      if (!best || far < best.far) best = { word, far };
-    }
-  }
-  return best && best.far < 40 ? best.word : null;
-}
-
-/** The words, cut where the match starts and ends inside one. */
-const pieces = <T extends Part>(parts: T[], picked: number | null, matched: [number, number] | null) => (picked !== null && matched ? cut(parts, ...matched) : parts);
-
-/**
- * The words of a line, each one a button where it can be looked up. `matched` is
- * the part of the line the dictionary matched from the word picked, which is
- * often more or less than the browser takes for one word: どうしたの against どうし.
- */
-function Words({ parts, rubies, picked, matched, veiled, onPick }: { parts: ReturnType<Marker>; rubies: Ruby[] | undefined; picked: number | null; matched: [number, number] | null; veiled: boolean; onPick: Pick }) {
-  const active = (p: Part) => picked !== null && (matched ? p.index >= matched[0] && p.index < matched[1] : p.index === picked);
-  return pieces(parts, picked, matched).map((p) =>
-    p.isWord ? (
-      <span key={p.index} role={veiled ? undefined : "button"} tabIndex={veiled ? undefined : 0} className="word" data-saved={p.saved || undefined} data-index={p.index} data-active={active(p)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(p.index, e.currentTarget); } }}>
-        {read(p, rubies)}
-      </span>
-    ) : (
-      <span key={p.index} data-saved={p.saved || undefined} data-active={active(p) || undefined}>{read(p, rubies)}</span>
-    ),
-  );
-}
 
 /** What a line does while it is blurred: any tap on it shows it, and none looks up a word nobody can read yet. */
 const veil = (onLift: () => void) => ({
@@ -116,8 +37,7 @@ const TranscriptLine = memo(function TranscriptLine({ line, rubies, number, curr
   line: Line; rubies: Ruby[] | undefined; number: number; current: boolean; repeats: boolean; veiled: boolean; onGoOn: () => void; onLift: (line: number) => void; picked: Picked | null; matched: [number, number] | null; looking: boolean; segmenter: Intl.Segmenter | null; marker: Marker | null; lookup: boolean; language: string;
   onSeek: (seconds: number, line: number) => void; onPick: PickInLine;
 }) {
-  const split = useMemo(() => joined(splitWords(line.text, language, segmenter), rubies), [line.text, rubies, language, segmenter]);
-  const parts = useMemo(() => (marker ? marker(line.text, split) : split) as ReturnType<Marker>, [line.text, split, marker]);
+  const parts = useParts(line.text, rubies, language, segmenter, marker);
   return (
     <li data-line={number} data-current={current || undefined} data-looking={looking || undefined} className="line">
       {repeats
@@ -173,8 +93,7 @@ const Subtitle = memo(function Subtitle({ line, rubies, number, veiled, onLift, 
   line: Line; rubies: Ruby[] | undefined; number: number; veiled: boolean; onLift: (line: number) => void; picked: number | null; matched: [number, number] | null; looking: boolean; segmenter: Intl.Segmenter | null; marker: Marker | null; lookup: boolean; language: string;
   onPick: PickInLine; turned: () => boolean; ref: React.RefObject<HTMLParagraphElement | null>;
 }) {
-  const split = useMemo(() => joined(splitWords(line.text, language, segmenter), rubies), [line.text, rubies, language, segmenter]);
-  const parts = useMemo(() => (marker ? marker(line.text, split) : split) as ReturnType<Marker>, [line.text, split, marker]);
+  const parts = useParts(line.text, rubies, language, segmenter, marker);
   // Once the words are there, since a word does not break and the text alone does.
   useLayoutEffect(() => {
     const p = ref.current!;
@@ -251,7 +170,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   automatic?: boolean;
   language: string; position: number; playing: boolean; controls: Controls;
   /** What a saved word remembers about where it came from. */
-  cite: (line: Line) => { title: string; url: string | null; image_url: string | null };
+  cite: (line: Line) => Source;
   /** The video and sound track, when the audio of a sentence can be cut from it for the card. */
   heard?: { connection: string; item: string; audio: string } | { youtube: string };
   /** Where the server has the words that are said in it. Left out for languages it does not count them in. */
@@ -262,26 +181,38 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   const where = useWhere();
   const showing = where === "page";
   const list = useRef<HTMLUListElement>(null);
-  const [picked, setPicked] = useState<Picked | null>(null);
-  const [definition, setDefinition] = useState<{ ready: boolean; results: LookupResult[] | null; name?: Name; error?: string }>({ ready: true, results: null });
-  const [saveError, setSaveError] = useState<string | null>(null);
   const text = useTextSize();
   /** Which menu is open under the video. A word opened from the list of words goes over it, and closed, the list is there again. */
   const [menu, setMenu] = useState<"options" | "words" | null>(null);
   const wordsPlace = useRef({ top: 0, all: false });
   const wordsTall = useRef(false);
-  const canLookUp = hasDictionary(language);
-  const thisVideo = useMemo(() => (lines?.[0] ? videoOf(cite(lines[0]).url) : null), [lines, cite]);
-  const { known, change: changeKnown, load: loadKnown, marked, marks, toggleMarks } = useKnownWords(language, thisVideo);
-  const decks = useWordDecks(language, canLookUp);
-  const marker = useMemo(() => (marks && marked.length ? markerFor(marked, language) : null), [marks, marked, language]);
-  const segmenter = useMemo(() => (typeof Intl.Segmenter === "function" ? new Intl.Segmenter(language, { granularity: "word" }) : null), [language]);
   const veiled = useVeil(lines);
   const after = useAfterLine(lines, controls, position, playing);
   const current = after.line >= 0 ? after.line : lines ? lines.findLastIndex((l) => l.start <= position + 0.15) : -1;
   const { from: listenFrom, setMode: setAfter } = after;
   const seek = useCallback((seconds: number, line: number) => { listenFrom(line); controls.seek(seconds, line); }, [listenFrom, controls]);
   const goOn = useCallback(() => setAfter("continue"), [setAfter]);
+
+  const screenFrame = useRef<HTMLDivElement>(null);
+  const { full: filled, toggle: toggleFull, exit: exitFull } = useFullScreen(screenFrame, !drawOver, showing);
+  const full = showing ? filled : null;
+  useEffect(() => { if (!showing) exitFull(); }, [showing, exitFull]);
+
+  const [frame, followSheet] = useSheetFrame();
+  /** Whether looking something up is what stopped the video, so closing starts it again. */
+  const interrupted = useRef(false);
+  const { canLookUp, picked, pick, close, isOpen, matched, looking, word, error: saveError, marker, segmenter, saveFromList, isSaved, marks } = useLookup({
+    lines, language, cite, frame, closeButton: full ? ".screen-lookup-close" : ".sheet-close",
+    // Only Japanese runs words together with no space between, so only there can one run across lines.
+    across: automatic && language === "ja",
+    heardAt: heard && ((from, to) => ({ ...heard, ...whenSaid(lines!, from, to, language) })),
+    onOpen: (already) => {
+      // Asked of the player, because a video that still loads after a jump, or after another word was closed, is not playing yet.
+      if (!already) interrupted.current = controls.wanted();
+      controls.pause();
+    },
+    onClose: () => { if (interrupted.current) controls.play(); },
+  });
 
   // Follows along, but holds still while a word is open or someone is reading ahead.
   const touched = useRef(0);
@@ -298,73 +229,16 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   }, [current, picked, showing]);
   const hold = () => { touched.current = Date.now(); };
 
-  // Bigger letters push every line down, and so does kana over them. The line being read goes back to where it was on screen.
-  const anchor = useRef<{ row: HTMLElement; above: number } | null>(null);
-  const holdPlace = useRef(() => {});
-  holdPlace.current = () => {
-    const box = list.current;
-    const rows = box ? ([...box.children] as HTMLElement[]) : [];
-    const isSeen = (r?: HTMLElement) => r && r.offsetTop + r.offsetHeight > box!.scrollTop && r.offsetTop < box!.scrollTop + box!.clientHeight;
-    const row = isSeen(rows[current]) ? rows[current] : rows.find(isSeen);
-    anchor.current = row ? { row, above: row.offsetTop - box!.scrollTop } : null;
-  };
-  const resize = (by: number) => { holdPlace.current(); text.change(by); };
   const vocabulary = useVocabulary(wordsOf, lines);
+  const { hold: holdPlace, restore } = useHeldPlace(list, () => {
+    const box = list.current!, rows = [...box.children] as HTMLElement[];
+    const isSeen = (r?: HTMLElement) => r && r.offsetTop + r.offsetHeight > box.scrollTop && r.offsetTop < box.scrollTop + box.clientHeight;
+    return isSeen(rows[current]) ? rows[current] : rows.find(isSeen);
+  });
+  const resize = (by: number) => { holdPlace.current(); text.change(by); };
   const furigana = useFurigana(lines, language, holdPlace, vocabulary.known);
-  useLayoutEffect(() => {
-    if (anchor.current && list.current) list.current.scrollTop = anchor.current.row.offsetTop - anchor.current.above;
-    anchor.current = null;
-  }, [text.size, furigana.rubies]);
+  useLayoutEffect(restore, [restore, text.size, furigana.rubies]);
 
-  const latest = useRef(0);
-  /** Whether looking something up is what stopped the video, so closing starts it again. */
-  const interrupted = useRef(false);
-  const isOpen = useRef(false);
-  // Only Japanese runs words together with no space between, so only there can one run across lines.
-  const across = automatic && language === "ja";
-  /** The word a key opened, so focus can go into what opened and come back to it after. */
-  const keyedFrom = useRef<{ word: HTMLElement; line: Element | null; index: number } | null>(null);
-  const askAbout = useCallback((line: number, index: number) => {
-    const text = lines![line]!.text;
-    // What leads up to the tap, so a tap on the わ of 使わない finds 使う. Automatic
-    // captions break lines mid-word, so the lines before and after count too, with a
-    // line break between, since that is often where a word ends as well.
-    const after = following(lines!, line, across);
-    const words = (text.slice(index) + (after && `\n${after}`)).slice(0, 60);
-    const before = ((across && line > 0 ? `${lines![line - 1]!.text}\n` : "") + text.slice(0, index)).slice(-20);
-    return api<{ ready: boolean } & Lookup>(`lookup?language=${language}&text=${encodeURIComponent(words)}&before=${encodeURIComponent(before)}`);
-  }, [lines, language, across]);
-  const pick = useCallback<PickInLine>((line, index, from) => {
-    // Asked of the player, because a video that still loads after a jump, or after another word was closed, is not playing yet.
-    if (!isOpen.current) interrupted.current = controls.wanted();
-    isOpen.current = true;
-    keyedFrom.current = from ? { word: from, line: from.closest("[data-line], .subtitle"), index } : null;
-    controls.pause();
-    setPicked({ line, index, text: lines![line]!.text });
-    setDefinition({ ready: true, results: null });
-    setSaveError(null);
-    const request = ++latest.current;
-    // A slow answer for an earlier word must not replace the one just tapped.
-    askAbout(line, index).then((r) => { if (request === latest.current) setDefinition(r); }, (err: Error) => { if (request === latest.current) setDefinition({ ready: true, results: null, error: err.message }); });
-  }, [lines, askAbout, controls]);
-  const close = useCallback(() => {
-    isOpen.current = false;
-    setPicked(null);
-    if (interrupted.current) controls.play();
-    const from = keyedFrom.current;
-    keyedFrom.current = null;
-    // Back to the word, unless focus has gone somewhere else on purpose meanwhile.
-    if (from) requestAnimationFrame(() => {
-      if (document.activeElement && document.activeElement !== document.body) return;
-      const word = from.word.isConnected ? from.word : from.line?.querySelector<HTMLElement>(`[data-index="${from.index}"]`);
-      word?.focus({ preventScroll: true });
-    });
-  }, [controls]);
-
-  const screenFrame = useRef<HTMLDivElement>(null);
-  const { full: filled, toggle: toggleFull, exit: exitFull } = useFullScreen(screenFrame, !drawOver, showing);
-  const full = showing ? filled : null;
-  useEffect(() => { if (!showing) exitFull(); }, [showing, exitFull]);
   // A file chosen a moment ago can arrive while a word is open, which would then be saved with a line it is not from.
   // Not on another page, because closing starts the video again.
   useEffect(() => { if (showing && picked && lines?.[picked.line]?.text !== picked.text) close(); }, [showing, picked, lines, close]);
@@ -431,36 +305,10 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
 
   const screenState: ScreenState = { full, toggle: toggleFull, lookingUp, subtitles: { ...subtitles, toggle: toggleSubtitles, cycleSize, available } };
 
-  const frame = useRef<HTMLDivElement>(null);
-  const followSheet = useCallback((pulled: number | "away") => {
-    const el = frame.current;
-    if (!el) return;
-    el.toggleAttribute("data-leaving", pulled === "away");
-    el.toggleAttribute("data-pulled", typeof pulled === "number" && pulled > 0);
-    if (typeof pulled === "number") el.style.setProperty("--pulled", `${pulled}px`);
-  }, []);
   /** A sheet can cover all of the transcript, never the video. */
   const belowVideo = () => frame.current!.querySelector(".screen")!.getBoundingClientRect().bottom + 8;
 
-  // A sheet makes the transcript shorter, which can hide the line it is about.
-  const lineNow = useRef(current);
-  lineNow.current = current;
-  useEffect(() => {
-    const box = list.current;
-    const about = picked ? picked.line : menu ? lineNow.current : -1;
-    const row = about < 0 ? null : box?.querySelector<HTMLElement>(`[data-line="${about}"]`);
-    if (!box || !row) return;
-    const hidden = () => row.offsetTop + row.offsetHeight - box.scrollTop - box.clientHeight;
-    const above = row.offsetTop - box.scrollTop;
-    if (above < 0 || row.offsetHeight > box.clientHeight || hidden() >= row.offsetHeight) {
-      box.scrollTo({ top: row.offsetTop - 4, behavior: "smooth" });
-      return;
-    }
-    // Pushed up by the sheet as it rises, instead of scrolled there afterward.
-    const push = new ResizeObserver(() => { const by = hidden(); if (by > 0) box.scrollTop += by + 4; });
-    push.observe(box);
-    return () => push.disconnect();
-  }, [picked, menu]);
+  useInView(list, picked ?? menu, (box) => box.querySelector<HTMLElement>(`[data-line="${picked?.line ?? current}"]`));
 
   // Pressing play on the video itself means the same as closing.
   const stopped = useRef(true);
@@ -469,91 +317,6 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
     else if (stopped.current) { stopped.current = false; if (isOpen.current) close(); interrupted.current = false; }
   }, [playing, close]);
 
-  /** Shown at once, and put back if the server did not take it. */
-  const toggleMark = async (word: KnownWord) => {
-    const set = (plain: boolean) => changeKnown((all) => all.map((k) => (k.word === word.word && k.reading === word.reading ? { ...k, plain } : k)));
-    setSaveError(null);
-    set(!word.plain);
-    try {
-      await api(`words/${word.ids[0]}/highlight`, { body: { on: Boolean(word.plain) } });
-    } catch (err) {
-      set(Boolean(word.plain));
-      setSaveError((err as Error).message);
-    }
-  };
-  const saving = useRef(new Set<number>());
-  const toggleSaved = async (r: LookupResult, at: { line: number; index: number }) => {
-    // A second tap while the first is on its way would undo it, or do it twice.
-    if (saving.current.has(r.id)) return;
-    saving.current.add(r.id);
-    setSaveError(null);
-    const before = known.find((k) => sameWord(k, r));
-    try {
-      if (before) {
-        await Promise.all(before.ids.map((id) => api(`words/${id}`, { method: "DELETE" }).catch((err: ApiError) => { if (err.status !== 404) throw err; })));
-        changeKnown((all) => all.filter((k) => k.word !== before.word || k.reading !== before.reading));
-        return;
-      }
-      const line = lines![at.line]!;
-      // A word that began on the line before or ends on the next takes that line along, so the card has all of it.
-      const back = r.back ?? 0;
-      const runsOn = at.index - back + r.matched.length > line.text.length;
-      const beganBefore = at.index < back && at.line > 0;
-      const after = runsOn ? following(lines!, at.line, across) : "";
-      const sentence = (beganBefore ? lines![at.line - 1]!.text : "") + line.text + after;
-      const heard_at = heard && { ...heard, ...whenSaid(lines!, at.line - Number(beganBefore), at.line + Number(after !== ""), language) };
-      const meaning = cardMeaning(r.senses);
-      const { id } = await api<{ id: string }>("words", { body: { language, word: r.word, reading: r.reading, meaning, sentence, matched: r.matched, ...cite(line), heard_at, deck: decks.deck } });
-      changeKnown((all) => [...all, { ids: [id], word: r.word, reading: r.reading, kana: writtenInKana(r.matched), pos: r.senses.flatMap((s) => s.pos), forms: [], videos: thisVideo ? [thisVideo] : [] }]);
-      // The rules for Japanese are here already. For the rest, only the server knows the other forms of a word.
-      if (language !== "ja") loadKnown();
-    } catch (err) {
-      setSaveError((err as Error).message);
-    } finally {
-      saving.current.delete(r.id);
-    }
-  };
-
-  /** The list knows one meaning of a word. A card gets all that the dictionary says about it there. */
-  const saveFromList = async (w: VocabularyWord) => {
-    const at = { line: w.spots[0]!, index: w.spots[1]! };
-    try {
-      const { results } = await askAbout(at.line, at.index), found = results.find((r) => r.id === w.id);
-      if (found) await toggleSaved(found, at);
-      else setSaveError("The dictionary could not find that word again. Open it in the transcript to save it.");
-    } catch (err) {
-      setSaveError((err as Error).message);
-    }
-  };
-
-  useEffect(() => {
-    if (!picked || !keyedFrom.current) return;
-    const target = frame.current?.querySelector<HTMLElement>(full ? ".screen-lookup-close" : ".sheet-close");
-    target?.focus({ preventScroll: true });
-  }, [picked, full]);
-
-  const best = definition.results?.[0] ?? definition.name;
-  const matched = useMemo((): [number, number] | null => {
-    const text = picked && best && lines?.[picked.line]?.text;
-    if (!text) return null;
-    // The word can begin on the line before or end on the next. Only the part on this line is marked.
-    const back = best.back ?? 0;
-    const earlier = picked.index < back ? (lines[picked.line - 1]?.text ?? "") : "";
-    const range = matchedRange(earlier + text + following(lines, picked.line, across), earlier.length + picked.index - back, best.matched);
-    if (!range) return null;
-    const [from, to] = [Math.max(range[0], earlier.length) - earlier.length, Math.min(range[1], earlier.length + text.length) - earlier.length];
-    return to > from ? [from, to] : null;
-  }, [picked, best, lines, across]);
-  /** No answer yet about the word that was tapped. */
-  const looking = picked !== null && definition.ready && !definition.results && !definition.error;
-  // A new element for each word, so it always starts at the top.
-  const word = picked && (
-    <div key={`${picked.line}/${picked.index}`}>
-      {decks.chosen && definition.results?.length ? <DeckPicker apps={decks.apps} chosen={decks.chosen} onChoose={decks.choose} /> : null}
-      {saveError && <Notice tone="error">{saveError}</Notice>}
-      <Definition {...definition} language={language} known={known} onSave={(r) => void toggleSaved(r, picked)} onMark={(k) => void toggleMark(k)} below={Boolean(decks.chosen && definition.results?.length)} />
-    </div>
-  );
   const subtitleText = explaining
     ? <p className="subtitle"><OnBackground>{lines === undefined ? "Still getting the subtitles" : `No ${languageName(language)} subtitles for this video yet`}</OnBackground></p>
     : subtitleLine
@@ -611,7 +374,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
         {!picked && menu === "words" && vocabulary.words && (
           <BottomSheet label="Words" about="words" grows={{ top: belowVideo, anywhere: true, kept: wordsTall }} onSlide={followSheet} onClose={() => { wordsTall.current = false; setMenu(null); }}>
             <VideoWords
-              vocabulary={vocabulary} language={language} isSaved={(w) => known.some((k) => sameWord(k, w))} error={saveError} place={wordsPlace}
+              vocabulary={vocabulary} language={language} isSaved={isSaved} error={saveError} place={wordsPlace}
               onOpen={(w) => pick(w.spots[0]!, w.spots[1]!)} onSave={(w) => void saveFromList(w)}
             />
           </BottomSheet>
@@ -621,7 +384,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
             {lines ? (
               <TranscriptOptions
                 text={{ larger: text.largest ? undefined : () => resize(1), smaller: text.smallest ? undefined : () => resize(-1) }}
-                marks={marked.length > 0 ? { on: marks, toggle: toggleMarks } : null} furigana={language === "ja" ? furigana : null} veil={veiled} after={after}
+                marks={marks} furigana={language === "ja" ? furigana : null} veil={veiled} after={after}
               >
                 {options}
               </TranscriptOptions>

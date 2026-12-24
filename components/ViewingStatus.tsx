@@ -5,9 +5,9 @@ import { duration } from "@/lib/format";
 import { C } from "@/lib/theme";
 import { LOGS_AFTER, type useViewing } from "./useViewing";
 
-/** One short phrase under a video: whether its time counts, and whether it is safe. */
+/** One short phrase about a video or a book: whether its time counts, and whether it is safe. */
 export function ViewingStatus({ viewing, uncounted, waiting, title }: {
-  viewing: ReturnType<typeof useViewing>;
+  viewing: Pick<ReturnType<typeof useViewing>, "seconds" | "untracked" | "trouble">;
   /** Set when this video is known not to count. */
   uncounted: string | null;
   /** Shown before there is anything to log. */

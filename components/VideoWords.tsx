@@ -11,14 +11,17 @@ import { Notice, Readings } from "./ui";
 import { More } from "./Unfold";
 import { SaveButton } from "./WordCard";
 
-/** How much of a video somebody understands by its words, and the ones to learn first. */
+/** How much of a video or a chapter somebody understands by its words, and the ones to learn first. */
 
 const times = (w: VocabularyWord) => w.spots.length / 3;
 
 export type Vocabulary = ReturnType<typeof useVocabulary>;
 
+/** How long until the words of a book are asked for again, which the worker lists one chapter after another. */
+const ASK_AGAIN = 8000;
+
 /** `video` is how the server finds it, as the address of its transcript has it. */
-export function useVocabulary(video: string | undefined, lines: Line[] | null | undefined) {
+export function useVocabulary(video: string | undefined, lines: Pick<Line, "text">[] | null | undefined, comesLater = false) {
   const [words, setWords] = useState<VocabularyWord[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Another file has other words. The same lines at other times have not.
@@ -26,11 +29,16 @@ export function useVocabulary(video: string | undefined, lines: Line[] | null | 
   useEffect(() => {
     setWords(null);
     if (!video || !said) return;
-    let gone = false;
+    let gone = false, again: ReturnType<typeof setTimeout> | undefined;
     // The video plays and its lines can be read without this, so nothing is said when it fails.
-    api<{ words: VocabularyWord[] | null }>(`vocabulary?${video}`).then((r) => { if (!gone) setWords(r.words); }, () => {});
-    return () => { gone = true; };
-  }, [video, said]);
+    const ask = () => void api<{ words: VocabularyWord[] | null }>(`vocabulary?${video}`).then((r) => {
+      if (gone) return;
+      setWords(r.words);
+      if (!r.words && comesLater) again = setTimeout(ask, ASK_AGAIN);
+    }, () => {});
+    ask();
+    return () => { gone = true; clearTimeout(again); };
+  }, [video, said, comesLater]);
 
   /** Shown at once, and put back if the server did not take it. */
   const say = useCallback(async (id: number, known: boolean) => {
@@ -89,7 +97,7 @@ function Row({ word: w, language, saved, onOpen, onKnown, onSave }: { word: Voca
         </span>
         <span className="one-line" style={{ fontSize: 14, color: "var(--muted)" }}>{w.meaning}</span>
       </button>
-      <span className="video-word-times" aria-label={`Said ${plural(times(w), "time")}`}>×{times(w)}</span>
+      <span className="video-word-times" aria-label={`Comes up ${plural(times(w), "time")}`}>×{times(w)}</span>
       <Tool name="Known" className="known-button" aria-pressed={w.known} onClick={onKnown}><KnownIcon /></Tool>
       <SaveButton saved={saved} sure={sure} onClick={() => { const ask = saved && !sure; setSure(ask); if (!ask) onSave(); }} />
     </li>

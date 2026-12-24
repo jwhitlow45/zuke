@@ -8,7 +8,7 @@ import { api } from "./api";
 import { Segmented } from "./Choice";
 import type { Controls } from "./Reader";
 
-/** How the transcript is read and listened to. What the video itself needs, such as other subtitles, goes under it. */
+/** How a transcript is read and listened to, or a book is read. What the video itself needs, such as other subtitles, goes under it. */
 
 const SIZES = [17, 19, 22, 25, 29, 34];
 const SIZE_KEY = "zuke-transcript-size";
@@ -25,7 +25,7 @@ const FURIGANA_KEY = "zuke-furigana";
 export type Furigana = "off" | "new" | "all";
 
 /** The kana over the kanji of each line, over all or only where `known` has no word. `before` is called just before the lines change their height. */
-export function useFurigana(lines: Line[] | null | undefined, language: string, before: RefObject<() => void>, known: Map<number, [from: number, to: number][]> | null) {
+export function useFurigana(lines: Pick<Line, "text">[] | null | undefined, language: string, before: RefObject<() => void>, known: Map<number, [from: number, to: number][]> | null) {
   const [mode, setMode] = useState<Furigana>("off");
   const [all, setAll] = useState<Ruby[][] | null>(null);
   useEffect(() => { const kept = localStorage.getItem(FURIGANA_KEY); if (kept === "new") setMode(kept); /* "on" is from when it was only on or off. */ else if (kept === "all" || kept === "on") setMode("all"); }, []);
@@ -113,8 +113,9 @@ export function TranscriptOptions({ text, marks, furigana, veil, after, children
   marks: { on: boolean; toggle: () => void } | null;
   /** Left out for other languages than Japanese. */
   furigana: { mode: Furigana; choose: (mode: Furigana) => void } | null;
-  veil: { on: boolean; toggle: () => void };
-  after: { mode: AfterLine; setMode: (mode: AfterLine) => void };
+  /** These two are left out for a book, which nobody listens to. */
+  veil?: { on: boolean; toggle: () => void };
+  after?: { mode: AfterLine; setMode: (mode: AfterLine) => void };
   children?: ReactNode;
 }) {
   return (
@@ -134,11 +135,11 @@ export function TranscriptOptions({ text, marks, furigana, veil, after, children
           <Segmented label="Furigana" value={furigana.mode} onChange={furigana.choose} options={[{ value: "off", label: "Off" }, { value: "new", label: "New\u00a0words" }, { value: "all", label: "All" }]} />
         </div>
       )}
-      <label className="switch-row">Blur lines until{"\u00a0"}tapped<input type="checkbox" role="switch" className="switch" checked={veil.on} onChange={veil.toggle} /></label>
-      <div className="switch-row" style={{ flexWrap: "wrap", rowGap: 4, paddingBottom: 6 }}>
+      {veil && <label className="switch-row">Blur lines until{"\u00a0"}tapped<input type="checkbox" role="switch" className="switch" checked={veil.on} onChange={veil.toggle} /></label>}
+      {after && <div className="switch-row" style={{ flexWrap: "wrap", rowGap: 4, paddingBottom: 6 }}>
         After each{"\u00a0"}line
         <Segmented label="After each line" value={after.mode} onChange={after.setMode} options={[{ value: "continue", label: "Continue" }, { value: "pause", label: "Pause" }, { value: "repeat", label: "Repeat" }]} />
-      </div>
+      </div>}
       {children}
     </div>
   );
