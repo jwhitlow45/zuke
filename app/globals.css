@@ -277,7 +277,7 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 /* How a language is confirmed. Skip is quiet and sits at the end, level with the time above it. */
 .answers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 .saves { display: flex; gap: 16px; }
-@media (max-width: 360px) { .saves { gap: 12px; } .answers { gap: 6px; } }
+@media (max-width: 360px) { .saves { gap: 12px; } .answers { gap: 6px; } .tabs { gap: 12px; } }
 
 @media (hover: hover) {
   .button:not(:disabled, [aria-pressed="true"]):hover { background: var(--sunken); }
@@ -387,6 +387,26 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .dots li::before { content: "\b7"; position: absolute; left: 5px; }
 legend { padding: 0; }
 .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+
+/* A month or a year looked back on: one card, and on a wide screen its two halves side by side. */
+.recap, .recap > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; align-content: start; }
+.recap > div { container-type: inline-size; }
+.period { display: inline-flex; align-items: center; gap: 4px; position: relative; min-height: 44px; font-size: 20px; }
+.period > svg { color: var(--accent); }
+/* A week in each row, small enough for the whole month to be seen at once. */
+.shelf { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 4px -4px 0; }
+.shelf[data-months] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.shelf > button { position: relative; display: grid; justify-items: center; align-content: end; gap: 2px; min-width: 0; padding: 4px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-size: 12px; }
+.shelf > button > span:first-child { width: 100%; max-width: 52px; }
+/* A day with nothing keeps its place, as a dot. Empty containers in a row would read as a reproach. */
+.shelf > [data-empty] > span:first-child { visibility: hidden; }
+.shelf > [data-empty]::before { content: ""; position: absolute; top: 50%; left: 50%; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; background: var(--line-strong); }
+/* One after another, so the month fills up the way it did. */
+.shelf .pour { animation-delay: calc(var(--i) * 22ms); }
+.shelf .slosh { display: none; }
+.milestones { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; font-size: 15px; }
+.milestones > li { display: flex; align-items: center; min-height: 30px; }
+.milestones > li > :last-child { padding-left: 12px; }
 
 .vessels { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
 .vessels.row { display: flex; padding-bottom: 2px; }
@@ -811,7 +831,8 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
   .columns { gap: 16px; }
   .topbar { display: flex; }
   .tabbar { display: none; }
-  .columns.two, .columns.lead { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .columns.two, .columns.lead, .recap { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .recap { column-gap: 44px; }
   /* A mouse has no easy way to scroll sideways, and there is room to show everything. */
   .chips, .vessels.row, .tiles.row { overflow: visible; mask: none; animation: none; }
   .chips { flex-wrap: wrap; }
@@ -946,6 +967,8 @@ button.place-row { cursor: pointer; border-radius: 6px; }
 @keyframes slosh { from { transform: scaleY(1.2); } to { transform: translateX(80px) scaleY(0); } }
 .burst { position: absolute; inset: 0; pointer-events: none; }
 .burst i { position: absolute; left: 50%; top: 40%; border-radius: 50%; animation: burst .95s cubic-bezier(.15, .8, .35, 1) both; }
+/* Beside a line of text, where the whole of it would cover the lines around. */
+.small-burst { position: absolute; top: 9px; left: 0; width: 22px; height: 22px; scale: .6; pointer-events: none; }
 @keyframes burst { from { transform: translate(-50%, -50%) scale(.2); } 55% { opacity: 1; } to { transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y) + 16px)) scale(.4); opacity: 0; } }
 
 .filling { display: grid; justify-items: center; gap: 12px; padding: 20px 12px; text-align: center; }

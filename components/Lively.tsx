@@ -20,9 +20,9 @@ export const useVessel = () => useContext(Chosen);
 const FULL = { watching: 26, listening: 14, reading: 0, study: 10, speaking: 0 };
 const NOTHING = { watching: 0, listening: 0, reading: 0, study: 0, speaking: 0 };
 
-/** A small full one, to go with good news. */
-export const Tiny = ({ size = 22 }: { size?: number }) => (
-  <span aria-hidden className="hop" style={{ display: "inline-block", width: size, verticalAlign: "-0.35em", marginRight: 8 }}><Vessel id={useContext(Chosen)} today={FULL} goalSeconds={50} label="" lively={1} /></span>
+/** A small one, to go with good news. Full, or as full as `share` says. */
+export const Tiny = ({ size = 22, share = 1 }: { size?: number; share?: number }) => (
+  <span aria-hidden className="hop" style={{ display: "inline-block", flex: "none", width: size, verticalAlign: "-0.35em", marginRight: 8 }}><Vessel id={useContext(Chosen)} today={FULL} goalSeconds={50 / share} label="" lively={1} /></span>
 );
 
 /*
@@ -102,6 +102,24 @@ function Burst() {
 }
 
 const CELEBRATED = "zuke-celebrated";
+/** Celebrates once on each device, a moment after there is something to. It counts as seen only then. `what` tells it from the last one, and is null while there is nothing. */
+function useFirstSight(name: string, what: string | null, celebrate: () => void) {
+  const then = useRef(celebrate);
+  then.current = celebrate;
+  useEffect(() => {
+    if (what === null || localStorage.getItem(name) === what) return;
+    // After the pour.
+    const wait = setTimeout(() => { localStorage.setItem(name, what); then.current(); }, 750);
+    return () => clearTimeout(wait);
+  }, [name, what]);
+}
+
+/** Celebrates a line that begins with a Tiny, the first time it is seen. Goes beside it, in the same positioned box. */
+export function Cheer({ what }: { what: string }) {
+  const [bursts, setBursts] = useState(0);
+  useFirstSight("zuke-cheered", what, () => setBursts((n) => n + 1));
+  return bursts > 0 && <span className="small-burst"><Burst /></span>;
+}
 
 /** Today's drawing. It pours in on arrival, wobbles when poked, and celebrates once on the day the goal is met. */
 export function LivelyVessel({ day, ...props }: Omit<Parameters<typeof Vessel>[0], "lively"> & { day: string }) {
@@ -110,12 +128,7 @@ export function LivelyVessel({ day, ...props }: Omit<Parameters<typeof Vessel>[0
   const [pokes, setPokes] = useState(0);
   const [bursts, setBursts] = useState(0);
   const box = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (!full || localStorage.getItem(CELEBRATED) === day) return;
-    // Marked as done only once it is seen, after the pour.
-    const wait = setTimeout(() => { localStorage.setItem(CELEBRATED, day); setBursts((n) => n + 1); }, 750);
-    return () => clearTimeout(wait);
-  }, [full, day]);
+  useFirstSight(CELEBRATED, full ? day : null, () => setBursts((n) => n + 1));
   const poke = () => {
     // Reading the width between the two makes the browser notice the class was gone, so every poke starts the wobble over.
     box.current?.classList.remove("wobble");

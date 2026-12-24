@@ -7,39 +7,40 @@ import { CATEGORIES, CATEGORY_LABELS, RANGE_LABELS, RANGES, type Range } from "@
 import { clock, dayLabel, duration, minutesBetween, minutesText, plural, together } from "@/lib/format";
 import { historyHref, type HistoryFilter } from "@/lib/historyFilter";
 import { languageName } from "@/lib/languages";
+import { milestoneName, type News } from "@/lib/milestones";
+import { recapHref, shortName } from "@/lib/periods";
 import type { Dashboard as Data, Slice } from "@/lib/stats";
 import { C, R } from "@/lib/theme";
 import { vesselInfo } from "@/lib/vessels";
 import { api } from "../api";
 import { BarList, PlaceList, ShareBar, TimeChart, YearMap, type PickedBar } from "../charts";
 import { Segmented } from "../Choice";
-import { Icon, ICON } from "../Icon";
+import { ICON } from "../Icon";
 import { KindIcon } from "../KindIcon";
-import { LivelyVessel } from "../Lively";
+import { Cheer, LivelyVessel, Tiny } from "../Lively";
 import { Action } from "../Tools";
-import { Card, Chevron, Empty } from "../ui";
+import { Card, Chevron, Empty, Stat } from "../ui";
+import { Unfold } from "../Unfold";
 
 const NOTHING: Slice = { places: [], titles: [], subtitles: [] };
 
-/** How a time compares with the same number of days before it. Beside the time, so a range with nothing to compare to is as tall. */
-function Change({ percent }: { percent: number }) {
-  const size = `${Math.min(999, Math.abs(percent))}%`;
-  const said = percent === 0 ? "Same as before" : `${percent > 0 ? "Up" : "Down"} ${size} from before`;
+/** The one line on Today about more than today: a number just reached, or the month that has just ended. It leads to the page of that month. */
+function NewsLine({ news, today, language }: { news: News | null; today: string; language: string | null }) {
+  const reached = news && "milestone" in news ? milestoneName(news.milestone) : null;
   return (
-    <span className="change" title={said}>
-      {percent !== 0 && <Icon d={percent > 0 ? ICON.up : ICON.down} size={12} weight={3.2} />}
-      <span aria-hidden>{size}</span>
-      <span className="sr-only">{said}</span>
-    </span>
-  );
-}
-
-function Stat({ label, value, change = null, note, href }: { label: string; value: string; change?: number | null; note?: string; href?: string }) {
-  return (
-    <div>
-      <dt style={{ fontSize: 14, color: C.muted }}>{label}</dt>
-      <dd style={{ fontSize: 24, fontWeight: 650, letterSpacing: "-0.02em", lineHeight: 1.25 }}>{href ? <Link href={href} className="row-link" style={{ display: "inline" }}>{value}</Link> : value}{change !== null && <Change percent={change} />}</dd>
-      {note && <dd style={{ fontSize: 13, color: C.muted }}>{note}</dd>}
+    <div style={{ position: "relative", marginBottom: 12 }}>
+      {/* It is there from the start, or slides open when it comes up while the page is being looked at. */}
+      <Unfold open={news !== null}>
+        {/* Drawn closer than the area to tap it is tall. */}
+        <div style={{ marginBottom: -8 }}>
+          {news && (
+            <Action after={ICON.forward} href={recapHref("ended" in news ? news.ended : today.slice(0, 7), language)}>
+              {"ended" in news ? together(`${shortName(news.ended)} in review`) : <span style={{ display: "flex", alignItems: "center" }}><Tiny />{reached}</span>}
+            </Action>
+          )}
+        </div>
+      </Unfold>
+      {reached && <Cheer what={`${today} ${reached}`} />}
     </div>
   );
 }
@@ -161,12 +162,13 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
           ) : (
             <Card style={{ containerType: "inline-size" }}>
               <Segmented fill label="Time range" value={range} onChange={(r) => go({ range: r })} options={RANGES.map((r) => ({ value: r, label: RANGE_LABELS[r] }))} style={{ marginBottom: 14 }} />
-              <dl className="figures" style={{ marginBottom: 16 }}>
+              <dl className="figures" style={{ marginBottom: 4 }}>
                 <Stat label={data.since ? together(`Since ${dayLabel(data.since)}`) : range === 365 ? "Past year" : `Past ${range} days`} value={duration(data.rangeSeconds)} href={historyHref(inRange)} change={change} />
                 <Stat label="Average per day" value={duration(data.rangeSeconds / counted)} />
                 <Stat label="Streak" value={plural(data.streak, "day")} note={`Longest: ${plural(data.longestStreak, "day")}`} />
                 <Stat label="All time" value={duration(data.allTimeSeconds)} href={historyHref(mine)} />
               </dl>
+              <NewsLine news={data.news} today={today} language={language} />
               <TimeChart title={range <= 30 ? "Time per day" : "Time per week"} days={data.days} goalSeconds={data.goalSeconds} hrefFor={days} onPick={setBar} />
             </Card>
           )}

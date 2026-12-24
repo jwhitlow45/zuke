@@ -12,7 +12,7 @@ export const KEPT = ["/log", "/history", "/settings"] as const satisfies readonl
 const isKept = (tab: Tab | undefined): tab is (typeof KEPT)[number] => (KEPT as readonly (Tab | undefined)[]).includes(tab);
 
 /** Pages without a tab of their own, and the tab that stays selected on them. */
-const PART_OF: Record<string, Tab> = { "/sources": "/settings", "/import": "/settings", "/review": "/history", "/words": "/watch" };
+const PART_OF: Record<string, Tab> = { "/sources": "/settings", "/import": "/settings", "/review": "/history", "/recap": "/history", "/words": "/watch" };
 
 const under = (path: string, page: string) => path === page || path.startsWith(`${page}/`);
 
@@ -23,7 +23,7 @@ export function tabOf(path: string, params: URLSearchParams): Tab | undefined {
 }
 
 /** Pages with choices in their address. Elsewhere it holds news, such as a sign-in that failed or a link shared from another app, which should not happen twice. */
-const WITH_CHOICES = ["/history", "/review", "/words"];
+const WITH_CHOICES = ["/history", "/review", "/recap", "/words"];
 
 /** The address to come back to. */
 export function addressOf(path: string, params: URLSearchParams): string {

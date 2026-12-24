@@ -5,6 +5,7 @@ import { addUpPlaces, NAMED_BY_LIBRARY, partOf, placeLabel, placeOf, samePart, S
 import { InvalidInput } from "./entries";
 import { addDays, localDay } from "./time";
 import { bars } from "./bars";
+import { milestones, newsOf, type News } from "./milestones";
 import { reviewCount } from "./review";
 
 /** Everything the dashboard shows, computed from the entries table on each request. */
@@ -37,11 +38,13 @@ export type Dashboard = {
   /** The same for each bar of the graph with anything in it, by the first day under the bar. */
   slices: Record<string, Slice>;
   reviewCount: number;
+  news: News | null;
   nowPlaying: { title: string; series: string | null; place: string; seconds: number; playing: boolean }[];
 };
 
 /** Must agree with localDay() in lib/time.ts. $2 is the time zone and $3 the hour a day starts, by the clock on the wall. */
-export const DAY = "((occurred_at AT TIME ZONE $2) - make_interval(hours => $3::int))::date";
+export const dayOf = (at: string) => `((${at} AT TIME ZONE $2) - make_interval(hours => $3::int))::date`;
+export const DAY = dayOf("occurred_at");
 /** For Zuke's own player: whose video it was. placeOf() takes it as `played`. */
 export const PLAYED = "CASE source WHEN 'player' THEN (SELECT k FROM jsonb_object_keys(media_ref) k WHERE k IN ('youtube', 'plex', 'jellyfin', 'emby') LIMIT 1) END";
 /** What placeOf() needs, cut down to what can be grouped. */
@@ -56,7 +59,15 @@ const ENGLISH_SUBTITLES = "english subtitles";
 /** Whether an entry adds to somebody's time. `out` is the parameter with what leftOut() found. */
 export const countsWithout = (out: string) =>
   `NOT (${ORIGIN_KEY} = ANY(${out}::text[]) OR ('${ENGLISH_SUBTITLES}' = ANY(${out}::text[]) AND category = 'watching' AND subtitle_language IS NOT DISTINCT FROM 'en' AND language IS DISTINCT FROM 'en'))`;
+/** What adds to somebody's time, by the parameters of askFor(). */
+export const COUNTED = `${MINE} AND ${countsWithout("$5")}`;
 const COUNTS = countsWithout("$5");
+/**
+ * The days from $6 to $7, both included. No time zone and no start of a day moves
+ * an entry by two days, so the first half leaves none out. It is there for the
+ * index, which cannot look for a day.
+ */
+export const WITHIN = `occurred_at >= $6::date - 2 AND occurred_at < $7::date + 3 AND ${DAY} BETWEEN $6::date AND $7::date`;
 const SUMS = `COALESCE(sum(seconds) FILTER (WHERE ${COUNTS}), 0)::int AS seconds, COALESCE(sum(seconds) FILTER (WHERE NOT ${COUNTS}), 0)::int AS uncounted, count(*)::int AS count`;
 
 /** Changes which parts of the log add to somebody's time, and leaves the others as they were. */
@@ -70,7 +81,7 @@ export async function setCounting(userId: string, input: unknown): Promise<void>
 }
 
 const emptyDay = (day: string): DayTotals => ({ day, watching: 0, listening: 0, reading: 0, study: 0, speaking: 0 });
-const dayTotal = (d: DayTotals) => CATEGORIES.reduce((sum, c) => sum + d[c], 0);
+export const dayTotal = (d: Record<Category, number>) => CATEGORIES.reduce((sum, c) => sum + d[c], 0);
 
 /**
  * Streaks count days with any immersion at all, not days that met the goal.
@@ -150,45 +161,53 @@ export async function seriesUsed(userId: string): Promise<SeriesUsed[]> {
   return rows.map(({ name, kind, ...origin }) => ({ name, kind, place: placeOf(origin).site }));
 }
 
+/** Whose log a page is about and what of it counts, as $1 to $5 of the queries here. Without a language it is all of theirs. */
+export const askFor = async (user: User, language: string | null) =>
+  [user.id, user.timezone, user.day_start_hour, language ? [language] : user.languages.map((l) => l.language), await leftOut(user.id)] as const;
+export type Asked = Awaited<ReturnType<typeof askFor>>;
+
+export const goalFor = (user: User, language: string | null) =>
+  user.languages.filter((l) => language === null || l.language === language).reduce((sum, l) => sum + l.goal_minutes * 60, 0);
+
+export type TimeOn = { day: string; language: string; category: Category; seconds: number };
+
+/** All of somebody's time, oldest day first. Totals over any number of days, streaks, and milestones are all worked out from this one answer, so they agree. */
+export const timePerDay = (asked: Asked) =>
+  query<TimeOn>(`SELECT ${DAY}::text AS day, language, category, sum(seconds)::int AS seconds FROM entries WHERE ${COUNTED} GROUP BY 1, 2, 3 ORDER BY 1`, [...asked]);
+
+export const activeDays = (time: TimeOn[]) => [...new Set(time.filter((t) => t.seconds > 0).map((t) => t.day))];
+export const secondsIn = (time: TimeOn[], from: string, to: string) => time.reduce((sum, t) => (t.day >= from && t.day <= to ? sum + t.seconds : sum), 0);
+
+/** How many words somebody saved on each day, oldest first. */
+export const wordsPerDay = ([user, timezone, hour, languages]: Asked) =>
+  query<{ day: string; count: number }>(`SELECT ${dayOf("created_at")}::text AS day, count(*)::int AS count FROM saved_words WHERE user_id = $1 AND language = ANY($4::text[]) GROUP BY 1 ORDER BY 1`, [user, timezone, hour, languages]);
+
+export const TITLE = "COALESCE(series, title)";
+
+/** What was logged from one day to another, by day as well, so hovering a bar of the graph can show its own days without asking again. */
+export const namedPerDay = (asked: Asked, from: string, to: string, column: string, which: string) =>
+  query<Named & { day: string }>(`SELECT ${DAY}::text AS day, ${column} AS name, ${SUMS} FROM entries WHERE ${which} AND ${WITHIN} GROUP BY 1, 2 HAVING sum(seconds) > 0`, [...asked, from, to]);
+/** The same by where it came from. */
+export const placesPerDay = (asked: Asked, from: string, to: string, which: string) =>
+  query<Origin & Totals & { day: string }>(`SELECT ${ORIGIN}, ${DAY}::text AS day, ${SUMS} FROM entries WHERE ${which} AND ${WITHIN} GROUP BY 1, 2, 3, 4, 5, 6 HAVING sum(seconds) > 0`, [...asked, from, to]);
+
 export async function dashboard(user: User, language: string | null, range: Range): Promise<Dashboard> {
-  const counted = language ? [language] : user.languages.map((l) => l.language);
-  const [out, settings] = await Promise.all([leftOut(user.id), one<{ show_uncounted: boolean }>("SELECT show_uncounted FROM users WHERE id = $1", [user.id])]);
-  const params = [user.id, user.timezone, user.day_start_hour, counted, out];
-  const shown = settings?.show_uncounted ? "" : `AND ${COUNTS}`;
+  const [params, settings] = await Promise.all([askFor(user, language), one<{ show_uncounted: boolean }>("SELECT show_uncounted FROM users WHERE id = $1", [user.id])]);
+  const shown = settings?.show_uncounted ? MINE : COUNTED;
   const today = localDay(new Date(), user.timezone, user.day_start_hour);
   const yearStart = addDays(today, -364);
   const rangeStart = addDays(today, 1 - range);
 
-  // By day as well, so hovering a bar of the graph can show its own days without asking again.
-  const named = (column: string, extra: string) =>
-    query<Named & { day: string }>(
-      `SELECT ${DAY}::text AS day, ${column} AS name, ${SUMS} FROM entries
-       WHERE ${MINE} AND ${DAY} >= $6::date ${extra} GROUP BY 1, 2 HAVING sum(seconds) > 0`,
-      [...params, rangeStart],
-    );
-
-  const [daily, previous, allTime, activeDays, places, titles, subtitles, review, live] = await Promise.all([
+  const [daily, time, words, places, titles, subtitles, review, live] = await Promise.all([
     query<{ day: string; category: Category } & Totals>(
-      `SELECT ${DAY}::text AS day, category, ${SUMS} FROM entries WHERE ${MINE} AND ${DAY} >= $6::date ${shown} GROUP BY 1, 2`,
-      [...params, yearStart],
+      `SELECT ${DAY}::text AS day, category, ${SUMS} FROM entries WHERE ${shown} AND ${WITHIN} GROUP BY 1, 2`,
+      [...params, yearStart, today],
     ),
-    one<{ seconds: number; first: string | null }>(
-      `SELECT COALESCE(sum(seconds) FILTER (WHERE ${DAY} >= $6::date AND ${DAY} < $7::date), 0)::int AS seconds, min(${DAY})::text AS first
-       FROM entries WHERE ${MINE} AND ${COUNTS}`,
-      [...params, addDays(rangeStart, -range), rangeStart],
-    ),
-    one<{ seconds: number }>(
-      `SELECT COALESCE(sum(seconds), 0)::float8 AS seconds FROM entries WHERE user_id = $1 AND status = 'logged' AND language = ANY($2::text[]) AND ${countsWithout("$3")}`,
-      [user.id, counted, out],
-    ),
-    query<{ day: string }>(`SELECT DISTINCT ${DAY}::text AS day FROM entries WHERE ${MINE} AND ${COUNTS} AND seconds > 0`, params),
-    query<Origin & Totals & { day: string }>(
-      `SELECT ${ORIGIN}, ${DAY}::text AS day, ${SUMS} FROM entries
-       WHERE ${MINE} AND ${DAY} >= $6::date ${shown} GROUP BY 1, 2, 3, 4, 5, 6 HAVING sum(seconds) > 0`,
-      [...params, rangeStart],
-    ),
-    named("COALESCE(series, title)", shown),
-    named("COALESCE(subtitle_language, 'unknown')", `AND category = 'watching' AND ${COUNTS}`),
+    timePerDay(params),
+    wordsPerDay(params),
+    placesPerDay(params, rangeStart, today, shown),
+    namedPerDay(params, rangeStart, today, TITLE, shown),
+    namedPerDay(params, rangeStart, today, "COALESCE(subtitle_language, 'unknown')", `${COUNTED} AND category = 'watching'`),
     reviewCount(user.id),
     query<{ item: { title: string; series: string | null; library: string | null }; source: string; seconds: number; playing: boolean }>(
       `SELECT l.item, c.type AS source, l.seconds, l.playing FROM live_sessions l JOIN connections c ON c.id = l.connection_id
@@ -206,7 +225,9 @@ export async function dashboard(user: User, language: string | null, range: Rang
   }
   const lastDays = (count: number) => Array.from({ length: count }, (_, i) => addDays(today, i + 1 - count)).map((d) => byDay.get(d) ?? emptyDay(d));
   const days = lastDays(range);
-  const { current, longest } = streaks(activeDays.map((d) => d.day), today);
+  const active = activeDays(time);
+  const { current, longest } = streaks(active, today);
+  const first = time[0]?.day;
   const sliceOf = (keep: (day: string) => boolean): Slice => ({
     places: addUpPlaces(places.filter((r) => keep(r.day))),
     titles: mostNamed(titles.filter((r) => keep(r.day))),
@@ -214,32 +235,32 @@ export async function dashboard(user: User, language: string | null, range: Rang
   });
   const barOf = new Map(bars(days.map((d) => d.day)).flatMap((under) => under.map((day) => [day, under[0]!] as const)));
   const used = new Set([...places, ...titles, ...subtitles].map((r) => barOf.get(r.day)).filter((key) => key !== undefined));
-  const goals = user.languages.filter((l) => language === null || l.language === language);
 
   return {
     today: byDay.get(today) ?? emptyDay(today),
-    goalSeconds: goals.reduce((sum, l) => sum + l.goal_minutes * 60, 0),
+    goalSeconds: goalFor(user, language),
     days,
     year: lastDays(365).map((d) => ({ day: d.day, seconds: dayTotal(d) })),
     rangeSeconds: days.reduce((sum, d) => sum + dayTotal(d), 0),
-    since: previous?.first && previous.first > rangeStart ? previous.first : null,
-    previousSeconds: previous?.first && previous.first <= addDays(rangeStart, -range) ? previous.seconds : null,
-    allTimeSeconds: allTime?.seconds ?? 0,
+    since: first && first > rangeStart ? first : null,
+    previousSeconds: first && first <= addDays(rangeStart, -range) ? secondsIn(time, addDays(rangeStart, -range), addDays(rangeStart, -1)) : null,
+    allTimeSeconds: time.reduce((sum, t) => sum + t.seconds, 0),
     streak: current,
     longestStreak: longest,
     ...sliceOf(() => true),
     slices: Object.fromEntries([...used].map((key) => [key, sliceOf((day) => barOf.get(day) === key)])),
     reviewCount: review,
+    news: newsOf(milestones(time, words, current).reached, active, today),
     nowPlaying: live.map((l) => ({ title: l.item.title, series: l.item.series, place: placeLabel({ source: l.source, library: l.item.library }), seconds: Math.round(l.seconds), playing: l.playing })),
   };
 }
 
 /** Adds up rows of the same name, longest first, as many as a card has room for. */
-function mostNamed(rows: Named[]): Named[] {
+export function mostNamed(rows: Named[], most = 8): Named[] {
   const byName = new Map<string, Named>();
   for (const { name, seconds, uncounted, count } of rows) {
     const sum = byName.get(name) ?? { name, seconds: 0, uncounted: 0, count: 0 };
     byName.set(name, { name, seconds: sum.seconds + seconds, uncounted: sum.uncounted + uncounted, count: sum.count + count });
   }
-  return [...byName.values()].sort((a, b) => b.seconds + b.uncounted - a.seconds - a.uncounted).slice(0, 8);
+  return [...byName.values()].sort((a, b) => b.seconds + b.uncounted - a.seconds - a.uncounted).slice(0, most);
 }

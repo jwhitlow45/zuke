@@ -129,11 +129,12 @@ function Row({ entry, languages, places, timezone }: { entry: HistoryEntry; lang
   );
 }
 
-export function Tabs({ current, reviewCount }: { current: "history" | "review" | "skipped"; reviewCount: number }) {
+export function Tabs({ current, reviewCount }: { current: "history" | "review" | "skipped" | "recap"; reviewCount: number }) {
   const tabs = [
     { id: "history", href: "/history", label: "Logged" },
     { id: "review", href: "/review", label: "Review", badge: reviewCount > 0 && <span className="count">{reviewCount > 99 ? "99+" : reviewCount}</span> },
     { id: "skipped", href: "/review?show=skipped", label: "Skipped" },
+    { id: "recap", href: "/recap", label: "Months" },
   ];
   return <TabStrip label="Entries" tabs={tabs} current={current} style={{ marginBottom: 12 }} />;
 }
