@@ -199,7 +199,7 @@ export function Watch({ videoId, title, channel, language, tracked, startAt, bac
         </>
       }
       lines={transcript === undefined ? undefined : (transcript?.lines ?? null)}
-      missing={transcriptError ?? `This video has no ${languageName(language)} transcript.`}
+      missing={() => transcriptError ?? `This video has no ${languageName(language)} transcript.`}
       note={transcript?.automatic ? "Automatic" : undefined} automatic={transcript?.automatic}
       language={language} position={position} playing={playing} controls={controls} cite={cite} heard={heard} corner={{ title, href: `/watch?v=${videoId}` }}
     />

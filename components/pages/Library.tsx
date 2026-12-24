@@ -144,7 +144,6 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
   const [restarts, setRestarts] = useState(0);
 
   const [shift, setShift] = useState(0);
-  const [options, setOptions] = useState(false);
   const [matching, setMatching] = useState(false);
 
   // Whether to carry on playing once a new stream is ready, after changing the audio or losing the old one.
@@ -415,14 +414,9 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
         </>
       }
       lines={transcript === undefined ? undefined : lines}
-      missing={<>{transcriptError ?? `This has no ${languageName(language)} subtitles.`} <button type="button" className="link" onClick={() => setOptions(true)}>Add{"\u00a0"}some</button></>}
-      tools={
-        <Tool name="Subtitle options" icon={ICON.subtitles} aria-expanded={options} onClick={() => setOptions(!options)} />
-      }
-      panel={options ? {
-        label: "Subtitle options", onClose: () => { setOptions(false); setMatching(false); },
-        content: <SubtitleOptions connection={connection} item={item.id} language={language} transcript={transcript ?? null} shift={shift} matching={matching} onShift={changeShift} onMatch={setMatching} onChange={(t) => { show(t); setTranscriptError(null); }} />,
-      } : null}
+      missing={(open) => <>{transcriptError ?? `This has no ${languageName(language)} subtitles.`} <button type="button" className="link" onClick={open}>Add{"\u00a0"}some</button></>}
+      options={<SubtitleOptions connection={connection} item={item.id} language={language} transcript={transcript ?? null} shift={shift} matching={matching} onShift={changeShift} onMatch={setMatching} onChange={(t) => { show(t); setTranscriptError(null); }} />}
+      onOptionsClose={() => setMatching(false)}
       language={language} position={position} playing={playing} controls={controls} cite={cite} heard={heard} corner={{ title: name, href: `/watch?c=${connection}&id=${item.id}`, elsewhere }}
     />
   );

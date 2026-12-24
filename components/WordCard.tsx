@@ -1,0 +1,151 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { DeckChoice } from "@/lib/decks";
+import type { LookupResult } from "@/lib/dictionary";
+import { sameWord, type KnownWord } from "@/lib/known";
+import { hasDictionary } from "@/lib/languages";
+import { senseLabels } from "@/lib/senses";
+import { C } from "@/lib/theme";
+import { api } from "./api";
+import { Conjugated } from "./Conjugated";
+import { ConjugationTable, TableButton } from "./ConjugationTable";
+import { ICON } from "./Icon";
+import { Filling, Soon } from "./Lively";
+import { MarkButton } from "./MarkButton";
+import { useShown } from "./Stage";
+import { Tool } from "./Tools";
+import { Empty, Notice, Readings } from "./ui";
+import { Unfold } from "./Unfold";
+
+/** What opens when a word is tapped, and what it needs to know: which words are saved, and where a new one goes. */
+
+/** Kept clear at the top right for a close button. A sheet closed by a swipe, or a card closed by a tap beside it, has none, and says so in its styles. */
+const CLOSE_ROOM = "var(--close-room, 48px)";
+
+/** A bookmark, filled in the color saved words have in the transcript. `sure` when the next tap removes the word. */
+function SaveButton({ saved, sure, onClick }: { saved: boolean; sure: boolean; onClick: () => void }) {
+  const label = !saved ? "Save" : sure ? "Remove?" : "Saved";
+  return <Tool key={label} name={label} icon={saved && sure ? ICON.check : ICON.save} size={22} weight={2} className={saved && sure ? "save-button armed" : "save-button"} aria-pressed={saved} onClick={onClick} />;
+}
+
+/** The best match comes first in full view. Everything else is a scroll away. */
+export function Definition({ results, ready, error, language, known, onSave, onMark, below = false }: {
+  results: LookupResult[] | null; ready: boolean; error?: string; language: string; known: KnownWord[]; onSave: (result: LookupResult) => void; onMark: (word: KnownWord) => void;
+  /** Whether something above takes the line beside the close button. */
+  below?: boolean;
+}) {
+  // Removing also forgets the sentences it was saved from earlier, so that takes a second tap.
+  const [removing, setRemoving] = useState<number | null>(null);
+  /** The word whose conjugation table was opened last. Closed, it stays until it has folded away. */
+  const [table, setTable] = useState<number | null>(null);
+  if (error) return <div style={{ paddingRight: CLOSE_ROOM }}><Notice tone="error">{error}</Notice></div>;
+  if (!ready) return <Filling size={56} label="The dictionary is still downloading. It takes about a minute the first time." />;
+  if (!results) return <Soon><Filling size={56} label="Looking it up" /></Soon>;
+  if (results.length === 0) return <Empty>Not in the dictionary. Names often are not.</Empty>;
+  return (
+    <ol style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
+      {results.map((r, first) => { const kept = known.find((k) => sameWord(k, r)), saved = Boolean(kept); return (
+        <li key={r.id} style={first ? { borderTop: `1px solid ${C.line}`, paddingTop: 8 } : undefined}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40, paddingRight: first || below ? 0 : CLOSE_ROOM }}>
+            <div className="word-head" lang={language}>
+              <strong style={{ fontSize: 24, lineHeight: 1.25, letterSpacing: 0 }}>{r.word}</strong>
+              {r.reading && <span style={{ fontSize: 16 }}><Readings of={r.reading} /></span>}
+            </div>
+            {r.forms?.length ? <TableButton open={table === r.id} onToggle={() => setTable(table === r.id ? null : r.id)} /> : null}
+            {kept && <MarkButton on={!kept.plain} onClick={() => onMark(kept)} />}
+            <SaveButton saved={saved} sure={removing === r.id} onClick={() => { const ask = saved && removing !== r.id; setRemoving(ask ? r.id : null); if (!ask) onSave(r); }} />
+          </div>
+          {r.conjugation ? <Conjugated how={r.conjugation} language={language} /> : r.steps.length > 0 && <p style={{ fontSize: 13, color: C.muted }}><span lang={language}>{r.matched}</span>: {r.steps.join(", ")}</p>}
+          {r.forms && <Unfold open={table === r.id}><ConjugationTable tables={r.forms} how={r.conjugation} language={language} /></Unfold>}
+          <ol className="senses" style={{ listStyle: "decimal", paddingLeft: 20, marginTop: r.fitting ? 5 : 2, display: "grid", gap: 3, lineHeight: 1.4 }}>
+            {r.senses.slice(0, 6).map((s, i) => (
+              <li key={i} className={i < (r.fitting ?? 0) ? "meant-here" : undefined}>
+                {i < (r.fitting ?? 0) && <span className="sr-only">In this sentence: </span>}
+                {s.glosses.join("; ")} <span style={{ fontSize: 13, color: C.muted }}>{senseLabels(s).join(", ")}</span>
+              </li>
+            ))}
+          </ol>
+          {r.parts && (
+            <dl className="parts" aria-label="Word by word">
+              {r.parts.map((p, i) => (
+                <div key={i} data-tapped={p.tapped || undefined}>
+                  <dt lang={language}>{p.text}</dt>
+                  <dd>{p.word !== p.text && <span lang={language}>{p.word}, </span>}{p.gloss}{p.steps.length > 0 && ` (${p.steps.join(", ")})`}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </li>
+      ); })}
+    </ol>
+  );
+}
+
+const MARKS_KEY = "zuke-mark-saved";
+
+/** Every saved word of this language, and which of them to mark in this video. */
+export function useKnownWords(language: string, video: string | null) {
+  const [known, setKnown] = useState<KnownWord[]>([]);
+  const [everywhere, setEverywhere] = useState(true);
+  const [marks, setMarks] = useState(true);
+  useEffect(() => setMarks(localStorage.getItem(MARKS_KEY) !== "off"), []);
+  const latest = useRef(0);
+  /** Changes the list here at once. An answer still on its way would bring the old one back, so it no longer counts. */
+  const change = useCallback((to: (known: KnownWord[]) => KnownWord[]) => { latest.current++; setKnown(to); }, []);
+  const load = useCallback(() => {
+    const request = ++latest.current;
+    // Only decoration depends on it, so a failure is not worth a message.
+    api<{ words: KnownWord[]; everywhere: boolean }>(`words?language=${language}`).then((r) => { if (request === latest.current) { setKnown(r.words); setEverywhere(r.everywhere); } }, () => {});
+  }, [language]);
+  // Again on every return to the video, because words can be removed on another page meanwhile.
+  const shown = useShown();
+  useEffect(() => { if (shown && hasDictionary(language)) load(); }, [shown, language, load]);
+  const toggleMarks = () => setMarks((on) => { localStorage.setItem(MARKS_KEY, on ? "off" : "on"); return !on; });
+  const marked = useMemo(() => known.filter((k) => !k.plain && (everywhere || (video && k.videos.includes(video)))), [everywhere, known, video]);
+  return { known, change, load, marked, marks, toggleMarks };
+}
+
+/** Says which app and deck, in a select's value. */
+const deckKey = (connection: string, deck: string) => `${connection}\n${deck}`;
+const deckLabel = (name: string) => name.split("::").join(" \u203a ");
+
+/**
+ * Where a saved word of this language can go, when there is more than one deck
+ * for it. Starts on the deck of the last word saved, so a run of words from one
+ * show lands together without picking each time.
+ */
+export function useWordDecks(language: string, wanted: boolean) {
+  const [apps, setApps] = useState<DeckChoice[]>([]);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const shown = useShown();
+  useEffect(() => {
+    if (!shown || !wanted) return;
+    let current = true;
+    // Saving still works without it, into each app's usual deck, so a failure is not worth a message.
+    api<{ apps: DeckChoice[]; last: { connection: string; deck: string } | null }>(`word-decks?language=${language}`).then((r) => {
+      if (!current) return;
+      setApps(r.apps);
+      const keys = r.apps.flatMap((a) => a.decks.map((d) => deckKey(a.connection, d.id)));
+      setChosen((before) => (before && keys.includes(before) ? before : [r.last && deckKey(r.last.connection, r.last.deck), r.apps[0] && deckKey(r.apps[0].connection, r.apps[0].usual)].find((k) => k && keys.includes(k)) ?? null));
+    }, () => {});
+    return () => { current = false; };
+  }, [language, wanted, shown]);
+  const many = apps.reduce((n, a) => n + a.decks.length, 0) > 1;
+  const [connection, deck] = chosen?.split("\n") ?? [];
+  return { apps, chosen: many ? chosen : null, choose: setChosen, deck: many && connection && deck ? { connection, deck } : null };
+}
+
+export function DeckPicker({ apps, chosen, onChoose }: { apps: DeckChoice[]; chosen: string; onChoose: (key: string) => void }) {
+  const options = (a: DeckChoice) => a.decks.map((d) => <option key={d.id} value={deckKey(a.connection, d.id)}>{deckLabel(d.name)}</option>);
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 40, paddingRight: CLOSE_ROOM, fontSize: 15 }}>
+      <span style={{ color: C.muted, flex: "none" }}>Save{"\u00a0"}to</span>
+      <span className="plain-select">
+        <select aria-label="Deck for saved words" value={chosen} onChange={(e) => onChoose(e.target.value)}>
+          {apps.length === 1 ? options(apps[0]!) : apps.map((a) => <optgroup key={a.connection} label={a.app}>{options(a)}</optgroup>)}
+        </select>
+      </span>
+    </div>
+  );
+}

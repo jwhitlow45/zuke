@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import type { DeckChoice } from "@/lib/decks";
-import { cardMeaning, senseLabels } from "@/lib/senses";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyPress, type MouseEvent, type ReactNode } from "react";
+import { cardMeaning } from "@/lib/senses";
 import type { LookupResult } from "@/lib/dictionary";
 import { clock } from "@/lib/format";
 import { cut, matchedRange } from "@/lib/matched";
@@ -15,16 +14,14 @@ import type { Line } from "@/lib/transcripts";
 import { whenSaid } from "@/lib/whenSaid";
 import { api, type ApiError } from "./api";
 import { BottomSheet } from "./BottomSheet";
-import { Conjugated } from "./Conjugated";
-import { ConjugationTable, TableButton } from "./ConjugationTable";
-import { ICON } from "./Icon";
-import { MarkButton } from "./MarkButton";
-import { Filling, Quiet, Soon } from "./Lively";
+import { Icon, ICON } from "./Icon";
+import { Filling, Quiet } from "./Lively";
 import { BigVideoIcon, FullScreenIcon, ScreenContext, SubtitlesIcon, onItsSide, typing, useBigVideo, useFullScreen, useSubtitlePrefs, type ScreenState } from "./Screen";
 import { closeCorner, useShown, useWhere } from "./Stage";
 import { Tool } from "./Tools";
-import { Unfold } from "./Unfold";
-import { Card, Empty, Notice, Readings } from "./ui";
+import { LettersIcon, TranscriptOptions, useAfterLine, useTextSize, useVeil } from "./TranscriptOptions";
+import { Card, Notice } from "./ui";
+import { DeckPicker, Definition, useKnownWords, useWordDecks } from "./WordCard";
 
 /**
  * A video with its transcript: follows along, and looks up any word tapped.
@@ -77,11 +74,11 @@ const pieces = <T extends Part>(parts: T[], picked: number | null, matched: [num
  * the part of the line the dictionary matched from the word picked, which is
  * often more or less than the browser takes for one word: どうしたの against どうし.
  */
-function Words({ parts, picked, matched, onPick }: { parts: ReturnType<Marker>; picked: number | null; matched: [number, number] | null; onPick: Pick }) {
+function Words({ parts, picked, matched, veiled, onPick }: { parts: ReturnType<Marker>; picked: number | null; matched: [number, number] | null; veiled: boolean; onPick: Pick }) {
   const active = (p: Part) => picked !== null && (matched ? p.index >= matched[0] && p.index < matched[1] : p.index === picked);
   return pieces(parts, picked, matched).map((p) =>
     p.isWord ? (
-      <span key={p.index} role="button" tabIndex={0} className="word" data-saved={p.saved || undefined} data-index={p.index} data-active={active(p)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(p.index, e.currentTarget); } }}>
+      <span key={p.index} role={veiled ? undefined : "button"} tabIndex={veiled ? undefined : 0} className="word" data-saved={p.saved || undefined} data-index={p.index} data-active={active(p)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(p.index, e.currentTarget); } }}>
         {p.text}
       </span>
     ) : (
@@ -90,17 +87,26 @@ function Words({ parts, picked, matched, onPick }: { parts: ReturnType<Marker>; 
   );
 }
 
-const TranscriptLine = memo(function TranscriptLine({ line, number, current, picked, matched, looking, segmenter, marker, onSeek, onPick, lookup, language }: {
-  line: Line; number: number; current: boolean; picked: Picked | null; matched: [number, number] | null; looking: boolean; segmenter: Intl.Segmenter | null; marker: Marker | null; lookup: boolean; language: string;
+/** What a line does while it is blurred: any tap on it shows it, and none looks up a word nobody can read yet. */
+const veil = (onLift: () => void) => ({
+  "data-veiled": true, role: "button", tabIndex: 0, "aria-label": "Show this line",
+  onClick: (e: MouseEvent) => { e.stopPropagation(); onLift(); },
+  onKeyDown: (e: KeyPress) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); onLift(); } },
+});
+
+const TranscriptLine = memo(function TranscriptLine({ line, number, current, repeats, veiled, picked, matched, looking, segmenter, marker, onSeek, onGoOn, onLift, onPick, lookup, language }: {
+  line: Line; number: number; current: boolean; repeats: boolean; veiled: boolean; onGoOn: () => void; onLift: (line: number) => void; picked: Picked | null; matched: [number, number] | null; looking: boolean; segmenter: Intl.Segmenter | null; marker: Marker | null; lookup: boolean; language: string;
   onSeek: (seconds: number, line: number) => void; onPick: PickInLine;
 }) {
   const split = useMemo(() => words(line.text, language, segmenter), [line.text, language, segmenter]);
   const parts = useMemo(() => (marker ? marker(line.text, split) : split) as ReturnType<Marker>, [line.text, split, marker]);
   return (
     <li data-line={number} data-current={current || undefined} data-looking={looking || undefined} className="line">
-      <button type="button" onClick={() => onSeek(line.start, number)} aria-label={`Play from ${clock(line.start)}`}>{clock(line.start)}</button>
-      <p lang={language} onClick={lookup ? (e) => { const word = nearestWord(e); if (word) onPick(number, Number(word.dataset.index)); } : undefined}>
-        {lookup ? <Words parts={parts} picked={picked?.index ?? null} matched={matched} onPick={(index, from) => onPick(number, index, from)} /> : line.text}
+      {repeats
+        ? <button type="button" className="repeats" onClick={onGoOn} aria-label="Stop repeating" title="Stop repeating"><Icon d={ICON.again} size={17} weight={2.4} /></button>
+        : <button type="button" onClick={() => onSeek(line.start, number)} aria-label={`Play from ${clock(line.start)}`}>{clock(line.start)}</button>}
+      <p lang={language} {...(veiled ? veil(() => onLift(number)) : null)} onClick={veiled ? veil(() => onLift(number)).onClick : lookup ? (e) => { const word = nearestWord(e); if (word) onPick(number, Number(word.dataset.index)); } : undefined}>
+        {lookup ? <Words parts={parts} picked={picked?.index ?? null} matched={matched} veiled={veiled} onPick={(index, from) => onPick(number, index, from)} /> : line.text}
       </p>
     </li>
   );
@@ -145,8 +151,8 @@ function OnBackground({ children, copy = children }: { children: ReactNode; copy
 }
 
 /** The line being spoken, over the video or under it, full screen. */
-const Subtitle = memo(function Subtitle({ line, number, picked, matched, looking, segmenter, marker, lookup, language, onPick, turned, ref }: {
-  line: Line; number: number; picked: number | null; matched: [number, number] | null; looking: boolean; segmenter: Intl.Segmenter | null; marker: Marker | null; lookup: boolean; language: string;
+const Subtitle = memo(function Subtitle({ line, number, veiled, onLift, picked, matched, looking, segmenter, marker, lookup, language, onPick, turned, ref }: {
+  line: Line; number: number; veiled: boolean; onLift: (line: number) => void; picked: number | null; matched: [number, number] | null; looking: boolean; segmenter: Intl.Segmenter | null; marker: Marker | null; lookup: boolean; language: string;
   onPick: PickInLine; turned: () => boolean; ref: React.RefObject<HTMLParagraphElement | null>;
 }) {
   const split = useMemo(() => words(line.text, language, segmenter), [line.text, language, segmenter]);
@@ -160,9 +166,9 @@ const Subtitle = memo(function Subtitle({ line, number, picked, matched, looking
     return () => resized.disconnect();
   }, [ref, parts, lookup]);
   return (
-    <p ref={ref} lang={language} data-looking={looking || undefined} className="subtitle" style={{ "--letters": letters(line.text) } as React.CSSProperties} onClick={lookup ? (e) => { e.stopPropagation(); const word = nearestWord(e, turned()); if (word) onPick(number, Number(word.dataset.index)); } : undefined}>
+    <p ref={ref} lang={language} data-looking={looking || undefined} className="subtitle" style={{ "--letters": letters(line.text) } as React.CSSProperties} {...(veiled ? veil(() => onLift(number)) : null)} onClick={veiled ? veil(() => onLift(number)).onClick : lookup ? (e) => { e.stopPropagation(); const word = nearestWord(e, turned()); if (word) onPick(number, Number(word.dataset.index)); } : undefined}>
       <OnBackground copy={lookup ? pieces(parts, picked, matched).map((p) => <span key={p.index} className={p.isWord ? "whole" : undefined}>{p.text}</span>) : line.text}>
-        {lookup ? <Words parts={parts} picked={picked} matched={matched} onPick={(index, from) => onPick(number, index, from)} /> : line.text}
+        {lookup ? <Words parts={parts} picked={picked} matched={matched} veiled={veiled} onPick={(index, from) => onPick(number, index, from)} /> : line.text}
       </OnBackground>
     </p>
   );
@@ -196,147 +202,6 @@ function offsetIn(el: HTMLElement, within: HTMLElement) {
   return { left, top };
 }
 
-/** Kept clear at the top right for a close button. A sheet closed by a swipe, or a card closed by a tap beside it, has none, and says so in its styles. */
-const CLOSE_ROOM = "var(--close-room, 48px)";
-
-/** The best match comes first in full view. Everything else is a scroll away. */
-/** A bookmark, filled in the color saved words have in the transcript. `sure` when the next tap removes the word. */
-function SaveButton({ saved, sure, onClick }: { saved: boolean; sure: boolean; onClick: () => void }) {
-  const label = !saved ? "Save" : sure ? "Remove?" : "Saved";
-  return <Tool key={label} name={label} icon={saved && sure ? ICON.check : ICON.save} size={22} weight={2} className={saved && sure ? "save-button armed" : "save-button"} aria-pressed={saved} onClick={onClick} />;
-}
-
-function Definition({ results, ready, error, language, known, onSave, onMark, below = false }: {
-  results: LookupResult[] | null; ready: boolean; error?: string; language: string; known: KnownWord[]; onSave: (result: LookupResult) => void; onMark: (word: KnownWord) => void;
-  /** Whether something above takes the line beside the close button. */
-  below?: boolean;
-}) {
-  // Removing also forgets the sentences it was saved from earlier, so that takes a second tap.
-  const [removing, setRemoving] = useState<number | null>(null);
-  /** The word whose conjugation table was opened last. Closed, it stays until it has folded away. */
-  const [table, setTable] = useState<number | null>(null);
-  if (error) return <div style={{ paddingRight: CLOSE_ROOM }}><Notice tone="error">{error}</Notice></div>;
-  if (!ready) return <Filling size={56} label="The dictionary is still downloading. It takes about a minute the first time." />;
-  if (!results) return <Soon><Filling size={56} label="Looking it up" /></Soon>;
-  if (results.length === 0) return <Empty>Not in the dictionary. Names often are not.</Empty>;
-  return (
-    <ol style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
-      {results.map((r, first) => { const kept = known.find((k) => sameWord(k, r)), saved = Boolean(kept); return (
-        <li key={r.id} style={first ? { borderTop: `1px solid ${C.line}`, paddingTop: 8 } : undefined}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40, paddingRight: first || below ? 0 : CLOSE_ROOM }}>
-            <div className="word-head" lang={language}>
-              <strong style={{ fontSize: 24, lineHeight: 1.25, letterSpacing: 0 }}>{r.word}</strong>
-              {r.reading && <span style={{ fontSize: 16 }}><Readings of={r.reading} /></span>}
-            </div>
-            {r.forms?.length ? <TableButton open={table === r.id} onToggle={() => setTable(table === r.id ? null : r.id)} /> : null}
-            {kept && <MarkButton on={!kept.plain} onClick={() => onMark(kept)} />}
-            <SaveButton saved={saved} sure={removing === r.id} onClick={() => { const ask = saved && removing !== r.id; setRemoving(ask ? r.id : null); if (!ask) onSave(r); }} />
-          </div>
-          {r.conjugation ? <Conjugated how={r.conjugation} language={language} /> : r.steps.length > 0 && <p style={{ fontSize: 13, color: C.muted }}><span lang={language}>{r.matched}</span>: {r.steps.join(", ")}</p>}
-          {r.forms && <Unfold open={table === r.id}><ConjugationTable tables={r.forms} how={r.conjugation} language={language} /></Unfold>}
-          <ol className="senses" style={{ listStyle: "decimal", paddingLeft: 20, marginTop: r.fitting ? 5 : 2, display: "grid", gap: 3, lineHeight: 1.4 }}>
-            {r.senses.slice(0, 6).map((s, i) => (
-              <li key={i} className={i < (r.fitting ?? 0) ? "meant-here" : undefined}>
-                {i < (r.fitting ?? 0) && <span className="sr-only">In this sentence: </span>}
-                {s.glosses.join("; ")} <span style={{ fontSize: 13, color: C.muted }}>{senseLabels(s).join(", ")}</span>
-              </li>
-            ))}
-          </ol>
-          {r.parts && (
-            <dl className="parts" aria-label="Word by word">
-              {r.parts.map((p, i) => (
-                <div key={i} data-tapped={p.tapped || undefined}>
-                  <dt lang={language}>{p.text}</dt>
-                  <dd>{p.word !== p.text && <span lang={language}>{p.word}, </span>}{p.gloss}{p.steps.length > 0 && ` (${p.steps.join(", ")})`}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </li>
-      ); })}
-    </ol>
-  );
-}
-
-const SIZES = [17, 19, 22, 25, 29, 34];
-const SIZE_KEY = "zuke-transcript-size";
-
-/** Kept on the device rather than the account, because a phone and a desk want different sizes. */
-function useTextSize() {
-  const [step, setStep] = useState(2);
-  useEffect(() => { const kept = SIZES.indexOf(Number(localStorage.getItem(SIZE_KEY))); if (kept >= 0) setStep(kept); }, []);
-  const change = (by: number) => setStep((s) => { const next = Math.min(SIZES.length - 1, Math.max(0, s + by)); localStorage.setItem(SIZE_KEY, String(SIZES[next])); return next; });
-  return { size: SIZES[step]!, change, smallest: step === 0, largest: step === SIZES.length - 1 };
-}
-
-const MARKS_KEY = "zuke-mark-saved";
-
-/** Every saved word of this language, and which of them to mark in this video. */
-function useKnownWords(language: string, video: string | null) {
-  const [known, setKnown] = useState<KnownWord[]>([]);
-  const [everywhere, setEverywhere] = useState(true);
-  const [marks, setMarks] = useState(true);
-  useEffect(() => setMarks(localStorage.getItem(MARKS_KEY) !== "off"), []);
-  const latest = useRef(0);
-  /** Changes the list here at once. An answer still on its way would bring the old one back, so it no longer counts. */
-  const change = useCallback((to: (known: KnownWord[]) => KnownWord[]) => { latest.current++; setKnown(to); }, []);
-  const load = useCallback(() => {
-    const request = ++latest.current;
-    // Only decoration depends on it, so a failure is not worth a message.
-    api<{ words: KnownWord[]; everywhere: boolean }>(`words?language=${language}`).then((r) => { if (request === latest.current) { setKnown(r.words); setEverywhere(r.everywhere); } }, () => {});
-  }, [language]);
-  // Again on every return to the video, because words can be removed on another page meanwhile.
-  const shown = useShown();
-  useEffect(() => { if (shown && hasDictionary(language)) load(); }, [shown, language, load]);
-  const toggleMarks = () => setMarks((on) => { localStorage.setItem(MARKS_KEY, on ? "off" : "on"); return !on; });
-  const marked = useMemo(() => known.filter((k) => !k.plain && (everywhere || (video && k.videos.includes(video)))), [everywhere, known, video]);
-  return { known, change, load, marked, marks, toggleMarks };
-}
-
-/** Says which app and deck, in a select's value. */
-const deckKey = (connection: string, deck: string) => `${connection}\n${deck}`;
-const deckLabel = (name: string) => name.split("::").join(" \u203a ");
-
-/**
- * Where a saved word of this language can go, when there is more than one deck
- * for it. Starts on the deck of the last word saved, so a run of words from one
- * show lands together without picking each time.
- */
-function useWordDecks(language: string, wanted: boolean) {
-  const [apps, setApps] = useState<DeckChoice[]>([]);
-  const [chosen, setChosen] = useState<string | null>(null);
-  const shown = useShown();
-  useEffect(() => {
-    if (!shown || !wanted) return;
-    let current = true;
-    // Saving still works without it, into each app's usual deck, so a failure is not worth a message.
-    api<{ apps: DeckChoice[]; last: { connection: string; deck: string } | null }>(`word-decks?language=${language}`).then((r) => {
-      if (!current) return;
-      setApps(r.apps);
-      const keys = r.apps.flatMap((a) => a.decks.map((d) => deckKey(a.connection, d.id)));
-      setChosen((before) => (before && keys.includes(before) ? before : [r.last && deckKey(r.last.connection, r.last.deck), r.apps[0] && deckKey(r.apps[0].connection, r.apps[0].usual)].find((k) => k && keys.includes(k)) ?? null));
-    }, () => {});
-    return () => { current = false; };
-  }, [language, wanted, shown]);
-  const many = apps.reduce((n, a) => n + a.decks.length, 0) > 1;
-  const [connection, deck] = chosen?.split("\n") ?? [];
-  return { apps, chosen: many ? chosen : null, choose: setChosen, deck: many && connection && deck ? { connection, deck } : null };
-}
-
-function DeckPicker({ apps, chosen, onChoose }: { apps: DeckChoice[]; chosen: string; onChoose: (key: string) => void }) {
-  const options = (a: DeckChoice) => a.decks.map((d) => <option key={d.id} value={deckKey(a.connection, d.id)}>{deckLabel(d.name)}</option>);
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 40, paddingRight: CLOSE_ROOM, fontSize: 15 }}>
-      <span style={{ color: C.muted, flex: "none" }}>Save{"\u00a0"}to</span>
-      <span className="plain-select">
-        <select aria-label="Deck for saved words" value={chosen} onChange={(e) => onChoose(e.target.value)}>
-          {apps.length === 1 ? options(apps[0]!) : apps.map((a) => <optgroup key={a.connection} label={a.app}>{options(a)}</optgroup>)}
-        </select>
-      </span>
-    </div>
-  );
-}
-
 const HOLD_AFTER_SCROLL = 5000;
 
 /** `line` is the number of the line that was tapped, when that is what moved the video. */
@@ -348,19 +213,18 @@ export type Controls = {
   time?(): number | null;
 };
 
-export function Reader({ video, overlay, drawOver = true, about, tools, panel, lines, missing, note, automatic = false, language, position, playing, controls, cite, heard, corner }: {
+export function Reader({ video, overlay, drawOver = true, about, options, onOptionsClose, lines, missing, note, automatic = false, language, position, playing, controls, cite, heard, corner }: {
   video: ReactNode;
   /** The player's own buttons, drawn over the video. */
   overlay?: ReactNode;
   /** Whether subtitles and words may go over the video. YouTube's terms forbid covering its player, so there they go beside it. */
   drawOver?: boolean;
   about: ReactNode;
-  /** Extra buttons beside the transcript's title. */
-  tools?: ReactNode;
-  /** A sheet of the player's own. An open word goes in front of it. */
-  panel?: { label: string; content: ReactNode; onClose: () => void } | null;
-  /** Undefined while loading, null when there is none. */
-  lines: Line[] | null | undefined; missing: ReactNode; note?: string;
+  /** What this video has of its own among the options of the transcript, such as other subtitles. */
+  options?: ReactNode;
+  onOptionsClose?: () => void;
+  /** Undefined while loading, null when there is none. `missing` says why, and can open the options to do something about it. */
+  lines: Line[] | null | undefined; missing: (openOptions: () => void) => ReactNode; note?: string;
   /**
    * Whether the lines are automatic captions, which are cut by time, often in
    * the middle of a word. Lines people wrote end where a phrase does, and a
@@ -382,13 +246,19 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
   const [definition, setDefinition] = useState<{ ready: boolean; results: LookupResult[] | null; error?: string }>({ ready: true, results: null });
   const [saveError, setSaveError] = useState<string | null>(null);
   const text = useTextSize();
+  const [choosing, setChoosing] = useState(false);
   const canLookUp = hasDictionary(language);
   const thisVideo = useMemo(() => (lines?.[0] ? videoOf(cite(lines[0]).url) : null), [lines, cite]);
   const { known, change: changeKnown, load: loadKnown, marked, marks, toggleMarks } = useKnownWords(language, thisVideo);
   const decks = useWordDecks(language, canLookUp);
   const marker = useMemo(() => (marks && marked.length ? markerFor(marked, language) : null), [marks, marked, language]);
   const segmenter = useMemo(() => (typeof Intl.Segmenter === "function" ? new Intl.Segmenter(language, { granularity: "word" }) : null), [language]);
-  const current = lines ? lines.findLastIndex((l) => l.start <= position + 0.15) : -1;
+  const veiled = useVeil(lines);
+  const after = useAfterLine(lines, controls, position, playing);
+  const current = after.line >= 0 ? after.line : lines ? lines.findLastIndex((l) => l.start <= position + 0.15) : -1;
+  const { from: listenFrom, setMode: setAfter } = after;
+  const seek = useCallback((seconds: number, line: number) => { listenFrom(line); controls.seek(seconds, line); }, [listenFrom, controls]);
+  const goOn = useCallback(() => setAfter("continue"), [setAfter]);
 
   // Follows along, but holds still while a word is open or someone is reading ahead.
   const touched = useRef(0);
@@ -491,7 +361,7 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
   }, [screenFrame]);
   const spoken = useLineNow(lines, controls, position, subtitlesUp, playing);
   const lookingUp = Boolean(full && picked);
-  const shownLine = lookingUp ? picked!.line : spoken;
+  const shownLine = lookingUp ? picked!.line : after.line >= 0 ? after.line : spoken;
   // Missing for a moment when a shorter file has just replaced a longer one.
   const subtitleLine = subtitlesUp ? lines?.[shownLine] : undefined;
   const turned = useCallback(() => Boolean(screenFrame.current && onItsSide(screenFrame.current)), []);
@@ -544,10 +414,9 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
   // A sheet makes the transcript shorter, which can hide the line it is about.
   const lineNow = useRef(current);
   lineNow.current = current;
-  const hasPanel = Boolean(panel);
   useEffect(() => {
     const box = list.current;
-    const about = picked ? picked.line : hasPanel ? lineNow.current : -1;
+    const about = picked ? picked.line : choosing ? lineNow.current : -1;
     const row = about < 0 ? null : box?.querySelector<HTMLElement>(`[data-line="${about}"]`);
     if (!box || !row) return;
     const hidden = () => row.offsetTop + row.offsetHeight - box.scrollTop - box.clientHeight;
@@ -560,7 +429,7 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
     const push = new ResizeObserver(() => { const by = hidden(); if (by > 0) box.scrollTop += by + 4; });
     push.observe(box);
     return () => push.disconnect();
-  }, [picked, hasPanel]);
+  }, [picked, choosing]);
 
   // Pressing play on the video itself means the same as closing.
   const stopped = useRef(true);
@@ -645,14 +514,14 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
   const subtitleText = explaining
     ? <p className="subtitle"><OnBackground>{lines === undefined ? "Still getting the subtitles" : `No ${languageName(language)} subtitles for this video yet`}</OnBackground></p>
     : subtitleLine
-      ? <Subtitle ref={subtitle} line={subtitleLine} number={shownLine} picked={picked?.line === shownLine ? picked.index : null} matched={matched} looking={looking} segmenter={segmenter} marker={marker} lookup={canLookUp} language={language} onPick={pick} turned={turned} />
+      ? <Subtitle ref={subtitle} line={subtitleLine} number={shownLine} veiled={veiled.covers(shownLine)} onLift={veiled.lift} picked={picked?.line === shownLine ? picked.index : null} matched={matched} looking={looking} segmenter={segmenter} marker={marker} lookup={canLookUp} language={language} onPick={pick} turned={turned} />
       : sizing && subtitlesUp
         ? <p className="subtitle"><OnBackground>{subtitles.sizeName[0]!.toUpperCase() + subtitles.sizeName.slice(1)}</OnBackground></p>
         : null;
 
   return (
     <ScreenContext.Provider value={screenState}>
-    <div ref={frame} className="watch" data-lookup={(picked && !full) || panel ? true : undefined} data-big={bigVideo.big || undefined}>
+    <div ref={frame} className="watch" data-lookup={(picked && !full) || choosing ? true : undefined} data-big={bigVideo.big || undefined}>
       <div className="watch-main">
         {/* Keeps the video's place in the page while it fills the screen, for it to come back to. */}
         <div className="screen-place">
@@ -696,7 +565,18 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
             {word}
           </BottomSheet>
         )}
-        {!picked && panel && <BottomSheet label={panel.label} onSlide={followSheet} onClose={panel.onClose}>{panel.content}</BottomSheet>}
+        {!picked && choosing && (
+          <BottomSheet label="Transcript options" onSlide={followSheet} onClose={() => { setChoosing(false); onOptionsClose?.(); }}>
+            {lines ? (
+              <TranscriptOptions
+                text={{ larger: text.largest ? undefined : () => resize(1), smaller: text.smallest ? undefined : () => resize(-1) }}
+                marks={marked.length > 0 ? { on: marks, toggle: toggleMarks } : null} veil={veiled} after={after}
+              >
+                {options}
+              </TranscriptOptions>
+            ) : options}
+          </BottomSheet>
+        )}
       </div>
       <Card style={{ padding: "var(--inside, 6px 4px 4px 8px)", borderWidth: "var(--border, 1px)", borderRadius: `var(--round, ${R.card}px)` }}>
         <div className="transcript-head">
@@ -706,25 +586,15 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
             {note && <span style={{ fontSize: 13, color: C.muted }}>{note}</span>}
           </div>
           <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", flex: "none" }}>
-            {tools}
-            {marked.length > 0 && lines && (
-              <Tool name="Highlight saved words" aria-pressed={marks} onClick={toggleMarks}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 11l7.5-7.5a1.8 1.8 0 0 1 2.5 0l1.5 1.5a1.8 1.8 0 0 1 0 2.5L13 15M9 11l4 4M9 11l-1.5 3.5 2 2L13 15" /><path className="marker-line" d="M4 21h16" /></svg>
-              </Tool>
-            )}
-            {/* One control in two halves, so the two letters read as a pair and not as stray text. */}
-            <span className="text-size" role="group" aria-label="Text size">
-              <button type="button" aria-label="Smaller text" title="Smaller text" disabled={text.smallest} onClick={() => resize(-1)} style={{ fontSize: 13 }}>A</button>
-              <button type="button" aria-label="Larger text" title="Larger text" disabled={text.largest} onClick={() => resize(1)} style={{ fontSize: 19 }}>A</button>
-            </span>
+            {(lines || options) && <Tool name="Transcript options" aria-expanded={choosing} onClick={() => { if (choosing) onOptionsClose?.(); setChoosing(!choosing); }}><LettersIcon /></Tool>}
             <Tool name="Maximize video" className="when-upright" aria-pressed={bigVideo.big} onClick={bigVideo.toggle}>
               <span key={String(bigVideo.big)} className={bigVideo.pressed ? "pop-in" : undefined} style={{ display: "grid" }}><BigVideoIcon big={bigVideo.big} /></span>
             </Tool>
           </span>
         </div>
-        {lines === undefined ? <Filling label="Getting the transcript" /> : lines === null ? <div style={{ padding: "4px 8px 8px" }}><Quiet>{missing}</Quiet></div> : (
+        {lines === undefined ? <Filling label="Getting the transcript" /> : lines === null ? <div style={{ padding: "4px 8px 8px" }}><Quiet>{missing(() => setChoosing(true))}</Quiet></div> : (
           <ul ref={list} className="transcript" style={{ position: "relative", "--size": `${text.size}px`, "--time": (lines.at(-1)?.start ?? 0) < 3600 ? "40px" : "52px" } as React.CSSProperties} onTouchMove={hold} onWheel={hold}>
-            {lines.map((l, i) => <TranscriptLine key={i} line={l} number={i} current={i === current} picked={picked?.line === i ? picked : null} matched={picked?.line === i ? matched : null} looking={looking && picked?.line === i} segmenter={segmenter} marker={marker} lookup={canLookUp} language={language} onSeek={controls.seek} onPick={pick} />)}
+            {lines.map((l, i) => <TranscriptLine key={i} line={l} number={i} current={i === current} repeats={after.mode === "repeat" && i === after.line} veiled={veiled.covers(i)} picked={picked?.line === i ? picked : null} matched={picked?.line === i ? matched : null} looking={looking && picked?.line === i} segmenter={segmenter} marker={marker} lookup={canLookUp} language={language} onSeek={seek} onGoOn={goOn} onLift={veiled.lift} onPick={pick} />)}
           </ul>
         )}
       </Card>

@@ -731,8 +731,8 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
 .transcript { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .transcript-head { display: flex; align-items: center; gap: 10px; padding-left: 8px; margin-bottom: 6px; }
 .transcript-title { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; min-width: 0; }
-/* Pressed shows as a filled circle, drawn inside the button so it stays clear of the line below. */
-.transcript-head .round[aria-pressed="true"] { padding: 2px; background: var(--accent-wash) content-box; color: var(--accent); }
+/* Pressed or open shows as a filled circle, drawn inside the button so it stays clear of the line below. */
+.transcript-head .round:is([aria-pressed="true"], [aria-expanded="true"]) { padding: 2px; background: var(--accent-wash) content-box; color: var(--accent); }
 .text-size { display: inline-flex; align-items: center; height: 36px; margin: 0 4px; border: 1px solid var(--line-strong); border-radius: 999px; }
 .text-size > button { display: grid; place-items: center; width: 40px; height: 100%; padding: 0; border: 0; background: none; color: var(--text); font-weight: 700; }
 .text-size > button { position: relative; border-radius: 999px 0 0 999px; }
@@ -804,6 +804,21 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
 .kinds { display: grid; grid-template-columns: repeat(5, auto); gap: 4px; padding: 4px; border-radius: 14px; background: var(--sunken); }
 .kinds button { display: grid; justify-items: center; gap: 4px; padding: 8px 0 6px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-size: clamp(11.5px, 3.2vw, 13px); font-weight: 600; letter-spacing: -0.01em; }
 .kinds button[aria-pressed="true"] { background: var(--raised); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / .16); }
+/* Blurred by the shadow of its letters, which costs a phone far less than a filter on each of a few hundred lines. */
+:is(.line > p, .subtitle) { --ink: var(--text); transition: color .22s ease-out, text-shadow .22s ease-out; }
+.subtitle { --ink: #fff; }
+[data-veiled] { color: transparent !important; text-shadow: 0 0 .42em color-mix(in srgb, var(--ink) 78%, transparent); cursor: pointer; -webkit-user-select: none !important; user-select: none !important; }
+/* The copy behind a subtitle has its letters in the color of the background, which can still be read against the picture. */
+[data-veiled] .subtitle-back > .subtitle-rows { color: transparent; text-shadow: none; }
+:is(.line, .subtitle) [data-veiled] [data-saved], [data-veiled].subtitle [data-saved] { background: none; }
+.line > .repeats { display: grid; place-items: center; color: var(--accent); }
+.line > .repeats svg { animation: again .5s var(--spring); }
+@keyframes again { from { rotate: 180deg; opacity: 0; } }
+.options { display: grid; grid-template-columns: minmax(0, 1fr); }
+.options .text-size { margin: 0; }
+.options .segmented > button { padding-inline: 12px; }
+/* What the video itself needs comes after how it is read. */
+.options > :nth-last-child(1):not(.switch-row) { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
 /* Padding reaches halfway to the next row without moving any text. A word cut in two by a line break is hard to tap, so it moves down whole. */
 .word { border-radius: 4px; padding: .3em 0; white-space: nowrap; cursor: pointer; }
 /* A marker pen. The same padding on what stands between two words, so the stroke runs through at one height. */

@@ -129,6 +129,8 @@ This works on the built-in video sites at once. The switch behind the Zuke icon 
 
 YouTube videos use their own captions. Library videos use the subtitle files and tracks on your server, except picture subtitles such as PGS. Shows without Japanese subtitles can get them from [Jimaku](https://jimaku.cc), which needs a free account and its API key under Sources, or from a file you add. Zuke fits their timing to your copy by comparing them with any other subtitles it has. You can also shift them by hand.
 
+The button with two letters holds the options: text size, highlighted words, lines that stay blurred until you tap them, and what happens after each line. The video can go on, pause, or repeat the line until you tap the arrow beside it.
+
 ### Audio on cards
 
 A word saved from your own Plex, Jellyfin, or Emby puts the audio of its sentence on the card in Anki or Mochi. In Anki, a card without audio has the sentence read aloud by the voice of the device.
