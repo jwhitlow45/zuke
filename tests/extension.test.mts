@@ -13,7 +13,7 @@ describe("the extension's reports", () => {
   const matches = ["https://www.youtube.com/*"];
 
   /** The background script. `zuke` answers a report the way the server would. */
-  function background(zuke: (report: Stored, signal?: AbortSignal) => unknown, stored: Stored = {}, origins: string[] = [], words: (url: string) => object = () => ({})) {
+  function background(zuke: (report: Stored, signal?: AbortSignal) => unknown, stored: Stored = {}, origins: string[] = [], words: (url: string) => object = () => ({}), menus = true) {
     const data: Stored = { connection: { origin: "http://zuke.lan:3939", token: "t" }, ...stored };
     const heard: Record<string, ((...args: any[]) => any)[]> = {};
     const event = (name: string) => ({ addListener: (f: () => void) => { (heard[name] ??= []).push(f); } });
@@ -43,7 +43,7 @@ describe("the extension's reports", () => {
           executeScript: async () => [], insertCSS: async () => {},
         },
         tabs: { query: async () => [] },
-        contextMenus: { onClicked: event("menu"), removeAll: (then: () => void) => then(), create: () => {} },
+        contextMenus: menus ? { onClicked: event("menu"), removeAll: (then: () => void) => then(), create: () => {} } : undefined,
         permissions: {
           getAll: async () => ({ origins: [...matches, ...allowed] }), contains: async ({ origins: [match] }: { origins: [string] }) => allowed.has(match),
           remove: async ({ origins: gone }: { origins: string[] }) => gone.forEach((o) => allowed.delete(o)), onAdded: event("added"), onRemoved: event("removed"),
@@ -174,6 +174,13 @@ describe("the extension's reports", () => {
     await tell({ save: { word: "b", top: true, url: "https://tver.jp/episodes/1#x", page: "A" } }, around);
     assert.deepEqual(asked, ["POST words", "POST words"]);
     assert.deepEqual(bodies, [{ word: "a", url: around.url, page: around.title }, { word: "b", url: "https://tver.jp/episodes/1#x", page: "A" }]);
+  });
+
+  it("works in Firefox on Android, which has no menu to add to", async () => {
+    const { tell, happen, asked } = background(() => ({}), {}, [], () => ({ id: "1" }), false);
+    happen("installed");
+    await tell({ save: { word: "a", top: true, url: "https://tver.jp/", page: "A" } }, { url: "https://tver.jp/", title: "A" });
+    assert.deepEqual(asked, ["POST words"]);
   });
 
   it("passes on to the page that a new day began", async () => {

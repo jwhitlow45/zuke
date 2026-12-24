@@ -210,7 +210,8 @@ async function stopLookingUp() {
 const putIn = (target) => Promise.all([chrome.scripting.insertCSS({ target, files: ["lookup.css"] }), chrome.scripting.executeScript({ target, files: ["lookup.js"] })]);
 
 const MENU = { id: "lookup", title: "Look up in Zuke", contexts: ["selection"] };
-chrome.contextMenus.onClicked.addListener(({ menuItemId, selectionText, frameId = 0 }, tab) => {
+// Firefox on Android has no such menu.
+chrome.contextMenus?.onClicked.addListener(({ menuItemId, selectionText, frameId = 0 }, tab) => {
   if (menuItemId !== MENU.id || !tab?.id) return;
   // The click itself is what allows looking at the page.
   void putIn({ tabId: tab.id, frameIds: [frameId] }).then(() => chrome.tabs.sendMessage(tab.id, { selected: selectionText }, { frameId })).catch(() => {});
@@ -267,4 +268,4 @@ async function countAddedSites() {
 }
 
 chrome.runtime.onStartup.addListener(() => { void inTurn(countAddedSites); void inTurn(lookUpEverywhere); void inTurn(() => flush()); });
-chrome.runtime.onInstalled.addListener(() => { chrome.contextMenus.removeAll(() => chrome.contextMenus.create(MENU)); void inTurn(countAddedSites); void inTurn(lookUpEverywhere); void chrome.action.setBadgeBackgroundColor({ color: "#4a5bd0" }); void chrome.action.setBadgeTextColor({ color: "#ffffff" }); });
+chrome.runtime.onInstalled.addListener(() => { chrome.contextMenus?.removeAll(() => chrome.contextMenus.create(MENU)); void inTurn(countAddedSites); void inTurn(lookUpEverywhere); void chrome.action.setBadgeBackgroundColor({ color: "#4a5bd0" }); void chrome.action.setBadgeTextColor({ color: "#ffffff" }); });
