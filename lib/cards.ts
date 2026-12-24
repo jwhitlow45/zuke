@@ -39,9 +39,9 @@ export function spoken(sentence: string): string {
 }
 
 /**
- * The sentence for the device's own voice to read, on an Anki card without
- * audio. Written into a field, because a change to the templates of a note type
- * would miss the ones people made themselves.
+ * The sentence for the device's own voice to read, on an Anki card without the
+ * audio of somebody saying it. Written into a field, because a change to the
+ * templates of a note type would miss the ones people made themselves.
  */
 export function readAloud(w: Pick<SavedWord, "language" | "word" | "matched" | "sentence">): string {
   const voice = { no: "nb_NO", yue: "zh_HK" }[w.language] ?? (SPOKEN.has(w.language) ? `${w.language}_${new Intl.Locale(w.language).maximize().region}` : null);
@@ -50,6 +50,14 @@ export function readAloud(w: Pick<SavedWord, "language" | "word" | "matched" | "
   const words = (spoken(w.sentence) || (w.matched ?? w.word)).replace(/[[\]]/g, "");
   return `[anki:tts lang=${voice}]${escapeHtml(words)}[/anki:tts]`;
 }
+
+/**
+ * What an Anki card plays: the sentence as it was said, or else the device's own
+ * voice. A caption such as [music] has the music itself, which does not say how
+ * the word is pronounced, so there the voice says it first.
+ */
+export const played = (w: Pick<SavedWord, "language" | "word" | "matched" | "sentence">, file: string | null): string =>
+  file === null ? readAloud(w) : `${w.sentence && !spoken(w.sentence) ? readAloud(w) : ""}[sound:${file}]`;
 
 /** `audio` is however the app at hand writes a sound. */
 export const cardFields = (w: SavedWord, audio = ""): Record<CardField, string> => ({

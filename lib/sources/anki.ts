@@ -3,7 +3,7 @@ import { plural } from "../format";
 import { normalizeLanguage } from "../languages";
 import { requestJson } from "../net";
 import { dayStart, localDay } from "../time";
-import { cardFields, escapeHtml, readAloud, type CardField, type SavedWord } from "../cards";
+import { cardFields, escapeHtml, played, type CardField, type SavedWord } from "../cards";
 import { AUTOMATIC, join, str, WordRefused, type Connection, type DeckShelf, type PollResult, type Source } from "./types";
 
 /**
@@ -231,7 +231,7 @@ export const anki: Source = {
     }
     const sound = await audio();
     const file = `zuke-${word.id}.mp3`;
-    const fields = fillFields(await call<string[]>(c, "modelFieldNames", { modelName: noteType }), word, sound ? `[sound:${file}]` : readAloud(word));
+    const fields = fillFields(await call<string[]>(c, "modelFieldNames", { modelName: noteType }), word, played(word, sound && file));
     if (!fields) throw new WordRefused(`The first field of "${noteType}" is not one Zuke recognizes. Choose another note type.`);
     if (sound) await call(c, "storeMediaFile", { filename: file, data: sound.toString("base64") });
     const add = async (allowDuplicate: boolean) => String(await call<number>(c, "addNote", { note: { deckName: deck, modelName: noteType, fields, tags: ["zuke"], options: { allowDuplicate, duplicateScope: "deck" } } }));

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { spoken, type SavedWord } from "./cards";
+import type { SavedWord } from "./cards";
 import { AudioPending, audioOf, readMoment } from "./clips";
 import { open } from "./connections";
 import { query, one, transaction } from "./db";
@@ -28,8 +28,7 @@ export async function saveWord(userId: string, input: Record<string, unknown>): 
   const app = deck && typeof picked.connection === "string"
     ? (await one<{ id: string }>("SELECT id FROM connections WHERE id::text = $1 AND user_id = $2 AND type = ANY($3::text[])", [picked.connection, userId, WITH_DECKS]))?.id ?? null
     : null;
-  // Nobody says [music], so there is no sentence to cut out.
-  const moment = sentence && !spoken(sentence) ? null : readMoment(input.heard_at);
+  const moment = readMoment(input.heard_at);
   const row = await one<{ id: string }>(
     `INSERT INTO saved_words (user_id, language, word, reading, meaning, sentence, matched, title, url, image_url, deck_connection, deck, heard_at, highlighted)
      VALUES ($1, $2, $3, $4::text, $5, $6, $7, $8, $9, $10, $11, $12, $13,

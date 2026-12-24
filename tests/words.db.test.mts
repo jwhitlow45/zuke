@@ -7,7 +7,7 @@ const { pool, query, ready, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { encrypt } = await import("../lib/crypto");
 const { open, updateConnection } = await import("../lib/connections");
-const { ankiFile, readAloud, sentenceHtml } = await import("../lib/cards");
+const { ankiFile, played, readAloud, sentenceHtml } = await import("../lib/cards");
 const { deliverWords, highlightWord, knownWords, listWords, removeWord, saveWord } = await import("../lib/words");
 const { createDeck, listDecks, removeDeck, renameDeck, wordDeckChoices } = await import("../lib/decks");
 const { insertEntry } = await import("../lib/entries");
@@ -537,6 +537,11 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     assert.equal(say("ja", "\uff3b音楽\uff3d"), "[anki:tts lang=ja_JP]音楽[/anki:tts]");
     assert.deepEqual(["pt", "no", "yue", "sv"].map((l) => /lang=(\w+)/.exec(say(l, "a"))![1]), ["pt_BR", "nb_NO", "zh_HK", "sv_SE"]);
     assert.equal(say("la", "a"), "");
+    // The sound of a sentence takes the voice's place, but music does not say its own name.
+    const plays = (sentence: string) => played({ language: "ja", word: "音楽", matched: "音楽", sentence }, "a.mp3");
+    assert.equal(plays("いい音楽だ。 [笑い]"), "[sound:a.mp3]");
+    assert.equal(plays("[音楽]"), "[anki:tts lang=ja_JP]音楽[/anki:tts][sound:a.mp3]");
+    assert.equal(plays(""), "[sound:a.mp3]");
   });
 
   it("gives a card the audio of its sentence", async () => {
