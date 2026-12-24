@@ -127,6 +127,12 @@ A word saved from your own Plex, Jellyfin, or Emby puts the audio of its sentenc
 
 Experimental: `EXPERIMENTAL_YOUTUBE_AUDIO=true` in `.env` does the same for words saved from YouTube. Zuke then downloads those few seconds with yt-dlp, without an account. YouTube's terms do not allow downloading, and it can start to refuse at any time.
 
+### Sound on a locked iPhone
+
+Videos from Plex, Jellyfin, and Emby go on as sound when an iPhone is locked or shows another app, with the usual buttons on the lock screen. The picture comes back when you do.
+
+Experimental: `EXPERIMENTAL_YOUTUBE_BACKGROUND=true` in `.env` does the same for YouTube. iOS stops YouTube's own player, so Zuke then plays the sound itself. The server finds it with yt-dlp and passes it on, without an account or storing it. YouTube's terms do not allow this, and it can start to refuse at any time.
+
 ### Dictionaries
 
 Zuke downloads a dictionary into its own database for each language somebody is learning, so lookups never leave your server. Set `DICTIONARY=off` in `.env` to skip this.

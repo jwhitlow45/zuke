@@ -30,6 +30,7 @@ import { youtubeTranscript } from "@/lib/transcripts";
 import { AudioPending, audioOf, audioReply } from "@/lib/clips";
 import { highlightWord, knownWords, listWords, removeWord, saveWord, sendWordsNow } from "@/lib/words";
 import { lookupPlaylist, videoUrl } from "@/lib/youtube";
+import { prepareSound, soundPiece, soundPlaylist } from "@/lib/youtubeSound";
 
 /** Every API route. Each handler validates through lib/, so pages and scripts meet the same rules. */
 
@@ -528,6 +529,13 @@ export async function GET(req: NextRequest, { params }: Context) {
         return json({ files: await fromOutside(subtitleChoices(user, search.get("c") ?? "", search.get("id") ?? "")) });
       case "library":
         return json({ shelves: await browse(user.id, (search.get("q") ?? "").trim().slice(0, 100)) });
+      case "youtube": {
+        const [, video = "", what, piece] = route, language = search.get("language") ?? "";
+        if (what === "ready") return json(await fromOutside(prepareSound(video, language)));
+        if (what === "sound.m3u8") return fromOutside(soundPlaylist(video, language, Number(search.get("from"))));
+        if (what === "sound" && piece) return fromOutside(soundPiece(video, language, piece, req.signal));
+        return notFound();
+      }
       case "media": {
         const [, connection = "", what, ...rest] = route;
         if (what === "image") return picture(user, connection, rest[0] ?? "", rest[1] ?? "", req);

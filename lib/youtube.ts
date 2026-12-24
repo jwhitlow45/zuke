@@ -166,6 +166,27 @@ export async function lookupPlaylist(id: string): Promise<Playlist> {
   };
 }
 
+export type SoundFormat = { format_id: string; url: string; protocol?: string; container?: string; acodec?: string; abr?: number | null; language?: string | null; language_preference?: number | null; available_at?: number; http_headers?: Record<string, string> };
+export type CaptionFiles = Record<string, { ext: string; url: string }[]>;
+type VideoInfo = { subtitles?: CaptionFiles; automatic_captions?: CaptionFiles; formats?: SoundFormat[] };
+
+/** Its transcript and its sound are wanted within moments of each other, and YouTube should be asked once. */
+const FRESH_MS = 5 * 60_000;
+const infos = new Map<string, { at: number; info: Promise<VideoInfo> }>();
+
+export function videoInfo(id: string): Promise<VideoInfo> {
+  for (const [key, known] of infos) if (Date.now() - known.at > FRESH_MS) infos.delete(key);
+  const known = infos.get(id);
+  if (known) return known.info;
+  const info = ytDlp(["-J", "--no-playlist", "--skip-download", "--", videoUrl(id)]).then((out) => JSON.parse(out) as VideoInfo);
+  infos.set(id, { at: Date.now(), info });
+  info.catch(() => infos.delete(id));
+  return info;
+}
+
+/** For when what it said has stopped being true, such as an address that ended early. */
+export const forgetVideoInfo = (id: string) => void infos.delete(id);
+
 export async function ytDlp(args: string[]): Promise<string> {
   try {
     const { stdout } = await run("yt-dlp", ["--no-warnings", "--ignore-config", "--no-cache-dir", "--socket-timeout", "15", ...args], {

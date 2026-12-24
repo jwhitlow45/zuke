@@ -11,6 +11,7 @@ import { requireUser } from "@/lib/session";
 import type { User } from "@/lib/auth";
 import { lookupVideo } from "@/lib/youtube";
 import { pageForLink, startSeconds } from "@/lib/youtubeIds";
+import { youtubeBackground } from "@/lib/youtubeSound";
 import { readParams } from "@/lib/params";
 
 const KNOWN = ["v", "t", "url", "c", "id", "show", "q"] as const;
@@ -62,7 +63,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   return (
     <Shell user={user} beneath={<WatchList {...await listed(user)} search="" />}>
       <OnStage id={video.id}>
-        <Watch videoId={video.id} title={video.title} channel={video.channel} language={language} tracked={languages.includes(language)} startAt={startSeconds(t)} />
+        <Watch videoId={video.id} title={video.title} channel={video.channel} language={language} tracked={languages.includes(language)} startAt={startSeconds(t)} background={youtubeBackground()} />
       </OnStage>
     </Shell>
   );

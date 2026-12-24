@@ -1,7 +1,7 @@
 import { one, query } from "./db";
 import { InvalidInput } from "./entries";
 import { normalizeLanguage } from "./languages";
-import { videoUrl, ytDlp } from "./youtube";
+import { videoInfo, type CaptionFiles } from "./youtube";
 
 /** Timed subtitles for a video, fetched once and kept. */
 
@@ -31,15 +31,13 @@ export function readJson3(data: Json3): Line[] {
   return lines.map((line, i) => ({ ...line, end: Math.min(line.end, lines[i + 1]?.start ?? line.end) }));
 }
 
-type Tracks = Record<string, { ext: string; url: string }[]>;
-
 /**
  * Captions somebody wrote beat automatic ones. An automatic track counts only
  * if it is in the language that was spoken: YouTube also offers machine
  * translations of it into everything else, which would be wrong to study from.
  */
-export function chooseTrack(written: Tracks, automatic: Tracks, language: string) {
-  const pick = (tracks: Tracks, accept: (key: string) => boolean) => {
+export function chooseTrack(written: CaptionFiles, automatic: CaptionFiles, language: string) {
+  const pick = (tracks: CaptionFiles, accept: (key: string) => boolean) => {
     const key = Object.keys(tracks).find(accept);
     return key ? tracks[key]!.find((t) => t.ext === "json3")?.url : undefined;
   };
@@ -55,7 +53,7 @@ export async function youtubeTranscript(videoId: string, language: string): Prom
   const saved = await one<Transcript>("SELECT language, automatic, lines FROM transcripts WHERE media_key = $1", [key]);
   if (saved) return saved;
 
-  const info = JSON.parse(await ytDlp(["-J", "--no-playlist", "--skip-download", "--", videoUrl(videoId)])) as { subtitles?: Tracks; automatic_captions?: Tracks };
+  const info = await videoInfo(videoId);
   const track = chooseTrack(info.subtitles ?? {}, info.automatic_captions ?? {}, language);
   if (!track) return null;
   const res = await fetch(track.url, { signal: AbortSignal.timeout(20_000) });

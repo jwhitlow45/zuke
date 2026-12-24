@@ -4,9 +4,58 @@ import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { inSystemWindow } from "./systemWindow";
 
 /** iPhones and iPads. Everywhere else a video is left alone, or cannot be helped this way. */
-const isPhone = () => /apple/i.test(navigator.vendor) && navigator.maxTouchPoints > 1;
+export const isPhone = () => /apple/i.test(navigator.vendor) && navigator.maxTouchPoints > 1;
 /** iOS stops the video and says the page is hidden within moments of each other, in no fixed order. */
 const TOGETHER_MS = 1500;
+/** Shorter where nobody says whether it was a tap that stopped the video, because the phone may be locked right after one. */
+const TOGETHER_FRAMED_MS = 600;
+
+/** What plays while the phone is open, and stops when it locks. */
+export type Screen = {
+  /** Whether the sound can go on without it. */
+  leaves: () => boolean;
+  /** Whether it has a sound to go on with, so it is neither muted nor over. */
+  heard: () => boolean;
+  time: () => number;
+  rate: () => number;
+  over: () => boolean;
+  stopped: () => boolean;
+  stop: () => void;
+  go: (to: number) => void;
+  /** Calls back whenever it stops, whoever stopped it. */
+  onStop: (then: () => void) => () => void;
+  /** A player in a frame of its own. It may not get to say that iOS stopped it, and does not say when somebody else did. */
+  framed?: boolean;
+};
+
+/** In a window of its own a video goes on by itself, and a second sound would double it. */
+export const screenOf = (video: RefObject<HTMLVideoElement | null>): Screen => ({
+  leaves: () => !(video.current && inSystemWindow(video.current)),
+  heard: () => Boolean(video.current && !video.current.muted && !video.current.ended),
+  time: () => video.current?.currentTime ?? 0,
+  rate: () => video.current?.playbackRate ?? 1,
+  over: () => video.current?.ended ?? true,
+  stopped: () => video.current?.paused ?? true,
+  stop: () => video.current?.pause(),
+  go: (to) => { if (video.current) video.current.currentTime = to; },
+  onStop: (then) => {
+    const el = video.current;
+    el?.addEventListener("pause", then);
+    return () => el?.removeEventListener("pause", then);
+  },
+});
+
+/**
+ * The one player for all sound without a picture. iOS lets it start without a
+ * tap only after it was loaded in one, so it is kept once that has happened.
+ */
+let speaker: HTMLAudioElement | null = null;
+
+/** YouTube's player keeps the taps on it to itself, so any earlier tap in Zuke has to do, such as the one that opened the video. */
+export function unlockOnFirstTap() {
+  if (!isPhone()) return;
+  document.addEventListener("click", () => { if (!speaker) (speaker = new Audio()).load(); }, { capture: true, once: true });
+}
 
 type Options = {
   /** The address of the stream from this second on, or null while there is none. */
@@ -19,13 +68,13 @@ type Options = {
 /**
  * Keeps the sound going while an iPhone is locked or shows another app. iOS
  * stops every video then, but lets an audio player go on, so one takes over at
- * the same second of the same stream. The video takes over again on return. In a
- * window of its own the video goes on by itself, and a second sound would double it.
+ * the same second of the same stream. The video takes over again on return.
  */
-export function useLockedSound(video: RefObject<HTMLVideoElement | null>, options: Options) {
+export function useLockedSound(screen: Screen, options: Options) {
   const latest = useRef(options);
   latest.current = options;
-  const audio = useRef<HTMLAudioElement | null>(null);
+  /** Set once this page has the speaker, and ends what it hears from it. */
+  const listening = useRef<AbortController | null>(null);
   /** Where the sound is while it plays alone, and null for the rest of the time. */
   const alone = useRef<{ at: number } | null>(null);
   /** Somebody pressed pause, so it was not iOS that stopped the video. */
@@ -33,42 +82,44 @@ export function useLockedSound(video: RefObject<HTMLVideoElement | null>, option
 
   const sound = useMemo(() => {
     const player = () => {
-      if (audio.current) return audio.current;
-      const el = new Audio();
+      const el = (speaker ??= new Audio());
+      if (listening.current) return el;
+      const { signal } = (listening.current = new AbortController());
       const says = (playing: boolean) => () => { if (alone.current) latest.current.setPlaying(playing); };
-      el.addEventListener("playing", says(true));
-      for (const event of ["pause", "waiting", "ended", "error"]) el.addEventListener(event, says(false));
+      el.addEventListener("playing", says(true), { signal });
+      for (const event of ["pause", "waiting", "ended", "error"]) el.addEventListener(event, says(false), { signal });
       // The stream names the second to start at, but Safari starts at the beginning of the piece that has it.
-      el.addEventListener("loadedmetadata", () => { if (alone.current && Math.abs(el.currentTime - alone.current.at) > 0.3) el.currentTime = alone.current.at; });
-      el.addEventListener("timeupdate", () => { if (alone.current && el.readyState) alone.current.at = el.currentTime; });
-      return (audio.current = el);
+      el.addEventListener("loadedmetadata", () => { if (alone.current && Math.abs(el.currentTime - alone.current.at) > 0.3) el.currentTime = alone.current.at; }, { signal });
+      el.addEventListener("timeupdate", () => { if (alone.current && el.readyState) alone.current.at = el.currentTime; }, { signal });
+      return el;
     };
     const begin = () => {
-      const from = video.current;
-      const source = from && !from.muted && !from.ended && !inSystemWindow(from) ? latest.current.source(from.currentTime) : null;
-      if (!from || !source) return;
+      const source = screen.heard() && screen.leaves() ? latest.current.source(screen.time()) : null;
+      if (!source) return;
+      alone.current = { at: screen.time() };
       // Told to stop as well, or iOS starts it by itself on return, even after a pause on the lock screen.
-      from.pause();
-      alone.current = { at: from.currentTime };
+      screen.stop();
       const el = player();
       el.src = source;
-      el.defaultPlaybackRate = el.playbackRate = from.playbackRate;
+      el.defaultPlaybackRate = el.playbackRate = screen.rate();
       void el.play().catch(() => latest.current.setPlaying(false));
     };
     return {
       /** Whether it plays instead of the video, or should because nobody can see that one. */
-      takes: () => alone.current !== null || (isPhone() && document.visibilityState === "hidden" && !(video.current && inSystemWindow(video.current))),
+      takes: () => alone.current !== null || (isPhone() && document.visibilityState === "hidden" && screen.leaves()),
       /** Null until the sound itself has a place to tell, so a jump is not measured from zero. */
       time: () => alone.current?.at ?? null,
-      element: () => (alone.current ? audio.current : null),
+      element: () => (alone.current ? speaker : null),
       begin,
-      play: () => { meant.current = false; if (alone.current) void audio.current!.play().catch(() => {}); else begin(); },
-      pause: () => { meant.current = true; if (alone.current) audio.current!.pause(); },
-      seek: (to: number) => { if (!alone.current) return; alone.current.at = to; audio.current!.currentTime = to; },
+      /** Playing again, by its own button. */
+      started: () => { meant.current = false; },
+      play: () => { meant.current = false; if (alone.current) void speaker!.play().catch(() => {}); else begin(); },
+      pause: () => { meant.current = true; if (alone.current) speaker!.pause(); },
+      seek: (to: number) => { if (!alone.current) return; alone.current.at = to; speaker!.currentTime = to; },
       /** Called in a tap, the only time iOS allows a player that has not been heard yet to be started later without one. */
       unlock: () => { meant.current = false; if (!alone.current && isPhone()) player().load(); },
       end: () => {
-        const was = alone.current, el = audio.current;
+        const was = alone.current, el = speaker;
         if (!was || !el) return null;
         const playing = !el.paused && !el.ended;
         alone.current = null;
@@ -78,30 +129,33 @@ export function useLockedSound(video: RefObject<HTMLVideoElement | null>, option
         return { at: was.at, playing };
       },
     };
-  }, [video]);
+  }, [screen]);
 
   useEffect(() => {
-    const el = video.current;
-    if (!el || !isPhone()) return;
+    if (!isPhone()) return;
     let stopped = 0;
     const hidden = () => document.visibilityState === "hidden";
     const pause = () => {
-      if (meant.current || el.ended) return;
+      if (meant.current || screen.over()) return;
       stopped = Date.now();
       if (hidden() && !alone.current) sound.begin();
     };
     const change = () => {
-      if (hidden()) { if (!alone.current && !meant.current && el.paused && Date.now() - stopped < TOGETHER_MS) sound.begin(); return; }
+      if (hidden()) {
+        const cut = screen.stopped() ? Date.now() - stopped < (screen.framed ? TOGETHER_FRAMED_MS : TOGETHER_MS) : screen.framed;
+        if (!alone.current && !meant.current && cut) sound.begin();
+        return;
+      }
       const was = sound.end();
       if (!was) return;
-      el.currentTime = was.at;
+      screen.go(was.at);
       if (was.playing) latest.current.resume();
       else latest.current.setPlaying(false);
     };
-    el.addEventListener("pause", pause);
+    const deaf = screen.onStop(pause);
     document.addEventListener("visibilitychange", change);
-    return () => { el.removeEventListener("pause", pause); document.removeEventListener("visibilitychange", change); sound.end(); };
-  }, [video, sound]);
+    return () => { deaf(); document.removeEventListener("visibilitychange", change); sound.end(); listening.current?.abort(); listening.current = null; };
+  }, [screen, sound]);
   return sound;
 }
 

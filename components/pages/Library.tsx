@@ -23,7 +23,7 @@ import { Action, Tool } from "../Tools";
 import { Card, Notice } from "../ui";
 import { closeCorner, inCorner, useWhere } from "../Stage";
 import { inSystemWindow, onSystemWindow, toggleSystemWindow } from "../systemWindow";
-import { useLockedSound, useNowPlaying } from "../useLockedSound";
+import { screenOf, useLockedSound, useNowPlaying } from "../useLockedSound";
 import { KEEP_HIDDEN, newSession, useViewing } from "../useViewing";
 import { ViewingStatus } from "../ViewingStatus";
 
@@ -155,7 +155,8 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
   const match = useRef<((line: number) => void) | null>(null);
   const start = useRef(() => {});
   const setHeard = useRef<(playing: boolean) => void>(() => {});
-  const sound = useLockedSound(video, {
+  const screen = useMemo(() => screenOf(video), []);
+  const sound = useLockedSound(screen, {
     source: (from) => (loaded.current ? `/api/media/${connection}/join?${new URLSearchParams({ stream: stream.current, from: String(from) })}` : null),
     setPlaying: (now) => setHeard.current(now), resume: () => start.current(),
   });

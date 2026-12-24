@@ -13,17 +13,18 @@ import { Back } from "../Back";
 import { putAway } from "../places";
 import { Reader } from "../Reader";
 import { FullScreenButton } from "../Screen";
-import { clearStage, inCorner, useInCorner } from "../Stage";
+import { clearStage, inCorner, useInCorner, useWhere } from "../Stage";
 import { ICON } from "../Icon";
 import { Action } from "../Tools";
 import { Card, Notice, PageTitle } from "../ui";
 import { useAction } from "../useAction";
+import { isPhone, useLockedSound, useNowPlaying, type Screen } from "../useLockedSound";
 import { useViewing } from "../useViewing";
 import { ViewingStatus } from "../ViewingStatus";
 import { Shelves } from "./Library";
 
 /** The part of YouTube's player API used here. The player exists before the rest of its methods do. */
-type Player = { destroy(): void } & Partial<{ getCurrentTime(): number; getDuration(): number; getPlayerState(): number; seekTo(seconds: number, allowAhead: boolean): void; playVideo(): void; pauseVideo(): void }>;
+type Player = { destroy(): void } & Partial<{ getCurrentTime(): number; getDuration(): number; getPlayerState(): number; seekTo(seconds: number, allowAhead: boolean): void; playVideo(): void; pauseVideo(): void; isMuted(): boolean; getPlaybackRate(): number }>;
 type YouTubeApi = { Player: new (element: HTMLElement, options: object) => Player };
 declare global {
   interface Window {
@@ -45,7 +46,11 @@ const loadYouTube = () =>
 
 const UNSTARTED = -1, ENDED = 0, PLAYING = 1, PAUSED = 2, BUFFERING = 3, CUED = 5;
 
-export function Watch({ videoId, title, channel, language, tracked, startAt }: { videoId: string; title: string; channel: string; language: string; tracked: boolean; startAt: number }) {
+/** How long a video plays before its sound is looked up, so that skipping through several asks YouTube for none of them. */
+const SETTLED_MS = 2_000;
+const ASK_AGAIN_MS = 60_000, ASK_AT_MOST = 3;
+
+export function Watch({ videoId, title, channel, language, tracked, startAt, background }: { videoId: string; title: string; channel: string; language: string; tracked: boolean; startAt: number; background: boolean }) {
   const holder = useRef<HTMLDivElement>(null);
   const player = useRef<Player | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -56,27 +61,80 @@ export function Watch({ videoId, title, channel, language, tracked, startAt }: {
   /** Asked to play, and not heard back yet. The player may not even have loaded. */
   const starting = useRef(false);
   const state = () => player.current?.getPlayerState?.() ?? UNSTARTED;
+  /** Where it was told to go, until it says it is there. */
+  const landing = useRef<{ to: number; until: number } | null>(null);
+  const now = () => {
+    const at = player.current?.getCurrentTime?.() ?? 0;
+    const { to, until } = landing.current ?? { to: at, until: 0 };
+    if (Math.abs(at - to) < 2 || Date.now() > until) landing.current = null;
+    return landing.current ? to : at;
+  };
+
+  /** Whether the server has the sound of this video, for a phone that locks. */
+  const [ready, setReady] = useState(false);
+  const [asked, setAsked] = useState(0);
+  const has = useRef(false);
+  has.current = ready;
+  const stops = useRef(() => {});
+  const setHeard = useRef<(playing: boolean) => void>(() => {});
+  const start = useRef(() => {});
+  const screen = useMemo<Screen>(() => ({
+    framed: true,
+    leaves: () => has.current,
+    heard: () => !player.current?.isMuted?.() && ![UNSTARTED, CUED, ENDED].includes(state()),
+    time: now,
+    rate: () => player.current?.getPlaybackRate?.() ?? 1,
+    over: () => state() === ENDED,
+    stopped: () => state() !== PLAYING && state() !== BUFFERING,
+    stop: () => player.current?.pauseVideo?.(),
+    go: (to) => { landing.current = { to, until: Date.now() + 5_000 }; player.current?.seekTo?.(to, true); jump.current(to); },
+    onStop: (then) => { stops.current = then; return () => { stops.current = () => {}; }; },
+  }), []);
+  const sound = useLockedSound(screen, {
+    source: (from) => (has.current ? `/api/youtube/${videoId}/sound.m3u8?${new URLSearchParams({ language, from: String(from) })}` : null),
+    setPlaying: (playing) => setHeard.current(playing), resume: () => start.current(),
+  });
   const controls = useMemo(() => {
-    const play = () => { starting.current = true; player.current?.playVideo?.(); };
-    return {
-      seek: (to: number) => { player.current?.seekTo?.(to, true); jump.current(to); play(); },
-      play,
-      pause: () => { starting.current = false; player.current?.pauseVideo?.(); },
-      wanted: () => starting.current || state() === PLAYING || state() === BUFFERING,
-      time: () => {
-        const now = player.current?.getPlayerState?.();
-        return now === undefined || now === UNSTARTED || now === CUED ? null : (player.current?.getCurrentTime?.() ?? null);
-      },
+    const play = () => {
+      if (sound.takes()) return sound.play();
+      sound.unlock();
+      starting.current = true;
+      player.current?.playVideo?.();
     };
-  }, []);
+    start.current = play;
+    const go = (to: number) => {
+      if (sound.element()) { sound.seek(to); jump.current(to); }
+      else screen.go(to);
+    };
+    return {
+      go,
+      seek: (to: number) => { go(to); play(); },
+      play,
+      pause: () => { starting.current = false; sound.pause(); player.current?.pauseVideo?.(); },
+      wanted: () => { const el = sound.element(); return el ? !el.paused && !el.ended : starting.current || state() === PLAYING || state() === BUFFERING; },
+      time: () => sound.time() ?? (state() === UNSTARTED || state() === CUED ? null : now()),
+    };
+  }, [sound, screen]);
   const viewing = useViewing({
     id: videoId, href: `/watch?v=${videoId}`, startAt, tracked, controls,
     // Until it has played, the player says zero wherever it is about to start.
-    clock: () => (state() === UNSTARTED || state() === CUED ? null : { position: player.current?.getCurrentTime?.() ?? 0, length: player.current?.getDuration?.() ?? 0 }),
+    clock: () => (state() === UNSTARTED || state() === CUED ? null : { position: sound.time() ?? now(), length: player.current?.getDuration?.() ?? 0 }),
     describe: () => ({ video: videoId, language, subtitles: transcript === null ? "none" : undefined }),
   });
   const { playing, setPlaying, position, move, place } = viewing;
   jump.current = move;
+  setHeard.current = setPlaying;
+
+  useEffect(() => {
+    if (!background || ready || !playing || asked >= ASK_AT_MOST || !isPhone()) return;
+    const timer = setTimeout(() => {
+      const again = () => setAsked((n) => n + 1);
+      api<{ ready: boolean }>(`youtube/${videoId}/ready?language=${language}`).then((r) => (r.ready ? setReady(true) : setAsked(ASK_AT_MOST)), again);
+    }, asked ? ASK_AGAIN_MS : SETTLED_MS);
+    return () => clearTimeout(timer);
+  }, [background, ready, playing, asked, videoId, language]);
+  const open = useWhere() !== "away";
+  useNowPlaying(open && ready, { title, artist: channel, picture: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` }, { play: controls.play, pause: controls.pause, to: controls.go, time: controls.time });
 
   useEffect(() => {
     let gone = false;
@@ -94,7 +152,14 @@ export function Watch({ videoId, title, channel, language, tracked, startAt }: {
             onReady: () => { if (starting.current) controls.seek(place()); },
             onStateChange: (e: { data: number }) => {
               if ([ENDED, PLAYING, PAUSED].includes(e.data)) starting.current = false;
+              if (e.data === PLAYING) {
+                // Never two at once. The sound goes on by itself while the phone is locked.
+                if (sound.element()) return void player.current?.pauseVideo?.();
+                sound.started();
+              }
+              if (sound.element()) return;
               setPlaying(e.data === PLAYING);
+              if (e.data === PAUSED) stops.current();
             },
             onError: (e: { data: number }) => setProblem(e.data === 101 || e.data === 150 ? "The owner of this video does not allow it to play on other sites. Watch it on YouTube and log the link instead." : "YouTube could not play this video."),
           },
@@ -103,7 +168,7 @@ export function Watch({ videoId, title, channel, language, tracked, startAt }: {
       (err: Error) => setProblem(err.message),
     );
     return () => { gone = true; player.current?.destroy(); player.current = null; };
-  }, [videoId, place, setPlaying, controls]);
+  }, [videoId, place, setPlaying, controls, sound]);
 
   useEffect(() => {
     setTranscript(undefined);
