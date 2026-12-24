@@ -2,7 +2,8 @@ import { meantFirst } from "./japaneseChoice";
 import { conjugates, conjugation, ways } from "./conjugation";
 import { FORMS, type Conjugation } from "./conjugationForms";
 import { conjugationTables, type Table } from "./conjugationTable";
-import { one, query, transaction } from "./db";
+import { one, query } from "./db";
+import { replaceDictionary } from "./dictionaryStore";
 import { classMatches, deinflect, isJapanese, toHiragana } from "./japanese";
 import { fittingFirst, meantHere } from "./particles";
 import { downloadLatest, entriesIn } from "./jmdictRelease";
@@ -135,11 +136,12 @@ function compact(word: Word): { id: number; common: boolean; data: DictionaryDat
 async function loadJapaneseDictionary(log: (message: string) => void): Promise<void> {
   const { version, file } = await downloadLatest("jmdict-eng", log);
 
-  // One transaction, so a load that dies halfway leaves nothing behind.
-  const count = await transaction(async (db) => {
+  const count = await replaceDictionary({
+    language: "ja", loader: JAPANESE_LOADER, least: 100_000,
+    count: "SELECT count(*), count(*) FILTER (WHERE common) AS common, (SELECT count(*) FROM dictionary_terms) AS terms FROM dictionary_entries",
+  }, async (db) => {
     await db.query("DELETE FROM dictionary_entries");
     let batch: ReturnType<typeof compact>[] = [];
-    let total = 0;
     const flush = async () => {
       if (batch.length === 0) return;
       await db.query(
@@ -148,7 +150,6 @@ async function loadJapaneseDictionary(log: (message: string) => void): Promise<v
       );
       const pairs = batch.flatMap((w) => w.terms.map((t) => [t, w.id] as const));
       await db.query("INSERT INTO dictionary_terms (term, entry_id) SELECT * FROM unnest($1::text[], $2::int[]) ON CONFLICT DO NOTHING", [pairs.map((p) => p[0]), pairs.map((p) => p[1])]);
-      total += batch.length;
       batch = [];
     };
     for await (const word of entriesIn<Word>(file)) {
@@ -156,13 +157,7 @@ async function loadJapaneseDictionary(log: (message: string) => void): Promise<v
       if (batch.length >= 2000) await flush();
     }
     await flush();
-    if (total < 100_000) throw new Error(`The dictionary looks incomplete: only ${total} words.`);
-    await db.query(
-      `INSERT INTO dictionary_versions (language, version, loader) VALUES ('ja', $1, $2)
-       ON CONFLICT (language) DO UPDATE SET version = EXCLUDED.version, loader = EXCLUDED.loader, loaded_at = now()`,
-      [version, JAPANESE_LOADER],
-    );
-    return total;
+    return version;
   });
   await query("ANALYZE dictionary_terms");
   log(`dictionary ready: ${count} words`);

@@ -6,6 +6,7 @@ import { available, finish } from "./helpers.mts";
 const { pool, query } = await import("../lib/db");
 const { dictionaryOutdated, dictionaryReady, loadDictionary, lookupAt } = await import("../lib/dictionary");
 const { sameWord } = await import("../lib/known");
+const { updateNextDictionary } = await import("../lib/dictionaryUpdates");
 const { loadNames, namesOutdated } = await import("../lib/names");
 const { cardMeaning, senseLabels } = await import("../lib/senses");
 
@@ -84,11 +85,11 @@ const NAMES = [
   ["一王子", "いちおうじ", "surname"], ["日後", "ひご", "surname"],
 ].map(([name, reading, type], i) => nameEntry(name!, reading!, type!, i));
 
-/** Answers as GitHub does, with a dictionary of these words and the names above. */
-function release(tag: string, words: ReturnType<typeof entry>[]) {
+/** Answers as GitHub does, with a dictionary of these words and the names above. A broken one no longer says which words are common. */
+function release(tag: string, words: ReturnType<typeof entry>[], broken = false) {
   const file = (key: string, all: object[]) => gzipSync(`{"${key}":[\n${all.map((w) => JSON.stringify(w)).join(",\n")}\n]}`);
   const files: Record<string, () => Buffer> = {
-    "words:": () => file("words", [...words, ...filler]),
+    "words:": () => file("words", [...words, ...(broken ? filler.map((w) => ({ ...w, kana: w.kana.map((k) => ({ ...k, common: false })) })) : filler)]),
     "names:": () => file("words", [...NAMES, ...filler.map((_, i) => nameEntry(`塗${i}`, "ぬ", "place", 1000 + i))]),
   };
   const assets = [{ name: "jmdict-eng-1.json.tgz", browser_download_url: "words:" }, { name: "jmnedict-all-1.json.tgz", browser_download_url: "names:" }];
@@ -218,5 +219,34 @@ describe("the Japanese dictionary", { skip: !available && "no Postgres on localh
     assert.deepEqual([await dictionaryOutdated("ja"), await dictionaryReady("ja")], [true, true]);
     await query("UPDATE dictionary_entries SET data = data - 'odd' - 'readingOf' WHERE id = 1");
     assert.equal((await tap("東京は")).word, "東京");
+  });
+
+  it("is replaced once a week, at night, by a newer version that has about as much in it", async () => {
+    await query("UPDATE dictionary_versions SET loader = 2 WHERE language = 'ja'");
+    const [user] = await query<{ id: string }>("INSERT INTO users (username, password_hash, is_admin, timezone) VALUES ('reader', 'x', true, 'Asia/Tokyo') RETURNING id");
+    await query("INSERT INTO user_languages (user_id, language) VALUES ($1, 'ja')", [user!.id]);
+    await query("UPDATE dictionary_versions SET checked_at = '2027-01-01T18:00Z'");
+    const asked: string[] = [];
+    const online = (answers: typeof fetch) => { globalThis.fetch = (async (to: string) => { asked.push(to.split("/").at(-1)!); return answers(to); }) as typeof fetch; };
+    const look = async (at: string) => { asked.length = 0; await updateNextDictionary(() => {}, new Date(at)); return asked.join(); };
+    const version = async () => (await query<{ version: string }>("SELECT version FROM dictionary_versions WHERE language = 'ja'"))[0]!.version;
+
+    const changed = WORDS.map((w) => (w.id === "1" ? entry(1, ["東京"], ["とうきょう"], { gloss: "Tokyo, the capital" }) : w));
+    online(release("2", changed));
+    assert.equal(await look("2027-01-08T10:00Z"), "", "in the evening it can wait");
+    assert.equal(await look("2027-01-05T18:00Z"), "", "too soon");
+    assert.equal(await look("2027-01-08T18:00Z"), "latest,latest,words:");
+    assert.equal(await said("東京は"), "東京/とうきょう: Tokyo, the capital");
+    assert.equal(await look("2027-01-08T18:01Z"), "latest,latest,names:");
+    assert.equal(await look("2027-01-08T18:02Z"), "", "both are done for the week");
+
+    await query("UPDATE dictionary_versions SET checked_at = '2027-01-08T18:00Z'");
+    assert.equal(await look("2027-01-15T18:00Z"), "latest", "there is nothing newer");
+    await query("UPDATE dictionary_versions SET checked_at = '2027-01-08T18:00Z' WHERE language = 'ja'");
+    online(release("3", WORDS.slice(0, 5), true));
+    await assert.rejects(look("2027-01-15T18:00Z"), /far less in it/);
+    assert.equal(await version(), "2");
+    assert.equal(await said("東京は"), "東京/とうきょう: Tokyo, the capital", "the old one stays");
+    assert.equal(await look("2027-01-15T18:01Z"), "latest,latest,names:", "it is not tried again the same night");
   });
 });

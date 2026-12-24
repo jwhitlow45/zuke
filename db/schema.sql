@@ -335,6 +335,8 @@ CREATE TABLE IF NOT EXISTS dictionary_versions (
 -- Which version of the loader stored it. One stored by an older one is loaded
 -- again, and answers until then.
 ALTER TABLE dictionary_versions ADD COLUMN IF NOT EXISTS loader INTEGER NOT NULL DEFAULT 1;
+-- When the worker last looked for a newer one.
+ALTER TABLE dictionary_versions ADD COLUMN IF NOT EXISTS checked_at TIMESTAMPTZ NOT NULL DEFAULT now();
 -- Japanese loaded before then lacks its first 9,516 words, lost by a bug in the
 -- loader. Without its row, the worker loads it again, once.
 DELETE FROM dictionary_versions WHERE language = 'ja' AND loaded_at < '2026-12-21 22:00+00';

@@ -1,5 +1,6 @@
-import { query, transaction } from "./db";
+import { query } from "./db";
 import type { LookupResult, Sense } from "./dictionary";
+import { replaceDictionary } from "./dictionaryStore";
 import { candidates, lookupKey, unspaced, verbsWithin } from "./spelling";
 import { readZip } from "./zip";
 
@@ -134,6 +135,13 @@ export function simplifiedCharacters(words: Form[]): Form[] {
   });
 }
 
+/** The version that `loadWiktionary` would load. */
+export async function latestWiktionary(language: string): Promise<string | undefined> {
+  const res = await fetch(`${BASE}/index/wty-${fileCode(language)}-en-index.json`, { signal: AbortSignal.timeout(20_000) });
+  if (!res.ok) throw new Error(`Looking for the latest ${language} dictionary failed with status ${res.status}.`);
+  return ((await res.json()) as { revision?: string }).revision;
+}
+
 export async function loadWiktionary(language: string, log: (message: string) => void): Promise<void> {
   const code = fileCode(language);
   const url = `${BASE}/dict/${code}/en/wty-${code}-en.zip`;
@@ -142,8 +150,9 @@ export async function loadWiktionary(language: string, log: (message: string) =>
   if (!res.ok) throw new Error(`The ${language} dictionary download failed with status ${res.status}.`);
   const zip = Buffer.from(await res.arrayBuffer());
 
-  // One transaction, so a load that dies halfway leaves nothing behind.
-  const total = await transaction(async (db) => {
+  const total = await replaceDictionary({
+    language, least: 500, count: "SELECT count(*), (SELECT count(*) FROM wiktionary_forms WHERE language = $1) AS forms FROM wiktionary_words WHERE language = $1", countParams: [language],
+  }, async (db) => {
     await db.query("DELETE FROM wiktionary_words WHERE language = $1", [language]);
     await db.query("DELETE FROM wiktionary_forms WHERE language = $1", [language]);
     let version = "unknown";
@@ -172,13 +181,7 @@ export async function loadWiktionary(language: string, log: (message: string) =>
       simplified.push(...forms.filter((f) => f.note === SIMPLIFIED));
     }
     await keepForms(simplifiedCharacters(simplified), "(language, key, word) DO UPDATE SET note = EXCLUDED.note");
-    if (id < 500) throw new Error(`The ${language} dictionary looks incomplete: only ${id} words.`);
-    await db.query(
-      `INSERT INTO dictionary_versions (language, version) VALUES ($1, $2)
-       ON CONFLICT (language) DO UPDATE SET version = EXCLUDED.version, loaded_at = now()`,
-      [language, version],
-    );
-    return id;
+    return version;
   });
   await query("ANALYZE wiktionary_words, wiktionary_forms");
   log(`${language} dictionary ready: ${total} words`);

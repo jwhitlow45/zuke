@@ -6,6 +6,7 @@ import { forgetTranscripts, open, pollContext } from "../lib/connections";
 import { pool, query, ready, transaction } from "../lib/db";
 import { followRename } from "../lib/decks";
 import { dictionaryOutdated, dictionaryReady, loadDictionary } from "../lib/dictionary";
+import { updateNextDictionary } from "../lib/dictionaryUpdates";
 import { insertEntry, judge, mediaAlreadyLogged, takeOver, videoAlreadyLogged } from "../lib/entries";
 import { alreadyHeard, observe } from "../lib/live";
 import { hasDictionary } from "../lib/languages";
@@ -233,7 +234,7 @@ async function cleanUp() {
 
 const dictionaryRetryAt = new Map<string, number>();
 
-/** Fetches a dictionary for each language somebody studies, one at a time. */
+/** Fetches a dictionary for each language somebody studies, one at a time, and newer versions of those that are there. */
 async function ensureDictionaries() {
   if (process.env.DICTIONARY === "off") return;
   const wanted = await query<{ language: string }>("SELECT DISTINCT language FROM user_languages");
@@ -248,6 +249,7 @@ async function ensureDictionaries() {
     dictionaryRetryAt.set(NAMES, Date.now() + 3600_000);
     await loadNames(log);
   }
+  await updateNextDictionary(log);
 }
 
 /** Runs a job forever, one run at a time. One job failing never stops the others. */

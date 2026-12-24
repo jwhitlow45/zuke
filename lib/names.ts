@@ -1,4 +1,5 @@
-import { one, query, transaction } from "./db";
+import { one, query } from "./db";
+import { replaceDictionary } from "./dictionaryStore";
 import { toHiragana } from "./japanese";
 import type { Token } from "./japaneseWords";
 import { downloadLatest, entriesIn } from "./jmdictRelease";
@@ -34,7 +35,9 @@ export async function namesOutdated(): Promise<boolean> {
  */
 export async function loadNames(log: (message: string) => void): Promise<void> {
   const { version, file } = await downloadLatest("jmnedict-all", log);
-  const count = await transaction(async (db) => {
+  const count = await replaceDictionary({
+    language: NAMES, loader: NAMES_LOADER, least: 100_000, count: "SELECT count(*), count(*) FILTER (WHERE people > 0) AS people, count(*) FILTER (WHERE longer > 0) AS longer FROM dictionary_names",
+  }, async (db) => {
     await db.query("CREATE TEMP TABLE heard (name TEXT NOT NULL, reading TEXT NOT NULL, person BOOLEAN NOT NULL, whole BOOLEAN NOT NULL) ON COMMIT DROP");
     let batch: [name: string, reading: string, person: boolean, whole: boolean][] = [];
     const flush = async () => {
@@ -52,7 +55,7 @@ export async function loadNames(log: (message: string) => void): Promise<void> {
     await db.query("CREATE INDEX ON heard (name)");
     await db.query("ANALYZE heard");
     await db.query("DELETE FROM dictionary_names");
-    const { rowCount } = await db.query(`
+    await db.query(`
       WITH names AS (SELECT name, reading, bool_or(person) AS person, bool_or(whole) AS whole FROM heard GROUP BY name, reading),
       halves AS (
         SELECT w.name AS of, w.reading AS read, a.name AS first, a.reading AS first_reading, b.name AS last, b.reading AS last_reading
@@ -73,13 +76,7 @@ export async function loadNames(log: (message: string) => void): Promise<void> {
       )
       INSERT INTO dictionary_names (name, reading, person, people, longer)
       SELECT name, reading, person, coalesce(p.n, 0), coalesce(l.n, 0) FROM names LEFT JOIN people p USING (name, reading) LEFT JOIN longer l USING (name, reading) ORDER BY name`);
-    if ((rowCount ?? 0) < 100_000) throw new Error(`The names look incomplete: only ${rowCount} readings.`);
-    await db.query(
-      `INSERT INTO dictionary_versions (language, version, loader) VALUES ($1, $2, $3)
-       ON CONFLICT (language) DO UPDATE SET version = EXCLUDED.version, loader = EXCLUDED.loader, loaded_at = now()`,
-      [NAMES, version, NAMES_LOADER],
-    );
-    return rowCount;
+    return version;
   });
   await query("ANALYZE dictionary_names");
   log(`names ready: ${count} readings`);

@@ -4,12 +4,17 @@ import { createGunzip } from "node:zlib";
 /** Where Zuke gets JMdict and JMnedict: jmdict-simplified, which turns both into JSON every week. */
 const RELEASE = "https://api.github.com/repos/scriptin/jmdict-simplified/releases/latest";
 
+type Release = { tag_name: string; assets?: { name: string; browser_download_url: string }[] };
+
+export async function latestRelease(): Promise<Release> {
+  const res = await fetch(RELEASE, { headers: { "User-Agent": "Zuke" }, signal: AbortSignal.timeout(20_000) });
+  if (!res.ok) throw new Error(`Looking for the latest dictionary failed with status ${res.status}.`);
+  return (await res.json()) as Release;
+}
+
 /** The newest file whose name starts with `kind`, all of it, and which release it is from. */
 export async function downloadLatest(kind: "jmdict-eng" | "jmnedict-all", log: (message: string) => void): Promise<{ version: string; file: Buffer }> {
-  const release = (await (await fetch(RELEASE, { headers: { "User-Agent": "Zuke" }, signal: AbortSignal.timeout(20_000) })).json()) as {
-    tag_name: string;
-    assets?: { name: string; browser_download_url: string }[];
-  };
+  const release = await latestRelease();
   const asset = release.assets?.find((a) => a.name.startsWith(`${kind}-`) && /^-\d.*\.json\.tgz$/.test(a.name.slice(kind.length)));
   if (!asset) throw new Error(`The download of ${kind} could not be found.`);
   log(`downloading ${kind} ${release.tag_name}`);

@@ -455,7 +455,7 @@ export function nextBackup(all: Backup[], timezone: string, now = new Date()): D
   return all.some((b) => b.kind === "daily" && b.made >= last && b.made <= now) ? next : null;
 }
 
-const adminZone = async () => (await one<{ timezone: string }>("SELECT timezone FROM users WHERE is_admin ORDER BY created_at LIMIT 1"))?.timezone;
+export const adminZone = async () => (await one<{ timezone: string }>("SELECT timezone FROM users WHERE is_admin ORDER BY created_at LIMIT 1"))?.timezone;
 
 export async function backupState(now = new Date()): Promise<{ all: Backup[]; next: Date | null; trouble: string | null }> {
   const [all, timezone, trouble] = await Promise.all([listBackups(), adminZone(), one<{ message: string }>("SELECT message FROM backup_trouble")]);
