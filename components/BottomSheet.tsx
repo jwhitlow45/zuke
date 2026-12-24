@@ -96,7 +96,12 @@ export function BottomSheet({ label, about, modal, grows, onSlide, onClose, chil
     slide.current?.(0);
     if (growing.current?.kept) growing.current.kept.current = tall;
     const slid = settling.current = el.animate({ transform: [from, !tall && grown ? `translateY(${more}px)` : "none"] }, { duration: calm() ? 0 : 200, easing: "ease-out", fill: "forwards" });
-    slid.finished.then(() => { el.toggleAttribute("data-tall", tall); slid.cancel(); }, () => {});
+    slid.finished.then(() => {
+      el.toggleAttribute("data-tall", tall);
+      slid.cancel();
+      // Finished again by the next touch, a cancelled one would come back and hold the menu where it ended.
+      if (settling.current === slid) settling.current = null;
+    }, () => {});
   }, []);
 
   useLayoutEffect(() => {
