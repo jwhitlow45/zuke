@@ -697,7 +697,7 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
   });
 
   it("survives a dictionary download that drops halfway, and holds no transaction open for it", async () => {
-    const word = (id: number) => JSON.stringify({ id: String(id), kanji: [], kana: [{ text: `かな${id}`, common: true, tags: [] }], sense: [{ partOfSpeech: ["n"], misc: [], info: [], gloss: [{ text: "x" }] }] });
+    const word = (id: number) => JSON.stringify({ id: String(id), kanji: [], kana: [{ text: `かな${id}`, common: true, tags: [], appliesToKanji: ["*"] }], sense: [{ partOfSpeech: ["n"], misc: [], info: [], dialect: [], appliesToKanji: ["*"], appliesToKana: ["*"], gloss: [{ type: null, text: "x" }] }] });
     const file = gzipSync(`{"words":[\n${[1, 2, 3].map(word).join(",\n")}\n]}`);
     let how: "cut" | "short" | "whole" = "cut";
     let open = -1;

@@ -19,18 +19,28 @@ import { loadWiktionary, lookupWiktionary } from "./wiktionary";
 
 const RELEASE = "https://api.github.com/repos/scriptin/jmdict-simplified/releases/latest";
 
+/** Goes up when `compact` changes what it keeps, so that a dictionary stored before that is loaded again. */
+const JAPANESE_LOADER = 2;
+
 type Form = { text: string; common: boolean; tags: string[] };
+/** The lists of what it applies to hold "*" where that is everything. */
 type Word = {
   id: string;
   kanji: Form[];
-  kana: Form[];
-  sense: { partOfSpeech: string[]; misc: string[]; info: string[]; gloss: { text: string }[] }[];
+  kana: (Form & { appliesToKanji: string[] })[];
+  sense: { partOfSpeech: string[]; misc: string[]; info: string[]; dialect: string[]; appliesToKanji: string[]; appliesToKana: string[]; gloss: { type: string | null; text: string }[] }[];
 };
 
-export type Sense = { pos: string[]; notes: string[]; glosses: string[] };
+/** `limits` say where the meaning holds, such as "Kansai dialect". They belong with it wherever it is written, unlike the notes. */
+export type Sense = { pos: string[]; notes: string[]; glosses: string[]; limits?: string[] };
 
-/** Only what a lookup shows. The full records are three times the size. */
-type DictionaryData = { kanji: string[]; kana: string[]; senses: Sense[] };
+/**
+ * Only what a lookup shows. The full records are three times the size. `odd`
+ * are the spellings and readings that are out of date, irregular, or rare, and
+ * `readingOf` has the readings that go with some of the spellings only. The
+ * same for a meaning with `kanji` or `kana`.
+ */
+type DictionaryData = { kanji: string[]; kana: string[]; odd?: string[]; readingOf?: Record<string, string[]>; senses: (Sense & { kanji?: string[]; kana?: string[] })[] };
 
 /** A word of a phrase as it is written there, its dictionary form, how it was made from that, and what it means there. */
 export type Part = { text: string; word: string; steps: string[]; gloss: string; tapped: boolean };
@@ -41,6 +51,8 @@ export type LookupResult = {
   /** The dictionary form. */
   word: string;
   reading: string | null;
+  /** Its spellings that are not shown because hardly anybody uses them. It may have been saved as one before. */
+  unshown?: string[];
   /** The part of the text that matched. */
   matched: string;
   /** How many characters before the tapped point it begins, as the line is written. None when missing. */
@@ -83,17 +95,36 @@ export async function dictionaryReady(language: string): Promise<boolean> {
   return (await one("SELECT 1 FROM dictionary_versions WHERE language = $1", [language])) !== null;
 }
 
+/** The dictionary was loaded by an older version of Zuke, which kept less of it. */
+export async function dictionaryOutdated(language: string): Promise<boolean> {
+  return language === "ja" && (await one("SELECT 1 FROM dictionary_versions WHERE language = $1 AND loader < $2", [language, JAPANESE_LOADER])) !== null;
+}
+
+const ODD = new Set(["oK", "iK", "rK", "io", "ok", "ik", "rk"]);
+const DIALECTS: Record<string, string> = {
+  bra: "Brazil", hob: "Hokkaido dialect", ksb: "Kansai dialect", ktb: "Kanto dialect", kyb: "Kyoto dialect", kyu: "Kyushu dialect", nab: "Nagano dialect", osb: "Osaka dialect",
+  rkb: "Okinawa dialect", thb: "Tohoku dialect", tsb: "Kochi dialect", tsug: "Tsugaru dialect",
+};
+const GLOSS: Record<string, string> = { literal: "literally: ", figurative: "figuratively: " };
+
 function compact(word: Word): { id: number; common: boolean; data: DictionaryData; terms: string[] } {
   // Search-only spellings are misspellings and rarities. They are found, but not shown.
   const shown = (forms: Form[]) => forms.filter((f) => !f.tags.includes("sK") && !f.tags.includes("sk")).map((f) => f.text);
   const all = [...word.kanji, ...word.kana].map((f) => f.text);
+  const odd = [...word.kanji, ...word.kana].filter((f) => f.tags.some((t) => ODD.has(t))).map((f) => f.text);
+  const readingOf = Object.fromEntries(word.kana.filter((k) => !k.appliesToKanji.includes("*")).map((k) => [k.text, k.appliesToKanji]));
+  const some = (list: string[]) => (list.includes("*") ? undefined : list);
   return {
     id: Number(word.id),
     common: [...word.kanji, ...word.kana].some((f) => f.common),
     data: {
       kanji: shown(word.kanji),
       kana: shown(word.kana),
-      senses: word.sense.map((s) => ({ pos: s.partOfSpeech, notes: [...s.misc, ...s.info], glosses: s.gloss.map((g) => g.text) })),
+      ...(odd.length && { odd }), ...(word.kanji.length && Object.keys(readingOf).length && { readingOf }),
+      senses: word.sense.map((s) => ({
+        pos: s.partOfSpeech, notes: [...s.misc, ...s.info], glosses: s.gloss.map((g) => (GLOSS[g.type ?? ""] ?? "") + g.text),
+        limits: s.dialect.length ? s.dialect.map((d) => DIALECTS[d] ?? "dialect") : undefined, kanji: some(s.appliesToKanji), kana: some(s.appliesToKana),
+      })),
     },
     terms: [...new Set([...all, ...all.map(toHiragana)])],
   };
@@ -156,14 +187,50 @@ async function loadJapaneseDictionary(log: (message: string) => void): Promise<v
     await flush();
     if (total < 100_000) throw new Error(`The dictionary looks incomplete: only ${total} words.`);
     await db.query(
-      `INSERT INTO dictionary_versions (language, version) VALUES ('ja', $1)
-       ON CONFLICT (language) DO UPDATE SET version = EXCLUDED.version, loaded_at = now()`,
-      [release.tag_name],
+      `INSERT INTO dictionary_versions (language, version, loader) VALUES ('ja', $1, $2)
+       ON CONFLICT (language) DO UPDATE SET version = EXCLUDED.version, loader = EXCLUDED.loader, loaded_at = now()`,
+      [release.tag_name, JAPANESE_LOADER],
     );
     return total;
   });
   await query("ANALYZE dictionary_terms");
   log(`dictionary ready: ${count} words`);
+}
+
+/** The most used come first. 今日 has five, and the rest would only be noise on a flashcard. */
+const READINGS_SHOWN = 2;
+
+/**
+ * An entry as it is shown for `term`, the spelling or reading that the text has
+ * in its dictionary form. What JMdict marks as out of date, irregular, or rare
+ * is only shown where the text itself writes it so: それ is not 其れ, nor 東京
+ * とうけい. `first` are the readings to put in front.
+ */
+function asWritten({ kanji, kana, odd = [], readingOf = {}, senses }: DictionaryData, term: string, first: string[]): Pick<LookupResult, "word" | "reading" | "unshown" | "senses"> {
+  const inKana = kana.includes(term);
+  const usual = (form: string) => form === term || !odd.includes(form);
+  const reads = (reading: string, spelling: string) => readingOf[reading]?.includes(spelling) ?? true;
+  // バネ is a way to write ばね, not a reading of its own. The spellings are those of ばね.
+  const said = !inKana || kanji.some((k) => reads(term, k)) ? term : kana.find((k) => toHiragana(k) === toHiragana(term) && kanji.some((s) => reads(k, s))) ?? term;
+  const spelling = kanji.includes(term) ? term : kanji.find((k) => usual(k) && (!inKana || reads(said, k)));
+  const word = spelling ?? (kanji.length && inKana ? term : kana.find(usual) ?? kana[0]!);
+  // Kanji can be read in more than one way, and which it was is only guessed. Kana leave nothing to guess.
+  const readings = !spelling ? [] : inKana ? [said] : [...new Set([...first, ...kana])].filter((r) => usual(r) && reads(r, spelling)).slice(0, READINGS_SHOWN);
+  if (spelling && !readings.length) readings.push(kana[0]!);
+  const unshown = kanji.filter((k) => !usual(k) || !spelling);
+
+  const heard = inKana ? [term, said] : readings;
+  return {
+    word, reading: readings.join("、") || null, ...(unshown.length && { unshown }),
+    senses: senses.flatMap(({ kanji: ofWords, kana: ofReadings, limits = [], ...sense }) => {
+      // A word written in kana may be any of its spellings, so a meaning that only another one has is shown with that one.
+      const otherWord = ofWords && !ofWords.includes(word);
+      if ((otherWord && !inKana) || (ofReadings && !heard.some((r) => ofReadings.includes(r)))) return [];
+      const otherReading = ofReadings && !ofReadings.includes(readings[0] ?? term) && ofReadings.filter((r) => readings.includes(r));
+      const all = [...limits, ...[otherWord && ofWords.slice(0, 2), otherReading].flatMap((forms) => (forms && forms.length ? `only as ${forms.join("、")}` : []))];
+      return [{ ...sense, ...(all.length && { limits: all }) }];
+    }),
+  };
 }
 
 const LONGEST_WORD = 16;
@@ -192,9 +259,6 @@ function particleFirst<T extends LookupResult>(text: string, results: T[]): T[] 
 }
 /** Parts of speech that hold a sentence together rather than name anything. */
 const GRAMMAR = new Set(["prt", "aux", "aux-v", "aux-adj", "cop"]);
-/** The most used come first. 今日 has five, and the rest would only be noise on a flashcard. */
-const READINGS_SHOWN = 2;
-
 type Analysis = { tokens: Token[]; units: Unit[]; ends: Set<number> };
 
 /**
@@ -337,7 +401,7 @@ const SENSE_FIRST: Record<string, (pos: string) => boolean> = {
 };
 
 /** The senses that pass `test` first, the rest after, each in JMdict's order. */
-const front = (senses: Sense[], test: (s: Sense) => boolean) => [...senses.filter(test), ...senses.filter((s) => !test(s))];
+const front = <S extends Sense>(senses: S[], test: (s: Sense) => boolean) => [...senses.filter(test), ...senses.filter((s) => !test(s))];
 
 /**
  * Senses in the order to show them. `kind` puts the kind kuromoji took the word
@@ -345,7 +409,7 @@ const front = (senses: Sense[], test: (s: Sense) => boolean) => [...senses.filte
  * does there: the な of 違うな wonders, and only after a verb can it be "don't".
  * An interjection asked shows its question: the ん of ん？ is "huh?", not "yes".
  */
-function orderSenses(senses: Sense[], kanji: string[], token: Token | undefined, prev: Token | undefined, next: Token | undefined, kind?: (pos: string) => boolean): Sense[] {
+function orderSenses<S extends Sense>(senses: S[], kanji: string[], token: Token | undefined, prev: Token | undefined, next: Token | undefined, kind?: (pos: string) => boolean): S[] {
   const lead = kanji.map((k) => SENSE_LEAD[k]).find((i) => i !== undefined);
   let ordered = lead !== undefined && senses[lead] ? front(senses, (s) => s === senses[lead]) : senses;
   if (kind) ordered = front(ordered, (s) => s.pos.some(kind));
@@ -491,9 +555,9 @@ async function lookupJapanese(text: string, before = ""): Promise<LookupResult[]
   const phrase = analysis && await phraseAround(line, tap, start, start + (found[0]?.matched.length ?? 0), analysis);
   const parts = analysis && found[0] && await partsOf(line, tap, phrase ?? { found: found[0], start }, analysis);
   const all = [...(phrase ? [phrase] : []), ...found.filter((r) => r.id !== phrase?.found.id).map((r) => ({ found: r, start }))];
-  return all.slice(0, 12).map(({ found: { id, word, reading, matched, steps, common, senses, conjugation, fitting }, start }, i) => {
+  return all.slice(0, 12).map(({ found: { id, word, reading, unshown, matched, steps, common, senses, conjugation, fitting }, start }, i) => {
     const back = start < tap ? writtenLength(written, line.slice(start, tap)) : 0;
-    return { id, word, reading, matched, steps, common, senses, conjugation, ...(fitting && { fitting }), ...(back && { back }), ...(i === 0 && parts && { parts }) };
+    return { id, word, reading, ...(unshown && { unshown }), matched, steps, common, senses, conjugation, ...(fitting && { fitting }), ...(back && { back }), ...(i === 0 && parts && { parts }) };
   });
 }
 
@@ -539,11 +603,11 @@ async function partsOf(line: string, tap: number, { found: phrase, start }: { fo
     const text = line.slice(u.start, u.end);
     const fitting = (await searchMeaning(line, u.start, analysis)).filter((r) => r.fits && r.id !== phrase.id && r.matched === text);
     const spelled = kanjiIn(text).length > 0;
-    const same = fitting.find((r) => kanjiIn(r.word).length > 0 && r.spellings.some((s) => kanjiIn(s).length > 0 && kanjiIn(s).every((k) => inPhrase.has(k))));
+    const same = fitting.find((r) => kanjiIn(r.headword).length > 0 && r.spellings.some((s) => kanjiIn(s).length > 0 && kanjiIn(s).every((k) => inPhrase.has(k))));
     const best = (spelled ? null : same) ?? fitting[0];
-    if (!best || (!spelled && best !== same && kanjiIn(best.word).length > 0 && !inKana([best.word], best.senses))) return null;
+    if (!best || (!spelled && best !== same && kanjiIn(best.headword).length > 0 && !inKana([best.headword], best.senses))) return null;
     const word = spelled ? best.word : best.reading?.split("、")[0] ?? best.word;
-    if (u === within.at(-1) && ![phrase.word, phrase.reading ?? ""].some((p) => p.endsWith(word) || p.endsWith(text))) return null;
+    if (u === within.at(-1) && ![phrase.headword, phrase.reading ?? phrase.word].some((p) => p.endsWith(word) || p.endsWith(text))) return null;
     for (const s of [text, ...best.spellings]) for (const k of kanjiIn(s)) accounted.add(k);
     const before = tokens[tokens.indexOf(u.tokens[0]!) - 1];
     // The に of 静かに and 急に, which JMdict has no meaning for.
@@ -616,7 +680,8 @@ async function lookupTapped(line: string, tap: number, behind: string, analysis:
   return { found: await searchMeaning(line, tap, analysis), start: tap };
 }
 
-type Ranked = LookupResult & { spellings: string[]; saying: boolean; noun: boolean; exact: boolean; otherScript: boolean; grammar: boolean; strained: boolean; fits: boolean; agrees: boolean; doubtful: boolean; counter: boolean; linking: boolean; partial: boolean; searchOnly: boolean; primary: boolean };
+/** `headword` is what JMdict lists first, whether or not that is shown, and `meanings` how many it has. */
+type Ranked = LookupResult & { headword: string; meanings: number; spellings: string[]; saying: boolean; noun: boolean; exact: boolean; otherScript: boolean; grammar: boolean; strained: boolean; fits: boolean; agrees: boolean; doubtful: boolean; counter: boolean; linking: boolean; partial: boolean; searchOnly: boolean; primary: boolean };
 
 /**
  * Whether an ending only spells the same as a longer verb that kuromoji heard:
@@ -747,13 +812,13 @@ async function searchJapanese(line: string, from: number, analysis: Analysis | n
       const grammar = !c.converted && kana.includes(c.term) && senses.some((s) => !s.notes.includes("arch") && s.pos.some((p) => GRAMMAR.has(p)));
       // The spelling and reading in the text come before the usual ones, since that is what is being learned.
       // But not the wide digits of a number looked up with its counter: 2人 is 二人.
-      const word = kanji.includes(c.term) && !/[０-９]/.test(c.term) ? c.term : (kanji[0] ?? kana[0]!);
+      const headword = kanji.includes(c.term) && !/[０-９]/.test(c.term) ? c.term : (kanji[0] ?? kana[0]!);
       // And the reading kuromoji heard first, such as なんじ for the 何時 of 今何時ですか, rather than いつ.
       const heard = analysis && toHiragana(analysis.tokens.filter((t) => t.start >= from && t.end <= from + c.matched.length).map((t) => t.reading).join(""));
-      const readings = [...new Set([...kana.filter((k) => k === c.term || k === SAID_AS[c.term]), ...kana.filter((k) => toHiragana(k) === heard), ...kana])].slice(0, READINGS_SHOWN);
       const ordered = orderSenses(senses, kanji, token, analysis?.tokens[at - 1], analysis?.tokens[at + 1], first && from + c.matched.length <= (unitAt?.end ?? 0) ? first : undefined);
       results.set(row.id, {
-        id: row.id, word, spellings: kanji, reading: kanji.length ? readings.join("、") : null, matched: c.matched, conjugation: explained, steps: explained?.steps.map((s) => FORMS[s.form].name) ?? (forced ? [] : c.steps), common: row.common, senses: ordered, exact, otherScript, grammar,
+        ...asWritten({ ...row.data, senses: ordered }, /[０-９]/.test(c.term) ? headword : c.term, [...kana.filter((k) => k === SAID_AS[c.term]), ...kana.filter((k) => toHiragana(k) === heard)]),
+        id: row.id, headword, meanings: senses.length, spellings: kanji, matched: c.matched, conjugation: explained, steps: explained?.steps.map((s) => FORMS[s.form].name) ?? (forced ? [] : c.steps), common: row.common, exact, otherScript, grammar,
         fits: fit, doubtful: doubtful && !spoken,
         strained: forced,
         agrees: analysis ? agrees(analysis, from, c.matched, kanji, kana, senses) : false,
@@ -785,7 +850,7 @@ async function searchJapanese(line: string, from: number, analysis: Analysis | n
     // Last, between words in kana, the one spelled that way first, so ママ is mom before 儘, and then
     // the one with more meanings, the everyday one: とる is 取る, to take, before 摂る, to take vitamins.
     // Not for kanji, where it would take the 上 of 木の上 for じょう and the 1日 of 1日100杯 for ついたち.
-    (kana(a) ? Number(b.primary) - Number(a.primary) || b.senses.length - a.senses.length : 0);
+    (kana(a) ? Number(b.primary) - Number(a.primary) || b.meanings - a.meanings : 0);
   const sorted = kept.sort(byLikelihood);
   // A set phrase goes just ahead of the word it is a form of: 良かったら is "if you like" more than
   // 良い [if], and お願いします is "please". Only phrases, since interjections such as 頑張って, "go for
@@ -795,7 +860,7 @@ async function searchJapanese(line: string, from: number, analysis: Analysis | n
   const stemOf = (word: string) => word.replace(/\p{Script=Hiragana}+$/u, "");
   const formOf = (phrase: Ranked, word: Ranked) =>
     word.matched === phrase.matched && word.steps.length > 0 && word.steps.join() !== "past" &&
-    /\p{Script=Han}/u.test(stemOf(word.word)) && phrase.word.startsWith(stemOf(word.word)) && phrase.word.length > stemOf(word.word).length;
+    /\p{Script=Han}/u.test(stemOf(word.headword)) && phrase.headword.startsWith(stemOf(word.headword)) && phrase.headword.length > stemOf(word.headword).length;
   const commands = (word: Ranked) => (word.conjugation?.steps.length ?? 0) > 1 && word.conjugation!.steps.at(-1)!.form.startsWith("command");
   for (const phrase of helper ? [] : sorted.filter((r) => r.steps.length === 0 && r.senses.some((s) => s.pos.includes("exp") || s.pos.includes("int")))) {
     const set = phrase.senses.some((s) => s.pos.includes("exp"));

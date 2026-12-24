@@ -5,7 +5,7 @@ import { appSecret, encrypt } from "../lib/crypto";
 import { forgetTranscripts, open, pollContext } from "../lib/connections";
 import { pool, query, ready, transaction } from "../lib/db";
 import { followRename } from "../lib/decks";
-import { dictionaryReady, loadDictionary } from "../lib/dictionary";
+import { dictionaryOutdated, dictionaryReady, loadDictionary } from "../lib/dictionary";
 import { insertEntry, judge, mediaAlreadyLogged, takeOver, videoAlreadyLogged } from "../lib/entries";
 import { alreadyHeard, observe } from "../lib/live";
 import { hasDictionary } from "../lib/languages";
@@ -237,7 +237,7 @@ async function ensureDictionaries() {
   if (process.env.DICTIONARY === "off") return;
   const wanted = await query<{ language: string }>("SELECT DISTINCT language FROM user_languages");
   for (const { language } of wanted) {
-    if (!hasDictionary(language) || Date.now() < (dictionaryRetryAt.get(language) ?? 0) || (await dictionaryReady(language))) continue;
+    if (!hasDictionary(language) || Date.now() < (dictionaryRetryAt.get(language) ?? 0) || ((await dictionaryReady(language)) && !(await dictionaryOutdated(language)))) continue;
     // Set before trying, so a failure does not download it all again every minute.
     dictionaryRetryAt.set(language, Date.now() + 3600_000);
     await loadDictionary(language, log);

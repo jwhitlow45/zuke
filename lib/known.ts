@@ -32,9 +32,13 @@ export function videoOf(link: string | null): string | null {
 
 const readings = (reading: string | null) => reading?.split("、") ?? [];
 
-/** Whether a dictionary result is this saved word. 生 is several words, and only the reading tells them apart. */
-export const sameWord = (known: Pick<KnownWord, "word" | "reading">, found: { word: string; reading: string | null }) =>
-  known.word === found.word && (!known.reading || !found.reading || readings(known.reading).some((r) => readings(found.reading).includes(r)));
+/**
+ * Whether a dictionary result is this saved word. 生 is several words, and only the reading tells them apart.
+ * それ was once saved as 其れ, a spelling that is no longer shown.
+ */
+export const sameWord = (known: Pick<KnownWord, "word" | "reading">, found: { word: string; reading: string | null; unshown?: string[] }) =>
+  (known.word === found.word || Boolean(found.unshown?.includes(known.word))) &&
+  (!known.reading || (!found.reading && known.word === found.word) || readings(known.reading).some((r) => readings(found.reading ?? found.word).includes(r)));
 
 export const writtenInKana = (text: string) => !/\p{Script=Han}/u.test(text);
 
