@@ -32,6 +32,34 @@ const WORDS = [
   entry(6, ["今日"], ["きょう", "こんにち"], { gloss: "today" }, { gloss: "these days", kana: ["こんにち"] }),
   entry(7, ["鮪"], ["まぐろ", "マグロ→"], { gloss: "tuna", misc: ["uk"] }),
   entry(8, ["汁", "液"], ["しる→汁", "つゆ"], { gloss: "juice" }),
+  entry(20, ["兎"], ["うさぎ", "う"], { gloss: "rabbit", misc: ["uk"] }),
+  entry(21, [], ["ううん", "うーん"], { gloss: "hmm", pos: ["int"] }),
+  entry(22, ["君"], ["くん"], { gloss: "Mr", pos: ["suf"], misc: ["uk"] }),
+  entry(23, ["句"], ["く"], { gloss: "phrase" }),
+  entry(24, ["凄い"], ["すごい", "すごーい"], { gloss: "amazing", pos: ["adj-i"], misc: ["uk"] }),
+  entry(25, ["知る"], ["しる"], { gloss: "to know", pos: ["v5r"] }),
+  entry(26, [], ["あっ", "あ", "あー"], { gloss: "ah", pos: ["int"] }),
+  entry(27, [], ["そう"], { gloss: "so", pos: ["adv"] }),
+  entry(28, ["麻生"], ["あそう"], { gloss: "field of hemp" }),
+  entry(29, [], ["って"], { gloss: "they say", pos: ["prt"] }),
+  entry(30, ["脛"], ["すね"], { gloss: "shin" }),
+  entry(31, [], ["っす", "す"], { gloss: "is", pos: ["aux-v", "cop"] }),
+  entry(32, [], ["すか"], { gloss: "let-down" }),
+  entry(33, ["方"], ["ほう"], { gloss: "direction" }),
+  entry(34, [], ["ほう"], { gloss: "oh", pos: ["int"] }),
+  entry(35, ["あん摩"], ["あんま"], { gloss: "massage" }),
+  entry(36, [], ["あんま"], { gloss: "not very", pos: ["adv"] }),
+  entry(37, ["一家"], ["いっか"], { gloss: "family" }),
+  entry(38, ["良い"], ["よい", "いい"], { gloss: "good", pos: ["adj-i"], misc: ["uk"] }),
+  entry(39, ["割る"], ["わる"], { gloss: "to divide", pos: ["v5r"] }),
+  entry(40, ["悪"], ["わる", "ワル→"], { gloss: "bad guy" }),
+  entry(41, ["爆散"], ["ばくさん"], { gloss: "bursting" }),
+  entry(42, ["殊に"], ["ことに"], { gloss: "especially", pos: ["adv"] }),
+  entry(43, ["事"], ["こと"], { gloss: "thing", misc: ["uk"] }),
+  entry(44, ["難題"], ["なんだい"], { gloss: "difficult problem" }),
+  entry(45, ["何"], ["なん"], { gloss: "what", pos: ["pn"] }),
+  entry(46, ["去る"], ["さる"], { gloss: "to leave", pos: ["v5r"] }),
+  entry(47, [], ["さん"], { gloss: "Mr or Ms", pos: ["suf"] }),
 ];
 /** The loader takes a short file for a broken one. */
 const filler = Array.from({ length: 100_000 }, (_, i) => entry(1000 + i, [], [`ぬ${i}`], { gloss: "x" }));
@@ -82,6 +110,35 @@ describe("the Japanese dictionary", { skip: !available && "no Postgres on localh
     assert.equal(await said("まちへ"), "町/まち: town | downtown (only as 街)");
     assert.equal(await said("今日は"), "今日/きょう、こんにち: today | these days (only as こんにち)");
     assert.equal(await said("きょうは"), "今日/きょう: today");
+  });
+
+  it("reads through a wave that draws a word out, and says where it is as written", async () => {
+    const where = async (line: string, at: number) => { const r = await tap(line, at); return [r.word, r.matched, r.back ?? 0]; };
+    assert.deepEqual(await where("う~ん、そう", 0), ["ううん", "う~ん", 0]);
+    assert.deepEqual(await where("う〜ん、そう", 2), ["ううん", "う〜ん", 2]);
+    assert.deepEqual(await where("パンダく～～ん！", 3), ["君", "く~~ん", 0]);
+    assert.deepEqual(await where("これすご~い！", 4), ["凄い", "すご~い", 2]);
+    assert.deepEqual(await where("知らな~い", 0), ["知る", "知らな~い", 0]);
+    // A pause between two words is not one, and what is quoted starts after it.
+    assert.deepEqual(await where("あ~そうなんだ", 0), ["あっ", "あ", 0]);
+    assert.deepEqual(await where("あ~そうなんだ", 2), ["そう", "そう", 0]);
+    assert.deepEqual(await where("すごい~って言う", 4), ["って", "って", 0]);
+  });
+
+  it("does not take what is said quickly for another word", async () => {
+    assert.equal(await said("魚は難しいすね。", 5), "っす/: is");
+    assert.equal(await said("行くすか？", 2), "っす/: is");
+    assert.equal(await said("痛いすねを", 2), "脛/すね: shin");
+    assert.equal(await said("ほう。それは"), "ほう/: oh");
+    assert.equal(await said("このほうが", 2), "方/ほう: direction");
+    assert.equal(await said("あんま食べない"), "あんま/: not very");
+    assert.equal(await said("これでいっか。", 3), "良い/いい: good");
+    assert.equal(await said("山田の一家は", 3), "一家/いっか: family");
+    assert.equal(await said("ワルに憧れる"), "悪/わる: bad guy");
+    assert.equal(await said("不思議なことに気づいた", 4), "事/こと: thing");
+    assert.equal(await said("なんだい？"), "何/なん: what");
+    assert.equal(await said("鳥山さんなら", 2), "さん/: Mr or Ms");
+    assert.deepEqual((await lookupAt("バクさん", "", "ja")).results.map((r) => r.word), []);
   });
 
   it("is loaded again when an older version of Zuke stored it, and answers until then", async () => {

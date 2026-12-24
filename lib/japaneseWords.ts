@@ -46,7 +46,7 @@ export async function tokenize(text: string): Promise<Token[]> {
   });
   // IPAdic knows ！ and ？ in full width only. The half width ones, which text is brought to before a lookup, it takes for nouns.
   const marked = tokens.map((t) => (t.pos !== "記号" && !/[\p{L}\p{N}]/u.test(t.surface) ? { ...t, pos: "記号", detail: "一般" } : t));
-  return repaired(marked).flatMap((t, i, all) => corrected(t, all[i - 1], all[i + 1]));
+  return repaired(marked).flatMap((t, i, all) => corrected(t, all[i - 1], all[i + 1], all[i - 2]));
 }
 
 /**
@@ -138,7 +138,7 @@ const JOINING = new Set(["接続詞", "連体詞", "副詞", "助詞"]);
 const MANNER = new Set(["いう", "言う", "っていう", "ていう", "という", "同じ"]);
 
 /** IPAdic's guesses that are wrong more often than right in everyday speech. */
-function corrected(t: Token, prev: Token | undefined, next: Token | undefined): Token | Token[] {
+function corrected(t: Token, prev: Token | undefined, next: Token | undefined, before: Token | undefined): Token | Token[] {
   // The かね of どうですかね and とかね, and the かな of いいかな, not money or kana, which something is done to.
   if ((t.surface === "かね" || t.surface === "かな") && (t.detail === "一般" || t.detail === "自立") && prev?.pos !== "名詞" && !["を", "が", "も"].includes(next?.surface ?? "")) {
     // The rest of CMとかね, below.
@@ -155,10 +155,34 @@ function corrected(t: Token, prev: Token | undefined, next: Token | undefined): 
       { ...t, ...particle, start: t.start + 1, surface: "ね", pos: "助詞", detail: "終助詞", base: "ね", reading: "ネ" },
     ];
   }
+  // The す of 難しいすね, マジすか, and いいすけど is a short っす. A shin and a let-down are nouns, with something said about them.
+  const short = { ...t, known: true, end: t.start + 1, surface: "す", pos: "助動詞", detail: "*", kind: "*", base: "っす", reading: "ス", form: "基本形", type: "特殊・デス" };
+  const spokenOf = next?.pos === "助詞" && ["格助詞", "係助詞", "連体化"].includes(next.detail);
+  if (((t.surface === "すか" && t.pos === "名詞") || t.surface === "すね") && !spokenOf && next?.detail !== "接尾" && prev && (prev.form === "基本形" || prev.base === "そう" || (prev.pos === "名詞" && (!next || next.pos === "記号")))) {
+    const last = t.surface.slice(1);
+    return [short, { ...t, known: true, start: t.start + 1, surface: last, pos: "助詞", detail: "終助詞", kind: "*", base: last, reading: t.reading.slice(1), form: "*", type: "*" }];
+  }
+  if (t.surface === "す" && t.detail === "接尾" && prev?.surface === "いい") return short;
   // The いい of 何でもいいです is good. Nothing but an ending or a verb can follow the いい of 言います.
-  if (t.surface === "いい" && t.base === "いう" && t.form === "連用形" && (!next || copula(next) || (next.pos !== "助動詞" && next.pos !== "動詞"))) {
+  if (t.surface === "いい" && t.base === "いう" && t.form === "連用形" && (!next || copula(next) || next.surface === "す" || (next.pos !== "助動詞" && next.pos !== "動詞"))) {
     return { ...t, pos: "形容詞", detail: "自立", base: "いい", reading: "イイ", form: "基本形", type: "形容詞・イイ" };
   }
+  // これでいっか is いい and か. A family, 一家, does something or has something done to it.
+  if (t.surface === "いっか" && t.pos === "名詞" && prev?.surface !== "の" && (!next || next.pos === "記号" || standsAlone(next) || ["と", "って"].includes(next.surface))) {
+    return [{ ...t, end: t.end - 1, surface: "いっ", pos: "形容詞", detail: "自立", base: "いい", reading: "イッ" }, { ...t, start: t.end - 1, surface: "か", pos: "助詞", detail: "終助詞", base: "か", reading: "カ" }];
+  }
+  // Not very, as in あんま言わない. A massage is something people get.
+  if (t.surface === "あんま" && t.pos === "名詞" && !(next?.pos === "助詞" || next?.base === "する" || next?.detail === "接尾")) return { ...t, pos: "副詞", detail: "一般" };
+  // JMdict has わあ and おお, but not わぁ and おぉ.
+  if (t.pos === "感動詞" && (t.surface === "わぁ" || t.surface === "おぉ")) return { ...t, base: t.surface === "わぁ" ? "わあ" : "おお" };
+  // Sounds people make, which IPAdic takes for chasing, or for an old word for sad.
+  const alone = (!prev || prev.pos === "記号") && (!next || next.pos === "記号");
+  if (t.surface === "おう" && t.pos === "動詞" && alone) return { ...t, pos: "感動詞", detail: "*", base: "おう", form: "*", type: "*" };
+  // Not known, since the うう that JMdict has is 植う, to plant.
+  if (t.surface === "うう" && t.base === "うい") return { ...t, known: false, pos: "感動詞", detail: "*", base: "うう", form: "*", type: "*" };
+  // The うんで that starts a sentence is うん, and so, and not 生んで.
+  if (t.surface === "うん" && t.base === "うむ" && next?.surface === "で" && (!prev || standsAlone(prev))) return { ...t, pos: "感動詞", detail: "*", base: "うん", form: "*", type: "*" };
+  if (t.surface === "で" && prev?.surface === "うん" && prev.base === "うむ" && (!before || standsAlone(before))) return { ...t, pos: "接続詞", detail: "*", base: "で", form: "*", type: "*" };
   // The だれ of だれですか is who, not だれる, to be listless, nor a sauce.
   if (t.surface === "だれ" && t.base === "だれる" && next && copula(next)) return { ...t, pos: "名詞", detail: "代名詞", base: "だれ", form: "*", type: "*" };
   // それでいい is それ and で, fine with that, not "so".
