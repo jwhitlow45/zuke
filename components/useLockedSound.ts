@@ -20,7 +20,9 @@ export type Screen = {
   rate: () => number;
   over: () => boolean;
   stopped: () => boolean;
+  /** Makes room for the sound. */
   stop: () => void;
+  /** Takes over from the sound at this second. */
   go: (to: number) => void;
   /** Calls back whenever it stops, whoever stopped it. */
   onStop: (then: () => void) => () => void;
@@ -36,8 +38,17 @@ export const screenOf = (video: RefObject<HTMLVideoElement | null>): Screen => (
   rate: () => video.current?.playbackRate ?? 1,
   over: () => video.current?.ended ?? true,
   stopped: () => video.current?.paused ?? true,
-  stop: () => video.current?.pause(),
-  go: (to) => { if (video.current) video.current.currentTime = to; },
+  stop: () => {
+    if (!video.current) return;
+    video.current.pause();
+    // The lock screen prefers a video to a sound, even a stopped one, and would say that nothing plays. It passes over muted ones.
+    video.current.muted = true;
+  },
+  go: (to) => {
+    if (!video.current) return;
+    video.current.muted = false;
+    video.current.currentTime = to;
+  },
   onStop: (then) => {
     const el = video.current;
     el?.addEventListener("pause", then);
