@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { jumped, listen, type AfterLine, type Listening } from "@/lib/afterLine";
+import type { Ruby } from "@/lib/furigana";
 import type { Line } from "@/lib/transcripts";
+import { api } from "./api";
 import { Segmented } from "./Choice";
 import type { Controls } from "./Reader";
 
@@ -17,6 +19,27 @@ export function useTextSize() {
   useEffect(() => { const kept = SIZES.indexOf(Number(localStorage.getItem(SIZE_KEY))); if (kept >= 0) setStep(kept); }, []);
   const change = (by: number) => setStep((s) => { const next = Math.min(SIZES.length - 1, Math.max(0, s + by)); localStorage.setItem(SIZE_KEY, String(SIZES[next])); return next; });
   return { size: SIZES[step]!, change, smallest: step === 0, largest: step === SIZES.length - 1 };
+}
+
+const FURIGANA_KEY = "zuke-furigana";
+
+/** The kana over the kanji of each line. `before` is called just before the lines change their height. */
+export function useFurigana(lines: Line[] | null | undefined, language: string, before: RefObject<() => void>) {
+  const [on, setOn] = useState(false);
+  const [rubies, setRubies] = useState<Ruby[][] | null>(null);
+  useEffect(() => setOn(localStorage.getItem(FURIGANA_KEY) === "on"), []);
+  // Lines that only moved in time are read the same.
+  const said = useMemo(() => (on && language === "ja" && lines?.length ? JSON.stringify({ lines: lines.map((l) => l.text) }) : null), [on, language, lines]);
+  useEffect(() => {
+    if (!said) { before.current(); return setRubies(null); }
+    let gone = false;
+    api<{ rubies: Ruby[][] }>("furigana", { body: JSON.parse(said) as object })
+      .then((r) => { if (!gone) { before.current(); setRubies(r.rubies); } })
+      // The lines are there all the same, and turning it on again asks again.
+      .catch(() => {});
+    return () => { gone = true; };
+  }, [said, before]);
+  return { on, rubies, toggle: () => { localStorage.setItem(FURIGANA_KEY, on ? "off" : "on"); setOn(!on); } };
 }
 
 const VEIL_KEY = "zuke-listen-first";
@@ -81,10 +104,12 @@ export function useAfterLine(lines: Line[] | null | undefined, controls: Control
 /** Two sizes of a letter, as readers of books mark how a page looks. */
 export const LettersIcon = () => <svg width="24" height="20" viewBox="0 0 26 22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M2 18L8 4l6 14M4.2 13h7.6M17 18l3.7-8.5L24.4 18M18.4 15h4.7" /></svg>;
 
-export function TranscriptOptions({ text, marks, veil, after, children }: {
+export function TranscriptOptions({ text, marks, furigana, veil, after, children }: {
   text: { larger?: () => void; smaller?: () => void };
   /** Left out when there are no saved words in this language to highlight. */
   marks: { on: boolean; toggle: () => void } | null;
+  /** Left out for other languages than Japanese. */
+  furigana: { on: boolean; toggle: () => void } | null;
   veil: { on: boolean; toggle: () => void };
   after: { mode: AfterLine; setMode: (mode: AfterLine) => void };
   children?: ReactNode;
@@ -100,6 +125,7 @@ export function TranscriptOptions({ text, marks, veil, after, children }: {
         </span>
       </div>
       {marks && <label className="switch-row">Highlight saved words<input type="checkbox" role="switch" className="switch" checked={marks.on} onChange={marks.toggle} /></label>}
+      {furigana && <label className="switch-row">Furigana<input type="checkbox" role="switch" className="switch" checked={furigana.on} onChange={furigana.toggle} /></label>}
       <label className="switch-row">Blur lines until{"\u00a0"}tapped<input type="checkbox" role="switch" className="switch" checked={veil.on} onChange={veil.toggle} /></label>
       <div className="switch-row" style={{ flexWrap: "wrap", rowGap: 4, paddingBottom: 6 }}>
         After each{"\u00a0"}line

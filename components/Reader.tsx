@@ -19,8 +19,9 @@ import { Filling, Quiet } from "./Lively";
 import { BigVideoIcon, FullScreenIcon, ScreenContext, SubtitlesIcon, onItsSide, typing, useBigVideo, useFullScreen, useSubtitlePrefs, type ScreenState } from "./Screen";
 import { closeCorner, useShown, useWhere } from "./Stage";
 import { Tool } from "./Tools";
-import { LettersIcon, TranscriptOptions, useAfterLine, useTextSize, useVeil } from "./TranscriptOptions";
+import { LettersIcon, TranscriptOptions, useAfterLine, useFurigana, useTextSize, useVeil } from "./TranscriptOptions";
 import { Card, Notice } from "./ui";
+import type { Ruby } from "@/lib/furigana";
 import { DeckPicker, Definition, useKnownWords, useWordDecks } from "./WordCard";
 
 /**
@@ -34,6 +35,29 @@ function words(text: string, language: string, segmenter: Intl.Segmenter | null)
   // English words inside another script are not worth looking up.
   const skip = usesLatinScript(language) ? /^\p{N}+$/u : /^[\p{Script=Latin}\p{N}]+$/u;
   return [...segmenter.segment(text)].map((s) => ({ text: s.segment, index: s.index, isWord: Boolean(s.isWordLike) && !skip.test(s.segment) }));
+}
+
+/** Brings together the words that one reading runs across, such as 二十 and 日 under はつか. */
+function joined(parts: Part[], rubies: Ruby[] | undefined): Part[] {
+  if (!rubies?.length) return parts;
+  return parts.reduce<Part[]>((all, p) => {
+    const last = all.at(-1);
+    if (!last || !rubies.some(([at, length]) => at < p.index && at + length > p.index)) return [...all, p];
+    return [...all.slice(0, -1), { ...last, text: last.text + p.text, isWord: last.isWord || p.isWord }];
+  }, []);
+}
+
+/** A part of a line with the small kana over its kanji. */
+function read({ text, index }: Part, rubies: Ruby[] | undefined): ReactNode {
+  const over = rubies?.filter(([at, length]) => at >= index && at + length <= index + text.length);
+  if (!over?.length) return text;
+  let done = 0;
+  const shown = over.flatMap(([at, length, kana]) => {
+    const [from, to] = [at - index, at - index + length], plain = text.slice(done, from);
+    done = to;
+    return [plain, <ruby key={at}>{text.slice(from, to)}<rt>{kana}</rt></ruby>];
+  });
+  return <>{shown}{text.slice(done)}</>;
 }
 
 /** `text` is the line as it was tapped, since another file can put a different one in its place. */
@@ -74,15 +98,15 @@ const pieces = <T extends Part>(parts: T[], picked: number | null, matched: [num
  * the part of the line the dictionary matched from the word picked, which is
  * often more or less than the browser takes for one word: どうしたの against どうし.
  */
-function Words({ parts, picked, matched, veiled, onPick }: { parts: ReturnType<Marker>; picked: number | null; matched: [number, number] | null; veiled: boolean; onPick: Pick }) {
+function Words({ parts, rubies, picked, matched, veiled, onPick }: { parts: ReturnType<Marker>; rubies: Ruby[] | undefined; picked: number | null; matched: [number, number] | null; veiled: boolean; onPick: Pick }) {
   const active = (p: Part) => picked !== null && (matched ? p.index >= matched[0] && p.index < matched[1] : p.index === picked);
   return pieces(parts, picked, matched).map((p) =>
     p.isWord ? (
       <span key={p.index} role={veiled ? undefined : "button"} tabIndex={veiled ? undefined : 0} className="word" data-saved={p.saved || undefined} data-index={p.index} data-active={active(p)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(p.index, e.currentTarget); } }}>
-        {p.text}
+        {read(p, rubies)}
       </span>
     ) : (
-      <span key={p.index} data-saved={p.saved || undefined} data-active={active(p) || undefined}>{p.text}</span>
+      <span key={p.index} data-saved={p.saved || undefined} data-active={active(p) || undefined}>{read(p, rubies)}</span>
     ),
   );
 }
@@ -94,19 +118,19 @@ const veil = (onLift: () => void) => ({
   onKeyDown: (e: KeyPress) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); onLift(); } },
 });
 
-const TranscriptLine = memo(function TranscriptLine({ line, number, current, repeats, veiled, picked, matched, looking, segmenter, marker, onSeek, onGoOn, onLift, onPick, lookup, language }: {
-  line: Line; number: number; current: boolean; repeats: boolean; veiled: boolean; onGoOn: () => void; onLift: (line: number) => void; picked: Picked | null; matched: [number, number] | null; looking: boolean; segmenter: Intl.Segmenter | null; marker: Marker | null; lookup: boolean; language: string;
+const TranscriptLine = memo(function TranscriptLine({ line, rubies, number, current, repeats, veiled, picked, matched, looking, segmenter, marker, onSeek, onGoOn, onLift, onPick, lookup, language }: {
+  line: Line; rubies: Ruby[] | undefined; number: number; current: boolean; repeats: boolean; veiled: boolean; onGoOn: () => void; onLift: (line: number) => void; picked: Picked | null; matched: [number, number] | null; looking: boolean; segmenter: Intl.Segmenter | null; marker: Marker | null; lookup: boolean; language: string;
   onSeek: (seconds: number, line: number) => void; onPick: PickInLine;
 }) {
-  const split = useMemo(() => words(line.text, language, segmenter), [line.text, language, segmenter]);
+  const split = useMemo(() => joined(words(line.text, language, segmenter), rubies), [line.text, rubies, language, segmenter]);
   const parts = useMemo(() => (marker ? marker(line.text, split) : split) as ReturnType<Marker>, [line.text, split, marker]);
   return (
     <li data-line={number} data-current={current || undefined} data-looking={looking || undefined} className="line">
       {repeats
         ? <button type="button" className="repeats" onClick={onGoOn} aria-label="Stop repeating" title="Stop repeating"><Icon d={ICON.again} size={17} weight={2.4} /></button>
         : <button type="button" onClick={() => onSeek(line.start, number)} aria-label={`Play from ${clock(line.start)}`}>{clock(line.start)}</button>}
-      <p lang={language} {...(veiled ? veil(() => onLift(number)) : null)} onClick={veiled ? veil(() => onLift(number)).onClick : lookup ? (e) => { const word = nearestWord(e); if (word) onPick(number, Number(word.dataset.index)); } : undefined}>
-        {lookup ? <Words parts={parts} picked={picked?.index ?? null} matched={matched} veiled={veiled} onPick={(index, from) => onPick(number, index, from)} /> : line.text}
+      <p lang={language} data-read={rubies ? true : undefined} {...(veiled ? veil(() => onLift(number)) : null)} onClick={veiled ? veil(() => onLift(number)).onClick : lookup ? (e) => { const word = nearestWord(e); if (word) onPick(number, Number(word.dataset.index)); } : undefined}>
+        {lookup ? <Words parts={parts} rubies={rubies} picked={picked?.index ?? null} matched={matched} veiled={veiled} onPick={(index, from) => onPick(number, index, from)} /> : line.text}
       </p>
     </li>
   );
@@ -151,11 +175,11 @@ function OnBackground({ children, copy = children }: { children: ReactNode; copy
 }
 
 /** The line being spoken, over the video or under it, full screen. */
-const Subtitle = memo(function Subtitle({ line, number, veiled, onLift, picked, matched, looking, segmenter, marker, lookup, language, onPick, turned, ref }: {
-  line: Line; number: number; veiled: boolean; onLift: (line: number) => void; picked: number | null; matched: [number, number] | null; looking: boolean; segmenter: Intl.Segmenter | null; marker: Marker | null; lookup: boolean; language: string;
+const Subtitle = memo(function Subtitle({ line, rubies, number, veiled, onLift, picked, matched, looking, segmenter, marker, lookup, language, onPick, turned, ref }: {
+  line: Line; rubies: Ruby[] | undefined; number: number; veiled: boolean; onLift: (line: number) => void; picked: number | null; matched: [number, number] | null; looking: boolean; segmenter: Intl.Segmenter | null; marker: Marker | null; lookup: boolean; language: string;
   onPick: PickInLine; turned: () => boolean; ref: React.RefObject<HTMLParagraphElement | null>;
 }) {
-  const split = useMemo(() => words(line.text, language, segmenter), [line.text, language, segmenter]);
+  const split = useMemo(() => joined(words(line.text, language, segmenter), rubies), [line.text, rubies, language, segmenter]);
   const parts = useMemo(() => (marker ? marker(line.text, split) : split) as ReturnType<Marker>, [line.text, split, marker]);
   // Once the words are there, since a word does not break and the text alone does.
   useLayoutEffect(() => {
@@ -166,9 +190,9 @@ const Subtitle = memo(function Subtitle({ line, number, veiled, onLift, picked, 
     return () => resized.disconnect();
   }, [ref, parts, lookup]);
   return (
-    <p ref={ref} lang={language} data-looking={looking || undefined} className="subtitle" style={{ "--letters": letters(line.text) } as React.CSSProperties} {...(veiled ? veil(() => onLift(number)) : null)} onClick={veiled ? veil(() => onLift(number)).onClick : lookup ? (e) => { e.stopPropagation(); const word = nearestWord(e, turned()); if (word) onPick(number, Number(word.dataset.index)); } : undefined}>
-      <OnBackground copy={lookup ? pieces(parts, picked, matched).map((p) => <span key={p.index} className={p.isWord ? "whole" : undefined}>{p.text}</span>) : line.text}>
-        {lookup ? <Words parts={parts} picked={picked} matched={matched} veiled={veiled} onPick={(index, from) => onPick(number, index, from)} /> : line.text}
+    <p ref={ref} lang={language} data-read={rubies?.length ? true : undefined} data-looking={looking || undefined} className="subtitle" style={{ "--letters": letters(line.text) } as React.CSSProperties} {...(veiled ? veil(() => onLift(number)) : null)} onClick={veiled ? veil(() => onLift(number)).onClick : lookup ? (e) => { e.stopPropagation(); const word = nearestWord(e, turned()); if (word) onPick(number, Number(word.dataset.index)); } : undefined}>
+      <OnBackground copy={lookup ? pieces(parts, picked, matched).map((p) => <span key={p.index} className={p.isWord ? "whole" : undefined}>{read(p, rubies)}</span>) : line.text}>
+        {lookup ? <Words parts={parts} rubies={rubies} picked={picked} matched={matched} veiled={veiled} onPick={(index, from) => onPick(number, index, from)} /> : line.text}
       </OnBackground>
     </p>
   );
@@ -275,20 +299,22 @@ export function Reader({ video, overlay, drawOver = true, about, options, onOpti
   }, [current, picked, showing]);
   const hold = () => { touched.current = Date.now(); };
 
-  // Bigger letters push every line down. The one being read goes back to where it was on screen.
+  // Bigger letters push every line down, and so does kana over them. The line being read goes back to where it was on screen.
   const anchor = useRef<{ row: HTMLElement; above: number } | null>(null);
-  const resize = (by: number) => {
+  const holdPlace = useRef(() => {});
+  holdPlace.current = () => {
     const box = list.current;
     const rows = box ? ([...box.children] as HTMLElement[]) : [];
     const isSeen = (r?: HTMLElement) => r && r.offsetTop + r.offsetHeight > box!.scrollTop && r.offsetTop < box!.scrollTop + box!.clientHeight;
     const row = isSeen(rows[current]) ? rows[current] : rows.find(isSeen);
     anchor.current = row ? { row, above: row.offsetTop - box!.scrollTop } : null;
-    text.change(by);
   };
+  const resize = (by: number) => { holdPlace.current(); text.change(by); };
+  const furigana = useFurigana(lines, language, holdPlace);
   useLayoutEffect(() => {
     if (anchor.current && list.current) list.current.scrollTop = anchor.current.row.offsetTop - anchor.current.above;
     anchor.current = null;
-  }, [text.size]);
+  }, [text.size, furigana.rubies]);
 
   const latest = useRef(0);
   /** Whether looking something up is what stopped the video, so closing starts it again. */
@@ -514,7 +540,7 @@ export function Reader({ video, overlay, drawOver = true, about, options, onOpti
   const subtitleText = explaining
     ? <p className="subtitle"><OnBackground>{lines === undefined ? "Still getting the subtitles" : `No ${languageName(language)} subtitles for this video yet`}</OnBackground></p>
     : subtitleLine
-      ? <Subtitle ref={subtitle} line={subtitleLine} number={shownLine} veiled={veiled.covers(shownLine)} onLift={veiled.lift} picked={picked?.line === shownLine ? picked.index : null} matched={matched} looking={looking} segmenter={segmenter} marker={marker} lookup={canLookUp} language={language} onPick={pick} turned={turned} />
+      ? <Subtitle ref={subtitle} line={subtitleLine} rubies={furigana.rubies?.[shownLine]} number={shownLine} veiled={veiled.covers(shownLine)} onLift={veiled.lift} picked={picked?.line === shownLine ? picked.index : null} matched={matched} looking={looking} segmenter={segmenter} marker={marker} lookup={canLookUp} language={language} onPick={pick} turned={turned} />
       : sizing && subtitlesUp
         ? <p className="subtitle"><OnBackground>{subtitles.sizeName[0]!.toUpperCase() + subtitles.sizeName.slice(1)}</OnBackground></p>
         : null;
@@ -570,7 +596,7 @@ export function Reader({ video, overlay, drawOver = true, about, options, onOpti
             {lines ? (
               <TranscriptOptions
                 text={{ larger: text.largest ? undefined : () => resize(1), smaller: text.smallest ? undefined : () => resize(-1) }}
-                marks={marked.length > 0 ? { on: marks, toggle: toggleMarks } : null} veil={veiled} after={after}
+                marks={marked.length > 0 ? { on: marks, toggle: toggleMarks } : null} furigana={language === "ja" ? furigana : null} veil={veiled} after={after}
               >
                 {options}
               </TranscriptOptions>
@@ -594,7 +620,7 @@ export function Reader({ video, overlay, drawOver = true, about, options, onOpti
         </div>
         {lines === undefined ? <Filling label="Getting the transcript" /> : lines === null ? <div style={{ padding: "4px 8px 8px" }}><Quiet>{missing(() => setChoosing(true))}</Quiet></div> : (
           <ul ref={list} className="transcript" style={{ position: "relative", "--size": `${text.size}px`, "--time": (lines.at(-1)?.start ?? 0) < 3600 ? "40px" : "52px" } as React.CSSProperties} onTouchMove={hold} onWheel={hold}>
-            {lines.map((l, i) => <TranscriptLine key={i} line={l} number={i} current={i === current} repeats={after.mode === "repeat" && i === after.line} veiled={veiled.covers(i)} picked={picked?.line === i ? picked : null} matched={picked?.line === i ? matched : null} looking={looking && picked?.line === i} segmenter={segmenter} marker={marker} lookup={canLookUp} language={language} onSeek={seek} onGoOn={goOn} onLift={veiled.lift} onPick={pick} />)}
+            {lines.map((l, i) => <TranscriptLine key={i} line={l} rubies={furigana.rubies?.[i]} number={i} current={i === current} repeats={after.mode === "repeat" && i === after.line} veiled={veiled.covers(i)} picked={picked?.line === i ? picked : null} matched={picked?.line === i ? matched : null} looking={looking && picked?.line === i} segmenter={segmenter} marker={marker} lookup={canLookUp} language={language} onSeek={seek} onGoOn={goOn} onLift={veiled.lift} onPick={pick} />)}
           </ul>
         )}
       </Card>

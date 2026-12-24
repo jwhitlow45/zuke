@@ -28,6 +28,7 @@ import { isAppearance, isGraph, isTheme } from "@/lib/themes";
 import { isVessel } from "@/lib/vessels";
 import { PLAYED, seriesUsed, setCounting } from "@/lib/stats";
 import { isTimezone, zonedTime } from "@/lib/time";
+import { furiganaOf } from "@/lib/furigana";
 import { youtubeTranscript } from "@/lib/transcripts";
 import { AudioPending, audioOf, audioReply } from "@/lib/clips";
 import { highlightWord, knownWords, listWords, removeWord, saveWord, sendWordsNow } from "@/lib/words";
@@ -253,6 +254,10 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       return json({ updated: await resolve(user.id, body) });
     case "watch":
       return json(await fromOutside(recordWatching(user, body)));
+    case "furigana": {
+      const lines = Array.isArray(body.lines) ? body.lines.slice(0, 5000).map((l) => String(l).slice(0, 500)) : [];
+      return json({ rubies: await furiganaOf(lines) });
+    }
     case "words": {
       if (action === "highlight") return (await highlightWord(user.id, id ?? "", body.on === true)) ? ok() : notFound();
       const saved = await saveWord(user.id, fromPage(body));

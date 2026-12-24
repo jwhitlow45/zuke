@@ -804,6 +804,12 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
 .kinds { display: grid; grid-template-columns: repeat(5, auto); gap: 4px; padding: 4px; border-radius: 14px; background: var(--sunken); }
 .kinds button { display: grid; justify-items: center; gap: 4px; padding: 8px 0 6px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-size: clamp(11.5px, 3.2vw, 13px); font-weight: 600; letter-spacing: -0.01em; }
 .kinds button[aria-pressed="true"] { background: var(--raised); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / .16); }
+/* Kana over the kanji. Every row gets the room for it, with kanji or without, so the rows stay evenly apart. */
+rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: none; user-select: none; }
+.line > p[data-read] { line-height: 2.15; }
+.line:has(> p[data-read]) > button { height: calc(var(--size) * 2.15); padding-top: calc(var(--size) * .42); }
+.subtitle[data-read] { line-height: 2.05; }
+.subtitle[data-read] .subtitle-rows { padding-top: .78em; }
 /* Blurred by the shadow of its letters, which costs a phone far less than a filter on each of a few hundred lines. */
 :is(.line > p, .subtitle) { --ink: var(--text); transition: color .22s ease-out, text-shadow .22s ease-out; }
 .subtitle { --ink: #fff; }
@@ -823,10 +829,10 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
 .word { border-radius: 4px; padding: .3em 0; white-space: nowrap; cursor: pointer; }
 /* A marker pen. The same padding on what stands between two words, so the stroke runs through at one height. */
 .line [data-saved] { padding: .3em 0; border-radius: 0; background: linear-gradient(transparent 60%, var(--marker) 60%, var(--marker) 82%, transparent 82%); }
-.marker-line { stroke: var(--line-strong); stroke-width: 3.4; }
-[aria-pressed="true"] > svg > .marker-line { stroke: var(--takuan); }
 /* A match can run over several parts. Only its two ends are round, so it reads as one piece. */
 :is(.line, .subtitle) [data-active="true"] { padding: .3em 0; border-radius: 0; background: var(--takuan); color: #16130a; animation: found .2s ease-out; }
+/* Reaches over the kana as well, on all of the word, or its top edge would have steps. */
+[data-read] [data-active="true"] { padding-top: .72em; }
 /* Pale until the dictionary has answered, which also settles how much of the line the word is. Slow answers make it breathe. */
 [data-looking] [data-active="true"] { background: var(--looking); color: inherit; animation: looking .7s .25s ease-in-out infinite alternate; }
 :is(.line, .subtitle) { --looking: color-mix(in srgb, var(--takuan) 34%, transparent); }
