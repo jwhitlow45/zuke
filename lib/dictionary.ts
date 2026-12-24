@@ -1,13 +1,13 @@
 import { meantFirst } from "./japaneseChoice";
-import { Readable } from "node:stream";
-import { createGunzip } from "node:zlib";
 import { conjugates, conjugation, ways } from "./conjugation";
 import { FORMS, type Conjugation } from "./conjugationForms";
 import { conjugationTables, type Table } from "./conjugationTable";
 import { one, query, transaction } from "./db";
 import { classMatches, deinflect, isJapanese, toHiragana } from "./japanese";
 import { fittingFirst, meantHere } from "./particles";
+import { downloadLatest, entriesIn } from "./jmdictRelease";
 import { lost, standsAlone, tokenize, tokenizeLines, units, type Token, type Unit } from "./japaneseWords";
+import { nameInPieces, readName, TITLES, type Read } from "./names";
 import { loadWiktionary, lookupWiktionary } from "./wiktionary";
 
 /**
@@ -16,8 +16,6 @@ import { loadWiktionary, lookupWiktionary } from "./wiktionary";
  * Development Group under CC BY-SA 4.0, which requires crediting it wherever it
  * is shown.
  */
-
-const RELEASE = "https://api.github.com/repos/scriptin/jmdict-simplified/releases/latest";
 
 /** Goes up when `compact` changes what it keeps, so that a dictionary stored before that is loaded again. */
 const JAPANESE_LOADER = 2;
@@ -75,8 +73,8 @@ export async function loadDictionary(language: string, log: (message: string) =>
   await (language === "ja" ? loadJapaneseDictionary(log) : loadWiktionary(language, log));
 }
 
-/** A name, as far as kuromoji can tell. How it is read is not said, since kuromoji reads 鬼太郎 as おにたろう. */
-export type Name = Pick<LookupResult, "matched" | "back">;
+/** A name, as far as kuromoji can tell, and how it is read where that is known. */
+export type Name = Pick<LookupResult, "matched" | "back"> & Partial<Read>;
 /** `name` comes alone when the dictionary has nothing on it, and with results when they may be what was meant after all. */
 export type Lookup = { results: LookupResult[]; name?: Name };
 
@@ -133,39 +131,9 @@ function compact(word: Word): { id: number; common: boolean; data: DictionaryDat
   };
 }
 
-/**
- * The words of the file, which has one on each line. Parsing all 118 MB at once
- * would need several times that in memory, which a small home server may not have.
- */
-async function* wordsIn(file: Buffer): AsyncGenerator<Word> {
-  const read = (line: string) => (line.startsWith('{"id":')
-    // Cut at the last brace, because what follows a word is a comma, or on the
-    // final line the bracket that closes the whole list.
-    ? [JSON.parse(line.slice(0, line.lastIndexOf("}") + 1)) as Word] : []);
-  let rest = "";
-  // Not readline, which says nothing when the file turns out to be cut short.
-  for await (const text of Readable.from([file]).pipe(createGunzip()).setEncoding("utf8") as AsyncIterable<string>) {
-    const lines = (rest + text).split("\n");
-    rest = lines.pop()!;
-    for (const line of lines) yield* read(line);
-  }
-  yield* read(rest);
-}
-
 /** Downloads and loads the dictionary. */
 async function loadJapaneseDictionary(log: (message: string) => void): Promise<void> {
-  const release = (await (await fetch(RELEASE, { headers: { "User-Agent": "Zuke" }, signal: AbortSignal.timeout(20_000) })).json()) as {
-    tag_name: string;
-    assets?: { name: string; browser_download_url: string }[];
-  };
-  const asset = release.assets?.find((a) => /^jmdict-eng-\d.*\.json\.tgz$/.test(a.name));
-  if (!asset) throw new Error("The dictionary download could not be found.");
-  log(`downloading dictionary ${release.tag_name}`);
-  const res = await fetch(asset.browser_download_url, { signal: AbortSignal.timeout(600_000) });
-  if (!res.ok) throw new Error(`The dictionary download failed with status ${res.status}.`);
-  // All 12 MB of it before the database is involved, or a slow download holds one
-  // of its few connections, and one that drops is an error nobody is waiting for.
-  const file = Buffer.from(await res.arrayBuffer());
+  const { version, file } = await downloadLatest("jmdict-eng", log);
 
   // One transaction, so a load that dies halfway leaves nothing behind.
   const count = await transaction(async (db) => {
@@ -183,7 +151,7 @@ async function loadJapaneseDictionary(log: (message: string) => void): Promise<v
       total += batch.length;
       batch = [];
     };
-    for await (const word of wordsIn(file)) {
+    for await (const word of entriesIn<Word>(file)) {
       batch.push(compact(word));
       if (batch.length >= 2000) await flush();
     }
@@ -192,7 +160,7 @@ async function loadJapaneseDictionary(log: (message: string) => void): Promise<v
     await db.query(
       `INSERT INTO dictionary_versions (language, version, loader) VALUES ('ja', $1, $2)
        ON CONFLICT (language) DO UPDATE SET version = EXCLUDED.version, loader = EXCLUDED.loader, loaded_at = now()`,
-      [release.tag_name, JAPANESE_LOADER],
+      [version, JAPANESE_LOADER],
     );
     return total;
   });
@@ -522,8 +490,6 @@ function aName(analysis: Analysis, token: Token): boolean {
   return token.surface.length >= 3 && !named(previous) && !named(next) && !["動詞", "助動詞", "形容詞", "接頭詞"].includes(previous?.pos ?? "");
 }
 
-/** What people are called by, after their name. */
-const TITLES = new Set(["さん", "さま", "くん", "ちゃん", "君", "様", "氏", "殿", "先生", "先輩"]);
 /** What an entry says when it is about somebody or an animal, who can be called さん themselves, as with 守衛さん, the guard. Or about the place that has the name. */
 const SOMEBODY = /^[A-Z]|\b(person|people|man|woman|boy|girl|child|baby|son|daughter|father|mother|parent|wife|husband|brother|sister|guard|hero|warrior|soldier|saint|priest|monk|god|goddess|devil|demon|king|queen|prince|princess|nobility|nobleman|lord|servant|retainer|teacher|student|expert|master|player|fielder|doctor|dealer|merchant|animal|bird|fish|spp?\.)|\([A-Z][a-z]+ [a-z]+\)/;
 
@@ -546,7 +512,7 @@ function inOnePiece(tokens: Token[], tap: number): Token[] {
  * takes everyday words for them too. So a word goes only when it is plainly something else, as solder is for 半田さん,
  * and otherwise stays beside the name.
  */
-function named(analysis: Analysis, tap: number, found: Ranked[], start: number): { token: Token; found: Ranked[] } | null {
+function named(analysis: Analysis, tap: number, found: Ranked[], start: number): { token: Token; place?: boolean; found: Ranked[] } | null {
   const tokens = inOnePiece(analysis.tokens, tap);
   const at = tokens.findIndex((t) => t.start <= tap && tap < t.end);
   const token = tokens[at];
@@ -566,7 +532,7 @@ function named(analysis: Analysis, tap: number, found: Ranked[], start: number):
     // Kanji right after it that is no name shows that kuromoji ended the word too soon: the 春野 of 春野菜.
     if (spelled && next && /^\p{Script=Han}$/u.test(next.surface) && next.kind !== "地域" && !person(next)) return null;
     // A word of old is less likely than the name kuromoji read: たけし is not 武し, brave.
-    return aName(analysis, token) && whole.every((r) => r.senses.every((s) => s.notes.includes("arch"))) ? { token, found: [] } : null;
+    return aName(analysis, token) && whole.every((r) => r.senses.every((s) => s.notes.includes("arch"))) ? { token, place: token.kind === "地域", found: [] } : null;
   }
   if (spelled) {
     // A word kuromoji does not know is as good a name as any, unless JMdict has it.
@@ -685,8 +651,10 @@ async function lookupJapanese(text: string, before = ""): Promise<Lookup> {
     return { matched: original.line.slice(begins, asSaid?.to[start + length - 1] ?? start + length), ...(back && { back }) };
   };
   const phrase = analysis && await phraseAround(line, tap, tapped.start, tapped.start + (tapped.found[0]?.matched.length ?? 0), analysis);
-  const somebody = analysis && !phrase && named(analysis, tap, tapped.found, tapped.start);
-  const name = somebody && place(somebody.token.start, somebody.token.surface.length);
+  const pieced = analysis && !phrase && await nameInPieces(line, analysis.tokens, tap);
+  const somebody = pieced ? { token: pieced, found: [] } : analysis && !phrase && named(analysis, tap, tapped.found, tapped.start);
+  const read = somebody && /\p{Script=Han}/u.test(somebody.token.surface) && await readName(somebody.token.surface, somebody.token.known ? toHiragana(somebody.token.reading) : null, "place" in somebody && Boolean(somebody.place));
+  const name = somebody && { ...place(somebody.token.start, somebody.token.surface.length), ...read };
   const { found, start } = somebody ? { ...tapped, found: somebody.found } : tapped;
   const parts = analysis && found[0] && await partsOf(line, tap, phrase ?? { found: found[0], start }, analysis);
   const all = [...(phrase ? [phrase] : []), ...found.filter((r) => r.id !== phrase?.found.id).map((r) => ({ found: r, start }))];

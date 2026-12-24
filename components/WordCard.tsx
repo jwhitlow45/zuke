@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DeckChoice } from "@/lib/decks";
 import type { LookupResult, Name } from "@/lib/dictionary";
 import { sameWord, type KnownWord } from "@/lib/known";
@@ -29,6 +29,12 @@ export function SaveButton({ saved, sure, onClick }: { saved: boolean; sure: boo
   return <Tool key={label} name={label} icon={saved && sure ? ICON.check : ICON.save} size={22} weight={2} className={saved && sure ? "save-button armed" : "save-button"} aria-pressed={saved} onClick={onClick} />;
 }
 
+/** How a name is read. The same kanji are read in many ways, so mostly it is only the likeliest one or two, and says so. */
+function ReadAs({ name: { readings, sure }, language }: { name: Name; language: string }) {
+  if (!readings) return null;
+  return <>, {sure ? "read" : "maybe\u00a0read"} {readings.map((r, i) => <Fragment key={r}>{i > 0 && " "}<span style={{ whiteSpace: "nowrap" }}>{i > 0 && "or "}<span lang={language}>{r}</span></span></Fragment>)}</>;
+}
+
 /** The best match comes first in full view. Everything else is a scroll away. */
 export function Definition({ results, name, ready, error, language, known, onSave, onMark, below = false }: {
   results: LookupResult[] | null; name?: Name; ready: boolean; error?: string; language: string; known: KnownWord[]; onSave: (result: LookupResult) => void; onMark: (word: KnownWord) => void;
@@ -45,7 +51,7 @@ export function Definition({ results, name, ready, error, language, known, onSav
   if (results.length === 0 && name) return (
     <div className="word-head" style={{ alignContent: "center", minHeight: 40, paddingRight: below ? 0 : CLOSE_ROOM }}>
       <strong lang={language} style={{ fontSize: 24, lineHeight: 1.25, letterSpacing: 0 }}>{name.matched}</strong>
-      <span style={{ fontSize: 15 }}>Likely a{"\u00a0"}name</span>
+      <span style={{ fontSize: 15 }}>Likely a{"\u00a0"}name<ReadAs name={name} language={language} /></span>
     </div>
   );
   if (results.length === 0) return <Empty>Not in the dictionary. Names often are not.</Empty>;
@@ -72,7 +78,7 @@ export function Definition({ results, name, ready, error, language, known, onSav
               </li>
             ))}
           </ol>
-          {!first && name && <p style={{ fontSize: 13, color: C.muted, marginTop: 4 }}>Or a{"\u00a0"}name</p>}
+          {!first && name && <p style={{ fontSize: 13, color: C.muted, marginTop: 4 }}>Or a{"\u00a0"}name<ReadAs name={name} language={language} /></p>}
           {r.parts && (
             <dl className="parts" aria-label="Word by word">
               {r.parts.map((p, i) => (

@@ -315,6 +315,18 @@ CREATE TABLE IF NOT EXISTS dictionary_terms (
   entry_id INTEGER NOT NULL REFERENCES dictionary_entries(id) ON DELETE CASCADE,
   PRIMARY KEY (term, entry_id)
 );
+-- How Japanese names in kanji are read, from JMnedict. `person` when somebody can
+-- be called so, `people` is how many known people are, and `longer` how many other
+-- names begin with it. See lib/names.ts.
+CREATE TABLE IF NOT EXISTS dictionary_names (
+  name    TEXT    NOT NULL,
+  reading TEXT    NOT NULL,
+  person  BOOLEAN NOT NULL,
+  people  INTEGER NOT NULL,
+  longer  INTEGER NOT NULL,
+  PRIMARY KEY (name, reading)
+);
+-- One row for each language, and one for the names.
 CREATE TABLE IF NOT EXISTS dictionary_versions (
   language TEXT PRIMARY KEY,
   version  TEXT        NOT NULL,

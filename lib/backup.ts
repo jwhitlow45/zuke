@@ -33,7 +33,7 @@ export const KEPT = [
 /** What comes back by itself, is over soon, or would let somebody in again who was shut out since. A test makes sure every table is in one of the two. */
 export const LEFT_OUT = [
   "sessions", "invites", "login_failures", "backup_trouble", "youtube_clips",
-  "vocabularies", "vocabulary_words", "learned_cards", "wanted_transcripts", "dictionary_entries", "dictionary_terms", "dictionary_versions", "wiktionary_words", "wiktionary_forms",
+  "vocabularies", "vocabulary_words", "learned_cards", "wanted_transcripts", "dictionary_entries", "dictionary_terms", "dictionary_names", "dictionary_versions", "wiktionary_words", "wiktionary_forms",
 ] as const;
 
 /** Goes up when older versions could no longer make sense of a file. New tables and columns are noticed without it. */

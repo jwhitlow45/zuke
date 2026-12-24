@@ -10,6 +10,7 @@ import { insertEntry, judge, mediaAlreadyLogged, takeOver, videoAlreadyLogged } 
 import { alreadyHeard, observe } from "../lib/live";
 import { hasDictionary } from "../lib/languages";
 import { readNextLearned } from "../lib/learned";
+import { NAMES, loadNames, namesOutdated } from "../lib/names";
 import { explainError } from "../lib/net";
 import { SOURCES } from "../lib/sources";
 import { str, type Connection, type PollContext } from "../lib/sources/types";
@@ -241,6 +242,11 @@ async function ensureDictionaries() {
     // Set before trying, so a failure does not download it all again every minute.
     dictionaryRetryAt.set(language, Date.now() + 3600_000);
     await loadDictionary(language, log);
+  }
+  // Last, since words are looked up without them too.
+  if (wanted.some((w) => w.language === "ja") && Date.now() >= (dictionaryRetryAt.get(NAMES) ?? 0) && (await namesOutdated())) {
+    dictionaryRetryAt.set(NAMES, Date.now() + 3600_000);
+    await loadNames(log);
   }
 }
 

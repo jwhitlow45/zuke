@@ -31,7 +31,7 @@ describe("the database", { skip: !available && "no Postgres on localhost:5433" }
     const [loading, starting] = await Promise.all([pool().connect(), pool().connect()]);
     try {
       await loading.query("BEGIN");
-      for (const table of ["dictionary_entries", "dictionary_terms", "wiktionary_words", "wiktionary_forms"]) await loading.query(`DELETE FROM ${table}`);
+      for (const table of ["dictionary_entries", "dictionary_terms", "dictionary_names", "wiktionary_words", "wiktionary_forms"]) await loading.query(`DELETE FROM ${table}`);
       await starting.query("SET lock_timeout = '3s'");
       await starting.query(await readFile("db/schema.sql", "utf8"));
     } finally {

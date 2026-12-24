@@ -210,7 +210,7 @@ pnpm db:demo       # half a year of made-up data in an account named "demo"
 | `lib/media.ts`, `components/Stage.tsx` | Playing library videos, and keeping the open one across pages |
 | `lib/align.ts` | Fitting the timing of subtitles to a video |
 | `extension/`, `lib/browser.ts` | The browser extension, and judging what it reports |
-| `lib/japanese.ts`, `lib/dictionary.ts` | Undoing verb endings, and looking words up |
+| `lib/japanese.ts`, `lib/dictionary.ts`, `lib/names.ts` | Undoing verb endings, looking words up, and how names are read |
 | `components/Vessel.tsx`, `lib/vessels.ts` | The things that fill up |
 | `worker/` | The background process |
 | `lib/backup.ts` | Backups. A new table has to be named there |
@@ -218,7 +218,7 @@ pnpm db:demo       # half a year of made-up data in an account named "demo"
 
 ## Credits
 
-Japanese word lookup uses [JMdict](https://www.edrdg.org/wiki/JMdict-EDICT_Dictionary_Project.html), the property of the [Electronic Dictionary Research and Development Group](https://www.edrdg.org/), used under its [license](https://www.edrdg.org/edrdg/licence.html), in the [jmdict-simplified](https://github.com/scriptin/jmdict-simplified) format. Which word a sentence means was learned from the [Tanaka Corpus](https://www.edrdg.org/wiki/Tanaka_Corpus.html) of [Tatoeba](https://tatoeba.org), under [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/). Every other language uses [Wiktionary](https://en.wiktionary.org) by way of [wty](https://github.com/yomidevs/wiktionary-to-yomitan), under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+Japanese word lookup uses [JMdict](https://www.edrdg.org/wiki/JMdict-EDICT_Dictionary_Project.html) and, for how names are read, [JMnedict](https://www.edrdg.org/enamdict/enamdict_doc.html), both the property of the [Electronic Dictionary Research and Development Group](https://www.edrdg.org/), used under its [license](https://www.edrdg.org/edrdg/licence.html), in the [jmdict-simplified](https://github.com/scriptin/jmdict-simplified) format. Which word a sentence means was learned from the [Tanaka Corpus](https://www.edrdg.org/wiki/Tanaka_Corpus.html) of [Tatoeba](https://tatoeba.org), under [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/). Every other language uses [Wiktionary](https://en.wiktionary.org) by way of [wty](https://github.com/yomidevs/wiktionary-to-yomitan), under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 ## License
 

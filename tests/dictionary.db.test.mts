@@ -6,6 +6,7 @@ import { available, finish } from "./helpers.mts";
 const { pool, query } = await import("../lib/db");
 const { dictionaryOutdated, dictionaryReady, loadDictionary, lookupAt } = await import("../lib/dictionary");
 const { sameWord } = await import("../lib/known");
+const { loadNames, namesOutdated } = await import("../lib/names");
 const { cardMeaning, senseLabels } = await import("../lib/senses");
 
 /** A spelling or reading as JMdict lists it: its tags after a colon, and what a reading goes with after an arrow. */
@@ -73,10 +74,25 @@ const WORDS = [
 /** The loader takes a short file for a broken one. */
 const filler = Array.from({ length: 100_000 }, (_, i) => entry(1000 + i, [], [`ぬ${i}`], { gloss: "x" }));
 
-/** Answers as GitHub does, with a dictionary of these words. */
+const nameEntry = (name: string, reading: string, type: string, i: number) => ({ id: String(i), kanji: [{ text: name }], kana: [{ text: reading, appliesToKanji: ["*"] }], translation: [{ type: [type] }] });
+const NAMES = [
+  ["種崎", "たねざき", "surname"], ["守衛", "もりえ", "surname"], ["鬼太郎", "おにたろう", "masc"], ["鬼太郎", "きたろう", "masc"],
+  ["上田", "ういるそん", "surname"], ["上田", "うえだ", "surname"], ["上田", "かな", "surname"], ["一郎", "いちろう", "masc"], ["上田一郎", "うえだいちろう", "person"],
+  ["中島", "なかしま", "surname"], ["中島", "なかじま", "surname"], ["中島", "ながじま", "place"], ["中島一郎", "なかしまいちろう", "person"], ["中島一郎", "なかじまいちろう", "person"],
+  ["新宿", "あらじゅく", "place"], ["新宿", "しんじゅく", "place"], ["新宿", "にいじゅく", "place"], ["新宿区", "しんじゅくく", "place"], ["新宿駅", "しんじゅくえき", "station"], ["新宿町", "しんじゅくちょう", "place"],
+  ["斑目", "はんもく", "surname"], ["斑目", "まだらめ", "surname"], ["斑目", "まだめ", "surname"], ["斑目一郎", "まだらめいちろう", "person"], ["斑目", "いかるがめ", "surname"],
+  ["一王子", "いちおうじ", "surname"], ["日後", "ひご", "surname"],
+].map(([name, reading, type], i) => nameEntry(name!, reading!, type!, i));
+
+/** Answers as GitHub does, with a dictionary of these words and the names above. */
 function release(tag: string, words: ReturnType<typeof entry>[]) {
-  const file = gzipSync(`{"words":[\n${[...words, ...filler].map((w) => JSON.stringify(w)).join(",\n")}\n]}`);
-  return (async (to: string) => (to === "file:" ? new Response(file) : Response.json({ tag_name: tag, assets: [{ name: "jmdict-eng-1.json.tgz", browser_download_url: "file:" }] }))) as typeof fetch;
+  const file = (key: string, all: object[]) => gzipSync(`{"${key}":[\n${all.map((w) => JSON.stringify(w)).join(",\n")}\n]}`);
+  const files: Record<string, () => Buffer> = {
+    "words:": () => file("words", [...words, ...filler]),
+    "names:": () => file("words", [...NAMES, ...filler.map((_, i) => nameEntry(`塗${i}`, "ぬ", "place", 1000 + i))]),
+  };
+  const assets = [{ name: "jmdict-eng-1.json.tgz", browser_download_url: "words:" }, { name: "jmnedict-all-1.json.tgz", browser_download_url: "names:" }];
+  return (async (to: string) => (files[to] ? new Response(new Uint8Array(files[to]())) : Response.json({ tag_name: tag, assets }))) as typeof fetch;
 }
 
 describe("the Japanese dictionary", { skip: !available && "no Postgres on localhost:5433" }, () => {
@@ -169,6 +185,31 @@ describe("the Japanese dictionary", { skip: !available && "no Postgres on localh
     assert.deepEqual(await about("お母さんは", 1), [null, "お母さん"]);
     assert.deepEqual(await about("ラマさんが"), [null, "ラマ"]);
     assert.deepEqual(await about("春野菜も"), [null, null]);
+  });
+
+  it("says how a name is read as far as that is known", async () => {
+    const read = async (line: string, at = 0) => { const { name } = await lookupAt(line.slice(at), line.slice(0, at), "ja"); return name && `${name.matched}: ${name.sure ? "" : "maybe "}${name.readings?.join(", ")}`; };
+    assert.equal((await lookupAt("種崎さん", "", "ja")).name?.readings, undefined, "a name is one without them too");
+    assert.equal(await namesOutdated(), true);
+    await loadNames(() => {});
+    assert.equal(await namesOutdated(), false);
+    assert.equal(await read("種崎さん"), "種崎: たねざき");
+    assert.equal(await read("守衛さんが"), "守衛: もりえ");
+    // As kuromoji reads it, and the only other way.
+    assert.equal(await read("鬼太郎が"), "鬼太郎: maybe おにたろう, きたろう");
+    // As known people are called, not whatever else is listed.
+    assert.equal(await read("上田さん"), "上田: maybe うえだ");
+    assert.equal(await read("中島さん"), "中島: maybe なかじま, なかしま");
+    assert.equal(await read("新宿から"), "新宿: maybe しんじゅく");
+    assert.equal((await lookupAt("種さん", "", "ja")).name?.readings, undefined);
+  });
+
+  it("puts together a name that was taken apart, before a title or where captions say who speaks", async () => {
+    const about = async (line: string, at: number) => { const { name, results } = await lookupAt(line.slice(at), line.slice(0, at), "ja"); return name ? [name.matched, name.back ?? 0, name.readings?.join(), results.length] : null; };
+    assert.deepEqual(await about("(斑目 穣)どうも", 1), ["斑目", 0, "まだらめ", 0]);
+    assert.deepEqual(await about("(斑目 穣)どうも", 2), ["斑目", 1, "まだらめ", 0]);
+    assert.equal(await about("7日後には", 1), null);
+    assert.equal(await about("第一王子様の", 1), null);
   });
 
   it("is loaded again when an older version of Zuke stored it, and answers until then", async () => {
