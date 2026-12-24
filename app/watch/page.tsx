@@ -5,6 +5,7 @@ import { Watch, WatchHome, WatchList } from "@/components/pages/Watch";
 import { Shell } from "@/components/Shell";
 import { OnStage } from "@/components/Stage";
 import { Card, Empty, PageTitle } from "@/components/ui";
+import { listBooks } from "@/lib/books";
 import { one, query } from "@/lib/db";
 import { episodes, listLibraries, viewing } from "@/lib/media";
 import { explainError } from "@/lib/net";
@@ -18,7 +19,7 @@ import { readParams } from "@/lib/params";
 const KNOWN = ["v", "t", "url", "c", "id", "show", "q"] as const;
 
 async function listed(user: User) {
-  const [recent, words, libraries] = await Promise.all([
+  const [recent, books, words, libraries] = await Promise.all([
     query<{ video: string; title: string; series: string | null }>(
       `SELECT video, title, series FROM (
          SELECT DISTINCT ON (media_ref->>'youtube') media_ref->>'youtube' AS video, title, series, occurred_at FROM entries
@@ -26,10 +27,11 @@ async function listed(user: User) {
        ) v ORDER BY occurred_at DESC LIMIT 12`,
       [user.id],
     ),
+    listBooks(user.id),
     one<{ n: number }>("SELECT count(*)::int AS n FROM saved_words WHERE user_id = $1", [user.id]),
     listLibraries(user.id),
   ]);
-  return { recent, words: words?.n ?? 0, libraries: libraries.length };
+  return { recent, books, words: words?.n ?? 0, libraries: libraries.length };
 }
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {

@@ -8,8 +8,8 @@
 
 export type Place = {
   href: string;
-  /** Where the video was. */
-  position: number;
+  /** Where the video was, or in a book the line, with how much of it was past the top of the screen. */
+  position: number; chapter?: number;
   /** When it last moved. */
   at: number;
   /** The audio it played with. */

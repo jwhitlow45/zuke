@@ -732,7 +732,7 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
 .transcript-head { display: flex; align-items: center; gap: 10px; padding-left: 8px; margin-bottom: 6px; }
 .transcript-title { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; min-width: 0; }
 /* Pressed or open shows as a filled circle, drawn inside the button so it stays clear of the line below. */
-.transcript-head .round:is([aria-pressed="true"], [aria-expanded="true"]) { padding: 2px; background: var(--accent-wash) content-box; color: var(--accent); }
+:is(.transcript-head, .book-tools) .round:is([aria-pressed="true"], [aria-expanded="true"]) { padding: 2px; background: var(--accent-wash) content-box; color: var(--accent); }
 .text-size { display: inline-flex; align-items: center; height: 36px; margin: 0 4px; border: 1px solid var(--line-strong); border-radius: 999px; }
 .text-size > button { display: grid; place-items: center; width: 40px; height: 100%; padding: 0; border: 0; background: none; color: var(--text); font-weight: 700; }
 .text-size > button { position: relative; border-radius: 999px 0 0 999px; }
@@ -780,13 +780,17 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 16px 12px; }
 .tiles.row { display: flex; gap: 12px; }
 .tiles.row > li { flex: 0 0 150px; min-width: 0; }
+.tiles.covers { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+.tiles.row.covers > li { flex-basis: 100px; }
 /* The play mark is for servers without a picture. A picture covers it. */
 .picture { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: var(--sunken) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8396' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M8 5.5v13l10.5-6.5z'/%3E%3C/svg%3E") center / 26px no-repeat; }
+.picture.cover { aspect-ratio: 5 / 7; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8396' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M12 6.5C10 5 7 4.5 3.5 4.5v13.5c3.5 0 6.5.5 8.5 2 2-1.5 5-2 8.5-2V4.5C17 4.5 14 5 12 6.5zM12 6.5V20'/%3E%3C/svg%3E"); }
 /* Tall posters are cut to their upper part, where the faces are. */
 .picture img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; display: block; }
 .picture-place { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--accent); }
 .picture-share { position: absolute; right: 6px; bottom: 8px; padding: 1px 6px; border-radius: 6px; background: rgb(0 0 0 / .68); color: #fff; font-size: 11px; font-weight: 600; line-height: 1.5; font-variant-numeric: tabular-nums; }
 .said-line { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 5px 0; color: inherit; text-decoration: none; }
+.said-line[data-written] { grid-template-columns: minmax(0, 1fr); }
 .episodes { margin: -7px 0; }
 .episodes > li + li { border-top: 1px solid var(--line); }
 .episode { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 7px 0; }
@@ -854,18 +858,74 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 /* Padding reaches halfway to the next row without moving any text. A word cut in two by a line break is hard to tap, so it moves down whole. */
 .word { border-radius: 4px; padding: .3em 0; white-space: nowrap; cursor: pointer; }
 /* A marker pen. The same padding on what stands between two words, so the stroke runs through at one height. */
-.line [data-saved] { padding: .3em 0; border-radius: 0; background: linear-gradient(transparent 60%, var(--marker) 60%, var(--marker) 82%, transparent 82%); }
+:is(.line, .passage) [data-saved] { padding: .3em 0; border-radius: 0; background: linear-gradient(transparent 60%, var(--marker) 60%, var(--marker) 82%, transparent 82%); }
 /* A match can run over several parts. Only its two ends are round, so it reads as one piece. */
-:is(.line, .subtitle) [data-active="true"] { padding: .3em 0; border-radius: 0; background: var(--takuan); color: #16130a; animation: found .2s ease-out; }
+:is(.line, .subtitle, .passage) [data-active="true"] { padding: .3em 0; border-radius: 0; background: var(--takuan); color: #16130a; animation: found .2s ease-out; }
 /* Reaches over the kana as well, on all of the word, or its top edge would have steps. */
 [data-read] [data-active="true"] { padding-top: .72em; }
 /* Pale until the dictionary has answered, which also settles how much of the line the word is. Slow answers make it breathe. */
 [data-looking] [data-active="true"] { background: var(--looking); color: inherit; animation: looking .7s .25s ease-in-out infinite alternate; }
-:is(.line, .subtitle) { --looking: color-mix(in srgb, var(--takuan) 34%, transparent); }
+:is(.line, .subtitle, .passage) { --looking: color-mix(in srgb, var(--takuan) 34%, transparent); }
 @keyframes looking { to { background: color-mix(in srgb, var(--takuan) 62%, transparent); } }
 @keyframes found { from { background: var(--looking); } }
-:is(.line, .subtitle) :is([data-active="true"]:first-child, :not([data-active="true"]) + [data-active="true"]) { border-top-left-radius: 4px; border-bottom-left-radius: 4px; }
-:is(.line, .subtitle) [data-active="true"]:not(:has(+ [data-active="true"])) { border-top-right-radius: 4px; border-bottom-right-radius: 4px; }
+:is(.line, .subtitle, .passage) :is([data-active="true"]:first-child, :not([data-active="true"]) + [data-active="true"]) { border-top-left-radius: 4px; border-bottom-left-radius: 4px; }
+:is(.line, .subtitle, .passage) [data-active="true"]:not(:has(+ [data-active="true"])) { border-top-right-radius: 4px; border-bottom-right-radius: 4px; }
+
+/*
+ * A book. The frame is that of a video, so a sheet rises over it in the same
+ * way, but here the page itself is the text: on a phone it meets both edges.
+ */
+.book { position: relative; gap: 4px; --border: 0; --round: 0px; }
+.book > section { min-width: 0; }
+.book-ruler { position: absolute; top: 0; width: 0; height: calc(100dvh - var(--above) - max(var(--below), 8px)); }
+.book-tools { display: flex; align-items: center; flex: none; margin-right: -6px; }
+.book-facts { display: flex; align-items: center; gap: 10px; min-height: 21px; font-size: 14px; color: var(--muted); }
+.book-facts > span:not(.one-line) { flex: none; }
+.book-text { position: relative; padding: 10px 20px 0; outline: none; overflow-wrap: anywhere; }
+.passage { font-size: var(--size); line-height: 1.8; line-break: strict; text-wrap: wrap; font-weight: 400; letter-spacing: normal; }
+/* Every row gets the room for kana, or rows with and without would not be evenly apart. */
+[data-read] > .passage, .passage[data-read] { line-height: 1.95; }
+.book-text:is(:lang(ja), :lang(zh)) .passage { text-align: justify; text-indent: 1em; }
+/* A bracket at the start already looks moved in, and a heading stands alone. */
+.book-text .passage:is([data-flush], h2) { text-indent: 0; }
+.book-text:not(:lang(ja), :lang(zh)) .passage + .passage { margin-top: .55em; }
+.book-text .passage[data-gap] { margin-top: 1.6em; }
+.book-text h2.passage { margin-block: 1em .6em; font-size: calc(var(--size) * 1.15); font-weight: 700; text-align: start; }
+.book-text > h2.passage:first-child { margin-top: 0; }
+.book-text h2.passage + .passage { margin-top: 0; }
+/* Rows of a book break where they do in print, which can be inside a word. */
+.passage .word { white-space: normal; }
+.passage > span { border-radius: 6px; transition: background .5s; }
+.passage > [data-found] { background: var(--accent-wash); }
+.book-figure { margin: 12px 0; text-align: center; }
+.book-figure img { max-width: 100%; max-height: 70dvh; width: auto; height: auto; border-radius: 6px; }
+.book-missing { display: grid; place-items: center; width: 100%; max-height: 100%; padding: 20px; border-radius: 6px; background: var(--sunken); color: var(--muted); font-size: 14px; text-align: center; }
+.book-end { display: grid; justify-items: center; gap: 6px; padding: 32px 0 40px; color: var(--muted); font-size: 14px; }
+.book-end > .one-line { max-width: 100%; }
+.bubble-text { padding-right: var(--close-room, 46px); margin-bottom: 8px; }
+/* The close button is beside the bubble, so the word below it needs to leave no room. */
+.sheet-body > .bubble-text + div { --close-room: 0px; padding-top: 8px; border-top: 1px solid var(--line); }
+.chapter { grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: baseline; }
+.chapter small { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chapter[aria-current] { color: var(--accent); font-weight: 600; }
+.book-pages { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: pan-y pinch-zoom; }
+/* Turning is one property and making room for a sheet another, since only the first takes its time. */
+.book-track { position: relative; translate: 0 var(--lift); transform: translateX(calc(var(--at) * (100% + 8px) + var(--pull, 0px))); }
+.book-track[data-slides]:not([data-held]) { transition: transform .24s cubic-bezier(.2, .8, .3, 1); }
+.book-spread { position: absolute; inset-block: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
+.book-sheet { position: relative; flex: none; background: var(--sunken); }
+.book-sheet > img { display: block; width: 100%; height: 100%; }
+.book-sheet > .book-missing { height: 100%; border-radius: 0; }
+.bubble { position: absolute; padding: 0; border: 0; border-radius: 10px; background: none; }
+/* A finger is wider than most bubbles. */
+.bubble::after { content: ""; position: absolute; inset: -6px; }
+.bubble[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--takuan); }
+@media (max-width: 819px), (max-aspect-ratio: 999/1000) {
+  .book { --below: calc(64px + var(--safe-bottom)); margin-inline: -14px; }
+  .shell:has(.book) { padding-bottom: 0; }
+  .book-head { padding-inline: 14px; }
+  .book[data-kind="manga"] { --sheet: min(44dvh, 360px); }
+}
 
 @media (max-width: 819px) {
   .settings:not([data-index]) > :not(.settings-page) { display: none; }
@@ -912,6 +972,13 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
   .watch, .watch[data-lookup]:not([data-leaving]) { --shown: 0px; }
   .watch-main { grid-template-rows: auto auto minmax(0, 1fr); min-height: 0; }
   .sheet[data-tall] { height: auto; }
+  .shell:has(.book) { max-width: 1320px; }
+  .book { --border: 1px; --round: 18px; grid-template: "head head" auto "text beside" minmax(0, 1fr) / minmax(0, 1fr) 340px; gap: 8px 16px; }
+  .book-head { grid-area: head; }
+  .book > section { grid-area: text; }
+  .book > :is(.sheet, section + section) { grid-area: beside; }
+  .book-text { padding: 24px max(28px, (100% - 40em) / 2) 0; }
+  .book[data-kind="manga"] { --border: 0; --round: 0px; }
   .sheet { position: relative; z-index: 0; height: auto; min-height: 0; border: 1px solid var(--line-strong); border-radius: 18px; box-shadow: none; animation: none; }
   .grabber { height: 8px; visibility: hidden; }
   .sheet .sheet-close { top: 8px; }

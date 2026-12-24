@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { BookTile } from "@/lib/books";
 import { plural } from "@/lib/format";
 import { languageName } from "@/lib/languages";
 import { C } from "@/lib/theme";
@@ -22,6 +23,7 @@ import { useAction } from "../useAction";
 import { isPhone, useLockedSound, useNowPlaying, type Screen } from "../useLockedSound";
 import { useViewing } from "../useViewing";
 import { ViewingStatus } from "../ViewingStatus";
+import { Books } from "./Books";
 import { Shelves } from "./Library";
 
 /** The part of YouTube's player API used here. The player exists before the rest of its methods do. */
@@ -208,7 +210,7 @@ export function Watch({ videoId, title, channel, language, tracked, startAt, bac
   );
 }
 
-type Listed = { recent: { video: string; title: string; series: string | null }[]; words: number; libraries: number; search: string };
+type Listed = { recent: { video: string; title: string; series: string | null }[]; books: BookTile[]; words: number; libraries: number; search: string };
 
 /** The Watch page itself. Being here puts an open video away, unless it went on in the corner. */
 export function WatchHome(listed: Listed) {
@@ -219,7 +221,7 @@ export function WatchHome(listed: Listed) {
 }
 
 /** What is on the Watch page, which also shows from under a video as it is pulled down. */
-export function WatchList({ recent, words, libraries, search }: Listed) {
+export function WatchList({ recent, books, words, libraries, search }: Listed) {
   const router = useRouter();
   const [text, setText] = useState(search);
   useEffect(() => setText(search), [search]);
@@ -244,6 +246,7 @@ export function WatchList({ recent, words, libraries, search }: Listed) {
           </form>
         </Card>
         {libraries > 0 && <Shelves search={search} several={libraries > 1} />}
+        {!search && books.length > 0 && <Books books={books} />}
         {!search && recent.length > 0 && (
           <Card title={libraries ? "From YouTube" : "Watched recently"}>
             <ul className="tiles">
@@ -259,6 +262,7 @@ export function WatchList({ recent, words, libraries, search }: Listed) {
             </ul>
           </Card>
         )}
+        {!search && !books.length && <Books books={books} />}
       </div>
     </>
   );

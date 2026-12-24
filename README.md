@@ -14,6 +14,7 @@ It watches what you play on Plex, Jellyfin, Emby, Spotify, the YouTube app on yo
 - **Wrong audio tags handled.** Anime is often tagged English when the audio is Japanese. Zuke notices, asks once, and remembers the answer for the show or the whole library. Real dubs are still skipped.
 - **Subtitles recorded.** Japanese audio with English subtitles counts in full, and the dashboard shows the split. When a source does not say which subtitles were on, Zuke asks. That can be turned off.
 - **Watch inside Zuke.** Play YouTube, or your own Plex, Jellyfin, and Emby library, beside a transcript that follows along. Tap a word to look it up. For Japanese, the ending is explained piece by piece, and a table has the word's other forms. A particle shows the meaning it has in the sentence first, where the grammar settles it. The video plays on in a corner while you use the rest of Zuke.
+- **Read inside Zuke.** Add novels as EPUB or plain text, and manga with the text Mokuro found in it. The same taps look words up, and the time and characters you read log themselves.
 - **Save words with their sentence**, send them to Anki, jpdb, or Mochi, and manage the decks there. From your own Plex, Jellyfin, or Emby, a card in Anki or Mochi has the audio of the sentence too.
 - **Several people**, with two-factor codes for servers open to the internet.
 
@@ -135,6 +136,18 @@ For Japanese, the ring shows how many of the words said you know, in percent. Ta
 
 Tap a word on the Saved words page to find every other time it was said in what you watched, each a tap away from playing. For that, Zuke gets the transcripts of videos you watched elsewhere too, one YouTube video every few minutes so that YouTube does not turn it away. Pictures on the Watch page show how much of a video you know.
 
+### Books and manga
+
+Add a book on the Watch page. Zuke remembers where you are in it on every device, and counts the time while you scroll, turn pages, or tap words. Characters count the first time you read them. Tap a word to look it up, and save it with its sentence. The link on a saved word leads back to its paragraph.
+
+- **EPUB**: books with copy protection (DRM) cannot be opened.
+- **Plain text**: files from [Aozora Bunko](https://www.aozora.gr.jp) keep their furigana and chapters.
+- **Manga**: a `.cbz` or `.zip` of pictures. Zuke does not find text in pictures itself. Run the volume through [Mokuro](https://github.com/kha-white/mokuro) first, then add the pictures with the `.mokuro` file inside, or choose the two files together. Tap a speech bubble to read its text and look up its words. Without that file, a manga can still be read, and its time and pages count.
+
+For Japanese, Zuke lists the words of each chapter in the background, which takes a few minutes for a novel. After that the ring shows how many of them you know.
+
+A book can be up to 1 GB. The text is in the database, and the pictures are in a Docker volume of their own. For another disk, set `BOOK_FOLDER` in `.env` to a folder that belongs to user 1001, the way it works for [backups](#backups). A proxy in front of Zuke may have a lower limit for uploads.
+
 ### Audio on cards
 
 A word saved from your own Plex, Jellyfin, or Emby puts the audio of its sentence on the card in Anki or Mochi. In Anki, a card without audio has the sentence read aloud by the voice of the device.
@@ -178,7 +191,7 @@ docker compose exec worker node dist/cli.cjs disable-mfa <username>
 
 Zuke backs itself up every night at 4 am, and keeps the newest seven and one a week for four weeks before those. Admins find them in Settings, under Backups. Restoring one first makes a backup of the present, so it can be undone. Backups made by hand, before a restore, or added from a file are kept until there are five newer ones.
 
-A backup holds everything but the dictionaries, which are downloaded again. It does not hold `.env`, so keep a copy of that as well. Restored with another `APP_SECRET`, connections need their keys again and two-factor codes are turned off.
+A backup holds everything but the dictionaries, which are downloaded again, and the pictures of books and manga. After a restore on another machine, their text and your place are there, and the pictures say that they are missing. It does not hold `.env`, so keep a copy of that as well. Restored with another `APP_SECRET`, connections need their keys again and two-factor codes are turned off.
 
 They are in a Docker volume, on the same disk as the rest. For another disk, set `BACKUP_FOLDER` in `.env` to a folder that belongs to user 1001, then run `docker compose up -d`:
 

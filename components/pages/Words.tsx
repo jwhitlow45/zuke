@@ -60,7 +60,7 @@ function Listen({ word: w }: { word: WordView }) {
 /** How many lines of a video show before somebody asks for all. */
 const AT_FIRST = 2, VIDEOS_AT_FIRST = 3;
 
-/** Every other time the word came up in what was watched, each a tap away. Found when the word is opened, since it takes a look through everything. */
+/** Every other time the word came up in what was watched or read, each a tap away. Found when the word is opened, since it takes a look through everything. */
 function SaidElsewhere({ word: w }: { word: WordView }) {
   const [said, setSaid] = useState<Awaited<ReturnType<typeof whereSaid>>>(null);
   const [open, setOpen] = useState(false);
@@ -76,7 +76,7 @@ function SaidElsewhere({ word: w }: { word: WordView }) {
   const hidden = videos.flatMap((v) => v.lines).length - shown.flatMap((v) => v.lines).length;
   return (
     <Unfold open={times > 0}>
-      <button type="button" className="more" aria-expanded={open} onClick={() => setOpen(!open)}>Said {times} more {times === 1 ? "time" : "times"}<RowMark d={ICON.more} /></button>
+      <button type="button" className="more" aria-expanded={open} onClick={() => setOpen(!open)}>{videos.some((v) => v.written) ? "Comes up" : "Said"} {times} more {times === 1 ? "time" : "times"}<RowMark d={ICON.more} /></button>
       <Unfold open={open}>
         {shown.map((v) => (
           <div key={v.url} style={{ marginBottom: 8 }}>
@@ -88,8 +88,8 @@ function SaidElsewhere({ word: w }: { word: WordView }) {
               {v.lines.map((l) => (
                 <li key={l.at}>
                   {/* A moment early, so the line does not begin before the sound does. */}
-                  <Link href={`${v.url}&t=${Math.max(0, Math.floor(l.at) - 1)}s`} className="tap-row said-line">
-                    <span style={{ fontSize: 13, color: C.muted, fontVariantNumeric: "tabular-nums" }}>{clock(l.at)}</span>
+                  <Link href={v.written ? `${v.url}&p=${l.at}` : `${v.url}&t=${Math.max(0, Math.floor(l.at) - 1)}s`} className="tap-row said-line" data-written={(v.written && l.page === undefined) || undefined}>
+                    {(!v.written || l.page !== undefined) && <span style={{ fontSize: 13, color: C.muted, fontVariantNumeric: "tabular-nums" }}>{v.written ? `p.\u00a0${l.page! + 1}` : clock(l.at)}</span>}
                     <span lang={w.language} style={{ fontSize: 16 }}>{l.text.slice(0, l.from)}<mark style={{ background: "none", color: C.accent, fontWeight: 600 }}>{l.text.slice(l.from, l.from + l.length)}</mark>{l.text.slice(l.from + l.length)}</span>
                   </Link>
                 </li>
@@ -119,6 +119,8 @@ function Row({ word: w, showLanguage, phone, deckName }: { word: WordView; showL
       router.refresh();
     });
   };
+  // Zuke can have another address by now than when the word was saved.
+  const inBook = /^https?:\/\/[^/]+(\/read\?b=.+)/.exec(w.url ?? "")?.[1];
   const failed = w.sent.find((s) => s.error);
   const done = w.sent.filter((s) => !s.error).map((s) => s.name);
   // The deck says more than the app, when there is only one of each.
@@ -150,7 +152,7 @@ function Row({ word: w, showLanguage, phone, deckName }: { word: WordView; showL
           <RemoveTool ask={done.length > 0} disabled={busy} onAsk={setRemoving} onRemove={() => void run(async () => { await api(`words/${w.id}`, { method: "DELETE" }); router.refresh(); })} />
         </>}
       >
-        {w.url && <Action icon={ICON.play} href={w.url.replace("https://www.youtube.com/watch?v=", "/watch?v=")}>Watch again</Action>}
+        {inBook ? <Action icon={ICON.book} href={inBook}>Read again</Action> : w.url && <Action icon={ICON.play} href={w.url.replace("https://www.youtube.com/watch?v=", "/watch?v=")}>Watch again</Action>}
         {/* Only while no app has its card, or this would make a second one. */}
         {phone === "ios" && done.length === 0 && <Action icon={ICON.plus} href={ankiMobile(w)}>AnkiMobile</Action>}
       </Actions>
@@ -197,7 +199,7 @@ export function Words({ words, decks, only, fromDecks }: { words: WordView[]; de
   const deckName = namer([...new Set(decks.flatMap((d) => d.name.split("::").map((_, i, parts) => parts.slice(0, i + 1).join("::"))))]);
   return (
     <>
-      <PageTitle back={fromDecks ? "/settings/decks" : "/watch"} aside={(decks.length > 1 || only) && <DeckSelect decks={decks} only={only} fromDecks={fromDecks} deckName={deckName} />} note={<>Save a word from a transcript and it lands here with its sentence. Connect a flash card app in <Link href="/sources">Sources</Link>, and manage its cards in{"\u00a0"}<Link href="/settings/decks">Decks</Link>.</>}>Saved words</PageTitle>
+      <PageTitle back={fromDecks ? "/settings/decks" : "/watch"} aside={(decks.length > 1 || only) && <DeckSelect decks={decks} only={only} fromDecks={fromDecks} deckName={deckName} />} note={<>Save a word from a transcript or a book and it lands here with its{"\u00a0"}sentence. Connect a flash card app in <Link href="/sources">Sources</Link>, and manage its cards in{"\u00a0"}<Link href="/settings/decks">Decks</Link>.</>}>Saved words</PageTitle>
       {words.length === 0 ? <Card><Quiet>{only ? "No saved words in this deck." : <>Nothing saved yet. Open a video in <Link href="/watch">Watch</Link>, tap a word, then{"\u00a0"}<span role="img" aria-label="Save" style={{ display: "inline-block", verticalAlign: "-3px" }}><Icon d={ICON.save} size={17} /></span>.</>}</Quiet></Card> : (
         <Card style={{ paddingBottom: 8 }} title={words.length === 500 ? together("500 newest") : plural(words.length, "word")} aside={<span className="saves"><SaveFile path="/api/words.txt" name="zuke-anki.txt" className="action" ask={{ title: "Save an Anki file?", about: <>All saved words, ready to import into{"\u00a0"}Anki.</> }}><Icon d={ICON.download} size={16} />Anki file</SaveFile><SaveFile path="/api/words.csv" name="zuke-words.csv" className="action" ask={{ title: "Save a spreadsheet?", about: <>All saved words, as a CSV{"\u00a0"}file.</> }}><Icon d={ICON.download} size={16} />Spreadsheet</SaveFile></span>}>
           <ul className="rows">{words.map((w) => <Row key={w.id} word={w} showLanguage={languages.size > 1} phone={phone} deckName={deckName} />)}</ul>

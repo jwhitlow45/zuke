@@ -47,6 +47,10 @@ export const ICON = {
   /** A card with lines of writing, for saved words. */
   deck: "M4.5 9.5h15v10h-15zM6.5 6.5h11M8.5 3.5h7",
   words: "M5 4.5h14v15H5zM8.5 9h7M8.5 12.5h7M8.5 16h4",
+  /** The chapters of a book, one under another. */
+  contents: "M4.5 6.5h.01M9 6.5h11M4.5 12h.01M9 12h11M4.5 17.5h.01M9 17.5h11",
+  /** An open book. */
+  book: "M12 6.5C10 5 7 4.5 3.5 4.5v13.5c3.5 0 6.5.5 8.5 2 2-1.5 5-2 8.5-2V4.5C17 4.5 14 5 12 6.5zM12 6.5V20",
 } as const;
 
 export function Icon({ d, size = 18, weight = 2.2 }: { d: string; size?: number; weight?: number }) {
