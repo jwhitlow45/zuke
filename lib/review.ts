@@ -2,12 +2,22 @@ import { one, query, transaction } from "./db";
 import { InvalidInput, type EntryStatus } from "./entries";
 import { languageName, normalizeLanguage } from "./languages";
 
-/** The inbox of things whose language was uncertain, grouped so one answer settles a whole show. */
+/** The inbox of things whose language or subtitles were uncertain, grouped so one answer settles a whole show. */
+
+/** Videos that count already, but whose subtitles nobody knows. */
+const ASKS_SUBTITLES = "status = 'logged' AND asks_subtitles AND (SELECT ask_subtitles FROM users WHERE id = entries.user_id)";
+const WAITING = `(status = 'review' OR (${ASKS_SUBTITLES}))`;
+
+/** What waits for an answer. */
+export const reviewCount = async (userId: string) => (await one<{ n: number }>(`SELECT count(*)::int AS n FROM entries WHERE user_id = $1 AND ${WAITING}`, [userId]))!.n;
 
 export type ReviewGroup = {
+  /** "logged" asks for the subtitles, since the language is known. */
   status: EntryStatus;
   source: string;
   name: string;
+  /** Only when all of them are the same one. */
+  title: string | null;
   library: string | null;
   connection_id: string | null;
   language: string | null;
@@ -20,14 +30,53 @@ export type ReviewGroup = {
 
 export async function reviewGroups(userId: string, status: "review" | "skipped"): Promise<ReviewGroup[]> {
   return query<ReviewGroup>(
-    `SELECT status, source, COALESCE(series, title) AS name, library, connection_id, language, tagged_language,
+    `SELECT status, source, COALESCE(series, title) AS name, library, connection_id, language, tagged_language, CASE WHEN count(DISTINCT title) = 1 THEN min(title) END AS title,
        (array_agg(language_reason ORDER BY occurred_at DESC))[1] AS reason,
        count(*)::int AS count, sum(seconds)::int AS seconds, max(occurred_at) AS latest
-     FROM entries WHERE user_id = $1 AND status = $2
+     FROM entries WHERE user_id = $1 AND ${status === "review" ? WAITING : "status = 'skipped'"}
      GROUP BY status, source, COALESCE(series, title), library, connection_id, language, tagged_language
      ORDER BY max(occurred_at) DESC LIMIT 200`,
-    [userId, status],
+    [userId],
   );
+}
+
+/** What every answer says about the group it is for. */
+async function readAnswer(userId: string, input: Record<string, unknown>) {
+  const text = (value: unknown) => (typeof value === "string" ? value : null);
+  const answer = {
+    name: text(input.name) ?? "", source: text(input.source) ?? "", connectionId: text(input.connection_id), library: text(input.library),
+    remember: input.remember === "series" || input.remember === "library" ? (input.remember as "series" | "library") : null,
+  };
+  if (answer.remember === "library" && !answer.library) throw new InvalidInput("This did not come from a library.");
+  if (answer.connectionId && !(await one("SELECT 1 FROM connections WHERE id::text = $1 AND user_id = $2", [answer.connectionId, userId]))) {
+    throw new InvalidInput("That connection does not exist.");
+  }
+  return answer;
+}
+
+/** An old tab would otherwise change what happens next time without touching anything it shows. */
+const ANSWERED = "This was already answered. Reload to see what is left.";
+/** Which entries a group is made of, with the source, name, and connection as the values after `from`. */
+const group = (from: number) => `source = $${from} AND COALESCE(series, title) = $${from + 1} AND connection_id::text IS NOT DISTINCT FROM $${from + 2}`;
+
+/** Says which subtitles were on, or with `dismiss` that nobody will. Remembering a library settles the rest of it too, as with languages. */
+async function resolveSubtitles(userId: string, input: Record<string, unknown>): Promise<number> {
+  const { name, source, connectionId, library, remember } = await readAnswer(userId, input);
+  const dismiss = input.action === "dismiss";
+  const language = dismiss ? null : input.subtitles === "none" ? "none" : normalizeLanguage(String(input.subtitles ?? ""));
+  if (!name || (!dismiss && !language)) throw new InvalidInput("Choose which subtitles were on.");
+  return transaction(async (db) => {
+    const set = "UPDATE entries SET subtitle_language = $2, asks_subtitles = false WHERE user_id = $1 AND status = 'logged' AND asks_subtitles";
+    let total = (await db.query(`${set} AND ${group(3)}`, [userId, language, source, name, connectionId])).rowCount ?? 0;
+    if (total === 0) throw new InvalidInput(ANSWERED);
+    if (dismiss) return total;
+    const value = remember === "library" ? library! : name;
+    const scopeConnection = remember === "library" ? connectionId : null;
+    await db.query("DELETE FROM subtitle_rules WHERE user_id = $1 AND scope = $2 AND lower(value) = lower($3) AND connection_id::text IS NOT DISTINCT FROM $4", [userId, remember ?? "series", value, scopeConnection]);
+    if (remember) await db.query("INSERT INTO subtitle_rules (user_id, connection_id, scope, value, language) VALUES ($1, $2, $3, $4, $5)", [userId, scopeConnection, remember, value.slice(0, 300), language]);
+    if (remember === "library") total += (await db.query(`${set} AND library = $3 AND connection_id::text IS NOT DISTINCT FROM $4`, [userId, language, library, connectionId])).rowCount ?? 0;
+    return total;
+  });
 }
 
 /**
@@ -37,31 +86,26 @@ export async function reviewGroups(userId: string, status: "review" | "skipped")
  * since asking again about the next show in it is what the rule is meant to
  * prevent. A dub picked on purpose stays skipped, as the rule leaves it alone
  * the next time too.
+ *
+ * Dismissing says nothing about the language. The entries wait among the
+ * skipped ones, and the next one is asked about again.
  */
 export async function resolve(userId: string, input: Record<string, unknown>): Promise<number> {
+  if (input.status === "logged") return resolveSubtitles(userId, input);
   const from = input.status === "skipped" ? "skipped" : "review";
-  const name = typeof input.name === "string" ? input.name : "";
-  const source = typeof input.source === "string" ? input.source : "";
-  const connectionId = typeof input.connection_id === "string" ? input.connection_id : null;
-  const library = typeof input.library === "string" ? input.library : null;
-  const count = input.action === "count";
-  const remember = input.remember === "series" || input.remember === "library" ? input.remember : null;
-  if (!name || (!count && input.action !== "skip")) throw new InvalidInput("Choose whether to count this or skip it.");
+  const { name, source, connectionId, library, remember } = await readAnswer(userId, input);
+  const count = input.action === "count", dismiss = input.action === "dismiss" && from === "review";
+  if (!name || (!count && !dismiss && input.action !== "skip")) throw new InvalidInput("Choose whether to count this or skip it.");
   const language = count ? normalizeLanguage(String(input.language ?? "")) : null;
   if (count && !language) throw new InvalidInput("Choose a language.");
-  if (remember === "library" && !library) throw new InvalidInput("This did not come from a library.");
-
-  if (connectionId && !(await one("SELECT 1 FROM connections WHERE id::text = $1 AND user_id = $2", [connectionId, userId]))) {
-    throw new InvalidInput("That connection does not exist.");
-  }
 
   return transaction(async (db) => {
-    const set = "UPDATE entries SET status = $3, language = COALESCE($4, language), language_reason = 'Set by hand.', skipped_at = CASE WHEN $3 = 'skipped' THEN now() END WHERE user_id = $1 AND status = $2";
-    const values = [userId, from, count ? "logged" : "skipped", language];
-    const updated = await db.query(`${set} AND source = $5 AND COALESCE(series, title) = $6 AND connection_id::text IS NOT DISTINCT FROM $7`, [...values, source, name, connectionId]);
+    const set = "UPDATE entries SET status = $3, language = COALESCE($4, language), language_reason = $5, skipped_at = CASE WHEN $3 = 'skipped' THEN now() END WHERE user_id = $1 AND status = $2";
+    const values = [userId, from, count ? "logged" : "skipped", language, dismiss ? "Dismissed in Review." : "Set by hand."];
+    const updated = await db.query(`${set} AND ${group(6)}`, [...values, source, name, connectionId]);
     let total = updated.rowCount ?? 0;
-    // An old tab would otherwise change what happens next time without touching anything it shows.
-    if (total === 0) throw new InvalidInput("This was already answered. Reload to see what is left.");
+    if (total === 0) throw new InvalidInput(ANSWERED);
+    if (dismiss) return total;
     // "Ask again" has to undo an earlier answer, or the rule would go on skipping it.
     if (!remember) await db.query("DELETE FROM language_rules WHERE user_id = $1 AND scope = 'series' AND lower(value) = lower($2)", [userId, name]);
     if (remember) {
@@ -73,7 +117,7 @@ export async function resolve(userId: string, input: Record<string, unknown>): P
         userId, scopeConnection, remember, value.slice(0, 300), count ? "assume" : "skip", language,
       ]);
       if (remember === "library") {
-        const rest = await db.query(`${set} AND library = $5 AND connection_id::text IS NOT DISTINCT FROM $6 AND dub IS NOT TRUE`, [...values, library, connectionId]);
+        const rest = await db.query(`${set} AND library = $6 AND connection_id::text IS NOT DISTINCT FROM $7 AND dub IS NOT TRUE`, [...values, library, connectionId]);
         total += rest.rowCount ?? 0;
       }
     }
@@ -109,4 +153,11 @@ export async function changeRule(userId: string, id: string, choice: unknown, ta
     }
     return true;
   });
+}
+
+/** Changes which subtitles a remembered answer assumes. Only for what plays next, since what is logged can have been set one by one. */
+export async function changeSubtitleRule(userId: string, id: string, choice: unknown): Promise<boolean> {
+  const language = choice === "none" ? "none" : normalizeLanguage(String(choice ?? ""));
+  if (!language) throw new InvalidInput("Choose which subtitles were on.");
+  return (await query("UPDATE subtitle_rules SET language = $3 WHERE id::text = $1 AND user_id = $2 RETURNING id", [id, userId, language])).length > 0;
 }

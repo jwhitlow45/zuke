@@ -1,7 +1,7 @@
 import { CATEGORIES, type Category } from "./categories";
 import type { Queryable } from "./db";
 import { one, query, transaction } from "./db";
-import { decideLanguage, pickRule, type AudioTrack, type Rule } from "./decide";
+import { decideLanguage, pickRule, type AudioTrack, type Rule, type SubtitleRule } from "./decide";
 import type { User } from "./auth";
 import { normalizeLanguage } from "./languages";
 import { placeNamed, siteAt, SPOTIFY_MUSIC } from "./places";
@@ -27,6 +27,8 @@ export type Entry = {
   seconds: number;
   estimated: boolean;
   subtitle_language: string | null;
+  /** Whether Review asks which subtitles were on, because nobody knows. */
+  asks_subtitles: boolean;
   tagged_language: string | null;
   language_reason: string | null;
   /** See Decision in lib/decide.ts. Null for what was stored before this was kept. */
@@ -45,7 +47,7 @@ export const LIMITS = { title: 300, series: 200, site: 60, url: 2000, notes: 200
 
 const COLUMNS = [
   "status", "language", "category", "title", "series", "source", "library", "site", "url", "occurred_at", "seconds", "estimated",
-  "subtitle_language", "tagged_language", "language_reason", "dub", "units", "unit_name", "notes", "media_ref", "connection_id", "external_id",
+  "subtitle_language", "asks_subtitles", "tagged_language", "language_reason", "dub", "units", "unit_name", "notes", "media_ref", "connection_id", "external_id",
 ] as const;
 
 const clip = (value: string | null | undefined, max: number) => value?.replace(/\0/g, "").trim().slice(0, max) || null;
@@ -58,9 +60,9 @@ const clip = (value: string | null | undefined, max: number) => value?.replace(/
  *   grow    the same, but never less, for a player that may be open twice or a deck that lost cards
  *   add     the source reports only what is new, so accumulate
  *
- * Only the amounts ever change. A language or title the user corrected stays
- * corrected. So does an amount: a running total only adds what is new since the
- * last one, which leaves the correction in place.
+ * Only the amounts ever change, and subtitles nobody knew yet. A language or
+ * title the user corrected stays corrected. So does an amount: a running total
+ * only adds what is new since the last one, which leaves the correction in place.
  */
 export type OnDuplicate = "ignore" | "set" | "grow" | "add";
 
@@ -90,6 +92,7 @@ export async function insertEntry(db: Queryable, userId: string, entry: NewEntry
     seconds: Math.min(LIMITS.maxSeconds, Math.max(0, Math.round(entry.seconds))),
     estimated: entry.estimated ?? false,
     subtitle_language: entry.subtitle_language ?? null,
+    asks_subtitles: entry.asks_subtitles ?? false,
     tagged_language: entry.tagged_language ?? null,
     language_reason: entry.language_reason ?? null,
     dub: entry.dub ?? null,
@@ -101,7 +104,9 @@ export async function insertEntry(db: Queryable, userId: string, entry: NewEntry
     external_id: entry.external_id ?? null,
   };
   const known = "COALESCE(entries.reported, entries.seconds)";
-  const running = (total: string, units = "EXCLUDED.units") => `DO UPDATE SET seconds = LEAST(${LIMITS.maxSeconds}, GREATEST(0, entries.seconds + ${total} - ${known})), reported = ${total}, units = ${units}`;
+  const running = (total: string, units = "EXCLUDED.units") => `DO UPDATE SET seconds = LEAST(${LIMITS.maxSeconds}, GREATEST(0, entries.seconds + ${total} - ${known})), reported = ${total}, units = ${units}${subtitles}`;
+  // A player can start before its subtitles have loaded.
+  const subtitles = ", subtitle_language = CASE WHEN entries.asks_subtitles THEN EXCLUDED.subtitle_language ELSE entries.subtitle_language END, asks_subtitles = entries.asks_subtitles AND EXCLUDED.asks_subtitles";
   const conflict = {
     ignore: "DO NOTHING",
     set: running("EXCLUDED.seconds"),
@@ -192,7 +197,7 @@ export async function takeOver(db: Queryable, connection: { id: string; user_id:
 
 /** Everything the language decision needs to know about one user. */
 export async function languageContext(userId: string, connectionId: string | null) {
-  const [languages, rules] = await Promise.all([
+  const [languages, rules, subtitles] = await Promise.all([
     query<{ language: string }>("SELECT language FROM user_languages WHERE user_id = $1 ORDER BY position", [userId]),
     query<Rule>(
       `SELECT action, language, scope, value FROM language_rules
@@ -200,8 +205,14 @@ export async function languageContext(userId: string, connectionId: string | nul
        ORDER BY connection_id NULLS LAST`,
       [userId, connectionId],
     ),
+    query<SubtitleRule>(
+      `SELECT language, scope, value FROM subtitle_rules
+       WHERE user_id = $1 AND (connection_id IS NULL OR connection_id = $2)
+       ORDER BY connection_id NULLS LAST`,
+      [userId, connectionId],
+    ),
   ]);
-  return { targets: languages.map((l) => l.language), rules };
+  return { targets: languages.map((l) => l.language), rules, subtitles };
 }
 
 export type Observed = {
@@ -221,14 +232,16 @@ export type Observed = {
 /** Turns something a source reported into an entry, deciding whether it counts. */
 export function judge(
   item: Observed,
-  context: { targets: string[]; rules: Rule[] },
-): Pick<NewEntry, "status" | "language" | "tagged_language" | "language_reason" | "dub" | "category" | "title" | "series" | "library" | "url" | "subtitle_language" | "media_ref"> {
+  context: { targets: string[]; rules: Rule[]; subtitles?: SubtitleRule[] },
+): Pick<NewEntry, "status" | "language" | "tagged_language" | "language_reason" | "dub" | "category" | "title" | "series" | "library" | "url" | "subtitle_language" | "asks_subtitles" | "media_ref"> {
   const decision = decideLanguage({
     tracks: item.tracks,
     originalLanguage: item.originalLanguage,
     targets: context.targets,
     rule: pickRule(context.rules, item.series ?? item.title, item.library),
   });
+  const watched = item.category === "watching";
+  const subtitles = item.subtitleLanguage ?? (watched ? pickRule(context.subtitles ?? [], item.series ?? item.title, item.library)?.language : null) ?? null;
   return {
     status: decision.status,
     language: decision.language,
@@ -240,7 +253,8 @@ export function judge(
     series: item.series,
     library: item.library,
     url: item.url,
-    subtitle_language: item.subtitleLanguage,
+    subtitle_language: subtitles,
+    asks_subtitles: watched && subtitles === null,
     media_ref: item.mediaRef,
   };
 }

@@ -219,7 +219,7 @@ export const jellyfin: Source = {
         item: {
           ...observed(c, item, show, library, chosen),
           // Not every client reports a subtitle choice, so absent means unknown and -1 means off.
-          subtitleLanguage: subtitle ? normalizeLanguage(subtitle.Language) : subtitleIndex === -1 ? "none" : null,
+          subtitleLanguage: subtitle ? languageNamedIn(subtitle.Title ?? null) ?? normalizeLanguage(subtitle.Language) : subtitleIndex === -1 ? "none" : null,
         },
       });
     }

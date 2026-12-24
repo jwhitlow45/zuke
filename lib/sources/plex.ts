@@ -81,6 +81,8 @@ const episodeTitle = (m: Metadata) =>
 
 const trackOf = (x: Stream, selected: boolean) => ({ language: x.languageTag ?? x.languageCode ?? null, title: x.title ?? null, selected });
 
+const subtitleLanguageOf = (x: Stream) => languageNamedIn(x.title ?? null) ?? normalizeLanguage(x.languageTag ?? x.languageCode);
+
 const originalLanguageOf = (parent: Metadata | undefined, item?: Metadata) =>
   guessOriginalLanguage({
     titles: [parent?.originalTitle, item?.originalTitle],
@@ -279,7 +281,7 @@ export const plex: Source = {
           url: null,
           tracks: list.map((x) => trackOf(x, x.selected === true)),
           originalLanguage: originalLanguageOf(parent, s),
-          subtitleLanguage: subtitle ? normalizeLanguage(subtitle.languageTag ?? subtitle.languageCode) : "none",
+          subtitleLanguage: subtitle ? subtitleLanguageOf(subtitle) : "none",
           mediaRef: { plex: s.ratingKey },
         },
       });
@@ -333,7 +335,7 @@ export const plex: Source = {
             category: "watching", title: episodeTitle(named), series: named.grandparentTitle ?? null, library: item?.librarySectionTitle ?? null, url: null,
             tracks: all.filter((x) => x.streamType === 2).map((x) => trackOf(x, x.selected === true)),
             originalLanguage: originalLanguageOf(shows.get(showKey(r) ?? "") ?? item, item),
-            subtitleLanguage: subtitle ? normalizeLanguage(subtitle.languageTag ?? subtitle.languageCode) : null,
+            subtitleLanguage: subtitle ? subtitleLanguageOf(subtitle) : null,
             // Plex leaves the key out of what was deleted. A made-up one would make everything deleted look like one thing, watched over and over.
             mediaRef: r.ratingKey ? { plex: String(r.ratingKey) } : {},
           },

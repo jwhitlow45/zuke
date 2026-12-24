@@ -18,6 +18,9 @@ export type AudioTrack = { language: string | null; title: string | null; select
 
 export type Rule = { action: "assume" | "skip"; language: string | null; scope: "series" | "library"; value: string };
 
+/** Which subtitles to assume when a source does not say. `language` can also be "none". */
+export type SubtitleRule = Pick<Rule, "scope" | "value"> & { language: string };
+
 export type Evidence = {
   tracks: AudioTrack[];
   originalLanguage: string | null;
@@ -102,7 +105,7 @@ export function decideLanguage({ tracks, originalLanguage, targets, rule }: Evid
 }
 
 /** The most specific rule wins: a rule for one show beats a rule for its whole library. */
-export function pickRule<R extends Rule>(rules: R[], series: string | null, library: string | null): R | null {
+export function pickRule<R extends Pick<Rule, "scope" | "value">>(rules: R[], series: string | null, library: string | null): R | null {
   const same = (a: string, b: string | null) => b !== null && a.trim().toLowerCase() === b.trim().toLowerCase();
   return (
     rules.find((r) => r.scope === "series" && same(r.value, series)) ??

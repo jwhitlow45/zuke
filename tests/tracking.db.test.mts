@@ -13,9 +13,9 @@ const { pool, query, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { encrypt } = await import("../lib/crypto");
 const { alreadyHeard, observe } = await import("../lib/live");
-const { deleteEntry, insertEntry, mediaAlreadyLogged } = await import("../lib/entries");
+const { deleteEntry, insertEntry, judge, languageContext, mediaAlreadyLogged } = await import("../lib/entries");
 const { updateConnection } = await import("../lib/connections");
-const { changeRule, resolve } = await import("../lib/review");
+const { changeRule, changeSubtitleRule, resolve, reviewCount, reviewGroups } = await import("../lib/review");
 const { choices, DAY, dashboard, setCounting } = await import("../lib/stats");
 const { readHistory } = await import("../lib/history");
 const { localDay } = await import("../lib/time");
@@ -252,6 +252,65 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     assert.deepEqual(await rules(), [{ action: "skip" }]);
     await answer("skipped", "count", null);
     assert.deepEqual(await rules(), []);
+  });
+
+  it("asks which subtitles were on when nobody knows, while the time counts", async () => {
+    const id = await auth.createAccount({ username: "asking", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], invite: await auth.createInvite(userId, null) });
+    const session = await auth.startVerifiedSession(id, "");
+    const japanese = [{ language: "jpn", title: null, selected: true }];
+    const watch = async (series: string, more: Partial<Observed> = {}, external_id: string | null = null) => {
+      const item = show({ series, title: "S1", library: "Anime", tracks: japanese, subtitleLanguage: null, ...more });
+      return transaction(async (db) => insertEntry(db, id, { ...judge(item, await languageContext(id, null)), category: item.category, title: item.title, source: "player", occurred_at: new Date(), seconds: 600, external_id }, "grow"));
+    };
+    const subtitles = async () => (await query<{ series: string; subtitle_language: string | null; status: string }>("SELECT series, subtitle_language, status FROM entries WHERE user_id = $1 ORDER BY created_at, id", [id])).map((e) => `${e.series} ${e.subtitle_language} ${e.status}`);
+    const answer = (name: string, more: object) => resolve(id, { status: "logged", source: "player", name, library: "Anime", ...more });
+
+    await watch("Known", { subtitleLanguage: "none" });
+    await watch("Radio", { category: "listening" });
+    assert.equal(await reviewCount(id), 0, "only videos have subtitles, and these are known");
+    await watch("One"); await watch("One"); await watch("Two"); await watch("Three");
+    assert.equal(await reviewCount(id), 4);
+    assert.deepEqual((await reviewGroups(id, "review")).map((g) => [g.name, g.status, g.count, g.title]).sort(), [["One", "logged", 2, "S1"], ["Three", "logged", 1, "S1"], ["Two", "logged", 1, "S1"]]);
+    assert.equal((await dashboard((await auth.userForSession(session))!, null, 7)).today.watching, 3000, "all of them count");
+
+    // Switched off, nobody is asked. The questions come back with the switch.
+    await query("UPDATE users SET ask_subtitles = false WHERE id = $1", [id]);
+    assert.deepEqual([await reviewCount(id), (await reviewGroups(id, "review")).length], [0, 0]);
+    await query("UPDATE users SET ask_subtitles = true WHERE id = $1", [id]);
+
+    await assert.rejects(answer("One", { subtitles: "" }), /Choose which/);
+    assert.equal(await answer("One", { subtitles: "en" }), 2);
+    await assert.rejects(answer("One", { subtitles: "en" }), /already answered/);
+    assert.equal(await answer("Two", { action: "dismiss", remember: "series" }), 1);
+    assert.deepEqual([await reviewCount(id), (await subtitles()).slice(2)], [1, ["One en logged", "One en logged", "Two null logged", "Three null logged"]], "a dismissed one stays unknown and counts");
+    await watch("One"); await watch("Two");
+    assert.equal(await reviewCount(id), 3, "nothing was to be remembered");
+
+    // A library settles what waits in it, and everything from it after that.
+    assert.equal(await answer("One", { subtitles: "none", remember: "library" }), 3);
+    await watch("Four"); await watch("Five", { subtitleLanguage: "en" }); await watch("Six", { library: "Films" });
+    assert.deepEqual([await reviewCount(id), (await subtitles()).slice(-3)], [1, ["Four none logged", "Five en logged", "Six null logged"]]);
+    const [rule] = await query<{ id: string }>("SELECT id FROM subtitle_rules WHERE user_id = $1", [id]);
+    assert.equal(await changeSubtitleRule(userId, rule!.id, "ja"), false, "somebody else's");
+    assert.equal(await changeSubtitleRule(id, rule!.id, "ja"), true);
+    await watch("Seven");
+    assert.equal((await subtitles()).at(-1), "Seven ja logged");
+
+    // A player that starts before its subtitles have loaded says so a little later.
+    await watch("Eight", { library: "Films" }, "player:late"); await watch("Eight", { library: "Films", subtitleLanguage: "ja" }, "player:late"); await watch("Eight", { library: "Films", subtitleLanguage: "en" }, "player:late");
+    assert.deepEqual([await reviewCount(id), (await subtitles()).at(-1)], [1, "Eight ja logged"]);
+  });
+  it("asks for the subtitles once the language is known, and dismisses without remembering", async () => {
+    const id = await auth.createAccount({ username: "dismissing", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], invite: await auth.createInvite(userId, null) });
+    const add = (series: string) => transaction((db) => insertEntry(db, id, { status: "review", category: "watching", title: "S1", series, source: "netflix", occurred_at: new Date(), seconds: 600, asks_subtitles: true }));
+    const waiting = async () => (await reviewGroups(id, "review")).map((g) => `${g.name} ${g.status}`).sort();
+    await add("Dark"); await add("Alice");
+    assert.deepEqual(await waiting(), ["Alice review", "Dark review"]);
+    await resolve(id, { status: "review", source: "netflix", name: "Alice", action: "count", language: "ja", remember: "series" });
+    assert.deepEqual(await waiting(), ["Alice logged", "Dark review"]);
+    assert.equal(await resolve(id, { status: "review", source: "netflix", name: "Dark", action: "dismiss", remember: "series" }), 1);
+    assert.deepEqual([await waiting(), (await reviewGroups(id, "skipped")).map((g) => [g.name, g.reason])], [["Alice logged"], [["Dark", "Dismissed in Review."]]]);
+    assert.deepEqual(await query("SELECT value FROM language_rules WHERE user_id = $1", [id]), [{ value: "Alice" }]);
   });
 
   it("runs the whole two-factor flow, with each code usable once", async () => {

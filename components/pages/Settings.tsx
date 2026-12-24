@@ -27,7 +27,9 @@ import { useSaver } from "../useSaver";
 import { VesselPicker } from "../Vessel";
 
 export type Token = { id: string; name: string; last_used: string | null };
-export type Rule = { id: string; scope: string; value: string; action: string; language: string | null; connection: string | null };
+type Remembering = { id: string; scope: string; value: string; connection: string | null };
+export type Rule = Remembering & { action: string; language: string | null };
+export type SubtitleChoice = Remembering & { language: string };
 export type Member = { id: string; username: string; is_admin: boolean; mfa: boolean; password: boolean };
 
 const stack = { display: "grid", gap: 12 } as const;
@@ -87,13 +89,14 @@ export function Learning({ user }: { user: User }) {
 }
 
 /** Which places add to the time, down to the way they are used, so that music can be left out while podcasts from the same app stay. */
-export function Counting({ choices, show, english }: { choices: Choice[]; show: boolean; english: boolean }) {
+export function Counting({ choices, show, english, asks }: { choices: Choice[]; show: boolean; english: boolean; asks: boolean }) {
   const [list, setList] = useState(choices);
   const [shown, setShown] = useState(show);
   const [englishCounts, setEnglishCounts] = useState(english);
+  const [asking, setAsking] = useState(asks);
   // Only what changed is sent, so a page left open cannot undo what was chosen on another device.
   const unsent = useRef<Choice[]>([]);
-  const unsentRest = useRef<{ show_uncounted?: boolean; count_english_subtitles?: boolean }>({});
+  const unsentRest = useRef<{ show_uncounted?: boolean; count_english_subtitles?: boolean; ask_subtitles?: boolean }>({});
   const { save, error } = useSaver(async () => {
     const counting = unsent.current, rest = unsentRest.current;
     unsent.current = [];
@@ -136,10 +139,20 @@ export function Counting({ choices, show, english }: { choices: Choice[]; show: 
         </ul>
       </Card>
       <Card style={{ padding: "6px 16px" }}>
-        <label className="switch-row">
-          <span>Videos with English{"\u00a0"}subtitles</span>
-          <input type="checkbox" role="switch" className="switch" checked={englishCounts} onChange={(e) => { setEnglishCounts(e.target.checked); unsentRest.current.count_english_subtitles = e.target.checked; save(undefined); }} />
-        </label>
+        <ul className="switches">
+          <li>
+            <label className="switch-row">
+              <span>Videos with English{"\u00a0"}subtitles</span>
+              <input type="checkbox" role="switch" className="switch" checked={englishCounts} onChange={(e) => { setEnglishCounts(e.target.checked); unsentRest.current.count_english_subtitles = e.target.checked; save(undefined); }} />
+            </label>
+          </li>
+          <li>
+            <label className="switch-row">
+              <span>Ask about unknown{"\u00a0"}subtitles<span style={{ display: "block", fontSize: 13, color: C.muted }}>In Review, when a source does not{"\u00a0"}say</span></span>
+              <input type="checkbox" role="switch" className="switch" checked={asking} onChange={(e) => { setAsking(e.target.checked); unsentRest.current.ask_subtitles = e.target.checked; save(undefined); }} />
+            </label>
+          </li>
+        </ul>
       </Card>
       <Card style={{ padding: "6px 16px" }}>
         <label className="switch-row">
@@ -432,30 +445,50 @@ Content-Type: application/json
 /** What a row that does not open says: a name, and what is known about it underneath. */
 const Facts = ({ name, facts }: { name: ReactNode; facts: ReactNode }) => <span className="facts"><span>{name}</span>{facts && <small>{facts}</small>}</span>;
 
-export function Rules({ rules, languages }: { rules: Rule[]; languages: string[] }) {
+/** Answers Zuke remembers, each with what it says and a way to forget it. `path` is where they are changed. */
+function Remembered({ path, title, rules, label, value, options }: { path: string; title?: string; rules: Remembering[]; label: (name: string) => string; value: (id: string) => string; options: (id: string) => ReactNode }) {
   const router = useRouter();
   const { busy, error, run } = useAction();
-  const change = (id: string, choice: string) => run(async () => { await api(`rules/${id}`, { method: "PATCH", body: { choice } }); router.refresh(); });
-  if (rules.length === 0) return <Card><Empty>None yet. When the audio language of a show is unclear, Zuke asks once and remembers the answer here.</Empty></Card>;
   return (
-    <Card style={{ padding: "4px 16px" }}>
+    <Card title={title} style={{ padding: title ? "16px 16px 4px" : "4px 16px" }}>
       <ul className="rows first-plain">
         {rules.map((r) => (
           <li key={r.id} className="fixed-row">
             <Facts name={r.value} facts={r.scope === "library" && `Whole library${r.connection ? ` on\u00a0${r.connection}` : ""}`} />
             <span className="plain-select" style={{ fontSize: 14 }}>
-              <select aria-label={`What ${r.value} counts as`} disabled={busy} value={r.action === "skip" ? "skip" : r.language ?? ""} onChange={(e) => change(r.id, e.target.value)}>
-                {/* A language no longer being learned stays visible, so the list says what the rule does now. */}
-                {[...languages, ...(r.language && !languages.includes(r.language) ? [r.language] : [])].map((l) => <option key={l} value={l} disabled={!languages.includes(l)}>{languageName(l)}</option>)}
-                <option value="skip">Not counted</option>
-              </select>
+              <select aria-label={label(r.value)} disabled={busy} value={value(r.id)} onChange={(e) => { const choice = e.target.value; void run(async () => { await api(`${path}/${r.id}`, { method: "PATCH", body: { choice } }); router.refresh(); }); }}>{options(r.id)}</select>
             </span>
-            <Actions tools={<RemoveTool verb="Forget" of={r.value} disabled={busy} onRemove={() => void run(async () => { await api(`rules/${r.id}`, { method: "DELETE" }); router.refresh(); })} />} />
+            <Actions tools={<RemoveTool verb="Forget" of={r.value} disabled={busy} onRemove={() => void run(async () => { await api(`${path}/${r.id}`, { method: "DELETE" }); router.refresh(); })} />} />
           </li>
         ))}
       </ul>
       {error && <Notice tone="error">{error}</Notice>}
     </Card>
+  );
+}
+
+export function Rules({ rules, subtitles, languages }: { rules: Rule[]; subtitles: SubtitleChoice[]; languages: string[] }) {
+  if (rules.length + subtitles.length === 0) return <Card><Empty>None yet. When the audio language of a show is unclear, Zuke asks once and remembers the answer here.</Empty></Card>;
+  const rule = new Map(rules.map((r) => [r.id, r])), subtitle = new Map(subtitles.map((r) => [r.id, r.language]));
+  return (
+    <div className="columns">
+      {rules.length > 0 && (
+        <Remembered path="rules" rules={rules} label={(name) => `What ${name} counts as`} value={(id) => { const { action, language } = rule.get(id)!; return action === "skip" ? "skip" : language ?? ""; }} options={(id) => {
+          const { language } = rule.get(id)!;
+          return (
+            <>
+              {/* A language no longer being learned stays visible, so the list says what the rule does now. */}
+              {[...languages, ...(language && !languages.includes(language) ? [language] : [])].map((l) => <option key={l} value={l} disabled={!languages.includes(l)}>{languageName(l)}</option>)}
+              <option value="skip">Not counted</option>
+            </>
+          );
+        }} />
+      )}
+      {subtitles.length > 0 && (
+        <Remembered path="subtitle-rules" title="Subtitles" rules={subtitles} label={(name) => `Subtitles of ${name}`} value={(id) => subtitle.get(id)!}
+          options={(id) => [...new Set(["none", ...languages, "en", subtitle.get(id)!])].map((l) => <option key={l} value={l}>{l === "none" ? "None" : languageName(l)}</option>)} />
+      )}
+    </div>
   );
 }
 

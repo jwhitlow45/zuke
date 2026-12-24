@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { Decks } from "@/components/pages/Decks";
-import { Counting, Highlights, NoPassword, Password, People, Rules, SignOut, SingleSignOn, Time, TodayRange, Tokens, TwoFactor, type Member, type Rule, type Token } from "@/components/pages/Settings";
+import { Counting, Highlights, NoPassword, Password, People, Rules, SignOut, SingleSignOn, Time, TodayRange, Tokens, TwoFactor, type Member, type Rule, type SubtitleChoice, type Token } from "@/components/pages/Settings";
 import { SettingsFrame } from "@/components/SettingsFrame";
 import { Shell } from "@/components/Shell";
 import { shownName } from "@/components/ssoNotice";
@@ -66,19 +66,20 @@ const SECTIONS: Record<string, Section> = {
   counting: {
     title: "What counts", note: <>Turn off what should not count towards your goal and totals, such as{"\u00a0"}music. It{"\u00a0"}stays in{"\u00a0"}History.</>,
     show: async (user) => {
-      const [list, settings] = await Promise.all([choices(user.id), one<{ show_uncounted: boolean; count_english_subtitles: boolean }>("SELECT show_uncounted, count_english_subtitles FROM users WHERE id = $1", [user.id])]);
-      return <Counting choices={list} show={settings!.show_uncounted} english={settings!.count_english_subtitles} />;
+      const [list, settings] = await Promise.all([choices(user.id), one<{ show_uncounted: boolean; count_english_subtitles: boolean; ask_subtitles: boolean }>("SELECT show_uncounted, count_english_subtitles, ask_subtitles FROM users WHERE id = $1", [user.id])]);
+      return <Counting choices={list} show={settings!.show_uncounted} english={settings!.count_english_subtitles} asks={settings!.ask_subtitles} />;
     },
   },
   choices: {
     title: "Language choices", note: "The language Zuke uses when a show does not say what language it is in. If you switch to a dubbed audio track, that time won't count.",
-    show: async (user) => (
-      <Rules rules={await query<Rule>(
-        `SELECT r.id, r.scope, r.value, r.action, r.language, c.name AS connection FROM language_rules r LEFT JOIN connections c ON c.id = r.connection_id
-         WHERE r.user_id = $1 ORDER BY r.scope, lower(r.value)`,
-        [user.id],
-      )} languages={user.languages.map((l) => l.language)} />
-    ),
+    show: async (user) => {
+      const from = (table: string) => `FROM ${table} r LEFT JOIN connections c ON c.id = r.connection_id WHERE r.user_id = $1 ORDER BY r.scope, lower(r.value)`;
+      const [rules, subtitles] = await Promise.all([
+        query<Rule>(`SELECT r.id, r.scope, r.value, r.action, r.language, c.name AS connection ${from("language_rules")}`, [user.id]),
+        query<SubtitleChoice>(`SELECT r.id, r.scope, r.value, r.language, c.name AS connection ${from("subtitle_rules")}`, [user.id]),
+      ]);
+      return <Rules rules={rules} subtitles={subtitles} languages={user.languages.map((l) => l.language)} />;
+    },
   },
   people: {
     title: "People", note: "Everyone has their own log. Nobody else can see it.",

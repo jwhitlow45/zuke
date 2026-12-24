@@ -5,6 +5,7 @@ import { addUpPlaces, NAMED_BY_LIBRARY, partOf, placeLabel, placeOf, samePart, S
 import { InvalidInput } from "./entries";
 import { addDays, localDay } from "./time";
 import { bars } from "./bars";
+import { reviewCount } from "./review";
 
 /** Everything the dashboard shows, computed from the entries table on each request. */
 
@@ -188,7 +189,7 @@ export async function dashboard(user: User, language: string | null, range: Rang
     ),
     named("COALESCE(series, title)", shown),
     named("COALESCE(subtitle_language, 'unknown')", `AND category = 'watching' AND ${COUNTS}`),
-    one<{ n: number }>("SELECT count(*)::int AS n FROM entries WHERE user_id = $1 AND status = 'review'", [user.id]),
+    reviewCount(user.id),
     query<{ item: { title: string; series: string | null; library: string | null }; source: string; seconds: number; playing: boolean }>(
       `SELECT l.item, c.type AS source, l.seconds, l.playing FROM live_sessions l JOIN connections c ON c.id = l.connection_id
        WHERE c.user_id = $1 AND l.last_seen_at > now() - interval '45 seconds' ORDER BY l.started_at DESC`,
@@ -228,7 +229,7 @@ export async function dashboard(user: User, language: string | null, range: Rang
     longestStreak: longest,
     ...sliceOf(() => true),
     slices: Object.fromEntries([...used].map((key) => [key, sliceOf((day) => barOf.get(day) === key)])),
-    reviewCount: review?.n ?? 0,
+    reviewCount: review,
     nowPlaying: live.map((l) => ({ title: l.item.title, series: l.item.series, place: placeLabel({ source: l.source, library: l.item.library }), seconds: Math.round(l.seconds), playing: l.playing })),
   };
 }

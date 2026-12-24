@@ -289,7 +289,7 @@ function FilterSheet({ filter, totals, options, languages, onClose }: { filter: 
 }
 
 export type Group = {
-  status: string; source: string; name: string; library: string | null; connection_id: string | null; language: string | null;
+  status: string; source: string; name: string; title: string | null; library: string | null; connection_id: string | null; language: string | null;
   tagged_language: string | null; reason: string | null; count: number; seconds: number;
 };
 
@@ -298,19 +298,21 @@ export function Review({ groups, languages, skipped }: { groups: Group[]; langua
     <Card><Quiet full={!skipped}>{skipped ? "Nothing has been skipped in the past two weeks." : "All checked."}</Quiet></Card>
   ) : (
     <div className="columns">
-      {groups.map((g) => <ReviewCard key={[g.source, g.name, g.library, g.language, g.tagged_language, g.connection_id].join("|")} group={g} languages={languages} skipped={skipped} />)}
+      {groups.map((g) => <ReviewCard key={[g.status, g.source, g.name, g.library, g.language, g.tagged_language, g.connection_id].join("|")} group={g} languages={languages} skipped={skipped} />)}
     </div>
   );
 }
 
 function ReviewCard({ group: g, languages, skipped }: { group: Group; languages: string[]; skipped: boolean }) {
   const router = useRouter();
+  // The language is known, and the time counts already.
+  const asksSubtitles = g.status === "logged";
   const guess = g.language && languages.includes(g.language) ? g.language : languages[0]!;
-  const [remember, setRemember] = useState<"none" | "series" | "library">("series");
+  const [remember, setRemember] = useState<"none" | "series" | "library">(asksSubtitles ? "none" : "series");
   const { busy, error, run } = useAction();
-  const answer = (action: "count" | "skip", language?: string) =>
+  const answer = (choice: { action: "count" | "skip" | "dismiss"; language?: string } | { subtitles: string }) =>
     run(async () => {
-      await api("review", { body: { status: g.status, source: g.source, name: g.name, library: g.library, connection_id: g.connection_id, action, language, remember: remember === "none" ? null : remember } });
+      await api("review", { body: { status: g.status, source: g.source, name: g.name, library: g.library, connection_id: g.connection_id, ...choice, remember: remember === "none" ? null : remember } });
       router.refresh();
     });
   // The best guess comes first and stands out. The rest are there for when it is wrong.
@@ -322,23 +324,38 @@ function ReviewCard({ group: g, languages, skipped }: { group: Group; languages:
         <strong style={{ fontVariantNumeric: "tabular-nums" }}>{duration(g.seconds)}</strong>
       </div>
       <p style={{ color: C.muted, fontSize: 14 }}>{[placeLabel(g), !NAMED_BY_LIBRARY.includes(g.source) && g.library, plural(g.count, "session")].filter(Boolean).join(" · ")}</p>
-      {g.reason && <p style={{ marginTop: 6, fontSize: 15 }}>{g.reason}</p>}
-      <div role="group" aria-label="Count as" className="answers">
-        <span aria-hidden style={{ color: C.muted, fontSize: 14, whiteSpace: "nowrap" }}>Count as</span>
-        {ordered.map((l, i) => <button type="button" key={l} className={i === 0 ? "button small primary" : "button small"} disabled={busy} aria-label={`Count as ${languageName(l)}`} onClick={() => answer("count", l)}>{languageName(l)}</button>)}
-        {!skipped && <Action disabled={busy} style={{ marginLeft: "auto" }} onClick={() => answer("skip")}>Skip</Action>}
+      {asksSubtitles ? (
+        <>
+          {g.title && g.title !== g.name && <p style={{ marginTop: 6, fontSize: 15, overflowWrap: "anywhere" }}>{g.title}</p>}
+          <div role="group" aria-label="Which subtitles were on" className="answers">
+            <span aria-hidden style={{ color: C.muted, fontSize: 14, whiteSpace: "nowrap" }}>Subtitles</span>
+            {["none", ...new Set([...languages, "en"])].map((l) => <button type="button" key={l} className="button small" disabled={busy} onClick={() => answer({ subtitles: l })}>{l === "none" ? "None" : languageName(l)}</button>)}
+          </div>
+        </>
+      ) : (
+        <>
+          {g.reason && <p style={{ marginTop: 6, fontSize: 15 }}>{g.reason}</p>}
+          <div role="group" aria-label="Count as" className="answers">
+            <span aria-hidden style={{ color: C.muted, fontSize: 14, whiteSpace: "nowrap" }}>Count as</span>
+            {ordered.map((l, i) => <button type="button" key={l} className={i === 0 ? "button small primary" : "button small"} disabled={busy} aria-label={`Count as ${languageName(l)}`} onClick={() => answer({ action: "count", language: l })}>{languageName(l)}</button>)}
+            {!skipped && <Action disabled={busy} style={{ marginLeft: "auto" }} onClick={() => answer({ action: "skip" })}>Skip</Action>}
+          </div>
+        </>
+      )}
+      <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "4px 0 -10px" }}>
+        <label style={{ display: "flex", flex: 1, alignItems: "center", gap: 6, fontSize: 14, color: C.muted, minWidth: 0 }}>
+          <span style={{ flex: "none" }}>Next time</span>
+          <span className="plain-select" style={{ fontSize: 14 }}>
+            <select value={remember} onChange={(e) => setRemember(e.target.value as typeof remember)}>
+              <option value="series">do the same for {g.name.length > 40 ? `${g.name.slice(0, 40)}…` : g.name}</option>
+              {/* One answer for all songs would count every later song as this language, even one titled in another script. */}
+              {g.library && g.library !== SPOTIFY_MUSIC && <option value="library">do the same for everything {g.source === "browser" ? "on" : "in"} {g.library}</option>}
+              <option value="none">ask again</option>
+            </select>
+          </span>
+        </label>
+        {!skipped && <Action disabled={busy} onClick={() => answer({ action: "dismiss" })}>Dismiss</Action>}
       </div>
-      <label style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8, fontSize: 14, color: C.muted, minWidth: 0 }}>
-        <span style={{ flex: "none" }}>Next time</span>
-        <span className="plain-select" style={{ fontSize: 14 }}>
-          <select value={remember} onChange={(e) => setRemember(e.target.value as typeof remember)}>
-            <option value="series">do the same for {g.name.length > 40 ? `${g.name.slice(0, 40)}…` : g.name}</option>
-            {/* One answer for all songs would count every later song as this language, even one titled in another script. */}
-            {g.library && g.library !== SPOTIFY_MUSIC && <option value="library">do the same for everything {g.source === "browser" ? "on" : "in"} {g.library}</option>}
-            <option value="none">ask again</option>
-          </select>
-        </span>
-      </label>
       {error && <div style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></div>}
     </Card>
   );

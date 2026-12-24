@@ -1,5 +1,5 @@
 import type { Playing } from "../live";
-import type { Rule } from "../decide";
+import type { Rule, SubtitleRule } from "../decide";
 import type { NewEntry, Observed, OnDuplicate } from "../entries";
 import type { SavedWord } from "../cards";
 import type { Line } from "../transcripts";
@@ -62,7 +62,7 @@ export type Discovery = {
   noteTypes?: string[];
 };
 
-export type PollContext = { targets: string[]; rules: Rule[]; timezone: string; dayStartHour: number };
+export type PollContext = { targets: string[]; rules: Rule[]; subtitles?: SubtitleRule[]; timezone: string; dayStartHour: number };
 
 /** One thing in a media server's library. */
 export type LibraryItem = {

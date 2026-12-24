@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS users (
 ALTER TABLE users ADD COLUMN IF NOT EXISTS show_uncounted BOOLEAN NOT NULL DEFAULT false;
 -- Videos in another language with English subtitles stay in the log, but only count if this is on.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS count_english_subtitles BOOLEAN NOT NULL DEFAULT true;
+-- Whether Review asks about videos with unknown subtitles.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS ask_subtitles BOOLEAN NOT NULL DEFAULT true;
 -- How many days Today shows when its address names none.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS today_range INT NOT NULL DEFAULT 7 CHECK (today_range IN (7, 30, 90, 365));
 -- Colors of the app. Theme names are in lib/themes.ts, and appearance is light, dark, or as the device is set.
@@ -187,6 +189,8 @@ ALTER TABLE entries ADD COLUMN IF NOT EXISTS reported INTEGER;
 ALTER TABLE entries ADD COLUMN IF NOT EXISTS site TEXT;
 -- Skipped because another language was picked on purpose, not because of a wrong tag. Null when nobody knows.
 ALTER TABLE entries ADD COLUMN IF NOT EXISTS dub BOOLEAN;
+-- A video whose source did not say which subtitles were on, so Review asks. Off once somebody answered or dismissed it.
+ALTER TABLE entries ADD COLUMN IF NOT EXISTS asks_subtitles BOOLEAN NOT NULL DEFAULT false;
 -- Links and the followed playlist used to share the name of an imported history.
 UPDATE entries SET source = CASE WHEN external_id LIKE 'youtube-playlist:%' THEN 'youtube-playlist' ELSE 'link' END
   WHERE source = 'youtube' AND external_id IS DISTINCT FROM NULL AND external_id NOT LIKE 'youtube-import:%';
@@ -242,6 +246,21 @@ CREATE TABLE IF NOT EXISTS language_rules (
   CHECK (action = 'skip' OR language IS NOT NULL)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS language_rules_idx ON language_rules
+  (user_id, scope, lower(value), COALESCE(connection_id, '00000000-0000-0000-0000-000000000000'));
+
+-- Which subtitles to assume when a source does not say. A table of its own, because one show can have both kinds of answer.
+CREATE TABLE IF NOT EXISTS subtitle_rules (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id       UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  -- Null applies to every source.
+  connection_id UUID REFERENCES connections(id) ON DELETE CASCADE,
+  scope         TEXT NOT NULL CHECK (scope IN ('series', 'library')),
+  value         TEXT NOT NULL,
+  -- A language code, or 'none' for no subtitles.
+  language      TEXT NOT NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS subtitle_rules_idx ON subtitle_rules
   (user_id, scope, lower(value), COALESCE(connection_id, '00000000-0000-0000-0000-000000000000'));
 
 -- Playback in progress. In the database rather than in memory so restarting the

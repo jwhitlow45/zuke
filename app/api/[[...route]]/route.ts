@@ -19,7 +19,7 @@ import { lookupLink } from "@/lib/links";
 import { applySubtitles, browse, joinStream, mediaTranscript, picture, resetSubtitles, shiftSubtitles, startStream, streamPart, subtitleChoices } from "@/lib/media";
 import { placeOf, type Origin } from "@/lib/places";
 import { recordWatching } from "@/lib/player";
-import { changeRule, resolve } from "@/lib/review";
+import { changeRule, changeSubtitleRule, resolve } from "@/lib/review";
 import { clearSessionCookie, clientInfo, currentUser, rememberTheme, rememberVessel, safeReturn, sessionToken, setSessionCookie, setSsoCookie, takeSsoCookie } from "@/lib/session";
 import { finishSso, linkIdentity, readFlow, signInWithIdentity, SsoFailed, ssoConfig, startSso, unlinkIdentity } from "@/lib/sso";
 import { isAppearance, isGraph, isTheme } from "@/lib/themes";
@@ -182,8 +182,8 @@ async function runImport(kind: string | undefined, req: NextRequest, user: auth.
       return json({ added: await bulkInsert(user.id, await withoutExported(user.id, readZukeCsv((await exported(req, /\.csv$/i, "CSV file"))[0]!, targets, user.timezone))) });
     case "netflix": {
       const profile = req.nextUrl.searchParams.get("profile");
-      const { rules } = await languageContext(user.id, null);
-      const { entries, profiles } = readNetflixCsv((await exported(req, /ViewingActivity\.csv$/i, "ViewingActivity.csv"))[0]!, profile, sinceDate(req, user), targets, rules);
+      const { rules, subtitles } = await languageContext(user.id, null);
+      const { entries, profiles } = readNetflixCsv((await exported(req, /ViewingActivity\.csv$/i, "ViewingActivity.csv"))[0]!, profile, sinceDate(req, user), targets, rules, subtitles);
       // A household shares one file, so ask rather than import everyone's viewing.
       if (!profile && profiles.length > 1) return json({ profiles });
       return json({ added: await bulkInsert(user.id, await withoutSeen(user.id, entries)), review: entries.some((e) => e.status === "review") });
@@ -275,6 +275,7 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       if (body.counting !== undefined) await setCounting(user.id, body.counting);
       if (typeof body.show_uncounted === "boolean") await query("UPDATE users SET show_uncounted = $2 WHERE id = $1", [user.id, body.show_uncounted]);
       if (typeof body.count_english_subtitles === "boolean") await query("UPDATE users SET count_english_subtitles = $2 WHERE id = $1", [user.id, body.count_english_subtitles]);
+      if (typeof body.ask_subtitles === "boolean") await query("UPDATE users SET ask_subtitles = $2 WHERE id = $1", [user.id, body.ask_subtitles]);
       if (typeof body.highlight_everywhere === "boolean") await query("UPDATE users SET highlight_everywhere = $2 WHERE id = $1", [user.id, body.highlight_everywhere]);
       if (body.today_range !== undefined) {
         if (!isRange(body.today_range)) throw new InvalidInput("Choose 7, 30, or 90 days, or a year.");
@@ -479,7 +480,9 @@ async function ingest(body: Body, user: auth.User): Promise<Response> {
   }
   const entry = parseEntry({ source: "api", ...input }, targets);
   const externalId = entry.external_id ? `api:${entry.external_id}` : null;
-  const id = await transaction((db) => insertEntry(db, user.id, { ...entry, external_id: externalId }, "set"));
+  // The form offers "Not sure". A shortcut has nobody to ask, so Review does.
+  const asks_subtitles = entry.category === "watching" && input.subtitle_language === undefined;
+  const id = await transaction((db) => insertEntry(db, user.id, { ...entry, asks_subtitles, external_id: externalId }, "set"));
   return json({ id, title: entry.title, minutes: Math.round(entry.seconds / 60), language: entry.language, message: `Logged ${duration(entry.seconds)}: ${entry.title}` }, 201);
 }
 
@@ -596,13 +599,14 @@ export async function PATCH(req: NextRequest, context: Context) {
       return ok();
     }
     if (area === "rules") return (await changeRule(user.id, id, body.choice, user.languages.map((l) => l.language))) ? ok() : notFound();
+    if (area === "subtitle-rules") return (await changeSubtitleRule(user.id, id, body.choice)) ? ok() : notFound();
     if (area === "entries") {
       const kept = body.keep_seconds === true;
       const e = parseEntry(body, user.languages.map((l) => l.language), kept);
       const rows = await query(
         // Remembers what its source had reported, so the next report adds to the corrected time and does not replace it.
         // Time nobody touched stays as it is now, since something still playing has grown past what the form was opened with.
-        `UPDATE entries SET status = 'logged', reported = COALESCE(reported, seconds), title = $3, series = $4, category = $5, language = $6, seconds = CASE WHEN $13 THEN seconds ELSE $7 END, occurred_at = $8, subtitle_language = $9, url = $10, notes = $11, site = $12,
+        `UPDATE entries SET status = 'logged', reported = COALESCE(reported, seconds), title = $3, series = $4, category = $5, language = $6, seconds = CASE WHEN $13 THEN seconds ELSE $7 END, occurred_at = $8, subtitle_language = $9, asks_subtitles = false, url = $10, notes = $11, site = $12,
            language_reason = CASE WHEN language IS DISTINCT FROM $6 AND language_reason IS NOT NULL THEN 'Set by hand.' ELSE language_reason END
          WHERE id::text = $1 AND user_id = $2 RETURNING id`,
         [id, user.id, e.title, e.series, e.category, e.language, Math.round(e.seconds), e.occurred_at, e.subtitle_language, e.url, e.notes, e.site, kept],
@@ -624,6 +628,8 @@ export async function DELETE(req: NextRequest, context: Context) {
         return ok();
       case "rules":
         return (await query("DELETE FROM language_rules WHERE id::text = $1 AND user_id = $2 RETURNING id", [id, user.id])).length ? ok() : notFound();
+      case "subtitle-rules":
+        return (await query("DELETE FROM subtitle_rules WHERE id::text = $1 AND user_id = $2 RETURNING id", [id, user.id])).length ? ok() : notFound();
       case "words":
         if (!(await removeWord(user.id, id ?? ""))) return notFound();
         after(() => sendWordsNow(user.id));

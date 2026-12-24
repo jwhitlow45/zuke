@@ -1,6 +1,6 @@
 import { isUtf8 } from "node:buffer";
 import { InvalidInput, judge, LIMITS, parseEntry, type NewEntry } from "./entries";
-import type { Rule } from "./decide";
+import type { Rule, SubtitleRule } from "./decide";
 import { languageOfScript } from "./languages";
 import { SPOTIFY_MUSIC, SPOTIFY_PODCASTS } from "./places";
 import { SPOTIFY_SONGS } from "./sources/spotify";
@@ -134,7 +134,7 @@ export function readZukeCsv(text: string, targets: string[], timezone: string): 
  * It has real watch times but no audio language, so everything lands in review
  * grouped by show, where one answer settles the whole series.
  */
-export function readNetflixCsv(text: string, profile: string | null, since: Date, targets: string[], rules: Rule[]): { entries: NewEntry[]; profiles: string[] } {
+export function readNetflixCsv(text: string, profile: string | null, since: Date, targets: string[], rules: Rule[], subtitles: SubtitleRule[] = []): { entries: NewEntry[]; profiles: string[] } {
   const rows = parseCsv(text);
   const first = rows[0];
   if (!first || !("start time" in first) || !("duration" in first)) {
@@ -153,7 +153,7 @@ export function readNetflixCsv(text: string, profile: string | null, since: Date
     const title = (r.title ?? "Untitled").slice(0, LIMITS.title);
     const parts = title.split(/:\s(?=Season|Part|Volume|Chapter|Series|Limited|Episode|シーズン)/i);
     const series = (parts.length > 1 ? parts[0]! : title).slice(0, LIMITS.series);
-    const verdict = judge({ category: "watching", title, series, library: null, url: null, tracks: [], originalLanguage: languageOfScript(title), subtitleLanguage: null, mediaRef: {} }, { targets, rules });
+    const verdict = judge({ category: "watching", title, series, library: null, url: null, tracks: [], originalLanguage: languageOfScript(title), subtitleLanguage: null, mediaRef: {} }, { targets, rules, subtitles });
     if (verdict.status === "skipped") continue;
     entries.push({
       ...verdict, language_reason: verdict.status === "review" ? "Netflix does not say which audio language was played." : verdict.language_reason, category: "watching",
