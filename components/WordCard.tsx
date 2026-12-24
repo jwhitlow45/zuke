@@ -13,6 +13,7 @@ import { ConjugationTable, TableButton } from "./ConjugationTable";
 import { ICON } from "./Icon";
 import { Filling, Soon } from "./Lively";
 import { MarkButton } from "./MarkButton";
+import { Pitch, PitchNote, usePitchNote } from "./Pitch";
 import { useShown } from "./Stage";
 import { Tool } from "./Tools";
 import { Empty, Notice, Readings } from "./ui";
@@ -45,6 +46,7 @@ export function Definition({ results, name, ready, error, language, known, onSav
   const [removing, setRemoving] = useState<number | null>(null);
   /** The word whose conjugation table was opened last. Closed, it stays until it has folded away. */
   const [table, setTable] = useState<number | null>(null);
+  const [pitched, togglePitch] = usePitchNote(results);
   if (error) return <div style={{ paddingRight: CLOSE_ROOM }}><Notice tone="error">{error}</Notice></div>;
   if (!ready) return <Filling size={56} label="The dictionary is still downloading. It takes about a minute the first time." />;
   if (!results) return <Soon><Filling size={56} label="Looking it up" /></Soon>;
@@ -61,13 +63,14 @@ export function Definition({ results, name, ready, error, language, known, onSav
         <li key={r.id} style={first ? { borderTop: `1px solid ${C.line}`, paddingTop: 8 } : undefined}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40, paddingRight: first || below ? 0 : CLOSE_ROOM }}>
             <div className="word-head" lang={language}>
-              <strong style={{ fontSize: 24, lineHeight: 1.25, letterSpacing: 0 }}>{r.word}</strong>
-              {r.reading && <span style={{ fontSize: 16 }}><Readings of={r.reading} /></span>}
+              <strong style={{ fontSize: 24, lineHeight: 1.25, letterSpacing: 0 }}>{r.pitch && !r.reading ? <Pitch kana={r.word} pitch={r.pitch} open={pitched === r.id} onToggle={() => togglePitch(r.id)} /> : r.word}</strong>
+              {r.reading && <span style={{ fontSize: 16 }}>{r.pitch ? <Pitch kana={r.reading} pitch={r.pitch} open={pitched === r.id} onToggle={() => togglePitch(r.id)} /> : <Readings of={r.reading} />}</span>}
             </div>
             {r.forms?.length ? <TableButton open={table === r.id} onToggle={() => setTable(table === r.id ? null : r.id)} /> : null}
             {kept && <MarkButton on={!kept.plain} onClick={() => onMark(kept)} />}
             <SaveButton saved={saved} sure={removing === r.id} onClick={() => { const ask = saved && removing !== r.id; setRemoving(ask ? r.id : null); if (!ask) onSave(r); }} />
           </div>
+          {r.pitch && <Unfold open={pitched === r.id}><PitchNote pitch={r.pitch} language={language} /></Unfold>}
           {r.conjugation ? <Conjugated how={r.conjugation} language={language} /> : r.steps.length > 0 && <p style={{ fontSize: 13, color: C.muted }}><span lang={language}>{r.matched}</span>: {r.steps.join(", ")}</p>}
           {r.forms && <Unfold open={table === r.id}><ConjugationTable tables={r.forms} how={r.conjugation} language={language} /></Unfold>}
           <ol className="senses" style={{ listStyle: "decimal", paddingLeft: 20, marginTop: r.fitting ? 5 : 2, display: "grid", gap: 3, lineHeight: 1.4 }}>

@@ -34,7 +34,7 @@ export function languageToStudy(text: string, hint: string | null, learned: stri
 }
 
 const shown = (r: LookupResult, saved: string[]) => ({
-  id: r.id, word: r.word, reading: r.reading, matched: r.matched, back: r.back ?? 0, steps: r.steps,
+  id: r.id, word: r.word, reading: r.reading, pitch: r.pitch ?? null, matched: r.matched, back: r.back ?? 0, steps: r.steps,
   pieces: r.conjugation?.pieces.map((p) => ({ text: p.text, name: p.form && FORMS[p.form].name })) ?? null,
   senses: r.senses.slice(0, 6).map((s, i) => ({ text: s.glosses.join("; "), about: senseLabels(s).join(", "), here: i < (r.fitting ?? 0) })),
   parts: r.parts ?? null, meaning: cardMeaning(r.senses), saved,

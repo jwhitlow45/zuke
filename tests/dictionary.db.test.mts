@@ -71,6 +71,10 @@ const WORDS = [
   entry(54, [], ["フリー"], { gloss: "free", pos: ["adj-na"] }),
   entry(55, ["武し"], ["たけし"], { gloss: "brave", pos: ["adj-ku"], misc: ["arch"] }),
   entry(56, ["野菜"], ["やさい"], { gloss: "vegetable" }),
+  // With JMdict's own numbers, which is what accents go by.
+  entry(1476410, ["箸"], ["はし"], { gloss: "chopsticks" }),
+  entry(1358280, ["食べる"], ["たべる"], { gloss: "to eat", pos: ["v1"] }),
+  entry(1628530, ["此れ:rK"], ["これ"], { gloss: "this", pos: ["pn"] }),
 ];
 /** The loader takes a short file for a broken one. */
 const filler = Array.from({ length: 100_000 }, (_, i) => entry(1000 + i, [], [`ぬ${i}`], { gloss: "x" }));
@@ -118,6 +122,14 @@ describe("the Japanese dictionary", { skip: !available && "no Postgres on localh
     assert.equal(await said("マグロを食べる"), "鮪/まぐろ: tuna");
     // A reading that goes with another spelling only.
     assert.equal((await tap("液だ")).reading, "つゆ");
+  });
+
+  it("knows the accent of a word in the dictionary form, and only where it is certain", async () => {
+    assert.deepEqual((await tap("箸で")).pitch, { はし: 1 });
+    assert.deepEqual((await tap("食べたい")).pitch, { たべる: 2 });
+    const { word, reading, pitch } = await tap("これは");
+    assert.deepEqual([word, reading, pitch], ["これ", null, { これ: 0 }]);
+    assert.equal((await tap("東京は")).pitch, undefined);
   });
 
   it("knows a word that was saved as a spelling no longer shown", async () => {

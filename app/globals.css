@@ -801,6 +801,14 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
 .word-head { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; column-gap: 10px; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
 .word-head > span > span { display: inline-block; }
 .word-head > span { color: var(--muted); line-height: 1.35; }
+/* Where the voice is high, and a hook where it falls. The line hangs above the kana and takes no room of its own. */
+.pitch { position: relative; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; }
+.pitch::after { content: ""; position: absolute; inset: -14px -10px -14px -14px; }
+.pitch > span { display: inline-block; }
+.high { position: relative; }
+.high::before { content: ""; position: absolute; inset: -.2em 0 auto; height: .38em; border: solid var(--accent); border-width: 1.5px 0 0; border-start-end-radius: 1px; }
+.high[data-falls]::before { border-right-width: 1.5px; }
+.pitch-note { padding: 2px 0 6px; font-size: 13px; line-height: 1.45; color: var(--muted); }
 .one-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
 /* One row of five on any phone, where chips would wrap onto two. */

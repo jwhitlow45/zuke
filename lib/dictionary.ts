@@ -8,6 +8,7 @@ import { classMatches, deinflect, isJapanese, toHiragana } from "./japanese";
 import { fittingFirst, meantHere } from "./particles";
 import { downloadLatest, entriesIn } from "./jmdictRelease";
 import { lost, standsAlone, tokenize, tokenizeLines, units, type Token, type Unit } from "./japaneseWords";
+import { loadPitch } from "./pitchFile";
 import { nameInPieces, readName, TITLES, type Read } from "./names";
 import { loadWiktionary, lookupWiktionary } from "./wiktionary";
 
@@ -18,8 +19,8 @@ import { loadWiktionary, lookupWiktionary } from "./wiktionary";
  * is shown.
  */
 
-/** Goes up when `compact` changes what it keeps, so that a dictionary stored before that is loaded again. */
-const JAPANESE_LOADER = 2;
+/** Goes up when `compact` changes what it keeps or db/pitch.tsv changes, so that a dictionary stored before that is loaded again. */
+const JAPANESE_LOADER = 3;
 
 type Form = { text: string; common: boolean; tags: string[] };
 /** The lists of what it applies to hold "*" where that is everything. */
@@ -37,9 +38,10 @@ export type Sense = { pos: string[]; notes: string[]; glosses: string[]; limits?
  * Only what a lookup shows. The full records are three times the size. `odd`
  * are the spellings and readings that are out of date, irregular, or rare, and
  * `readingOf` has the readings that go with some of the spellings only. The
- * same for a meaning with `kanji` or `kana`.
+ * same for a meaning with `kanji` or `kana`. `pitch` is the accent of the
+ * readings that have a certain one.
  */
-type DictionaryData = { kanji: string[]; kana: string[]; odd?: string[]; readingOf?: Record<string, string[]>; senses: (Sense & { kanji?: string[]; kana?: string[] })[] };
+type DictionaryData = { kanji: string[]; kana: string[]; odd?: string[]; readingOf?: Record<string, string[]>; pitch?: Record<string, number>; senses: (Sense & { kanji?: string[]; kana?: string[] })[] };
 
 /** A word of a phrase as it is written there, its dictionary form, how it was made from that, and what it means there. */
 export type Part = { text: string; word: string; steps: string[]; gloss: string; tapped: boolean };
@@ -50,6 +52,8 @@ export type LookupResult = {
   /** The dictionary form. */
   word: string;
   reading: string | null;
+  /** After which sound of the reading the voice falls, or of the word when it is in kana, and 0 when it does not. Missing where that is not certain. See lib/pitch.ts. */
+  pitch?: Record<string, number>;
   /** Its spellings that are not shown because hardly anybody uses them. It may have been saved as one before. */
   unshown?: string[];
   /** The part of the text that matched. */
@@ -109,7 +113,7 @@ const DIALECTS: Record<string, string> = {
 };
 const GLOSS: Record<string, string> = { literal: "literally: ", figurative: "figuratively: " };
 
-function compact(word: Word): { id: number; common: boolean; data: DictionaryData; terms: string[] } {
+function compact(word: Word, pitch: Record<string, number> | undefined): { id: number; common: boolean; data: DictionaryData; terms: string[] } {
   // Search-only spellings are misspellings and rarities. They are found, but not shown.
   const shown = (forms: Form[]) => forms.filter((f) => !f.tags.includes("sK") && !f.tags.includes("sk")).map((f) => f.text);
   const all = [...word.kanji, ...word.kana].map((f) => f.text);
@@ -122,7 +126,7 @@ function compact(word: Word): { id: number; common: boolean; data: DictionaryDat
     data: {
       kanji: shown(word.kanji),
       kana: shown(word.kana),
-      ...(odd.length && { odd }), ...(word.kanji.length && Object.keys(readingOf).length && { readingOf }),
+      ...(odd.length && { odd }), ...(word.kanji.length && Object.keys(readingOf).length && { readingOf }), ...(pitch && { pitch }),
       senses: word.sense.map((s) => ({
         pos: s.partOfSpeech, notes: [...s.misc, ...s.info], glosses: s.gloss.map((g) => (GLOSS[g.type ?? ""] ?? "") + g.text),
         limits: s.dialect.length ? s.dialect.map((d) => DIALECTS[d] ?? "dialect") : undefined, kanji: some(s.appliesToKanji), kana: some(s.appliesToKana),
@@ -135,6 +139,7 @@ function compact(word: Word): { id: number; common: boolean; data: DictionaryDat
 /** Downloads and loads the dictionary. */
 async function loadJapaneseDictionary(log: (message: string) => void): Promise<void> {
   const { version, file } = await downloadLatest("jmdict-eng", log);
+  const pitches = await loadPitch();
 
   const count = await replaceDictionary({
     language: "ja", loader: JAPANESE_LOADER, least: 100_000,
@@ -153,7 +158,7 @@ async function loadJapaneseDictionary(log: (message: string) => void): Promise<v
       batch = [];
     };
     for await (const word of entriesIn<Word>(file)) {
-      batch.push(compact(word));
+      batch.push(compact(word, pitches.get(Number(word.id))));
       if (batch.length >= 2000) await flush();
     }
     await flush();
@@ -172,7 +177,7 @@ const READINGS_SHOWN = 2;
  * is only shown where the text itself writes it so: それ is not 其れ, nor 東京
  * とうけい. `first` are the readings to put in front.
  */
-function asWritten({ kanji, kana, odd = [], readingOf = {}, senses }: DictionaryData, term: string, first: string[]): Pick<LookupResult, "word" | "reading" | "unshown" | "senses"> {
+function asWritten({ kanji, kana, odd = [], readingOf = {}, pitch = {}, senses }: DictionaryData, term: string, first: string[]): Pick<LookupResult, "word" | "reading" | "pitch" | "unshown" | "senses"> {
   const inKana = kana.includes(term);
   const usual = (form: string) => form === term || !odd.includes(form);
   const reads = (reading: string, spelling: string) => readingOf[reading]?.includes(spelling) ?? true;
@@ -186,8 +191,9 @@ function asWritten({ kanji, kana, odd = [], readingOf = {}, senses }: Dictionary
   const unshown = kanji.filter((k) => !usual(k) || !spelling);
 
   const heard = inKana ? [term, said] : readings;
+  const falls = Object.fromEntries((spelling ? readings : [word]).flatMap((r) => (pitch[r] === undefined ? [] : [[r, pitch[r]]])));
   return {
-    word, reading: readings.join("、") || null, ...(unshown.length && { unshown }),
+    word, reading: readings.join("、") || null, ...(Object.keys(falls).length && { pitch: falls }), ...(unshown.length && { unshown }),
     senses: senses.flatMap(({ kanji: ofWords, kana: ofReadings, limits = [], ...sense }) => {
       // A word written in kana may be any of its spellings, so a meaning that only another one has is shown with that one.
       const otherWord = ofWords && !ofWords.includes(word);
@@ -653,9 +659,9 @@ async function lookupJapanese(text: string, before = ""): Promise<Lookup> {
   const { found, start } = somebody ? { ...tapped, found: somebody.found } : tapped;
   const parts = analysis && found[0] && await partsOf(line, tap, phrase ?? { found: found[0], start }, analysis);
   const all = [...(phrase ? [phrase] : []), ...found.filter((r) => r.id !== phrase?.found.id).map((r) => ({ found: r, start }))];
-  const results = all.slice(0, 12).map(({ found: { id, word, reading, unshown, matched, steps, common, senses, conjugation, fitting }, start }, i) => {
+  const results = all.slice(0, 12).map(({ found: { id, word, reading, pitch, unshown, matched, steps, common, senses, conjugation, fitting }, start }, i) => {
     const inText = place(start, matched.length);
-    return { id, word, reading, ...(unshown && { unshown }), ...inText, steps, common, senses, conjugation, ...(fitting && { fitting }), ...(i === 0 && parts && { parts }) };
+    return { id, word, reading, ...(pitch && { pitch }), ...(unshown && { unshown }), ...inText, steps, common, senses, conjugation, ...(fitting && { fitting }), ...(i === 0 && parts && { parts }) };
   });
   return { results, ...(name && { name }) };
 }
