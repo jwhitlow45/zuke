@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { Episodes, LibraryWatch } from "@/components/pages/Library";
+import { Unanswered } from "@/components/pages/Unanswered";
 import { Watch, WatchHome, WatchList } from "@/components/pages/Watch";
 import { Shell } from "@/components/Shell";
 import { OnStage } from "@/components/Stage";
@@ -9,7 +10,7 @@ import { episodes, listLibraries, viewing } from "@/lib/media";
 import { explainError } from "@/lib/net";
 import { requireUser } from "@/lib/session";
 import type { User } from "@/lib/auth";
-import { lookupVideo } from "@/lib/youtube";
+import { lookupVideo, namedVideo } from "@/lib/youtube";
 import { pageForLink, startSeconds } from "@/lib/youtubeIds";
 import { youtubeBackground } from "@/lib/youtubeSound";
 import { readParams } from "@/lib/params";
@@ -56,10 +57,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     }
   }
   if (!id) return <Shell user={user}><WatchHome {...await listed(user)} search={(q ?? "").slice(0, 100)} /></Shell>;
-  const video = await lookupVideo(id).catch(() => null);
+  let refused = false;
+  const video = await lookupVideo(id).catch((err: unknown) => {
+    refused = true;
+    console.warn(`YouTube video ${id}: ${explainError(err)}`);
+    return namedVideo(id).catch(() => null);
+  });
   const languages = user.languages.map((l) => l.language);
   const language = video?.language ?? video?.likelyLanguage ?? languages[0]!;
-  if (!video) return <Shell user={user}><PageTitle back="/watch">Watch</PageTitle><Card><Empty>YouTube has no details for that video. It may be private or{"\u00a0"}removed.</Empty></Card></Shell>;
+  if (!video) return <Shell user={user}><PageTitle back="/watch">Watch</PageTitle><Card>{refused ? <Unanswered key={id} /> : <Empty>YouTube has no details for that video. It may be private or{"\u00a0"}removed.</Empty>}</Card></Shell>;
   return (
     <Shell user={user} beneath={<WatchList {...await listed(user)} search="" />}>
       <OnStage id={video.id}>

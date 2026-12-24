@@ -30,8 +30,10 @@ type PlayerResponse = {
   streamingData?: { adaptiveFormats?: { audioTrack?: { id?: string } }[] };
 };
 
-/** YouTube would not say, which is no news about the video. Asking again later can work. */
-export class YoutubeRefused extends Error {}
+/** YouTube would not say, which is no news about the video. Asking again later can work. `now` is false when it asks for fewer questions, or for proof of being human. */
+export class YoutubeRefused extends Error {
+  constructor(message: string, readonly now = true) { super(message); }
+}
 
 const ORIGINAL_AUDIO = ".4";
 
@@ -50,7 +52,7 @@ export function readPlayerResponse(html: string): Video | null {
   const details = player.videoDetails;
   if (!details) {
     // Private videos ask for a sign in as well, so only the reason tells the two apart.
-    if (/\bbot\b/i.test(player.playabilityStatus?.reason ?? "")) throw new YoutubeRefused("YouTube did not answer about that video.");
+    if (/\bbot\b|try again/i.test(player.playabilityStatus?.reason ?? "")) throw new YoutubeRefused("YouTube did not answer about that video.", false);
     return null;
   }
   const captions = player.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
@@ -98,14 +100,14 @@ async function viaApi(id: string): Promise<Video | null | undefined> {
   };
 }
 
-async function viaPage(id: string): Promise<Video | null> {
+async function viaPage(id: string, patience: number): Promise<Video | null> {
   const res = await fetch(`https://www.youtube.com/watch?v=${id}`, {
     // The cookie answers the consent page shown in Europe.
     headers: { "Accept-Language": "en", Cookie: "SOCS=CAI" },
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(patience),
   });
   if (res.status === 404) return null;
-  if (!res.ok) throw new YoutubeRefused(`YouTube answered with status ${res.status}.`);
+  if (!res.ok) throw new YoutubeRefused(`YouTube answered with status ${res.status}.`, res.status >= 500);
   return readPlayerResponse(await res.text());
 }
 
@@ -114,6 +116,9 @@ const recent = new Map<string, { video: Video | null; until: number }>();
 /** A private video can be opened up, and a live stream gets a length once it ends. */
 const CHANGES_MS = 10 * 60_000;
 
+/** Now and then YouTube fails to answer, and does when asked again. It usually takes under a second, so the first tries do not wait long. */
+const TRIES = [[0, 5_000], [400, 8_000], [1_500, 15_000]] as const;
+
 /** Null when the video is private or was removed. Throws when YouTube did not say. */
 export async function lookupVideo(id: string): Promise<Video | null> {
   if (!VIDEO_ID.test(id)) return null;
@@ -121,10 +126,16 @@ export async function lookupVideo(id: string): Promise<Video | null> {
   if (known && known.until > Date.now()) return known.video;
   let video: Video | null = null;
   let problem: unknown = null;
-  try {
-    video = await viaPage(id);
-  } catch (err) {
-    problem = err;
+  for (const [pause, patience] of TRIES) {
+    await new Promise((r) => setTimeout(r, pause));
+    try {
+      video = await viaPage(id, patience);
+      problem = null;
+      break;
+    } catch (err) {
+      problem = err;
+      if (err instanceof YoutubeRefused && !err.now) break;
+    }
   }
   if (!video) {
     const answer = await viaApi(id);
@@ -135,6 +146,18 @@ export async function lookupVideo(id: string): Promise<Video | null> {
   if (recent.size > 500) recent.delete(recent.keys().next().value!);
   recent.set(id, { video, until: video?.seconds ? Infinity : Date.now() + CHANGES_MS });
   return video;
+}
+
+/**
+ * What YouTube tells every site that shows one of its videos, which it does not
+ * hold back from a server it takes for a bot. Enough to watch the video, but
+ * not to log it: there is no length, and the language is a guess.
+ */
+export async function namedVideo(id: string): Promise<Video | null> {
+  const res = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(videoUrl(id))}`, { signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) return null;
+  const { title, author_name: channel } = (await res.json()) as { title?: string; author_name?: string };
+  return title ? { id, title, channel: channel ?? "", seconds: 0, language: null, likelyLanguage: languageOfScript(title) ?? languageOfScript(channel ?? "") } : null;
 }
 
 export const videoUrl = (id: string) => `https://www.youtube.com/watch?v=${id}`;

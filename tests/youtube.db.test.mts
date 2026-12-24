@@ -110,6 +110,18 @@ describe("a YouTube playlist", { skip: !available && "no Postgres on localhost:5
     assert.ok(!(c.state.seen as string[]).includes(video(1, "e")));
   });
 
+  it("asks again by itself when YouTube fails to answer, but not when it asks for fewer questions", async () => {
+    const times = async (failing: () => Response, id: string) => {
+      asked = 0;
+      answer = (v) => (asked < 3 ? failing() : new Response(page(v, 600)));
+      const video = await lookupVideo(id).catch(() => "refused");
+      return [asked, typeof video === "string" ? video : video?.seconds];
+    };
+    assert.deepEqual(await times(() => new Response("", { status: 503 }), video(1, "g")), [3, 600]);
+    assert.deepEqual(await times(() => { throw new DOMException("The operation timed out.", "TimeoutError"); }, video(2, "g")), [3, 600]);
+    assert.deepEqual(await times(() => new Response("", { status: 429 }), video(3, "g")), [1, "refused"]);
+  });
+
   it("does not ask about a private video again with every look", async () => {
     answer = () => new Response(refusing("LOGIN_REQUIRED", "This is a private video."));
     asked = 0;
