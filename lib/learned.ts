@@ -9,15 +9,15 @@ import type { Connection, LearnedCard } from "./sources/types";
 
 const LANGUAGES = ["ja"];
 
-/** What a field says, without the markup, the furigana in brackets, and notes in parentheses. Fields can hold a few words: the first counts. */
-export function plainWord(field: string): string {
+/** What a field says, without the markup, the furigana in brackets, and notes in parentheses. It can hold a few words, such as 読みます / 読む. */
+export function plainWords(field: string): string[] {
   return field
     .replace(/\[sound:[^\]]*\]/g, "").replace(/<(rt|rp|style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, "").replace(/<br\s*\/?>|<\/div>/gi, "\n").replace(/<[^>]*>/g, "")
     .replace(/&nbsp;|\u3000/g, " ").replace(/&[a-z]+;|&#\d+;/gi, "").normalize("NFKC")
     .replace(/\[[^\]]*\]|\([^)]*\)|【[^】]*】/g, "").trim()
     // Anki writes the furigana of a word in the middle of text as " 食[た]べ 物[もの]".
     .replace(/(?<=[\p{Script=Han}\p{Script=Hiragana}]) (?=[\p{Script=Han}])/gu, "")
-    .split(/[\n、,/・;]/)[0]!.replace(/^[~〜～-]+|[~〜～。-]+$/g, "").trim();
+    .split(/[\n、,/・;]/).map((word) => word.replace(/^[\s~〜～-]+|[\s~〜～。-]+$/g, "")).filter(Boolean);
 }
 
 const HAN = /\p{Script=Han}/u;
@@ -37,6 +37,7 @@ async function entriesOf(terms: string[]): Promise<Map<string, Entry[]>> {
 /** One letter, which きゃ is too. */
 const LETTER = /^.[ゃゅょぁぃぅぇぉャュョァィゥェォ]?$/u;
 
+const WORDS_IN_FIELD = 4;
 /** Fewer say little about how the others of their kind are filled in. */
 const ENOUGH = 20;
 
@@ -59,15 +60,17 @@ export type WordFields = Record<string, number>;
 
 /** The dictionary's number for the word of each card, or null for one it does not have. `known` has the fields found earlier, and gets the new ones. */
 export async function wordsOnCards(cards: LearnedCard[], known: WordFields = {}): Promise<Map<string, number | null>> {
-  const plain = cards.map((c) => ({ ...c, fields: c.fields.map(plainWord).map((f) => (canBeWord(f) ? f : "")) }));
-  const entries = await entriesOf([...new Set(plain.flatMap((c) => c.fields).filter(Boolean))]);
+  const written = cards.map((c) => ({ ...c, all: c.fields.map((f) => plainWords(f).filter(canBeWord).slice(0, WORDS_IN_FIELD)) }));
+  const entries = await entriesOf([...new Set(written.flatMap((c) => c.all.flat()))]);
+  // The first the dictionary has, since it does not list polite forms.
+  const plain = written.map(({ card, kind, all }) => ({ card, kind, all, fields: all.map((words) => words.find((w) => entries.has(w)) ?? "") }));
   const found = new Map<string, number | null>(cards.map((c) => [c.card, null]));
   for (const [kind, alike] of Map.groupBy(plain, (c) => c.kind)) {
     const field = known[kind] ?? wordField(alike.map((c) => c.fields), entries);
     if (alike.length >= ENOUGH) known[kind] = field;
-    for (const { card, fields } of alike) {
+    for (const { card, fields, all } of alike) {
       const word = fields[field] ?? "", possible = entries.get(word) ?? [];
-      const said = new Set(fields.filter((f, i) => i !== field && KANA_ONLY.test(f)).map(toHiragana));
+      const said = new Set(all.flat().filter((w) => w !== word && KANA_ONLY.test(w)).map(toHiragana));
       // 生 is several words, and the kana elsewhere on the card tells which.
       const read = possible.filter((e) => e.kana.some((k) => said.has(toHiragana(k))));
       const left = read.length ? read : possible;
@@ -79,7 +82,7 @@ export async function wordsOnCards(cards: LearnedCard[], known: WordFields = {})
 }
 
 /** Goes up when the words of cards would come out differently, so that all of them are read again. */
-const RULES = 2;
+const RULES = 3;
 
 /** Reads the cards of one connection again. Those already read are only checked for being remembered still. */
 export async function readLearned(connection: Connection): Promise<void> {

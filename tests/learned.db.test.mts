@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { available, body, finish, serve } from "./helpers.mts";
 import { pool, query, one } from "../lib/db";
-import { plainWord, readLearned, wordsOnCards } from "../lib/learned";
+import { plainWords, readLearned, wordsOnCards } from "../lib/learned";
 import { sayKnown, vocabulary, wordsSaid } from "../lib/vocabulary";
 import type { Connection } from "../lib/sources/types";
 
@@ -24,11 +24,11 @@ before(async () => {
 });
 
 test("a field is read without its markup and furigana", () => {
-  assert.equal(plainWord("<b>食[た]べる</b>[sound:a.mp3]"), "食べる");
-  assert.equal(plainWord("<ruby>猫<rt>ねこ</rt></ruby>"), "猫");
-  assert.equal(plainWord("食[た]べ 物[もの]"), "食べ物");
-  assert.equal(plainWord("〜ながら (while)<br>ながら"), "ながら");
-  assert.equal(plainWord("&nbsp;雨、天気"), "雨");
+  assert.equal(plainWords("<b>食[た]べる</b>[sound:a.mp3]")[0], "食べる");
+  assert.equal(plainWords("<ruby>猫<rt>ねこ</rt></ruby>")[0], "猫");
+  assert.equal(plainWords("食[た]べ 物[もの]")[0], "食べ物");
+  assert.equal(plainWords("〜ながら (while)<br>ながら")[0], "ながら");
+  assert.equal(plainWords("&nbsp;雨、天気")[0], "雨");
 });
 
 test("the word on a card is found whichever field it is in", { skip }, async () => {
@@ -40,9 +40,10 @@ test("the word on a card is found whichever field it is in", { skip }, async () 
     { card: "e", kind: "Basic", fields: ["cat", "猫"] },
     { card: "k1", kind: "Kana", fields: ["あ", "a"] },
     { card: "k2", kind: "Kana", fields: ["あ", "a"] },
+    { card: "p", kind: "Verbs", fields: ["<div>食べます&nbsp; /&nbsp;食べる</div><div>たべます / たべる</div>", "tabemasu / taberu<br>to eat"] },
     { card: "k3", kind: "Kana", fields: ["ちょ", "cho"] },
   ]);
-  assert.deepEqual(Object.fromEntries(cards), { a: 1, b: 3, c: 4, d: null, e: 2, k1: null, k2: null, k3: null });
+  assert.deepEqual(Object.fromEntries(cards), { a: 1, b: 3, c: 4, d: null, e: 2, k1: null, k2: null, p: 1, k3: null });
 });
 
 test("a field found once is kept for later cards", { skip }, async () => {
