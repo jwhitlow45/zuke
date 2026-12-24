@@ -1,17 +1,19 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { User } from "@/lib/auth";
+import { listBackups } from "@/lib/backup";
 import { one } from "@/lib/db";
-import { plural } from "@/lib/format";
+import { dayLabel, plural } from "@/lib/format";
 import { WITH_DECKS } from "@/lib/sources/catalog";
 import { C } from "@/lib/theme";
+import { localDay } from "@/lib/time";
 import { APPEARANCE_LABELS, DEFAULT_GRAPH, graphName, themeName } from "@/lib/themes";
 import { Reload, SignOut } from "./pages/Settings";
 import { ICON, Icon } from "./Icon";
 import { SaveFile } from "./SaveFile";
 import { Chevron, PageTitle } from "./ui";
 
-type Summary = { broken: string | null; choices: number; shortcuts: number; decks: string | null; people: number; uncounted: number };
+type Summary = { broken: string | null; choices: number; shortcuts: number; decks: string | null; people: number; uncounted: number; backups_failing: boolean };
 
 const Row = ({ href, label, value, current }: { href: string; label: string; value?: ReactNode; current: boolean }) => (
   <li>
@@ -42,9 +44,11 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
             (SELECT count(*)::int FROM api_tokens WHERE user_id = $1) AS shortcuts,
             (SELECT string_agg(name, ', ' ORDER BY created_at) FROM connections WHERE user_id = $1 AND type = ANY($2::text[])) AS decks,
             (SELECT count(*)::int FROM uncounted WHERE user_id = $1) + (SELECT (NOT count_english_subtitles)::int FROM users WHERE id = $1) AS uncounted,
-            (SELECT count(*)::int FROM users) AS people`,
+            (SELECT count(*)::int FROM users) AS people,
+            EXISTS (SELECT 1 FROM backup_trouble) AS backups_failing`,
     [user.id, WITH_DECKS],
   ))!;
+  const newest = user.is_admin ? (await listBackups())[0] : undefined;
   const row = (href: string, label: string, value?: ReactNode) => <Row href={href} label={label} value={value} current={href === current} />;
   const main = (href: string, icon: string, label: string, extra?: ReactNode) => (
     <Link href={href} className="button main-tile" aria-current={href === current ? "page" : undefined}><Icon d={icon} size={22} weight={2} /><span>{label}</span>{extra}</Link>
@@ -72,6 +76,7 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
           {row("/settings/theme", "Theme", [themeName(user.theme), user.appearance !== "auto" && APPEARANCE_LABELS[user.appearance].toLowerCase(), user.graph_colors !== DEFAULT_GRAPH && `${graphName(user.graph_colors)} graphs`].filter(Boolean).join(", "))}
           {row("/settings/security", "Signing in", !user.password ? "Single sign-on" : user.mfa ? "Password and code" : "Password only")}
           {user.is_admin && row("/settings/people", "People", String(s.people))}
+          {user.is_admin && row("/settings/backups", "Backups", s.backups_failing ? <span style={{ color: C.danger }}>Not working</span> : newest ? dayLabel(localDay(newest.made, user.timezone, 0)) : "None yet")}
           {row("/settings/about", "About")}
           <li><Reload className="setting" /></li>
           <li><SignOut username={user.username} className="setting" /></li>

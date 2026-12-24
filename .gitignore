@@ -3,6 +3,7 @@ node_modules/
 .next/
 out/
 dist/
+/backups/
 next-env.d.ts
 *.tsbuildinfo
 

@@ -32,4 +32,6 @@ export const clock = (seconds: number) => {
   return `${h ? `${h}:` : ""}${mm}:${String(s % 60).padStart(2, "0")}`;
 };
 
+export const fileSize = (bytes: number) => together(bytes < 1000 ? `${bytes} bytes` : bytes < 1e6 ? `${Math.round(bytes / 1000)} KB` : bytes < 1e9 ? `${(bytes / 1e6).toFixed(1)} MB` : `${(bytes / 1e9).toFixed(1)} GB`);
+
 export const plural = (count: number, one: string, many = `${one}s`) => together(`${count.toLocaleString("en")} ${count === 1 ? one : many}`);

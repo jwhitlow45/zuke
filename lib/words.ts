@@ -233,7 +233,8 @@ export async function deliverWords(connection: Connection): Promise<number> {
 /** Tries at once, so a card is there, or gone, when the person looks. The worker does whatever could not be done now, and reports why. */
 export async function sendWordsNow(userId: string) {
   const rows = await query<Parameters<typeof open>[0]>("SELECT * FROM connections c WHERE user_id = $1 AND enabled AND (COALESCE(config->>'wordDeck', '') <> '' OR EXISTS (SELECT 1 FROM card_removals r WHERE r.connection_id = c.id))", [userId]);
-  await Promise.allSettled(rows.map((r) => deliverWords(open(r))));
+  // Opened one by one, so that a key that cannot be read does not hold up the other apps.
+  await Promise.allSettled(rows.map(async (r) => deliverWords(open(r))));
 }
 
 async function deliverRound(connection: Connection, stillMine: StillMine): Promise<number> {

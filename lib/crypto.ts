@@ -41,6 +41,16 @@ export function decrypt(stored: string): string {
   }
 }
 
+/** False for what was encrypted with another APP_SECRET. */
+export function canDecrypt(stored: string): boolean {
+  try {
+    decrypt(stored);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const newToken = (prefix = "") => prefix + randomBytes(32).toString("base64url");
 
 /** For random tokens only. They carry 256 bits, so a fast hash is safe. Passwords use scrypt below. */

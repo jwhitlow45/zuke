@@ -94,6 +94,9 @@ export function Readings({ of }: { of: string }) {
   return of.split("、").map((one, i, all) => <span key={one}>{one}{i < all.length - 1 && "、"}</span>);
 }
 
+/** What a row that does not open says: a name, and what is known about it underneath. */
+export const Facts = ({ name, facts }: { name: ReactNode; facts: ReactNode }) => <span className="facts"><span>{name}</span>{facts && <small>{facts}</small>}</span>;
+
 export function Empty({ children }: { children: ReactNode }) {
   return <p style={{ color: C.muted }}>{children}</p>;
 }

@@ -22,6 +22,7 @@ export async function api<T = { ok: true }>(path: string, options: { method?: st
     throw new ApiError("Zuke could not be reached. Check your connection.");
   }
   const data = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
-  if (!res.ok || !data) throw new ApiError(data?.error ?? `The server answered with status ${res.status}.`, res.status);
+  // An answer that took long began before anyone knew how it would end, so its status says nothing.
+  if (!res.ok || !data || data.error) throw new ApiError(data?.error ?? (res.ok ? "The connection was lost before Zuke was done." : `The server answered with status ${res.status}.`), res.status);
   return data;
 }

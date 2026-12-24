@@ -29,16 +29,21 @@ export function pool(): Pool {
   return cache.zukePool;
 }
 
+/** Safe to run again at any time, which is also how what an older backup held is brought up to date. */
+export const schema = () => readFile(path.join(process.cwd(), "db", "schema.sql"), "utf8");
+/** Whoever applies the schema holds this. */
+export const SCHEMA_LOCK = 7285001;
+
 async function applySchema() {
-  const sql = await readFile(path.join(process.cwd(), "db", "schema.sql"), "utf8");
+  const sql = await schema();
   const client = await pool().connect();
   try {
     // The web server and the worker boot together. Concurrent CREATE TABLE IF
     // NOT EXISTS can still collide, so they take turns.
-    await client.query("SELECT pg_advisory_lock(7285001)");
+    await client.query("SELECT pg_advisory_lock($1)", [SCHEMA_LOCK]);
     await client.query(sql);
   } finally {
-    await client.query("SELECT pg_advisory_unlock(7285001)").catch(() => {});
+    await client.query("SELECT pg_advisory_unlock($1)", [SCHEMA_LOCK]).catch(() => {});
     client.release();
   }
 }

@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { backUpWhenDue, WORKER } from "../lib/backup";
 import { audioOf, fetchNextClip, forgetClips } from "../lib/clips";
 import { appSecret, encrypt } from "../lib/crypto";
 import { forgetTranscripts, open, pollContext } from "../lib/connections";
@@ -24,6 +25,8 @@ import { lookupVideo, videoItem, youtubeIds, YoutubeRefused } from "../lib/youtu
 const log = (message: string) => console.log(`${new Date().toISOString()} ${message}`);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let stopping = false;
+// Restoring a backup ends the connections of this name. The worker then stops, and starts again with what was restored.
+process.env.PGAPPNAME = WORKER;
 
 /** Waits longer after each failure, so a server that is switched off is not asked every 15 seconds all night. */
 const failures = new Map<string, number>();
@@ -277,6 +280,7 @@ async function main() {
   void every(2, "youtube audio", fetchClip);
   void every(3600, "clean up", cleanUp);
   void every(20, "dictionary", ensureDictionaries);
+  void every(60, "backup", () => backUpWhenDue());
 }
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

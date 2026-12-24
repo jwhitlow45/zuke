@@ -1,4 +1,4 @@
-import { decrypt, encrypt } from "./crypto";
+import { canDecrypt, decrypt, encrypt } from "./crypto";
 import { one, query, transaction } from "./db";
 import { InvalidInput, languageContext } from "./entries";
 import { normalizeLanguage } from "./languages";
@@ -130,7 +130,8 @@ async function draft(actor: Actor, input: ConnectionInput, existing?: Connection
 export async function loadConnection(actor: Actor, id: string): Promise<Connection> {
   const row = await one<Row>("SELECT * FROM connections WHERE id::text = $1 AND (user_id = $2 OR created_by = $2)", [id, actor.id]);
   if (!row) throw new InvalidInput("That connection does not exist.");
-  return open(row);
+  // One that was saved with another APP_SECRET counts as missing, so that it can be entered again, or the connection removed.
+  return open(row.secret && !canDecrypt(row.secret) ? { ...row, secret: null } : row);
 }
 
 export async function testConnection(actor: Actor, input: ConnectionInput & { id?: unknown }): Promise<Discovery> {
@@ -199,7 +200,7 @@ export async function beginSignIn(actor: Actor, input: ConnectionInput & { id?: 
   // Anything else keeps its key as it is, and one that cannot be read would end up in the log.
   if (existing && existing.type !== "spotify") throw new InvalidInput("This source does not need a sign in.");
   let secret = input.secret;
-  if (existing && !secret) secret = (JSON.parse(existing.secret) as { clientSecret: string }).clientSecret;
+  if (existing?.secret && !secret) secret = (JSON.parse(existing.secret) as { clientSecret: string }).clientSecret;
   const connection = await draft(actor, { ...input, secret }, existing);
   if (connection.type !== "spotify") throw new InvalidInput("This source does not need a sign in.");
   const redirect = `${origin}/api/spotify/callback`;

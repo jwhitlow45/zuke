@@ -1,6 +1,8 @@
+import { Readable } from "node:stream";
 import { after, NextResponse, type NextRequest } from "next/server";
 import * as auth from "@/lib/auth";
 import { iconPng } from "@/components/vesselIcon";
+import { addBackup, backUp, fileName, openBackup, restoreBackup } from "@/lib/backup";
 import { recordBrowsing } from "@/lib/browser";
 import { ankiFile } from "@/lib/cards";
 import { isRange } from "@/lib/categories";
@@ -229,6 +231,7 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
   const [area, id, action] = route;
   if (area === "import") return runImport(id, req, user);
   if (area === "transcript") return changeTranscript(id, req, user);
+  if (area === "backups") return changeBackups(id, action, req, user);
   const body = await readBody(req);
   const token = (await sessionToken())!;
   switch (area) {
@@ -362,6 +365,42 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
     default:
       return notFound();
   }
+}
+
+/**
+ * For work that can take minutes. A phone hangs up when it hears nothing for one,
+ * and so do many proxies, so spaces go ahead of the answer, which JSON allows.
+ * By then it is too late for a status, so a failure shows only in what it says.
+ */
+function slowly(work: () => Promise<Response>): Response {
+  const text = new TextEncoder();
+  let beat: NodeJS.Timeout;
+  const body = new ReadableStream({
+    async start(out) {
+      beat = setInterval(() => out.enqueue(text.encode(" ")), 5000);
+      const answer = await handle(work);
+      clearInterval(beat);
+      // Nobody may be listening anymore. The work is done all the same.
+      try { out.enqueue(text.encode(await answer.text())); out.close(); } catch {}
+    },
+    cancel: () => clearInterval(beat),
+  });
+  return new Response(body, { headers: { "Content-Type": "application/json", "Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no" } });
+}
+
+/** `backups` makes one, `backups/file` takes one in, and `backups/<id>/restore` puts everything back to how it was in it. */
+async function changeBackups(id: string | undefined, action: string | undefined, req: NextRequest, user: auth.User): Promise<Response> {
+  requireAdmin(user);
+  if (!id) return slowly(async () => { await backUp("manual"); return ok(); });
+  if (id === "file" && !action) {
+    await addBackup((req.body ?? []) as AsyncIterable<Uint8Array>);
+    return ok();
+  }
+  const backup = action === "restore" ? await openBackup(id) : null;
+  if (!backup) return notFound();
+  await backup.file.close();
+  const token = (await sessionToken())!;
+  return slowly(async () => { await restoreBackup(id); return json({ signedIn: Boolean(await auth.userForSession(token)) }); });
 }
 
 /** `transcript/file` carries a subtitle file as it is, and says what it is for in the address. */
@@ -582,6 +621,13 @@ export async function GET(req: NextRequest, { params }: Context) {
         if (!language) throw new InvalidInput("Choose a language.");
         const [words, settings] = await Promise.all([knownWords(user.id, language), one<{ everywhere: boolean }>("SELECT highlight_everywhere AS everywhere FROM users WHERE id = $1", [user.id])]);
         return json({ words, everywhere: settings!.everywhere });
+      }
+      case "backups": {
+        requireAdmin(user);
+        const backup = await openBackup(route[1] ?? "");
+        if (!backup) return notFound();
+        const headers = { "Content-Type": "application/octet-stream", "Content-Length": String(backup.size), "Content-Disposition": `attachment; filename="${fileName(route[1]!)}"`, "Cache-Control": "no-store" };
+        return new Response(Readable.toWeb(backup.file.createReadStream()) as ReadableStream, { headers });
       }
       case "words.csv": {
         const words = await listWords(user.id, 100_000);

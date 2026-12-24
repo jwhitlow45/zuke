@@ -16,7 +16,7 @@ import { LanguageSelect } from "../LanguageSelect";
 import { TimezoneSelect, zoneLabel } from "../TimezoneSelect";
 import { Segmented } from "../Choice";
 import { Action, Actions, CopyButton, Pick, RemoveTool } from "../Tools";
-import { Card, Empty, Field, Notice, RowMark } from "../ui";
+import { Card, Empty, Facts, Field, Notice, RowMark } from "../ui";
 import { Quiet } from "../Lively";
 import { clearStage } from "../Stage";
 import { ssoNotice } from "../ssoNotice";
@@ -441,9 +441,6 @@ Content-Type: application/json
     </div>
   );
 }
-
-/** What a row that does not open says: a name, and what is known about it underneath. */
-const Facts = ({ name, facts }: { name: ReactNode; facts: ReactNode }) => <span className="facts"><span>{name}</span>{facts && <small>{facts}</small>}</span>;
 
 /** Answers Zuke remembers, each with what it says and a way to forget it. `path` is where they are changed. */
 function Remembered({ path, title, rules, label, value, options }: { path: string; title?: string; rules: Remembering[]; label: (name: string) => string; value: (id: string) => string; options: (id: string) => ReactNode }) {

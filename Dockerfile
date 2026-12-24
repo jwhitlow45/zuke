@@ -42,6 +42,9 @@ COPY --from=build /app/db ./db
 COPY --from=build /app/extension ./extension
 COPY --from=build /app/dist ./dist
 RUN mkdir -p .next/cache && chown zuke:nodejs .next .next/cache
+# A new volume takes over the owner and mode of the folder it is mounted on.
+ENV BACKUP_DIR=/backups
+RUN install -d -o zuke -g nodejs -m 700 /backups
 
 # Only `node` is needed at run time.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \

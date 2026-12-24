@@ -458,3 +458,9 @@ CREATE TABLE IF NOT EXISTS youtube_clips (
   done_at  TIMESTAMPTZ,
   PRIMARY KEY (moment, language)
 );
+
+-- Why there was no backup last night, shown to admins. Holds one row, or none while all is well.
+CREATE TABLE IF NOT EXISTS backup_trouble (
+  id      INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  message TEXT NOT NULL
+);

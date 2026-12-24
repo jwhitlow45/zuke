@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
 import http from "node:http";
 import https from "node:https";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 /**
  * Runs against a real Postgres, in a database of its own that is dropped at the
@@ -16,6 +19,8 @@ const root = new Client({ connectionString: admin, connectionTimeoutMillis: 2000
 export const available = await root.connect().then(() => true, () => false);
 if (available) await root.query(`CREATE DATABASE ${name}`);
 process.env.DATABASE_URL = admin.replace(/\/[^/]*$/, `/${name}`);
+// The worker writes one as soon as there is somebody to back up.
+export const backups = process.env.BACKUP_DIR = await mkdtemp(path.join(tmpdir(), "zuke-backups-"));
 
 const servers: http.Server[] = [];
 export const serve = async (handler: http.RequestListener) => {
@@ -49,4 +54,5 @@ export async function finish(closePool: () => Promise<void>) {
   await closePool();
   await root.query(`DROP DATABASE ${name} WITH (FORCE)`);
   await root.end();
+  await rm(backups, { recursive: true, force: true });
 }

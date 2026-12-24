@@ -163,18 +163,26 @@ docker compose build --no-cache
 docker compose up -d
 ```
 
-Back up, along with `.env`:
-
-```sh
-docker compose exec -T postgres pg_dump -U zuke zuke | gzip > zuke-backup.sql.gz
-```
-
 Someone locked out:
 
 ```sh
 docker compose exec worker node dist/cli.cjs reset-password <username>
 docker compose exec worker node dist/cli.cjs disable-mfa <username>
 ```
+
+### Backups
+
+Zuke backs itself up every night at 4 am, and keeps the newest seven and one a week for four weeks before those. Admins find them in Settings, under Backups. Restoring one first makes a backup of the present, so it can be undone. Backups made by hand, before a restore, or added from a file are kept until there are five newer ones.
+
+A backup holds everything but the dictionaries, which are downloaded again. It does not hold `.env`, so keep a copy of that as well. Restored with another `APP_SECRET`, connections need their keys again and two-factor codes are turned off.
+
+They are in a Docker volume, on the same disk as the rest. For another disk, set `BACKUP_FOLDER` in `.env` to a folder that belongs to user 1001, then run `docker compose up -d`:
+
+```sh
+sudo mkdir -p /mnt/disk/zuke && sudo chown 1001 /mnt/disk/zuke
+```
+
+To move to another machine, start Zuke there with the same `APP_SECRET`, create an account, add the downloaded backup under Backups, and restore it. Then sign in with an account from the backup. Restore only files you trust, since the accounts in them replace yours. Backups from an older version of Zuke work in a newer one, but not the other way around.
 
 ## Development
 
@@ -201,6 +209,7 @@ pnpm db:demo       # half a year of made-up data in an account named "demo"
 | `lib/japanese.ts`, `lib/dictionary.ts` | Undoing verb endings, and looking words up |
 | `components/Vessel.tsx`, `lib/vessels.ts` | The things that fill up |
 | `worker/` | The background process |
+| `lib/backup.ts` | Backups. A new table has to be named there |
 | `db/schema.sql` | Applied on every start, so every statement must be safe to repeat |
 
 ## Credits

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { Backups } from "@/components/pages/Backups";
 import { Decks } from "@/components/pages/Decks";
 import { Counting, Highlights, NoPassword, Password, People, Rules, SignOut, SingleSignOn, Time, TodayRange, Tokens, TwoFactor, type Member, type Rule, type SubtitleChoice, type Token } from "@/components/pages/Settings";
 import { SettingsFrame } from "@/components/SettingsFrame";
@@ -10,12 +11,15 @@ import { ThemePicker } from "@/components/ThemePicker";
 import { Card, Chevron, PageTitle } from "@/components/ui";
 import { C } from "@/lib/theme";
 import { mfaRequired, needsMfaSetup, passwordLogin, type User } from "@/lib/auth";
+import { backupState, sameSecret } from "@/lib/backup";
 import { listConnections } from "@/lib/connections";
 import { one, query } from "@/lib/db";
+import { dayLabel, fileSize, together } from "@/lib/format";
 import { hasWiktionary, LANGUAGE_CODES, languageName } from "@/lib/languages";
 import { requireUser } from "@/lib/session";
 import { linkedIdentity, ssoConfig } from "@/lib/sso";
 import { choices } from "@/lib/stats";
+import { localDay, timeOfDay, wallClock } from "@/lib/time";
 import { WITH_DECKS } from "@/lib/sources/catalog";
 
 type Section = { title: string; note?: ReactNode; show: (user: User) => ReactNode | Promise<ReactNode> };
@@ -86,6 +90,19 @@ const SECTIONS: Record<string, Section> = {
     show: async (user) => {
       if (!user.is_admin) notFound();
       return <People members={await query<Member>("SELECT id, username, is_admin, totp_enabled_at IS NOT NULL AS mfa, password_hash IS NOT NULL AS password FROM users ORDER BY created_at")} me={user.id} />;
+    },
+  },
+  backups: {
+    title: "Backups", note: <>Everything in Zuke but the dictionaries. Keep a copy of{"\u00a0"}.env{"\u00a0"}too: connections and <span style={{ whiteSpace: "nowrap" }}>two-factor codes</span> need the same{"\u00a0"}APP_SECRET.</>,
+    show: async (user) => {
+      if (!user.is_admin) notFound();
+      const { all, next, trouble } = await backupState();
+      const when = (at: Date) => together(`${dayLabel(localDay(at, user.timezone, 0))}, ${timeOfDay(at, user.timezone)}`);
+      const backups = await Promise.all(all.map(async (b) => ({
+        id: b.id, kind: b.kind, when: when(b.made), size: fileSize(b.size), readable: await sameSecret(b.id),
+        name: `zuke-${wallClock(b.made, user.timezone).replace("T", "-").replace(":", "")}.backup`,
+      })));
+      return <Backups backups={backups} next={next && together(timeOfDay(next, user.timezone))} trouble={trouble} />;
     },
   },
   about: {
