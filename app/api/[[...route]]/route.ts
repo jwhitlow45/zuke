@@ -29,6 +29,7 @@ import { isTimezone, zonedTime } from "@/lib/time";
 import { youtubeTranscript } from "@/lib/transcripts";
 import { AudioPending, audioOf, audioReply } from "@/lib/clips";
 import { highlightWord, knownWords, listWords, removeWord, saveWord, sendWordsNow } from "@/lib/words";
+import { fromPage, settleSound, wordCard } from "@/lib/wordCard";
 import { lookupPlaylist, videoUrl } from "@/lib/youtube";
 import { prepareSound, soundPiece, soundPlaylist } from "@/lib/youtubeSound";
 
@@ -251,9 +252,10 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       return json(await fromOutside(recordWatching(user, body)));
     case "words": {
       if (action === "highlight") return (await highlightWord(user.id, id ?? "", body.on === true)) ? ok() : notFound();
-      const saved = await saveWord(user.id, body);
+      const saved = await saveWord(user.id, fromPage(body));
       // First, since not every app that takes the word asks for it, and the list of saved words plays it too.
       after(async () => {
+        await settleSound(saved, body);
         await audioOf(saved).catch((err: unknown) => { if (!(err instanceof AudioPending)) throw err; });
         await sendWordsNow(user.id);
       });
@@ -433,6 +435,17 @@ async function ssoStep(step: "login" | "callback", req: NextRequest): Promise<Re
 // -------------------------------------------------------------------- routes
 
 /** Until a required second factor is set up, an account can do nothing else. */
+const bearer = (req: NextRequest) => /^Bearer (zuke_\S+)$/.exec(req.headers.get("authorization") ?? "")?.[1];
+
+/** What a key is for besides reporting: the browser extension looks words up, saves them, and takes one back. Everything else needs somebody signed in. */
+const WITH_KEY = ["GET word-card", "GET word-decks", "POST words", "DELETE words"];
+
+/** Whose key a request carries, where a key will do. It cannot come from another site by accident, as a cookie can. */
+async function userByKey(req: NextRequest, [area]: string[]): Promise<auth.User | null> {
+  const key = WITH_KEY.includes(`${req.method} ${area}`) ? bearer(req) : undefined;
+  return key ? auth.userForApiToken(key) : null;
+}
+
 const mayProceed = (user: auth.User, area: string | undefined) => !auth.needsMfaSetup(user) || area === "mfa" || area === "logout";
 
 export async function POST(req: NextRequest, { params }: Context) {
@@ -442,8 +455,8 @@ export async function POST(req: NextRequest, { params }: Context) {
 
     // Scripts and phone shortcuts sign in with a token and have no cookie to steal.
     if (route[0] === "ingest" && (route.length === 1 || route.join("/") === "ingest/playback")) {
-      const bearer = /^Bearer (zuke_\S+)$/.exec(req.headers.get("authorization") ?? "")?.[1];
-      const user = bearer ? await auth.userForApiToken(bearer) : null;
+      const key = bearer(req);
+      const user = key ? await auth.userForApiToken(key) : null;
       if (!user) return json({ error: "Missing or unknown API token.", message: "Not logged. Zuke does not know this shortcut's token. Make a new one in Settings." }, 401);
       try {
         const body = await readBody(req);
@@ -455,10 +468,11 @@ export async function POST(req: NextRequest, { params }: Context) {
       }
     }
 
-    if (!sameOrigin(req)) return fail("This request came from another site.", 403);
-    const open = await publicPost(route.join("/"), req);
+    const byKey = await userByKey(req, route);
+    if (!byKey && !sameOrigin(req)) return fail("This request came from another site.", 403);
+    const open = byKey ? null : await publicPost(route.join("/"), req);
     if (open) return open;
-    const user = await currentUser();
+    const user = byKey ?? (await currentUser());
     if (!user) return fail("Sign in first.", 401);
     if (!mayProceed(user, route[0])) return fail("Set up two-factor codes first.", 403);
     return privatePost(route, req, user);
@@ -497,7 +511,7 @@ export async function GET(req: NextRequest, { params }: Context) {
     }
     // Nobody is signed in yet on the way to the provider, nor on the way back.
     if (route[0] === "sso" && (route.join("/") === "sso/login" || route.join("/") === "sso/callback")) return ssoStep(route[1] as "login" | "callback", req);
-    const user = await currentUser();
+    const user = (await userByKey(req, route)) ?? (await currentUser());
     if (!user) return fail("Sign in first.", 401);
     if (!mayProceed(user, route[0])) return fail("Set up two-factor codes first.", 403);
     const search = req.nextUrl.searchParams;
@@ -508,6 +522,10 @@ export async function GET(req: NextRequest, { params }: Context) {
         return json({ decks: await fromOutside(listDecks(user, route[1] ?? "")) });
       case "series":
         return json(await seriesUsed(user.id));
+      case "word-card": {
+        const text = (key: string, max: number) => (search.get(key) ?? "").slice(0, max);
+        return json(await wordCard(user.id, user.languages.map((l) => l.language), { text: text("text", 80), before: (search.get("before") ?? "").slice(-20), hint: normalizeLanguage(text("hint", 35)) }));
+      }
       case "word-decks": {
         const language = normalizeLanguage(search.get("language"));
         if (!language) throw new InvalidInput("Choose a language.");
@@ -589,9 +607,10 @@ export async function GET(req: NextRequest, { params }: Context) {
 
 async function change(req: NextRequest, { params }: Context, work: (route: string[], user: auth.User) => Promise<Response>) {
   return handle(async () => {
-    if (!sameOrigin(req)) return fail("This request came from another site.", 403);
     const route = (await params).route ?? [];
-    const user = await currentUser();
+    const byKey = await userByKey(req, route);
+    if (!byKey && !sameOrigin(req)) return fail("This request came from another site.", 403);
+    const user = byKey ?? (await currentUser());
     if (!user) return fail("Sign in first.", 401);
     if (!mayProceed(user, route[0])) return fail("Set up two-factor codes first.", 403);
     return work(route, user);

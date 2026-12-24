@@ -267,7 +267,7 @@ export function Sources({ problem, browser, ...props }: Props & { problem?: stri
           <li>
             <AddRow
               open={adding === "browser"} name="Get the browser extension" label="Browser extension" onToggle={() => setAdding(adding === "browser" ? null : "browser")}
-              about={browser ? `Installed. Last used ${browser.replace(" ", "\u00a0")}.` : "Counts YouTube, Netflix, Crunchyroll, and any site you add, on a\u00a0computer."}
+              about={browser ? `Installed. Last used ${browser.replace(" ", "\u00a0")}.` : "On a\u00a0computer: counts YouTube, Netflix, Crunchyroll, and any site you add, and looks up words on any\u00a0page."}
             />
             <Unfold open={adding === "browser"} className="row-fold"><GetExtension /></Unfold>
           </li>
@@ -306,6 +306,7 @@ function GetExtension() {
           <li>Open <code>chrome://extensions</code>, turn on Developer{"\u00a0"}mode, click Load{"\u00a0"}unpacked, and choose the{"\u00a0"}folder.</li>
         </ol>
       )}
+      <p style={{ color: C.muted, fontSize: 14, lineHeight: 1.4 }}>Then hold Shift and point at a word to look it{"\u00a0"}up. Click the Zuke icon to allow that on every{"\u00a0"}site.</p>
     </div>
   );
 }

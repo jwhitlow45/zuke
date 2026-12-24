@@ -11,3 +11,6 @@ const everythingOn = ({ protocol, hostname }) => `${protocol}//${hostname}/*`;
 
 /** The name a site somebody added is registered under. */
 const idFor = (match) => `site ${match}`;
+
+/** What looking words up on every site needs, and the name it is registered under. */
+const EVERYWHERE = ["https://*/*", "http://*/*"], LOOKUP = "lookup";

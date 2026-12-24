@@ -27,6 +27,19 @@ async function showConnecting() {
   $("site").onclick = async () => { if (await chrome.permissions.request(match)) await chrome.runtime.sendMessage({ connect: true }); };
 }
 
+/** Pointing at words works on the sites built in, and on every other one once that is allowed. */
+async function showWords() {
+  const on = Boolean((await chrome.storage.local.get(LOOKUP))[LOOKUP]) && (await chrome.permissions.contains({ origins: EVERYWHERE }));
+  $("words").hidden = false;
+  $("everywhere").ariaChecked = String(on);
+  $("everywhere").onclick = async () => {
+    if (on) await chrome.runtime.sendMessage({ everywhere: false });
+    else if (await chrome.permissions.request({ origins: EVERYWHERE })) await chrome.runtime.sendMessage({ everywhere: true });
+    await show();
+  };
+  $("how").textContent = on || counted || !address ? "Hold Shift and point at a\u00a0word." : "On this site, select a word and right\u00a0click\u00a0it.";
+}
+
 async function show() {
   const [{ now, problem, worn }, added, zuke] = await Promise.all([chrome.storage.local.get(["now", "problem", "worn"]), match && chrome.scripting.getRegisteredContentScripts({ ids: [idFor(match.origins[0])] }).then((found) => found.length > 0), connection()]);
   if (worn) $("icon").src = worn.picture;
@@ -35,6 +48,7 @@ async function show() {
   $("open").hidden = !zuke;
   if (!zuke) return showConnecting();
   $("open").href = zuke.origin;
+  await showWords();
   const offered = address && !counted && address.origin !== zuke.origin;
   // A report comes every 15 seconds, so an older one is about something that stopped.
   if (now && Date.now() - now.at < 40_000) {

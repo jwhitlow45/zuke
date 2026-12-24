@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -110,6 +110,38 @@ async function make(userId: string, moment: LibraryMoment): Promise<Buffer> {
   const { connection, library } = await openLibrary(userId, moment.connection);
   const { path, track } = await library.file(connection, moment.item, moment.audio);
   return lend(join(str(connection.config, "url"), path), { allowPrivate: connection.allow_private, headers: library.headers(connection) }, (url) => cut(url, track, moment));
+}
+
+// --------------------------------------------------------------- recordings
+
+/** About a minute of speech, twice as long as any sentence is let to be. */
+const LARGEST_RECORDING = 700 * 1024;
+
+/** Quieter than any speech. A browser records protected video as silence instead of refusing. */
+const SILENCE_DB = -55;
+
+async function loudest(file: string): Promise<number> {
+  const { stderr } = await run("ffmpeg", ["-nostdin", "-hide_banner", "-protocol_whitelist", "file", "-format_whitelist", KINDS, "-i", file, "-map", "0:a:0", "-af", "volumedetect", "-f", "null", "-"], { timeout: 30_000 });
+  return Number(/max_volume: (-?[\d.]+|-inf) dB/.exec(stderr)?.[1]?.replace("-inf", "-Infinity") ?? "-Infinity");
+}
+
+/** Keeps what the browser extension recorded as the sound of a word, on sites Zuke cannot get it from by itself. Says whether it did. */
+export async function keepRecording(wordId: string, encoded: unknown): Promise<boolean> {
+  if (typeof encoded !== "string" || encoded.length > LARGEST_RECORDING * 1.4) return false;
+  const folder = await mkdtemp(path.join(tmpdir(), "zuke-recording-"));
+  try {
+    const file = path.join(folder, "recording");
+    await writeFile(file, Buffer.from(encoded, "base64"));
+    if ((await loudest(file)) < SILENCE_DB) return false;
+    const audio = await cut(file, 0, { start: 0, end: LONGEST }, "file");
+    return (await query("INSERT INTO word_audio (word_id, audio) SELECT id, $2 FROM saved_words WHERE id::text = $1 FOR KEY SHARE ON CONFLICT DO NOTHING RETURNING word_id", [wordId, audio])).length > 0;
+  } catch (err) {
+    // The card has the sentence read aloud then.
+    console.warn(`A recording could not be used: ${(err as Error).message.trim().split("\n").at(-1)}`);
+    return false;
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
 }
 
 // ------------------------------------------------------------------- YouTube

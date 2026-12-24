@@ -429,6 +429,8 @@ ALTER TABLE saved_words ADD COLUMN IF NOT EXISTS deck TEXT;
 -- Where in a video of a media server the sentence is said: connection, item, audio track, start and end in seconds.
 -- For YouTube: the video's id, start and end.
 ALTER TABLE saved_words ADD COLUMN IF NOT EXISTS heard_at JSONB;
+-- No card goes out before then, because the sound for it is still being worked out. Cleared as soon as that is over.
+ALTER TABLE saved_words ADD COLUMN IF NOT EXISTS card_after TIMESTAMPTZ;
 -- Off for a word somebody does not want to see marked in transcripts and subtitles. The same for every copy of a word.
 ALTER TABLE saved_words ADD COLUMN IF NOT EXISTS highlighted BOOLEAN NOT NULL DEFAULT true;
 -- That sentence as it was said, an MP3 of about 50 KB. A table of its own, so that lists of words do not read it.

@@ -1,4 +1,4 @@
-/** Passes reports on to Zuke, and keeps the ones that could not be sent. */
+/** Passes reports on to Zuke, and keeps the ones that could not be sent. Also asks it about words, and saves them there. */
 
 // Firefox loads this file through the manifest, and has no such function.
 globalThis.importScripts?.("connection.js");
@@ -103,8 +103,14 @@ async function connect() {
   await flush();
 }
 
-chrome.runtime.onMessage.addListener(({ report, connect: wanted, count, stop }, sender, answer) => {
-  const asked = wanted ? connect : count ? () => startCounting(count) : stop ? () => stopCounting(stop) : null;
+chrome.runtime.onMessage.addListener(({ report, connect: wanted, count, stop, everywhere, lookup, forced, decks, save, forget }, sender, answer) => {
+  // Not in turn with the rest: somebody is looking at the word, and a report can take long.
+  const words = lookup ? lookUp(lookup, forced) : decks ? decksOf(decks) : save ? saveWord(save, sender) : forget ? forgetWords(forget) : null;
+  if (words) {
+    words.then(answer, (err) => answer({ problem: err.message }));
+    return true;
+  }
+  const asked = wanted ? connect : count ? () => startCounting(count) : stop ? () => stopCounting(stop) : everywhere === undefined ? null : everywhere ? startLookingUp : stopLookingUp;
   if (asked) {
     inTurn(asked).then(() => answer(true), () => answer(false));
     // Tells the browser that the answer comes later.
@@ -119,12 +125,110 @@ chrome.runtime.onMessage.addListener(({ report, connect: wanted, count, stop }, 
   return true;
 });
 
+// ------------------------------------------------------------------- words
+
+const UNREACHED = "Zuke cannot be reached.";
+
+async function ask(path, options = {}) {
+  const to = await connection();
+  if (!to) throw new Error("Connect this browser to Zuke first: open Zuke in it, then click the Zuke icon.");
+  const res = await fetch(`${to.origin}/api/${path}`, { ...options, signal: AbortSignal.timeout(PATIENCE), headers: { Authorization: `Bearer ${to.token}`, ...(options.body && { "Content-Type": "application/json" }) } }).catch(() => { throw new Error(UNREACHED); });
+  const said = await res.json().catch(() => null);
+  // An older Zuke does not know the address, and takes the key for nobody.
+  if (res.status === 404 || (res.status === 401 && path.startsWith("word-card"))) throw new Error("This Zuke cannot look words up from here. It may need an update, or this browser has to be connected again.");
+  if (!res.ok || !said) throw new Error(said?.error ?? UNREACHED);
+  return said;
+}
+
+/** How long to go by what Zuke last said about the letters of the languages somebody learns. */
+const LETTERS_MS = 60 * 60_000;
+
+/**
+ * Text in other letters is of no use to Zuke, and so never leaves the browser.
+ * `forced` is for a right click, where somebody expects an answer. Pointing at a
+ * page with Shift held can also mean something else.
+ */
+async function lookUp({ text, before, hint }, forced) {
+  const letters = await get("letters", null);
+  const fits = letters && new RegExp(`^(?:${letters.these})`, "u").test(text);
+  if (!forced && (letters ? !fits && Date.now() - letters.at < LETTERS_MS : !(await connection()))) return null;
+  try {
+    const card = await ask(`word-card?${new URLSearchParams({ text, before, hint })}`);
+    await chrome.storage.local.set({ letters: { these: card.letters, at: Date.now() } });
+    // As they were last time, since asking the flashcard app can take seconds.
+    return { ...card, decks: (await get("decks", {}))[card.language] };
+  } catch (err) {
+    if (forced || fits) throw err;
+    return null;
+  }
+}
+
+async function decksOf(language) {
+  const decks = await ask(`word-decks?${new URLSearchParams({ language })}`);
+  await chrome.storage.local.set({ decks: { ...await get("decks", {}), [language]: decks } });
+  return decks;
+}
+
+/** What a page's frame knows of itself is not what somebody sees in the address bar. */
+const saveWord = ({ top, ...word }, { tab }) => ask("words", { method: "POST", body: JSON.stringify({ ...word, ...(top === false && tab?.url && { url: tab.url, page: tab.title }) }) });
+
+async function forgetWords(ids) {
+  for (const id of ids) await ask(`words/${encodeURIComponent(id)}`, { method: "DELETE" });
+  return { done: true };
+}
+
+async function lookUpEverywhere() {
+  await chrome.scripting.unregisterContentScripts({ ids: [LOOKUP] }).catch(() => {});
+  // Firefox lets somebody allow only one of the two.
+  const allowed = await Promise.all(EVERYWHERE.map((match) => chrome.permissions.contains({ origins: [match] })));
+  const matches = EVERYWHERE.filter((_, i) => allowed[i]);
+  if (matches.length === 0 || !(await get(LOOKUP, false))) return;
+  await chrome.scripting.registerContentScripts([{ id: LOOKUP, matches, js: ["lookup.js"], css: ["lookup.css"], allFrames: true, persistAcrossSessions: true }]);
+}
+
+async function startLookingUp() {
+  await chrome.storage.local.set({ [LOOKUP]: true });
+  await lookUpEverywhere();
+  // The one in front is where somebody wants to try it.
+  for (const tab of await chrome.tabs.query({ active: true })) await putIn({ tabId: tab.id, allFrames: true }).catch(() => {});
+}
+
+async function stopLookingUp() {
+  await chrome.storage.local.set({ [LOOKUP]: false });
+  await lookUpEverywhere();
+  const { content_scripts, host_permissions = [] } = chrome.runtime.getManifest();
+  const always = new Set((await chrome.tabs.query({ url: content_scripts.flatMap((s) => s.matches) })).map((t) => t.id));
+  const others = (await chrome.tabs.query({})).filter((t) => !always.has(t.id));
+  await Promise.all(others.map((t) => chrome.scripting.executeScript({ target: { tabId: t.id, allFrames: true }, func: () => { globalThis.zukeLooksUp = false; } }).catch(() => {})));
+  // Kept when a site somebody added, or Zuke itself, was never allowed on its own, because it would stop working.
+  const zuke = await connection();
+  const { origins = [] } = await chrome.permissions.getAll();
+  const needed = [...await get("sites", []), ...(zuke ? [everythingOn(new URL(zuke.origin))] : [])];
+  if (needed.every((match) => origins.includes(match) || host_permissions.includes(match))) await chrome.permissions.remove({ origins: EVERYWHERE }).catch(() => {});
+}
+
+const putIn = (target) => Promise.all([chrome.scripting.insertCSS({ target, files: ["lookup.css"] }), chrome.scripting.executeScript({ target, files: ["lookup.js"] })]);
+
+const MENU = { id: "lookup", title: "Look up in Zuke", contexts: ["selection"] };
+chrome.contextMenus.onClicked.addListener(({ menuItemId, selectionText, frameId = 0 }, tab) => {
+  if (menuItemId !== MENU.id || !tab?.id) return;
+  // The click itself is what allows looking at the page.
+  void putIn({ tabId: tab.id, frameIds: [frameId] }).then(() => chrome.tabs.sendMessage(tab.id, { selected: selectionText }, { frameId })).catch(() => {});
+});
+
+// ------------------------------------------------------------- added sites
+
+/** The sites somebody added, which their permissions stopped telling once there was one for every site. */
+const changeSites = async (change) => chrome.storage.local.set({ sites: [...change(new Set(await get("sites", [])))] });
+
 async function startCounting(match) {
+  await changeSites((sites) => sites.add(match));
   await chrome.scripting.registerContentScripts([{ id: idFor(match), matches: [match], js: ["track.js"], allFrames: true, persistAcrossSessions: true }]).catch(() => {});
   for (const tab of await chrome.tabs.query({ url: match })) await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ["track.js"] }).catch(() => {});
 }
 
 async function stopCounting(match) {
+  await changeSites((sites) => (sites.delete(match), sites));
   await chrome.scripting.unregisterContentScripts({ ids: [idFor(match)] }).catch(() => {});
   for (const tab of await chrome.tabs.query({ url: match })) await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: () => { globalThis.zukeTracks = false; } }).catch(() => {});
   const zuke = await connection();
@@ -135,25 +239,32 @@ async function stopCounting(match) {
 // Asking for permission can close the window that asked, so the rest of the work happens here.
 chrome.permissions.onAdded.addListener(({ origins = [] }) => void inTurn(async () => {
   const zuke = (await chrome.storage.local.get("offer")).offer ?? (await connection());
-  for (const match of origins) {
+  if (origins.some((match) => EVERYWHERE.includes(match))) await startLookingUp();
+  for (const match of origins.filter((match) => !EVERYWHERE.includes(match))) {
     if (zuke && match === everythingOn(new URL(zuke.origin))) await connect();
     else await startCounting(match);
   }
 }));
 chrome.permissions.onRemoved.addListener(({ origins = [] }) => void inTurn(async () => {
   const zuke = await connection();
-  if (zuke && origins.includes(everythingOn(new URL(zuke.origin)))) await chrome.storage.local.remove("connection");
-  for (const match of origins) await chrome.scripting.unregisterContentScripts({ ids: [idFor(match)] }).catch(() => {});
+  if (zuke && !(await chrome.permissions.contains({ origins: [everythingOn(new URL(zuke.origin))] }))) await chrome.storage.local.remove("connection");
+  if (origins.some((match) => EVERYWHERE.includes(match))) await lookUpEverywhere();
+  for (const match of await get("sites", [])) {
+    if (await chrome.permissions.contains({ origins: [match] })) continue;
+    await changeSites((sites) => (sites.delete(match), sites));
+    await chrome.scripting.unregisterContentScripts({ ids: [idFor(match)] }).catch(() => {});
+  }
 }));
 
 /** Browsers forget which sites were added when the extension is updated, and keep only the permission for them. */
 async function countAddedSites() {
   const { content_scripts, host_permissions = [] } = chrome.runtime.getManifest();
   const zuke = await connection();
-  const others = [...content_scripts.flatMap((s) => s.matches), ...host_permissions, zuke && everythingOn(new URL(zuke.origin))];
-  const { origins = [] } = await chrome.permissions.getAll();
-  for (const match of origins) if (!others.includes(match)) await startCounting(match);
+  const others = [...EVERYWHERE, ...content_scripts.flatMap((s) => s.matches), ...host_permissions, zuke && everythingOn(new URL(zuke.origin))];
+  // Up to version 1.5 there was no list, only the permissions.
+  const added = await get("sites", null) ?? (await chrome.permissions.getAll()).origins?.filter((match) => !others.includes(match)) ?? [];
+  for (const match of added) await startCounting(match);
 }
 
-chrome.runtime.onStartup.addListener(() => { void inTurn(countAddedSites); void inTurn(() => flush()); });
-chrome.runtime.onInstalled.addListener(() => { void inTurn(countAddedSites); void chrome.action.setBadgeBackgroundColor({ color: "#4a5bd0" }); void chrome.action.setBadgeTextColor({ color: "#ffffff" }); });
+chrome.runtime.onStartup.addListener(() => { void inTurn(countAddedSites); void inTurn(lookUpEverywhere); void inTurn(() => flush()); });
+chrome.runtime.onInstalled.addListener(() => { chrome.contextMenus.removeAll(() => chrome.contextMenus.create(MENU)); void inTurn(countAddedSites); void inTurn(lookUpEverywhere); void chrome.action.setBadgeBackgroundColor({ color: "#4a5bd0" }); void chrome.action.setBadgeTextColor({ color: "#ffffff" }); });

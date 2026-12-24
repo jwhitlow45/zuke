@@ -13,15 +13,16 @@ describe("the extension's reports", () => {
   const matches = ["https://www.youtube.com/*"];
 
   /** The background script. `zuke` answers a report the way the server would. */
-  function background(zuke: (report: Stored, signal?: AbortSignal) => unknown, stored: Stored = {}, origins: string[] = []) {
+  function background(zuke: (report: Stored, signal?: AbortSignal) => unknown, stored: Stored = {}, origins: string[] = [], words: (url: string) => object = () => ({})) {
     const data: Stored = { connection: { origin: "http://zuke.lan:3939", token: "t" }, ...stored };
     const heard: Record<string, ((...args: any[]) => any)[]> = {};
     const event = (name: string) => ({ addListener: (f: () => void) => { (heard[name] ??= []).push(f); } });
-    const sites = new Set<string>(), badges: string[] = [], sent: string[] = [];
+    const sites = new Set<string>(), badges: string[] = [], sent: string[] = [], asked: string[] = [], bodies: Stored[] = [], allowed = new Set(origins);
     const context = vm.createContext({
-      URL, AbortSignal, TypeError, console, setTimeout, btoa,
+      URL, URLSearchParams, AbortSignal, TypeError, console, setTimeout, btoa,
       fetch: async (url: string, options: { body: string; signal?: AbortSignal }) => {
         if (!url.includes("/api/")) throw new TypeError("Failed to fetch");
+        if (!url.includes("/ingest/")) { asked.push(`${(options as { method?: string }).method ?? "GET"} ${decodeURIComponent(url.split("/api/")[1]!)}`); if (options.body) bodies.push(JSON.parse(options.body)); return { ok: true, status: 200, json: async () => words(url) }; }
         const body = JSON.parse(options.body);
         sent.push(body.session);
         const answer = await zuke(body, options.signal);
@@ -39,10 +40,14 @@ describe("the extension's reports", () => {
         scripting: {
           registerContentScripts: async ([{ id }]: [{ id: string }]) => { if (sites.has(id)) throw new Error("Duplicate script ID"); sites.add(id); },
           unregisterContentScripts: async ({ ids }: { ids: string[] }) => ids.forEach((id) => sites.delete(id)),
-          executeScript: async () => [],
+          executeScript: async () => [], insertCSS: async () => {},
         },
         tabs: { query: async () => [] },
-        permissions: { getAll: async () => ({ origins: [...matches, ...origins] }), onAdded: event("added"), onRemoved: event("removed") },
+        contextMenus: { onClicked: event("menu"), removeAll: (then: () => void) => then(), create: () => {} },
+        permissions: {
+          getAll: async () => ({ origins: [...matches, ...allowed] }), contains: async ({ origins: [match] }: { origins: [string] }) => allowed.has(match),
+          remove: async ({ origins: gone }: { origins: string[] }) => gone.forEach((o) => allowed.delete(o)), onAdded: event("added"), onRemoved: event("removed"),
+        },
         runtime: {
           getURL: (name: string) => name, getManifest: () => ({ content_scripts: [{ matches }], host_permissions: ["https://*.crunchyroll.com/*"] }),
           onMessage: event("message"), onStartup: event("startup"), onInstalled: event("installed"),
@@ -51,8 +56,8 @@ describe("the extension's reports", () => {
     });
     file("connection.js").runInContext(context);
     file("background.js").runInContext(context);
-    const tell = (message: object, tab = 1) => new Promise<any>((answer) => { if (heard.message![0]!(message, { tab: { id: tab } }, answer) !== true) answer(undefined); });
-    return { data, sites, badges, sent, tell, happen: (name: string) => heard[name]!.forEach((f) => f({})) };
+    const tell = (message: object, tab: object = {}) => new Promise<any>((answer) => { if (heard.message![0]!(message, { tab: { id: 1, ...tab } }, answer) !== true) answer(undefined); });
+    return { data, sites, badges, sent, asked, bodies, allowed, tell, happen: (name: string, about: object = {}) => heard[name]!.forEach((f) => f(about)) };
   }
 
   it("writes a report down before sending it, since the browser may stop the script while Zuke is silent", async () => {
@@ -112,6 +117,63 @@ describe("the extension's reports", () => {
     happen("startup");
     await settle();
     assert.equal(sites.size, 1);
+  });
+
+  const everywhere = ["https://*/*", "http://*/*"];
+
+  it("does not take the permission for looking words up on every site for sites to count", async () => {
+    const { sites, data, allowed, happen, tell } = background(() => ({}), { sites: ["https://anime.example/*"] }, ["https://anime.example/*", "http://zuke.lan/*"]);
+    everywhere.forEach((o) => allowed.add(o));
+    happen("added", { origins: everywhere });
+    await settle();
+    assert.deepEqual([...sites], ["lookup"]);
+    happen("installed");
+    await settle();
+    assert.deepEqual([...sites].sort(), ["lookup", "site https://anime.example/*"]);
+    assert.deepEqual(data.sites, ["https://anime.example/*"]);
+    await tell({ everywhere: false });
+    assert.deepEqual([...sites], ["site https://anime.example/*"]);
+    assert.deepEqual([...allowed], ["https://anime.example/*", "http://zuke.lan/*"]);
+  });
+
+  it("keeps the permission for every site when one that is counted has no other", async () => {
+    const { allowed, sites, tell } = background(() => ({}), { sites: ["https://anime.example/*"], lookup: true }, ["http://zuke.lan/*", ...everywhere]);
+    await tell({ everywhere: false });
+    assert.equal(sites.has("lookup"), false);
+    assert.ok(everywhere.every((o) => allowed.has(o)));
+  });
+
+  it("forgets a site once somebody takes its permission away in the browser", async () => {
+    const { data, sites, allowed, happen } = background(() => ({}), { sites: ["https://anime.example/*", "https://other.example/*"] }, ["https://anime.example/*", "https://other.example/*", "http://zuke.lan/*"]);
+    happen("startup");
+    await settle();
+    allowed.delete("https://anime.example/*");
+    happen("removed", { origins: ["https://anime.example/*"] });
+    await settle();
+    assert.deepEqual(data.sites, ["https://other.example/*"]);
+    assert.deepEqual([...sites], ["site https://other.example/*"]);
+    assert.ok(data.connection);
+  });
+
+  it("asks Zuke only about letters of the languages somebody learns", async () => {
+    const { tell, asked } = background(() => ({}), {}, [], () => ({ letters: "[ぁ-んァ-ヶ一-鿿]", language: "ja", ready: true, results: [] }));
+    const look = (text: string, forced = false) => tell({ lookup: { text, before: "", hint: "" }, forced });
+    // Not known before the first answer.
+    assert.equal((await look("食べる")).language, "ja");
+    assert.equal(await look("private words"), null);
+    assert.equal(asked.length, 1);
+    // A right click is a question, and gets an answer.
+    assert.ok(await look("private words", true));
+    assert.equal(asked.length, 2);
+  });
+
+  it("saves a word from a player inside a frame with the address and name of the page around it", async () => {
+    const { tell, asked, bodies } = background(() => ({}), {}, [], () => ({ id: "1" }));
+    const around = { url: "https://tver.jp/episodes/1", title: "A | TVer" };
+    assert.deepEqual({ ...(await tell({ save: { word: "a", top: false, url: "https://player.example/x", page: "" } }, around)) }, { id: "1" });
+    await tell({ save: { word: "b", top: true, url: "https://tver.jp/episodes/1#x", page: "A" } }, around);
+    assert.deepEqual(asked, ["POST words", "POST words"]);
+    assert.deepEqual(bodies, [{ word: "a", url: around.url, page: around.title }, { word: "b", url: "https://tver.jp/episodes/1#x", page: "A" }]);
   });
 
   it("passes on to the page that a new day began", async () => {

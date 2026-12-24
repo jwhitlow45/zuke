@@ -111,6 +111,14 @@ For the Chrome Web Store, `pnpm extension:store` writes `dist/zuke-chrome-store.
 
 It counts only while something with sound plays, and never counts previews or skipped parts. On YouTube and Netflix it knows which audio track is on. Other sites do not say, so Zuke asks once in History and remembers the answer. The stats add up each site under one name and show how much came from the TV, a browser, or a file. Under Settings, What counts, any of them can be left out of your time, such as music.
 
+It also looks words up. Hold Shift and point at a word in captions, in YouTube's transcript, or in the text of a page, and it opens what Zuke knows about it: reading, how it is conjugated, and meanings. The video waits meanwhile. A saved word goes to your flashcards like one saved in Zuke, with its sentence and the audio of the line where that is possible:
+
+- On YouTube, Zuke gets the audio itself if `EXPERIMENTAL_YOUTUBE_AUDIO` is on.
+- On other sites, the extension plays the line once more and records it.
+- Protected video, such as on Netflix, cannot be recorded. There, and for the text of a page, Anki reads the sentence aloud.
+
+This works on the built-in video sites at once. The switch behind the Zuke icon allows it on every site. Without that, select a word, right click it, and choose Look up in Zuke.
+
 ### From a phone
 
 - **Android**: open Zuke over HTTPS, install it from the browser menu, and it appears when you share a video.

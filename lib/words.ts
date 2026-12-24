@@ -30,12 +30,12 @@ export async function saveWord(userId: string, input: Record<string, unknown>): 
     : null;
   const moment = readMoment(input.heard_at);
   const row = await one<{ id: string }>(
-    `INSERT INTO saved_words (user_id, language, word, reading, meaning, sentence, matched, title, url, image_url, deck_connection, deck, heard_at, highlighted)
-     VALUES ($1, $2, $3, $4::text, $5, $6, $7, $8, $9, $10, $11, $12, $13,
+    `INSERT INTO saved_words (user_id, language, word, reading, meaning, sentence, matched, title, url, image_url, deck_connection, deck, heard_at, card_after, highlighted)
+     VALUES ($1, $2, $3, $4::text, $5, $6, $7, $8, $9, $10, $11, $12, $13, CASE WHEN $14 THEN now() + interval '2 minutes' END,
        NOT EXISTS (SELECT 1 FROM saved_words o WHERE o.user_id = $1 AND o.language = $2 AND o.word = $3 AND COALESCE(o.reading, '') = COALESCE($4::text, '') AND NOT o.highlighted))
      -- An update that changes nothing, because only then is the id of the first one returned.
      ON CONFLICT (user_id, language, word, COALESCE(reading, ''), md5(sentence)) DO UPDATE SET word = EXCLUDED.word RETURNING id`,
-    [userId, language, word, text(input.reading, 200), text(input.meaning, 1000) ?? "", sentence, text(input.matched, 200), text(input.title, 300), webUrl(input.url), webUrl(input.image_url), app, app && deck, moment && JSON.stringify(moment)],
+    [userId, language, word, text(input.reading, 200), text(input.meaning, 1000) ?? "", sentence, text(input.matched, 200), text(input.title, 300), webUrl(input.url), webUrl(input.image_url), app, app && deck, moment && JSON.stringify(moment), Boolean(input.recording || input.seen_at)],
   );
   return row!.id;
 }
@@ -242,7 +242,8 @@ async function deliverRound(connection: Connection, stillMine: StillMine): Promi
   const only = CATALOG.find((c) => c.type === connection.type)?.language ?? null;
   const waiting = await query<SavedWord>(
     `SELECT ${COLUMNS} FROM saved_words w
-     WHERE w.user_id = $1 AND ($3::text IS NULL OR w.language = $3) AND NOT EXISTS (SELECT 1 FROM word_deliveries d WHERE d.word_id = w.id AND d.connection_id = $2)
+     WHERE w.user_id = $1 AND ($3::text IS NULL OR w.language = $3) AND (w.card_after IS NULL OR w.card_after < now())
+       AND NOT EXISTS (SELECT 1 FROM word_deliveries d WHERE d.word_id = w.id AND d.connection_id = $2)
      ORDER BY w.created_at`,
     [connection.user_id, connection.id, only],
   );

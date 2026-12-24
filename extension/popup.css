@@ -17,3 +17,10 @@ header a { margin-left: auto; font-size: 14px; color: var(--accent); }
 button { min-height: 38px; padding: 6px 14px; border: 1px solid var(--line-strong); border-radius: 12px; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 button:hover { background: var(--sunken); }
 button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#words { display: grid; gap: 2px; padding-top: 6px; border-top: 1px solid var(--sunken); }
+#words p { color: var(--muted); font-size: 13px; }
+[role="switch"] { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border: 0; text-align: left; }
+[role="switch"]:hover { background: none; }
+[role="switch"]::after { content: ""; flex: none; width: 40px; height: 24px; border-radius: 12px; background: radial-gradient(circle at 12px 12px, #fff 9px, transparent 9.5px) var(--line-strong); transition: background-position .18s ease-out, background-color .18s; }
+[role="switch"][aria-checked="true"]::after { background-color: var(--accent); background-position: 16px 0; background-repeat: no-repeat; }
+@media (prefers-reduced-motion: reduce) { [role="switch"]::after { transition: none; } }
