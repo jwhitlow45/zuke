@@ -75,7 +75,10 @@ export async function loadDictionary(language: string, log: (message: string) =>
   await (language === "ja" ? loadJapaneseDictionary(log) : loadWiktionary(language, log));
 }
 
-export type Lookup = { results: LookupResult[] };
+/** A name, as far as kuromoji can tell. How it is read is not said, since kuromoji reads 鬼太郎 as おにたろう. */
+export type Name = Pick<LookupResult, "matched" | "back">;
+/** `name` comes alone when the dictionary has nothing on it, and with results when they may be what was meant after all. */
+export type Lookup = { results: LookupResult[]; name?: Name };
 
 /**
  * Looks up the word at the start of `text`, whatever follows it. `before` is
@@ -85,8 +88,8 @@ export type Lookup = { results: LookupResult[] };
  */
 export async function lookupAt(text: string, before: string, language: string): Promise<Lookup> {
   if (language !== "ja") return { results: await lookupWiktionary(text, language, before) };
-  const results = await lookupJapanese(text, before);
-  return { results: results.map((r) => ({ ...r, forms: conjugationTables(r.word, r.reading, [...new Set(r.senses.flatMap((s) => s.pos))], r.senses[0]?.glosses[0] ?? "") })) };
+  const { results, name } = await lookupJapanese(text, before);
+  return { ...(name && { name }), results: results.map((r) => ({ ...r, forms: conjugationTables(r.word, r.reading, [...new Set(r.senses.flatMap((s) => s.pos))], r.senses[0]?.glosses[0] ?? "") })) };
 }
 
 export const lookup = async (text: string, language: string): Promise<LookupResult[]> => (await lookupAt(text, "", language)).results;
@@ -519,6 +522,64 @@ function aName(analysis: Analysis, token: Token): boolean {
   return token.surface.length >= 3 && !named(previous) && !named(next) && !["動詞", "助動詞", "形容詞", "接頭詞"].includes(previous?.pos ?? "");
 }
 
+/** What people are called by, after their name. */
+const TITLES = new Set(["さん", "さま", "くん", "ちゃん", "君", "様", "氏", "殿", "先生", "先輩"]);
+/** What an entry says when it is about somebody or an animal, who can be called さん themselves, as with 守衛さん, the guard. Or about the place that has the name. */
+const SOMEBODY = /^[A-Z]|\b(person|people|man|woman|boy|girl|child|baby|son|daughter|father|mother|parent|wife|husband|brother|sister|guard|hero|warrior|soldier|saint|priest|monk|god|goddess|devil|demon|king|queen|prince|princess|nobility|nobleman|lord|servant|retainer|teacher|student|expert|master|player|fielder|doctor|dealer|merchant|animal|bird|fish|spp?\.)|\([A-Z][a-z]+ [a-z]+\)/;
+
+/** kuromoji takes names in katakana that it does not know apart: フリーレン into フリー, free, and レン, which it knows as a name. */
+function inOnePiece(tokens: Token[], tap: number): Token[] {
+  const katakana = (t: Token | undefined) => t !== undefined && /^[\p{Script=Katakana}ー]+$/u.test(t.surface);
+  let first = tokens.findIndex((t) => t.start <= tap && tap < t.end);
+  if (!katakana(tokens[first])) return tokens;
+  let last = first;
+  while (katakana(tokens[first - 1])) first--;
+  while (katakana(tokens[last + 1])) last++;
+  const pieces = tokens.slice(first, last + 1);
+  if (pieces.length < 2 || pieces[0]!.surface.startsWith("ー") || pieces.every((t) => t.known && t.kind !== "人名")) return tokens;
+  const whole = { ...pieces[0]!, end: pieces.at(-1)!.end, surface: pieces.map((t) => t.surface).join(""), base: "*", reading: "", known: false, pos: "名詞", detail: "固有名詞", kind: "人名" };
+  return [...tokens.slice(0, first), whole, ...tokens.slice(last + 1)];
+}
+
+/**
+ * Whether the word tapped is a name, and which of the words found it can still be. kuromoji knows names as such, but it
+ * takes everyday words for them too. So a word goes only when it is plainly something else, as solder is for 半田さん,
+ * and otherwise stays beside the name.
+ */
+function named(analysis: Analysis, tap: number, found: Ranked[], start: number): { token: Token; found: Ranked[] } | null {
+  const tokens = inOnePiece(analysis.tokens, tap);
+  const at = tokens.findIndex((t) => t.start <= tap && tap < t.end);
+  const token = tokens[at];
+  if (token?.pos !== "名詞" || token.detail === "接尾" || start < token.start) return null;
+  const next = tokens[at + 1];
+  const person = (t: Token | undefined) => t?.detail === "固有名詞" && t.kind === "人名";
+  const titled = TITLES.has(next?.surface ?? "");
+  // 花子さん is a ghost to JMdict, but mostly just Hanako. お母さん is no name, and neither is 日本語.
+  if (found.some((r) => start + r.matched.length > token.end)) return titled && person(token) && token.surface.length > 1 && found[0]!.matched === token.surface + next!.surface ? { token, found } : null;
+
+  const spelled = /\p{Script=Han}/u.test(token.surface);
+  const whole = found.filter((r) => start + r.matched.length === token.end);
+  // The title comes after the last of the names: 岡本信彦さん.
+  if (!titled && !(person(next) && TITLES.has(tokens[at + 2]?.surface ?? ""))) {
+    // One character alone is mostly a word that was cut short: the 渡 of 渡たんだ.
+    if (spelled && [...token.surface].length === 1) return null;
+    // Kanji right after it that is no name shows that kuromoji ended the word too soon: the 春野 of 春野菜.
+    if (spelled && next && /^\p{Script=Han}$/u.test(next.surface) && next.kind !== "地域" && !person(next)) return null;
+    // A word of old is less likely than the name kuromoji read: たけし is not 武し, brave.
+    return aName(analysis, token) && whole.every((r) => r.senses.every((s) => s.notes.includes("arch"))) ? { token, found: [] } : null;
+  }
+  if (spelled) {
+    // A word kuromoji does not know is as good a name as any, unless JMdict has it.
+    if (token.known ? !["人名", "地域"].includes(token.kind) || token.surface.endsWith("屋") : whole.length > 0) return null;
+    // One character is many things: 竜殿 is a dragon.
+    return { token, found: [...token.surface].length === 1 || whole.some((r) => r.senses.some((s) => s.glosses.some((g) => SOMEBODY.test(g)))) ? whole : [] };
+  }
+  const likely = whole.filter((r) => r.exact);
+  if (/^\p{Script=Hiragana}/u.test(token.surface)) return person(token) ? { token, found: likely.filter((r) => r.common) } : null;
+  // In katakana, a word that is written so is what was meant: ラマさん is a llama.
+  return likely.length === 0 && /^[\p{Script=Katakana}ー・]{2,}$/u.test(token.surface) && (person(token) || !token.known) ? { token, found: [] } : null;
+}
+
 /** How many characters at the end of `before` are, once tidied, `lead`. */
 function writtenLength(before: string, lead: string): number {
   for (let k = 1; k <= before.length; k++) if (before.slice(-k).normalize("NFKC") === lead) return k;
@@ -590,7 +651,7 @@ async function smoothed(line: string): Promise<Smoothed | null> {
   return out.line === line ? null : out;
 }
 
-async function lookupJapanese(text: string, before = ""): Promise<LookupResult[]> {
+async function lookupJapanese(text: string, before = ""): Promise<Lookup> {
   const ahead = text.normalize("NFKC");
   // Space in front means the tap was not on a word, so what came before says nothing about it.
   const behind = /^\s/u.test(ahead) ? "" : before.normalize("NFKC");
@@ -616,16 +677,24 @@ async function lookupJapanese(text: string, before = ""): Promise<LookupResult[]
   // kuromoji does not know most words with a ー put in, and would take them apart.
   const long = asSaid?.long.find((w) => w.start <= tap && tap < w.end);
   const whole = long && (await searchJapanese(line, long.start, null)).filter((r) => r.matched.length === long.end - long.start && r.steps.length === 0);
-  const { found, start } = whole?.length ? { found: whole, start: long!.start } : await lookupTapped(line, tap, behind, analysis);
-  const phrase = analysis && await phraseAround(line, tap, start, start + (found[0]?.matched.length ?? 0), analysis);
-  const parts = analysis && found[0] && await partsOf(line, tap, phrase ?? { found: found[0], start }, analysis);
-  const all = [...(phrase ? [phrase] : []), ...found.filter((r) => r.id !== phrase?.found.id).map((r) => ({ found: r, start }))];
-  return all.slice(0, 12).map(({ found: { id, word, reading, unshown, matched, steps, common, senses, conjugation, fitting }, start }, i) => {
+  const tapped = whole?.length ? { found: whole, start: long!.start } : await lookupTapped(line, tap, behind, analysis);
+  /** Where a stretch of the line was written, from the tap back. */
+  const place = (start: number, length: number) => {
     const begins = asSaid?.from[start] ?? start;
     const back = begins < original.tap ? writtenLength(written, original.line.slice(begins, original.tap)) : 0;
-    const inText = asSaid ? original.line.slice(begins, asSaid.to[start + matched.length - 1]) : matched;
-    return { id, word, reading, ...(unshown && { unshown }), matched: inText, steps, common, senses, conjugation, ...(fitting && { fitting }), ...(back && { back }), ...(i === 0 && parts && { parts }) };
+    return { matched: original.line.slice(begins, asSaid?.to[start + length - 1] ?? start + length), ...(back && { back }) };
+  };
+  const phrase = analysis && await phraseAround(line, tap, tapped.start, tapped.start + (tapped.found[0]?.matched.length ?? 0), analysis);
+  const somebody = analysis && !phrase && named(analysis, tap, tapped.found, tapped.start);
+  const name = somebody && place(somebody.token.start, somebody.token.surface.length);
+  const { found, start } = somebody ? { ...tapped, found: somebody.found } : tapped;
+  const parts = analysis && found[0] && await partsOf(line, tap, phrase ?? { found: found[0], start }, analysis);
+  const all = [...(phrase ? [phrase] : []), ...found.filter((r) => r.id !== phrase?.found.id).map((r) => ({ found: r, start }))];
+  const results = all.slice(0, 12).map(({ found: { id, word, reading, unshown, matched, steps, common, senses, conjugation, fitting }, start }, i) => {
+    const inText = place(start, matched.length);
+    return { id, word, reading, ...(unshown && { unshown }), ...inText, steps, common, senses, conjugation, ...(fitting && { fitting }), ...(i === 0 && parts && { parts }) };
   });
+  return { results, ...(name && { name }) };
 }
 
 /** Whether what is said between the two is small words that only meet, such as には, where each has a meaning of its own. */

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DeckChoice } from "@/lib/decks";
-import type { LookupResult } from "@/lib/dictionary";
+import type { LookupResult, Name } from "@/lib/dictionary";
 import { sameWord, type KnownWord } from "@/lib/known";
 import { hasDictionary } from "@/lib/languages";
 import { senseLabels } from "@/lib/senses";
@@ -30,8 +30,8 @@ export function SaveButton({ saved, sure, onClick }: { saved: boolean; sure: boo
 }
 
 /** The best match comes first in full view. Everything else is a scroll away. */
-export function Definition({ results, ready, error, language, known, onSave, onMark, below = false }: {
-  results: LookupResult[] | null; ready: boolean; error?: string; language: string; known: KnownWord[]; onSave: (result: LookupResult) => void; onMark: (word: KnownWord) => void;
+export function Definition({ results, name, ready, error, language, known, onSave, onMark, below = false }: {
+  results: LookupResult[] | null; name?: Name; ready: boolean; error?: string; language: string; known: KnownWord[]; onSave: (result: LookupResult) => void; onMark: (word: KnownWord) => void;
   /** Whether something above takes the line beside the close button. */
   below?: boolean;
 }) {
@@ -42,6 +42,12 @@ export function Definition({ results, ready, error, language, known, onSave, onM
   if (error) return <div style={{ paddingRight: CLOSE_ROOM }}><Notice tone="error">{error}</Notice></div>;
   if (!ready) return <Filling size={56} label="The dictionary is still downloading. It takes about a minute the first time." />;
   if (!results) return <Soon><Filling size={56} label="Looking it up" /></Soon>;
+  if (results.length === 0 && name) return (
+    <div className="word-head" style={{ alignContent: "center", minHeight: 40, paddingRight: below ? 0 : CLOSE_ROOM }}>
+      <strong lang={language} style={{ fontSize: 24, lineHeight: 1.25, letterSpacing: 0 }}>{name.matched}</strong>
+      <span style={{ fontSize: 15 }}>Likely a{"\u00a0"}name</span>
+    </div>
+  );
   if (results.length === 0) return <Empty>Not in the dictionary. Names often are not.</Empty>;
   return (
     <ol style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
@@ -66,6 +72,7 @@ export function Definition({ results, ready, error, language, known, onSave, onM
               </li>
             ))}
           </ol>
+          {!first && name && <p style={{ fontSize: 13, color: C.muted, marginTop: 4 }}>Or a{"\u00a0"}name</p>}
           {r.parts && (
             <dl className="parts" aria-label="Word by word">
               {r.parts.map((p, i) => (

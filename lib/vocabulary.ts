@@ -13,7 +13,7 @@ import type { Line } from "./transcripts";
  */
 
 /** Goes up when the words of a transcript would come out differently. */
-const VERSION = 1;
+const VERSION = 2;
 
 /** `line`, `from`, and `length`, for each time it is said, one after another. */
 type Spots = number[];

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyPress, type MouseEvent, type ReactNode } from "react";
 import { cardMeaning } from "@/lib/senses";
-import type { LookupResult } from "@/lib/dictionary";
+import type { Lookup, LookupResult, Name } from "@/lib/dictionary";
 import { clock } from "@/lib/format";
 import { cut, matchedRange } from "@/lib/matched";
 import { markerFor, sameWord, splitWords, videoOf, writtenInKana, type KnownWord, type Marker, type Part } from "@/lib/known";
@@ -263,7 +263,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   const showing = where === "page";
   const list = useRef<HTMLUListElement>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
-  const [definition, setDefinition] = useState<{ ready: boolean; results: LookupResult[] | null; error?: string }>({ ready: true, results: null });
+  const [definition, setDefinition] = useState<{ ready: boolean; results: LookupResult[] | null; name?: Name; error?: string }>({ ready: true, results: null });
   const [saveError, setSaveError] = useState<string | null>(null);
   const text = useTextSize();
   /** Which menu is open under the video. A word opened from the list of words goes over it, and closed, the list is there again. */
@@ -331,7 +331,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
     const after = following(lines!, line, across);
     const words = (text.slice(index) + (after && `\n${after}`)).slice(0, 60);
     const before = ((across && line > 0 ? `${lines![line - 1]!.text}\n` : "") + text.slice(0, index)).slice(-20);
-    return api<{ ready: boolean; results: LookupResult[] }>(`lookup?language=${language}&text=${encodeURIComponent(words)}&before=${encodeURIComponent(before)}`);
+    return api<{ ready: boolean } & Lookup>(`lookup?language=${language}&text=${encodeURIComponent(words)}&before=${encodeURIComponent(before)}`);
   }, [lines, language, across]);
   const pick = useCallback<PickInLine>((line, index, from) => {
     // Asked of the player, because a video that still loads after a jump, or after another word was closed, is not playing yet.
@@ -529,7 +529,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
     target?.focus({ preventScroll: true });
   }, [picked, full]);
 
-  const best = definition.results?.[0];
+  const best = definition.results?.[0] ?? definition.name;
   const matched = useMemo((): [number, number] | null => {
     const text = picked && best && lines?.[picked.line]?.text;
     if (!text) return null;

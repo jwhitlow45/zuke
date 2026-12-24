@@ -60,6 +60,15 @@ const WORDS = [
   entry(45, ["何"], ["なん"], { gloss: "what", pos: ["pn"] }),
   entry(46, ["去る"], ["さる"], { gloss: "to leave", pos: ["v5r"] }),
   entry(47, [], ["さん"], { gloss: "Mr or Ms", pos: ["suf"] }),
+  entry(48, ["半田"], ["はんだ"], { gloss: "solder" }),
+  entry(49, ["守衛"], ["しゅえい"], { gloss: "(security) guard" }),
+  entry(50, ["森"], ["もり"], { gloss: "forest" }),
+  entry(51, ["母"], ["はは"], { gloss: "mother" }),
+  entry(52, ["お母さん"], ["おかあさん"], { gloss: "mother" }),
+  entry(53, [], ["ラマ"], { gloss: "llama" }),
+  entry(54, [], ["フリー"], { gloss: "free", pos: ["adj-na"] }),
+  entry(55, ["武し"], ["たけし"], { gloss: "brave", pos: ["adj-ku"], misc: ["arch"] }),
+  entry(56, ["野菜"], ["やさい"], { gloss: "vegetable" }),
 ];
 /** The loader takes a short file for a broken one. */
 const filler = Array.from({ length: 100_000 }, (_, i) => entry(1000 + i, [], [`ぬ${i}`], { gloss: "x" }));
@@ -139,6 +148,27 @@ describe("the Japanese dictionary", { skip: !available && "no Postgres on localh
     assert.equal(await said("なんだい？"), "何/なん: what");
     assert.equal(await said("鳥山さんなら", 2), "さん/: Mr or Ms");
     assert.deepEqual((await lookupAt("バクさん", "", "ja")).results.map((r) => r.word), []);
+  });
+
+  it("says that a word is likely a name, without what it is not", async () => {
+    const about = async (line: string, at = 0) => {
+      const { name, results } = await lookupAt(line.slice(at), line.slice(0, at), "ja");
+      return [name ? [name.matched, name.back ?? 0].join("/") : null, results[0]?.word ?? null];
+    };
+    assert.deepEqual(await about("鳥山が言う"), ["鳥山/0", null]);
+    assert.deepEqual(await about("半田さんの"), ["半田/0", null]);
+    assert.deepEqual(await about("ねえ半田さんの", 3), ["半田/1", null]);
+    assert.deepEqual(await about("岡本信彦さん"), ["岡本/0", null]);
+    assert.deepEqual(await about("たけしっていう"), ["たけし/0", null]);
+    assert.deepEqual(await about("フリーレン様", 3), ["フリーレン/3", null]);
+    // Both, where the word can be what was meant.
+    assert.deepEqual(await about("守衛さんが"), ["守衛/0", "守衛"]);
+    assert.deepEqual(await about("森さんは"), ["森/0", "森"]);
+    // And only the word where it is no name, or not for certain where it ends.
+    assert.deepEqual(await about("半田で付ける"), [null, "半田"]);
+    assert.deepEqual(await about("お母さんは", 1), [null, "お母さん"]);
+    assert.deepEqual(await about("ラマさんが"), [null, "ラマ"]);
+    assert.deepEqual(await about("春野菜も"), [null, null]);
   });
 
   it("is loaded again when an older version of Zuke stored it, and answers until then", async () => {
