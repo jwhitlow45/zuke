@@ -269,6 +269,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   /** Which menu is open under the video. A word opened from the list of words goes over it, and closed, the list is there again. */
   const [menu, setMenu] = useState<"options" | "words" | null>(null);
   const wordsPlace = useRef({ top: 0, all: false });
+  const wordsTall = useRef(false);
   const canLookUp = hasDictionary(language);
   const thisVideo = useMemo(() => (lines?.[0] ? videoOf(cite(lines[0]).url) : null), [lines, cite]);
   const { known, change: changeKnown, load: loadKnown, marked, marks, toggleMarks } = useKnownWords(language, thisVideo);
@@ -438,6 +439,8 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
     el.toggleAttribute("data-pulled", typeof pulled === "number" && pulled > 0);
     if (typeof pulled === "number") el.style.setProperty("--pulled", `${pulled}px`);
   }, []);
+  /** A sheet can cover all of the transcript, never the video. */
+  const belowVideo = () => frame.current!.querySelector(".screen")!.getBoundingClientRect().bottom + 8;
 
   // A sheet makes the transcript shorter, which can hide the line it is about.
   const lineNow = useRef(current);
@@ -601,12 +604,12 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
         </div>
         <div className="about">{about}</div>
         {picked && !full && (
-          <BottomSheet label="Dictionary" about={`${picked.line}/${picked.index}`} onSlide={followSheet} onClose={close}>
+          <BottomSheet label="Dictionary" about={`${picked.line}/${picked.index}`} grows={{ top: belowVideo }} onSlide={followSheet} onClose={close}>
             {word}
           </BottomSheet>
         )}
         {!picked && menu === "words" && vocabulary.words && (
-          <BottomSheet label="Words" about="words" onSlide={followSheet} onClose={() => setMenu(null)}>
+          <BottomSheet label="Words" about="words" grows={{ top: belowVideo, anywhere: true, kept: wordsTall }} onSlide={followSheet} onClose={() => { wordsTall.current = false; setMenu(null); }}>
             <VideoWords
               vocabulary={vocabulary} language={language} isSaved={(w) => known.some((k) => sameWord(k, w))} error={saveError} place={wordsPlace}
               onOpen={(w) => pick(w.spots[0]!, w.spots[1]!)} onSave={(w) => void saveFromList(w)}
@@ -614,7 +617,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
           </BottomSheet>
         )}
         {!picked && menu === "options" && (
-          <BottomSheet label="Transcript options" about="options" onSlide={followSheet} onClose={() => { setMenu(null); onOptionsClose?.(); }}>
+          <BottomSheet label="Transcript options" about="options" grows={{ top: belowVideo }} onSlide={followSheet} onClose={() => { setMenu(null); onOptionsClose?.(); }}>
             {lines ? (
               <TranscriptOptions
                 text={{ larger: text.largest ? undefined : () => resize(1), smaller: text.smallest ? undefined : () => resize(-1) }}
