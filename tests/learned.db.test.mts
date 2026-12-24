@@ -40,8 +40,9 @@ test("the word on a card is found whichever field it is in", { skip }, async () 
     { card: "e", kind: "Basic", fields: ["cat", "猫"] },
     { card: "k1", kind: "Kana", fields: ["あ", "a"] },
     { card: "k2", kind: "Kana", fields: ["あ", "a"] },
+    { card: "k3", kind: "Kana", fields: ["ちょ", "cho"] },
   ]);
-  assert.deepEqual(Object.fromEntries(cards), { a: 1, b: 3, c: 4, d: null, e: 2, k1: null, k2: null });
+  assert.deepEqual(Object.fromEntries(cards), { a: 1, b: 3, c: 4, d: null, e: 2, k1: null, k2: null, k3: null });
 });
 
 test("a field found once is kept for later cards", { skip }, async () => {
@@ -67,7 +68,7 @@ test("words of a video are known from cards and from what somebody says", { skip
     "INSERT INTO connections (user_id, type, name, config, allow_private) VALUES ($1, 'anki', 'Anki', $2, true) RETURNING *", [user, JSON.stringify({ url, decks: { Core: "ja", "Core::Korean": "ko", French: "fr" } })],
   );
   await readLearned({ ...connection!, secret: "" });
-  assert.match(String(asked[0]!.params.query), /^\("deck:Core"\) -"deck:Core::Korean" prop:ivl>=7$/);
+  assert.match(String(asked[0]!.params.query), /^\("deck:Core"\) -"deck:Core::Korean" prop:ivl>=3$/);
 
   await query("INSERT INTO transcripts (media_key, language, automatic, lines) VALUES ('youtube:abcdefghijk:ja', 'ja', false, $1)", [JSON.stringify([
     { start: 0, end: 1, text: "猫が魚を食べた" }, { start: 1, end: 2, text: "猫が雨を見た" }, { start: 2, end: 3, text: "うん、毎日勉強します" },
@@ -84,8 +85,14 @@ test("words of a video are known from cards and from what somebody says", { skip
   // Forgotten again, and one more learned: only the new one is read.
   remembered = [12, 13];
   asked.length = 0;
-  await readLearned({ ...connection!, secret: "" });
+  const again = async () => ({ ...(await query<Connection>("SELECT * FROM connections WHERE id = $1", [connection!.id]))[0]!, secret: "" });
+  await readLearned(await again());
   assert.deepEqual(asked.map((a) => a.params.notes).filter(Boolean), [[13]]);
+  // Read by other rules, so none of it can be relied on.
+  asked.length = 0;
+  await query("UPDATE connections SET state = state - 'learnedBy' WHERE id = $1", [connection!.id]);
+  await readLearned(await again());
+  assert.deepEqual(asked.map((a) => a.params.notes).filter(Boolean), [[12, 13]]);
   const later = await words();
   assert.deepEqual([later.食べる![0], later.雨![0]], [false, true]);
   assert.equal(await vocabulary(user, { youtube: "zzzzzzzzzzz" }), null);

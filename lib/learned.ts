@@ -34,6 +34,9 @@ async function entriesOf(terms: string[]): Promise<Map<string, Entry[]>> {
   return Map.groupBy(rows, (r) => r.term);
 }
 
+/** One letter, which きゃ is too. */
+const LETTER = /^.[ゃゅょぁぃぅぇぉャュョァィゥェォ]?$/u;
+
 /** Fewer say little about how the others of their kind are filled in. */
 const ENOUGH = 20;
 
@@ -44,7 +47,7 @@ function wordField(cards: string[][], entries: Map<string, Entry[]>): number {
     const words = cards.map((c) => c[field] ?? "").filter((w) => entries.has(w)), kanji = words.filter((w) => HAN.test(w)).length;
     if (words.length < cards.length / 2) continue;
     // Cards that teach how a letter is written say nothing about words. A few words of one kanji are no such deck yet.
-    const single = words.filter((w) => w.length === 1).length;
+    const single = words.filter((w) => LETTER.test(w)).length;
     if (single > words.length * 0.9 && (kanji === 0 || words.length >= ENOUGH)) continue;
     if (words.length + kanji > best.score) best = { field, score: words.length + kanji };
   }
@@ -75,16 +78,20 @@ export async function wordsOnCards(cards: LearnedCard[], known: WordFields = {})
   return found;
 }
 
+/** Goes up when the words of cards would come out differently, so that all of them are read again. */
+const RULES = 2;
+
 /** Reads the cards of one connection again. Those already read are only checked for being remembered still. */
 export async function readLearned(connection: Connection): Promise<void> {
-  const had = new Set((await query<{ card: string }>("SELECT card FROM learned_cards WHERE connection_id = $1", [connection.id])).map((r) => r.card));
+  const same = connection.state.learnedBy === RULES;
+  const had = new Set(!same ? [] : (await query<{ card: string }>("SELECT card FROM learned_cards WHERE connection_id = $1", [connection.id])).map((r) => r.card));
   const { cards, added } = await SOURCES[connection.type]!.learned!(connection, LANGUAGES, had);
-  const fields = { ...(connection.state.wordFields as WordFields | undefined) };
+  const fields = { ...(same ? (connection.state.wordFields as WordFields | undefined) : undefined) };
   const words = await wordsOnCards(added, fields);
   await transaction(async (db) => {
     await db.query("DELETE FROM learned_cards WHERE connection_id = $1 AND card <> ALL($2::text[])", [connection.id, cards]);
     await db.query("INSERT INTO learned_cards (connection_id, card, entry_id) SELECT $1, * FROM unnest($2::text[], $3::int[]) ON CONFLICT (connection_id, card) DO UPDATE SET entry_id = EXCLUDED.entry_id", [connection.id, [...words.keys()], [...words.values()]]);
-    await db.query("UPDATE connections SET state = state || $2::jsonb WHERE id = $1", [connection.id, JSON.stringify({ learnedAt: new Date().toISOString(), wordFields: fields })]);
+    await db.query("UPDATE connections SET state = state || $2::jsonb WHERE id = $1", [connection.id, JSON.stringify({ learnedAt: new Date().toISOString(), learnedBy: RULES, wordFields: fields })]);
   });
 }
 
@@ -98,7 +105,7 @@ export async function readNextLearned(): Promise<void> {
   if (!(await dictionaryReady("ja"))) return;
   const rows = await query<Parameters<typeof open>[0]>(
     `SELECT * FROM connections WHERE enabled AND type = ANY($1) AND last_error IS NULL AND last_ok_at IS NOT NULL
-     AND COALESCE((state->>'learnedAt')::timestamptz, 'epoch') < now() - make_interval(hours => $2) ORDER BY state->>'learnedAt' NULLS FIRST`, [TYPES, HOURS],
+     AND (COALESCE((state->>'learnedAt')::timestamptz, 'epoch') < now() - make_interval(hours => $2) OR (state->>'learnedBy')::int IS DISTINCT FROM $3) ORDER BY state->>'learnedAt' NULLS FIRST`, [TYPES, HOURS, RULES],
   );
   const row = rows.find((r) => Date.now() >= (retryAt.get(r.id) ?? 0));
   if (!row) return;

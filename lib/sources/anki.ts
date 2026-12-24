@@ -146,8 +146,8 @@ const exactly = (text: string) => text.replace(/([\\"*_:])/g, "\\$1");
 /** The colons between a deck and the one inside it stay as they are. */
 const inDeck = (deck: string) => `"deck:${deck.replace(/([\\"*_])/g, "\\$1")}"`;
 
-/** Anki leaves a week or more until it asks again. After a day or two it is too early to tell. */
-const REMEMBERED_DAYS = 7;
+/** Anki leaves this long or longer until it asks again, which it does once somebody remembered a word overnight. */
+const REMEMBERED_DAYS = 3;
 const NOTES_AT_ONCE = 250;
 
 /** Notes Zuke made for a word. Its tag keeps apart the ones somebody made on their own. */

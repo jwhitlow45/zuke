@@ -131,7 +131,7 @@ YouTube videos use their own captions. Library videos use the subtitle files and
 
 The button with two letters holds the options: text size, furigana over the kanji, highlighted words, lines that stay blurred until you tap them, and what happens after each line. The video can go on, pause, or repeat the line until you tap the arrow beside it.
 
-For Japanese, the ring shows how many of the words said you know, in percent. Tap it for the ones you do not, the most frequent first, and mark or save them there. Zuke knows a word from Anki once its card has a week between reviews, from WaniKani at Guru, and from you when you tick it. Furigana can be left off the words you know.
+For Japanese, the ring shows how many of the words said you know, in percent. Tap it for the ones you do not, the most frequent first, and mark or save them there. Zuke knows a word from Anki once its card has 3 days between reviews, from WaniKani at Guru, and from you when you tick it. Furigana can be left off the words you know.
 
 ### Audio on cards
 
