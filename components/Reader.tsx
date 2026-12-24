@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import type { DeckChoice } from "@/lib/decks";
+import { cardMeaning, senseLabels } from "@/lib/senses";
 import type { LookupResult } from "@/lib/dictionary";
 import { clock } from "@/lib/format";
 import { cut, matchedRange } from "@/lib/matched";
@@ -89,14 +90,14 @@ function Words({ parts, picked, matched, onPick }: { parts: ReturnType<Marker>; 
   );
 }
 
-const TranscriptLine = memo(function TranscriptLine({ line, number, current, picked, matched, segmenter, marker, onSeek, onPick, lookup, language }: {
-  line: Line; number: number; current: boolean; picked: Picked | null; matched: [number, number] | null; segmenter: Intl.Segmenter | null; marker: Marker | null; lookup: boolean; language: string;
+const TranscriptLine = memo(function TranscriptLine({ line, number, current, picked, matched, looking, segmenter, marker, onSeek, onPick, lookup, language }: {
+  line: Line; number: number; current: boolean; picked: Picked | null; matched: [number, number] | null; looking: boolean; segmenter: Intl.Segmenter | null; marker: Marker | null; lookup: boolean; language: string;
   onSeek: (seconds: number, line: number) => void; onPick: PickInLine;
 }) {
   const split = useMemo(() => words(line.text, language, segmenter), [line.text, language, segmenter]);
   const parts = useMemo(() => (marker ? marker(line.text, split) : split) as ReturnType<Marker>, [line.text, split, marker]);
   return (
-    <li data-line={number} data-current={current || undefined} className="line">
+    <li data-line={number} data-current={current || undefined} data-looking={looking || undefined} className="line">
       <button type="button" onClick={() => onSeek(line.start, number)} aria-label={`Play from ${clock(line.start)}`}>{clock(line.start)}</button>
       <p lang={language} onClick={lookup ? (e) => { const word = nearestWord(e); if (word) onPick(number, Number(word.dataset.index)); } : undefined}>
         {lookup ? <Words parts={parts} picked={picked?.index ?? null} matched={matched} onPick={(index, from) => onPick(number, index, from)} /> : line.text}
@@ -144,8 +145,8 @@ function OnBackground({ children, copy = children }: { children: ReactNode; copy
 }
 
 /** The line being spoken, over the video or under it, full screen. */
-const Subtitle = memo(function Subtitle({ line, number, picked, matched, segmenter, marker, lookup, language, onPick, turned, ref }: {
-  line: Line; number: number; picked: number | null; matched: [number, number] | null; segmenter: Intl.Segmenter | null; marker: Marker | null; lookup: boolean; language: string;
+const Subtitle = memo(function Subtitle({ line, number, picked, matched, looking, segmenter, marker, lookup, language, onPick, turned, ref }: {
+  line: Line; number: number; picked: number | null; matched: [number, number] | null; looking: boolean; segmenter: Intl.Segmenter | null; marker: Marker | null; lookup: boolean; language: string;
   onPick: PickInLine; turned: () => boolean; ref: React.RefObject<HTMLParagraphElement | null>;
 }) {
   const split = useMemo(() => words(line.text, language, segmenter), [line.text, language, segmenter]);
@@ -159,7 +160,7 @@ const Subtitle = memo(function Subtitle({ line, number, picked, matched, segment
     return () => resized.disconnect();
   }, [ref, parts, lookup]);
   return (
-    <p ref={ref} lang={language} className="subtitle" style={{ "--letters": letters(line.text) } as React.CSSProperties} onClick={lookup ? (e) => { e.stopPropagation(); const word = nearestWord(e, turned()); if (word) onPick(number, Number(word.dataset.index)); } : undefined}>
+    <p ref={ref} lang={language} data-looking={looking || undefined} className="subtitle" style={{ "--letters": letters(line.text) } as React.CSSProperties} onClick={lookup ? (e) => { e.stopPropagation(); const word = nearestWord(e, turned()); if (word) onPick(number, Number(word.dataset.index)); } : undefined}>
       <OnBackground copy={lookup ? pieces(parts, picked, matched).map((p) => <span key={p.index} className={p.isWord ? "whole" : undefined}>{p.text}</span>) : line.text}>
         {lookup ? <Words parts={parts} picked={picked} matched={matched} onPick={(index, from) => onPick(number, index, from)} /> : line.text}
       </OnBackground>
@@ -194,16 +195,6 @@ function offsetIn(el: HTMLElement, within: HTMLElement) {
   for (let at: HTMLElement | null = el; at && at !== within; at = at.offsetParent as HTMLElement | null) { left += at.offsetLeft; top += at.offsetTop; }
   return { left, top };
 }
-
-const POS: Record<string, string> = {
-  // JMdict, for Japanese.
-  n: "noun", pn: "pronoun", "adj-i": "い adjective", "adj-na": "な adjective", "adj-no": "の adjective", adv: "adverb", prt: "particle", conj: "conjunction", int: "interjection", exp: "expression", vs: "する verb", ctr: "counter", aux: "auxiliary", "aux-v": "auxiliary verb", pref: "prefix", suf: "suffix", num: "number", vt: "transitive", vi: "intransitive", vk: "irregular verb", cop: "copula",
-  // Wiktionary, for the rest.
-  v: "verb", vr: "reflexive", vdt: "takes two objects", adj: "adjective", name: "name", pron: "pronoun", det: "determiner", artic: "article", prep: "preposition", postp: "postposition", intj: "interjection", counter: "counter",
-  phrase: "phrase", idio: "idiom", prov: "proverb", char: "character", masc: "masculine", fem: "feminine", neut: "neuter", common: "common gender", pl: "plural", animate: "animate", inanim: "inanimate", impf: "imperfective", pf: "perfective", contr: "contraction", abbv: "abbreviation",
-};
-const posName = (p: string) => POS[p] ?? (p.startsWith("v1") ? "ichidan verb" : p.startsWith("v5") ? "godan verb" : p.startsWith("vs-") ? "irregular verb" : null);
-const NOTES: Record<string, string> = { uk: "usually written in kana", col: "colloquial", sl: "slang", arch: "archaic", hon: "honorific", hum: "humble", pol: "polite", vulg: "vulgar", derog: "derogatory", abbr: "abbreviation", fam: "familiar", fem: "feminine", male: "masculine", dated: "dated", form: "formal", obs: "obsolete", rare: "rare", "on-mim": "onomatopoeia", id: "idiom", net: "internet slang", chn: "children's language" };
 
 /** Kept clear at the top right for a close button. A sheet closed by a swipe, or a card closed by a tap beside it, has none, and says so in its styles. */
 const CLOSE_ROOM = "var(--close-room, 48px)";
@@ -247,7 +238,7 @@ function Definition({ results, ready, error, language, known, onSave, onMark, be
             {r.senses.slice(0, 6).map((s, i) => (
               <li key={i} className={i < (r.fitting ?? 0) ? "meant-here" : undefined}>
                 {i < (r.fitting ?? 0) && <span className="sr-only">In this sentence: </span>}
-                {s.glosses.join("; ")} <span style={{ fontSize: 13, color: C.muted }}>{[...new Set([...s.pos.map(posName), ...s.notes.map((n) => NOTES[n] ?? (n.length > 6 ? n.replace(/\S(?=[～〜])/g, "$&\u2060") : null))])].filter(Boolean).join(", ")}</span>
+                {s.glosses.join("; ")} <span style={{ fontSize: 13, color: C.muted }}>{senseLabels(s).join(", ")}</span>
               </li>
             ))}
           </ol>
@@ -611,7 +602,7 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
       const after = runsOn ? following(lines!, picked!.line, across) : "";
       const sentence = (beganBefore ? lines![picked!.line - 1]!.text : "") + line.text + after;
       const heard_at = heard && { ...heard, ...whenSaid(lines!, picked!.line - Number(beganBefore), picked!.line + Number(after !== ""), language) };
-      const meaning = r.senses.slice(0, 3).map((s) => s.glosses.join("; ")).join("\n");
+      const meaning = cardMeaning(r.senses);
       const { id } = await api<{ id: string }>("words", { body: { language, word: r.word, reading: r.reading, meaning, sentence, matched: r.matched, ...cite(line), heard_at, deck: decks.deck } });
       changeKnown((all) => [...all, { ids: [id], word: r.word, reading: r.reading, kana: writtenInKana(r.matched), pos: r.senses.flatMap((s) => s.pos), forms: [], videos: thisVideo ? [thisVideo] : [] }]);
       // The rules for Japanese are here already. For the rest, only the server knows the other forms of a word.
@@ -641,6 +632,8 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
     const [from, to] = [Math.max(range[0], earlier.length) - earlier.length, Math.min(range[1], earlier.length + text.length) - earlier.length];
     return to > from ? [from, to] : null;
   }, [picked, best, lines, across]);
+  /** No answer yet about the word that was tapped. */
+  const looking = picked !== null && definition.ready && !definition.results && !definition.error;
   // A new element for each word, so it always starts at the top.
   const word = picked && (
     <div key={`${picked.line}/${picked.index}`}>
@@ -652,7 +645,7 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
   const subtitleText = explaining
     ? <p className="subtitle"><OnBackground>{lines === undefined ? "Still getting the subtitles" : `No ${languageName(language)} subtitles for this video yet`}</OnBackground></p>
     : subtitleLine
-      ? <Subtitle ref={subtitle} line={subtitleLine} number={shownLine} picked={picked?.line === shownLine ? picked.index : null} matched={matched} segmenter={segmenter} marker={marker} lookup={canLookUp} language={language} onPick={pick} turned={turned} />
+      ? <Subtitle ref={subtitle} line={subtitleLine} number={shownLine} picked={picked?.line === shownLine ? picked.index : null} matched={matched} looking={looking} segmenter={segmenter} marker={marker} lookup={canLookUp} language={language} onPick={pick} turned={turned} />
       : sizing && subtitlesUp
         ? <p className="subtitle"><OnBackground>{subtitles.sizeName[0]!.toUpperCase() + subtitles.sizeName.slice(1)}</OnBackground></p>
         : null;
@@ -731,7 +724,7 @@ export function Reader({ video, overlay, drawOver = true, about, tools, panel, l
         </div>
         {lines === undefined ? <Filling label="Getting the transcript" /> : lines === null ? <div style={{ padding: "4px 8px 8px" }}><Quiet>{missing}</Quiet></div> : (
           <ul ref={list} className="transcript" style={{ position: "relative", "--size": `${text.size}px`, "--time": (lines.at(-1)?.start ?? 0) < 3600 ? "40px" : "52px" } as React.CSSProperties} onTouchMove={hold} onWheel={hold}>
-            {lines.map((l, i) => <TranscriptLine key={i} line={l} number={i} current={i === current} picked={picked?.line === i ? picked : null} matched={picked?.line === i ? matched : null} segmenter={segmenter} marker={marker} lookup={canLookUp} language={language} onSeek={controls.seek} onPick={pick} />)}
+            {lines.map((l, i) => <TranscriptLine key={i} line={l} number={i} current={i === current} picked={picked?.line === i ? picked : null} matched={picked?.line === i ? matched : null} looking={looking && picked?.line === i} segmenter={segmenter} marker={marker} lookup={canLookUp} language={language} onSeek={controls.seek} onPick={pick} />)}
           </ul>
         )}
       </Card>

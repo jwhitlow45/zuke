@@ -791,7 +791,12 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
 .marker-line { stroke: var(--line-strong); stroke-width: 3.4; }
 [aria-pressed="true"] > svg > .marker-line { stroke: var(--takuan); }
 /* A match can run over several parts. Only its two ends are round, so it reads as one piece. */
-:is(.line, .subtitle) [data-active="true"] { padding: .3em 0; border-radius: 0; background: var(--takuan); color: #16130a; }
+:is(.line, .subtitle) [data-active="true"] { padding: .3em 0; border-radius: 0; background: var(--takuan); color: #16130a; animation: found .2s ease-out; }
+/* Pale until the dictionary has answered, which also settles how much of the line the word is. Slow answers make it breathe. */
+[data-looking] [data-active="true"] { background: var(--looking); color: inherit; animation: looking .7s .25s ease-in-out infinite alternate; }
+:is(.line, .subtitle) { --looking: color-mix(in srgb, var(--takuan) 34%, transparent); }
+@keyframes looking { to { background: color-mix(in srgb, var(--takuan) 62%, transparent); } }
+@keyframes found { from { background: var(--looking); } }
 :is(.line, .subtitle) :is([data-active="true"]:first-child, :not([data-active="true"]) + [data-active="true"]) { border-top-left-radius: 4px; border-bottom-left-radius: 4px; }
 :is(.line, .subtitle) [data-active="true"]:not(:has(+ [data-active="true"])) { border-top-right-radius: 4px; border-bottom-right-radius: 4px; }
 
