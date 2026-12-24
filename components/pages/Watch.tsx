@@ -12,6 +12,7 @@ import { api } from "../api";
 import { Back } from "../Back";
 import { putAway } from "../places";
 import { Reader } from "../Reader";
+import { Share, useShares } from "../shares";
 import { FullScreenButton } from "../Screen";
 import { clearStage, inCorner, useInCorner, useWhere } from "../Stage";
 import { ICON } from "../Icon";
@@ -223,6 +224,7 @@ export function WatchList({ recent, words, libraries, search }: Listed) {
   const [text, setText] = useState(search);
   useEffect(() => setText(search), [search]);
   const { error, run } = useAction();
+  const shares = useShares(recent.map((r) => `youtube:${r.video}`));
   return (
     <>
       <PageTitle note={search ? undefined : "Videos played here log themselves. Tap a word in the transcript to look it up."} back={search ? "/watch" : undefined} aside={words > 0 && <Action icon={ICON.words} href="/words">{plural(words, "word")}</Action>}>Watch</PageTitle>
@@ -248,7 +250,7 @@ export function WatchList({ recent, words, libraries, search }: Listed) {
               {recent.map((r) => (
                 <li key={r.video}>
                   <Link href={`/watch?v=${r.video}`} className="row-link">
-                    <span className="picture"><img src={`https://i.ytimg.com/vi/${r.video}/mqdefault.jpg`} alt="" loading="lazy" width={320} height={180} /></span>
+                    <span className="picture"><img src={`https://i.ytimg.com/vi/${r.video}/mqdefault.jpg`} alt="" loading="lazy" width={320} height={180} /><Share of={shares.get(`youtube:${r.video}`)} /></span>
                     <span className="clamp" style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.35, marginTop: 6 }}>{r.title}</span>
                     <span className="one-line" style={{ display: "block", fontSize: 13, color: C.muted }}>{r.series}</span>
                   </Link>

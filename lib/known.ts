@@ -1,4 +1,5 @@
 import { classMatches, deinflect, isJapanese, toHiragana } from "./japanese";
+import { usesLatinScript } from "./languages";
 import { candidates, lookupKey, unspaced } from "./spelling";
 import { youtubeIds } from "./youtubeIds";
 
@@ -38,6 +39,14 @@ export const sameWord = (known: Pick<KnownWord, "word" | "reading">, found: { wo
 export const writtenInKana = (text: string) => !/\p{Script=Han}/u.test(text);
 
 export type Part = { text: string; index: number; isWord: boolean };
+/** Splits a line into tappable words. Browsers know where words break well enough to tap one, even in Japanese. */
+export function splitWords(text: string, language: string, segmenter: Intl.Segmenter | null): Part[] {
+  if (!segmenter) return [{ text, index: 0, isWord: true }];
+  // English words inside another script are not worth looking up.
+  const skip = usesLatinScript(language) ? /^\p{N}+$/u : /^[\p{Script=Latin}\p{N}]+$/u;
+  return [...segmenter.segment(text)].map((s) => ({ text: s.segment, index: s.index, isWord: Boolean(s.isWordLike) && !skip.test(s.segment) }));
+}
+
 /** Splits a line further where a saved word begins or ends, and says which pieces belong to one. */
 export type Marker = (line: string, parts: Part[]) => (Part & { saved?: boolean })[];
 

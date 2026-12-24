@@ -15,6 +15,7 @@ import { TabStrip } from "../Choice";
 import { Filling, Quiet, Soon } from "../Lively";
 import { placeIn } from "../places";
 import { seenShelves, seeShelves } from "../seenShelves";
+import { Share, useShares } from "../shares";
 import { PlayerControls } from "../PlayerControls";
 import { Reader } from "../Reader";
 import { SubtitleOptions } from "../SubtitleOptions";
@@ -31,21 +32,25 @@ import { ViewingStatus } from "../ViewingStatus";
 
 const link = (connection: string, item: LibraryItem) => `/watch?c=${connection}&${item.kind === "show" ? "show" : "id"}=${item.id}`;
 
-function Picture({ connection, item }: { connection: string; item: LibraryItem }) {
+function Picture({ connection, item, known }: { connection: string; item: LibraryItem; known?: number }) {
   const share = item.seconds && !item.watched ? Math.min(1, item.position / item.seconds) : 0;
   return (
     <span className="picture">
       {/* Decoration beside a title, so a missing one leaves a plain box and no broken image. */}
       <img src={`/api/media/${connection}/image/${item.kind}/${item.id}`} alt="" loading="lazy" width={320} height={180} onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
       {share > 0 && <span className="picture-place" style={{ width: `${Math.max(4, share * 100)}%` }} />}
+      <Share of={known} />
     </span>
   );
 }
 
-function Tile({ connection, item }: { connection: string; item: LibraryItem }) {
+/** As `useShares` names it. */
+const nameOf = (connection: string, item: LibraryItem) => `media:${connection}:${item.id}`;
+
+function Tile({ connection, item, known }: { connection: string; item: LibraryItem; known?: number }) {
   return (
     <Link href={link(connection, item)} className="row-link">
-      <Picture connection={connection} item={item} />
+      <Picture connection={connection} item={item} known={known} />
       <span className="clamp" style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.35, marginTop: 6 }}>{item.series ?? item.title}</span>
       <span className="one-line" style={{ display: "block", fontSize: 13, color: C.muted }}>{item.series ? item.title : item.kind === "show" ? "Series" : item.seconds ? duration(item.seconds) : ""}</span>
     </Link>
@@ -63,6 +68,8 @@ export function Shelves({ search, several }: { search: string; several: boolean 
     api<{ shelves: Shelf[] }>(`library?q=${encodeURIComponent(search)}`).then((r) => { if (gone) return; setShelves(r.shelves); if (!search) seeShelves(r.shelves); }, (err: Error) => { if (!gone) setError(err.message); });
     return () => { gone = true; };
   }, [search]);
+  const videos = (shelves ?? []).flatMap((s) => s.items.filter((i) => i.kind === "video").map((i) => nameOf(s.id, i)));
+  const shares = useShares(videos, search ? [] : videos);
   if (error) return <Notice tone="error">{error}</Notice>;
   if (!shelves) return <Soon><Filling label={search ? "Searching" : undefined} size={56} /></Soon>;
   const working = shelves.filter((s) => !s.error);
@@ -74,7 +81,7 @@ export function Shelves({ search, several }: { search: string; several: boolean 
       {found.map((s) => (
         <Card key={s.id} title={search ? (several ? s.name : undefined) : "Continue watching"} aside={!search && several && <span style={{ fontSize: 13, color: C.muted }}>{s.name}</span>}>
           <ul className={search ? "tiles" : "tiles scroll-x row"}>
-            {s.items.map((i) => <li key={i.id}><Tile connection={s.id} item={i} /></li>)}
+            {s.items.map((i) => <li key={i.id}><Tile connection={s.id} item={i} known={shares.get(nameOf(s.id, i))} /></li>)}
           </ul>
         </Card>
       ))}
@@ -84,10 +91,10 @@ export function Shelves({ search, several }: { search: string; several: boolean 
   );
 }
 
-function Row({ connection, item }: { connection: string; item: LibraryItem }) {
+function Row({ connection, item, known }: { connection: string; item: LibraryItem; known?: number }) {
   return (
     <Link href={link(connection, item)} className="row-link tap-row episode">
-      <Picture connection={connection} item={item} />
+      <Picture connection={connection} item={item} known={known} />
       {/* The season is named above the list already. */}
       <span className="clamp" style={{ fontWeight: 600, lineHeight: 1.35 }}>{item.title.replace(/^S\d+E0*(\d+) /, "$1. ")}</span>
       <span style={{ fontSize: 13, color: item.watched ? C.good : C.muted, whiteSpace: "nowrap" }}>{item.watched ? "Watched" : item.position > 0 && item.seconds ? `${duration(item.seconds - item.position)}\u00a0left` : item.seconds ? duration(item.seconds) : null}</span>
@@ -95,10 +102,16 @@ function Row({ connection, item }: { connection: string; item: LibraryItem }) {
   );
 }
 
+/** How many episodes ahead have their words counted. */
+const SOON = 3;
+
 export function Episodes({ connection, items }: { connection: string; items: LibraryItem[] }) {
   const seasons = [...new Set(items.map((i) => i.season))];
   const next = items.find((i) => i.position > 0 && !i.watched) ?? items[items.findLastIndex((i) => i.watched) + 1] ?? items[0];
   const [season, setSeason] = useState(next?.season ?? seasons[0]);
+  const from = items.indexOf(next!);
+  const shares = useShares(items.map((i) => nameOf(connection, i)), items.slice(from, from + SOON).map((i) => nameOf(connection, i)));
+  const known = (i: LibraryItem) => shares.get(nameOf(connection, i));
   if (items.length === 0) return <Card><Quiet>There are no episodes here.</Quiet></Card>;
   return (
     <>
@@ -107,12 +120,12 @@ export function Episodes({ connection, items }: { connection: string; items: Lib
         <h1 className="clamp" style={{ fontSize: 22, overflowWrap: "anywhere" }}>{items[0]!.series}</h1>
       </div>
       <div className="columns">
-        {next && next !== items[0] && <Card title="Up next"><ul className="episodes"><li><Row connection={connection} item={next} /></li></ul></Card>}
+        {next && next !== items[0] && <Card title="Up next"><ul className="episodes"><li><Row connection={connection} item={next} known={known(next)} /></li></ul></Card>}
         <Card>
           {seasons.length > 1 && (
             <TabStrip label="Season" tabs={seasons.map((s) => ({ id: s ?? "", label: s ?? "Other" }))} current={season ?? ""} onSelect={(id) => setSeason(seasons.find((s) => (s ?? "") === id) ?? null)} style={{ marginTop: -6, marginBottom: 8 }} />
           )}
-          <ul className="episodes">{items.filter((i) => i.season === season).map((i) => <li key={i.id}><Row connection={connection} item={i} /></li>)}</ul>
+          <ul className="episodes">{items.filter((i) => i.season === season).map((i) => <li key={i.id}><Row connection={connection} item={i} known={known(i)} /></li>)}</ul>
         </Card>
       </div>
     </>

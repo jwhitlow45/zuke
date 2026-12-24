@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { escapeHtml } from "@/lib/cards";
-import { plural, together } from "@/lib/format";
+import { clock, plural, together } from "@/lib/format";
 import { languageName } from "@/lib/languages";
+import type { whereSaid } from "@/lib/said";
 import { C } from "@/lib/theme";
 import type { DeckFilter, WordDeck, WordView } from "@/lib/words";
 import { api } from "../api";
@@ -15,7 +16,8 @@ import { Quiet } from "../Lively";
 import { MarkButton } from "../MarkButton";
 import { hush } from "../Stage";
 import { Action, Actions, OpenRow, RemoveTool, Tool } from "../Tools";
-import { Card, Notice, PageTitle, Readings } from "../ui";
+import { Card, Notice, PageTitle, Readings, RowMark } from "../ui";
+import { Unfold } from "../Unfold";
 import { useAction } from "../useAction";
 
 function Sentence({ word }: { word: WordView }) {
@@ -52,6 +54,53 @@ function Listen({ word: w }: { word: WordView }) {
       <Tool name={label} icon={playing ? ICON.pause : ICON.sound} onClick={toggle} />
       <audio ref={audio} src={`/api/words/${w.id}/audio`} preload="none" onPlay={() => { carryOn.current ??= hush(); setPlaying(true); }} onPause={() => { over(); setPlaying(false); }} />
     </>
+  );
+}
+
+/** How many lines of a video show before somebody asks for all. */
+const AT_FIRST = 2, VIDEOS_AT_FIRST = 3;
+
+/** Every other time the word came up in what was watched, each a tap away. Found when the word is opened, since it takes a look through everything. */
+function SaidElsewhere({ word: w }: { word: WordView }) {
+  const [said, setSaid] = useState<Awaited<ReturnType<typeof whereSaid>>>(null);
+  const [open, setOpen] = useState(false);
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    let gone = false;
+    // The word is all there without it.
+    api<NonNullable<typeof said>>(`words/${w.id}/said`).then((r) => { if (!gone) setSaid(r); }, () => {});
+    return () => { gone = true; };
+  }, [w.id]);
+  const videos = said?.videos ?? [], times = videos.reduce((sum, v) => sum + v.times, 0);
+  const shown = all ? videos : videos.slice(0, VIDEOS_AT_FIRST).map((v) => ({ ...v, lines: v.lines.slice(0, AT_FIRST) }));
+  const hidden = videos.flatMap((v) => v.lines).length - shown.flatMap((v) => v.lines).length;
+  return (
+    <Unfold open={times > 0}>
+      <button type="button" className="more" aria-expanded={open} onClick={() => setOpen(!open)}>Said {times} more {times === 1 ? "time" : "times"}<RowMark d={ICON.more} /></button>
+      <Unfold open={open}>
+        {shown.map((v) => (
+          <div key={v.url} style={{ marginBottom: 8 }}>
+            <p style={{ display: "flex", gap: 10, fontSize: 13, color: C.muted }}>
+              <span className="one-line" style={{ flex: 1 }}>{v.series ? `${v.series}, ${v.title}` : v.title}</span>
+              {videos.length > 1 && <span aria-label={plural(v.times, "time")}>×{v.times}</span>}
+            </p>
+            <ul>
+              {v.lines.map((l) => (
+                <li key={l.at}>
+                  {/* A moment early, so the line does not begin before the sound does. */}
+                  <Link href={`${v.url}&t=${Math.max(0, Math.floor(l.at) - 1)}s`} className="tap-row said-line">
+                    <span style={{ fontSize: 13, color: C.muted, fontVariantNumeric: "tabular-nums" }}>{clock(l.at)}</span>
+                    <span lang={w.language} style={{ fontSize: 16 }}>{l.text.slice(0, l.from)}<mark style={{ background: "none", color: C.accent, fontWeight: 600 }}>{l.text.slice(l.from, l.from + l.length)}</mark>{l.text.slice(l.from + l.length)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+        {hidden > 0 && <button type="button" className="more" onClick={() => setAll(true)}>{hidden} more<RowMark d={ICON.more} /></button>}
+        {said && said.waiting > 0 && <p style={{ fontSize: 13, color: C.muted }}>{plural(said.waiting, "watched video")} still to look{"\u00a0"}through.</p>}
+      </Unfold>
+    </Unfold>
   );
 }
 
@@ -105,6 +154,7 @@ function Row({ word: w, showLanguage, phone, deckName }: { word: WordView; showL
         {/* Only while no app has its card, or this would make a second one. */}
         {phone === "ios" && done.length === 0 && <Action icon={ICON.plus} href={ankiMobile(w)}>AnkiMobile</Action>}
       </Actions>
+      <SaidElsewhere word={w} />
       {removing && <p role="status" style={{ fontSize: 14, color: C.muted }}>Removes its card from {done.join(" and ")}{" "}too.</p>}
     </OpenRow>
   );

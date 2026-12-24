@@ -133,6 +133,8 @@ The button with two letters holds the options: text size, furigana over the kanj
 
 For Japanese, the ring shows how many of the words said you know, in percent. Tap it for the ones you do not, the most frequent first, and mark or save them there. Zuke knows a word from Anki once its card has 3 days between reviews, from WaniKani at Guru, and from you when you tick it. Furigana can be left off the words you know.
 
+Tap a word on the Saved words page to find every other time it was said in what you watched, each a tap away from playing. For that, Zuke gets the transcripts of videos you watched elsewhere too, one YouTube video every few minutes so that YouTube does not turn it away. Pictures on the Watch page show how much of a video you know.
+
 ### Audio on cards
 
 A word saved from your own Plex, Jellyfin, or Emby puts the audio of its sentence on the card in Anki or Mochi. In Anki, a card without audio has the sentence read aloud by the voice of the device.

@@ -22,16 +22,16 @@ import type { Line, Transcript } from "./transcripts";
  * So playlists, video, and pictures all pass through here.
  */
 
-const TYPES = Object.entries(SOURCES).filter(([, s]) => s.library).map(([type]) => type);
+export const LIBRARY_TYPES = Object.entries(SOURCES).filter(([, s]) => s.library).map(([type]) => type);
 
 type Row = Parameters<typeof open>[0];
 type Opened = { connection: Connection; library: Library };
 
 export const listLibraries = (userId: string) =>
-  query<{ id: string; name: string }>("SELECT id, name FROM connections WHERE user_id = $1 AND enabled AND type = ANY($2) ORDER BY created_at, id", [userId, TYPES]);
+  query<{ id: string; name: string }>("SELECT id, name FROM connections WHERE user_id = $1 AND enabled AND type = ANY($2) ORDER BY created_at, id", [userId, LIBRARY_TYPES]);
 
 export async function openLibrary(userId: string, id: string): Promise<Opened> {
-  const row = await one<Row>("SELECT * FROM connections WHERE id::text = $1 AND user_id = $2 AND type = ANY($3)", [id, userId, TYPES]);
+  const row = await one<Row>("SELECT * FROM connections WHERE id::text = $1 AND user_id = $2 AND type = ANY($3)", [id, userId, LIBRARY_TYPES]);
   if (!row) throw new InvalidInput("That media server is not connected.");
   return { connection: open(row), library: SOURCES[row.type]!.library! };
 }
@@ -221,7 +221,7 @@ export async function streamPart(user: User, id: string, path: string, req: Requ
 export const transcriptKey = (id: string, itemId: string, language: string) => `media:${id}:${itemId}:${language}`;
 const reading = new Map<string, Promise<Transcript | null>>();
 
-export async function mediaTranscript(user: User, id: string, itemId: string, language: string): Promise<Transcript | null> {
+export async function mediaTranscript(user: Pick<User, "id">, id: string, itemId: string, language: string): Promise<Transcript | null> {
   const opened = await openLibrary(user.id, id);
   const key = transcriptKey(id, itemId, language);
   const saved = await one<Transcript>("SELECT language, automatic, lines, origin, shift FROM transcripts WHERE media_key = $1", [key]);
@@ -240,7 +240,7 @@ const fruitless = new Map<string, number>();
 
 type Found = { lines: Line[]; origin: string | null };
 
-async function readTranscript(user: User, { connection, library }: Opened, itemId: string, language: string): Promise<Found | null> {
+async function readTranscript(user: Pick<User, "id">, { connection, library }: Opened, itemId: string, language: string): Promise<Found | null> {
   const lines = await library.subtitles(connection, itemId, language);
   if (lines?.length) return { lines, origin: null };
   const shared = language === "ja" ? await openJimaku(user.id) : null;

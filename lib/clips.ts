@@ -191,7 +191,7 @@ async function fromYoutube({ youtube, start, end }: YoutubeMoment, language: str
 }
 
 /** Says something about this one video, so the next can be asked for as usual. Anything else may be YouTube turning Zuke away, which it words in many ways. */
-const aboutTheVideo = (message: string) => /requested format|private|unavailable|removed|members|your age|your country/i.test(message) && !/try again later|rate.?limit/i.test(message);
+export const aboutTheVideo = (message: string) => /requested format|private|unavailable|removed|members|your age|your country/i.test(message) && !/try again later|rate.?limit/i.test(message);
 
 const pace = { starts: [] as number[], refusals: 0, next: 0 };
 

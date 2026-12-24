@@ -503,3 +503,14 @@ CREATE TABLE IF NOT EXISTS known_words (
   said_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, entry_id)
 );
+
+-- Transcripts the worker still has to get, one at a time and YouTube's slowly, so that a word can be found in
+-- everything somebody watched. One that is not to be had stays, and is asked for again much later.
+CREATE TABLE IF NOT EXISTS wanted_transcripts (
+  media_key TEXT PRIMARY KEY,
+  -- Through whose connections to ask.
+  user_id   UUID        NOT NULL,
+  wanted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  tries     INTEGER     NOT NULL DEFAULT 0,
+  retry_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);

@@ -140,6 +140,21 @@ export async function vocabulary(userId: string, video: { youtube: string } | { 
   return query<VocabularyWord>(`SELECT w.entry_id AS id, w.word, w.reading, w.meaning, w.spots, ${KNOWN} AS known FROM vocabulary_words w WHERE w.media_key = $2 ORDER BY cardinality(w.spots) DESC, w.spots[1], w.spots[2]`, [userId, key]);
 }
 
+/**
+ * How much somebody knows of each of these videos, in percent. Left out are those whose words are not listed yet, and all
+ * of them for somebody who knows no words at all, since 0% on every picture tells nobody anything.
+ */
+export async function shares(userId: string, keys: string[]): Promise<Map<string, number>> {
+  const rows = await query<{ media_key: string; share: number }>(
+    `WITH learned AS (SELECT DISTINCT l.entry_id FROM learned_cards l JOIN connections c ON c.id = l.connection_id WHERE c.user_id = $1 AND l.entry_id IS NOT NULL)
+     SELECT w.media_key, floor(100.0 * COALESCE(sum(cardinality(w.spots)) FILTER (WHERE COALESCE(k.known, l.entry_id IS NOT NULL)), 0) / sum(cardinality(w.spots)))::int AS share
+     FROM vocabulary_words w LEFT JOIN learned l ON l.entry_id = w.entry_id LEFT JOIN known_words k ON k.user_id = $1 AND k.entry_id = w.entry_id
+     WHERE w.media_key = ANY($2::text[]) AND (EXISTS (SELECT 1 FROM learned) OR EXISTS (SELECT 1 FROM known_words WHERE user_id = $1 AND known))
+     GROUP BY 1`, [userId, keys],
+  );
+  return new Map(rows.map((r) => [r.media_key, r.share]));
+}
+
 export async function sayKnown(userId: string, entryId: string, known: boolean): Promise<void> {
   if (!/^\d{1,9}$/.test(entryId) || !(await one("SELECT 1 FROM dictionary_entries WHERE id = $1", [entryId]))) throw new InvalidInput("That word is not in the dictionary.");
   await query("INSERT INTO known_words (user_id, entry_id, known) VALUES ($1, $2, $3) ON CONFLICT (user_id, entry_id) DO UPDATE SET known = EXCLUDED.known, said_at = now()", [userId, entryId, known]);

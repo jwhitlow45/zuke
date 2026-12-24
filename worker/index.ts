@@ -15,6 +15,7 @@ import { SOURCES } from "../lib/sources";
 import { str, type Connection, type PollContext } from "../lib/sources/types";
 import { zonedTime } from "../lib/time";
 import { forgetVocabularies, prepareNextVocabulary } from "../lib/vocabulary";
+import { fetchNextWanted, forgetWanted, wantWatched } from "../lib/wanted";
 import { deliverWords, sendWordsNow } from "../lib/words";
 import { lookupVideo, videoItem, youtubeIds, YoutubeRefused } from "../lib/youtube";
 
@@ -225,6 +226,7 @@ async function cleanUp() {
   // One can still be on its way as its connection is removed.
   await forgetTranscripts();
   await forgetVocabularies();
+  await forgetWanted();
   await forgetClips();
 }
 
@@ -283,6 +285,8 @@ async function main() {
   void every(2, "youtube audio", fetchClip);
   void every(3600, "clean up", cleanUp);
   void every(20, "dictionary", ensureDictionaries);
+  void every(600, "looking for missing transcripts", wantWatched);
+  void every(15, "transcripts of watched videos", () => fetchNextWanted());
   void every(10, "words in transcripts", prepareNextVocabulary);
   void every(60, "learned words", readNextLearned);
   void every(60, "backup", () => backUpWhenDue());

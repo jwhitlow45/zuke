@@ -29,7 +29,9 @@ import { isVessel } from "@/lib/vessels";
 import { PLAYED, seriesUsed, setCounting } from "@/lib/stats";
 import { isTimezone, zonedTime } from "@/lib/time";
 import { furiganaOf } from "@/lib/furigana";
+import { whereSaid } from "@/lib/said";
 import { sayKnown, vocabulary } from "@/lib/vocabulary";
+import { sharesOf } from "@/lib/wanted";
 import { youtubeTranscript } from "@/lib/transcripts";
 import { AudioPending, audioOf, audioReply } from "@/lib/clips";
 import { highlightWord, knownWords, listWords, removeWord, saveWord, sendWordsNow } from "@/lib/words";
@@ -255,6 +257,8 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       return json({ updated: await resolve(user.id, body) });
     case "watch":
       return json(await fromOutside(recordWatching(user, body)));
+    case "shares":
+      return json({ shares: await sharesOf(user, body.videos, body.soon) });
     case "vocabulary":
       await sayKnown(user.id, id ?? "", body.known === true);
       return ok();
@@ -629,6 +633,7 @@ export async function GET(req: NextRequest, { params }: Context) {
         }
       }
       case "words": {
+        if (route[2] === "said") { const said = await whereSaid(user.id, route[1]!); return said ? json(said) : notFound(); }
         if (route[2] === "audio") return (await audioReply(user.id, route[1]!, req.headers.get("range"))) ?? notFound();
         const language = normalizeLanguage(search.get("language"));
         if (!language) throw new InvalidInput("Choose a language.");

@@ -6,8 +6,8 @@ import { cardMeaning } from "@/lib/senses";
 import type { LookupResult } from "@/lib/dictionary";
 import { clock } from "@/lib/format";
 import { cut, matchedRange } from "@/lib/matched";
-import { markerFor, sameWord, videoOf, writtenInKana, type KnownWord, type Marker, type Part } from "@/lib/known";
-import { hasDictionary, languageName, usesLatinScript } from "@/lib/languages";
+import { markerFor, sameWord, splitWords, videoOf, writtenInKana, type KnownWord, type Marker, type Part } from "@/lib/known";
+import { hasDictionary, languageName } from "@/lib/languages";
 import { lineAt } from "@/lib/subtitles";
 import { C, R } from "@/lib/theme";
 import type { Line } from "@/lib/transcripts";
@@ -30,14 +30,6 @@ import { DeckPicker, Definition, useKnownWords, useWordDecks } from "./WordCard"
  * A video with its transcript: follows along, and looks up any word tapped.
  * Knows nothing about where the video comes from.
  */
-
-/** Splits a line into tappable words. Browsers know where words break well enough to tap one, even in Japanese. */
-function words(text: string, language: string, segmenter: Intl.Segmenter | null): Part[] {
-  if (!segmenter) return [{ text, index: 0, isWord: true }];
-  // English words inside another script are not worth looking up.
-  const skip = usesLatinScript(language) ? /^\p{N}+$/u : /^[\p{Script=Latin}\p{N}]+$/u;
-  return [...segmenter.segment(text)].map((s) => ({ text: s.segment, index: s.index, isWord: Boolean(s.isWordLike) && !skip.test(s.segment) }));
-}
 
 /** Brings together the words that one reading runs across, such as 二十 and 日 under はつか. */
 function joined(parts: Part[], rubies: Ruby[] | undefined): Part[] {
@@ -124,7 +116,7 @@ const TranscriptLine = memo(function TranscriptLine({ line, rubies, number, curr
   line: Line; rubies: Ruby[] | undefined; number: number; current: boolean; repeats: boolean; veiled: boolean; onGoOn: () => void; onLift: (line: number) => void; picked: Picked | null; matched: [number, number] | null; looking: boolean; segmenter: Intl.Segmenter | null; marker: Marker | null; lookup: boolean; language: string;
   onSeek: (seconds: number, line: number) => void; onPick: PickInLine;
 }) {
-  const split = useMemo(() => joined(words(line.text, language, segmenter), rubies), [line.text, rubies, language, segmenter]);
+  const split = useMemo(() => joined(splitWords(line.text, language, segmenter), rubies), [line.text, rubies, language, segmenter]);
   const parts = useMemo(() => (marker ? marker(line.text, split) : split) as ReturnType<Marker>, [line.text, split, marker]);
   return (
     <li data-line={number} data-current={current || undefined} data-looking={looking || undefined} className="line">
@@ -181,7 +173,7 @@ const Subtitle = memo(function Subtitle({ line, rubies, number, veiled, onLift, 
   line: Line; rubies: Ruby[] | undefined; number: number; veiled: boolean; onLift: (line: number) => void; picked: number | null; matched: [number, number] | null; looking: boolean; segmenter: Intl.Segmenter | null; marker: Marker | null; lookup: boolean; language: string;
   onPick: PickInLine; turned: () => boolean; ref: React.RefObject<HTMLParagraphElement | null>;
 }) {
-  const split = useMemo(() => joined(words(line.text, language, segmenter), rubies), [line.text, rubies, language, segmenter]);
+  const split = useMemo(() => joined(splitWords(line.text, language, segmenter), rubies), [line.text, rubies, language, segmenter]);
   const parts = useMemo(() => (marker ? marker(line.text, split) : split) as ReturnType<Marker>, [line.text, split, marker]);
   // Once the words are there, since a word does not break and the text alone does.
   useLayoutEffect(() => {
