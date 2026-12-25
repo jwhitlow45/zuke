@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { spotIn, type Spot } from "@/lib/bars";
+import { calm } from "./calm";
 
 /** --settle in app/globals.css, for what moves by script. */
 export const SETTLE = "cubic-bezier(.3, 1.25, .5, 1)";
@@ -71,7 +72,7 @@ export function useBarSlide(figure: RefObject<HTMLElement | null>, bars: (Spot &
       return [el, { seconds, box: el.parentElement!, to: seconds / top, from: seconds / top }];
     }));
     was.current = { key, plot, top, bars: drawn, marks };
-    if (!before || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!before || calm()) return;
 
     const shown = before.bars.map(seen);
     const old = new Map(before.bars.map((b, i) => [b.id, { ...b, at: shown[i]! }]));

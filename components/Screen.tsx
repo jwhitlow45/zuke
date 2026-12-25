@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { LAND, onSide, straighten, type Still } from "@/lib/turning";
+import { calm } from "./calm";
 import { Tool } from "./Tools";
 
 /**
@@ -275,8 +276,6 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, foreign: boo
   return { full, toggle, exit };
 }
 
-const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-
 /**
  * An iPhone can leave the page scrolled when it turns upright, with the top of
  * the video out of sight, and only once it has settled at its new size.
@@ -334,7 +333,7 @@ export function useBigVideo() {
       for (const listen of bigListeners) listen();
     };
     const root = document.documentElement;
-    if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return change();
+    if (!document.startViewTransition || calm()) return change();
     // Names the video and the transcript only for this, so they grow and slide into place instead of jumping.
     root.toggleAttribute("data-resizing", true);
     document.startViewTransition(() => flushSync(change)).finished.finally(() => root.toggleAttribute("data-resizing", false));

@@ -8,6 +8,7 @@ import { CATEGORIES, CATEGORY_LABELS, type Category } from "@/lib/categories";
 import { dayLabel, duration, plural } from "@/lib/format";
 import { WAYS, type PlaceTotals, type Totals as Sum, type Way } from "@/lib/places";
 import { C, CATEGORY_COLOR, muted } from "@/lib/theme";
+import { calm } from "./calm";
 import { Segmented } from "./Choice";
 import { KindIcon } from "./KindIcon";
 import { Chevron } from "./ui";
@@ -389,7 +390,7 @@ function useGlide(list: RefObject<HTMLElement | null>, keep: number) {
     const el = list.current;
     if (!el) return;
     const rows = [...el.children].filter((r): r is HTMLElement => r instanceof HTMLElement && r.dataset.key !== undefined);
-    const still = first.current || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const still = first.current || calm();
     const now = new Map<string, number>();
     for (const row of rows) {
       const at = row.offsetTop;
@@ -418,12 +419,15 @@ function useGlide(list: RefObject<HTMLElement | null>, keep: number) {
 }
 
 const GAP = 4;
-/** Behind the text rather than under it, which halves the height of the list. What does not count is the paler end of it. */
-function Bar({ of, max, color = C.bar, children }: { of: Sum; max: number; color?: string; children?: ReactNode }) {
-  const counted = `${(of.seconds / Math.max(1, wholeOf(of))) * 100}%`;
-  return (
-    <span aria-hidden className="grow-across bar-fill" style={{ position: "absolute", inset: 0, width: `${Math.max(1, (wholeOf(of) / max) * 100)}%`, borderRadius: "0 6px 6px 0", background: `linear-gradient(to right, ${color} ${counted}, ${muted(color)} ${counted})`, overflow: "hidden", display: "flex", alignItems: "end", gap: 2 }}>{children}</span>
-  );
+/**
+ * Behind the text rather than under it, which halves the height of the list. What does not count is the paler end of it.
+ * As wide as the row and pushed out of it to the left, because moving is cheap to animate and a new width is not.
+ */
+function Bar({ of, max, color = C.bar }: { of: Sum; max: number; color?: string }) {
+  const whole = Math.max(1, (wholeOf(of) / max) * 100), pale = whole * (1 - of.seconds / Math.max(1, wholeOf(of)));
+  const first = of.seconds ? color : muted(color);
+  // The shadow is there for the moment it goes a little too far, on its way to a full row.
+  return <span aria-hidden className="bar-fill"><span style={{ translate: `${whole - 100}%`, background: `linear-gradient(to right, ${color} ${100 - pale}%, ${muted(color)} ${100 - pale}%)`, boxShadow: `-24px 0 0 ${first}` }} /></span>;
 }
 
 /** Stands in for the rows when the bar picked in the graph has none. */

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { calm } from "./calm";
 import { onPhone } from "./Screen";
 
 /**
@@ -25,7 +26,6 @@ const TOO_FAR = 400;
 /** Older browsers do not say when scrolling ends. Without news for this long, it has. */
 const SETTLED = 150;
 
-const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** How the page underneath hears of a pull: how much of the screen it uncovers, from 0 to 1. */
 let uncover: (share: number) => void = () => {};
 

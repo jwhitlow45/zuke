@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { calm } from "./calm";
 import { useShown } from "./Stage";
 import { ICON } from "./Icon";
 import { Tool } from "./Tools";
@@ -14,8 +15,6 @@ const LAST_MOMENT = 100;
 const WORTH_IT = 24;
 
 const AFTER_TURNING = 450;
-
-const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** How a menu gets taller. `kept` is whether it is, for one that something else takes the place of for a while. */
 export type Growing = {

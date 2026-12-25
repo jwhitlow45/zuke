@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useLayoutEffect, useRef, useSyncExternalStore, type ReactElement } from "react";
+import { calm } from "./calm";
 import { isDrawer, useDrawer } from "./Drawer";
 import { useVessel, VesselProvider } from "./Lively";
 
@@ -73,7 +74,7 @@ export const useShown = () => useWhere() === "page";
 function fly(from: DOMRect) {
   const frame = document.querySelector<HTMLElement>(".stage .screen");
   const picture = frame?.querySelector(".screen-video");
-  if (!frame || !picture || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (!frame || !picture || calm()) return;
   const at = frame.getBoundingClientRect(), to = picture.getBoundingClientRect();
   const scale = from.width / to.width;
   const [x, y] = [from.left - at.left - (to.left - at.left) * scale, from.top - at.top - (to.top - at.top) * scale];

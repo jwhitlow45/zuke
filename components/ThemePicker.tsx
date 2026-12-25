@@ -5,6 +5,7 @@ import { CATEGORIES } from "@/lib/categories";
 import { APPEARANCE_LABELS, APPEARANCES, barColors, GRAPH_IDS, graphName, THEME_IDS, themeColors, themeCss, themeName, type Appearance, type GraphId, type Mode, type ThemeId } from "@/lib/themes";
 import { C, CATEGORY_COLOR } from "@/lib/theme";
 import { api } from "./api";
+import { calm } from "./calm";
 import { Segmented } from "./Choice";
 import { HomeScreenNote } from "./HomeScreenNote";
 import { Card, Notice } from "./ui";
@@ -20,7 +21,7 @@ function wear({ theme, appearance, graph_colors }: Chosen) {
     document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((tag, i) => { tag.content = bars[i]?.color ?? tag.content; });
   };
   // The new colors fade in over the old ones.
-  if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(change);
+  if (document.startViewTransition && !calm()) document.startViewTransition(change);
   else change();
 }
 

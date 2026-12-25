@@ -993,7 +993,7 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
  * Movement. Everything here is squash, stretch, and settle around the bottom
  * edge, so the whole app feels made of the same soft stuff.
  */
-:root { --spring: cubic-bezier(.3, 1.7, .5, 1); --fold: .32s cubic-bezier(.4, 0, .2, 1); }
+:root { --spring: cubic-bezier(.3, 1.7, .5, 1); --fold-time: 300; --fold-easing: cubic-bezier(.3, .7, .2, 1); --fold: calc(var(--fold-time) * 1ms) var(--fold-easing); }
 /* A smaller bounce, for things that move a long way or sit close to others. */
 :root { --settle: cubic-bezier(.3, 1.25, .5, 1); }
 .button, .tile, .round, .action, .tab-icon, .setting, .vessel, .theme, .token, .preset, .shortcut { transition: transform .22s var(--spring), background .12s; }
@@ -1057,15 +1057,17 @@ button.place-row { cursor: pointer; border-radius: 6px; }
 
 @keyframes grow-up { from { transform: scaleY(0); } 70% { transform: scaleY(1.05); } }
 @keyframes grow-across { from { transform: scaleX(0); } 75% { transform: scaleX(1.015); } }
+@keyframes fill-across { from { translate: -101%; } }
 .grow-up { animation: grow-up .5s ease-out backwards; transform-origin: 50% 100%; }
 .grow-across { animation: grow-across .55s ease-out backwards; transform-origin: 0 50%; }
 /* A new range or language is usually here at once, and dimming for it would be a flash. Only a slow one dims. */
 .waits { transition: opacity .15s; }
 .waits[data-waiting] { opacity: .6; transition: opacity .3s .5s; }
 /* The cards under the graph follow the bar picked in it. Their bars slide to their new sizes rather than jump. */
-.bar-fill { max-width: 100%; transition: width .4s var(--settle); }
+.bar-fill { position: absolute; inset: 0; overflow: hidden; overflow: clip; }
+.bar-fill > span { display: block; height: 100%; border-radius: 0 6px 6px 0; transition: translate .4s var(--settle); animation: fill-across .55s ease-out backwards; }
 /* Each part's gap is its own margin, so a part shrinking to nothing takes its gap with it. */
-.share-bar { display: flex; height: 12px; margin: 0 -1px; border-radius: 3px; }
+.share-bar { display: flex; contain: size layout; height: 12px; margin: 0 -1px; border-radius: 3px; }
 .share-bar[data-empty] { background: var(--sunken); }
 .share-bar > span { flex: 0 0 0; overflow: hidden; transition: flex-grow .4s var(--settle), min-width .4s var(--settle); }
 .share-bar > span > span { display: block; height: 100%; margin: 0 1px; border-radius: 3px; }
@@ -1136,12 +1138,10 @@ button.place-row { cursor: pointer; border-radius: 6px; }
 .conjugated .changes b { margin-right: 6px; font-size: 17px; }
 .conjugated .why { font-size: 13px; color: var(--muted); word-break: keep-all; }
 .conjugated .why > span { color: var(--text); }
-/* Opens downward, also right after it was put on the page. It closes the same way, without a bounce, and the mark that says so turns in the same time. */
-.unfold { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr; margin-inline: calc(-1 * var(--room, 6px)); transition: grid-template-rows var(--fold); }
-.unfold[data-open="false"] { grid-template-rows: 0fr; }
-@starting-style { .unfold:not([data-still]) { grid-template-rows: 0fr; } }
+/* How it opens and closes is in fold.ts. The mark that says so turns in the same time. */
+.unfold { margin-inline: calc(-1 * var(--room, 6px)); }
 /* Clipped rather than hidden, which would let a field in focus scroll it. The room at the sides is for the outlines of what is inside. */
-.unfold > div { min-height: 0; overflow: hidden; overflow: clip; }
+.unfold, .unfold > div { display: flow-root; overflow: hidden; overflow: clip; }
 .unfold > div > div { padding-inline: var(--room, 6px); }
 button > .row-mark { transition: rotate var(--fold); }
 button[aria-expanded="true"] > .row-mark { rotate: 180deg; }
