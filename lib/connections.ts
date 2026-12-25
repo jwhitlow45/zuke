@@ -42,17 +42,21 @@ export async function listMembers(user: { id: string; username: string; is_admin
   return query("SELECT id, username FROM users ORDER BY id <> $1, username", [user.id]);
 }
 
+/** Apps for a single language. They never get words in another one, so those do not wait for them. */
+const ONLY_IN = Object.fromEntries(CATALOG.flatMap((c) => (c.language ? [[c.type, c.language]] : [])));
+
 /** A person sees the connections that fill their log, plus any they made for somebody else. */
 export async function listConnections(userId: string): Promise<ConnectionView[]> {
   return query<ConnectionView>(
     `SELECT c.id, c.type, c.name, c.config, c.enabled, c.last_ok_at, c.last_error, u.username, c.user_id = $1 AS mine, c.state->'history' AS history, NULLIF(c.state->'ankiweb', 'null') AS ankiweb,
        (SELECT count(*)::int FROM saved_words w WHERE w.user_id = c.user_id AND COALESCE(c.config->>'wordDeck', '') <> ''
+          AND w.language = COALESCE($2::jsonb->>c.type, w.language)
           AND NOT EXISTS (SELECT 1 FROM word_deliveries d WHERE d.word_id = w.id AND d.connection_id = c.id)) AS waiting,
        COALESCE((SELECT json_agg(json_build_object('value', r.value, 'action', r.action, 'language', r.language))
                  FROM language_rules r WHERE r.connection_id = c.id AND r.scope = 'library'), '[]') AS rules
      FROM connections c JOIN users u ON u.id = c.user_id
      WHERE c.user_id = $1 OR c.created_by = $1 ORDER BY c.created_at, c.id`,
-    [userId],
+    [userId, JSON.stringify(ONLY_IN)],
   );
 }
 

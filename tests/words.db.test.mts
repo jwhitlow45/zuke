@@ -6,7 +6,7 @@ import { available, body, finish, serve, standInFor } from "./helpers.mts";
 const { pool, query, ready, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { encrypt } = await import("../lib/crypto");
-const { open, updateConnection } = await import("../lib/connections");
+const { listConnections, open, updateConnection } = await import("../lib/connections");
 const { ankiFile, played, readAloud, sentenceHtml } = await import("../lib/cards");
 const { deliverWords, highlightWord, knownWords, listWords, removeWord, saveWord } = await import("../lib/words");
 const { createDeck, listDecks, removeDeck, renameDeck, wordDeckChoices } = await import("../lib/decks");
@@ -411,6 +411,11 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
       assert.deepEqual((await listDecks(me, jpdb.id)).map((d) => [d.id, d.name, d.cards, d.builtIn, d.saved]), [["7", "Anime", 12, false, true], ["8", "Never forget", 3, true, false]]);
       assert.deepEqual((await listDecks(me, mochi.id)).map((d) => [d.id, d.name, d.cards, d.saved]), [["abc", "Shows", null, true]]);
       await renameDeck(me, jpdb.id, { deck: "7", name: "Shows" });
+      const waiting = async () => Object.fromEntries((await listConnections(me.id)).map((c) => [c.type, c.waiting])), before = await waiting();
+      const [haus] = await query<{ id: string }>("INSERT INTO saved_words (user_id, language, word) VALUES ($1, 'de', 'Haus') RETURNING id", [me.id]);
+      // jpdb takes Japanese only.
+      assert.deepEqual([(await waiting()).jpdb! - before.jpdb!, (await waiting()).mochi! - before.mochi!], [0, 1]);
+      await query("DELETE FROM saved_words WHERE id = $1", [haus!.id]);
       await assert.rejects(removeDeck(me, jpdb.id, { deck: "8" }), /belongs/);
       await assert.rejects(removeDeck(me, mochi.id, { deck: "abc" }), /Saved words/);
       await query("UPDATE connections SET config = '{}' WHERE id = $1", [mochi.id]);
