@@ -12,7 +12,7 @@ import { Conjugated } from "./Conjugated";
 import { ConjugationTable, TableButton } from "./ConjugationTable";
 import { ICON } from "./Icon";
 import { Filling, Soon } from "./Lively";
-import { MarkButton } from "./MarkButton";
+import { AudioButton, audioNote, MarkButton } from "./MarkButton";
 import { Pitch, PitchNote, usePitchNote } from "./Pitch";
 import { useShown } from "./Stage";
 import { Tool } from "./Tools";
@@ -40,13 +40,15 @@ function ReadAs({ name: { readings, sure }, language }: { name: Name; language: 
 }
 
 /** The best match comes first in full view. Everything else is a scroll away. */
-export function Definition({ results, name, ready, error, language, known, onSave, onMark, below = false }: {
-  results: LookupResult[] | null; name?: Name; ready: boolean; error?: string; language: string; known: KnownWord[]; onSave: (result: LookupResult) => void; onMark: (word: KnownWord) => void;
+export function Definition({ results, name, ready, error, language, known, onSave, onMark, onAudio, below = false }: {
+  results: LookupResult[] | null; name?: Name; ready: boolean; error?: string; language: string; known: KnownWord[]; onSave: (result: LookupResult) => void; onMark: (word: KnownWord) => void; onAudio: (word: KnownWord) => void;
   /** Whether something above takes the line beside the close button. */
   below?: boolean;
 }) {
   // Removing also forgets the sentences it was saved from earlier, so that takes a second tap.
   const [removing, setRemoving] = useState<number | null>(null);
+  /** The word whose audio was turned on or off last. */
+  const [heard, setHeard] = useState<number | null>(null);
   /** The word whose conjugation table was opened last. Closed, it stays until it has folded away. */
   const [table, setTable] = useState<number | null>(null);
   const [pitched, togglePitch] = usePitchNote(results);
@@ -70,10 +72,12 @@ export function Definition({ results, name, ready, error, language, known, onSav
               {r.reading && <span style={{ fontSize: 16 }}>{r.pitch ? <Pitch kana={r.reading} pitch={r.pitch} open={pitched === r.id} onToggle={() => togglePitch(r.id)} /> : <Readings of={r.reading} />}</span>}
             </div>
             {r.forms?.length ? <TableButton open={table === r.id} onToggle={() => setTable(table === r.id ? null : r.id)} /> : null}
+            {kept && typeof kept.audio === "boolean" && <AudioButton on={kept.audio} onClick={() => { setHeard(r.id); setRemoving(null); onAudio(kept); }} />}
             {kept && <MarkButton on={!kept.plain} onClick={() => onMark(kept)} />}
             <SaveButton saved={saved} sure={removing === r.id} onClick={() => { const ask = saved && removing !== r.id; setRemoving(ask ? r.id : null); if (!ask) onSave(r); }} />
           </div>
           <Unfold open={saved && removing === r.id}><p role="status" style={{ paddingBottom: 4, fontSize: 14, color: C.muted }}>{removes(kept?.apps ?? [])}</p></Unfold>
+          <Unfold open={saved && heard === r.id && removing !== r.id}><p role="status" style={{ paddingBottom: 4, fontSize: 14, color: C.muted }}>{audioNote(kept?.audio === true)}</p></Unfold>
           {r.pitch && <Unfold open={pitched === r.id}><PitchNote pitch={r.pitch} language={language} /></Unfold>}
           {r.conjugation ? <Conjugated how={r.conjugation} language={language} /> : r.steps.length > 0 && <p style={{ fontSize: 13, color: C.muted }}><span lang={language}>{r.matched}</span>: {r.steps.join(", ")}</p>}
           {r.forms && <Unfold open={table === r.id}><ConjugationTable tables={r.forms} how={r.conjugation} language={language} /></Unfold>}
@@ -153,7 +157,13 @@ export function useWordDecks(language: string, wanted: boolean) {
   }, [language, wanted, shown]);
   const many = apps.reduce((n, a) => n + a.decks.length, 0) > 1;
   const [connection, deck] = chosen?.split("\n") ?? [];
-  return { apps, chosen: many ? chosen : null, choose: setChosen, deck: many && connection && deck ? { connection, deck } : null };
+  // In every app but the one of the chosen deck, the card goes to the usual one.
+  const audio = apps.flatMap((a) => a.decks.find((d) => d.id === (a.connection === connection ? deck : a.usual))?.audio ?? []);
+  return {
+    apps, chosen: many ? chosen : null, choose: setChosen, deck: many && connection && deck ? { connection, deck } : null,
+    /** Whether the next card gets audio from the video, where there is some. Null without an app that plays any. */
+    audio: audio.length ? audio.includes(true) : null,
+  };
 }
 
 export function DeckPicker({ apps, chosen, onChoose }: { apps: DeckChoice[]; chosen: string; onChoose: (key: string) => void }) {

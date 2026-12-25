@@ -1221,6 +1221,7 @@ button[aria-expanded="true"] > .row-mark { rotate: 180deg; }
 /* Beside the bookmark, and both at the end of the line. */
 .mark-button + .save-button { margin-left: -10px; }
 .word-head ~ .mark-button { margin-left: auto; }
+.word-head ~ .mark-button + .mark-button { margin-left: -10px; }
 .mark-button[aria-pressed="false"] { color: var(--muted); }
 .mark-button[aria-pressed="true"] { color: color-mix(in srgb, var(--takuan) 82%, var(--text)); }
 .mark-button svg { animation: pop-in .32s var(--spring); }

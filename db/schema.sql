@@ -584,6 +584,18 @@ CREATE TABLE IF NOT EXISTS book_chapters (
   UNIQUE (book_id, number)
 );
 
+-- Decks somebody turned audio from videos on or off for, by the deck's key. One that is not here follows the deck around it, and has it where there is none.
+CREATE TABLE IF NOT EXISTS audio_decks (
+  connection_id UUID    NOT NULL REFERENCES connections(id) ON DELETE CASCADE,
+  deck          TEXT    NOT NULL,
+  wanted        BOOLEAN NOT NULL,
+  PRIMARY KEY (connection_id, deck)
+);
+-- The same for one saved word, whichever deck it is in. Null leaves it to the deck.
+ALTER TABLE saved_words ADD COLUMN IF NOT EXISTS with_audio BOOLEAN;
+-- Whether the card has it. Where the word says otherwise by now, the card is still to be changed. Null for cards from before this was kept.
+ALTER TABLE word_deliveries ADD COLUMN IF NOT EXISTS with_audio BOOLEAN;
+
 -- ------------------------------------------------- voice recordings on cards
 -- Decks whose cards get a recording of their word. One inside another follows it until it is changed itself.
 CREATE TABLE IF NOT EXISTS recorded_decks (

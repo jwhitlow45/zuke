@@ -13,7 +13,7 @@ import { api } from "../api";
 import { Icon, ICON } from "../Icon";
 import { SaveFile } from "../SaveFile";
 import { Quiet } from "../Lively";
-import { MarkButton } from "../MarkButton";
+import { AudioButton, audioNote, MarkButton } from "../MarkButton";
 import { hush } from "../Stage";
 import { Action, Actions, OpenRow, RemoveTool, Tool } from "../Tools";
 import { Card, Notice, PageTitle, Readings, RowMark } from "../ui";
@@ -52,7 +52,7 @@ function Listen({ word: w }: { word: WordView }) {
   const label = playing ? "Stop" : "Listen to the sentence";
   return (
     <>
-      <Tool name={label} icon={playing ? ICON.pause : ICON.sound} onClick={toggle} />
+      <Tool name={label} icon={playing ? ICON.pause : ICON.headphones} onClick={toggle} />
       <audio ref={audio} src={`/api/words/${w.id}/audio`} preload="none" onPlay={() => { carryOn.current ??= hush(); setPlaying(true); }} onPause={() => { over(); setPlaying(false); }} />
     </>
   );
@@ -120,6 +120,18 @@ function Row({ word: w, showLanguage, phone, deckName }: { word: WordView; showL
       router.refresh();
     });
   };
+  const [onCard, setOnCard] = useState(w.on_card);
+  useEffect(() => setOnCard(w.on_card), [w.on_card]);
+  /** Said only after a tap, since the button alone does not show what happens to the card. */
+  const [changed, setChanged] = useState(false);
+  const switchAudio = () => {
+    setOnCard(!onCard);
+    setChanged(true);
+    void run(async () => {
+      await api(`words/${w.id}/audio`, { body: { on: !onCard } }).catch((err: unknown) => { setOnCard(onCard); setChanged(false); throw err; });
+      router.refresh();
+    });
+  };
   // Zuke can have another address by now than when the word was saved.
   const inBook = /^https?:\/\/[^/]+(\/read\?b=.+)/.exec(w.url ?? "")?.[1];
   const inSong = /^https?:\/\/[^/]+(\/watch\?s=.+)/.exec(w.url ?? "")?.[1];
@@ -129,7 +141,7 @@ function Row({ word: w, showLanguage, phone, deckName }: { word: WordView; showL
   const places = w.sent.filter((s) => !s.error).map((s, _, all) => (all.length === 1 && s.deck ? deckName(s.deck) : s.name));
   return (
     <OpenRow
-      open={open} onToggle={() => { setOpen(!open); setRemoving(false); }}
+      open={open} onToggle={() => { setOpen(!open); setRemoving(false); setChanged(false); }}
       head={<>
         <span style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
           <span className="word-head" lang={w.language}>
@@ -148,6 +160,7 @@ function Row({ word: w, showLanguage, phone, deckName }: { word: WordView; showL
       <Actions
         tools={<>
           {w.audio && <Listen word={w} />}
+          {onCard !== null && <AudioButton on={onCard} onClick={switchAudio} />}
           <MarkButton on={marked} onClick={mark} />
           {phone && <Tool name="Share" icon={ICON.share} onClick={() => void navigator.share({ title: w.word, text: [w.reading, w.meaning, w.sentence].filter(Boolean).join("\n") }).catch(() => {})} />}
           {/* A card can have years of reviews, so losing one takes a second tap. */}
@@ -158,6 +171,7 @@ function Row({ word: w, showLanguage, phone, deckName }: { word: WordView; showL
         {/* Only while no app has its card, or this would make a second one. */}
         {phone === "ios" && done.length === 0 && <Action icon={ICON.plus} href={ankiMobile(w)}>AnkiMobile</Action>}
       </Actions>
+      <Unfold open={changed && onCard !== null && !removing}><p role="status" style={{ paddingBottom: 8, fontSize: 14, color: C.muted }}>{audioNote(onCard === true)}</p></Unfold>
       <SaidElsewhere word={w} />
       {removing && <p role="status" style={{ fontSize: 14, color: C.muted }}>{removes(done)}</p>}
     </OpenRow>

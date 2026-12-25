@@ -179,6 +179,18 @@ export function useLookup<L extends { text: string }>({ lines, language, across 
       setError((err as Error).message);
     }
   };
+  const toggleAudio = async (word: KnownWord) => {
+    const set = (audio: boolean) => changeKnown((all) => all.map((k) => (k.word === word.word && k.reading === word.reading ? { ...k, audio } : k)));
+    setError(null);
+    set(!word.audio);
+    try {
+      // Saved from several sentences, it has a card for each.
+      await Promise.all(word.ids.map((id) => api(`words/${id}/audio`, { body: { on: !word.audio } })));
+    } catch (err) {
+      set(Boolean(word.audio));
+      setError((err as Error).message);
+    }
+  };
   const saving = useRef(new Set<number>());
   const toggleSaved = async (r: LookupResult, at: { line: number; index: number }) => {
     // A second tap while the first is on its way would undo it, or do it twice.
@@ -201,8 +213,8 @@ export function useLookup<L extends { text: string }>({ lines, language, across 
       const sentence = sentenceIn?.(line.text, at.index - back, at.index - back + r.matched.length) ?? (beganBefore ? lines![at.line - 1]!.text : "") + line.text + after;
       const heard_at = heardAt?.(at.line - Number(beganBefore), at.line + Number(after !== ""));
       const meaning = cardMeaning(r.senses);
-      const { id } = await api<{ id: string }>("words", { body: { language, word: r.word, reading: r.reading, meaning, sentence, matched: r.matched, ...cite(line, at.line), heard_at, deck: decks.deck } });
-      changeKnown((all) => [...all, { ids: [id], word: r.word, reading: r.reading, kana: writtenInKana(r.matched), pos: r.senses.flatMap((s) => s.pos), forms: [], videos: thisSource ? [thisSource] : [] }]);
+      const { id, audio } = await api<{ id: string; audio: boolean }>("words", { body: { language, word: r.word, reading: r.reading, meaning, sentence, matched: r.matched, ...cite(line, at.line), heard_at, deck: decks.deck } });
+      changeKnown((all) => [...all, { ids: [id], word: r.word, reading: r.reading, kana: writtenInKana(r.matched), pos: r.senses.flatMap((s) => s.pos), forms: [], videos: thisSource ? [thisSource] : [], audio: audio ? decks.audio : null }]);
       // The rules for Japanese are here already. For the rest, only the server knows the other forms of a word.
       if (language !== "ja") loadKnown();
     } catch (err) {
@@ -242,7 +254,7 @@ export function useLookup<L extends { text: string }>({ lines, language, across 
     <div key={`${picked.line}/${picked.index}`}>
       {decks.chosen && definition.results?.length ? <DeckPicker apps={decks.apps} chosen={decks.chosen} onChoose={decks.choose} /> : null}
       {error && <Notice tone="error">{error}</Notice>}
-      <Definition {...definition} language={language} known={known} onSave={(r) => void toggleSaved(r, picked)} onMark={(k) => void toggleMark(k)} below={Boolean(decks.chosen && definition.results?.length)} />
+      <Definition {...definition} language={language} known={known} onSave={(r) => void toggleSaved(r, picked)} onMark={(k) => void toggleMark(k)} onAudio={(k) => void toggleAudio(k)} below={Boolean(decks.chosen && definition.results?.length)} />
     </div>
   );
   return {

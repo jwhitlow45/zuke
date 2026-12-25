@@ -20,6 +20,8 @@ export type KnownWord = {
   videos: string[];
   /** Somebody turned off its highlight. */
   plain?: boolean;
+  /** Whether its cards have audio from the video. Null when there is none to have. */
+  audio?: boolean | null;
   /** The apps that have a card of it. */
   apps?: string[];
 };

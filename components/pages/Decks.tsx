@@ -94,6 +94,21 @@ function Voices({ deck, voices, onChange }: { deck: DeckView; voices: VoiceView;
   );
 }
 
+/** Whether cards made from now on get the sentence as it was said in the video. */
+function VideoAudio({ on: set, onChange }: { on: boolean; onChange: (on: boolean) => Promise<void> }) {
+  const { error, run } = useAction();
+  const [turned, setTurned] = useState<boolean | null>(null);
+  const [changed, setChanged] = useState(false);
+  const turn = async (to: boolean) => { setTurned(to); setChanged(true); await run(() => onChange(to)); setTurned(null); };
+  return (
+    <div style={{ marginBlock: 0 }}>
+      <label className="panel-line"><span style={{ flex: "0 1 auto" }}>Audio from videos</span><input type="checkbox" role="switch" className="switch" checked={turned ?? set} disabled={turned !== null} onChange={(e) => void turn(e.target.checked)} /></label>
+      <Unfold open={changed && turned === null && !error}><p role="status" style={{ paddingBottom: 12, marginTop: -4, fontSize: 14, color: C.muted }}>Cards already made stay as they{"\u00a0"}are.</p></Unfold>
+      {error && <Notice tone="error">{error}</Notice>}
+    </div>
+  );
+}
+
 function Row({ connection: c, deck, branch: { depth, through, parent }, inside, languages, voices, onChange, onVoices }: {
   connection: ConnectionView; deck: DeckView; branch: Branch; inside: number; languages: string[]; voices: VoiceView | null; onChange: Change; onVoices: (action: string, body: object) => Promise<void>;
 }) {
@@ -163,6 +178,7 @@ function Row({ connection: c, deck, branch: { depth, through, parent }, inside, 
               </div>
             )}
             {deck.words > 0 && <Link className="panel-line" href={wordsIn(c, deck)}><span>Saved words</span><span className="picked">{deck.words.toLocaleString("en")}<Icon d={ICON.forward} size={16} weight={2.4} /></span></Link>}
+            {deck.audio !== null && <VideoAudio on={deck.audio} onChange={(on) => onChange(`decks/${c.id}/audio`, { deck: deck.id, on })} />}
             {voices && <Voices deck={deck} voices={voices} onChange={(action, body) => onVoices(action, { deck: deck.id, ...body })} />}
             {!deck.builtIn && (
               // Faded rather than gone, so that tapping it can say why.

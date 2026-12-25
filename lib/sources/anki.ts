@@ -3,7 +3,7 @@ import { plural } from "../format";
 import { normalizeLanguage } from "../languages";
 import { requestJson } from "../net";
 import { dayStart, localDay } from "../time";
-import { cardFields, escapeHtml, played, type CardField, type SavedWord } from "../cards";
+import { cardFields, escapeHtml, played, swapAudio, type CardField, type SavedWord } from "../cards";
 import { findAnkiServer } from "./ankiServer";
 import { ankiVoices } from "./ankiVoices";
 import { AUTOMATIC, join, str, WordRefused, type Connection, type DeckShelf, type LearnedCard, type PollResult, type Source } from "./types";
@@ -272,6 +272,25 @@ export const anki: Source = {
       // Anki tells notes apart by the word alone.
       return own ?? (there.length ? add(true) : null);
     }
+  },
+
+  async changeAudio(c, word, card, sound) {
+    type Note = { noteId?: number; fields: Record<string, { value: string; order: number }> };
+    const change = async () => {
+      const [note] = await call<Note[]>(c, "notesInfo", { notes: [Number(card)] });
+      // A deleted one comes back empty.
+      if (!note?.noteId) return null;
+      const names = Object.keys(note.fields).sort((a, b) => note.fields[a]!.order - note.fields[b]!.order), mark = "\0";
+      const filled = fillFields(names, word, mark), place = names.find((n) => filled?.[n]?.includes(mark)) ?? null;
+      return swapAudio(Object.fromEntries(names.map((n) => [n, note.fields[n]!.value])), word, sound !== null, place);
+    };
+    if (!(await change())) return;
+    const file = `zuke-${word.id}.mp3`;
+    if (sound) await call(c, "storeMediaFile", { filename: file, data: sound.toString("base64") });
+    // Read again, so that nothing somebody wrote in the meantime is lost.
+    const fields = await change();
+    if (fields) await call(c, "updateNoteFields", { note: { id: Number(card), fields } });
+    if (!sound && !(await call<number[]>(c, "findNotes", { query: `"${file}"` })).length) await call(c, "deleteMediaFile", { filename: file });
   },
 
   async unsend(c, { card, word }) {

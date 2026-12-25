@@ -199,6 +199,8 @@ export type Source = {
   send?(connection: Connection, word: SavedWord, deck: string, about: { making: (deck: string) => Promise<void>; readOtherwise: string[]; audio: () => Promise<Buffer | null> }): Promise<string | null>;
   /** Removes that card again. Does nothing when it is gone. */
   unsend?(connection: Connection, card: SentCard): Promise<void>;
+  /** Puts the sentence as it was said on a card that is there already, or takes it off again when `audio` is null. For apps whose cards can play it. Does nothing when the card is gone. */
+  changeAudio?(connection: Connection, word: SavedWord, card: string, audio: Buffer | null): Promise<void>;
   /** The cards somebody remembers by now, with what is on those that are not among `had`. `languages` leaves out the decks of others. */
   learned?(connection: Connection, languages: string[], had: Set<string>): Promise<{ cards: string[]; added: LearnedCard[] }>;
   /** Called once a connection is removed or paused, for sources that hold something open. */

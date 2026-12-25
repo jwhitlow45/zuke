@@ -48,6 +48,9 @@ export function readMoment(value: unknown): Moment | null {
   return { connection, item, audio: typeof audio === "string" && audio ? audio.slice(0, 40) : null, ...span };
 }
 
+/** Whether Zuke can get hold of the sound there. */
+export const canCut = (heardAt: unknown): boolean => { const moment = readMoment(heardAt); return moment !== null && (!("youtube" in moment) || youtubeAudio()); };
+
 const PASSED_ON = ["content-type", "content-length", "content-range", "accept-ranges"] as const;
 
 /**
@@ -198,8 +201,8 @@ const pace = { starts: [] as number[], refusals: 0, next: 0 };
 /** Fetches the next sentence in line, once it is time for one. Returns the words that wait for nothing now. */
 export async function fetchNextClip(now = Date.now()): Promise<{ id: string; user_id: string }[]> {
   if (!youtubeAudio()) return [];
-  // Removed again before its turn. Somebody tapping save on and off asks YouTube for nothing.
-  await query("DELETE FROM youtube_clips c WHERE done_at IS NULL AND NOT EXISTS (SELECT 1 FROM saved_words w WHERE w.heard_at = c.moment AND w.language = c.language)");
+  // Removed again before its turn, or without audio by now. Somebody tapping save on and off asks YouTube for nothing.
+  await query("DELETE FROM youtube_clips c WHERE done_at IS NULL AND NOT EXISTS (SELECT 1 FROM saved_words w WHERE w.heard_at = c.moment AND w.language = c.language AND w.with_audio IS NOT FALSE)");
   const done = await query<{ moment: YoutubeMoment; language: string }>(
     `UPDATE youtube_clips SET done_at = now(), error = 'YouTube did not send the sound.' WHERE done_at IS NULL AND asked_at + ${PATIENCE} < $1 RETURNING moment, language`, [new Date(Math.max(now, pace.next))],
   );

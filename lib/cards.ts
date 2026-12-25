@@ -59,6 +59,32 @@ export function readAloud(w: Pick<SavedWord, "language" | "word" | "matched" | "
 export const played = (w: Pick<SavedWord, "language" | "word" | "matched" | "sentence">, file: string | null): string =>
   file === null ? readAloud(w) : `${w.sentence && !spoken(w.sentence) ? readAloud(w) : ""}[sound:${file}]`;
 
+const VOICE = /\[anki:tts lang=[^\]]*\]([\s\S]*?)\[\/anki:tts\]/g;
+/** The words between tags, however Anki's editor wrote them since. */
+const saysOnly = (html: string) => html.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&").normalize("NFC").replace(/\s+/g, " ").trim();
+
+/**
+ * What to write into which field of an Anki note, so that it plays the sentence
+ * out of its video from now on, or no longer does. `place` is the field for
+ * sound, for a language no device has a voice for. Null when there is nothing to change.
+ */
+export function swapAudio(fields: Record<string, string>, w: SavedWord, on: boolean, place: string | null): Record<string, string> | null {
+  const file = `zuke-${w.id}.mp3`, tag = `[sound:${file}]`, names = Object.keys(fields);
+  const holding = names.find((n) => fields[n]!.includes(tag));
+  const change = (name: string, from: string, to: string) => ({ [name]: fields[name]!.replace(from, () => to) });
+  if (!on) {
+    if (!holding) return null;
+    const all = played(w, file);
+    return fields[holding]!.includes(all) ? change(holding, all, played(w, null)) : change(holding, tag, played(w, null));
+  }
+  if (holding) return null;
+  const mine = [...readAloud(w).matchAll(VOICE)].map((m) => saysOnly(m[1]!))[0];
+  for (const name of names) for (const [voice, says] of fields[name]!.matchAll(VOICE)) if (saysOnly(says!) === mine) return change(name, voice, played(w, file));
+  // Two sentences of a word can share a card, which then plays the first one.
+  const other = names.some((n) => /\[sound:zuke-(?!said-)|\[anki:tts/.test(fields[n]!)), about = !w.sentence || names.some((n) => saysOnly(fields[n]!).includes(saysOnly(sentenceHtml(w))));
+  return !mine && place && place in fields && !other && about ? { [place]: fields[place]! + played(w, file) } : null;
+}
+
 /** `audio` is however the app at hand writes a sound. */
 export const cardFields = (w: SavedWord, audio = ""): Record<CardField, string> => ({
   word: escapeHtml(w.word),

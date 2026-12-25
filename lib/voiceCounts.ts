@@ -20,10 +20,10 @@ export type VoiceState = {
 
 const isInside = (deck: string, parent: string) => deck.startsWith(`${parent}::`);
 
-/** A deck follows the nearest one around it, until it is changed itself. `nested` is for apps that put decks inside others by name. */
-export function isWanted(deck: VoiceDeck, decks: VoiceDeck[], wanted: VoiceState["wanted"], nested: boolean): boolean {
+/** A deck follows the nearest one around it, until it is changed itself. `nested` is for apps that put decks inside others by name, and `otherwise` for where nobody chose anything. */
+export function isWanted(deck: VoiceDeck, decks: VoiceDeck[], wanted: VoiceState["wanted"], nested: boolean, otherwise = false): boolean {
   const around = nested ? decks.filter((d) => d.key in wanted && isInside(deck.name, d.name)).sort((a, b) => b.name.length - a.name.length)[0] : undefined;
-  return wanted[deck.key] ?? (around ? wanted[around.key]! : false);
+  return wanted[deck.key] ?? (around ? wanted[around.key]! : otherwise);
 }
 
 /** `looking` says that not all of its cards were counted yet. */

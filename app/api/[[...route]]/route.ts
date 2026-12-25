@@ -8,6 +8,7 @@ import { addText, openPicture, receiveBook, removeFiles, unpackBook } from "@/li
 import { booksOf, deleteBook, openChapter, placeIn, recordReading, setBookLanguage } from "@/lib/books";
 import { recordBrowsing } from "@/lib/browser";
 import { removeVoices, setVoices, voiceStateFor } from "@/lib/cardRecordings";
+import { setDeckAudio } from "@/lib/deckAudio";
 import { ankiFile } from "@/lib/cards";
 import { isRange } from "@/lib/categories";
 import { beginSignIn, createConnection, deleteConnection, finishSignIn, forgetTranscripts, listConnections, testConnection, updateConnection } from "@/lib/connections";
@@ -38,8 +39,8 @@ import { whereSaid } from "@/lib/said";
 import { sayKnown, vocabulary } from "@/lib/vocabulary";
 import { sharesOf } from "@/lib/wanted";
 import { jump, pasteLyrics, resetLyrics, shiftLyrics, songLyrics, songNow, songPlaying, videoTranscript, type Sung } from "@/lib/songs";
-import { AudioPending, audioOf, audioReply } from "@/lib/clips";
-import { highlightWord, knownWords, listWords, removeWord, saveWord, sendWordsNow } from "@/lib/words";
+import { AudioPending, audioOf, audioReply, canCut } from "@/lib/clips";
+import { chooseAudio, highlightWord, knownWords, listWords, removeWord, saveWord, sendWordsNow, wantsAudio } from "@/lib/words";
 import { version } from "@/lib/version";
 import { fromPage, settleSound, wordCard } from "@/lib/wordCard";
 import { lookupPlaylist, videoUrl } from "@/lib/youtube";
@@ -280,17 +281,23 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
     }
     case "words": {
       if (action === "highlight") return (await highlightWord(user.id, id ?? "", body.on === true)) ? ok() : notFound();
+      const cut = async (word: string) => { if (await wantsAudio(word)) await audioOf(word).catch((err: unknown) => { if (!(err instanceof AudioPending)) throw err; }); };
+      if (action === "audio") {
+        if (!id || !(await chooseAudio(user.id, id, body.on === true))) return notFound();
+        after(async () => { await cut(id); await sendWordsNow(user.id); });
+        return ok();
+      }
       const saved = await saveWord(user.id, fromPage(body));
       // First, since not every app that takes the word asks for it, and the list of saved words plays it too.
       after(async () => {
         await settleSound(saved, body);
-        await audioOf(saved).catch((err: unknown) => { if (!(err instanceof AudioPending)) throw err; });
+        await cut(saved);
         await sendWordsNow(user.id);
       });
-      return json({ id: saved }, 201);
+      return json({ id: saved, audio: canCut(body.heard_at) }, 201);
     }
     case "decks": {
-      const work = { create: createDeck, rename: renameDeck, remove: removeDeck, voices: setVoices, "remove-voices": removeVoices }[action ?? ""];
+      const work = { create: createDeck, rename: renameDeck, remove: removeDeck, audio: setDeckAudio, voices: setVoices, "remove-voices": removeVoices }[action ?? ""];
       if (!id || !work) return notFound();
       await fromOutside(work(user, id, body));
       return ok();

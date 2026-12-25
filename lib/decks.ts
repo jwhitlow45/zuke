@@ -1,6 +1,7 @@
 import { languagesOf } from "./cardRecordings";
 import { loadConnection, open } from "./connections";
 import { one, query, transaction } from "./db";
+import { audioIn } from "./deckAudio";
 import { InvalidInput } from "./entries";
 import { normalizeLanguage } from "./languages";
 import { SOURCES } from "./sources";
@@ -26,6 +27,8 @@ export type DeckView = Deck & {
   words: number;
   /** Its cards can get voice recordings. */
   voices: boolean;
+  /** Whether cards of saved words get audio from the video here. Null where no such card goes, or the app plays none. */
+  audio: boolean | null;
 };
 
 async function shelfOf(actor: Actor, id: string): Promise<{ connection: Connection; shelf: DeckShelf }> {
@@ -63,20 +66,22 @@ export async function listDecks(actor: Actor, id: string): Promise<DeckView[]> {
     query<{ deck: string; words: number }>("SELECT deck, count(*)::int AS words FROM word_deliveries WHERE connection_id = $1 AND error IS NULL AND deck IS NOT NULL GROUP BY deck", [connection.id]),
     query<{ language: string }>("SELECT language FROM user_languages WHERE user_id = $1", [connection.user_id]),
   ]);
-  const languages = deckMap(connection.config);
+  const languages = deckMap(connection.config), audio = receivesWords(connection) ? await audioIn(connection, decks) : () => null;
   return decks.map((d) => {
     const around = deckAround(d.name, languages);
     const inside = decks.filter((o) => isInside(o.name, d.name));
+    const goes = destination(connection, d);
     return {
-      ...d, ...destination(connection, d), cards: d.cards === null ? null : inside.reduce((sum, o) => sum + (o.cards ?? 0), d.cards),
+      ...d, ...goes, cards: d.cards === null ? null : inside.reduce((sum, o) => sum + (o.cards ?? 0), d.cards),
       language: languages[d.name] ?? (around && languages[around]!) ?? null, follows: languages[d.name] ? null : around,
       words: saved.filter((s) => holds(connection.type, d, s.deck)).reduce((sum, s) => sum + s.words, 0),
+      audio: goes.saved || (connection.type === "anki" ? languages[d.name] || around : !d.builtIn) ? audio(d.id) : null,
       voices: SOURCES[connection.type]!.voices !== undefined && [d, ...inside].some((o) => languagesOf(connection, o, mine.map((m) => m.language)).length > 0),
     };
   });
 }
 
-export type DeckChoice = { connection: string; app: string; decks: { id: string; name: string }[]; usual: string };
+export type DeckChoice = { connection: string; app: string; decks: { id: string; name: string; /** Whether a card in it gets audio from the video. Null for an app that plays none. */ audio: boolean | null }[]; usual: string };
 
 /**
  * The decks a word of this language can be saved into, in each app that receives
@@ -95,7 +100,8 @@ export async function wordDeckChoices(userId: string, language: string): Promise
     const fits = decks.filter((d) => d.id === usual || (c.type === "anki" ? (languages[d.name] ?? languages[deckAround(d.name, languages) ?? ""]) === language : !d.builtIn));
     // Anki makes the deck for each language with its first word.
     if (!fits.some((d) => d.id === usual)) fits.push({ id: usual, name: usual, cards: 0, builtIn: false });
-    return { connection: c.id, app: c.name, decks: fits.sort(compare).map(({ id, name }) => ({ id, name })), usual };
+    const audio = await audioIn(c, decks);
+    return { connection: c.id, app: c.name, decks: fits.sort(compare).map(({ id, name }) => ({ id, name, audio: audio(id) })), usual };
   }));
   const last = await one<{ connection: string | null; deck: string | null }>(
     "SELECT deck_connection::text AS connection, deck FROM saved_words WHERE user_id = $1 AND language = $2 ORDER BY created_at DESC LIMIT 1", [userId, language],

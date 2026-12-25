@@ -35,8 +35,11 @@ export const ICON = {
   download: "M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14",
   timer: "M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.5 2.5M9.5 2.5h5",
   pause: "M9 5.5v13M15 5.5v13",
-  /** A loudspeaker, for hearing a sentence. */
+  /** A loudspeaker, for audio on a card. Crossed out while it goes without. */
   sound: "M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9.2a4 4 0 0 1 0 5.6M18.3 6.5a8 8 0 0 1 0 11",
+  soundOff: "M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5",
+  /** For playing a sentence here, where a loudspeaker says whether a card has it. */
+  headphones: "M4.5 17v-4a7.5 7.5 0 0 1 15 0v4M4.5 14H8v6H6a1.5 1.5 0 0 1-1.5-1.5zM19.5 14H16v6h2a1.5 1.5 0 0 0 1.5-1.5z",
   /** Lyrics, and a song without a cover. */
   song: "M9 17.5V6l10-2v11.5M9 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 15.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z",
   plus: "M12 5v14M5 12h14",

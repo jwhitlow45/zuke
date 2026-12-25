@@ -7,8 +7,9 @@ const { pool, query, ready, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { encrypt } = await import("../lib/crypto");
 const { listConnections, open, updateConnection } = await import("../lib/connections");
-const { ankiFile, played, readAloud, sentenceHtml } = await import("../lib/cards");
-const { deliverWords, highlightWord, knownWords, listWords, removeWord, saveWord } = await import("../lib/words");
+const { ankiFile, played, readAloud, sentenceHtml, swapAudio } = await import("../lib/cards");
+const { chooseAudio, deliverWords, highlightWord, knownWords, listWords, removeWord, saveWord, sendWordsNow, wantsAudio } = await import("../lib/words");
+const { setDeckAudio } = await import("../lib/deckAudio");
 const { createDeck, listDecks, removeDeck, renameDeck, wordDeckChoices } = await import("../lib/decks");
 const { insertEntry } = await import("../lib/entries");
 const { anki, fillFields } = await import("../lib/sources/anki");
@@ -580,6 +581,168 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
       restore();
     }
     await query("DELETE FROM connections WHERE type IN ('anki', 'mochi') AND config->>'wordDeck' IN ('D', 'abc')");
+  });
+
+  it("puts audio on a card that is there, or takes it off, and touches nothing else on it", () => {
+    const word = { id: "0b8f7c1e-1111-4222-8333-944444444444", word: "犬", reading: "いぬ", meaning: "dog", sentence: "犬 & 猫だ", matched: "犬", title: "T", url: null, image_url: null, language: "ja", created_at: new Date() };
+    const sound = `[sound:zuke-${word.id}.mp3]`, voice = readAloud(word), text = "<b>犬</b> &amp; 猫だ";
+    const off = (fields: Record<string, string>, w = word) => swapAudio(fields, w, false, "Back"), on = (fields: Record<string, string>, w = word) => swapAudio(fields, w, true, "Back");
+    assert.deepEqual(off({ Sentence: text, Back: `mine ${sound} too` }), { Back: `mine ${voice} too` });
+    assert.deepEqual(on({ Sentence: text, Back: `mine ${voice} too` }), { Back: `mine ${sound} too` });
+    // Anki's editor writes some letters another way once somebody opened the card there.
+    assert.deepEqual(on({ Sentence: text, Back: `[anki:tts lang=ja_JP]犬&nbsp;&amp;&nbsp;猫だ[/anki:tts]` }), { Back: sound });
+    assert.deepEqual([off({ Sentence: text, Back: "$& mine" }), on({ Sentence: text, Back: sound })], [null, null], "nothing to do");
+    assert.equal(on({ Sentence: "another", Back: "[anki:tts lang=ja_JP]another[/anki:tts]" }), null, "a card that was made from another sentence");
+    assert.equal(on({ Sentence: text, Back: "mine" }), null, "somebody took the voice off");
+    // No device reads Latin, so there the sound comes and goes alone.
+    const latin = { ...word, language: "la", word: "canis", matched: "canis", sentence: "canis est" };
+    assert.deepEqual(on({ Sentence: "<b>canis</b> est", Back: "x" }, latin), { Back: `x${sound}` });
+    assert.deepEqual(off({ Sentence: "<b>canis</b> est", Back: `x${sound}` }, latin), { Back: "x" });
+    assert.equal(on({ Sentence: "alius", Back: "x" }, latin), null);
+  });
+
+  it("gives cards audio by deck and by word, and changes the cards that are there", async () => {
+    const before = userId;
+    userId = await auth.createAccount({ username: "Listener", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], invite: await auth.createInvite(before, null) });
+    const decks: Record<string, number> = { Default: 1, Japanese: 2, "Japanese::Verbs": 3, Korean: 4 };
+    const notes = new Map<number, { deck: string; fields: Record<string, string> }>(), media = new Map<string, string>();
+    let asked: string[] = [], next = 10;
+    const url = await serve(async (req, res) => {
+      const { action, params = {} } = JSON.parse(await body(req));
+      asked.push(action);
+      const say = (result: unknown) => res.end(JSON.stringify({ result, error: null }));
+      const names = ["Word", "Reading", "Meaning", "Sentence", "Source", "Picture"];
+      if (action === "deckNames") return say(Object.keys(decks));
+      if (action === "deckNamesAndIds") return say(decks);
+      if (action === "getDeckStats") return say(Object.fromEntries(Object.values(decks).map((id) => [id, { deck_id: id, total_in_deck: 1, new_count: 0, learn_count: 0, review_count: 0 }])));
+      if (action === "modelNames") return say(["Zuke"]);
+      if (action === "modelFieldNames") return say(names);
+      if (action === "addNote") { notes.set(++next, { deck: params.note.deckName, fields: Object.fromEntries(names.map((n) => [n, params.note.fields[n] ?? ""])) }); return say(next); }
+      if (action === "notesInfo") return say(params.notes.map((id: number) => (notes.has(id) ? { noteId: id, fields: Object.fromEntries(names.map((n, order) => [n, { value: notes.get(id)!.fields[n], order }])) } : {})));
+      if (action === "updateNoteFields") { Object.assign(notes.get(params.note.id)!.fields, params.note.fields); return say(null); }
+      if (action === "storeMediaFile") { media.set(params.filename, Buffer.from(params.data, "base64").toString()); return say(params.filename); }
+      if (action === "deleteMediaFile") { media.delete(params.filename); return say(null); }
+      if (action === "findNotes") return say([...notes].filter(([, n]) => Object.values(n.fields).some((f) => f.includes(params.query.replaceAll('"', "")))).map(([id]) => id));
+      return say(null);
+    });
+    const me = { id: userId, is_admin: true };
+    const c = await connect("anki", { url, wordDeck: "Japanese", decks: { Japanese: "ja", Korean: "ko" } });
+    const [plex] = await query<{ id: string }>("INSERT INTO connections (user_id, type, name, config, enabled) VALUES ($1, 'plex', 'Shows', '{}', false) RETURNING id", [userId]);
+    // Its sound is there already, so that nothing has to be cut.
+    const save = async (word: string, deck?: string, sound: string | null = "an mp3") => {
+      const id = await saveWord(userId, { language: "ja", word, meaning: "x", sentence: `${word}だ。`, heard_at: { connection: plex!.id, item: "7", start: 1, end: 2 }, ...(deck && { deck: { connection: c.id, deck } }) });
+      if (sound) await query("INSERT INTO word_audio (word_id, audio) VALUES ($1, $2)", [id, Buffer.from(sound)]);
+      return id;
+    };
+    const picture = (word: string) => [...notes.values()].find((n) => n.fields.Word === word)?.fields.Picture;
+    const voice = (word: string) => `[anki:tts lang=ja_JP]${word}だ。[/anki:tts]`, sound = (id: string) => `[sound:zuke-${id}.mp3]`;
+    const shown = async (id: string) => (await listWords(userId)).find((w) => w.id === id)!.on_card;
+    const known = async (word: string) => (await knownWords(userId, "ja")).find((k) => k.word === word)!.audio;
+    const set = async () => Object.fromEntries((await listDecks(me, c.id)).map((d) => [d.name, d.audio]));
+    const kept = () => query("SELECT deck, wanted FROM audio_decks WHERE connection_id = $1 ORDER BY deck", [c.id]);
+
+    // On, until somebody turns it off. A deck inside another follows it.
+    assert.deepEqual(await set(), { Default: null, Japanese: true, "Japanese::Verbs": true, Korean: true });
+    const first = await save("一");
+    assert.deepEqual([await wantsAudio(first), await shown(first)], [true, true]);
+    await deliverWords(c);
+    assert.deepEqual([picture("一"), await shown(first), await known("一")], [sound(first), true, true]);
+
+    await setDeckAudio(me, c.id, { deck: "Japanese", on: false });
+    assert.deepEqual(await set(), { Default: null, Japanese: false, "Japanese::Verbs": false, Korean: true });
+    assert.equal(picture("一"), sound(first), "cards already made stay as they are");
+    const second = await save("二", undefined, null), third = await save("三", "Japanese::Verbs");
+    assert.deepEqual([await wantsAudio(second), await wantsAudio(third)], [false, false]);
+    assert.equal(await shown(second), false, "nothing was fetched for it, and it can still be chosen");
+    await deliverWords(c);
+    assert.deepEqual([picture("二"), picture("三"), media.size], [voice("二"), voice("三"), 1]);
+    assert.deepEqual([await shown(second), await shown(third), await known("三")], [false, false, false]);
+
+    // A deck inside goes its own way, and following again leaves nothing behind.
+    await setDeckAudio(me, c.id, { deck: "Japanese::Verbs", on: true });
+    assert.deepEqual([(await set()).Japanese, (await set())["Japanese::Verbs"]], [false, true]);
+    assert.deepEqual((await wordDeckChoices(userId, "ja")).apps.find((a) => a.connection === c.id)!.decks, [{ id: "Japanese", name: "Japanese", audio: false }, { id: "Japanese::Verbs", name: "Japanese::Verbs", audio: true }]);
+    const fourth = await save("四", "Japanese::Verbs");
+    await deliverWords(c);
+    assert.equal(picture("四"), sound(fourth));
+    await setDeckAudio(me, c.id, { deck: "Japanese::Verbs", on: false });
+    assert.deepEqual(await kept(), [{ deck: "2", wanted: false }]);
+    await setDeckAudio(me, c.id, { deck: "Japanese", on: true });
+    assert.deepEqual(await kept(), []);
+
+    // One word, whatever its deck says, on a card that is there and on one still to be made.
+    assert.equal(await chooseAudio(userId, first, false), true);
+    assert.equal(await shown(first), false);
+    await sendWordsNow(userId);
+    assert.deepEqual([picture("一"), media.has(`zuke-${first}.mp3`)], [voice("一"), false]);
+    await chooseAudio(userId, third, true);
+    await sendWordsNow(userId);
+    assert.deepEqual([picture("三"), media.get(`zuke-${third}.mp3`), await shown(third)], [sound(third), "an mp3", true]);
+    asked = [];
+    await sendWordsNow(userId);
+    assert.ok(!asked.includes("notesInfo"), "done once");
+    const fifth = await save("五");
+    await chooseAudio(userId, fifth, false);
+    assert.equal(await wantsAudio(fifth), false);
+    await deliverWords(c);
+    assert.equal(picture("五"), voice("五"));
+
+    // Back and forth ends where it was left, and a card that is gone is no trouble.
+    for (const on of [false, true, false, true]) { await chooseAudio(userId, first, on); await Promise.all([sendWordsNow(userId), sendWordsNow(userId)]); }
+    assert.equal(picture("一"), sound(first));
+    notes.clear();
+    await chooseAudio(userId, first, false);
+    await deliverWords(c);
+    assert.deepEqual(await query("SELECT with_audio FROM word_deliveries WHERE word_id = $1", [first]), [{ with_audio: false }]);
+
+    // Only one's own words and decks, and only apps that play audio.
+    const other = await auth.createAccount({ username: "Elsewhere", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], invite: await auth.createInvite(before, null) });
+    assert.equal(await chooseAudio(other, first, true), false);
+    await assert.rejects(setDeckAudio({ id: other, is_admin: false }, c.id, { deck: "Japanese", on: false }), /does not exist/);
+    await assert.rejects(setDeckAudio(me, c.id, { deck: "Nowhere", on: false }), /no longer there/);
+    const jpdb = await connect("jpdb", { wordDeck: "7" });
+    await assert.rejects(setDeckAudio(me, jpdb.id, { deck: "7", on: false }), /takes no audio/);
+    // Without an app that plays any there is nothing to choose.
+    await query("DELETE FROM connections WHERE id = $1", [c.id]);
+    assert.deepEqual([await shown(second), await known("二")], [null, null]);
+    await query("DELETE FROM users WHERE id = $1", [userId]);
+    userId = before;
+  });
+
+  it("puts audio on a Mochi card and takes it off again", async () => {
+    const cards: Record<string, { content: string }> = {}, files = new Set<string>();
+    const restore = await standInFor((_, path, req, text) => {
+      const file = /attachments\/(.+)$/.exec(path)?.[1];
+      if (file) { if (req.method === "DELETE") files.delete(file); else files.add(file); return { json: {} }; }
+      if (path === "/api/cards/") { cards.card1 = JSON.parse(text); return { json: { id: "card1" } }; }
+      if (path === "/api/cards/card1") { if (!cards.card1) return { status: 404 }; if (req.method === "POST") Object.assign(cards.card1, JSON.parse(text)); return { json: cards.card1 }; }
+      return { json: { docs: [{ id: "abc", name: "Shows" }] } };
+    });
+    try {
+      const c = await connect("mochi", { wordDeck: "abc" });
+      const id = await saveWord(userId, { language: "ja", word: "犬", reading: "いぬ", meaning: "dog", sentence: "犬だ" });
+      await query("INSERT INTO word_audio (word_id, audio) VALUES ($1, 'an mp3')", [id]);
+      await query("INSERT INTO word_deliveries (word_id, connection_id, card) SELECT id, $1, 'x' FROM saved_words WHERE id <> $2", [c.id, id]);
+      await deliverWords(c);
+      const line = `\n\n![](@media/${id.replaceAll("-", "").slice(0, 16)}.mp3)`, content = cards.card1!.content;
+      assert.ok(content.endsWith(line));
+      cards.card1!.content += "\n\nmine";
+      await chooseAudio(userId, id, false);
+      await deliverWords(c);
+      assert.deepEqual([cards.card1!.content, files.size], [`${content.replace(line, "")}\n\nmine`, 0]);
+      await chooseAudio(userId, id, true);
+      await deliverWords(c);
+      assert.deepEqual([cards.card1!.content, files.size], [`${content.replace(line, "")}\n\nmine${line}`, 1]);
+      await setDeckAudio({ id: userId, is_admin: true }, c.id, { deck: "abc", on: false });
+      assert.deepEqual((await listDecks({ id: userId, is_admin: true }, c.id)).map((d) => d.audio), [false]);
+      delete cards.card1;
+      await chooseAudio(userId, id, false);
+      await deliverWords(c);
+      await query("DELETE FROM saved_words WHERE id = $1", [id]);
+      await query("DELETE FROM connections WHERE id = $1", [c.id]);
+    } finally {
+      restore();
+    }
   });
 
   it("sends Japanese to jpdb, and says when it does not know a word", async () => {

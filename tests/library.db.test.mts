@@ -14,7 +14,7 @@ const { recordWatching } = await import("../lib/player");
 const { deleteEntry } = await import("../lib/entries");
 const { AudioPending, audioOf, audioReply, fetchNextClip, readMoment } = await import("../lib/clips");
 const { open } = await import("../lib/connections");
-const { deliverWords, listWords, removeWord, saveWord } = await import("../lib/words");
+const { chooseAudio, deliverWords, listWords, removeWord, saveWord } = await import("../lib/words");
 const { chooseEntries, findFiles, likeness, seasonIn } = await import("../lib/sources/jimaku");
 type User = import("../lib/auth").User;
 
@@ -92,7 +92,7 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
     const url = await serve(async (req, res) => {
       const { action, params } = JSON.parse(await body(req));
       if (action === "addNote") cards.push(params.note.fields.Picture);
-      res.end(JSON.stringify({ error: null, result: { deckNames: ["D"], modelNames: ["Zuke"], modelFieldNames: ["Word", "Picture"], addNote: 9 }[action as string] ?? null }));
+      res.end(JSON.stringify({ error: null, result: { deckNames: ["D"], deckNamesAndIds: { D: 5 }, getDeckStats: {}, modelNames: ["Zuke"], modelFieldNames: ["Word", "Picture"], addNote: 9 }[action as string] ?? null }));
     });
     let now = Date.now();
     try {
@@ -115,6 +115,16 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
       // Saving it on and off asks no more.
       for (let i = 0; i < 5; i++) { await removeWord(user.id, (await listWords(user.id))[0]!.id); assert.equal((await audioOf(await save("音", "KGeaBQJ4P74")))!.toString().trimEnd(), file); }
       for (let i = 0; i < 5; i++) { const gone = await save("次", "removed0001"); await assert.rejects(audioOf(gone), AudioPending); await removeWord(user.id, gone); }
+      // Neither does one that goes without audio after all, or one in a deck that does.
+      const without = await save("無", "without0001");
+      await assert.rejects(audioOf(without), AudioPending);
+      await chooseAudio(user.id, without, false);
+      await query("INSERT INTO audio_decks VALUES ($1, '5', false)", [row!.id]);
+      const silent = await save("黙", "without0002");
+      await deliverWords(open(row!));
+      assert.deepEqual(cards.slice(-2).map((c) => c.includes("sound:")), [false, false]);
+      await removeWord(user.id, without);
+      await removeWord(user.id, silent);
       assert.deepEqual(await fetchNextClip(now += 60_000), []);
       assert.deepEqual(await asked(), ["KGeaBQJ4P74"]);
 

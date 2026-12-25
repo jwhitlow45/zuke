@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { SavedWord } from "./cards";
-import { AudioPending, audioOf, readMoment } from "./clips";
+import { AudioPending, audioOf, readMoment, youtubeAudio } from "./clips";
 import { open } from "./connections";
 import { query, one, transaction } from "./db";
+import { audioIn, WITH_AUDIO } from "./deckAudio";
 import { InvalidInput, webUrl } from "./entries";
 import { sameWord, videoOf, writtenInKana, type KnownWord } from "./known";
 import { normalizeLanguage } from "./languages";
@@ -49,7 +50,13 @@ export function deckFor(connection: Pick<Connection, "id" | "config">, word: Pic
 
 const COLUMNS = "w.id, w.language, w.word, w.reading, w.meaning, w.sentence, w.matched, w.title, w.url, w.image_url, w.created_at, w.deck_connection, w.deck";
 
-export type WordView = SavedWord & { highlighted: boolean; sent: { name: string; error: string | null; deck: string | null }[]; audio: boolean; audio_error: string | null };
+/** Whether the cards of a saved word have audio from its video, as chosen for the word, or else as it came out. Null when there is none to have, or no app with cards that play any. */
+const ON_CARD = `CASE WHEN (a.audio IS NOT NULL OR (a.word_id IS NULL AND (w.heard_at ? 'connection' OR (w.heard_at ? 'youtube' AND $3))))
+    AND EXISTS (SELECT 1 FROM connections c WHERE c.user_id = w.user_id AND c.type = ANY($4::text[]))
+  THEN COALESCE(w.with_audio, (a.audio IS NOT NULL OR EXISTS (SELECT 1 FROM youtube_clips y WHERE y.moment = w.heard_at AND y.language = w.language))
+    AND COALESCE((SELECT bool_or(d.with_audio) FROM word_deliveries d JOIN connections c ON c.id = d.connection_id WHERE d.word_id = w.id AND d.error IS NULL AND c.type = ANY($4::text[])), true)) END`;
+
+export type WordView = SavedWord & { highlighted: boolean; sent: { name: string; error: string | null; deck: string | null }[]; audio: boolean; audio_error: string | null; on_card: boolean | null };
 
 /** One deck of one app. In Anki a deck holds the decks inside it too. */
 export type DeckFilter = { connection: string; deck: string };
@@ -58,13 +65,13 @@ export const listWords = (userId: string, limit = 500, only: DeckFilter | null =
   query<WordView>(
     `SELECT ${COLUMNS}, w.highlighted, COALESCE((SELECT json_agg(json_build_object('name', c.name, 'error', d.error, 'deck', d.deck_name) ORDER BY d.sent_at)
        FROM word_deliveries d JOIN connections c ON c.id = d.connection_id WHERE d.word_id = w.id), '[]') AS sent,
-       COALESCE(a.audio IS NOT NULL, false) AS audio, a.error AS audio_error
+       COALESCE(a.audio IS NOT NULL, false) AS audio, a.error AS audio_error, ${ON_CARD} AS on_card
      FROM saved_words w LEFT JOIN word_audio a ON a.word_id = w.id WHERE w.user_id = $1
-       AND ($3::text IS NULL OR EXISTS (
+       AND ($5::text IS NULL OR EXISTS (
          SELECT 1 FROM word_deliveries d JOIN connections c ON c.id = d.connection_id
-         WHERE d.word_id = w.id AND d.connection_id::text = $3 AND d.error IS NULL AND (d.deck = $4 OR (c.type = 'anki' AND starts_with(d.deck, $4 || '::')))))
+         WHERE d.word_id = w.id AND d.connection_id::text = $5 AND d.error IS NULL AND (d.deck = $6 OR (c.type = 'anki' AND starts_with(d.deck, $6 || '::')))))
      ORDER BY w.created_at DESC LIMIT $2`,
-    [userId, limit, only?.connection ?? null, only?.deck ?? null],
+    [userId, limit, youtubeAudio(), WITH_AUDIO, only?.connection ?? null, only?.deck ?? null],
   );
 
 export type WordDeck = DeckFilter & { app: string; name: string; words: number };
@@ -85,14 +92,14 @@ export const takesWords = async (userId: string) =>
 
 /** Everything needed to recognize the saved words of one language in a transcript. */
 export async function knownWords(userId: string, language: string): Promise<KnownWord[]> {
-  const rows = await query<{ id: string; word: string; reading: string | null; matched: string | null; url: string | null; highlighted: boolean; apps: string[] }>(
-    `SELECT w.id, w.word, w.reading, w.matched, w.url, w.highlighted,
+  const rows = await query<{ id: string; word: string; reading: string | null; matched: string | null; url: string | null; highlighted: boolean; on_card: boolean | null; apps: string[] }>(
+    `SELECT w.id, w.word, w.reading, w.matched, w.url, w.highlighted, ${ON_CARD} AS on_card,
        ARRAY(SELECT c.name FROM word_deliveries d JOIN connections c ON c.id = d.connection_id WHERE d.word_id = w.id AND d.error IS NULL ORDER BY d.sent_at) AS apps
-     FROM saved_words w WHERE w.user_id = $1 AND w.language = $2 ORDER BY w.created_at`, [userId, language],
+     FROM saved_words w LEFT JOIN word_audio a ON a.word_id = w.id WHERE w.user_id = $1 AND w.language = $2 ORDER BY w.created_at`, [userId, language, youtubeAudio(), WITH_AUDIO],
   );
   const known = [...Map.groupBy(rows, (r) => `${r.word}/${r.reading ?? ""}`).values()].map((copies): KnownWord => ({
     ids: copies.map((c) => c.id), word: copies[0]!.word, reading: copies[0]!.reading, kana: copies.some((c) => c.matched !== null && writtenInKana(c.matched)), pos: [], forms: [],
-    videos: [...new Set(copies.flatMap((c) => videoOf(c.url) ?? []))], plain: copies.some((c) => !c.highlighted), apps: [...new Set(copies.flatMap((c) => c.apps))],
+    videos: [...new Set(copies.flatMap((c) => videoOf(c.url) ?? []))], plain: copies.some((c) => !c.highlighted), audio: copies.every((c) => c.on_card === null) ? null : copies.some((c) => c.on_card), apps: [...new Set(copies.flatMap((c) => c.apps))],
   }));
   if (known.length === 0) return known;
   if (language === "ja") {
@@ -127,6 +134,21 @@ export const highlightWord = async (userId: string, id: string, on: boolean): Pr
     [id, userId, on],
   )).length > 0;
 
+/** Chooses for one word whether its cards have audio from the video, whatever its deck says. Cards that are there already follow with the next delivery. */
+export const chooseAudio = async (userId: string, id: string, on: boolean): Promise<boolean> =>
+  (await query("UPDATE saved_words SET with_audio = $3 WHERE id::text = $1 AND user_id = $2 RETURNING id", [id, userId, on])).length > 0;
+
+/** Whether any card of a word is to have audio from its video. Null while Anki cannot be asked, which settles it once the card goes out. */
+export async function wantsAudio(wordId: string): Promise<boolean | null> {
+  const word = await one<Pick<SavedWord, "language" | "deck_connection" | "deck"> & { user_id: string; with_audio: boolean | null }>("SELECT user_id, language, deck_connection, deck, with_audio FROM saved_words WHERE id::text = $1", [wordId]);
+  if (!word || word.with_audio !== null) return word?.with_audio ?? false;
+  const rows = await query<Parameters<typeof open>[0]>("SELECT * FROM connections WHERE user_id = $1 AND enabled AND type = ANY($2::text[]) AND COALESCE(config->>'wordDeck', '') <> ''", [word.user_id, WITH_AUDIO]);
+  // Without cards it is for the list of saved words.
+  if (!rows.length) return true;
+  const says = await Promise.all(rows.map(async (row) => { const c = open(row); return (await audioIn(c))(deckFor(c, word)); }).map((said) => said.catch(() => null)));
+  return says.includes(true) || (says.includes(null) ? null : false);
+}
+
 /** Takes a word off the list, and its cards out of every app that has them. */
 export async function removeWord(userId: string, id: string): Promise<boolean> {
   return transaction(async (db) => {
@@ -160,6 +182,29 @@ async function removeCards(connection: Connection, stillMine: StillMine): Promis
     if (!(await stillMine())) return;
     await unsend(connection, card);
     await query("DELETE FROM card_removals WHERE id = $1", [id]);
+  }
+}
+
+const AUDIO_CHANGED = "w.with_audio IS NOT NULL AND d.with_audio IS DISTINCT FROM w.with_audio AND d.error IS NULL";
+
+/** Puts audio on cards that are there already, or takes it off, where somebody chose so for the word since. */
+async function changeAudio(connection: Connection, stillMine: StillMine): Promise<void> {
+  const { changeAudio: change } = SOURCES[connection.type]!;
+  if (!change) return;
+  const waiting = await query<SavedWord & { card: string | null; with_audio: boolean }>(
+    `SELECT ${COLUMNS}, d.card, w.with_audio FROM word_deliveries d JOIN saved_words w ON w.id = d.word_id WHERE d.connection_id = $1 AND ${AUDIO_CHANGED} ORDER BY w.created_at`, [connection.id],
+  );
+  for (const { card, with_audio, ...word } of waiting) {
+    if (!(await stillMine())) return;
+    try {
+      const audio = with_audio ? await audioOf(word.id) : null;
+      // Without any, the card stays as it is.
+      if (card && (audio || !with_audio)) await change(connection, word, card, audio);
+    } catch (err) {
+      if (err instanceof AudioPending) continue;
+      throw err;
+    }
+    await query("UPDATE word_deliveries SET with_audio = $3 WHERE word_id = $1 AND connection_id = $2", [word.id, connection.id, with_audio]);
   }
 }
 
@@ -238,17 +283,19 @@ export async function deliverWords(connection: Connection): Promise<number> {
 /** Oldest first, a few at a time. */
 /** Tries at once, so a card is there, or gone, when the person looks. The worker does whatever could not be done now, and reports why. */
 export async function sendWordsNow(userId: string) {
-  const rows = await query<Parameters<typeof open>[0]>("SELECT * FROM connections c WHERE user_id = $1 AND enabled AND (COALESCE(config->>'wordDeck', '') <> '' OR EXISTS (SELECT 1 FROM card_removals r WHERE r.connection_id = c.id))", [userId]);
+  const rows = await query<Parameters<typeof open>[0]>(`SELECT * FROM connections c WHERE user_id = $1 AND enabled AND (COALESCE(config->>'wordDeck', '') <> '' OR EXISTS (SELECT 1 FROM card_removals r WHERE r.connection_id = c.id)
+    OR (c.type = ANY($2::text[]) AND EXISTS (SELECT 1 FROM word_deliveries d JOIN saved_words w ON w.id = d.word_id WHERE d.connection_id = c.id AND ${AUDIO_CHANGED})))`, [userId, WITH_AUDIO]);
   // Opened one by one, so that a key that cannot be read does not hold up the other apps.
   await Promise.allSettled(rows.map(async (r) => deliverWords(open(r))));
 }
 
 async function deliverRound(connection: Connection, stillMine: StillMine): Promise<number> {
   await removeCards(connection, stillMine);
+  await changeAudio(connection, stillMine);
   if (!receivesWords(connection)) return 0;
   const only = CATALOG.find((c) => c.type === connection.type)?.language ?? null;
-  const waiting = await query<SavedWord>(
-    `SELECT ${COLUMNS} FROM saved_words w
+  const waiting = await query<SavedWord & { with_audio: boolean | null }>(
+    `SELECT ${COLUMNS}, w.with_audio FROM saved_words w
      WHERE w.user_id = $1 AND ($3::text IS NULL OR w.language = $3) AND (w.card_after IS NULL OR w.card_after < now())
        AND NOT EXISTS (SELECT 1 FROM word_deliveries d WHERE d.word_id = w.id AND d.connection_id = $2)
      ORDER BY w.created_at`,
@@ -270,6 +317,7 @@ async function deliverRound(connection: Connection, stillMine: StillMine): Promi
       [connection.id, language, deck, nameOf(deck)],
     );
   }
+  const audioAt = waiting.length ? await audioIn(connection) : () => null;
   let sent = 0, stranded = false;
   for (const word of waiting) {
     if (sent >= PER_ROUND || !(await stillMine())) break;
@@ -278,8 +326,10 @@ async function deliverRound(connection: Connection, stillMine: StillMine): Promi
     // when it is deleted here. With that one gone too it waits for another choice, and holds up nothing else.
     const deck = [deckFor(connection, word), deckFor(connection, { language: word.language })].find((d) => !decks || decks.has(d));
     if (deck === undefined) { stranded = true; continue; }
+    let audio: Buffer | null = null;
+    const hear = async () => (audio = (word.with_audio ?? audioAt(deck)) === false ? null : await audioOf(word.id));
     try {
-      card = await SOURCES[connection.type]!.send!(connection, word, deck, { making: (made) => countDeck(connection, made, word.language), readOtherwise: await readOtherwise(connection, word), audio: () => audioOf(word.id) });
+      card = await SOURCES[connection.type]!.send!(connection, word, deck, { making: (made) => countDeck(connection, made, word.language), readOtherwise: await readOtherwise(connection, word), audio: hear });
     } catch (err) {
       // The worker sends the card once the sound is there.
       if (err instanceof AudioPending) continue;
@@ -287,8 +337,8 @@ async function deliverRound(connection: Connection, stillMine: StillMine): Promi
       refused = err.message;
     }
     const kept = await query(
-      "INSERT INTO word_deliveries (word_id, connection_id, error, card, deck, deck_name) SELECT id, $2, $3, $4, $5, $6 FROM saved_words WHERE id = $1 FOR KEY SHARE RETURNING word_id",
-      [word.id, connection.id, refused, card, deck, nameOf(deck)],
+      "INSERT INTO word_deliveries (word_id, connection_id, error, card, deck, deck_name, with_audio) SELECT id, $2, $3, $4, $5, $6, $7 FROM saved_words WHERE id = $1 FOR KEY SHARE RETURNING word_id",
+      [word.id, connection.id, refused, card, deck, nameOf(deck), audio !== null],
     );
     // Removed while it was on its way.
     if (!kept.length && !refused) await query("INSERT INTO card_removals (connection_id, card, word, reading, deck) VALUES ($1, $2, $3, $4, $5)", [connection.id, card, word.word, word.reading, deck]);

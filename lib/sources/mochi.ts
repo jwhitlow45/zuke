@@ -68,6 +68,8 @@ async function listDecks(c: Connection) {
   return decks.filter((d) => !d["archived?"] && !d["trashed?"]);
 }
 
+const audioFile = (wordId: string) => `${wordId.replaceAll("-", "").slice(0, 16)}.mp3`;
+
 const escape = (s: string) => s.replace(/([\\`*_{}[\]<>#|])/g, "\\$1");
 
 export const mochi: Source = {
@@ -101,12 +103,25 @@ export const mochi: Source = {
     const front = [`# ${escape(w.word)}`, sentence];
     const back = [w.reading && escape(w.reading), escape(w.meaning), w.url ? `[${escape(w.title ?? "Source")}](${w.url})` : w.title && escape(w.title)];
     const sound = await audio();
-    const file = `${w.id.replaceAll("-", "").slice(0, 16)}.mp3`;
+    const file = audioFile(w.id);
     if (sound) back.push(`![](@media/${file})`);
     const { id } = await call<{ id: string }>(c, "cards/", { "deck-id": deck, content: `${front.filter(Boolean).join("\n\n")}\n\n---\n\n${back.filter(Boolean).join("\n\n")}`, "manual-tags": ["zuke"] });
     // The card is there now, so an error here must not have it made again.
     if (sound) await attach(c, id, file, sound).catch((err: unknown) => console.warn(`Mochi did not take the audio of a card: ${explainError(err)}`));
     return id;
+  },
+
+  async changeAudio(c, w, id, sound) {
+    const path = `cards/${encodeURIComponent(id)}`, file = audioFile(w.id), line = `![](@media/${file})`;
+    const read = () => call<{ content?: string }>(c, path).then((card) => card.content ?? "", (err: unknown) => { if (err instanceof Missing) return null; throw err; });
+    const had = await read();
+    if (had === null || had.includes(line) === (sound !== null)) return;
+    if (sound) await attach(c, id, file, sound);
+    // Read again, so that nothing somebody wrote in the meantime is lost.
+    const content = await read();
+    if (content === null || content.includes(line) === (sound !== null)) return;
+    await call(c, path, { content: sound ? `${content}\n\n${line}` : content.replace(`\n\n${line}`, "").replace(line, "") });
+    if (!sound) await detach(c, id, file);
   },
 
   /** Into the trash, like decks. */
