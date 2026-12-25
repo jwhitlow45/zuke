@@ -4,6 +4,7 @@ import { useState, type CSSProperties, type ReactNode } from "react";
 import { CATEGORIES } from "@/lib/categories";
 import { APPEARANCE_LABELS, APPEARANCES, barColors, GRAPH_IDS, graphName, THEME_IDS, themeColors, themeCss, themeName, type Appearance, type GraphId, type Mode, type ThemeId } from "@/lib/themes";
 import { C, CATEGORY_COLOR } from "@/lib/theme";
+import { vesselInfo } from "@/lib/vessels";
 import { api } from "./api";
 import { calm } from "./calm";
 import { Segmented } from "./Choice";
@@ -51,7 +52,7 @@ const LINES = (
 const DAYS = [[26, 0, 0, 12, 0], [16, 12, 0, 0, 6], [30, 0, 8, 10, 0], [20, 8, 6, 8, 5], [32, 0, 0, 14, 0], [14, 9, 0, 7, 0]];
 const BARS = <span className="theme-bars">{DAYS.map((day, i) => <span key={i}>{CATEGORIES.map((c, k) => day[k]! > 0 && <b key={c} style={{ height: day[k], background: CATEGORY_COLOR[c] }} />)}</span>)}</span>;
 
-export function ThemePicker(now: Chosen) {
+export function ThemePicker({ vessel, ...now }: Chosen & { vessel: string }) {
   const [chosen, setChosen] = useState<Chosen>({ theme: now.theme, appearance: now.appearance, graph_colors: now.graph_colors });
   const { save, saved, error } = useSaver((body: Chosen) => api("settings", { body }));
   const choose = (change: Partial<Chosen>) => {
@@ -76,7 +77,7 @@ export function ThemePicker(now: Chosen) {
         </div>
       </Card>
       <Card title="Graph colors">
-        <p style={{ fontSize: 14, color: C.muted, margin: "-6px 0 10px" }}>Also for icons and what fills{"\u00a0"}up.</p>
+        <p style={{ fontSize: 14, color: C.muted, margin: "-6px 0 10px" }}>Also colors the {vesselInfo(vessel).label.toLowerCase()} and{"\u00a0"}icons.</p>
         <div className="themes" role="radiogroup" aria-label="Graph colors">{GRAPH_IDS.map((id) => choice("graph", id, chosen.graph_colors === id, { graph_colors: id }, graphName(id), BARS))}</div>
       </Card>
       {saved && <HomeScreenNote />}

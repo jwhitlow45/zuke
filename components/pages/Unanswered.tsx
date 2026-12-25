@@ -23,7 +23,7 @@ export function Unanswered() {
   if (pause !== undefined) return <Filling size={56} label="YouTube did not answer. Trying again" />;
   return (
     <div style={{ display: "grid", gap: 10, justifyItems: "start" }}>
-      <Empty>YouTube does not answer about this video right{"\u00a0"}now.</Empty>
+      <Empty>YouTube is not answering right{"\u00a0"}now.</Empty>
       <Action icon={ICON.again} onClick={() => setTries(0)}>Try{"\u00a0"}again</Action>
     </div>
   );

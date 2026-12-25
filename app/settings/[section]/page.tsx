@@ -32,7 +32,7 @@ const SECTIONS: Record<string, Section> = {
     title: "Time and days",
     show: (user) => <div className="settings-stack"><Time user={user} timezones={Intl.supportedValuesOf("timeZone")} /><TodayRange user={user} /></div>,
   },
-  theme: { title: "Theme", show: (user) => <ThemePicker theme={user.theme} appearance={user.appearance} graph_colors={user.graph_colors} /> },
+  theme: { title: "Theme", show: (user) => <ThemePicker theme={user.theme} appearance={user.appearance} graph_colors={user.graph_colors} vessel={user.vessel} /> },
   security: {
     title: "Signing in",
     show: async (user) => {
@@ -40,7 +40,7 @@ const SECTIONS: Record<string, Section> = {
       const linked = sso && (await linkedIdentity(user.id, sso.issuer));
       return (
         <div className="columns">
-          {sso && <SingleSignOn name={shownName(sso.name)} linked={linked?.label ?? null} passwords={passwordLogin()} hasPassword={user.password} />}
+          {sso && <SingleSignOn name={shownName(sso.name)} linked={linked?.label ?? null} passwords={passwordLogin()} hasPassword={user.password} mfa={user.mfa} />}
           {user.password ? <><TwoFactor user={user} required={mfaRequired()} must={false} /><Password /></> : <NoPassword name={sso && shownName(sso.name)} />}
         </div>
       );
@@ -64,7 +64,7 @@ const SECTIONS: Record<string, Section> = {
     },
   },
   shortcuts: {
-    title: "Phone shortcuts", note: "Open or log something from another app.",
+    title: "Phone shortcuts",
     show: async (user) => <Tokens tokens={await query<Token>("SELECT id, name, to_char(last_used_at AT TIME ZONE $2, 'Mon FMDD') AS last_used FROM api_tokens WHERE user_id = $1 ORDER BY created_at", [user.id, user.timezone])} />,
   },
   counting: {
@@ -86,7 +86,7 @@ const SECTIONS: Record<string, Section> = {
     },
   },
   people: {
-    title: "People", note: "Everyone has their own log. Nobody else can see it.",
+    title: "People", note: "Nobody can see anyone else's\u00a0log.",
     show: async (user) => {
       if (!user.is_admin) notFound();
       return <People members={await query<Member>("SELECT id, username, is_admin, totp_enabled_at IS NOT NULL AS mfa, password_hash IS NOT NULL AS password FROM users ORDER BY created_at")} me={user.id} />;
@@ -113,9 +113,9 @@ const SECTIONS: Record<string, Section> = {
         <Card title="Dictionaries">
           <div style={{ display: "grid", gap: 10, fontSize: 15 }}>
             {loaded.length > 0 && <ul>{loaded.map((d) => <li key={d.language}>{languageName(d.language)}, version {d.version}</li>)}</ul>}
-            <p>Japanese uses <a href="https://www.edrdg.org/wiki/JMdict-EDICT_Dictionary_Project.html">JMdict</a> and, for names, <a href="https://www.edrdg.org/enamdict/enamdict_doc.html">JMnedict</a>, both property of the <a href="https://www.edrdg.org">Electronic Dictionary Research and Development Group</a>, under its <a href="https://www.edrdg.org/edrdg/licence.html">license</a>, by way of <a href="https://github.com/scriptin/jmdict-simplified">jmdict-simplified</a>. Pitch accents are from <a href="https://clrd.ninjal.ac.jp/unidic/">UniDic</a> of the National Institute for Japanese Language and Linguistics, under its BSD{"\u00a0"}license, and only shown where Wiktionary says the{"\u00a0"}same. Which word a sentence means was learned from the <a href="https://www.edrdg.org/wiki/Tanaka_Corpus.html">Tanaka Corpus</a> of <a href="https://tatoeba.org">Tatoeba</a>, under <a href="https://creativecommons.org/licenses/by/2.0/fr/">CC BY 2.0 FR</a>.</p>
-            <p>The other {LANGUAGE_CODES.filter(hasWiktionary).length}{"\u00a0"}languages use <a href="https://en.wiktionary.org">Wiktionary</a> by way of <a href="https://github.com/yomidevs/wiktionary-to-yomitan">wty</a>, under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. Each one downloads when somebody here starts learning that language.</p>
-            <p>Newer versions load by themselves, once a{"\u00a0"}week at{"\u00a0"}night.</p>
+            <p>Japanese uses <a href="https://www.edrdg.org/wiki/JMdict-EDICT_Dictionary_Project.html">JMdict</a> and, for names, <a href="https://www.edrdg.org/enamdict/enamdict_doc.html">JMnedict</a>, both property of the <a href="https://www.edrdg.org">Electronic Dictionary Research and Development Group</a>, under its <a href="https://www.edrdg.org/edrdg/licence.html">license</a>, by way of <a href="https://github.com/scriptin/jmdict-simplified">jmdict-simplified</a>. Pitch accents are from <a href="https://clrd.ninjal.ac.jp/unidic/">UniDic</a> of the National Institute for Japanese Language and Linguistics, under its BSD{"\u00a0"}license, and only shown where Wiktionary says the{"\u00a0"}same. The word that fits a sentence is picked with the help of the <a href="https://www.edrdg.org/wiki/Tanaka_Corpus.html">Tanaka Corpus</a> of <a href="https://tatoeba.org">Tatoeba</a>, under <a href="https://creativecommons.org/licenses/by/2.0/fr/">CC BY 2.0 FR</a>.</p>
+            <p>The other {LANGUAGE_CODES.filter(hasWiktionary).length}{"\u00a0"}languages use <a href="https://en.wiktionary.org">Wiktionary</a> by way of <a href="https://github.com/yomidevs/wiktionary-to-yomitan">wty</a>, under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>
+            <p>They update by themselves once a{"\u00a0"}week.</p>
           </div>
         </Card>
       );

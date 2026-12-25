@@ -18,7 +18,7 @@ const onZuke = async () => {
 
 async function showConnecting() {
   const here = await onZuke();
-  $("now").replaceChildren(line("p", here ? "Connect this browser, and Zuke counts what you watch in it." : "Open Zuke in this browser, then click this icon again."));
+  $("now").replaceChildren(line("p", here ? "Connect this browser to log what you watch in\u00a0it." : "Open Zuke in this browser, then click this icon again."));
   $("site").hidden = !here;
   if (!here) return;
   // Kept before the click: the browser closes this window to ask for permission, and only allows asking right after a click.
@@ -55,7 +55,7 @@ async function show() {
     $("now").replaceChildren(line("strong", now.title ?? "Playing"), line("p", now.tracked ? `Counting, ${minutes(now.seconds)} so far` : "Not counted", now.tracked ? "on" : ""));
     if (now.reason) $("now").append(line("p", now.reason));
   } else {
-    $("now").replaceChildren(line("p", offered && !added ? "Zuke does not count this site." : counted || added ? "Play something, and Zuke counts it." : "Open a video, and Zuke counts it."));
+    $("now").replaceChildren(line("p", offered && !added ? "Zuke does not count this site." : counted || added ? "Zuke counts this\u00a0site." : "Nothing is\u00a0playing."));
   }
   $("site").hidden = !offered;
   if (!offered) return;

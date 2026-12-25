@@ -102,7 +102,7 @@ export function SongReader({ song: opened, follows, language: first, startAt }: 
     ?? (trouble === "no-spotify" ? <Link href="/sources">Connect{"\u00a0"}Spotify</Link>
     : trouble === "sign-in" ? <Link href="/sources">Sign in to{"\u00a0"}Spotify</Link>
     : trouble === "refused" ? <Link href="/sources">Spotify{"\u00a0"}refused</Link>
-    : trouble ? "Spotify does not\u00a0answer"
+    : trouble ? "Spotify is not\u00a0answering"
     : !now || plays ? null
     : isOn ? "Paused"
     : <a className="action" href={`https://open.spotify.com/track/${song.id}`} target="_blank" rel="noreferrer"><Icon d={ICON.play} size={16} />Play in{"\u00a0"}Spotify</a>);

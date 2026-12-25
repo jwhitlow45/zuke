@@ -310,7 +310,7 @@ export function Log({ account, languages, places, timezone, recent, shared }: { 
             }}
           />
         </Card>
-        <p style={{ fontSize: 14, color: C.muted }}>Lots to add? <Link href="/import">Import</Link> your YouTube, Netflix, or Spotify history, or a{"\u00a0"}spreadsheet.</p>
+        <p style={{ fontSize: 14, color: C.muted }}>To log many at once, <Link href="/import">import</Link> your YouTube, Netflix, or Spotify history, or a{"\u00a0"}spreadsheet.</p>
       </div>
     </>
   );

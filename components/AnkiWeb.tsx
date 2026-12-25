@@ -65,7 +65,7 @@ export function AnkiWeb({ id, start, intro, onReady, onCancel, children }: {
     <form ref={first} style={{ display: "grid", gap: 14 }} onSubmit={(e) => { e.preventDefault(); void act("sign-in", { email, password }); }}>
       {intro && <p style={{ fontSize: 14, color: C.muted, textWrap: "pretty" }}>{intro}</p>}
       <Field label="AnkiWeb email"><input className="field" type="email" inputMode="email" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
-      <Field label="AnkiWeb password" help={<>Anki signs in with it once. It is not{"\u00a0"}stored.</>}><input className="field" type="password" autoComplete="off" required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+      <Field label="AnkiWeb password" help={<>Used once to sign in, and not{"\u00a0"}stored.</>}><input className="field" type="password" autoComplete="off" required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
       {error && <Notice tone="error">{error}</Notice>}
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
         <button className="button primary" disabled={busy}>{busy ? "Signing in" : "Sign in"}</button>

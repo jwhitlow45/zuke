@@ -77,7 +77,7 @@ function draw(found) {
   buttons = [];
   below = null;
   const { problem, language, ready, results } = found;
-  const instead = problem ?? (!language ? "This is in none of the languages you learn." : !ready ? "The dictionary is still downloading. It takes about a minute the first time." : results.length === 0 ? "Not in the dictionary. Names often are not." : null);
+  const instead = problem ?? (!language ? "This is in none of the languages you learn." : !ready ? "The dictionary is still downloading. It takes about a minute the first time." : results.length === 0 ? "Not in the dictionary." : null);
   if (instead) card.replaceChildren(el("p", { className: problem ? "note wrong" : "note" }, instead));
   else card.replaceChildren(el("ol", {}, ...results.map((r, i) => drawWord(r, i, language))));
   card.scrollTop = 0;

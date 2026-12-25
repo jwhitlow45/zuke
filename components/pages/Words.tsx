@@ -192,7 +192,8 @@ function DeckSelect({ decks, only, fromDecks, deckName }: { decks: WordDeck[]; o
   );
 }
 
-export function Words({ words, decks, only, fromDecks }: { words: WordView[]; decks: WordDeck[]; only: DeckFilter | null; fromDecks: boolean }) {
+/** `cards` says whether an app that takes saved words is connected. */
+export function Words({ words, decks, only, fromDecks, cards }: { words: WordView[]; decks: WordDeck[]; only: DeckFilter | null; fromDecks: boolean; cards: boolean }) {
   // Depends on the device, which the server cannot know.
   const [phone, setPhone] = useState<"ios" | "share" | null>(null);
   useEffect(() => { if (typeof navigator.share === "function") setPhone(/iPhone|iPad/.test(navigator.userAgent) ? "ios" : "share"); }, []);
@@ -201,7 +202,7 @@ export function Words({ words, decks, only, fromDecks }: { words: WordView[]; de
   const deckName = namer([...new Set(decks.flatMap((d) => d.name.split("::").map((_, i, parts) => parts.slice(0, i + 1).join("::"))))]);
   return (
     <>
-      <PageTitle back={fromDecks ? "/settings/decks" : "/watch"} aside={(decks.length > 1 || only) && <DeckSelect decks={decks} only={only} fromDecks={fromDecks} deckName={deckName} />} note={<>Save a word from a transcript, a book, or a web page and it lands here with its{"\u00a0"}sentence. Connect a flash card app in <Link href="/sources">Sources</Link>, and manage its cards in{"\u00a0"}<Link href="/settings/decks">Decks</Link>.</>}>Saved words</PageTitle>
+      <PageTitle back={fromDecks ? "/settings/decks" : "/watch"} aside={(decks.length > 1 || only) && <DeckSelect decks={decks} only={only} fromDecks={fromDecks} deckName={deckName} />} note={words.length > 0 && !cards && <>Connect Anki, jpdb, or{"\u00a0"}Mochi in <Link href="/sources">Sources</Link> to turn these into{"\u00a0"}cards.</>}>Saved words</PageTitle>
       {words.length === 0 ? <Card><Quiet>{only ? "No saved words in this deck." : <>Nothing saved yet. Open a video or a{"\u00a0"}book in <Link href="/watch">Library</Link>, tap a word, then{"\u00a0"}<span role="img" aria-label="Save" style={{ display: "inline-block", verticalAlign: "-3px" }}><Icon d={ICON.save} size={17} /></span>.</>}</Quiet></Card> : (
         <Card style={{ paddingBottom: 8 }} title={words.length === 500 ? together("500 newest") : plural(words.length, "word")} aside={<span className="saves"><SaveFile path="/api/words.txt" name="zuke-anki.txt" className="action" ask={{ title: "Save an Anki file?", about: <>All saved words, ready to import into{"\u00a0"}Anki.</> }}><Icon d={ICON.download} size={16} />Anki file</SaveFile><SaveFile path="/api/words.csv" name="zuke-words.csv" className="action" ask={{ title: "Save a spreadsheet?", about: <>All saved words, as a CSV{"\u00a0"}file.</> }}><Icon d={ICON.download} size={16} />Spreadsheet</SaveFile></span>}>
           <ul className="rows">{words.map((w) => <Row key={w.id} word={w} showLanguage={languages.size > 1} phone={phone} deckName={deckName} />)}</ul>

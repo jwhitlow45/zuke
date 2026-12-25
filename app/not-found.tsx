@@ -8,11 +8,11 @@ import { currentUser } from "@/lib/session";
 /** With the menu, because on a home screen there is no other way back. */
 export default async function NotFound() {
   const user = await currentUser().catch(() => null);
-  if (!user) return <Frame title="Nothing here" note="There is no page at this address."><Link className="button" href="/">Go to Zuke</Link></Frame>;
+  if (!user) return <Frame title="There is no page at this address"><Link className="button" href="/">Go to Zuke</Link></Frame>;
   return (
     <Shell user={user}>
-      <PageTitle>Nothing here</PageTitle>
-      <Card><Quiet>There is no page at this address. <Link href="/">Go to Today</Link></Quiet></Card>
+      <PageTitle>Page not found</PageTitle>
+      <Card><Quiet><Link href="/">Go to Today</Link></Quiet></Card>
     </Shell>
   );
 }

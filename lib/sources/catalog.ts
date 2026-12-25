@@ -33,70 +33,70 @@ export type CatalogEntry = {
 
 export const CATALOG: CatalogEntry[] = [
   {
-    type: "plex", label: "Plex", summary: "Everything you play, on any device. No Plex Pass needed.", mediaServer: true, history: true,
+    type: "plex", label: "Plex", summary: "Logs what you play on any device. No Plex\u00a0Pass\u00a0needed.", mediaServer: true, history: true,
     fields: [
       { key: "url", label: "Server address", placeholder: "http://192.168.1.10:32400", inputMode: "url" },
       { key: "secret", label: "Token", secret: true, help: "In Plex Web, open any item, choose Get\u00a0Info, then View\u00a0XML. The token is at the end of the address, after X-\u2060Plex-\u2060Token=." },
     ],
   },
   {
-    type: "jellyfin", label: "Jellyfin", summary: "Everything you play, on any device.", mediaServer: true, history: true,
+    type: "jellyfin", label: "Jellyfin", summary: "Logs what you play on any\u00a0device.", mediaServer: true, history: true,
     fields: [
       { key: "url", label: "Server address", placeholder: "http://192.168.1.10:8096", inputMode: "url" },
       { key: "secret", label: "API key", secret: true, help: "In Jellyfin, open Dashboard, then API\u00a0Keys, and add\u00a0one." },
     ],
   },
   {
-    type: "emby", label: "Emby", summary: "Everything you play, on any device.", mediaServer: true, history: true,
+    type: "emby", label: "Emby", summary: "Logs what you play on any\u00a0device.", mediaServer: true, history: true,
     fields: [
       { key: "url", label: "Server address", placeholder: "http://192.168.1.10:8096", inputMode: "url" },
       { key: "secret", label: "API key", secret: true, help: "In Emby, open Settings, then API\u00a0Keys, and add\u00a0one." },
     ],
   },
   {
-    type: "youtube-tv", label: "YouTube on TV", summary: "Follows the YouTube app on your TV or console.",
-    fields: [{ key: "code", label: "TV code", placeholder: "123 456 789 012", inputMode: "numeric", help: "On the TV, open YouTube, then Settings, then Link with\u00a0TV\u00a0code. Your TV may say that Zuke connected." }],
+    type: "youtube-tv", label: "YouTube on TV", summary: "Logs what you play in the YouTube app on a TV or\u00a0console.",
+    fields: [{ key: "code", label: "TV code", placeholder: "123 456 789 012", inputMode: "numeric", help: "On the TV, open YouTube, then Settings, then Link with\u00a0TV\u00a0code." }],
   },
   {
-    type: "youtube-playlist", label: "YouTube playlist", summary: "Logs every video you save to a playlist. Best option for the phone app.",
-    fields: [{ key: "url", label: "Playlist link", placeholder: "https://www.youtube.com/playlist?list=...", inputMode: "url", help: "The playlist must be public or unlisted. Checked every 10\u00a0minutes." }],
+    type: "youtube-playlist", label: "YouTube playlist", summary: "For the YouTube app on a phone. Logs each video you add to a playlist, at full\u00a0length.",
+    fields: [{ key: "url", label: "Playlist link", placeholder: "https://www.youtube.com/playlist?list=...", inputMode: "url", help: "The playlist must be public or unlisted. New videos are logged within 10\u00a0minutes." }],
   },
   {
-    type: "audiobookshelf", label: "Audiobookshelf", summary: "Audiobook and podcast listening time, including past sessions.",
+    type: "audiobookshelf", label: "Audiobookshelf", summary: "Logs audiobooks and podcasts, including past\u00a0sessions.",
     fields: [
       { key: "url", label: "Server address", placeholder: "http://192.168.1.10:13378", inputMode: "url" },
       { key: "secret", label: "API token", secret: true, help: "In Audiobookshelf, open Settings, then API\u00a0Keys, and add one for your user." },
     ],
   },
   {
-    type: "spotify", label: "Spotify", summary: "Podcasts in your languages, and songs if turned on. Needs Premium.", signIn: true,
+    type: "spotify", label: "Spotify", summary: "Logs podcasts, and songs if turned on. Needs\u00a0Premium.", signIn: true,
     fields: [
-      { key: "clientId", label: "Client ID", help: "Make a free app at developer.spotify.com/dashboard. Tick Web\u00a0API there, and add the redirect address shown above." },
+      { key: "clientId", label: "Client ID", help: "In that app's\u00a0settings." },
       { key: "secret", label: "Client secret", secret: true },
       { key: "songs", label: "Songs", options: [{ value: "", label: "Do not count" }, { value: "count", label: "Count songs in your languages" }] },
     ],
   },
   {
-    type: "jimaku", label: "Jimaku", summary: "Finds Japanese subtitles for shows and films on your media server that have none, and fits their timing.", language: "ja",
+    type: "jimaku", label: "Jimaku", summary: "Finds Japanese subtitles for videos on your media server that have\u00a0none.", language: "ja",
     fields: [{ key: "secret", label: "API key", secret: true, help: "Make a free account on jimaku.cc. On its Account\u00a0page, generate an API\u00a0key." }],
   },
   {
-    type: "anki", label: "Anki", summary: "Review time per deck, including past reviews and ones done on your phone. Can receive the words you save.", decks: true, words: true,
+    type: "anki", label: "Anki", summary: "Logs past and new reviews from every device. Turns saved words into\u00a0cards.", decks: true, words: true,
     fields: [
-      { key: "url", label: "AnkiConnect address", placeholder: "http://192.168.1.20:8765", inputMode: "url", help: "Install the AnkiConnect\u00a0add-on (code 2055492159). In its config, set webBindAddress to 0.0.0.0 so Zuke can reach it. It answers only while Anki is\u00a0open." },
-      { key: "secret", label: "AnkiConnect API key", secret: true, optional: true, help: "Recommended. Set apiKey in the add-on's config, and enter the same value\u00a0here." },
+      { key: "url", label: "AnkiConnect address", placeholder: "http://192.168.1.20:8765", inputMode: "url", help: "Install the AnkiConnect\u00a0add-on (code 2055492159). In its config, set webBindAddress to 0.0.0.0, then restart\u00a0Anki. Zuke syncs only while Anki is\u00a0open." },
+      { key: "secret", label: "AnkiConnect API key", secret: true, optional: true, help: "Without one, every device on your network can use AnkiConnect. Set apiKey in the add-on's config, and enter the same value\u00a0here." },
     ],
   },
   {
-    type: "jpdb", label: "jpdb", summary: "Receives the Japanese words you save, with their sentences.", words: true, language: "ja",
+    type: "jpdb", label: "jpdb", summary: "Adds saved words to a deck, with their\u00a0sentences.", words: true, language: "ja",
     fields: [{ key: "secret", label: "API key", secret: true, help: "In jpdb, open Settings. The key is at the bottom of the\u00a0page." }],
   },
   {
-    type: "mochi", label: "Mochi", summary: "Receives the words you save as cards.", words: true,
+    type: "mochi", label: "Mochi", summary: "Turns saved words into\u00a0cards.", words: true,
     fields: [{ key: "secret", label: "API key", secret: true, help: "In Mochi, open Account\u00a0Settings, then API\u00a0Keys." }],
   },
   {
-    type: "wanikani", label: "WaniKani", summary: "Counts answers. Time is estimated, because WaniKani does not record it.", language: "ja",
+    type: "wanikani", label: "WaniKani", summary: "Logs reviews. Time is estimated from the number of\u00a0answers.", language: "ja",
     fields: [
       { key: "secret", label: "API token", secret: true, help: "In WaniKani, open Settings, then API\u00a0Tokens. A read-only token is\u00a0enough." },
       { key: "secondsPerAnswer", label: "Seconds per answer", placeholder: "5", optional: true, inputMode: "numeric" },

@@ -70,7 +70,7 @@ export function Backups({ backups, next, trouble }: { backups: Row[]; next: stri
             <div style={{ display: "grid", gap: 12 }}>
               <div>
                 <h2 style={{ fontSize: 19 }}>Restore this backup?</h2>
-                <p style={{ fontSize: 15, textWrap: "pretty" }}>Everybody's data goes back to {asking.when}. Zuke backs up the present first, so this can be{"\u00a0"}undone.</p>
+                <p style={{ fontSize: 15, textWrap: "pretty" }}>Everyone's data goes back to {asking.when}. Zuke backs up the current data first, so this can be{"\u00a0"}undone.</p>
                 {!asking.readable && <p style={{ fontSize: 15, marginTop: 8, textWrap: "pretty" }}>It was made with another{"\u00a0"}APP_SECRET. Connections will need their keys again, and <span style={{ whiteSpace: "nowrap" }}>two-factor codes</span> will be turned{"\u00a0"}off.</p>}
               </div>
               {problem}

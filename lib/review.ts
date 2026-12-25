@@ -101,7 +101,7 @@ export async function resolve(userId: string, input: Record<string, unknown>): P
 
   return transaction(async (db) => {
     const set = "UPDATE entries SET status = $3, language = COALESCE($4, language), language_reason = $5, skipped_at = CASE WHEN $3 = 'skipped' THEN now() END WHERE user_id = $1 AND status = $2";
-    const values = [userId, from, count ? "logged" : "skipped", language, dismiss ? "Dismissed in Review." : "Set by hand."];
+    const values = [userId, from, count ? "logged" : "skipped", language, dismiss ? "Dismissed in Review." : count ? "Set by hand." : "Skipped in Review."];
     const updated = await db.query(`${set} AND ${group(6)}`, [...values, source, name, connectionId]);
     let total = updated.rowCount ?? 0;
     if (total === 0) throw new InvalidInput(ANSWERED);
@@ -148,7 +148,7 @@ export async function changeRule(userId: string, id: string, choice: unknown, ta
       const scope = rule.scope === "series" ? "lower(COALESCE(series, title)) = lower($5)" : "library = $5 AND connection_id::text IS NOT DISTINCT FROM $6";
       await db.query(
         `UPDATE entries SET language = $3, language_reason = $4 WHERE user_id = $1 AND status = 'logged' AND language = $2 AND ${scope}`,
-        [userId, rule.language, language, `A rule treats "${rule.value}" as ${languageName(language)}.`, rule.value, ...(rule.scope === "series" ? [] : [rule.connection_id])],
+        [userId, rule.language, language, `You chose ${languageName(language)} for "${rule.value}".`, rule.value, ...(rule.scope === "series" ? [] : [rule.connection_id])],
       );
     }
     return true;

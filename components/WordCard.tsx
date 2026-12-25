@@ -59,7 +59,7 @@ export function Definition({ results, name, ready, error, language, known, onSav
       <span style={{ fontSize: 15 }}>Likely a{"\u00a0"}name<ReadAs name={name} language={language} /></span>
     </div>
   );
-  if (results.length === 0) return <Empty>Not in the dictionary. Names often are not.</Empty>;
+  if (results.length === 0) return <Empty>Not in the dictionary.</Empty>;
   return (
     <ol style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
       {results.map((r, first) => { const kept = known.find((k) => sameWord(k, r)), saved = Boolean(kept); return (

@@ -14,7 +14,7 @@ export default async function Page() {
   return (
     <Shell user={user}>
       <SettingsFrame user={user} current="/import">
-        <PageTitle back="/settings" note="Importing the same file twice is safe.">Import</PageTitle>
+        <PageTitle back="/settings" note={"Importing a file again only adds what is\u00a0new."}>Import</PageTitle>
         <Import waiting={waiting?.n ?? 0} failed={failed} />
       </SettingsFrame>
     </Shell>

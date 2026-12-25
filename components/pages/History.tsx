@@ -297,7 +297,7 @@ export type Group = {
 
 export function Review({ groups, languages, skipped }: { groups: Group[]; languages: string[]; skipped: boolean }) {
   return groups.length === 0 ? (
-    <Card><Quiet full={!skipped}>{skipped ? "Nothing has been skipped in the past two weeks." : "All checked."}</Quiet></Card>
+    <Card><Quiet full={!skipped}>{skipped ? "Nothing has been skipped in the past two weeks." : "Nothing to review."}</Quiet></Card>
   ) : (
     <div className="columns">
       {groups.map((g) => <ReviewCard key={[g.status, g.source, g.name, g.library, g.language, g.tagged_language, g.connection_id].join("|")} group={g} languages={languages} skipped={skipped} />)}

@@ -37,7 +37,7 @@ export function Login({ next, passwords, sso }: { next: string; passwords: boole
   };
   if (needsCode) {
     return (
-      <Frame title="Enter your code" note="Use the six digits from your authenticator app, or a recovery code.">
+      <Frame title="Enter your code" note={"Use your authenticator app or a recovery\u00a0code."}>
         <form style={form} onSubmit={(e) => { const f = fields(e); void run(async () => { await api("login/code", { body: f }); done(); }); }}>
           <Field label="Code"><input className="field" name="code" autoComplete="one-time-code" autoCapitalize="none" autoFocus required /></Field>
           {error && <Notice tone="error">{error}</Notice>}
@@ -74,7 +74,7 @@ export function SignUp({ invite }: { invite?: string }) {
   const first = useFocusFirst();
   const { busy, error, run } = useAction();
   return (
-    <Frame title={invite ? "Create your account" : "Set up Zuke"} note={invite ? undefined : "This first account is the admin. It can invite other people later."}>
+    <Frame title={invite ? "Create your account" : "Set up Zuke"} note={invite ? undefined : "This account is the admin and can invite other\u00a0people."}>
       <form
         ref={first}
         style={form}
@@ -90,7 +90,7 @@ export function SignUp({ invite }: { invite?: string }) {
         }}
       >
         <Field label="Username"><input className="field" name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" required /></Field>
-        <Field label="Password" help="At least 10 characters."><input className="field" name="password" type="password" autoComplete="new-password" minLength={10} required /></Field>
+        <Field label="Password" help="At least 10 characters"><input className="field" name="password" type="password" autoComplete="new-password" minLength={10} required /></Field>
         {error && <Notice tone="error">{error}</Notice>}
         <button className="button primary" disabled={busy}>Create account</button>
       </form>
@@ -104,7 +104,7 @@ export function ResetPassword({ token }: { token: string }) {
   return (
     <Frame title="Choose a new password">
       <form style={form} onSubmit={(e) => { const f = fields(e); void run(async () => { await api("reset-password", { body: { token, password: f.password } }); router.replace("/login"); }); }}>
-        <Field label="New password" help="At least 10 characters."><input className="field" name="password" type="password" autoComplete="new-password" minLength={10} required /></Field>
+        <Field label="New password" help="At least 10 characters"><input className="field" name="password" type="password" autoComplete="new-password" minLength={10} required /></Field>
         {error && <Notice tone="error">{error}</Notice>}
         <button className="button primary" disabled={busy}>Save password</button>
       </form>
@@ -112,4 +112,4 @@ export function ResetPassword({ token }: { token: string }) {
   );
 }
 
-export const BadInvite = () => <Frame title="This link no longer works" note={"It has expired or was already used. Ask for a\u00a0new\u00a0one."}><a className="button" href="/login">Go to sign in</a></Frame>;
+export const BadInvite = () => <Frame title="This link no longer works" note={"It has expired or was already used. Ask an admin for a\u00a0new\u00a0one."}><a className="button" href="/login">Go to sign in</a></Frame>;

@@ -24,17 +24,18 @@ import { useFocusFirst } from "../useFocusFirst";
 /** Anki puts one deck inside another by the name alone. */
 const leafOf = (name: string) => name.split("::").at(-1)!;
 
-const NESTING = <>Two colons put a deck inside another, as{"\u00a0"}in Japanese::Verbs.</>;
+const NESTING = <>Japanese::Verbs puts Verbs inside{"\u00a0"}Japanese.</>;
 
 /** What deleting does differs in each app, and none of them ask again. */
 function consequence(type: string, deck: DeckView, inside: number): string {
   if (type === "mochi") return `It moves to the trash in Mochi, where it can be restored.${kept(deck)}`;
   if (type === "jpdb") return `jpdb deletes the deck and its list of ${plural(deck.cards ?? 0, "word")}. This cannot be undone.${kept(deck)}`;
   const cards = deck.cards === 0 ? "The deck" : `The deck${inside ? `, the ${plural(inside, "deck")} inside it,` : ""} and ${plural(deck.cards ?? 0, "card")} with all their reviews`;
-  return `${cards} will be gone from Anki on every device. This cannot be undone. Time already logged stays.${kept(deck)}`;
+  return `${cards} will be deleted from Anki on every device. This cannot be undone. ${deck.words ? `Logged time and ${savedIn(deck)}` : "Logged time stays."}`;
 }
 
-const kept = (deck: DeckView) => (deck.words ? ` ${deck.words === 1 ? "Its saved word stays" : `Its ${plural(deck.words, "saved word")} stay`} in Zuke, without${"\u00a0"}cards.` : "");
+const savedIn = (deck: DeckView) => `${deck.words === 1 ? "the deck's saved word" : `the deck's ${plural(deck.words, "saved word")}`} stay in\u00a0Zuke.`;
+const kept = (deck: DeckView) => (deck.words ? ` ${deck.words === 1 ? "Its saved word stays" : `Its ${plural(deck.words, "saved word")} stay`} in\u00a0Zuke.` : "");
 const wordsIn = (c: ConnectionView, deck: DeckView) => `/words?${new URLSearchParams({ c: c.id, deck: deck.id, from: "decks" })}`;
 
 /** `languages` is given for a new deck, whose reviews count from the start as the language it is for. */
@@ -228,9 +229,9 @@ function Shelf({ connection: c, languages, alone }: { connection: ConnectionView
         <>
           {adding && <div style={{ margin: "4px 0 14px" }}><NameForm anki={anki} action="Create" languages={anki ? languages : []} around={(name) => decks.filter((d) => d.language && name.startsWith(`${d.name}::`)).at(-1)?.language ?? null} onSave={(name, language) => change(`decks/${c.id}/create`, { name, language })} onDone={() => setAdding(false)} /></div>}
           <div className="panel" style={{ marginBottom: 6 }}>
-            <Pick label="Saved words go to" value={wordDeck === "" ? "Nowhere" : anki && wordDeck === AUTOMATIC ? "A deck per language" : (decks.find((d) => d.id === wordDeck)?.name ?? (anki ? wordDeck : "A deck that is gone"))}>
+            <Pick label="Saved words go to" value={wordDeck === "" ? "No deck" : anki && wordDeck === AUTOMATIC ? "A deck per language" : (decks.find((d) => d.id === wordDeck)?.name ?? (anki ? wordDeck : "A deck that is gone"))}>
               <select disabled={busy} value={wordDeck} onChange={(e) => { const to = e.target.value; void run(() => change(`connections/${c.id}`, { config: { wordDeck: to } }, "PATCH")); }}>
-                <option value="">Nowhere</option>
+                <option value="">No deck</option>
                 {anki && <option value={AUTOMATIC}>A{"\u00a0"}deck per language</option>}
                 {!known && <option value={wordDeck}>{anki ? wordDeck : "A deck that is gone"}</option>}
                 {decks.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
@@ -247,6 +248,6 @@ function Shelf({ connection: c, languages, alone }: { connection: ConnectionView
 
 /** The decks in every connected flash card app. Each app answers for itself, so one that is closed does not hide the others. */
 export function Decks({ connections, languages }: { connections: ConnectionView[]; languages: string[] }) {
-  if (connections.length === 0) return <Card><Quiet>Connect Anki, jpdb, or{"\u00a0"}Mochi in <Link href="/sources">Sources</Link>, and their decks show up{"\u00a0"}here.</Quiet></Card>;
+  if (connections.length === 0) return <Card><Quiet>Connect Anki, jpdb, or{"\u00a0"}Mochi in <Link href="/sources">Sources</Link> to see their decks{"\u00a0"}here.</Quiet></Card>;
   return <div className="columns">{connections.map((c) => <Shelf key={c.id} connection={c} languages={languages} alone={connections.length === 1} />)}</div>;
 }

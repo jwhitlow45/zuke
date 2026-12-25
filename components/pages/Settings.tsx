@@ -148,7 +148,7 @@ export function Counting({ choices, show, english, asks }: { choices: Choice[]; 
           </li>
           <li>
             <label className="switch-row">
-              <span>Ask about unknown{"\u00a0"}subtitles<span style={{ display: "block", fontSize: 13, color: C.muted }}>In Review, when a source does not{"\u00a0"}say</span></span>
+              <span>Ask about unknown{"\u00a0"}subtitles<span style={{ display: "block", fontSize: 13, color: C.muted }}>Questions show up in{"\u00a0"}Review</span></span>
               <input type="checkbox" role="switch" className="switch" checked={asking} onChange={(e) => { setAsking(e.target.checked); unsentRest.current.ask_subtitles = e.target.checked; save(undefined); }} />
             </label>
           </li>
@@ -183,7 +183,7 @@ export function Time({ user, timezones }: { user: User; timezones: string[] }) {
             {Array.from({ length: 7 }, (_, h) => <option key={h} value={h}>{startOf(h)}</option>)}
           </select>
         </Pick>
-        <p id="day-start" style={{ fontSize: 13, color: C.muted, textWrap: "pretty" }}>Time logged before this hour counts for the day{"\u00a0"}before.</p>
+        {hour > 0 && <p id="day-start" style={{ fontSize: 13, color: C.muted, textWrap: "pretty" }}>Time before {startOf(hour)} counts for the day{"\u00a0"}before.</p>}
       </div>
       {error && <Notice tone="error">{error}</Notice>}
     </Card>
@@ -240,9 +240,9 @@ export function TwoFactor({ user, required, must, onDone }: { user: User; requir
     );
   }
   return (
-    <Card title="Two-factor codes">
+    <Card title="Two-factor codes" aside={user.mfa && !turningOff && <span style={{ fontSize: 14, fontWeight: 600, color: C.good }}>On</span>}>
       <div style={stack}>
-        {must && <Notice tone="error">This server requires two-factor codes. Set them up to continue.</Notice>}
+        {must && <Notice tone="error">This server requires two-factor{"\u00a0"}codes.</Notice>}
         {user.mfa ? (
           turningOff ? (
             <form style={stack} onSubmit={(e) => { e.preventDefault(); void run(async () => { await api("mfa/disable", { body: { password: input } }); setTurningOff(false); setInput(""); router.refresh(); }); }}>
@@ -251,14 +251,11 @@ export function TwoFactor({ user, required, must, onDone }: { user: User; requir
               <button className="button danger" disabled={busy}>Turn off two-factor codes</button>
             </form>
           ) : (
-            <>
-              <p>On. Signing in needs a code from your authenticator app.</p>
-              {!required && <button type="button" className="button" style={{ justifySelf: "start" }} onClick={() => setTurningOff(true)}>Turn off</button>}
-            </>
+            !required && <button type="button" className="button" style={{ justifySelf: "start" }} onClick={() => setTurningOff(true)}>Turn off</button>
           )
         ) : setup ? (
           <form style={stack} onSubmit={(e) => { e.preventDefault(); void run(async () => { setCodes((await api<{ codes: string[] }>("mfa/finish", { body: { code: input } })).codes); }); }}>
-            <p>Scan this with an authenticator app, then enter the code it shows.</p>
+            <p>Scan this with your authenticator{"\u00a0"}app.</p>
             {/* White behind it in dark mode too, or cameras cannot read it. */}
             <img src={setup.qr} alt="QR code for your authenticator app" width={200} height={200} style={{ background: "#fff", borderRadius: 12, padding: 8 }} />
             <p style={{ fontSize: 14 }}>On this phone? <a href={setup.url}>Open your authenticator{"\u00a0"}app</a>, or type in this key: <code style={{ overflowWrap: "anywhere" }}>{setup.secret}</code></p>
@@ -268,7 +265,7 @@ export function TwoFactor({ user, required, must, onDone }: { user: User; requir
           </form>
         ) : (
           <>
-            <p>Two-factor codes are recommended if Zuke is open to the{"\u00a0"}internet.</p>
+            {!must && <p>Two-factor codes are recommended if Zuke is open to the{"\u00a0"}internet.</p>}
             {problem}
             <button
               type="button" className="button" style={{ justifySelf: "start" }} disabled={busy}
@@ -297,7 +294,7 @@ export function Password() {
       <form style={stack} onSubmit={(e) => { e.preventDefault(); setSaved(false); void run(async () => { await api("password", { body: { current, next } }); setCurrent(""); setNext(""); setSaved(true); }); }}>
         <div className="pair">
         <Field label="Current password"><input className="field" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required /></Field>
-        <Field label="New password" help="10 or more characters"><input className="field" type="password" autoComplete="new-password" minLength={10} value={next} onChange={(e) => setNext(e.target.value)} required /></Field>
+        <Field label="New password" help="At least 10 characters"><input className="field" type="password" autoComplete="new-password" minLength={10} value={next} onChange={(e) => setNext(e.target.value)} required /></Field>
         </div>
         {error && <Notice tone="error">{error}</Notice>}
         {saved && <Notice tone="good">Password changed. Other devices are signed{"\u00a0"}out.</Notice>}
@@ -311,7 +308,7 @@ export function Password() {
  * Links this account to the identity provider, or unlinks it. The provider sends
  * the browser back here with `sso` in the address, which says how it went.
  */
-export function SingleSignOn({ name, linked, passwords, hasPassword }: { name: string; linked: string | null; passwords: boolean; hasPassword: boolean }) {
+export function SingleSignOn({ name, linked, passwords, hasPassword, mfa }: { name: string; linked: string | null; passwords: boolean; hasPassword: boolean; mfa: boolean }) {
   const router = useRouter();
   const [outcome, setOutcome] = useState<string | null>(null);
   const { busy, error, run } = useAction();
@@ -329,16 +326,16 @@ export function SingleSignOn({ name, linked, passwords, hasPassword }: { name: s
         {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
         {linked ? (
           <>
-            <p>Linked to <strong>{linked}</strong> on {name}. Signing in with {name} skips Zuke's two-factor{"\u00a0"}code.</p>
+            <p>Linked to <strong>{linked}</strong> on {name}.{mfa && <> Signing in with {name} skips Zuke's two-factor{"\u00a0"}code.</>}</p>
             {hasPassword && passwords ? (
               <button type="button" className="button" style={{ justifySelf: "start" }} disabled={busy} onClick={() => run(async () => { await api("sso/unlink", { body: {} }); setOutcome(null); router.refresh(); })}>Unlink</button>
             ) : (
-              <p style={{ color: C.muted, fontSize: 14 }}>{hasPassword ? "Signing in with a password is turned off here, so this link is the only way\u00a0in." : "This account has no password, so this link is the only way\u00a0in."}</p>
+              <p style={{ color: C.muted, fontSize: 14 }}>{hasPassword ? "It can't be unlinked, because signing in with a password is turned\u00a0off." : "It can't be unlinked, because this account has no\u00a0password."}</p>
             )}
           </>
         ) : (
           <>
-            <p>Sign in with {name} instead of a password.{passwords && " The password keeps working\u00a0too."}</p>
+            <p>Linking lets you sign in with{"\u00a0"}{name}{mfa && <>, without Zuke's two-factor{"\u00a0"}code</>}.{passwords && " The password keeps\u00a0working."}</p>
             <button type="button" className="button primary" style={{ justifySelf: "start" }} disabled={busy} onClick={() => run(async () => { location.assign((await api<{ url: string }>("sso/link", { body: {} })).url); })}>Link {name}</button>
           </>
         )}
@@ -396,27 +393,27 @@ export function Tokens({ tokens }: { tokens: Token[] }) {
             <>
               {add}
               <Recipe text={`Make a shortcut named Log to Zuke. ${FROM_SHARE_SHEET} Then use Get Contents of URL on ${origin}/api/ingest with the method POST, a header named Authorization with the value Bearer ${shortcut}, and a JSON request body with one text field named url set to that link. From the dictionary it returns, get the value for message and show it as a notification. Do not ask me anything.`} />
-              <p>It includes a key that can only add to your log. Copy it now, because it is not shown{"\u00a0"}again.</p>
+              <p>This is shown only once. The key in it can only add to your{"\u00a0"}log.</p>
             </>
           ) : (
             <>
-              <p>Logs the whole length of the video. The instructions include a key made for this phone.</p>
-              <button type="button" className="button primary" style={{ justifySelf: "start" }} disabled={busy || !origin} onClick={() => void run(async () => setShortcut(await create("iPhone shortcut")))}>Make the instructions</button>
+              <p>Logs the full length of the{"\u00a0"}video.</p>
+              <button type="button" className="button primary" style={{ justifySelf: "start" }} disabled={busy || !origin} onClick={() => void run(async () => setShortcut(await create("iPhone shortcut")))}>Get the instructions</button>
             </>
           )}
         </Guide>
-        <Guide title="Android" note="Share videos straight to Zuke" {...guides}>
-          <p>Install Zuke from the browser menu. It then shows up when sharing a{"\u00a0"}video.</p>
+        <Guide title="Android" note="Share a video to log it" {...guides}>
+          <p>Install Zuke from the browser menu, then choose it when sharing a{"\u00a0"}video.</p>
         </Guide>
         <Guide title="Custom script" note="Log anything from another program" {...guides}>
-          <p>Send this with a token. Without a link, send title, seconds, category, and language.</p>
           <pre className="scroll-x" style={{ padding: 14, borderRadius: 12, background: C.sunken, color: C.text, fontSize: 13, margin: 0 }}>{`POST ${origin}/api/ingest
 Authorization: Bearer <token>
 Content-Type: application/json
 
 {"url": "https://youtu.be/..."}`}</pre>
+          <p>Without a link, send title, seconds, category, and language instead of{"\u00a0"}<code>url</code>.</p>
           {made ? (
-            <Secret label="New token" value={made} note="Copy it now. It is not shown again." />
+            <Secret label="New token" value={made} note="Shown only once." />
           ) : (
             <form style={{ display: "flex", gap: 10, alignItems: "end" }} onSubmit={(e) => { e.preventDefault(); void run(async () => { setMade(await create(name)); setName(""); }); }}>
               <div style={{ flex: 1, minWidth: 0 }}><Field label="Name for a new token"><input className="field" placeholder="Home server" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required /></Field></div>
@@ -465,7 +462,7 @@ function Remembered({ path, title, rules, label, value, options }: { path: strin
 }
 
 export function Rules({ rules, subtitles, languages }: { rules: Rule[]; subtitles: SubtitleChoice[]; languages: string[] }) {
-  if (rules.length + subtitles.length === 0) return <Card><Empty>None yet. When the language or subtitles of a show are unclear, Zuke asks and remembers the answer{"\u00a0"}here.</Empty></Card>;
+  if (rules.length + subtitles.length === 0) return <Card><Empty>None yet. Answers from Review show up{"\u00a0"}here.</Empty></Card>;
   const rule = new Map(rules.map((r) => [r.id, r])), subtitle = new Map(subtitles.map((r) => [r.id, r.language]));
   return (
     <div className="columns">

@@ -77,7 +77,7 @@ export function Welcome({ user, timezones, connections, members }: Props) {
     { title: "How much each day?", note: "Watching, listening, reading, speaking, and studying all\u00a0count.", body: <Goals value={languages} onChange={setLanguages} />, save: saveSettings },
     { title: "What do you want to fill?", note: "It fills up as you get closer to the day's goal.", body: <VesselPicker languages={codes} value={vessel} onChange={setVessel} />, save: () => api("vessel", { body: { vessel } }) },
     {
-      title: "When does your day start?", note: "Anything before this hour counts for the day\u00a0before.", save: saveSettings,
+      title: "When does your day start?", note: "With a later start, time after midnight still counts for the day\u00a0before.", save: saveSettings,
       body: (
         <Card>
           <div style={{ display: "grid", gap: 12 }}>

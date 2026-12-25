@@ -84,10 +84,10 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone, addre
       onDone();
     });
 
-  if (address && !found && !error) return <Filling size={56} label="Looking at the decks" />;
+  if (address && !found && !error) return <Filling size={56} label="Loading decks" />;
   return (
     <form ref={first} style={{ display: "grid", gap: 16, marginTop: 14 }} onSubmit={(e) => { e.preventDefault(); void (needsTest ? test() : entry.signIn ? signIn() : save()); }}>
-      {entry.signIn && <Field label="Redirect address" help="Copy this into your Spotify app first."><input className="field" readOnly value={redirect} onFocus={(e) => e.currentTarget.select()} /></Field>}
+      {entry.signIn && <Field label="Redirect address" help={<>Create an app at <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noreferrer">developer.spotify.com</a> with this address, and select Web{"\u00a0"}API.</>}><input className="field" readOnly value={redirect} onFocus={(e) => e.currentTarget.select()} /></Field>}
       {entry.signIn && redirect.startsWith("http:") && !redirect.includes("//127.0.0.1") && <Notice tone="error">Spotify only works with an https address. Open Zuke at its https address first.</Notice>}
       {signedIn}
       {!address && entry.fields.filter((f) => !existing || f.key !== "code").map((f) => (
@@ -113,7 +113,7 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone, addre
       )}
       {found && <Notice tone="good">{found.message}</Notice>}
       {found?.accounts && found.accounts.length > 0 && (
-        <Field label="Who is watching?" help="Only this person's playback is tracked.">
+        <Field label="Who is watching?" help="Only what this person plays is logged.">
           <select className="field" value={account} onChange={(e) => setAccount(e.target.value)} required>
             <option value="" disabled>Choose a person</option>
             {found.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -121,10 +121,10 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone, addre
         </Field>
       )}
       {found && entry.history && (
-        <Field label="What you watched before" help="Counts at full length, because the server does not keep watch time.">
+        <Field label="What you watched before" help="Each video counts at full length.">
           <span style={{ display: "flex", gap: 8 }}>
             <select className="field" aria-label="What you watched before" value={history === "" || history === "all" ? history : "date"} onChange={(e) => setHistory(e.target.value === "date" ? new Date().toISOString().slice(0, 8) + "01" : e.target.value)}>
-              <option value="all">Bring in everything</option>
+              <option value="all">Import everything</option>
               <option value="date">From a date</option>
               <option value="">Leave it out</option>
             </select>
@@ -134,9 +134,9 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone, addre
       )}
       {found?.libraries && found.libraries.length > 0 && (
         <fieldset style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 12 }}>
-          <legend style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>How to read each library</legend>
+          <legend style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>Language of each library</legend>
           <p style={{ fontSize: 14, color: C.muted }}>
-            Files are often tagged English when they are not. Setting a library to a language corrects that. Dubs picked on purpose are still skipped.
+            A language chosen here replaces the audio tags, which are often wrong. If you switch to a dubbed audio track, that time won't{"\u00a0"}count.
           </p>
           {found.libraries.map((l) => (
             <label key={l} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1.3fr)", gap: 12, alignItems: "center" }}>
@@ -172,7 +172,7 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone, addre
         <div className={found.noteTypes && wordDeck ? "pair" : undefined}>
           <Field label="Send saved words to">
             <select className="field" value={wordDeck} onChange={(e) => setWordDeck(e.target.value)}>
-              {entry.decks && <option value="">Nowhere</option>}
+              {entry.decks && <option value="">No deck</option>}
               {found.wordDecks.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select>
           </Field>
@@ -202,13 +202,13 @@ function ConnectAnki({ beside, onBeside, ...form }: FormProps & { beside: AnkiBe
   const { url, server, hint } = beside;
   const update = (now: AnkiServer) => onBeside({ ...beside, server: now });
   if (!url || !server || elsewhere) return (
-    <ConnectionForm {...form} note={hint === "install" ? <>Or run Anki beside{"\u00a0"}Zuke: add <code>COMPOSE_PROFILES=anki</code> to{"\u00a0"}<code>.env</code>, then run <code>docker{"\u00a0"}compose{"\u00a0"}up{"\u00a0"}-d</code>.</>
-      : hint === "admin" ? <>An Anki also runs beside Zuke, for one{"\u00a0"}person. An admin can connect{"\u00a0"}it.</> : null} />
+    <ConnectionForm {...form} note={hint === "install" ? <>Zuke can also run its own Anki, which syncs while your computer is{"\u00a0"}off. Add <code>COMPOSE_PROFILES=anki</code> to{"\u00a0"}<code>.env</code>, then run <code>docker{"\u00a0"}compose{"\u00a0"}up{"\u00a0"}-d</code>.</>
+      : hint === "admin" ? <>Zuke also runs its own Anki, for one{"\u00a0"}person. An admin can connect{"\u00a0"}it.</> : null} />
   );
   if (server.signedIn && !server.syncing && !server.problem) return <ConnectionForm {...form} address={url} account={<AnkiAccount user={server.user ?? ""} onOut={update} />} />;
   return (
     <div style={{ marginTop: 10 }}>
-      <AnkiWeb start={server} onReady={update} onCancel={form.onDone} intro={<>Anki runs beside Zuke{form.members.length > 1 && ", for one\u00a0person"}. Once it is signed in, it syncs on its{"\u00a0"}own.</>}>
+      <AnkiWeb start={server} onReady={update} onCancel={form.onDone} intro={<>Zuke runs its own Anki, which syncs with{"\u00a0"}AnkiWeb.{form.members.length > 1 && " Only one person on this server can use\u00a0it."}</>}>
         <Action style={{ justifySelf: "start" }} onClick={() => setElsewhere(true)}>Use Anki on a computer instead</Action>
       </AnkiWeb>
     </div>
@@ -238,12 +238,12 @@ function ConnectionCard({ connection: c, ...rest }: { connection: ConnectionView
     c.ankiweb?.signedIn ? `Signed in as ${c.ankiweb.user}` : null,
     // The name says more than the address, which is all letters and numbers.
     c.config.url && !c.ankiweb?.signedIn && !(c.type === "youtube-playlist" && c.name !== entry.label) ? String(c.config.url).replace(/^https?:\/\/|\/$/g, "") : null,
-    c.config.history && !c.history?.done ? `Bringing in the past: ${c.history?.found ?? 0} so far` : c.history?.done ? `${c.history.found} from before` : null,
+    c.config.history && !c.history?.done ? `Importing history: ${c.history?.found ?? 0} so far` : c.history?.done ? `${plural(c.history.found, "video")} imported` : null,
     c.waiting ? `${plural(c.waiting, "word")} waiting` : null,
   ].filter((x) => x !== null);
-  const about = (
+  const about = facts.length > 0 && (
     <div className="dots" style={{ color: C.muted, fontSize: 14, overflowWrap: "anywhere" }}>
-      {facts.length ? <ul>{facts.map((f) => <li key={f}>{f}</li>)}</ul> : entry.summary}
+      <ul>{facts.map((f) => <li key={f}>{f}</li>)}</ul>
     </div>
   );
   // It has nothing to change, so what is known about it shares the line with the icons.
@@ -323,7 +323,7 @@ export function Sources({ problem, browser, ...props }: Props & { problem?: stri
           <li>
             <AddRow
               open={adding === "browser"} name="Get the browser extension" label="Browser extension" onToggle={() => setAdding(adding === "browser" ? null : "browser")}
-              about={browser ? `Installed. Last used ${browser.replace(" ", "\u00a0")}.` : "On a\u00a0computer: counts time on YouTube, Netflix, other video sites, and sites you add. Looks up words on any\u00a0page."}
+              about={browser ? `Installed. Last used ${browser.replace(" ", "\u00a0")}.` : "Logs YouTube, Netflix, and other sites on a\u00a0computer. Looks up words on any\u00a0page."}
             />
             <Unfold open={adding === "browser"} className="row-fold"><GetExtension /></Unfold>
           </li>
@@ -345,7 +345,7 @@ function GetExtension() {
             <li>
               <SaveFile key="firefox" path="/api/extension/firefox" method="POST" name="zuke-firefox.zip" className="button small primary">Download</SaveFile>
             </li>
-            <li>Firefox only keeps what Mozilla has signed, which is{"\u00a0"}free. <a href="https://addons.mozilla.org/developers/addon/submit/distribution" target="_blank" rel="noreferrer">Sign in to{"\u00a0"}Mozilla</a>, choose “On{"\u00a0"}your{"\u00a0"}own”, and upload the{"\u00a0"}file. It holds nothing about{"\u00a0"}you.</li>
+            <li>Firefox only keeps extensions signed by Mozilla. Signing is{"\u00a0"}free. <a href="https://addons.mozilla.org/developers/addon/submit/distribution" target="_blank" rel="noreferrer">Sign in to{"\u00a0"}Mozilla</a>, choose “On{"\u00a0"}your{"\u00a0"}own”, and upload the{"\u00a0"}file. It has no personal data in{"\u00a0"}it.</li>
             <li>Mozilla emails you once it is{"\u00a0"}signed. Open the signed file in{"\u00a0"}Firefox.</li>
             <li>Come back here, click the Zuke icon in the{"\u00a0"}toolbar, then{"\u00a0"}Connect.</li>
           </ol>

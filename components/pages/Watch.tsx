@@ -255,7 +255,7 @@ export function WatchList({ song, recent, books, words, libraries, search }: Lis
   const shares = useShares(recent.map((r) => `youtube:${r.video}`));
   return (
     <>
-      <PageTitle note={search ? undefined : "Videos and books here log themselves. Tap a word to look it\u00a0up."} back={search ? "/watch" : undefined} aside={words > 0 && <Action icon={ICON.words} href="/words">{plural(words, "word")}</Action>}>Library</PageTitle>
+      <PageTitle note={search || words > 0 ? undefined : "Videos and books opened here are logged automatically. Tap a word to look it\u00a0up."} back={search ? "/watch" : undefined} aside={words > 0 && <Action icon={ICON.words} href="/words">{plural(words, "word")}</Action>}>Library</PageTitle>
       <div className="columns">
         <Card>
           <form style={{ display: "grid", gap: 10 }} onSubmit={(e) => { e.preventDefault(); void run(async () => {

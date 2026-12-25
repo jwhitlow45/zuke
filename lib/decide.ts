@@ -47,7 +47,7 @@ export function decideLanguage({ tracks, originalLanguage, targets, rule }: Evid
   const hasTrackIn = (language: string) => tracks.some((t) => trackLanguage(t) === language);
 
   if (rule?.action === "skip") {
-    return { status: "skipped", language: heard, tagged, reason: `A rule skips "${rule.value}".` };
+    return { status: "skipped", language: heard, tagged, reason: `You chose to skip "${rule.value}".` };
   }
 
   if (rule?.action === "assume" && rule.language && heard !== rule.language) {
@@ -59,7 +59,7 @@ export function decideLanguage({ tracks, originalLanguage, targets, rule }: Evid
         status: targets.includes(rule.language) ? "logged" : "skipped",
         language: rule.language,
         tagged,
-        reason: `A rule treats "${rule.value}" as ${languageName(rule.language)}.`,
+        reason: `You chose ${languageName(rule.language)} for "${rule.value}".`,
       };
     }
   }
@@ -80,7 +80,7 @@ export function decideLanguage({ tracks, originalLanguage, targets, rule }: Evid
         status: "review",
         language: originalLanguage,
         tagged,
-        reason: `Tagged ${languageName(heard)}, but this was made in ${languageName(originalLanguage)} and the file has no ${languageName(originalLanguage)} track. The tag may be wrong.`,
+        reason: `Tagged ${languageName(heard)}, but originally ${languageName(originalLanguage)}.`,
       };
     }
     return { status: "skipped", language: heard, tagged, reason: `The audio track is ${languageName(heard)}.`, dub: named !== null || targets.some(hasTrackIn) };
@@ -100,7 +100,7 @@ export function decideLanguage({ tracks, originalLanguage, targets, rule }: Evid
     tagged,
     reason: originalLanguage
       ? `The audio has no language tag, but this was made in ${languageName(originalLanguage)}.`
-      : "The source did not say what language this is.",
+      : "The language is\u00a0unknown.",
   };
 }
 

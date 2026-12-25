@@ -45,7 +45,7 @@ function PasteField({ alone, busy, error, onEdit, onSave }: { alone: boolean; bu
 function From({ transcript: { automatic, picked } }: { transcript: Transcript }) {
   if (automatic) return <>Automatic captions from{"\u00a0"}YouTube.</>;
   if (picked) return <>Pasted{"\u00a0"}lyrics.</>;
-  return <>Lyrics from <a href="https://lrclib.net" target="_blank" rel="noreferrer">LRCLIB</a>, where people share{"\u00a0"}them.</>;
+  return <>Lyrics from <a href="https://lrclib.net" target="_blank" rel="noreferrer">LRCLIB</a>.</>;
 }
 
 /** What there is to set about lyrics, and where they are from. `children` is said at the end. Without a transcript, there is only a field to paste one into. */

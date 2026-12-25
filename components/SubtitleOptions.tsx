@@ -49,7 +49,7 @@ export function SubtitleOptions({ connection, item, language, transcript, shift,
             {transcript?.origin && <p className="one-line" style={{ fontSize: 13, color: C.muted }}>Now: {transcript.origin}</p>}
           </div>
           <Actions tools={transcript?.picked && transcript.origin && <RemoveTool of={transcript.origin} disabled={busy} onRemove={reset} />}>
-            <Action icon={ICON.import} disabled={busy} onClick={() => picker.current?.click()}>{busy ? "Fitting it" : "Choose file"}</Action>
+            <Action icon={ICON.import} disabled={busy} onClick={() => picker.current?.click()}>{busy ? "Syncing" : "Choose file"}</Action>
           </Actions>
         </div>
         {error && <div style={{ marginTop: 8 }}><Notice tone="error">{error}</Notice></div>}
@@ -58,8 +58,8 @@ export function SubtitleOptions({ connection, item, language, transcript, shift,
         <section>
           <h3 style={{ fontSize: 16, minHeight: 32, display: "flex", alignItems: "center" }}>From Jimaku</h3>
           {files === undefined ? <Soon><Filling size={48} /></Soon> : filesError ? <Notice tone="error">{filesError}</Notice> : files === null ? (
-            <p style={{ fontSize: 14, color: C.muted }}><Link href="/sources">Connect Jimaku</Link> and Zuke finds Japanese subtitles by{"\u00a0"}itself.</p>
-          ) : files.length === 0 ? <p style={{ fontSize: 14, color: C.muted }}>It has nothing for this one.</p> : (
+            <p style={{ fontSize: 14, color: C.muted }}><Link href="/sources">Connect Jimaku</Link> to find Japanese subtitles{"\u00a0"}automatically.</p>
+          ) : files.length === 0 ? <p style={{ fontSize: 14, color: C.muted }}>No subtitles found.</p> : (
             <ul className="rows">
               {files.map((f) => {
                 const on = f.name === transcript?.origin;

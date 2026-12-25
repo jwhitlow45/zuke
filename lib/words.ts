@@ -79,6 +79,10 @@ export const wordDecks = (userId: string) =>
     [userId],
   );
 
+/** Whether an app is connected that makes cards from saved words. */
+export const takesWords = async (userId: string) =>
+  (await one<{ any: boolean }>("SELECT EXISTS (SELECT 1 FROM connections WHERE user_id = $1 AND type = ANY($2::text[])) AS any", [userId, WITH_DECKS]))!.any;
+
 /** Everything needed to recognize the saved words of one language in a transcript. */
 export async function knownWords(userId: string, language: string): Promise<KnownWord[]> {
   const rows = await query<{ id: string; word: string; reading: string | null; matched: string | null; url: string | null; highlighted: boolean; apps: string[] }>(

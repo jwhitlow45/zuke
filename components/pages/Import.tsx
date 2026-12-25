@@ -17,27 +17,27 @@ type Reply = { added?: number; queued?: number; profiles?: string[]; review?: bo
 const KINDS = {
   takeout: {
     title: "YouTube history", accept: ".zip,.json,application/zip,application/json", dated: true,
-    summary: "Phones and TVs included.",
+    summary: "The zip file from Google\u00a0Takeout.",
     help: "YouTube does not record watch time, so each video counts at full length. Videos in other languages are left out.",
-    steps: ["Open takeout.google.com and deselect everything except YouTube.", "Under Multiple formats, change History to JSON.", "Create the export, then choose the zip file it\u00a0makes."],
+    steps: ["Open takeout.google.com and deselect everything except YouTube.", "Under Multiple formats, change History to JSON.", "Create the export, and download the zip\u00a0file."],
   },
   netflix: {
     title: "Netflix history", accept: ".zip,.csv,application/zip,text/csv", dated: true,
-    summary: "With real watch times.",
+    summary: "The zip file from a Netflix data\u00a0request.",
     help: "Netflix leaves out the audio language, so Zuke asks once per show.",
-    steps: ["On netflix.com, open Account, then Security, then Personal info access.", "Request your data. Netflix can take up to 30 days.", "Choose the zip file it\u00a0makes."],
+    steps: ["On netflix.com, open Account, then Security, then Personal info access.", "Request your data. Netflix can take up to 30\u00a0days.", "Download the zip\u00a0file."],
   },
   spotify: {
     title: "Spotify history", accept: ".zip,.json,application/zip,application/json", dated: true,
-    summary: "Podcasts, and songs\u00a0too.",
+    summary: "The zip file from a Spotify data\u00a0request.",
     help: "Spotify leaves out the language, so Zuke asks once per podcast. Songs count only when the title, artist, or album has Japanese, Korean, Thai, Greek, or Hebrew\u00a0characters.",
-    steps: ["On spotify.com, open Account, then Account privacy.", "Request Extended streaming history. It can take up to 30\u00a0days.", "Choose the zip file it\u00a0makes."],
+    steps: ["On spotify.com, open Account, then Account privacy.", "Request Extended streaming history. It can take up to 30\u00a0days.", "Download the zip\u00a0file."],
   },
   csv: {
     title: "Spreadsheet", accept: ".csv,text/csv", dated: false,
     summary: "A CSV file, such as an export from Zuke.",
-    help: "Only title and minutes are required.",
-    steps: ["Make the first line name the columns: date, title, minutes, category, language, series, url, subtitles, notes.", "Save it as CSV."],
+    help: "The first line names the columns. Required: title, minutes. Optional: date, category, language, series, url, subtitles, notes. Dates look like\u00a02026-12-31.",
+    steps: [],
   },
 } as const;
 
@@ -85,12 +85,14 @@ function Importer({ kind }: { kind: keyof typeof KINDS }) {
       </div>
       {!file && !result && (
         <More label={kind === "csv" ? "What it should contain" : "How to get the file"} style={{ fontSize: 14, margin: "-8px 0 -4px" }}>
-          <ol className="steps" style={{ marginTop: 2 }}>{k.steps.map((s) => <li key={s}>{s}</li>)}</ol>
+          {k.steps.length > 0 && <ol className="steps" style={{ marginTop: 2 }}>{k.steps.map((s) => <li key={s}>{s}</li>)}</ol>}
           <p style={{ color: C.muted, marginTop: 6 }}>{k.help}</p>
         </More>
       )}
       {file && (
         <>
+          {/* Again for whoever had the file already and never opened the steps. */}
+          {k.dated && <p style={{ fontSize: 14, color: C.muted, textWrap: "pretty" }}>{k.help}</p>}
           {k.dated && <Field label="Only from this date on (optional)"><input className="field" type="date" value={since} onChange={(e) => setSince(e.target.value)} /></Field>}
           {profiles && (
             <Field label="Whose viewing is this?">
