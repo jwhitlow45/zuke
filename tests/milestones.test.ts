@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { milestoneName, milestones, newsOf, type Milestone } from "../lib/milestones.ts";
+import { levelOf, milestoneName, milestones, newsOf, pilesOf, type Milestone } from "../lib/milestones.ts";
 import { daysOf, periodBefore, periodName, periodsOf, recapHref, shortName } from "../lib/periods.ts";
 import { addDays } from "../lib/time.ts";
 
@@ -20,10 +20,10 @@ test("a month knows its days, its name, and the one before", () => {
 });
 
 test("hours are reached on the day that completes them, in each language on its own", () => {
-  const { reached, ahead } = milestones([day("2026-11-29", 9), day("2026-11-30", 1), day("2026-11-30", 9.5, "ko"), day("2026-12-01", 1, "ko"), day("2026-12-02", 5)], [], 0);
-  assert.deepEqual(said(reached), ["2026-11-30 10 hours of Japanese", "2026-12-01 10 hours of Korean"]);
-  // Japanese has 15 of 25 hours, and Korean 10.5, so Japanese is the closer one.
-  assert.deepEqual(ahead, [{ kind: "hours", count: 25, language: "ja", left: 10, share: 0.6 }]);
+  const { reached, ahead } = milestones([day("2026-11-29", 9), day("2026-11-30", 1), day("2026-11-30", 9.5, "ko"), day("2026-12-01", 13, "ko"), day("2026-12-02", 15)], [], 0);
+  assert.deepEqual(said(reached), ["2026-11-30 10 hours of Japanese", "2026-12-01 10 hours of Korean", "2026-12-02 25 hours of Japanese"]);
+  // Korean has 22.5 of 25 hours and is closer to its next badge, but Japanese has 25 and the badge on top.
+  assert.deepEqual(ahead.filter((a) => a.kind === "hours"), [{ kind: "hours", count: 50, language: "ja", left: 25, share: 0.5 }]);
 });
 
 test("hours agree with what the pages show, which is whole minutes", () => {
@@ -32,9 +32,12 @@ test("hours agree with what the pages show, which is whole minutes", () => {
   assert.deepEqual(said(milestones([{ day: "2026-11-30", language: "ja", seconds: 10 * HOUR - 40 }], [], 0).reached), []);
 });
 
-test("of several numbers passed on one day only the highest is told, and there is always a next one", () => {
+test("every number passed on one day is reached, only the highest is news, and there is always a next one", () => {
   const { reached, ahead } = milestones([day("2026-11-01", 60), day("2026-11-02", 3000)], [{ day: "2026-11-01", count: 49 }, { day: "2026-11-02", count: 1 }, { day: "2026-11-03", count: 2000 }], 1);
-  assert.deepEqual(said(reached), ["2026-11-01 50 hours of Japanese", "2026-11-02 3,000 hours of Japanese", "2026-11-02 50 words saved", "2026-11-03 2,000 words saved"]);
+  assert.deepEqual(said(reached), ["2026-11-01 10 hours of Japanese", "2026-11-01 25 hours of Japanese", "2026-11-01 50 hours of Japanese",
+    ...["100", "250", "500", "1,000", "1,500", "2,000", "3,000"].map((n) => `2026-11-02 ${n} hours of Japanese`), "2026-11-02 50 words saved",
+    ...["100", "250", "500", "1,000", "2,000"].map((n) => `2026-11-03 ${n} words saved`)]);
+  assert.deepEqual(newsOf(reached, ["2026-11-01", "2026-11-02"], "2026-11-02"), { milestone: { kind: "hours", count: 3000, language: "ja", day: "2026-11-02" } });
   assert.deepEqual(ahead.map((a) => [a.kind, a.count, a.left]), [["hours", 4000, 940], ["days", 7, 6], ["words", 3000, 950]]);
 });
 
@@ -45,12 +48,23 @@ test("days in a row are reached once each, by the longest run so far, and the ne
   const { reached, ahead } = milestones(time, [], 31);
   assert.deepEqual(said(reached.filter((m) => m.kind === "days")), ["2026-11-02 7 days in a row", "2026-12-04 30 days in a row"]);
   assert.deepEqual(ahead.find((a) => a.kind === "days"), { kind: "days", count: 100, language: undefined, left: 69, share: 0.31 });
-  // With the run broken there is nothing to say about the next one.
-  assert.equal(milestones(time, [], 0).ahead.some((a) => a.kind === "days"), false);
+  // With the run broken it starts over.
+  assert.deepEqual(milestones(time, [], 0).ahead.find((a) => a.kind === "days"), { kind: "days", count: 100, language: undefined, left: 100, share: 0 });
 });
 
 test("nothing logged and no words reach nothing", () => {
-  assert.deepEqual(milestones([], [], 0), { reached: [], ahead: [] });
+  const { reached, ahead } = milestones([], [], 0);
+  assert.deepEqual([reached, ahead.map((a) => [a.kind, a.count, a.share])], [[], [["days", 7, 0], ["words", 50, 0]]]);
+});
+
+test("badges lie in a pile for each kind, the highest on top, and get more elaborate", () => {
+  const reached: Milestone[] = [{ kind: "hours", count: 10, language: "ja", day: "2026-11-01" }, { kind: "days", count: 7, day: "2026-11-07" }, { kind: "hours", count: 25, language: "ja", day: "2026-11-08" }, { kind: "hours", count: 10, language: "ko", day: "2026-11-20" }];
+  const [days, hours, words] = pilesOf(reached, [{ kind: "hours", count: 50, language: "ja", left: 5, share: 0.9 }]);
+  assert.deepEqual([days!.kind, days!.badges.length, days!.next], ["days", 1, null]);
+  assert.deepEqual([hours!.badges.map((b) => [b.count, b.language]), hours!.next!.count], [[[10, "ja"], [10, "ko"], [25, "ja"]], 50]);
+  assert.deepEqual(words, { kind: "words", badges: [], next: null });
+  assert.deepEqual([10, 25, 2000, 3000, 9000].map((n) => levelOf("hours", n)), [1, 2, 9, 9, 9]);
+  assert.deepEqual([[7, 30, 100, 365, 3650].map((n) => levelOf("days", n)), [50, 100, 250, 500, 1000, 8000].map((n) => levelOf("words", n))], [[1, 3, 5, 7, 9], [1, 2, 3, 5, 6, 9]]);
 });
 
 test("Today tells a milestone on its day only, and otherwise a month that has just ended", () => {

@@ -28,18 +28,28 @@ function step(kind: MilestoneKind, i: number): number {
   return first[i] ?? first.at(-1)! + (i + 1 - first.length) * then;
 }
 
-/** Goes through how high something stood on each day. Of several steps passed on one day, only the highest is news. */
-function climb(kind: MilestoneKind, heights: { day: string; at: number }[], now: number, language?: string): { reached: Milestone[]; ahead: Ahead | null } {
+/** How much there is to a badge, from 1 to 9. A year without a day missed is worth more than the fourth step of the hours. */
+const LEVELS: Record<MilestoneKind, number[]> = { hours: [1, 2, 3, 4, 5, 6, 7, 8, 9], days: [1, 3, 5, 7, 8, 9], words: [1, 2, 3, 5, 6, 7, 8, 9] };
+export function levelOf(kind: MilestoneKind, count: number): number {
+  let i = 0;
+  while (step(kind, i) < count) i++;
+  return LEVELS[kind][i] ?? 9;
+}
+
+/** Goes through how high something stood on each day. */
+function climb(kind: MilestoneKind, heights: { day: string; at: number }[], now: number, language?: string): { reached: Milestone[]; ahead: Ahead } {
   const reached: Milestone[] = [];
   for (const { day, at } of heights) while (at >= step(kind, reached.length)) reached.push({ kind, count: step(kind, reached.length), language, day });
   const count = step(kind, reached.length);
-  return { reached: reached.filter((m, i) => m.day !== reached[i + 1]?.day), ahead: now > 0 ? { kind, count, language, left: count - now, share: now / count } : null };
+  return { reached, ahead: { kind, count, language, left: count - now, share: now / count } };
 }
+
+const soFar = ({ count, left }: Ahead) => count - left;
 
 /**
  * `time` and `words` are in the order of their days, and `streak` is how many
- * days in a row it is now. Of several languages, only the one closest to its
- * next number of hours is ahead.
+ * days in a row it is now. Of several languages, only the one with the most
+ * hours is ahead, because its badge is the one on top.
  */
 export function milestones(time: { day: string; language: string; seconds: number }[], words: { day: string; count: number }[], streak: number): { reached: Milestone[]; ahead: Ahead[] } {
   const hours = [...Map.groupBy(time, (t) => t.language)].map(([language, rows]) => {
@@ -55,12 +65,22 @@ export function milestones(time: { day: string; language: string; seconds: numbe
   }
   let saved = 0;
   const heights = words.map(({ day, count }) => ({ day, at: (saved += count) }));
-  const all = [...hours.sort((a, b) => (b.ahead?.share ?? 0) - (a.ahead?.share ?? 0)), climb("days", runs, streak), climb("words", heights, saved)];
+  const all = [...hours.sort((a, b) => soFar(b.ahead) - soFar(a.ahead)), climb("days", runs, streak), climb("words", heights, saved)];
   return {
     reached: all.flatMap((c) => c.reached).sort((a, b) => a.day.localeCompare(b.day)),
-    ahead: [hours[0], ...all.slice(hours.length)].flatMap((c) => c?.ahead ?? []),
+    ahead: [...hours.slice(0, 1), ...all.slice(hours.length)].map((c) => c.ahead),
   };
 }
+
+export type Pile = { kind: MilestoneKind; /** Lowest first, so the last one lies on top. */ badges: Milestone[]; /** Missing for a month that is over. */ next: Ahead | null };
+/** One pile of badges for each kind, with those it never had. Two languages can both have reached 10 hours, so equal numbers lie together, the older one below. */
+export const pilesOf = (reached: Milestone[], ahead: Ahead[]): Pile[] =>
+  (["days", "hours", "words"] as const).map((kind) => ({
+    kind, badges: reached.filter((m) => m.kind === kind).sort((a, b) => a.count - b.count || a.day.localeCompare(b.day)), next: ahead.find((a) => a.kind === kind) ?? null,
+  }));
+
+/** The first number of a kind, for a pile that is still empty. */
+export const firstOf = (kind: MilestoneKind) => step(kind, 0);
 
 /** What Today says in one line: a milestone reached today, or the month or year that has just ended. */
 export type News = { milestone: Milestone } | { ended: string };

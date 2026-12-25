@@ -12,11 +12,12 @@ import { recapHref, shortName } from "@/lib/periods";
 import type { Dashboard as Data, Slice } from "@/lib/stats";
 import { C, R } from "@/lib/theme";
 import { vesselInfo } from "@/lib/vessels";
+import { Badge } from "../Badge";
 import { BarList, PlaceList, ShareBar, TimeChart, YearMap, type PickedBar } from "../charts";
 import { Segmented } from "../Choice";
 import { ICON } from "../Icon";
 import { KindIcon } from "../KindIcon";
-import { Cheer, LivelyVessel, Tiny } from "../Lively";
+import { Cheer, LivelyVessel } from "../Lively";
 import { isOutdated, isUp } from "../NewVersion";
 import { Action } from "../Tools";
 import { Card, Chevron, Empty, Stat } from "../ui";
@@ -35,7 +36,7 @@ function NewsLine({ news, today, language }: { news: News | null; today: string;
         <div style={{ marginBottom: -8 }}>
           {news && (
             <Action after={ICON.forward} href={recapHref("ended" in news ? news.ended : today.slice(0, 7), language)}>
-              {"ended" in news ? together(`${shortName(news.ended)} in review`) : <span style={{ display: "flex", alignItems: "center" }}><Tiny />{reached}</span>}
+              {"ended" in news ? together(`${shortName(news.ended)} in review`) : <span style={{ display: "flex", alignItems: "center", gap: 6 }}><span className="hop" style={{ flex: "none" }}><Badge kind={news.milestone.kind} count={news.milestone.count} size={28} bare /></span>{reached}</span>}
             </Action>
           )}
         </div>

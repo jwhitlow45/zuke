@@ -40,6 +40,7 @@ export type Recap = {
   places: PlaceTotals[];
   /** Series that had never been logged before, by how much of them there was. Empty for the first month, when everything is new. */
   fresh: string[];
+  /** Everything reached by the end of the period, as badges stay. */
   reached: Milestone[];
   /** Only for the period that is running and the one before it, since it is about now. */
   ahead: Ahead[];
@@ -134,7 +135,7 @@ export async function recap(user: User, language: string | null, wanted?: string
     titles: mostNamed(titles, 5),
     places: addUpPlaces(places, 8),
     fresh: start <= began ? [] : mostNamed(titles, Infinity).filter((t) => isNew.has(t.name)).map((t) => t.name),
-    reached: between(reached, start, to),
+    reached: reached.filter((m) => m.day <= to),
     ahead: period === running || period === periodBefore(running) ? ahead : [],
   };
 }

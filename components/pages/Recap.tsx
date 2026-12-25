@@ -7,17 +7,19 @@ import { CATEGORIES, CATEGORY_LABELS } from "@/lib/categories";
 import { dayLabel, duration, minutesBetween, minutesText, plural, together } from "@/lib/format";
 import { historyHref, type HistoryFilter } from "@/lib/historyFilter";
 import { languageName } from "@/lib/languages";
-import { milestoneName, type Ahead } from "@/lib/milestones";
+import { firstOf, milestoneName, pilesOf, type Ahead, type MilestoneKind, type Pile } from "@/lib/milestones";
 import { isYear, periodName, recapHref, shortName } from "@/lib/periods";
 import type { Filled, Recap as Data } from "@/lib/recap";
 import { C } from "@/lib/theme";
 import { vesselInfo } from "@/lib/vessels";
+import { Badge } from "../Badge";
 import { BarList, PlaceList } from "../charts";
 import { Segmented } from "../Choice";
 import { Icon, ICON } from "../Icon";
 import { KindIcon } from "../KindIcon";
-import { Quiet, Tiny, useVessel } from "../Lively";
-import { Card, Change, Chevron, Stat } from "../ui";
+import { Quiet, useVessel, wobble } from "../Lively";
+import { Card, Change, Chevron, RowMark, Stat } from "../ui";
+import { Unfold } from "../Unfold";
 import { Vessel } from "../Vessel";
 
 /** The month or year this page is about. Its name opens the list of all of them, and the arrows go one along. */
@@ -111,23 +113,54 @@ function Shelf({ data, language }: { data: Data; language: string | null }) {
 
 const Part = ({ title, children }: { title: string; children: ReactNode }) => <section><h3 style={{ fontSize: 17, marginBottom: 8 }}>{title}</h3>{children}</section>;
 
-const leftOf = ({ kind, left }: Ahead) => `${kind === "hours" ? duration(left * 3600) : left.toLocaleString("en")} to\u00a0go`;
+const leftOf = ({ kind, left }: Ahead) => `${kind === "hours" ? duration(left * 3600) : kind === "days" ? plural(left, "day") : left.toLocaleString("en")} to\u00a0go`;
 
-/** What was reached on its day, and then what is next, filled as far as it has come. */
-function Milestones({ data }: { data: Data }) {
-  const row = (key: string, share: number, name: string, end: string) => (
-    <li key={key}>
-      <Tiny share={share} />
-      <span style={share < 1 ? { color: C.muted } : { fontWeight: 600 }}>{name}</span>
-      <span style={{ marginLeft: "auto", color: C.muted, whiteSpace: "nowrap" }}>{end}</span>
+const PILES: Record<MilestoneKind, string> = { days: "Streak", hours: "Time", words: "Words" };
+/** How many lie under the newest badge and still show. */
+const UNDER = 2;
+
+/** Every badge of a kind in the order it was earned, and then the next one, filled as far as it has come. */
+function History({ pile: { kind, badges, next }, thisYear }: { pile: Pile; thisYear: string }) {
+  const languages = new Set([...badges, ...(next ? [next] : [])].map((m) => m.language)).size > 1;
+  const item = (key: string, i: number, badge: ReactNode, name: string, under: string, language?: string) => (
+    <li key={key} style={{ "--i": i } as React.CSSProperties}>
+      <span className="hop">{badge}</span>
+      <span className="sr-only">{name}, </span>
+      {languages && language && <span style={{ color: C.text }}>{languageName(language)}</span>}
+      <span>{under}</span>
     </li>
   );
   return (
+    <ol className="badge-history">
+      {[...badges].sort((a, b) => a.day.localeCompare(b.day)).map((m, i) => item(`${m.language}${m.count}`, i, <Badge kind={kind} count={m.count} size={60} />, milestoneName(m), dayLabel(m.day, { month: "short", day: "numeric", ...(m.day.startsWith(thisYear) ? {} : { year: "numeric" }) }), m.language))}
+      {next && item("next", badges.length, <Badge kind={kind} count={next.count} size={60} share={next.share} />, milestoneName(next), leftOf(next), next.language)}
+    </ol>
+  );
+}
+
+/** What was reached, as badges that pile up. A tap on a pile lays all of its badges out. */
+function Milestones({ data }: { data: Data }) {
+  const [open, setOpen] = useState<MilestoneKind | null>(null);
+  const piles = pilesOf(data.reached, data.ahead);
+  return (
     <Part title="Milestones">
-      <ul className="milestones">
-        {data.reached.map((m) => row(`${m.day} ${milestoneName(m)}`, 1, milestoneName(m), dayLabel(m.day)))}
-        {data.ahead.map((a) => row(a.kind, a.share, milestoneName(a), leftOf(a)))}
-      </ul>
+      <div className="piles">
+        {piles.map(({ kind, badges, next }) => {
+          const top = badges.at(-1);
+          return (
+            <button key={kind} type="button" className="pile" aria-expanded={open === kind} disabled={!top && !next} onClick={(e) => { if (open !== kind) wobble(e.currentTarget.firstElementChild!); setOpen(open === kind ? null : kind); }}>
+              <span className="pile-badges">
+                {badges.slice(0, -1).slice(-UNDER).reverse().map((m, i) => <span key={`${m.language}${m.count}`} className="under" data-side={i ? "right" : "left"}><Badge kind={kind} count={m.count} size={58} /></span>)}
+                <span className="hop">{top ? <Badge kind={kind} count={top.count} size={80} /> : <Badge kind={kind} count={next?.count ?? firstOf(kind)} size={80} share={next?.share ?? 0} />}</span>
+              </span>
+              {top && <span className="sr-only">{milestoneName(top)}, </span>}
+              <strong>{PILES[kind]}{(top || next) && <RowMark d={ICON.more} />}</strong>
+              <span>{next ? leftOf(next) : top ? dayLabel(top.day) : "None yet"}</span>
+            </button>
+          );
+        })}
+      </div>
+      {piles.map((pile) => <Unfold key={pile.kind} open={open === pile.kind}><History pile={pile} thisYear={data.to.slice(0, 4)} /></Unfold>)}
     </Part>
   );
 }

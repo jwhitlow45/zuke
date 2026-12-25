@@ -54,7 +54,7 @@ describe("months in review with a database", { skip: !available && "no Postgres 
     await add(entry("2026-11-10T12:00", 9), entry("2026-12-01T03:30", 1), entry("2026-12-01T04:00", 2));
     const [november, december] = [(await recap(user, null, "2026-11"))!, (await recap(user, null, "2026-12"))!];
     assert.deepEqual([november.seconds, december.seconds], [10 * HOUR, 2 * HOUR]);
-    assert.deepEqual([said(november.reached), said(december.reached)], [["2026-11-30 10 hours of Japanese"], []]);
+    assert.deepEqual([said(november.reached), said(december.reached)], [["2026-11-30 10 hours of Japanese"], ["2026-11-30 10 hours of Japanese"]]);
     // The same log by the clock of somebody whose days start at midnight.
     const early = { ...user, day_start_hour: 0 };
     assert.deepEqual([(await recap(early, null, "2026-11"))!.seconds, said((await recap(early, null, "2026-12"))!.reached)], [9 * HOUR, ["2026-12-01 10 hours of Japanese"]]);
@@ -72,7 +72,7 @@ describe("months in review with a database", { skip: !available && "no Postgres 
     await query("UPDATE entries SET language = 'ko' WHERE id = $1", [first]);
     assert.deepEqual(await november(), []);
     await query("UPDATE entries SET language = 'ja', seconds = $2 WHERE id = $1", [first, 12 * HOUR]);
-    assert.deepEqual([await november(), said((await recap(user, null, "2026-10"))!.reached)], [[], ["2026-10-30 10 hours of Japanese"]]);
+    assert.deepEqual([await november(), said((await recap(user, null, "2026-10"))!.reached)], [["2026-10-30 10 hours of Japanese"], ["2026-10-30 10 hours of Japanese"]]);
     await deleteEntry(user.id, first!);
     assert.deepEqual([await november(), (await recap(user, null))!.periods], [[], ["2026", "2026-11"]]);
   });
@@ -129,7 +129,8 @@ describe("months in review with a database", { skip: !available && "no Postgres 
       assert.equal(pages.reduce((sum, p) => sum + p.seconds, 0), year.seconds);
       assert.equal(year.seconds, today.allTimeSeconds);
       assert.deepEqual(year.filled.map((m) => [m.key, dayTotal(m)]), pages.map((p) => [p.period, p.seconds]));
-      assert.deepEqual(pages.flatMap((p) => said(p.reached)), said(year.reached));
+      // Badges stay: a month has its own and all of those before it.
+      for (const page of pages) assert.deepEqual(said(page.reached), said(year.reached.filter((m) => m.day <= page.to)), page.period);
       assert.equal(year.streak, today.longestStreak);
     }
   });
@@ -148,7 +149,7 @@ describe("months in review with a database", { skip: !available && "no Postgres 
   it("is about now only for the month that is running and the one before it", async () => {
     await add(entry("2026-10-05T12:00", 2), entry("2026-11-05T12:00", 2), entry("2026-12-10T10:00", 2));
     const ahead = async (period: string) => (await recap(user, null, period))!.ahead.map((a) => [a.kind, a.count, a.left]);
-    assert.deepEqual([await ahead("2026-12"), await ahead("2026-11"), await ahead("2026-10")], [[["hours", 10, 4], ["days", 7, 6]], [["hours", 10, 4], ["days", 7, 6]], []]);
+    assert.deepEqual([await ahead("2026-12"), await ahead("2026-11"), await ahead("2026-10")], [[["hours", 10, 4], ["days", 7, 6], ["words", 50, 50]], [["hours", 10, 4], ["days", 7, 6], ["words", 50, 50]], []]);
   });
 
   it("finds the best day, the longest run, a binge, the favorite hour, and what was new", async () => {

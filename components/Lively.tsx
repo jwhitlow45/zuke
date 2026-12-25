@@ -121,6 +121,13 @@ export function Cheer({ what }: { what: string }) {
   return bursts > 0 && <span className="small-burst"><Burst /></span>;
 }
 
+/** Reading the width between the two makes the browser notice the class was gone, so every poke starts the wobble over. */
+export function wobble(el: Element) {
+  el.classList.remove("wobble");
+  void el.clientWidth;
+  el.classList.add("wobble");
+}
+
 /** Today's drawing. It pours in on arrival, wobbles when poked, and celebrates once on the day the goal is met. */
 export function LivelyVessel({ day, ...props }: Omit<Parameters<typeof Vessel>[0], "lively"> & { day: string }) {
   const total = CATEGORIES.reduce((sum, c) => sum + props.today[c], 0);
@@ -130,10 +137,7 @@ export function LivelyVessel({ day, ...props }: Omit<Parameters<typeof Vessel>[0
   const box = useRef<HTMLSpanElement>(null);
   useFirstSight(CELEBRATED, full ? day : null, () => setBursts((n) => n + 1));
   const poke = () => {
-    // Reading the width between the two makes the browser notice the class was gone, so every poke starts the wobble over.
-    box.current?.classList.remove("wobble");
-    void box.current?.offsetWidth;
-    box.current?.classList.add("wobble");
+    if (box.current) wobble(box.current);
     setPokes((n) => n + 1);
     if (full) setBursts((n) => n + 1);
   };
