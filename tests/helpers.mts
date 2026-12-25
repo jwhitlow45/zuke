@@ -24,11 +24,14 @@ export const backups = process.env.BACKUP_DIR = await mkdtemp(path.join(tmpdir()
 export const books = process.env.BOOK_DIR = await mkdtemp(path.join(tmpdir(), "zuke-books-"));
 
 const servers: http.Server[] = [];
-export const serve = async (handler: http.RequestListener) => {
+const listen = (handler: http.RequestListener, port: number) => new Promise<http.Server | null>((r) => {
   const server = http.createServer(handler);
-  servers.push(server);
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  server.once("error", () => r(null)).listen(port, "127.0.0.1", () => { servers.push(server); r(server); });
+});
+/** `next` answers on the port after it, where an Anki may have an add-on. Taken either way, so that it never is another test's server. */
+export const serve = async (handler: http.RequestListener, next: http.RequestListener = (_, res) => void res.writeHead(404).end()): Promise<string> => {
+  const { port } = (await listen(handler, 0))!.address() as AddressInfo;
+  return port < 65535 && (await listen(next, port + 1)) ? `http://127.0.0.1:${port}` : serve(handler, next);
 };
 
 export const body = async (req: http.IncomingMessage) => {

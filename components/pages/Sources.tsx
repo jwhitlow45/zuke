@@ -1,17 +1,21 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
+import type { AnkiBeside } from "@/lib/ankiServer";
 import type { ConnectionView } from "@/lib/connections";
 import { plural } from "@/lib/format";
 import { LANGUAGE_CODES, languageName } from "@/lib/languages";
+import type { AnkiServer } from "@/lib/sources/ankiServer";
 import { CATALOG, type CatalogEntry } from "@/lib/sources/catalog";
 import { automaticDeck, type Discovery } from "@/lib/sources/types";
 import { C } from "@/lib/theme";
+import { AnkiAccount, AnkiWeb } from "../AnkiWeb";
 import { api } from "../api";
 import { Segmented } from "../Choice";
 import { ICON } from "../Icon";
 import { LanguageSelect } from "../LanguageSelect";
+import { Filling } from "../Lively";
 import { SaveFile } from "../SaveFile";
 import { Action, Actions, RemoveTool, Tool } from "../Tools";
 import { Card, Chevron, Field, Notice } from "../ui";
@@ -25,8 +29,17 @@ type Props = { connections: ConnectionView[]; languages: string[]; members: Memb
 /** Libraries named after a kind of show that is nearly always in one language. */
 const suggest = (library: string, languages: string[]) => (languages.includes("ja") && /anime|アニメ|j-?drama|japan/i.test(library) ? "ja" : languages.includes("ko") && /k-?drama|korea/i.test(library) ? "ko" : "tag");
 
-function ConnectionForm({ entry, existing, languages, members, me, onDone }: { entry: CatalogEntry; existing?: ConnectionView; languages: string[]; members: Member[]; me: string; onDone: () => void }) {
-  const config = existing?.config ?? {};
+type FormProps = {
+  entry: CatalogEntry; existing?: ConnectionView; languages: string[]; members: Member[]; me: string; onDone: () => void;
+  /** An address that needs no typing, so there are no fields. What it offers is looked up right away. */
+  address?: string;
+  /** Goes above the fields, or in their place. */
+  account?: ReactNode;
+  note?: ReactNode;
+};
+
+function ConnectionForm({ entry, existing, languages, members, me, onDone, address, account: signedIn, note }: FormProps) {
+  const config: Record<string, unknown> = existing?.config ?? { url: address };
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(entry.fields.map((f) => [f.key, f.secret ? "" : String(config[f.key] ?? "")])));
   const [owner, setOwner] = useState(me);
   const [found, setFound] = useState<Discovery | null>(null);
@@ -62,6 +75,7 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone }: { e
       // For an app that only receives words, the first deck is a better start than none.
       if (!existing && result.wordDecks?.length) setWordDeck(result.wordDecks[0]!.id);
     });
+  useEffect(() => { if (address) void test(); }, []);
   const signIn = () => run(async () => { location.href = (await api<{ url: string }>("connections/sign-in", { body: { ...body(), id: existing?.id } })).url; });
   const save = () =>
     run(async () => {
@@ -70,11 +84,13 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone }: { e
       onDone();
     });
 
+  if (address && !found && !error) return <Filling size={56} label="Looking at the decks" />;
   return (
     <form ref={first} style={{ display: "grid", gap: 16, marginTop: 14 }} onSubmit={(e) => { e.preventDefault(); void (needsTest ? test() : entry.signIn ? signIn() : save()); }}>
       {entry.signIn && <Field label="Redirect address" help="Copy this into your Spotify app first."><input className="field" readOnly value={redirect} onFocus={(e) => e.currentTarget.select()} /></Field>}
       {entry.signIn && redirect.startsWith("http:") && !redirect.includes("//127.0.0.1") && <Notice tone="error">Spotify only works with an https address. Open Zuke at its https address first.</Notice>}
-      {entry.fields.filter((f) => !existing || f.key !== "code").map((f) => (
+      {signedIn}
+      {!address && entry.fields.filter((f) => !existing || f.key !== "code").map((f) => (
         <Field key={f.key} label={f.optional ? `${f.label} (optional)` : f.label} help={f.help}>
           {f.options ? (
             <select className="field" value={values[f.key] ?? ""} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}>
@@ -87,6 +103,7 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone }: { e
           />}
         </Field>
       ))}
+      {note && !found && <p style={{ fontSize: 14, color: C.muted, textWrap: "pretty" }}>{note}</p>}
       {!existing && members.length > 1 && (
         <Field label="Whose log does this fill?">
           <select className="field" value={owner} onChange={(e) => setOwner(e.target.value)}>
@@ -171,29 +188,56 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone }: { e
       )}
       {error && <Notice tone="error">{error}</Notice>}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-        <button className="button primary" disabled={busy}>{busy ? "Checking" : needsTest ? "Test connection" : entry.signIn ? "Continue to Spotify" : existing ? "Save" : "Connect"}</button>
+        <button className="button primary" disabled={busy}>{busy ? "Checking" : needsTest ? (address ? "Try again" : "Test connection") : entry.signIn ? "Continue to Spotify" : existing ? "Save" : "Connect"}</button>
         <button type="button" className="button quiet" onClick={onDone}>Cancel</button>
       </div>
     </form>
   );
 }
 
+/** An Anki that runs beside Zuke is there already, and only has to be signed in. Every other one has to be told where it is. */
+function ConnectAnki({ beside, onBeside, ...form }: FormProps & { beside: AnkiBeside | null; onBeside: (beside: AnkiBeside) => void }) {
+  const [elsewhere, setElsewhere] = useState(false);
+  if (!beside) return <Filling size={56} />;
+  const { url, server, hint } = beside;
+  const update = (now: AnkiServer) => onBeside({ ...beside, server: now });
+  if (!url || !server || elsewhere) return (
+    <ConnectionForm {...form} note={hint === "install" ? <>Or run Anki beside{"\u00a0"}Zuke: add <code>COMPOSE_PROFILES=anki</code> to{"\u00a0"}<code>.env</code>, then run <code>docker{"\u00a0"}compose{"\u00a0"}up{"\u00a0"}-d</code>.</>
+      : hint === "admin" ? <>An Anki also runs beside Zuke, for one{"\u00a0"}person. An admin can connect{"\u00a0"}it.</> : null} />
+  );
+  if (server.signedIn && !server.syncing && !server.problem) return <ConnectionForm {...form} address={url} account={<AnkiAccount user={server.user ?? ""} onOut={update} />} />;
+  return (
+    <div style={{ marginTop: 10 }}>
+      <AnkiWeb start={server} onReady={update} onCancel={form.onDone} intro={<>Anki runs beside Zuke{form.members.length > 1 && ", for one\u00a0person"}. Once it is signed in, it syncs on its{"\u00a0"}own.</>}>
+        <Action style={{ justifySelf: "start" }} onClick={() => setElsewhere(true)}>Use Anki on a computer instead</Action>
+      </AnkiWeb>
+    </div>
+  );
+}
+
 function ConnectionCard({ connection: c, ...rest }: { connection: ConnectionView } & Omit<Props, "connections">) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
+  const [signing, setSigning] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const { busy, error, run } = useAction();
   const entry = CATALOG.find((e) => e.type === c.type)!;
-  const state = !c.enabled ? "Paused" : c.last_error ? "Not working" : c.last_ok_at ? "Working" : "Starting";
+  // Not being reached at all is the bigger problem of the two.
+  const unsynced = c.enabled && !c.last_error && c.ankiweb?.problem ? c.ankiweb : null;
+  const state = !c.enabled ? "Paused" : c.last_error ? "Not working" : unsynced ? "Not syncing" : c.last_ok_at ? "Working" : "Starting";
   const refresh = () => router.refresh();
+  const close = () => { setEditing(false); refresh(); };
+  // While it answers, there is nothing to change about where it is.
+  const signedIn = c.ankiweb?.signedIn && !c.last_error ? { address: String(c.config.url), account: <AnkiAccount id={c.id} user={c.ankiweb.user ?? ""} onOut={close} /> } : null;
   const facts = [
     // Named after what it follows, so it still has to say what it is.
     c.name === entry.label ? null : entry.label,
     c.mine ? null : `Fills ${c.username}'s log`,
     c.config.account ? `${entry.signIn ? "Listening" : "Watching"} as ${String(c.config.account)}` : null,
     c.config.screen ? String(c.config.screen) : null,
+    c.ankiweb?.signedIn ? `Signed in as ${c.ankiweb.user}` : null,
     // The name says more than the address, which is all letters and numbers.
-    c.config.url && !(c.type === "youtube-playlist" && c.name !== entry.label) ? String(c.config.url).replace(/^https?:\/\/|\/$/g, "") : null,
+    c.config.url && !c.ankiweb?.signedIn && !(c.type === "youtube-playlist" && c.name !== entry.label) ? String(c.config.url).replace(/^https?:\/\/|\/$/g, "") : null,
     c.config.history && !c.history?.done ? `Bringing in the past: ${c.history?.found ?? 0} so far` : c.history?.done ? `${c.history.found} from before` : null,
     c.waiting ? `${plural(c.waiting, "word")} waiting` : null,
   ].filter((x) => x !== null);
@@ -208,13 +252,18 @@ function ConnectionCard({ connection: c, ...rest }: { connection: ConnectionView
     <Card>
       <div style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
         <h2 style={{ fontSize: 18, flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{c.name}</h2>
-        <span role="status" style={{ fontSize: 14, fontWeight: 600, color: confirming ? C.muted : c.enabled && c.last_error ? C.danger : c.enabled && c.last_ok_at ? C.good : C.muted }}>{confirming ? "Logged time stays" : state}</span>
+        <span role="status" style={{ fontSize: 14, fontWeight: 600, color: confirming ? C.muted : c.enabled && (c.last_error || unsynced) ? C.danger : c.enabled && c.last_ok_at ? C.good : C.muted }}>{confirming ? "Logged time stays" : state}</span>
       </div>
-      {!fixed && about}
+      {/* That form says it too, beside the way out. */}
+      {!fixed && !(editing && signedIn) && about}
       {c.enabled && c.last_error && <div style={{ marginTop: 12 }}><Notice tone="error">{c.last_error} Zuke keeps trying.</Notice></div>}
       {error && <div style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></div>}
-      {editing ? (
-        <ConnectionForm entry={entry} existing={c} {...rest} onDone={() => { setEditing(false); refresh(); }} />
+      {unsynced && !unsynced.signedIn && !signing && <div style={{ marginTop: 12 }}><Notice tone="error">{unsynced.problem}</Notice></div>}
+      {unsynced && !editing && (unsynced.signedIn || signing) && (
+        <div style={{ marginTop: 12 }}><AnkiWeb id={c.id} start={unsynced} onReady={() => { setSigning(false); refresh(); }} onCancel={() => setSigning(false)} /></div>
+      )}
+      {signing ? null : editing ? (
+        <ConnectionForm entry={entry} existing={c} {...rest} {...signedIn} onDone={close} />
       ) : (
         <div style={{ margin: `${fixed ? 0 : 6}px 0 -8px` }}>
           <Actions
@@ -224,8 +273,9 @@ function ConnectionCard({ connection: c, ...rest }: { connection: ConnectionView
             </>}
           >
             {fixed && about}
+            {unsynced && !unsynced.signedIn && <Action icon={ICON.signIn} onClick={() => setSigning(true)}>Sign in</Action>}
             {entry.type !== "youtube-tv" && <Action icon={ICON.edit} onClick={() => setEditing(true)}>Change</Action>}
-            {entry.words && <Action icon={ICON.words} href="/settings/decks">Decks</Action>}
+            {entry.words && !unsynced && <Action icon={ICON.words} href="/settings/decks">Decks</Action>}
           </Actions>
         </div>
       )}
@@ -251,6 +301,10 @@ export function Sources({ problem, browser, ...props }: Props & { problem?: stri
   const router = useRouter();
   const [adding, setAdding] = useState<string | null>(null);
   const { connections, ...rest } = props;
+  const [beside, setBeside] = useState<AnkiBeside | null>(null);
+  // Asked for ahead of time, so that the right form is there when it opens. Again once one was connected or removed.
+  useEffect(() => { void api<AnkiBeside>("anki/beside").catch(() => ({ url: null, server: null, hint: null })).then(setBeside); }, [connections.length]);
+  const done = () => { setAdding(null); router.refresh(); };
   const offered = CATALOG.filter((c) => !c.language || props.languages.includes(c.language) || props.members.length > 1);
   return (
     <div className="columns">
@@ -261,7 +315,9 @@ export function Sources({ problem, browser, ...props }: Props & { problem?: stri
           {offered.map((entry) => (
             <li key={entry.type}>
               <AddRow open={adding === entry.type} name={`Connect ${entry.label}`} label={entry.label} about={entry.summary} onToggle={() => setAdding(adding === entry.type ? null : entry.type)} />
-              <Unfold open={adding === entry.type} className="row-fold"><ConnectionForm entry={entry} {...rest} onDone={() => { setAdding(null); router.refresh(); }} /></Unfold>
+              <Unfold open={adding === entry.type} className="row-fold">
+                {entry.type === "anki" ? <ConnectAnki entry={entry} {...rest} onDone={done} beside={beside} onBeside={setBeside} /> : <ConnectionForm entry={entry} {...rest} onDone={done} />}
+              </Unfold>
             </li>
           ))}
           <li>

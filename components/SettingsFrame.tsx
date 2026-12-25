@@ -39,7 +39,7 @@ const Group = ({ title, children }: { title: string; children: ReactNode }) => (
  */
 export async function SettingsFrame({ user, current, children }: { user: User; current: string; children: ReactNode }) {
   const s = (await one<Summary>(
-    `SELECT (SELECT name FROM connections WHERE user_id = $1 AND enabled AND last_error IS NOT NULL ORDER BY created_at LIMIT 1) AS broken,
+    `SELECT (SELECT name FROM connections WHERE user_id = $1 AND enabled AND (last_error IS NOT NULL OR state->'ankiweb'->>'problem' IS NOT NULL) ORDER BY created_at LIMIT 1) AS broken,
             (SELECT count(*)::int FROM language_rules WHERE user_id = $1) + (SELECT count(*)::int FROM subtitle_rules WHERE user_id = $1) AS choices,
             (SELECT count(*)::int FROM api_tokens WHERE user_id = $1) AS shortcuts,
             (SELECT string_agg(name, ', ' ORDER BY created_at) FROM connections WHERE user_id = $1 AND type = ANY($2::text[])) AS decks,

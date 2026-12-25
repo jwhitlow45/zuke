@@ -96,10 +96,29 @@ Some of these have limits worth knowing:
 - **Plex and Jellyfin** are checked every few seconds while something plays. Pauses do not count.
 - **YouTube on a TV** uses the same unofficial connection as casting from a phone. YouTube could change it at any time. The TV may show that a device connected.
 - **YouTube on a phone** cannot be watched by anyone but YouTube. Share videos to Zuke, or save them to a playlist it follows. Both count the full length of the video.
-- **Anki** needs the [AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on, and answers only while Anki is open on a computer. Reviews done on a phone arrive after syncing.
+- **Anki** needs the [AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on, and answers only while Anki is open on a computer. Reviews done on a phone arrive after syncing. Zuke can also run [Anki on its own server](#anki-without-a-computer).
 - **WaniKani** reports answers but not time, so time is estimated.
 - **Spotify** names the language of a podcast but never of a song, so songs count only if you ask for them and their names settle it. Tracking needs Premium and your own app from the [Spotify developer dashboard](https://developer.spotify.com/dashboard), with the redirect address that Zuke shows you. Importing history needs neither.
 - **Plex, Jellyfin, Emby, Audiobookshelf, and Anki** can also bring in what you did before you connected them.
+
+### Anki without a computer
+
+Anki can run beside Zuke, in a container that is off by default. Reviews from a phone and saved words then sync every ten minutes, with no computer on.
+
+```sh
+echo "COMPOSE_PROFILES=anki" >> .env
+docker compose up -d
+```
+
+Then an admin opens Settings, Sources, Anki, and signs in with an AnkiWeb account. The cards download by themselves. If both sides have cards that cannot be merged, Zuke asks which to keep.
+
+- It holds one person's cards, and needs about 250 MB of memory. Set `TZ` in `.env` to your time zone.
+- The password goes to Anki once and is stored nowhere. Anki keeps a key for your account, as it does on a computer. [AnkiWeb's terms](https://ankiweb.net/account/terms) allow syncing through Anki itself, which is what this does.
+- No port is published. Anyone who can reach this container can read and delete the cards, so keep it that way.
+- For a sync server of your own, set `ANKI_SYNC_URL` to its address.
+- Backups made by Zuke do not hold these cards. AnkiWeb has them.
+
+If you already run Anki on a server, copy [`anki/addon`](anki/addon) into its `addons21/zuke` folder and restart it. The same sign-in then works for that connection. The add-on listens on the port after AnkiConnect's, usually 8766, with the same address and key.
 
 ### Browser extension
 
@@ -222,6 +241,7 @@ pnpm db:demo       # half a year of made-up data in an account named "demo"
 | `lib/sources/` | One file per service. Add new ones in `index.ts` and `catalog.ts` |
 | `lib/media.ts`, `components/Stage.tsx` | Playing library videos, and keeping the open one across pages |
 | `lib/align.ts` | Fitting the timing of subtitles to a video |
+| `anki/`, `lib/sources/ankiServer.ts` | Anki in a container, with the add-on that signs it in, and how Zuke talks to it |
 | `extension/`, `lib/browser.ts` | The browser extension, and judging what it reports |
 | `lib/japanese.ts`, `lib/dictionary.ts`, `lib/names.ts` | Undoing verb endings, looking words up, and how names are read |
 | `components/Vessel.tsx`, `lib/vessels.ts` | The things that fill up |

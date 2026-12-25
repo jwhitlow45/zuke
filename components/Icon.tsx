@@ -16,6 +16,8 @@ export const ICON = {
   back: "M15 5l-7 7 7 7",
   /** Out through a door. */
   signOut: "M9 20H5.5A1.5 1.5 0 0 1 4 18.5v-13A1.5 1.5 0 0 1 5.5 4H9M15 8l4 4-4 4M19 12H9",
+  /** In through the same door. */
+  signIn: "M15 4h3.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H15M9 8l4 4-4 4M13 12H4",
   forward: "M9 5l7 7-7 7",
   /** Opens what is under it. */
   more: "M6 9l6 6 6-6",

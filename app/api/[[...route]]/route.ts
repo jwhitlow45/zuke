@@ -1,5 +1,6 @@
 import { Readable } from "node:stream";
 import { after, NextResponse, type NextRequest } from "next/server";
+import { ankiBeside, ankiServer, changeAnkiServer } from "@/lib/ankiServer";
 import * as auth from "@/lib/auth";
 import { iconPng } from "@/components/vesselIcon";
 import { addBackup, backUp, fileName, openBackup, restoreBackup } from "@/lib/backup";
@@ -23,6 +24,7 @@ import { lookupLink } from "@/lib/links";
 import { applySubtitles, browse, joinStream, mediaTranscript, picture, resetSubtitles, shiftSubtitles, startStream, streamPart, subtitleChoices } from "@/lib/media";
 import { placeOf, type Origin } from "@/lib/places";
 import { recordWatching } from "@/lib/player";
+import { isAnkiAction } from "@/lib/sources/ankiServer";
 import { changeRule, changeSubtitleRule, resolve } from "@/lib/review";
 import { clearSessionCookie, clientInfo, currentUser, rememberTheme, rememberVessel, safeReturn, sessionToken, setSessionCookie, setSsoCookie, takeSsoCookie } from "@/lib/session";
 import { finishSso, linkIdentity, readFlow, signInWithIdentity, SsoFailed, ssoConfig, startSso, unlinkIdentity } from "@/lib/sso";
@@ -287,6 +289,9 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       await fromOutside(work(user, id, body));
       return ok();
     }
+    case "anki":
+      if (!isAnkiAction(id)) return notFound();
+      return json({ server: await fromOutside(changeAnkiServer(user, id, body)) });
     case "connections":
       if (id === "test") return json(await testConnection(user, body));
       if (id === "sign-in") return json(await beginSignIn(user, body, publicOrigin(req)));
@@ -586,6 +591,8 @@ export async function GET(req: NextRequest, { params }: Context) {
     if (!mayProceed(user, route[0])) return fail("Set up two-factor codes first.", 403);
     const search = req.nextUrl.searchParams;
     switch (route[0]) {
+      case "anki":
+        return json(route[1] === "beside" ? await ankiBeside(user) : { server: await ankiServer(user, search.get("c")) });
       case "connections":
         return json(await listConnections(user.id));
       case "decks":

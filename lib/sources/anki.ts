@@ -4,6 +4,7 @@ import { normalizeLanguage } from "../languages";
 import { requestJson } from "../net";
 import { dayStart, localDay } from "../time";
 import { cardFields, escapeHtml, played, type CardField, type SavedWord } from "../cards";
+import { findAnkiServer } from "./ankiServer";
 import { AUTOMATIC, join, str, WordRefused, type Connection, type DeckShelf, type LearnedCard, type PollResult, type Source } from "./types";
 
 /**
@@ -11,7 +12,8 @@ import { AUTOMATIC, join, str, WordRefused, type Connection, type DeckShelf, typ
  *
  * AnkiConnect only answers while Anki is open on a computer, but Anki syncs its
  * full review history, so reviews done on a phone arrive the next time the
- * desktop app opens. Nothing is lost in between.
+ * desktop app opens. Nothing is lost in between. An Anki on a server is always
+ * open: see `ankiServer.ts`.
  */
 
 async function call<T>(c: Connection, action: string, params: Record<string, unknown> = {}): Promise<T> {
@@ -174,7 +176,7 @@ export const anki: Source = {
 
   async poll(c, { timezone, dayStartHour }) {
     const chosen = deckMap(c.config);
-    if (Object.keys(chosen).length === 0) return { state: { synced: [], ids: {} } };
+    if (Object.keys(chosen).length === 0) return { state: { synced: [], ids: {}, ankiweb: await findAnkiServer(c) } };
     const ids = await call<Record<string, number>>(c, "deckNamesAndIds");
     const renamed = renamedDecks(c, Object.keys(chosen), ids);
     if (renamed.length) return { renamed };
@@ -227,7 +229,7 @@ export const anki: Source = {
       // Anki forgets the reviews of a deleted card. The time was still spent.
       return { entry, onDuplicate: t.first < removed && !isWhole(t.deck) ? "grow" : "set" };
     });
-    return { entries, gone: [...elsewhere].filter((key) => !totals.has(key)).map((key) => `anki:${c.id}:${key}`), state: { synced: present, ids: { ...(c.state.ids as Record<string, number> | undefined), ...Object.fromEntries(present.map((d) => [d, ids[d]!])) } } };
+    return { entries, gone: [...elsewhere].filter((key) => !totals.has(key)).map((key) => `anki:${c.id}:${key}`), state: { ankiweb: await findAnkiServer(c), synced: present, ids: { ...(c.state.ids as Record<string, number> | undefined), ...Object.fromEntries(present.map((d) => [d, ids[d]!])) } } };
   },
 
   async learned(c, languages, had) {

@@ -70,6 +70,8 @@ services:
       OIDC_PROVIDER_NAME: ${OIDC_PROVIDER_NAME:-}
       OIDC_AUTO_CREATE: ${OIDC_AUTO_CREATE:-false}
       OIDC_PASSWORD_LOGIN: ${OIDC_PASSWORD_LOGIN:-true}
+      # Where the optional service below is, when it runs.
+      ANKI_URL: http://anki:8765
     ports:
       # Loopback by default. Set APP_BIND=0.0.0.0 to reach it from other
       # devices directly, or leave it and put a proxy or `tailscale serve` in front.
@@ -92,6 +94,39 @@ services:
       DICTIONARY: ${DICTIONARY:-on}
     tmpfs:
       - /tmp:mode=1777,size=64m
+
+  # Anki itself, so that cards and reviews sync without a computer. Only runs
+  # with COMPOSE_PROFILES=anki in .env. See "Anki without a computer" in README.md.
+  anki:
+    profiles: ["anki"]
+    build: anki
+    image: zuke-anki:latest
+    restart: unless-stopped
+    init: true
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      ANKI_SYNC_URL: ${ANKI_SYNC_URL:-}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - zuke-anki:/data
+    # Never give this a port: whoever reaches it can read and delete every card.
+    tmpfs:
+      - /tmp:mode=1777,size=256m
+    # Anki draws its pages with a browser engine that needs more than the usual 64 MB.
+    shm_size: 256m
+    mem_limit: 2g
+    # It syncs once more before it stops.
+    stop_grace_period: 1m
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8765', timeout=5)"]
+      interval: 1m
+      timeout: 10s
+      start_period: 1m
+      retries: 3
 
   # Hot reload in containers: docker compose --profile dev up app-dev worker-dev
   app-dev: &dev
@@ -126,3 +161,4 @@ volumes:
   zuke-data:
   zuke-backups:
   zuke-books:
+  zuke-anki:

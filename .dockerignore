@@ -17,6 +17,7 @@ out
 *.tsbuildinfo
 *.md
 tests
+anki
 Dockerfile
 docker-compose.yml
 .dockerignore

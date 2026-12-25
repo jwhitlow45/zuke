@@ -5,6 +5,7 @@ import { normalizeLanguage } from "./languages";
 import { explainError } from "./net";
 import { SOURCES } from "./sources";
 import { deckMap } from "./sources/anki";
+import type { AnkiServer } from "./sources/ankiServer";
 import { CATALOG } from "./sources/catalog";
 import { finishSpotify, spotifyAuthorizeUrl } from "./sources/spotify";
 import type { Connection, Discovery } from "./sources/types";
@@ -29,6 +30,8 @@ export type ConnectionView = {
   /** Saved words this connection has not received yet. */
   waiting: number;
   rules: { value: string; action: string; language: string | null }[];
+  /** For an Anki on a server: how it stands with AnkiWeb. */
+  ankiweb: AnkiServer | null;
 };
 
 export const open = (row: Row): Connection => ({ ...row, secret: row.secret ? decrypt(row.secret) : "" });
@@ -42,7 +45,7 @@ export async function listMembers(user: { id: string; username: string; is_admin
 /** A person sees the connections that fill their log, plus any they made for somebody else. */
 export async function listConnections(userId: string): Promise<ConnectionView[]> {
   return query<ConnectionView>(
-    `SELECT c.id, c.type, c.name, c.config, c.enabled, c.last_ok_at, c.last_error, u.username, c.user_id = $1 AS mine, c.state->'history' AS history,
+    `SELECT c.id, c.type, c.name, c.config, c.enabled, c.last_ok_at, c.last_error, u.username, c.user_id = $1 AS mine, c.state->'history' AS history, NULLIF(c.state->'ankiweb', 'null') AS ankiweb,
        (SELECT count(*)::int FROM saved_words w WHERE w.user_id = c.user_id AND COALESCE(c.config->>'wordDeck', '') <> ''
           AND NOT EXISTS (SELECT 1 FROM word_deliveries d WHERE d.word_id = w.id AND d.connection_id = c.id)) AS waiting,
        COALESCE((SELECT json_agg(json_build_object('value', r.value, 'action', r.action, 'language', r.language))
