@@ -300,6 +300,8 @@ CREATE TABLE IF NOT EXISTS transcripts (
 );
 -- Where it came from, for a file that did not come with the video.
 ALTER TABLE transcripts ADD COLUMN IF NOT EXISTS origin TEXT;
+-- Whether somebody chose that file. One that was found would only be found again. Files from before this column may have been chosen.
+ALTER TABLE transcripts ADD COLUMN IF NOT EXISTS picked BOOLEAN NOT NULL DEFAULT true;
 -- Seconds to add to every line, set by hand.
 ALTER TABLE transcripts ADD COLUMN IF NOT EXISTS shift REAL NOT NULL DEFAULT 0;
 

@@ -224,7 +224,7 @@ const reading = new Map<string, Promise<Transcript | null>>();
 export async function mediaTranscript(user: Pick<User, "id">, id: string, itemId: string, language: string): Promise<Transcript | null> {
   const opened = await openLibrary(user.id, id);
   const key = transcriptKey(id, itemId, language);
-  const saved = await one<Transcript>("SELECT language, automatic, lines, origin, shift FROM transcripts WHERE media_key = $1", [key]);
+  const saved = await one<Transcript>("SELECT language, automatic, lines, origin, picked, shift FROM transcripts WHERE media_key = $1", [key]);
   if (saved) return saved;
   // Reading a long film can take a while, and a page opened twice should not do it twice.
   let work = reading.get(key);
@@ -291,7 +291,7 @@ export async function applySubtitles(user: User, id: string, itemId: string, lan
   const lines = readSubtitles(decodeSubtitles("bytes" in file ? file.bytes : await jimaku.download(file.url)));
   if (lines.length === 0) throw new InvalidInput("There are no subtitles in that file. Use an SRT, ASS, or VTT file.");
   const reference = await library.subtitles(connection, itemId, null).catch(() => null);
-  return saveTranscript(transcriptKey(id, itemId, language), language, { lines: (reference && align(reference, lines)) ?? lines, origin: file.name });
+  return saveTranscript(transcriptKey(id, itemId, language), language, { lines: (reference && align(reference, lines)) ?? lines, origin: file.name, picked: true });
 }
 
 /** Forgets a chosen file, and reads again what the video itself or the shared collection has. */

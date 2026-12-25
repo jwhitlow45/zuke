@@ -119,7 +119,7 @@ async function languagesOf(userId: string, id: string, track: Track | null): Pro
   return [...new Set([...likely, ...targets])];
 }
 
-const saved = (keys: string[]) => one<Transcript>("SELECT language, automatic, lines, origin, shift FROM transcripts WHERE media_key = ANY($1) ORDER BY array_position($1, media_key) LIMIT 1", [keys]);
+const saved = (keys: string[]) => one<Transcript>("SELECT language, automatic, lines, origin, picked, shift FROM transcripts WHERE media_key = ANY($1) ORDER BY array_position($1, media_key) LIMIT 1", [keys]);
 
 /** Looks for lyrics once. What is not to be had is not asked for again for weeks. */
 async function sought(keys: string[], find: () => Promise<Found | null>, keyIn: (language: string) => string): Promise<Transcript | null> {

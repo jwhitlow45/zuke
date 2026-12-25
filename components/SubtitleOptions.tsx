@@ -48,7 +48,7 @@ export function SubtitleOptions({ connection, item, language, transcript, shift,
             <h3 style={{ fontSize: 16, minHeight: transcript ? undefined : 42, display: "flex", alignItems: "center", paddingRight: transcript ? 0 : 46 }}>{transcript ? "Another file" : "Add subtitles"}</h3>
             {transcript?.origin && <p className="one-line" style={{ fontSize: 13, color: C.muted }}>Now: {transcript.origin}</p>}
           </div>
-          <Actions tools={transcript?.origin && <RemoveTool of={transcript.origin} disabled={busy} onRemove={reset} />}>
+          <Actions tools={transcript?.picked && transcript.origin && <RemoveTool of={transcript.origin} disabled={busy} onRemove={reset} />}>
             <Action icon={ICON.import} disabled={busy} onClick={() => picker.current?.click()}>{busy ? "Fitting it" : "Choose file"}</Action>
           </Actions>
         </div>

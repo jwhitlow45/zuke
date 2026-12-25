@@ -210,7 +210,7 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
     });
     try {
       const found = await media.mediaTranscript(user, plexId, "7", "ja");
-      assert.equal(found?.origin, "cafe.03.srt");
+      assert.deepEqual([found?.origin, found?.picked], ["cafe.03.srt", false]);
       assert.ok(Math.abs(found!.lines[50]!.start - talking[50]!) < 0.2, `line 50 is at ${found!.lines[50]!.start}, not ${talking[50]}`);
       assert.deepEqual(downloads, ["/wrong.srt", "/right.srt"]);
       await media.shiftSubtitles(user, plexId, "7", "ja", 1.5);
@@ -228,6 +228,7 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
     const mine = await media.applySubtitles(user, plexId, "7", "ja", { name: "mine.srt", bytes });
     assert.ok(Math.abs(mine.lines[10]!.start - talking[10]!) < 0.2);
     assert.equal(mine.shift, 0);
+    assert.equal((await media.mediaTranscript(user, plexId, "7", "ja"))?.picked, true);
     await assert.rejects(media.applySubtitles(user, plexId, "7", "ja", { name: "photo.jpg", bytes: Buffer.from([0xff, 0xd8, 0xff]) }), /no subtitles in that file/);
   });
 
