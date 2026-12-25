@@ -161,6 +161,8 @@ While a song plays in Spotify, it is on the Library page. Open it there, or an e
 
 The lyrics come from [LRCLIB](https://lrclib.net), where people share them. Zuke brings none of its own. They can be missing or wrong, and some have no times, so they do not follow the song. Zuke asks LRCLIB only when somebody opens a song. It sends the title, artist, and length, and keeps the answer. If there are none, it asks again after a month. Music videos on YouTube get lyrics the same way, in place of automatic captions, if the video is as long as the song. Lines that come too early or too late can be shifted by hand.
 
+If LRCLIB has none for a song, or the wrong ones, copy the lyrics from anywhere and tap **Paste some** or **Paste others** on the page of the song or music video. Plain text works, text from an LRC file also follows the song, and everybody on your server sees what you paste.
+
 ### Books and manga
 
 Add a book on the Library page. Zuke remembers where you are in it on every device, and counts the time while you scroll, turn pages, or tap words. Characters count the first time you read them. Tap a word to look it up, and save it with its sentence. The link on a saved word leads back to its paragraph. Furigana can stand over everything, only where the book has its own, or not at all.

@@ -197,8 +197,8 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   const wordsPlace = useRef({ top: 0, all: false });
   const wordsTall = useRef(false);
   const veiled = useVeil(lines);
-  const after = useAfterLine(lines, controls, position, playing);
   const timed = useMemo(() => Boolean(lines && isTimed(lines)), [lines]);
+  const after = useAfterLine(timed ? lines : null, controls, position, playing);
   const current = after.line >= 0 ? after.line : lines && timed ? lines.findLastIndex((l) => l.start <= position + 0.15) : -1;
   const { from: listenFrom, setMode: setAfter } = after;
   const seek = useCallback((seconds: number, line: number) => { listenFrom(line); controls.seek(seconds, line); }, [listenFrom, controls]);
@@ -230,6 +230,9 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   /** The video went on in the corner, so on return the lines are far from where they were left. */
   const moved = useRef(false);
   useLayoutEffect(() => { if (where === "corner") { moved.current = true; touched.current = 0; } }, [where]);
+  // Another text in the place of this one starts at its top. The same lines at other times stay where they are.
+  const said = useMemo(() => lines?.map((l) => l.text).join("\n"), [lines]);
+  useLayoutEffect(() => { if (list.current) list.current.scrollTop = touched.current = 0; }, [said]);
   useEffect(() => {
     if (picked || current < 0 || Date.now() - touched.current < HOLD_AFTER_SCROLL) return;
     const box = list.current;
@@ -237,7 +240,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
     // Moves only this box. scrollIntoView would also drag the page on a phone.
     if (box && row) box.scrollTo({ top: row.offsetTop - box.clientHeight / 3, behavior: moved.current ? "instant" : "smooth" });
     moved.current = false;
-  }, [current, picked, showing]);
+  }, [current, picked, showing, said]);
   const hold = () => { touched.current = Date.now(); };
 
   const vocabulary = useVocabulary(wordsOf, lines);
@@ -255,7 +258,8 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   useEffect(() => { if (showing && picked && lines?.[picked.line]?.text !== picked.text) close(); }, [showing, picked, lines, close]);
   const subtitles = useSubtitlePrefs();
   const bigVideo = useBigVideo();
-  const available = Boolean(lines?.length);
+  // Nothing says when a line without a time is on.
+  const available = Boolean(lines?.length && timed);
   // Said for a moment where the subtitles go, since a button that does nothing explains nothing on a phone.
   const [explaining, setExplaining] = useState(false);
   useEffect(() => { if (!explaining) return; const timer = setTimeout(() => setExplaining(false), 3500); return () => clearTimeout(timer); }, [explaining]);
@@ -333,7 +337,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   }, [song, playing, close]);
 
   const subtitleText = explaining
-    ? <p className="subtitle"><OnBackground>{lines === undefined ? "Still getting the subtitles" : `No ${languageName(language)} subtitles for this video yet`}</OnBackground></p>
+    ? <p className="subtitle"><OnBackground>{lines === undefined ? "Still getting the subtitles" : lines && !timed ? "These lyrics have no\u00a0times" : `No ${languageName(language)} subtitles for this video yet`}</OnBackground></p>
     : subtitleLine
       ? <Subtitle ref={subtitle} line={subtitleLine} rubies={furigana.rubies?.[shownLine]} number={shownLine} veiled={veiled.covers(shownLine)} onLift={veiled.lift} picked={picked?.line === shownLine ? picked.index : null} matched={matched} looking={looking} segmenter={segmenter} marker={marker} lookup={canLookUp} language={language} onPick={pick} turned={turned} />
       : sizing && subtitlesUp
@@ -399,7 +403,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
             {lines ? (
               <TranscriptOptions
                 text={{ larger: text.largest ? undefined : () => resize(1), smaller: text.smallest ? undefined : () => resize(-1) }}
-                marks={marks} furigana={language === "ja" ? furigana : null} veil={veiled} after={song ? undefined : after}
+                marks={marks} furigana={language === "ja" ? furigana : null} veil={veiled} after={song || !timed ? undefined : after}
               >
                 {options}
               </TranscriptOptions>

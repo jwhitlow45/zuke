@@ -7,12 +7,14 @@ import type { BookTile } from "@/lib/books";
 import type { Song } from "@/lib/songs";
 import { plural } from "@/lib/format";
 import { languageName } from "@/lib/languages";
+import { isTimed } from "@/lib/subtitles";
 import { C } from "@/lib/theme";
 import type { Line, Transcript } from "@/lib/transcripts";
 import { findLink, pageForLink, youtubeIds } from "@/lib/youtubeIds";
 import { api } from "../api";
 import { Back } from "../Back";
 import { LyricsOptions } from "../LyricsOptions";
+import { MissingLyrics, type Changed } from "../PasteLyrics";
 import { putAway } from "../places";
 import { Reader } from "../Reader";
 import { Share, useShares } from "../shares";
@@ -57,13 +59,18 @@ const UNSTARTED = -1, ENDED = 0, PLAYING = 1, PAUSED = 2, BUFFERING = 3, CUED = 
 const SETTLED_MS = 2_000;
 const ASK_AGAIN_MS = 60_000, ASK_AT_MOST = 3;
 
-export function Watch({ videoId, title, channel, language, tracked, startAt, background }: { videoId: string; title: string; channel: string; language: string; tracked: boolean; startAt: number; background: boolean }) {
+/** `music` is whether it was filed under music, so that its transcript can be the words of a song. */
+export function Watch({ videoId, title, channel, language, music, tracked, startAt, background }: { videoId: string; title: string; channel: string; language: string; music: boolean; tracked: boolean; startAt: number; background: boolean }) {
   const holder = useRef<HTMLDivElement>(null);
   const player = useRef<Player | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<Transcript | null | undefined>(undefined);
   const [transcriptError, setTranscriptError] = useState<string | null>(null);
-  const { shift, lines, change: changeShift } = useShift(transcript, { v: videoId });
+  const of = { v: videoId };
+  const { shift, lines, change: changeShift } = useShift(transcript, of);
+  const timed = !transcript || isTimed(transcript.lines);
+  /** Pasted lyrics can be in another language than Zuke took the video to be in. */
+  const textLanguage = transcript?.language ?? language;
   const [matching, setMatching] = useState(false);
   // Tapping a line while matching says "this is being sung now", and moves every line by the difference.
   const match = useRef<((line: number) => void) | null>(null);
@@ -192,9 +199,13 @@ export function Watch({ videoId, title, channel, language, tracked, startAt, bac
     api<{ transcript: Transcript | null }>(`transcript?video=${videoId}&language=${language}`).then((r) => setTranscript(r.transcript), (err: Error) => { setTranscript(null); setTranscriptError(err.message); });
   }, [videoId, language]);
 
-  const cite = useCallback((line: Line) => ({ title, url: `https://www.youtube.com/watch?v=${videoId}&t=${Math.floor(line.start)}s`, image_url: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg` }), [title, videoId]);
+  const cite = useCallback((line: Line) => ({ title, url: `https://www.youtube.com/watch?v=${videoId}${timed ? `&t=${Math.floor(line.start)}s` : ""}`, image_url: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg` }), [title, videoId, timed]);
 
-  const heard = useMemo(() => ({ youtube: videoId }), [videoId]);
+  // Nothing tells where in the video a line without a time is sung.
+  const heard = useMemo(() => (timed ? { youtube: videoId } : undefined), [videoId, timed]);
+  const changed = (to: Changed) => { setMatching(false); setTranscript(to.transcript); setTranscriptError(to.problem ?? null); };
+  /** Captions somebody wrote for the video are better than any lyrics. */
+  const takesLyrics = music && transcript !== undefined && !(transcript && !transcript.automatic && !transcript.origin);
 
   return (
     <Reader
@@ -215,12 +226,12 @@ export function Watch({ videoId, title, channel, language, tracked, startAt, bac
         </>
       }
       lines={transcript === undefined ? undefined : lines}
-      missing={() => transcriptError ?? `This video has no ${languageName(language)} transcript.`}
-      note={transcript?.automatic ? "Automatic" : transcript?.origin ? "Lyrics" : undefined} automatic={transcript?.automatic}
-      words={language === "ja" ? `video=${videoId}` : undefined}
-      options={transcript?.origin && <LyricsOptions transcript={transcript} shift={shift} onShift={changeShift} matching={matching} onMatch={setMatching} hint={"Play the video, and tap each line's time as it\u00a0starts."} />}
+      missing={(openField) => (takesLyrics ? <MissingLyrics of={of} language={language} problem={transcriptError} onChange={changed} openField={openField} /> : transcriptError ?? `This video has no ${languageName(language)} transcript.`)}
+      note={transcript?.automatic ? "Automatic" : !transcript?.origin ? undefined : timed ? "Lyrics" : "Lyrics without\u00a0times"} automatic={transcript?.automatic}
+      words={textLanguage === "ja" ? `video=${videoId}` : undefined}
+      options={(takesLyrics || transcript?.origin) && <LyricsOptions of={of} language={language} transcript={transcript ?? null} onChange={changed} shift={shift} onShift={changeShift} matching={matching} onMatch={setMatching} hint={"Play the video, and tap each line's time as it\u00a0starts."} />}
       onOptionsClose={() => setMatching(false)}
-      language={language} position={position} playing={playing} controls={controls} cite={cite} heard={heard} corner={{ title, href: `/watch?v=${videoId}` }}
+      language={textLanguage} position={position} playing={playing} controls={controls} cite={cite} heard={heard} corner={{ title, href: `/watch?v=${videoId}` }}
     />
   );
 }

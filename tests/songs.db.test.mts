@@ -4,14 +4,15 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, it } from "node:test";
+import type { User } from "../lib/auth";
 import { available, finish, standInFor } from "./helpers.mts";
 
 const { pool, query, ready } = await import("../lib/db");
 const { decrypt, encrypt } = await import("../lib/crypto");
 const { whereSaid } = await import("../lib/said");
-const { jump, shiftLyrics, songById, songLyrics, songNow, songPlaying, videoTranscript } = await import("../lib/songs");
+const { jump, pasteLyrics, resetLyrics, shiftLyrics, songById, songLyrics, songNow, songPlaying, videoTranscript } = await import("../lib/songs");
 const { spotify } = await import("../lib/sources/spotify");
-const { prepareVocabulary } = await import("../lib/vocabulary");
+const { prepareVocabulary, vocabulary } = await import("../lib/vocabulary");
 const { wantWatched } = await import("../lib/wanted");
 
 type Answer = { status?: number; json?: unknown };
@@ -39,6 +40,8 @@ describe("following a song on Spotify", { skip: !available && "no Postgres on lo
     if (connected) await query("INSERT INTO connections (user_id, type, name, config, secret) VALUES ($1, 'spotify', 'Spotify', '{\"clientId\": \"id\"}', $2)", [user, encrypt(JSON.stringify({ clientSecret: "shh", refreshToken: "r1" }))]);
     return user;
   };
+  /** As the server knows whoever is signed in. */
+  const learner = (id: string, ...languages: string[]) => ({ id, languages: languages.map((language) => ({ language })) }) as unknown as User;
   const toLrclib = () => asked.filter((a) => a.includes("lrclib.net"));
 
   before(async () => {
@@ -201,6 +204,84 @@ describe("following a song on Spotify", { skip: !available && "no Postgres on lo
     await captions("subtitles");
     assert.deepEqual(await read(video.written), [null, false, 1]);
     assert.deepEqual(toLrclib(), []);
+  });
+
+  it("takes pasted lyrics in place of any others, for everybody, until somebody takes them away", async () => {
+    const user = await somebody(), me = learner(user, "ja"), song = { song: id(3) };
+    const other = ["紙の舟を川に浮かべた", "どこまで行くのか聞いてみた"], lines = async (who = user) => (await songLyrics(who, id(3))).transcript?.lines.map((l) => [l.start, l.text]) ?? null;
+    spotifySays = () => ({ json: track(3) });
+    assert.equal(await lines(), null);
+    const pasted = await pasteLyrics(me, song, "ja", synced);
+    assert.deepEqual([pasted.origin, pasted.picked, pasted.automatic, pasted.lines.length], ["Pasted", true, false, 3]);
+    assert.deepEqual(await lines(await somebody(false)), LINES.map((text, i) => [10 + i * 5, text]));
+
+    await shiftLyrics(song, "ja", 2);
+    assert.equal((await songLyrics(user, id(3))).transcript!.shift, 2);
+    const words = async () => (await vocabulary(user, { song: id(3) }))!.map((w) => w.word);
+    assert.deepEqual(await words(), ["風"]);
+    // Refused, so the ones before stay.
+    await assert.rejects(pasteLyrics(me, song, "ja", "asa no eki de densha wo matteiru\ntsumetai kaze ga hoho wo naderu"), { message: "That text is not written in Japanese." });
+    assert.equal((await lines())!.length, 3);
+    await pasteLyrics(me, song, "ja", `[Chorus]\n${other.join("\n")}`);
+    assert.deepEqual(await lines(), other.map((text) => [0, text]));
+    assert.equal((await songLyrics(user, id(3))).transcript!.shift, 0, "moved for the text before");
+    assert.deepEqual(await words(), []);
+
+    // Nothing was found for this song a moment ago, so nobody is asked again.
+    asked = [];
+    assert.deepEqual([await resetLyrics(me, song, "ja"), toLrclib()], [{ language: "ja", transcript: null }, []]);
+    await query("DELETE FROM missing_lyrics");
+    shared = [record()];
+    await lines();
+    await pasteLyrics(me, song, "ja", other.join("\n"));
+    assert.deepEqual((await resetLyrics(me, song, "ja")).transcript!.origin, "LRCLIB");
+    await resetLyrics(me, song, "ja");
+    assert.equal((await lines())!.length, 3, "what LRCLIB has cannot be taken away");
+    for (const of of [{ song: "../me" }, { video: "x" }]) {
+      await assert.rejects(pasteLyrics(me, of, "ja", synced), /not a (song on Spotify|YouTube video)/);
+      await assert.rejects(resetLyrics(me, of, "ja"), /not a (song on Spotify|YouTube video)/);
+    }
+  });
+
+  it("lets go of pasted lyrics also where nothing else can be looked for", async () => {
+    const user = await somebody(false), me = learner(user, "ja");
+    await pasteLyrics(me, { song: "Unheard000000000000000" }, "ja", synced);
+    const { transcript, problem } = await resetLyrics(me, { song: "Unheard000000000000000" }, "ja");
+    assert.deepEqual([transcript, problem], [null, "Spotify has to be connected to look for the words of a song."]);
+    assert.deepEqual(await query("SELECT 1 FROM transcripts WHERE media_key LIKE 'spotify:Unheard%'"), []);
+  });
+
+  it("keeps pasted lyrics in the language they are in, before those of a likelier one", async () => {
+    const user = await somebody(), me = learner(user, "ja", "ko"), korean = "아침 역에서 기차를 기다린다\n차가운 바람이 뺨을 스친다";
+    await query("INSERT INTO user_languages (user_id, language, position) VALUES ($1, 'ko', 1)", [user]);
+    spotifySays = () => ({ json: track(33) });
+    shared = [record()];
+    assert.equal((await songLyrics(user, id(33))).language, "ja");
+    assert.equal((await pasteLyrics(me, { song: id(33) }, "ja", korean)).language, "ko");
+    const found = await songLyrics(user, id(33));
+    assert.deepEqual([found.language, found.transcript!.origin], ["ko", "Pasted"]);
+    assert.equal((await songLyrics(await somebody(), id(33))).language, "ja", "somebody who learns only Japanese");
+    await assert.rejects(pasteLyrics(learner(user, "ja"), { song: id(33) }, "ja", korean), /not written in Japanese\.$/);
+    // The likelier one again, once somebody pastes that later.
+    await pasteLyrics(me, { song: id(33) }, "ko", synced);
+    assert.equal((await songLyrics(user, id(33))).language, "ja");
+    assert.deepEqual([(await resetLyrics(me, { song: id(33) }, "ja")).transcript!.origin, await query("SELECT 1 FROM transcripts WHERE origin = 'Pasted' AND media_key LIKE $1", [`spotify:${id(33)}:%`])], ["LRCLIB", []]);
+  });
+
+  it("takes lyrics for a video, but never over captions somebody wrote for it", async () => {
+    const me = learner(await somebody(false), "ja", "ko"), video = { video: "ppppppppppp" }, read = () => videoTranscript(video.video, "ja", ["ja", "ko"]);
+    await query("INSERT INTO transcripts (media_key, language, automatic, lines) VALUES ('youtube:ppppppppppp:ja', 'ja', true, '[]')");
+    await pasteLyrics(me, video, "ja", LINES.join("\n"));
+    assert.deepEqual([(await read())!.origin, (await read())!.automatic, (await read())!.lines[1]], ["Pasted", false, { start: 0, end: 0, text: LINES[1] }]);
+    await pasteLyrics(me, video, "ja", synced);
+    await shiftLyrics(video, "ja", 1);
+    assert.deepEqual([(await read())!.shift, (await read())!.lines[0]!.start], [1, 10]);
+    await pasteLyrics(me, video, "ja", "아침 역에서 기차를 기다린다\n차가운 바람이 뺨을 스친다");
+    assert.equal((await read())!.language, "ko", "the language of the video was only a guess");
+    // One in a language nobody here studies.
+    assert.equal((await pasteLyrics(me, video, "es", "El tren llega tarde\nLlevo un libro en la bolsa")).language, "es");
+    await query("INSERT INTO transcripts (media_key, language, automatic, lines) VALUES ('youtube:qqqqqqqqqqq:ja', 'ja', false, '[]')");
+    await assert.rejects(pasteLyrics(me, { video: "qqqqqqqqqqq" }, "ja", synced), /subtitles of its own/);
   });
 
   // The last one, since it is all quiet from here on.

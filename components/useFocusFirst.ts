@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 export function useFocusFirst(on = true) {
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
-    if (on && matchMedia("(pointer: fine)").matches) form.current?.querySelector<HTMLElement>("input:not([readonly], [hidden]), select")?.focus();
+    if (on && matchMedia("(pointer: fine)").matches) form.current?.querySelector<HTMLElement>("input:not([readonly], [hidden]), select, textarea")?.focus();
   }, [on]);
   return form;
 }

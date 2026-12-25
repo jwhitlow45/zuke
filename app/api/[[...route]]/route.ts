@@ -37,7 +37,7 @@ import { furiganaOf } from "@/lib/furigana";
 import { whereSaid } from "@/lib/said";
 import { sayKnown, vocabulary } from "@/lib/vocabulary";
 import { sharesOf } from "@/lib/wanted";
-import { jump, shiftLyrics, songLyrics, songNow, songPlaying, videoTranscript } from "@/lib/songs";
+import { jump, pasteLyrics, resetLyrics, shiftLyrics, songLyrics, songNow, songPlaying, videoTranscript, type Sung } from "@/lib/songs";
 import { AudioPending, audioOf, audioReply } from "@/lib/clips";
 import { highlightWord, knownWords, listWords, removeWord, saveWord, sendWordsNow } from "@/lib/words";
 import { fromPage, settleSound, wordCard } from "@/lib/wordCard";
@@ -444,7 +444,7 @@ async function changeBooks(id: string | undefined, action: string | undefined, r
   return action === "reading" ? json(await recordReading(user, id, await readBody(req))) : notFound();
 }
 
-/** `transcript/file` carries a subtitle file as it is, and says what it is for in the address. */
+/** `transcript/file` carries a subtitle file as it is, and says what it is for in the address. With `s` or `v` it is about the lyrics of a song or of a video on YouTube. */
 async function changeTranscript(what: string | undefined, req: NextRequest, user: auth.User): Promise<Response> {
   const search = req.nextUrl.searchParams;
   const body = what === "file" ? null : await readBody(req);
@@ -452,15 +452,19 @@ async function changeTranscript(what: string | undefined, req: NextRequest, user
   const language = normalizeLanguage(value("language"));
   if (!language) throw new InvalidInput("Choose a language.");
   const name = value("name").replace(/\0/g, "").slice(0, 200) || "Uploaded file";
+  const sung: Sung | null = body?.s ? { song: value("s") } : body?.v ? { video: value("v") } : null;
   switch (what) {
     case "file":
       return json({ transcript: await fromOutside(applySubtitles(user, value("c"), value("id"), language, { name, bytes: await readBytes(req, MAX_SUBTITLES) })) });
     case "shared":
       return json({ transcript: await fromOutside(applySubtitles(user, value("c"), value("id"), language, { name, url: value("url") })) });
+    case "paste":
+      return sung ? json({ transcript: await pasteLyrics(user, sung, language, value("text")) }) : notFound();
     case "reset":
+      if (sung) return json(await resetLyrics(user, sung, language));
       return json({ transcript: await fromOutside(resetSubtitles(user, value("c"), value("id"), language)) });
     case "shift":
-      if (body!.s || body!.v) await shiftLyrics(body!.s ? { song: value("s") } : { video: value("v") }, language, Number(body!.shift));
+      if (sung) await shiftLyrics(sung, language, Number(body!.shift));
       else await shiftSubtitles(user, value("c"), value("id"), language, Number(body!.shift));
       return ok();
     default:
@@ -625,7 +629,7 @@ export async function GET(req: NextRequest, { params }: Context) {
         const language = normalizeLanguage(search.get("language"));
         if (!language) throw new InvalidInput("Choose a language.");
         const connection = search.get("c");
-        return json({ transcript: await fromOutside(connection ? mediaTranscript(user, connection, search.get("id") ?? "", language) : videoTranscript(search.get("video") ?? "", language)) });
+        return json({ transcript: await fromOutside(connection ? mediaTranscript(user, connection, search.get("id") ?? "", language) : videoTranscript(search.get("video") ?? "", language, user.languages.map((l) => l.language))) });
       }
       case "vocabulary": {
         const connection = search.get("c"), book = search.get("book"), song = search.get("s");

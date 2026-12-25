@@ -8,9 +8,9 @@ import { videoInfo, type CaptionFiles } from "./youtube";
 export type Line = { start: number; end: number; text: string };
 export type Transcript = {
   language: string; automatic: boolean; lines: Line[];
-  /** The file it came from, when that was not the video itself. */
+  /** The file or place it came from, when that was not the video itself. */
   origin?: string | null;
-  /** Whether somebody chose that file, so that it can be let go again. */
+  /** Whether somebody chose that file or pasted the text, so that it can be let go again. */
   picked?: boolean;
   /** Seconds to add to every line. */
   shift?: number;

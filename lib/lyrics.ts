@@ -1,5 +1,5 @@
 import { InvalidInput } from "./entries";
-import { usesLatinScript } from "./languages";
+import { languageName, usesLatinScript } from "./languages";
 import { request } from "./net";
 import { likeness } from "./sources/jimaku";
 import { isTimed, plainText } from "./subtitles";
@@ -7,7 +7,7 @@ import type { Line } from "./transcripts";
 
 /**
  * The words of songs, from LRCLIB, where people share them with the time each
- * line begins.
+ * line begins, or pasted by somebody.
  *
  * What it has first for a song is often of no use here: a transcription in
  * Latin letters, a translation, or the words of a live version, which begin at
@@ -18,6 +18,8 @@ import type { Line } from "./transcripts";
 const SITE = "https://lrclib.net";
 /** How lyrics name where they came from, among the sources of subtitles. */
 export const LYRICS = "LRCLIB";
+/** The same for lyrics that somebody pasted. */
+export const PASTED = "Pasted";
 
 export type Named = { title: string; artists: string[]; seconds: number };
 export type Shared = { trackName: string; artistName: string; duration: number; plainLyrics: string | null; syncedLyrics: string | null };
@@ -119,6 +121,14 @@ function ownLines(lines: Line[], language: string): Line[] {
   }).sort((a, b) => a.start - b.start);
 }
 
+/** With times where there are any. A file that has all its lines at zero has none. */
+function readLines(synced: string, plain: string, seconds: number, language: string): Line[] {
+  const timed = readLrc(synced, seconds);
+  return timed.length > 1 && timed.at(-1)!.start > 0 ? ownLines(timed, language) : readPlain(plain);
+}
+
+const shareIn = (language: string, lines: Line[]) => writtenIn(language, lines.map((l) => l.text).join("\n"));
+
 // --------------------------------------------------------------------- choice
 
 /** The lines of the record that fits a song best, or null when none does. With times where there are any. */
@@ -126,12 +136,39 @@ export function chooseLyrics(found: Shared[], song: Named, language: string): Li
   const fitting = found.flatMap((f) => {
     const apart = Math.abs(f.duration - song.seconds), sure = sureness(song, f);
     if (!sure || !(apart <= NEAR[sure])) return [];
-    const timed = readLrc(f.syncedLyrics ?? "", song.seconds);
-    const lines = timed.length > 1 ? ownLines(timed, language) : readPlain(f.plainLyrics ?? "");
-    const share = writtenIn(language, lines.map((l) => l.text).join("\n"));
+    const lines = readLines(f.syncedLyrics ?? "", f.plainLyrics ?? "", song.seconds, language);
+    const share = shareIn(language, lines);
     return lines.length > 1 && share >= ENOUGH ? [{ lines, score: (isTimed(lines) ? 10 : 0) + sure * 2 + share - apart / 4 }] : [];
   });
   return fitting.sort((a, b) => b.score - a.score)[0]?.lines ?? null;
+}
+
+// --------------------------------------------------------------------- pasted
+
+/** More than any song has. What is longer is something else that was copied. */
+const MOST_LETTERS = 50_000, MOST_LINES = 1000;
+/** What no word of Japanese in Latin letters has in it. */
+const NOT_ROMAJI = /[lqvx]|c(?!h)|r(?![aiueoyāīūēō])|[^aiueoāīūēōn]$/;
+
+/** Whether this is a transcription of Japanese, which passes for any other language that is written in Latin letters. */
+function inRomaji(lines: Line[]): boolean {
+  const words = lines.flatMap((l) => l.text.toLowerCase().match(/[\p{L}']+/gu) ?? []);
+  return words.filter((w) => !NOT_ROMAJI.test(w)).length > words.length * 0.8;
+}
+
+/** Lyrics that somebody pasted, in the first of these languages they are written in. The text itself is in none of the answers, since it can be anything that was copied. */
+export function readPasted(text: string, languages: string[]): Found {
+  if (text.length > MOST_LETTERS) throw new InvalidInput("That is too long for a song.");
+  // Some apps end a row in their own way, and Postgres takes no half of a letter.
+  const rows = text.toWellFormed().replace(/\r\n?|[\u2028\u2029]/g, "\n");
+  for (const language of languages) {
+    const lines = readLines(rows, rows, Infinity, language);
+    if (shareIn(language, lines) < ENOUGH || (usesLatinScript(language) && languages.includes("ja") && inRomaji(lines))) continue;
+    if (lines.length < 2) throw new InvalidInput("That is only one line. Copy all of the\u00a0lyrics.");
+    if (lines.length > MOST_LINES) throw new InvalidInput("That is too long for a song.");
+    return { language, lines };
+  }
+  throw new InvalidInput(`That text is not written in ${new Intl.ListFormat("en", { type: "disjunction" }).format(languages.map(languageName))}.`);
 }
 
 // --------------------------------------------------------------------- asking

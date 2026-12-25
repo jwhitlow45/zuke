@@ -1,14 +1,16 @@
+import type { User } from "./auth";
 import { open } from "./connections";
 import { encrypt } from "./crypto";
 import { one, query } from "./db";
 import { InvalidInput, languageContext } from "./entries";
-import { findLyrics, findVideoLyrics, LYRICS, type Found } from "./lyrics";
+import { findLyrics, findVideoLyrics, LYRICS, PASTED, readPasted, type Found } from "./lyrics";
 import { explainError } from "./net";
 import { SPOTIFY_MUSIC } from "./places";
 import { jumpTo, playingNow, songLanguage, songOf, SpotifyTrouble, trackById, type Song, type Track } from "./sources/spotify";
 import type { Connection } from "./sources/types";
 import { saveTranscript, youtubeTranscript, type Transcript } from "./transcripts";
 import { lookupVideo } from "./youtube";
+import { VIDEO_ID } from "./youtubeIds";
 
 /**
  * Songs somebody follows in Zuke while Spotify plays them.
@@ -22,6 +24,9 @@ export type { Song };
 /** As Spotify writes them. */
 export const SONG_ID = /^[A-Za-z0-9]{22}$/;
 export const songKey = (id: string, language: string) => `spotify:${id}:${language}`;
+/** What lyrics belong to. */
+export type Sung = { song: string } | { video: string };
+const lyricsKey = (of: Sung, language: string) => ("song" in of ? songKey(of.song, language) : `youtube:${of.video}:${language}`);
 
 type Row = Parameters<typeof open>[0];
 
@@ -119,7 +124,11 @@ async function languagesOf(userId: string, id: string, track: Track | null): Pro
   return [...new Set([...likely, ...targets])];
 }
 
-const saved = (keys: string[]) => one<Transcript>("SELECT language, automatic, lines, origin, picked, shift FROM transcripts WHERE media_key = ANY($1) ORDER BY array_position($1, media_key) LIMIT 1", [keys]);
+/** What somebody pasted last, or else the first of these there is. */
+const saved = (keys: string[]) => one<Transcript>(
+  `SELECT language, automatic, lines, origin, picked, shift FROM transcripts WHERE media_key = ANY($1)
+   ORDER BY CASE WHEN origin = $2 THEN fetched_at END DESC NULLS LAST, array_position($1, media_key) LIMIT 1`, [keys, PASTED],
+);
 
 /** Looks for lyrics once. What is not to be had is not asked for again for weeks. */
 async function sought(keys: string[], find: () => Promise<Found | null>, keyIn: (language: string) => string): Promise<Transcript | null> {
@@ -144,8 +153,15 @@ export async function songLyrics(userId: string, id: string): Promise<{ language
   return { language: transcript?.language ?? languages[0]!, transcript };
 }
 
-/** The transcript of a YouTube video somebody opened. Lyrics beat what YouTube made of a song by itself, and nothing beats what somebody wrote for the video. */
-export async function videoTranscript(videoId: string, language: string): Promise<Transcript | null> {
+/**
+ * The transcript of a YouTube video somebody opened. Lyrics beat what YouTube
+ * made of a song by itself, and nothing beats what somebody wrote for the video,
+ * which nobody can paste over. `others` are the languages pasted lyrics may be in
+ * as well, since the language of a video without captions is only a guess.
+ */
+export async function videoTranscript(videoId: string, language: string, others: string[] = []): Promise<Transcript | null> {
+  const has = await saved([language, ...others].map((l) => lyricsKey({ video: videoId }, l)));
+  if (has?.origin === PASTED) return has;
   let problem: unknown = null;
   const own = await youtubeTranscript(videoId, language).catch((err: unknown) => { problem = err; return null; });
   if (own && !own.automatic) return own;
@@ -157,12 +173,40 @@ export async function videoTranscript(videoId: string, language: string): Promis
 async function videoLyrics(videoId: string, language: string): Promise<Transcript | null> {
   const video = await lookupVideo(videoId);
   if (!video?.music || !video.seconds) return null;
-  const key = `youtube:${videoId}:${language}`;
+  const key = lyricsKey({ video: videoId }, language);
   return sought([key], () => findVideoLyrics(video, language), () => key);
 }
 
+// ----------------------------------------------------------- changed by hand
+
 /** Moves lyrics in time, for everybody here, since they are off for everybody. Subtitles that came with a video stay as they are. */
-export async function shiftLyrics(of: { song: string } | { video: string }, language: string, shift: number): Promise<void> {
+export async function shiftLyrics(of: Sung, language: string, shift: number): Promise<void> {
   if (!Number.isFinite(shift) || Math.abs(shift) > 3600) throw new InvalidInput("That is too far.");
-  await query("UPDATE transcripts SET shift = $2 WHERE media_key = $1 AND origin = $3", ["song" in of ? songKey(of.song, language) : `youtube:${of.video}:${language}`, shift, LYRICS]);
+  await query("UPDATE transcripts SET shift = $2 WHERE media_key = $1 AND origin = ANY($3)", [lyricsKey(of, language), shift, [LYRICS, PASTED]]);
+}
+
+/** The languages pasted lyrics can be in, that of the page first. A video can be in one its viewer does not study, while a song is only looked for in those they do. */
+function pastedIn(user: Pick<User, "languages">, of: Sung, language: string): string[] {
+  if ("song" in of ? !SONG_ID.test(of.song) : !VIDEO_ID.test(of.video)) throw new InvalidInput("song" in of ? "That is not a song on Spotify." : "That is not a YouTube video.");
+  const own = user.languages.map((l) => l.language);
+  return [...new Set("song" in of && !own.includes(language) ? own : [language, ...own])];
+}
+
+/** Takes lyrics that somebody pasted, in place of any there were, for everybody here. */
+export async function pasteLyrics(user: Pick<User, "languages">, of: Sung, language: string, text: string): Promise<Transcript> {
+  const languages = pastedIn(user, of, language);
+  const found = readPasted(text, languages);
+  if ("video" in of && (await one("SELECT 1 FROM transcripts WHERE media_key = ANY($1) AND origin IS NULL AND NOT automatic", [languages.map((l) => lyricsKey(of, l))]))) throw new InvalidInput("This video has subtitles of its own.");
+  return saveTranscript(lyricsKey(of, found.language), found.language, { lines: found.lines, origin: PASTED, picked: true });
+}
+
+/** Lets go of pasted lyrics, for what there is without them. That can fail when they are gone already, so `problem` comes with the answer. */
+export async function resetLyrics(user: Pick<User, "id" | "languages">, of: Sung, language: string): Promise<{ language: string; transcript: Transcript | null; problem?: string }> {
+  const languages = pastedIn(user, of, language);
+  await query("DELETE FROM transcripts WHERE media_key = ANY($1) AND origin = $2", [languages.map((l) => lyricsKey(of, l)), PASTED]);
+  try {
+    return "song" in of ? await songLyrics(user.id, of.song) : { language, transcript: await videoTranscript(of.video, language) };
+  } catch (err) {
+    return { language, transcript: null, problem: explainError(err) };
+  }
 }

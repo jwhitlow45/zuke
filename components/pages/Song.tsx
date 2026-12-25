@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { languageName } from "@/lib/languages";
 import type { Song } from "@/lib/songs";
 import { isTimed } from "@/lib/subtitles";
 import { C } from "@/lib/theme";
@@ -11,6 +10,7 @@ import { api } from "../api";
 import { Back } from "../Back";
 import { Icon, ICON } from "../Icon";
 import { LyricsOptions } from "../LyricsOptions";
+import { MissingLyrics, type Changed } from "../PasteLyrics";
 import { Reader } from "../Reader";
 import { useWhere } from "../Stage";
 import { useShift } from "../Timing";
@@ -60,8 +60,11 @@ export function SongReader({ song: opened, follows, language: first, startAt }: 
   }, [song.id, first, tries]);
   const transcript = lyrics?.transcript, language = lyrics?.language ?? first;
   const timed = Boolean(transcript && isTimed(transcript.lines));
-  const { shift, lines, change } = useShift(transcript, { s: song.id });
+  const of = { s: song.id };
+  const { shift, lines, change } = useShift(transcript, of);
   const [matching, setMatching] = useState(false);
+  /** Not for a song that has taken the place of this one in the meantime. */
+  const changed = (to: Changed) => { setMatching(false); setFound((f) => (f?.song === song.id ? { ...to, song: song.id } : f)); };
 
   /** Said for a moment where the state of things is. */
   const [failed, setFailed] = useState<string | null>(null);
@@ -120,12 +123,12 @@ export function SongReader({ song: opened, follows, language: first, startAt }: 
         </div>
       }
       lines={lyrics ? lines : undefined}
-      missing={() => (lyrics?.problem ? <>{lyrics.problem} <button type="button" className="link" onClick={() => setTries((n) => n + 1)}>Try{"\u00a0"}again</button></> : `No ${languageName(language)} lyrics for this${"\u00a0"}song.`)}
+      missing={(openField) => <MissingLyrics key={song.id} of={of} language={language} problem={lyrics?.problem} again={() => setTries((n) => n + 1)} onChange={changed} openField={openField} />}
       note={transcript && !timed ? "Without times" : undefined}
       words={language === "ja" ? `s=${song.id}` : undefined}
-      options={transcript && (
-        <LyricsOptions transcript={transcript} shift={shift} onShift={change} matching={matching} onMatch={setMatching} hint={"Play the song, and tap each line's time as it\u00a0starts."}>
-          {timed && now && !now.jumps && !trouble && <> To jump to a line by tapping its time, sign in to Spotify again in{"\u00a0"}<Link href="/sources">Sources</Link>.</>}
+      options={lyrics && (
+        <LyricsOptions key={song.id} of={of} language={language} transcript={lyrics.transcript} onChange={changed} shift={shift} onShift={change} matching={matching} onMatch={setMatching} hint={"Play the song, and tap each line's time as it\u00a0starts."}>
+          {timed && now && !now.jumps && !trouble && <>To jump to a line by tapping its time, sign in to Spotify again in{"\u00a0"}<Link href="/sources">Sources</Link>.</>}
         </LyricsOptions>
       )}
       onOptionsClose={() => setMatching(false)} onReading={setReading}
