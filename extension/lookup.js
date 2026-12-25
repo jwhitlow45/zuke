@@ -380,6 +380,13 @@
     return { decks: keys.length > 1 ? { apps, chosen } : null };
   }
 
+  /** Whether every card of the next word goes without the sound of the line, by what its decks are set to. */
+  function withoutAudio() {
+    const [connection, id] = chosen?.split("\n") ?? [];
+    const said = (answer.decks?.apps ?? []).flatMap((a) => a.decks.find((d) => d.id === (a.connection === connection ? id : a.usual))?.audio ?? []);
+    return said.length > 0 && !said.includes(true);
+  }
+
   function hold(video) {
     if (!video || video.paused) return;
     video.pause();
@@ -421,7 +428,7 @@
     const at = here.video ? here.time : null;
     const zukeListens = answer.youtube && at !== null;
     let recording = null;
-    if (here.media && !zukeListens && !here.media.mediaKeys) {
+    if (here.media && !zukeListens && !here.media.mediaKeys && !withoutAudio()) {
       port.postMessage({ recording: save });
       recording = await record(here, wanted);
     }
