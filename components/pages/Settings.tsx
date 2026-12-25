@@ -268,7 +268,7 @@ export function TwoFactor({ user, required, must, onDone }: { user: User; requir
           </form>
         ) : (
           <>
-            <p>Off. A password alone is enough to sign in. Two-factor codes are recommended if Zuke is open to the{"\u00a0"}internet.</p>
+            <p>Two-factor codes are recommended if Zuke is open to the{"\u00a0"}internet.</p>
             {problem}
             <button
               type="button" className="button" style={{ justifySelf: "start" }} disabled={busy}
