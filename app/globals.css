@@ -169,7 +169,7 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .shortcut > small { font-size: 12.5px; color: var(--muted); }
 
 .nav-link { color: var(--muted); text-decoration: none; font-weight: 600; }
-.nav-link[aria-current="page"] { color: var(--text); font-weight: 700; }
+.nav-link[data-on] { color: var(--text); font-weight: 700; }
 .back { flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin-left: -10px; color: var(--text); border-radius: 999px; }
 
 .settings-stack { display: grid; gap: 14px; }
@@ -201,10 +201,17 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .or-line { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; }
 .or-line::before, .or-line::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
 /* A filled shape, because a change of text color alone was too easy to miss. */
-.topbar .nav-link { border-radius: 999px; }
+.topbar { position: relative; }
+.topbar .nav-link { position: relative; border-radius: 999px; }
 /* No bolder than the others, since a wider word would push its neighbors along. */
-.topbar .nav-link[aria-current="page"] { font-weight: 600; }
-.topbar .nav-link[aria-current="page"], .nav-link[aria-current="page"] .tab-icon { background: var(--accent); color: var(--on-accent); }
+.topbar .nav-link[data-on] { font-weight: 600; }
+.topbar .nav-link[data-on], .nav-link[data-on] .tab-icon { color: var(--on-accent); }
+.topbar > .mark, .tabbar > .mark::before, .topbar:not([data-ready]) .nav-link[data-on] { border-radius: 999px; background: var(--accent); }
+.topbar > .mark { position: absolute; left: 0; inset-block: 0; height: calc(1lh + 12px); margin-block: auto; pointer-events: none; }
+.topbar[data-ready] > .mark { transition: translate .4s var(--settle), width .4s var(--settle); }
+/* As wide as a tab and as tall as its icon, so it needs no measuring and is there with the first paint. */
+.tabbar > .mark { position: absolute; top: 10px; left: 4px; width: calc((100% - 8px) / 5); pointer-events: none; translate: calc(var(--tab) * 100%); transition: translate .4s var(--settle); }
+.tabbar > .mark::before { content: ""; display: block; width: 56px; height: 28px; margin: 0 auto; }
 .tab-icon { position: relative; display: grid; place-items: center; width: 56px; height: 28px; border-radius: 999px; }
 .count { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--badge); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
 /* Ringed, so it stays apart from the shape behind the icon. */
@@ -303,7 +310,7 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 
 /* Phones first. The bottom bar becomes a top bar once there is room for one. */
 .shell { max-width: 1080px; margin: 0 auto; padding: 14px 14px calc(84px + var(--safe-bottom)); }
-.before-stage { padding-bottom: 0; }
+.shell:has(> .beneath) { padding-bottom: 0; }
 .stage { padding-top: 0; }
 .topbar { display: none; }
 .tabbar {
@@ -317,6 +324,12 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
   border-top: 1px solid var(--line);
 }
 .tabbar a { display: grid; justify-items: center; gap: 2px; padding: 4px 0 2px; font-size: 12px; min-height: 48px; }
+/* For a page that takes its time. What was there steps aside for the drawing. One that is quick covers nothing. */
+.on-the-way { position: fixed; inset: 0 0 calc(62px + var(--safe-bottom)); z-index: 8; display: grid; place-items: center; pointer-events: none; opacity: 0; animation: come .2s .3s forwards; }
+.on-the-way ~ main { animation: step-aside .2s .3s forwards; }
+.on-the-way:has(~ .beneath) { display: none; }
+@keyframes come { to { opacity: 1; } }
+@keyframes step-aside { to { opacity: 0; } }
 .columns { display: grid; gap: 12px; }
 /* Fades out toward whichever side has more, since the scrollbar is hidden. Without anything to scroll, the timeline never runs and nothing fades. */
 @property --fade-left { syntax: "<length>"; inherits: false; initial-value: 0px; }
@@ -526,7 +539,7 @@ html:has(.screen[data-full="window"]:not([data-moving], [data-turns])), html:has
  */
 .above, .pull, .beneath { display: none; }
 .drawer { display: contents; }
-.before-stage:has(~ .stage[data-phone]) { height: 0; padding: 0; }
+.shell:has(> .beneath):has(~ .stage[data-phone]) { height: 0; padding: 0; }
 .stage[data-phone]:not([data-corner]) { height: 100dvh; max-width: none; padding: 0; overflow-y: scroll; overscroll-behavior: none; scrollbar-width: none; }
 .stage[data-phone]:not([data-corner]) > .above { display: block; height: 1000px; }
 .above > i { display: block; height: 120px; scroll-snap-align: start; }
@@ -539,8 +552,8 @@ html:has(.screen[data-full="window"]:not([data-moving], [data-turns])), html:has
   /* Below the 4px where iOS looks for a plain bar at the top, or it would draw one of its own. */
   .stage[data-phone]:not([data-corner]) .pull { display: block; position: absolute; z-index: 10; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 4px; background: var(--line-strong); }
   .stage[data-pulled] > .drawer { border-radius: 22px 22px 0 0; box-shadow: 0 -6px 30px rgb(0 0 0 / .22); }
-  .before-stage:has(~ .stage[data-phone]) > .beneath { display: block; position: fixed; inset: 0; z-index: -1; max-width: none; overflow: hidden; visibility: hidden; opacity: calc(.4 + .6 * var(--uncovered)); transform: scale(calc(.94 + .06 * var(--uncovered))); }
-  .before-stage:has(~ .stage[data-phone]) > .beneath[data-uncovered] { visibility: visible; }
+  .shell:has(> .beneath):has(~ .stage[data-phone]) > .beneath { display: block; position: fixed; inset: 0; z-index: -1; max-width: none; overflow: hidden; visibility: hidden; opacity: calc(.4 + .6 * var(--uncovered)); transform: scale(calc(.94 + .06 * var(--uncovered))); }
+  .shell:has(> .beneath):has(~ .stage[data-phone]) > .beneath[data-uncovered] { visibility: visible; }
   /* Or its color, which the root has as well, would cover the page beneath. */
   html:has(.beneath) body { background: none; }
 }
@@ -548,7 +561,7 @@ html:has(.screen[data-full="window"]:not([data-moving], [data-turns])), html:has
   /* Out of full screen, the page can be taller than the screen and scrolls. */
   .stage[data-phone]:not([data-corner], :has(.screen:is([data-turns], [data-full]))) > .above { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .before-stage > .beneath { transform: none !important; } }
+@media (prefers-reduced-motion: reduce) { .shell > .beneath { transform: none !important; } }
 @media (orientation: portrait) {
   /* The edges of the screen have turned too: its top is now the frame's left. */
   .screen[data-full="window"]:not([data-turns]) {
@@ -960,12 +973,13 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 
 @media (min-width: 820px) {
   .shell { padding: 24px 32px 64px; }
-  .before-stage { padding-bottom: 0; }
+  .shell:has(> .beneath) { padding-bottom: 0; }
   .stage { padding-top: 0; padding-bottom: calc(24px + var(--safe-bottom)); }
   .columns { gap: 16px; }
   .song-fold { --above: 16px; }
   .topbar { display: flex; }
   .tabbar { display: none; }
+  .on-the-way { bottom: 0; }
   .columns.two, .columns.lead, .recap { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .recap { column-gap: 44px; }
   /* A mouse has no easy way to scroll sideways, and there is room to show everything. */
@@ -1028,6 +1042,9 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 /* A smaller bounce, for things that move a long way or sit close to others. */
 :root { --settle: cubic-bezier(.3, 1.25, .5, 1); }
 .button, .tile, .round, .action, .tab-icon, .setting, .vessel, .theme, .token, .preset, .shortcut { transition: transform .22s var(--spring), background .12s; }
+.tab-icon, .topbar .nav-link { transition: transform .22s var(--spring), color .15s; }
+/* Dark only once the mark is behind it, since on the bar itself it could not be seen. */
+.nav-link[data-on] .tab-icon, .topbar .nav-link[data-on] { transition-delay: 0s, .12s; }
 .segmented > button, .tabs > a, .tabs > button { transition: color .15s, transform .22s var(--spring); }
 .button:not(:disabled):active, .round:not(:disabled):active, .action:not(:disabled):active, .token:active, .preset:active, .segmented > button:active { transform: scale(.94); }
 .shortcut:active { transform: scale(.97); }
@@ -1084,8 +1101,9 @@ button.place-row { cursor: pointer; border-radius: 6px; }
 .pop-in { animation: pop-in .32s var(--spring); }
 .arrive { animation: arrive .35s ease-out; }
 .sheet .button[aria-pressed="true"], .count[data-more] { animation: pop .42s ease-out; }
-.nav-link[aria-current="page"] .tab-icon { animation: hop .45s ease-out; }
-.tab-icon[data-pending] svg { animation: bob .34s ease-in-out .12s infinite alternate; }
+.nav-link[data-on] .tab-icon { animation: hop .45s ease-out; }
+/* Bobs until the page it leads to arrives, so a tap never seems to go unheard. */
+.tabbar[data-moving] > [data-on] svg { animation: bob .34s ease-in-out .45s infinite alternate; }
 @keyframes bob { to { transform: translateY(-4px) scale(.95, 1.08); } }
 
 @keyframes grow-up { from { transform: scaleY(0); } 70% { transform: scaleY(1.05); } }

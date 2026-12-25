@@ -5,7 +5,7 @@ import { Backups } from "@/components/pages/Backups";
 import { Decks } from "@/components/pages/Decks";
 import { Counting, Highlights, NoPassword, Password, People, Rules, SignOut, SingleSignOn, Time, TodayRange, Tokens, TwoFactor, type Member, type Rule, type SubtitleChoice, type Token } from "@/components/pages/Settings";
 import { SettingsFrame } from "@/components/SettingsFrame";
-import { Shell } from "@/components/Shell";
+import { Pane } from "@/components/Shell";
 import { shownName } from "@/components/ssoNotice";
 import { ThemePicker } from "@/components/ThemePicker";
 import { Card, Chevron, PageTitle } from "@/components/ui";
@@ -129,14 +129,14 @@ export default async function Page({ params }: { params: Promise<{ section: stri
   const page = Object.hasOwn(SECTIONS, section) ? SECTIONS[section]! : notFound();
   const user = await requireUser({ allowWithoutMfa: section === "security" });
   if (needsMfaSetup(user)) {
-    return <Shell user={user}><div className="columns"><TwoFactor user={user} required must /><div><SignOut username={user.username} className="button" /></div></div></Shell>;
+    return <Pane user={user}><div className="columns"><TwoFactor user={user} required must /><div><SignOut username={user.username} className="button" /></div></div></Pane>;
   }
   return (
-    <Shell user={user}>
+    <Pane user={user}>
       <SettingsFrame user={user} current={`/settings/${section}`}>
         <PageTitle back="/settings" note={page.note}>{page.title}</PageTitle>
         {await page.show(user)}
       </SettingsFrame>
-    </Shell>
+    </Pane>
   );
 }

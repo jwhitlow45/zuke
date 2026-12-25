@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { Tabs } from "@/components/pages/History";
 import { Recap } from "@/components/pages/Recap";
-import { Shell } from "@/components/Shell";
+import { Pane } from "@/components/Shell";
 import { PageTitle } from "@/components/ui";
 import { languageFrom, readParams } from "@/lib/params";
 import { recapHref } from "@/lib/periods";
@@ -18,11 +18,11 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   // A month with nothing in it has no page, such as any before the first entry.
   if (wanted && (more.length > 0 || data?.period !== wanted)) redirect(recapHref(null, language));
   return (
-    <Shell user={user}>
+    <Pane user={user}>
       {/* The same heading as beside it in History, so the tabs stay under the finger that taps them. */}
       <PageTitle>History</PageTitle>
       <Tabs current="recap" reviewCount={waiting} />
       <Recap data={data} languages={user.languages.map((l) => l.language)} language={language} />
-    </Shell>
+    </Pane>
   );
 }

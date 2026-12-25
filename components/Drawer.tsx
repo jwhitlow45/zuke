@@ -33,7 +33,8 @@ let uncover: (share: number) => void = () => {};
 export function useDrawer(stage: RefObject<HTMLElement | null>, id: string | undefined, shown: boolean) {
   const router = useRouter();
   const close = useRef(() => {});
-  close.current = () => router.push("/watch");
+  // Next would show what is fetched ahead of a pull to anybody who comes back within minutes. The refresh makes it forget that.
+  close.current = () => { router.push("/watch"); router.refresh(); };
   const prepare = useRef(() => {});
   prepare.current = () => router.prefetch("/watch", { kind: "full" });
 

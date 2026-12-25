@@ -1,5 +1,5 @@
 import { Review, Tabs } from "@/components/pages/History";
-import { Shell } from "@/components/Shell";
+import { Pane } from "@/components/Shell";
 import { PageTitle } from "@/components/ui";
 import { reviewCount, reviewGroups } from "@/lib/review";
 import { requireUser } from "@/lib/session";
@@ -14,7 +14,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     reviewCount(user.id),
   ]);
   return (
-    <Shell user={user}>
+    <Pane user={user}>
       {/* The same heading as beside it in History, so the tabs stay under the finger that taps them. */}
       <PageTitle>History</PageTitle>
       <Tabs current={skipped ? "skipped" : "review"} reviewCount={waiting} />
@@ -24,6 +24,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         </p>
       )}
       <Review groups={groups} languages={user.languages.map((l) => l.language)} skipped={skipped} />
-    </Shell>
+    </Pane>
   );
 }

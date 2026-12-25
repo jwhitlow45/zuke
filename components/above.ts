@@ -127,6 +127,7 @@ export function hearBack(): void {
     const up = go && missed(here);
     if (!up) {
       if (here) here.step = stepNow();
+      reopened = address();
       return;
     }
     // Before Next sees it, which would show the other page first. Back to this one, and then the one above in its place:
@@ -138,7 +139,10 @@ export function hearBack(): void {
   });
 }
 
-type Router = { push: (href: string) => void; replace: (href: string) => void };
+/** The page Next is about to open as it was kept, since somebody went back or forward to it. */
+let reopened: string | null = null;
+
+type Router = { push: (href: string) => void; replace: (href: string) => void; refresh: () => void };
 
 let lastPath: string | null = null;
 
@@ -156,5 +160,8 @@ export function leadUp(path: string, params: URLSearchParams, router: Router): (
   lastPath = path;
   if (owed) lead(owed);
   owed = null;
+  // It is there at once, scrolled to where it was, but what is on it may have changed since.
+  if (reopened === address()) router.refresh();
+  reopened = null;
   return () => { if (go === lead) go = null; };
 }

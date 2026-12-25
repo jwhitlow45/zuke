@@ -3,7 +3,7 @@ import { Episodes, LibraryWatch } from "@/components/pages/Library";
 import { Unanswered } from "@/components/pages/Unanswered";
 import { SongReader } from "@/components/pages/Song";
 import { Watch, WatchHome, WatchList } from "@/components/pages/Watch";
-import { Shell } from "@/components/Shell";
+import { Pane } from "@/components/Shell";
 import { OnStage } from "@/components/Stage";
 import { Card, Empty, PageTitle } from "@/components/ui";
 import { listBooks } from "@/lib/books";
@@ -46,33 +46,33 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   if (linked) redirect(linked);
   if (c && (item || show)) {
     try {
-      if (show) return <Shell user={user}><Episodes connection={c} items={await episodes(user.id, c, show)} /></Shell>;
+      if (show) return <Pane user={user}><Episodes connection={c} items={await episodes(user.id, c, show)} /></Pane>;
       return (
-        <Shell user={user} beneath={<WatchList {...await listed(user)} search="" />}>
+        <Pane user={user} beneath={<WatchList {...await listed(user)} search="" />}>
           <OnStage id={`${c}:${item}`}><LibraryWatch connection={c} viewing={await viewing(user, c, item!)} startAt={startSeconds(t)} /></OnStage>
-        </Shell>
+        </Pane>
       );
     } catch (err) {
       return (
-        <Shell user={user}>
+        <Pane user={user}>
           <PageTitle back="/watch">Library</PageTitle>
           <Card><Empty>This could not be opened. {explainError(err)}</Empty></Card>
-        </Shell>
+        </Pane>
       );
     }
   }
   if (s) {
     let problem: string | null = null;
     const song = await songById(user.id, s).catch((err: unknown) => { problem = explainError(err); return null; });
-    if (!song) return <Shell user={user}><PageTitle back="/watch">Library</PageTitle><Card><Empty>{problem ? `This could not be opened. ${problem}` : `Spotify has no details for that\u00a0song.`}</Empty></Card></Shell>;
+    if (!song) return <Pane user={user}><PageTitle back="/watch">Library</PageTitle><Card><Empty>{problem ? `This could not be opened. ${problem}` : `Spotify has no details for that\u00a0song.`}</Empty></Card></Pane>;
     return (
-      <Shell user={user} beneath={<WatchList {...await listed(user)} search="" />}>
+      <Pane user={user} beneath={<WatchList {...await listed(user)} search="" />}>
         {/* One stage for all songs, so that going on with the next one builds nothing anew. */}
         <OnStage id="song"><SongReader song={song} follows={now === "1"} language={user.languages[0]!.language} startAt={startSeconds(t)} /></OnStage>
-      </Shell>
+      </Pane>
     );
   }
-  if (!id) return <Shell user={user}><WatchHome {...await listed(user)} search={(q ?? "").slice(0, 100)} /></Shell>;
+  if (!id) return <Pane user={user}><WatchHome {...await listed(user)} search={(q ?? "").slice(0, 100)} /></Pane>;
   let refused = false;
   const video = await lookupVideo(id).catch((err: unknown) => {
     refused = true;
@@ -81,12 +81,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   });
   const languages = user.languages.map((l) => l.language);
   const language = video?.language ?? video?.likelyLanguage ?? languages[0]!;
-  if (!video) return <Shell user={user}><PageTitle back="/watch">Library</PageTitle><Card>{refused ? <Unanswered key={id} /> : <Empty>YouTube has no details for that video. It may be private or{"\u00a0"}removed.</Empty>}</Card></Shell>;
+  if (!video) return <Pane user={user}><PageTitle back="/watch">Library</PageTitle><Card>{refused ? <Unanswered key={id} /> : <Empty>YouTube has no details for that video. It may be private or{"\u00a0"}removed.</Empty>}</Card></Pane>;
   return (
-    <Shell user={user} beneath={<WatchList {...await listed(user)} search="" />}>
+    <Pane user={user} beneath={<WatchList {...await listed(user)} search="" />}>
       <OnStage id={video.id}>
         <Watch videoId={video.id} title={video.title} channel={video.channel} language={language} music={video.music === true} tracked={languages.includes(language)} startAt={startSeconds(t)} background={youtubeBackground()} />
       </OnStage>
-    </Shell>
+    </Pane>
   );
 }

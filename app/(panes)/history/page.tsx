@@ -1,5 +1,5 @@
 import { History, Tabs } from "@/components/pages/History";
-import { Shell } from "@/components/Shell";
+import { Pane } from "@/components/Shell";
 import { PageTitle } from "@/components/ui";
 import { redirect } from "next/navigation";
 import { PAGE, readHistory } from "@/lib/history";
@@ -21,7 +21,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   // Deleting the last entry of the last page leaves nothing to show there, which would read as if nothing was logged.
   if (page > 1 && history.rows.length === 0) redirect(historyHref(filter, Math.max(1, Math.ceil((await readHistory(user, filter, 1)).totals.count / PAGE))));
   return (
-    <Shell user={user}>
+    <Pane user={user}>
       <PageTitle>History</PageTitle>
       <Tabs current="history" reviewCount={waiting} />
       <History
@@ -29,6 +29,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         languages={user.languages.map((l) => l.language)} places={history.placesUsed} timezone={user.timezone}
         filter={filter} totals={history.totals} options={history.options} page={page} hasMore={history.hasMore}
       />
-    </Shell>
+    </Pane>
   );
 }

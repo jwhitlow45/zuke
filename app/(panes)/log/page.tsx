@@ -1,5 +1,5 @@
 import { Log, type Recent } from "@/components/pages/Log";
-import { Shell } from "@/components/Shell";
+import { Pane } from "@/components/Shell";
 import { query } from "@/lib/db";
 import { placeOf, type Origin } from "@/lib/places";
 import { requireUser } from "@/lib/session";
@@ -23,8 +23,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     placesUsed(user.id),
   ]);
   return (
-    <Shell user={user}>
+    <Pane user={user}>
       <Log account={user.id} languages={user.languages.map((l) => l.language)} places={places} timezone={user.timezone} recent={recent.map((r) => ({ ...r, place: placeOf(r).site }))} shared={shared} />
-    </Shell>
+    </Pane>
   );
 }

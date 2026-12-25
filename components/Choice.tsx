@@ -10,7 +10,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
  */
 
 /** Where the mark goes: over whichever child says it is chosen, measured, since labels differ in width. */
-function useMark(box: RefObject<HTMLElement | null>, chosen: unknown) {
+export function useMark(box: RefObject<HTMLElement | null>, chosen: unknown) {
   const [mark, setMark] = useState<{ x: number; width: number } | null>(null);
   const [ready, setReady] = useState(false);
   useLayoutEffect(() => {
@@ -38,7 +38,7 @@ function useMark(box: RefObject<HTMLElement | null>, chosen: unknown) {
   return { mark, ready };
 }
 
-const Mark = ({ mark }: { mark: { x: number; width: number } | null }) => (mark ? <span className="mark" aria-hidden style={{ translate: `${mark.x}px 0`, width: mark.width }} /> : null);
+export const Mark = ({ mark }: { mark: { x: number; width: number } | null }) => (mark ? <span className="mark" aria-hidden style={{ translate: `${mark.x}px 0`, width: mark.width }} /> : null);
 
 /** Follows `value` from the page, but moves as soon as it is tapped. */
 function useShown<T>(value: T) {

@@ -1,5 +1,5 @@
 import { Dashboard } from "@/components/pages/Dashboard";
-import { Shell } from "@/components/Shell";
+import { Pane } from "@/components/Shell";
 import { isRange } from "@/lib/categories";
 import { one } from "@/lib/db";
 import { requireUser } from "@/lib/session";
@@ -15,8 +15,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const range = isRange(asked) ? asked : user.today_range;
   const [data, any] = await Promise.all([dashboard(user, language, range), one("SELECT 1 FROM entries WHERE user_id = $1 LIMIT 1", [user.id])]);
   return (
-    <Shell user={user}>
+    <Pane user={user}>
       <Dashboard data={data} languages={languages} language={language} range={range} usual={user.today_range} isNew={!any} vessel={user.vessel} />
-    </Shell>
+    </Pane>
   );
 }

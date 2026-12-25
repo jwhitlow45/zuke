@@ -1,16 +1,18 @@
 "use client";
 
-import Link, { useLinkStatus } from "next/link";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useOptimistic, useRef, useState, useTransition, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { C } from "@/lib/theme";
 import { vesselInfo } from "@/lib/vessels";
 import { leadUp } from "./above";
-import { opensElsewhere } from "./Choice";
-import { Logo, useVessel } from "./Lively";
+import { useTabsAhead } from "./ahead";
+import { Mark, opensElsewhere, useMark } from "./Choice";
+import { Filling, Logo, useVessel } from "./Lively";
 import { openVideo, placesOf } from "./places";
 import { TAB_ICON } from "./tabIcon";
 import { addressOf, KEPT, keepTab, land, leftAt, returnTo, startOver, tabOf, type Left, type Tab } from "./tabs";
+import { useWaiting } from "./waiting";
 
 const icon = (path: string) => (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -30,15 +32,10 @@ const LINKS: { href: Tab; label: string; icon: ReactNode }[] = [
 /** On a phone Today is in the middle, because the app is about what logs itself. A wide screen reads from left to right, so there it comes first. */
 const IN_BAR = (["/watch", "/log", "/", "/history", "/settings"] satisfies Tab[]).map((href) => LINKS.find((l) => l.href === href)!);
 
-/** Bobs until the page it leads to arrives, so a tap never seems to go unheard. */
-function TabIcon({ children }: { children: ReactNode }) {
-  return <span className="tab-icon" data-pending={useLinkStatus().pending || undefined}>{children}</span>;
-}
-
-// Kept outside the component, because every page draws its own navigation.
-let lastCount = 0;
-
-export function Nav({ reviewCount, account }: { reviewCount: number; account: string }) {
+/** Stays in place while the pages under it change, so its mark can slide from one tab to the next. */
+export function Nav({ reviewCount: counted, account }: { reviewCount: number; account: string }) {
+  const reviewCount = useWaiting(counted);
+  useTabsAhead();
   const params = useSearchParams(), pathname = usePathname(), router = useRouter();
   const section = tabOf(pathname, params), address = addressOf(pathname, params);
   const today = icon(TAB_ICON[vesselInfo(useVessel()).id]);
@@ -71,17 +68,23 @@ export function Nav({ reviewCount, account }: { reviewCount: number; account: st
     // After the form has kept itself for the last time, which it does along with this.
     queueMicrotask(() => startOver(account, section));
   }, [account, section, params]);
+  // The mark goes to a tab as it is tapped, ahead of its page.
+  const [moving, startMoving] = useTransition();
+  const [marked, setMarked] = useOptimistic(section);
   const tab = (href: Tab) => {
-    const back = left[href] ?? null;
+    const back = left[href] ?? null, to = (href === "/watch" && video) || back?.href || href;
     return {
-      href: (href === "/watch" && video) || back?.href || href, className: "nav-link", "aria-current": section === href ? ("page" as const) : undefined,
-      // Scrolled to where it was once it is there, in place of to its top.
-      scroll: back ? false : undefined,
-      // Tabs are beside each other, not one after another, and all of them lead back to Today.
-      replace: section !== "/",
+      href: to, className: "nav-link", "aria-current": section === href ? ("page" as const) : undefined, "data-on": marked === href || undefined,
       onClick: (e: MouseEvent) => {
         if (opensElsewhere(e)) return;
+        e.preventDefault();
         returnTo(account, href, back);
+        startMoving(() => {
+          setMarked(href);
+          // Tabs are beside each other, not one after another, and all of them lead back to Today. One that was left
+          // further down is scrolled there once it is back, in place of to its top.
+          router[section === "/" ? "push" : "replace"](to, { scroll: !back });
+        });
         // A video goes on playing, and Library has nothing else to put back.
         if (address !== href || href === "/watch") return;
         // With a shared link still in the address, starting over would only look it up again.
@@ -91,11 +94,15 @@ export function Nav({ reviewCount, account }: { reviewCount: number; account: st
     };
   };
   const [more, setMore] = useState(false);
-  useEffect(() => { setMore(reviewCount > lastCount); lastCount = reviewCount; }, [reviewCount]);
+  const lastCount = useRef(0);
+  useEffect(() => { setMore(reviewCount > lastCount.current); lastCount.current = reviewCount; }, [reviewCount]);
+  const top = useRef<HTMLElement>(null);
+  const { mark, ready } = useMark(top, marked);
   const waiting = reviewCount > 0 && <span className="count" data-more={more || undefined}>{reviewCount > 99 ? "99+" : reviewCount}<span className="sr-only"> to review</span></span>;
   return (
     <>
-      <nav className="topbar" aria-label="Main" style={{ alignItems: "center", gap: 6, marginBottom: 28 }}>
+      <nav ref={top} className="topbar" aria-label="Main" data-ready={ready || undefined} style={{ alignItems: "center", gap: 6, marginBottom: 28 }}>
+        <Mark mark={mark} />
         <Link href="/" style={{ color: C.text, textDecoration: "none", marginRight: "auto" }}><Logo width={34} /></Link>
         {LINKS.map((l) => (
           <Link key={l.href} {...tab(l.href)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 12px" }}>
@@ -104,17 +111,19 @@ export function Nav({ reviewCount, account }: { reviewCount: number; account: st
           </Link>
         ))}
       </nav>
-      <nav className="tabbar" aria-label="Main">
+      <nav className="tabbar" aria-label="Main" data-moving={moving || undefined}>
+        {marked && <span className="mark" aria-hidden style={{ "--tab": IN_BAR.findIndex((l) => l.href === marked) } as CSSProperties} />}
         {IN_BAR.map((l) => (
           <Link key={l.href} {...tab(l.href)}>
-            <TabIcon>
+            <span className="tab-icon">
               {l.icon ?? today}
               {l.href === "/history" && waiting}
-            </TabIcon>
+            </span>
             {l.label}
           </Link>
         ))}
       </nav>
+      {moving && <div className="on-the-way"><Filling size={64} /></div>}
     </>
   );
 }
