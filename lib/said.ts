@@ -2,6 +2,7 @@ import { chapterName, isIn, placeOfLine, rangesIn, sentenceAround, type BookLine
 import { one, query } from "./db";
 import { tokenize, units } from "./japaneseWords";
 import { markerFor, splitWords } from "./known";
+import { isTimed } from "./subtitles";
 import type { Line } from "./transcripts";
 import { TEXTS } from "./vocabulary";
 import { readKey, WATCHED } from "./wanted";
@@ -11,8 +12,8 @@ import { knownWords } from "./words";
 
 /** `at` is in seconds, and in a book the number of the line. `from` and `length` say where in the text the word is. */
 export type Saying = { at: number; page?: number; text: string; from: number; length: number };
-/** `written` in a book rather than said in a video. Its title is then that of the chapter, and its series that of the book. */
-export type SaidIn = { title: string; series: string | null; url: string; written?: true; times: number; lines: Saying[] };
+/** `written` in a book rather than said in a video. Its title is then that of the chapter, and its series that of the book. `timeless` in lyrics that nobody has timed, where `at` is only the number of the line. */
+export type SaidIn = { title: string; series: string | null; url: string; written?: true; timeless?: true; times: number; lines: Saying[] };
 
 /** More than anybody reads through for one word. */
 const LINES = 20, VIDEOS = 50;
@@ -60,6 +61,7 @@ const addressOf = (key: string) => {
   const [kind, book, chapter] = key.split(":");
   if (kind === "book") return `/read?${new URLSearchParams({ b: book!, ch: chapter! })}`;
   const video = readKey(key);
+  if ("song" in video) return `/watch?s=${video.song}`;
   return "youtube" in video ? `/watch?v=${video.youtube}` : `/watch?${new URLSearchParams({ c: video.connection!, id: video.item! })}`;
 };
 
@@ -67,7 +69,7 @@ const letters = (text: string) => text.replace(/\s+/g, "");
 
 /** One line with the word in it. In a book it is only the sentence, and nothing further on than somebody has read. */
 function sayingOf(line: Line | BookLine, number: number, from: number, length: number, read: string | null, shift: number, language: string): Saying | null {
-  if ("start" in line) return { at: Math.max(0, line.start + shift), text: line.text, from, length };
+  if ("start" in line) return { at: isTimed([line]) ? Math.max(0, line.start + shift) : number, text: line.text, from, length };
   if (!isIn(rangesIn(read ?? ""), placeOfLine(line, number))) return null;
   const { start, text } = sentenceAround(line.text, from, from + length, language);
   return { at: number, ...(line.page !== undefined && { page: line.page }), text, from: from - start, length };
@@ -90,7 +92,7 @@ export async function whereSaid(userId: string, wordId: string): Promise<{ video
     const written = media_key.startsWith("book:");
     // A manga has no chapters, and only its own title.
     const named = !written ? { title: title!, series } : lines.some((l) => "page" in l) ? { title: series!, series: null } : { title: chapterName(title, Number(media_key.split(":")[2])), series };
-    return { ...named, url: addressOf(media_key), ...(written && { written: true as const }), times: all.length, lines: all.slice(0, LINES) };
+    return { ...named, url: addressOf(media_key), ...(written && { written: true as const }), ...(!written && !isTimed(lines as Line[]) && { timeless: true as const }), times: all.length, lines: all.slice(0, LINES) };
   });
   return { videos: videos.filter((v) => v.times > 0), waiting: waiting?.n ?? 0 };
 }

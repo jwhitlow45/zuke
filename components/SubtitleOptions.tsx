@@ -8,12 +8,10 @@ import type { Transcript } from "@/lib/transcripts";
 import { api } from "./api";
 import { Icon, ICON } from "./Icon";
 import { Filling, Soon } from "./Lively";
-import { Action, Actions, RemoveTool, Stepper } from "./Tools";
+import { Timing } from "./Timing";
+import { Action, Actions, RemoveTool } from "./Tools";
 import { Notice } from "./ui";
 import { useAction } from "./useAction";
-
-const STEP = 0.5;
-const signed = (seconds: number) => (Math.abs(seconds) < 0.05 ? "In time" : `${seconds > 0 ? "+" : "\u2212"}${Math.abs(seconds).toFixed(1)}s`);
 
 /** Fixing the timing of a transcript, or using another file. */
 export function SubtitleOptions({ connection, item, language, transcript, shift, matching, onShift, onMatch, onChange }: {
@@ -41,18 +39,7 @@ export function SubtitleOptions({ connection, item, language, transcript, shift,
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
       {transcript && (
-        <section>
-          <h3 style={{ fontSize: 16, minHeight: 42, display: "flex", alignItems: "center", paddingRight: "var(--close-room, 46px)" }}>Timing</h3>
-          <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
-            <Stepper label="Subtitle timing" less="Show the lines half a second earlier" more="Show the lines half a second later" onLess={() => onShift(shift - STEP)} onMore={() => onShift(shift + STEP)}>{signed(shift)}</Stepper>
-            {/* Beside the stepper when there is room. On a narrow phone it takes a row of its own, laid out like a setting. */}
-            <label className="switch-row" style={{ flex: "1 1 170px", gap: 10, fontSize: 15 }}>
-              Sync by tapping
-              <input type="checkbox" role="switch" className="switch" checked={matching} onChange={(e) => onMatch(e.target.checked)} />
-            </label>
-          </div>
-          {matching && <p style={{ fontSize: 14, color: C.muted, marginTop: 6 }}>Play the video, and tap each line's time as it{"\u00a0"}starts.</p>}
-        </section>
+        <Timing shift={shift} onShift={onShift} matching={matching} onMatch={onMatch} hint={"Play the video, and tap each line's time as it\u00a0starts."} />
       )}
       <section>
         <input ref={picker} type="file" hidden onChange={(e) => { const file = e.target.files?.[0]; if (file) upload(file); e.target.value = ""; }} />

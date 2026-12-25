@@ -19,17 +19,18 @@ import { shares } from "./vocabulary";
 export const WATCHED = `
   SELECT * FROM (
     SELECT CASE WHEN e.media_ref ? 'youtube' THEN 'youtube:' || (e.media_ref->>'youtube') || ':' || e.language
+                WHEN e.media_ref ? 'spotify' THEN 'spotify:' || (e.media_ref->>'spotify') || ':' || e.language
                 ELSE 'media:' || c.id || ':' || (e.media_ref->>c.type) || ':' || e.language END AS media_key,
            e.user_id, e.language, e.title, e.series, e.occurred_at
     FROM entries e LEFT JOIN connections c ON c.id = e.connection_id AND c.enabled AND c.type IN (${LIBRARY_TYPES.map((t) => `'${t}'`).join(", ")})
     WHERE e.status = 'logged' AND EXISTS (SELECT 1 FROM user_languages l WHERE l.user_id = e.user_id AND l.language = e.language)
   ) each_time WHERE media_key IS NOT NULL`;
 
-/** Puts the transcripts that are missing in line. */
+/** Puts the transcripts that are missing in line. Songs are left out: which ones somebody hears is told to LRCLIB only when they open one. */
 export const wantWatched = () => query(
   `INSERT INTO wanted_transcripts (media_key, user_id, wanted_at)
    SELECT DISTINCT ON (media_key) media_key, user_id, occurred_at FROM (${WATCHED}) w
-   WHERE NOT EXISTS (SELECT 1 FROM transcripts t WHERE t.media_key = w.media_key) ORDER BY media_key, occurred_at DESC
+   WHERE NOT starts_with(media_key, 'spotify:') AND NOT EXISTS (SELECT 1 FROM transcripts t WHERE t.media_key = w.media_key) ORDER BY media_key, occurred_at DESC
    ON CONFLICT DO NOTHING`,
 );
 
@@ -49,9 +50,10 @@ const pace = { next: 0, refusals: 0 };
 
 type Wanted = { media_key: string; user_id: string; tries: number };
 
-/** A key as `transcriptKey` and `youtubeTranscript` write it. */
+/** A key as `transcriptKey`, `youtubeTranscript`, and `songKey` write it. */
 export function readKey(key: string) {
   const [kind, ...rest] = key.split(":"), language = rest.pop()!;
+  if (kind === "spotify") return { song: rest[0]!, language };
   return kind === "youtube" ? { youtube: rest.join(":"), language } : { connection: rest[0]!, item: rest.slice(1).join(":"), language };
 }
 
@@ -67,6 +69,7 @@ export async function fetchNextWanted(now = Date.now()): Promise<boolean> {
   if (!next) return false;
   const video = readKey(next.media_key), fromYoutube = "youtube" in video;
   if (fromYoutube) pace.next = now + YOUTUBE_GAP_MS;
+  if ("song" in video) { await done(next.media_key); return true; }
   try {
     const found = "youtube" in video ? await youtubeTranscript(video.youtube!, video.language) : await mediaTranscript({ id: next.user_id }, video.connection!, video.item!, video.language);
     if (fromYoutube) pace.refusals = 0;

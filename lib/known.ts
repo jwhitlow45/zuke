@@ -26,8 +26,9 @@ export type KnownWord = {
 export function videoOf(link: string | null): string | null {
   if (!link || !URL.canParse(link)) return null;
   const { pathname, searchParams } = new URL(link);
-  const [connection, id, book] = [searchParams.get("c"), searchParams.get("id"), searchParams.get("b")];
+  const [connection, id, book, song] = [searchParams.get("c"), searchParams.get("id"), searchParams.get("b"), searchParams.get("s")];
   if (pathname === "/read" && book) return `book/${book}`;
+  if (pathname === "/watch" && song) return `song/${song}`;
   return youtubeIds(link)?.video ?? (pathname === "/watch" && connection && id ? `${connection}/${id}` : null);
 }
 

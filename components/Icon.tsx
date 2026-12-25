@@ -37,6 +37,8 @@ export const ICON = {
   pause: "M9 5.5v13M15 5.5v13",
   /** A loudspeaker, for hearing a sentence. */
   sound: "M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9.2a4 4 0 0 1 0 5.6M18.3 6.5a8 8 0 0 1 0 11",
+  /** Lyrics, and a song without a cover. */
+  song: "M9 17.5V6l10-2v11.5M9 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 15.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z",
   plus: "M12 5v14M5 12h14",
   minus: "M5 12h14",
   /** The same screen with lines of text as the player's subtitles button, so the two read as related. */

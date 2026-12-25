@@ -11,7 +11,7 @@ const policy = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline' https://www.youtube.com${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: https://i.ytimg.com",
+  "img-src 'self' data: https://i.ytimg.com https://i.scdn.co",
   "font-src 'self'",
   `connect-src 'self'${isDev ? " ws:" : ""}`,
   // Browsers other than Safari play a stream by building it up in memory.

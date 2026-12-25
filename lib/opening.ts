@@ -1,4 +1,4 @@
-import { linkName, SPOTIFY_PODCASTS } from "./places";
+import { linkName, SPOTIFY_MUSIC, SPOTIFY_PODCASTS } from "./places";
 
 /** Where an entry opens again: in Zuke's own player, and in the site or app it came from. */
 export type Opening = { zuke: string | null; site: { name: string; url: string } | null };
@@ -43,6 +43,7 @@ export function opening(entry: OpenFrom): Opening {
   const c = entry.connection;
   const zuke =
     kind === "youtube" && id ? `/watch?v=${encodeURIComponent(id)}`
+    : kind === "spotify" && id && entry.library === SPOTIFY_MUSIC ? `/watch?s=${encodeURIComponent(id)}`
     : kind === "book" && id ? `/read?b=${encodeURIComponent(id)}`
     : id && c && c.type === kind && LIBRARIES.includes(kind!) ? `/watch?${new URLSearchParams({ c: c.id, id })}`
     : null;

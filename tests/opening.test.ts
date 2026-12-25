@@ -29,6 +29,8 @@ describe("where an entry opens", () => {
   });
   it("opens Spotify and WaniKani without a stored link", () => {
     assert.deepEqual(opening(entry({ source: "spotify", library: "Spotify (Podcasts)", media_ref: { spotify: "e1" } })).site, { name: "Spotify", url: "https://open.spotify.com/episode/e1" });
+    assert.equal(opening(entry({ source: "spotify", library: "Spotify (Podcasts)", media_ref: { spotify: "e1" } })).zuke, null);
+    assert.equal(opening(entry({ source: "spotify", library: "Spotify (Music)", media_ref: { spotify: "s1" } })).zuke, "/watch?s=s1", "a song has lyrics to show");
     assert.deepEqual(opening(entry({ source: "wanikani" })).site?.name, "WaniKani");
     assert.deepEqual(opening(entry({ source: "anki" })), { zuke: null, site: null });
   });

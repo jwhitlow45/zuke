@@ -37,7 +37,7 @@ import { furiganaOf } from "@/lib/furigana";
 import { whereSaid } from "@/lib/said";
 import { sayKnown, vocabulary } from "@/lib/vocabulary";
 import { sharesOf } from "@/lib/wanted";
-import { youtubeTranscript } from "@/lib/transcripts";
+import { jump, shiftLyrics, songLyrics, songNow, songPlaying, videoTranscript } from "@/lib/songs";
 import { AudioPending, audioOf, audioReply } from "@/lib/clips";
 import { highlightWord, knownWords, listWords, removeWord, saveWord, sendWordsNow } from "@/lib/words";
 import { fromPage, settleSound, wordCard } from "@/lib/wordCard";
@@ -264,6 +264,10 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       return json({ updated: await resolve(user.id, body) });
     case "watch":
       return json(await fromOutside(recordWatching(user, body)));
+    case "song":
+      if (id !== "jump") return notFound();
+      await fromOutside(jump(user.id, body.to));
+      return ok();
     case "shares":
       return json({ shares: await sharesOf(user, body.videos, body.soon) });
     case "vocabulary":
@@ -456,7 +460,8 @@ async function changeTranscript(what: string | undefined, req: NextRequest, user
     case "reset":
       return json({ transcript: await fromOutside(resetSubtitles(user, value("c"), value("id"), language)) });
     case "shift":
-      await shiftSubtitles(user, value("c"), value("id"), language, Number(body!.shift));
+      if (body!.s || body!.v) await shiftLyrics(body!.s ? { song: value("s") } : { video: value("v") }, language, Number(body!.shift));
+      else await shiftSubtitles(user, value("c"), value("id"), language, Number(body!.shift));
       return ok();
     default:
       return notFound();
@@ -620,13 +625,19 @@ export async function GET(req: NextRequest, { params }: Context) {
         const language = normalizeLanguage(search.get("language"));
         if (!language) throw new InvalidInput("Choose a language.");
         const connection = search.get("c");
-        return json({ transcript: await fromOutside(connection ? mediaTranscript(user, connection, search.get("id") ?? "", language) : youtubeTranscript(search.get("video") ?? "", language)) });
+        return json({ transcript: await fromOutside(connection ? mediaTranscript(user, connection, search.get("id") ?? "", language) : videoTranscript(search.get("video") ?? "", language)) });
       }
       case "vocabulary": {
-        const connection = search.get("c"), book = search.get("book");
+        const connection = search.get("c"), book = search.get("book"), song = search.get("s");
         if (book) return json({ words: await vocabulary(user.id, { book, chapter: Number(search.get("chapter")) || 0 }) });
+        if (song) return json({ words: await vocabulary(user.id, { song }) });
         return json({ words: await vocabulary(user.id, connection ? { connection, item: search.get("id") ?? "" } : { youtube: search.get("video") ?? "" }) });
       }
+      case "song":
+        if (!route[1]) return json({ song: await songPlaying(user.id) });
+        if (route[1] === "now") return json(await songNow(user.id));
+        if (route[1] === "lyrics") return json(await fromOutside(songLyrics(user.id, search.get("s") ?? "")));
+        return notFound();
       case "subtitles":
         return json({ files: await fromOutside(subtitleChoices(user, search.get("c") ?? "", search.get("id") ?? "")) });
       case "library":

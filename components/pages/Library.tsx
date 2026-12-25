@@ -23,6 +23,7 @@ import { ICON } from "../Icon";
 import { Action, Tool } from "../Tools";
 import { Card, Notice } from "../ui";
 import { closeCorner, inCorner, useWhere } from "../Stage";
+import { useShift } from "../Timing";
 import { inSystemWindow, onSystemWindow, toggleSystemWindow } from "../systemWindow";
 import { screenOf, useLockedSound, useNowPlaying } from "../useLockedSound";
 import { KEEP_HIDDEN, newSession, useViewing } from "../useViewing";
@@ -147,7 +148,7 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
   const id = `${connection}:${item.id}`;
   // The audio it was last watched with. Read while drawing, which is safe because the stage only exists in the browser.
   const [chosen, setChosen] = useState(() => { const kept = audio.findIndex((a) => a.id === placeIn(id)?.audio); return kept >= 0 ? kept : viewing.chosen; });
-  const track = audio[chosen]!;
+  const track = audio[chosen]!, language = track.language;
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef("");
   const loaded = useRef(false);
@@ -156,7 +157,7 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
   const [transcriptError, setTranscriptError] = useState<string | null>(null);
   const [restarts, setRestarts] = useState(0);
 
-  const [shift, setShift] = useState(0);
+  const { shift, lines, change: changeShift } = useShift(transcript, { c: connection, id: item.id });
   const [matching, setMatching] = useState(false);
 
   // Whether to carry on playing once a new stream is ready, after changing the audio or losing the old one.
@@ -357,35 +358,11 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
     return () => { stop(); clearTimeout(closing); if (inSystemWindow(el)) toggleSystemWindow(el); };
   }, [controls]);
 
-  const language = track.language;
-  const show = (t: Transcript | null) => { setTranscript(t); setShift(t?.shift ?? 0); };
-  /** A change of timing on its way to the server, sent once the tapping stops. */
-  const unsaved = useRef<{ timer: ReturnType<typeof setTimeout>; body: object } | null>(null);
-  const changeShift = (to: number) => {
-    const next = Math.round(to * 10) / 10;
-    setShift(next);
-    clearTimeout(unsaved.current?.timer);
-    const body = { c: connection, id: item.id, language, shift: next };
-    unsaved.current = { body, timer: setTimeout(() => { unsaved.current = null; void api("transcript/shift", { body }).catch(() => {}); }, 600) };
-  };
-  useEffect(() => {
-    const leave = () => {
-      if (!unsaved.current) return;
-      clearTimeout(unsaved.current.timer);
-      beacon("transcript/shift", unsaved.current.body);
-      unsaved.current = null;
-    };
-    // Closing a tab and closing an app on a phone each send only one of these.
-    window.addEventListener("pagehide", leave);
-    document.addEventListener("visibilitychange", leave);
-    return () => { window.removeEventListener("pagehide", leave); document.removeEventListener("visibilitychange", leave); leave(); };
-  }, []);
-  const lines = useMemo(() => (shift ? transcript?.lines.map((l) => ({ ...l, start: Math.max(0, l.start + shift), end: Math.max(0, l.end + shift) })) : transcript?.lines) ?? null, [transcript, shift]);
   useEffect(() => {
     setTranscript(undefined);
     setTranscriptError(null);
     let gone = false;
-    api<{ transcript: Transcript | null }>(`transcript?c=${connection}&id=${item.id}&language=${language}`).then((r) => { if (!gone) show(r.transcript); }, (err: Error) => { if (!gone) { setTranscript(null); setTranscriptError(err.message); } });
+    api<{ transcript: Transcript | null }>(`transcript?c=${connection}&id=${item.id}&language=${language}`).then((r) => { if (!gone) setTranscript(r.transcript); }, (err: Error) => { if (!gone) { setTranscript(null); setTranscriptError(err.message); } });
     return () => { gone = true; };
   }, [connection, item.id, language]);
 
@@ -429,7 +406,7 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
       lines={transcript === undefined ? undefined : lines}
       missing={(open) => <>{transcriptError ?? `This has no ${languageName(language)} subtitles.`} <button type="button" className="link" onClick={open}>Add{"\u00a0"}some</button></>}
       words={language === "ja" ? `c=${connection}&id=${item.id}` : undefined}
-      options={<SubtitleOptions connection={connection} item={item.id} language={language} transcript={transcript ?? null} shift={shift} matching={matching} onShift={changeShift} onMatch={setMatching} onChange={(t) => { show(t); setTranscriptError(null); }} />}
+      options={<SubtitleOptions connection={connection} item={item.id} language={language} transcript={transcript ?? null} shift={shift} matching={matching} onShift={changeShift} onMatch={setMatching} onChange={(t) => { setTranscript(t); setTranscriptError(null); }} />}
       onOptionsClose={() => setMatching(false)}
       language={language} position={position} playing={playing} controls={controls} cite={cite} heard={heard} corner={{ title: name, href: `/watch?c=${connection}&id=${item.id}`, elsewhere }}
     />

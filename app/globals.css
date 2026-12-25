@@ -448,6 +448,19 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
 .watch[data-lookup]:not([data-leaving]) { --shown: calc(var(--sheet) - var(--pulled)); transition: --shown .18s ease-out; }
 .watch[data-lookup][data-pulled] { transition: none; }
 .watch > section { flex: 1 1 0; min-height: 150px; display: flex; flex-direction: column; }
+/* What stands in place of the video for a song, on two lines beside its cover. */
+.song-head { display: flex; align-items: center; }
+.song-head > .album { margin: 0 10px 0 4px; }
+.watch[data-song] .transcript-head { min-height: 44px; }
+.song-by { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; color: var(--muted); font-size: 14px; }
+.song-by > [role="status"] { flex: none; max-width: 65%; }
+.song-by .action { margin-block: -10px; }
+.album { display: grid; place-items: center; flex: none; border-radius: 8px; overflow: hidden; background: var(--sunken); color: var(--muted); }
+.album > img { display: block; object-fit: cover; }
+.song-row { display: flex; align-items: center; gap: 12px; min-height: 52px; }
+/* Closed, it takes no room at all: the space above it opens with it. */
+.song-fold { --above: 12px; margin-top: calc(-1 * var(--above)); }
+.song-fold > div > div { padding-top: var(--above); }
 .watch-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; flex: none; }
 
 /*
@@ -748,7 +761,8 @@ html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bot
 .line { display: grid; grid-template-columns: var(--time) minmax(0, 1fr); gap: 6px; padding: 5px 8px 5px 0; border-radius: 10px; }
 .line[data-current] { background: var(--accent-wash); }
 /* As tall as one row of text, so the time sits level with the first one at every size. */
-.line > button { height: calc(var(--size) * 1.65); border: 0; padding: 0; background: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.line > :is(button, time) { display: grid; place-items: center; height: calc(var(--size) * 1.65); border: 0; padding: 0; background: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.transcript[data-untimed] > .line { grid-template-columns: minmax(0, 1fr); padding-left: 8px; }
 .line > p { font-size: var(--size); line-height: 1.65; line-break: strict; }
 .sheet { position: fixed; inset: auto 0 0; z-index: 20; display: grid; grid-template-rows: auto minmax(0, 1fr); height: var(--sheet); background: var(--surface); border-top: 1px solid var(--line-strong); border-radius: 22px 22px 0 0; box-shadow: 0 -6px 30px rgb(0 0 0 / .18); animation: sheet-in .18s ease-out; }
 .sheet[data-tall] { height: var(--tall); }
@@ -936,6 +950,7 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
   .before-stage { padding-bottom: 0; }
   .stage { padding-top: 0; padding-bottom: calc(24px + var(--safe-bottom)); }
   .columns { gap: 16px; }
+  .song-fold { --above: 16px; }
   .topbar { display: flex; }
   .tabbar { display: none; }
   .columns.two, .columns.lead, .recap { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -981,6 +996,9 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
   .book[data-kind="manga"] { --border: 0; --round: 0px; }
   .sheet { position: relative; z-index: 0; height: auto; min-height: 0; border: 1px solid var(--line-strong); border-radius: 18px; box-shadow: none; animation: none; }
   .grabber { height: 8px; visibility: hidden; }
+  /* Nothing to look at beside the lyrics but what song it is, and a word looked up. */
+  .watch[data-song] { grid-template-columns: 340px minmax(0, 1fr); }
+  .watch[data-song] > .watch-main { grid-template-rows: auto minmax(0, 1fr); }
   .sheet .sheet-close { top: 8px; }
   /* Filters in the middle of a computer screen have no grabber to swipe, so they get a way out. Clear moves aside for it. */
   .over:has(.filters) .sheet-close { display: grid; top: 13px; }

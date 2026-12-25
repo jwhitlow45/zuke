@@ -13,7 +13,7 @@ It watches what you play on Plex, Jellyfin, Emby, Spotify, the YouTube app on yo
 - **Any language**, and several at once, each with its own daily goal.
 - **Wrong audio tags handled.** Anime is often tagged English when the audio is Japanese. Zuke notices, asks once, and remembers the answer for the show or the whole library. Real dubs are still skipped.
 - **Subtitles recorded.** Japanese audio with English subtitles counts in full, and the dashboard shows the split. When a source does not say which subtitles were on, Zuke asks. That can be turned off.
-- **Watch inside Zuke.** Play YouTube, or your own Plex, Jellyfin, and Emby library, beside a transcript that follows along. Tap a word to look it up. For Japanese, the ending is explained piece by piece, and a table has the word's other forms. A particle shows the meaning it has in the sentence first, where the grammar settles it. The video plays on in a corner while you use the rest of Zuke.
+- **Watch inside Zuke.** Play YouTube, or your own Plex, Jellyfin, and Emby library, beside a transcript that follows along. Tap a word to look it up. For Japanese, the ending is explained piece by piece, and a table has the word's other forms. A particle shows the meaning it has in the sentence first, where the grammar settles it. The video plays on in a corner while you use the rest of Zuke. Songs that play in Spotify show their lyrics the same way.
 - **Read inside Zuke.** Add novels as EPUB or plain text, and manga with the text Mokuro found in it. The same taps look words up, and the time and characters you read log themselves.
 - **Save words with their sentence**, send them to Anki, jpdb, or Mochi, and manage the decks there. From your own Plex, Jellyfin, or Emby, a card in Anki or Mochi has the audio of the sentence too.
 - **Several people**, with two-factor codes for servers open to the internet.
@@ -154,6 +154,12 @@ The button with two letters holds the options: text size, furigana over the kanj
 For Japanese, the ring shows how many of the words said you know, in percent. Tap it for the ones you do not, the most frequent first, and mark or save them there. Zuke knows a word from Anki once its card has 3 days between reviews, from WaniKani at Guru, and from you when you tick it. Furigana can be left off the words you know.
 
 Tap a word on the Saved words page to find every other time it was said in what you watched, each a tap away from playing. For that, Zuke gets the transcripts of videos you watched elsewhere too, one YouTube video every few minutes so that YouTube does not turn it away. Pictures on the Library page show how much of a video you know.
+
+### Lyrics
+
+While a song plays in Spotify, it is on the Library page. Open it there, or an earlier one from History, and its lyrics follow along. Spotify plays on in its own app, on any device, and the page goes on with the next song by itself. Words work as in a transcript. Tap the time beside a line to go there, which Spotify allows only with Premium. If you connected Spotify before Zuke could do this, sign in to it again under Sources. Songs still count only through the Spotify connection, so an open page adds no time.
+
+The lyrics come from [LRCLIB](https://lrclib.net), where people share them. Zuke brings none of its own. They can be missing or wrong, and some have no times, so they do not follow the song. Zuke asks LRCLIB only when somebody opens a song. It sends the title, artist, and length, and keeps the answer. If there are none, it asks again after a month. Music videos on YouTube get lyrics the same way, in place of automatic captions, if the video is as long as the song. Lines that come too early or too late can be shifted by hand.
 
 ### Books and manga
 

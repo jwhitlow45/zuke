@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { Episodes, LibraryWatch } from "@/components/pages/Library";
 import { Unanswered } from "@/components/pages/Unanswered";
+import { SongReader } from "@/components/pages/Song";
 import { Watch, WatchHome, WatchList } from "@/components/pages/Watch";
 import { Shell } from "@/components/Shell";
 import { OnStage } from "@/components/Stage";
@@ -10,16 +11,17 @@ import { one, query } from "@/lib/db";
 import { episodes, listLibraries, viewing } from "@/lib/media";
 import { explainError } from "@/lib/net";
 import { requireUser } from "@/lib/session";
+import { songById, songPlaying } from "@/lib/songs";
 import type { User } from "@/lib/auth";
 import { lookupVideo, namedVideo } from "@/lib/youtube";
 import { pageForLink, startSeconds } from "@/lib/youtubeIds";
 import { youtubeBackground } from "@/lib/youtubeSound";
 import { readParams } from "@/lib/params";
 
-const KNOWN = ["v", "t", "url", "c", "id", "show", "q"] as const;
+const KNOWN = ["v", "t", "url", "c", "id", "show", "q", "s", "now"] as const;
 
 async function listed(user: User) {
-  const [recent, books, words, libraries] = await Promise.all([
+  const [recent, books, words, libraries, song] = await Promise.all([
     query<{ video: string; title: string; series: string | null }>(
       `SELECT video, title, series FROM (
          SELECT DISTINCT ON (media_ref->>'youtube') media_ref->>'youtube' AS video, title, series, occurred_at FROM entries
@@ -30,13 +32,14 @@ async function listed(user: User) {
     listBooks(user.id),
     one<{ n: number }>("SELECT count(*)::int AS n FROM saved_words WHERE user_id = $1", [user.id]),
     listLibraries(user.id),
+    songPlaying(user.id),
   ]);
-  return { recent, books, words: words?.n ?? 0, libraries: libraries.length };
+  return { song, recent, books, words: words?.n ?? 0, libraries: libraries.length };
 }
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const search = await readParams(searchParams);
-  const { v: id, t, url, c, id: item, show, q } = search;
+  const { v: id, t, url, c, id: item, show, q, s, now } = search;
   // For phone shortcuts and scripts, which have a link and not an id.
   const linked = typeof url === "string" ? pageForLink(url) : null;
   const user = await requireUser({ returnTo: linked ?? `/watch?${new URLSearchParams(KNOWN.flatMap((key) => (typeof search[key] === "string" ? [[key, search[key]]] : [])))}` });
@@ -57,6 +60,17 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         </Shell>
       );
     }
+  }
+  if (s) {
+    let problem: string | null = null;
+    const song = await songById(user.id, s).catch((err: unknown) => { problem = explainError(err); return null; });
+    if (!song) return <Shell user={user}><PageTitle back="/watch">Library</PageTitle><Card><Empty>{problem ? `This could not be opened. ${problem}` : `Spotify has no details for that\u00a0song.`}</Empty></Card></Shell>;
+    return (
+      <Shell user={user} beneath={<WatchList {...await listed(user)} search="" />}>
+        {/* One stage for all songs, so that going on with the next one builds nothing anew. */}
+        <OnStage id="song"><SongReader song={song} follows={now === "1"} language={user.languages[0]!.language} startAt={startSeconds(t)} /></OnStage>
+      </Shell>
+    );
   }
   if (!id) return <Shell user={user}><WatchHome {...await listed(user)} search={(q ?? "").slice(0, 100)} /></Shell>;
   let refused = false;

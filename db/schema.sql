@@ -303,6 +303,12 @@ ALTER TABLE transcripts ADD COLUMN IF NOT EXISTS origin TEXT;
 -- Seconds to add to every line, set by hand.
 ALTER TABLE transcripts ADD COLUMN IF NOT EXISTS shift REAL NOT NULL DEFAULT 0;
 
+-- Songs and music videos nobody has shared the words of, so that opening one again does not ask again for weeks.
+CREATE TABLE IF NOT EXISTS missing_lyrics (
+  media_key TEXT PRIMARY KEY,
+  asked_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- JMdict, loaded by the worker. `terms` holds every spelling and reading, which
 -- is what a lookup searches.
 CREATE TABLE IF NOT EXISTS dictionary_entries (

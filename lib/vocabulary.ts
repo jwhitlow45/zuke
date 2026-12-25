@@ -158,11 +158,11 @@ const KNOWN = `COALESCE(
 export type VocabularyWord = Said & { known: boolean };
 
 /** The words of one video, or null when it has no transcript yet. Those of a chapter are null until the worker has listed them, since a long one takes up to a minute. */
-export async function vocabulary(userId: string, video: { youtube: string } | { connection: string; item: string } | { book: string; chapter: number }): Promise<VocabularyWord[] | null> {
+export async function vocabulary(userId: string, video: { youtube: string } | { song: string } | { connection: string; item: string } | { book: string; chapter: number }): Promise<VocabularyWord[] | null> {
   // Whoever cannot open the server cannot see what is on it either.
   if ("connection" in video) await openLibrary(userId, video.connection);
   if ("book" in video && !(await one("SELECT 1 FROM books WHERE id::text = $1 AND user_id = $2 AND language = 'ja'", [video.book, userId]))) return null;
-  const key = "youtube" in video ? `youtube:${video.youtube}:ja` : "book" in video ? chapterKey(video.book, video.chapter) : transcriptKey(video.connection, video.item, "ja");
+  const key = "youtube" in video ? `youtube:${video.youtube}:ja` : "song" in video ? `spotify:${video.song}:ja` : "book" in video ? chapterKey(video.book, video.chapter) : transcriptKey(video.connection, video.item, "ja");
   if (!(await dictionaryReady("ja"))) return null;
   if (!("book" in video)) await prepareVocabulary(key);
   if (!(await isMade(key))) return null;

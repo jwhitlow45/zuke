@@ -232,6 +232,8 @@ async function cleanUp() {
   await forgetTranscripts();
   await forgetVocabularies();
   await forgetWanted();
+  // Somebody may have shared the words by now.
+  await query("DELETE FROM missing_lyrics WHERE asked_at < now() - interval '30 days'");
   await forgetClips();
   await clearUploads();
 }

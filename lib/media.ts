@@ -12,7 +12,7 @@ import * as jimaku from "./sources/jimaku";
 import { join, str, type Connection, type Library, type LibraryItem, type LibraryVideo, type Playback } from "./sources/types";
 import { steady } from "./steady";
 import { decodeSubtitles, readSubtitles } from "./subtitles";
-import type { Line, Transcript } from "./transcripts";
+import { saveTranscript, type Line, type Transcript } from "./transcripts";
 
 /**
  * Videos from a media server, played inside Zuke.
@@ -276,15 +276,6 @@ async function fetchShared(shared: Connection, { connection, library }: Opened, 
     if (!reference && item.seconds && end < item.seconds + 90 && end > item.seconds * 0.6) fallback ??= { lines, origin: file.name };
   }
   return fallback;
-}
-
-async function saveTranscript(key: string, language: string, { lines, origin }: Found): Promise<Transcript> {
-  await query(
-    `INSERT INTO transcripts (media_key, language, automatic, lines, origin) VALUES ($1, $2, false, $3, $4)
-     ON CONFLICT (media_key) DO UPDATE SET lines = EXCLUDED.lines, origin = EXCLUDED.origin, shift = 0, fetched_at = now()`,
-    [key, language, JSON.stringify(lines), origin?.slice(0, 200) ?? null],
-  );
-  return { language, automatic: false, lines, origin, shift: 0 };
 }
 
 /** Other files to choose from. Null when nothing is connected that could offer any. */

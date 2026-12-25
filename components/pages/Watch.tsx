@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BookTile } from "@/lib/books";
+import type { Song } from "@/lib/songs";
 import { plural } from "@/lib/format";
 import { languageName } from "@/lib/languages";
 import { C } from "@/lib/theme";
@@ -11,11 +12,13 @@ import type { Line, Transcript } from "@/lib/transcripts";
 import { findLink, pageForLink, youtubeIds } from "@/lib/youtubeIds";
 import { api } from "../api";
 import { Back } from "../Back";
+import { LyricsOptions } from "../LyricsOptions";
 import { putAway } from "../places";
 import { Reader } from "../Reader";
 import { Share, useShares } from "../shares";
 import { FullScreenButton } from "../Screen";
 import { clearStage, inCorner, useInCorner, useWhere } from "../Stage";
+import { useShift } from "../Timing";
 import { ICON } from "../Icon";
 import { Action } from "../Tools";
 import { Card, Notice, PageTitle } from "../ui";
@@ -25,6 +28,7 @@ import { useViewing } from "../useViewing";
 import { ViewingStatus } from "../ViewingStatus";
 import { Books } from "./Books";
 import { Shelves } from "./Library";
+import { SongPlaying } from "./Song";
 
 /** The part of YouTube's player API used here. The player exists before the rest of its methods do. */
 type Player = { destroy(): void } & Partial<{ getCurrentTime(): number; getDuration(): number; getPlayerState(): number; seekTo(seconds: number, allowAhead: boolean): void; playVideo(): void; pauseVideo(): void; isMuted(): boolean; getPlaybackRate(): number }>;
@@ -59,6 +63,10 @@ export function Watch({ videoId, title, channel, language, tracked, startAt, bac
   const [problem, setProblem] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<Transcript | null | undefined>(undefined);
   const [transcriptError, setTranscriptError] = useState<string | null>(null);
+  const { shift, lines, change: changeShift } = useShift(transcript, { v: videoId });
+  const [matching, setMatching] = useState(false);
+  // Tapping a line while matching says "this is being sung now", and moves every line by the difference.
+  const match = useRef<((line: number) => void) | null>(null);
 
   const jump = useRef<(to: number) => void>(() => {});
   /** Asked to play, and not heard back yet. The player may not even have loaded. */
@@ -111,7 +119,11 @@ export function Watch({ videoId, title, channel, language, tracked, startAt, bac
     };
     return {
       go,
-      seek: (to: number) => { go(to); play(); },
+      seek: (to: number, line?: number) => {
+        if (match.current && line !== undefined) return match.current(line);
+        go(to);
+        play();
+      },
       play,
       pause: () => { starting.current = false; sound.pause(); player.current?.pauseVideo?.(); },
       wanted: () => { const el = sound.element(); return el ? !el.paused && !el.ended : starting.current || state() === PLAYING || state() === BUFFERING; },
@@ -127,6 +139,7 @@ export function Watch({ videoId, title, channel, language, tracked, startAt, bac
   const { playing, setPlaying, position, move, place } = viewing;
   jump.current = move;
   setHeard.current = setPlaying;
+  match.current = matching ? (line) => { changeShift((controls.time() ?? 0) - transcript!.lines[line]!.start); setMatching(false); } : null;
 
   useEffect(() => {
     if (!background || ready || !playing || asked >= ASK_AT_MOST || !isPhone()) return;
@@ -201,16 +214,18 @@ export function Watch({ videoId, title, channel, language, tracked, startAt, bac
           </div>
         </>
       }
-      lines={transcript === undefined ? undefined : (transcript?.lines ?? null)}
+      lines={transcript === undefined ? undefined : lines}
       missing={() => transcriptError ?? `This video has no ${languageName(language)} transcript.`}
-      note={transcript?.automatic ? "Automatic" : undefined} automatic={transcript?.automatic}
+      note={transcript?.automatic ? "Automatic" : transcript?.origin ? "Lyrics" : undefined} automatic={transcript?.automatic}
       words={language === "ja" ? `video=${videoId}` : undefined}
+      options={transcript?.origin && <LyricsOptions transcript={transcript} shift={shift} onShift={changeShift} matching={matching} onMatch={setMatching} hint={"Play the video, and tap each line's time as it\u00a0starts."} />}
+      onOptionsClose={() => setMatching(false)}
       language={language} position={position} playing={playing} controls={controls} cite={cite} heard={heard} corner={{ title, href: `/watch?v=${videoId}` }}
     />
   );
 }
 
-type Listed = { recent: { video: string; title: string; series: string | null }[]; books: BookTile[]; words: number; libraries: number; search: string };
+type Listed = { song: Song | null; recent: { video: string; title: string; series: string | null }[]; books: BookTile[]; words: number; libraries: number; search: string };
 
 /** The Library page itself. Being here puts an open video away, unless it went on in the corner. */
 export function WatchHome(listed: Listed) {
@@ -221,7 +236,7 @@ export function WatchHome(listed: Listed) {
 }
 
 /** What is on the Library page, which also shows from under a video as it is pulled down. */
-export function WatchList({ recent, books, words, libraries, search }: Listed) {
+export function WatchList({ song, recent, books, words, libraries, search }: Listed) {
   const router = useRouter();
   const [text, setText] = useState(search);
   useEffect(() => setText(search), [search]);
@@ -245,6 +260,7 @@ export function WatchList({ recent, books, words, libraries, search }: Listed) {
             {error && <Notice tone="error">{error}</Notice>}
           </form>
         </Card>
+        {!search && <SongPlaying first={song} />}
         {libraries > 0 && <Shelves search={search} several={libraries > 1} />}
         {!search && books.length > 0 && <Books books={books} />}
         {!search && recent.length > 0 && (

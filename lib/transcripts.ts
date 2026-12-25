@@ -47,10 +47,20 @@ export function chooseTrack(written: CaptionFiles, automatic: CaptionFiles, lang
   return spoken ? { url: spoken, automatic: true } : null;
 }
 
+/** Keeps lines that did not come with the video, in place of any it had. */
+export async function saveTranscript(key: string, language: string, { lines, origin }: { lines: Line[]; origin: string | null }): Promise<Transcript> {
+  await query(
+    `INSERT INTO transcripts (media_key, language, automatic, lines, origin) VALUES ($1, $2, false, $3, $4)
+     ON CONFLICT (media_key) DO UPDATE SET automatic = false, lines = EXCLUDED.lines, origin = EXCLUDED.origin, shift = 0, fetched_at = now()`,
+    [key, language, JSON.stringify(lines), origin?.slice(0, 200) ?? null],
+  );
+  return { language, automatic: false, lines, origin, shift: 0 };
+}
+
 export async function youtubeTranscript(videoId: string, language: string): Promise<Transcript | null> {
   if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) throw new InvalidInput("That is not a YouTube video.");
   const key = `youtube:${videoId}:${language}`;
-  const saved = await one<Transcript>("SELECT language, automatic, lines FROM transcripts WHERE media_key = $1", [key]);
+  const saved = await one<Transcript>("SELECT language, automatic, lines, origin, shift FROM transcripts WHERE media_key = $1", [key]);
   if (saved) return saved;
 
   const info = await videoInfo(videoId);

@@ -19,6 +19,9 @@ export function lineAt(lines: Line[], now: number): number {
   return last;
 }
 
+/** Lyrics that nobody has timed have lines that all begin and end at zero. */
+export const isTimed = (lines: Pick<Line, "end">[]) => lines.some((l) => l.end > 0);
+
 const clock = (text: string): number => {
   const [, h, m, s, part] = /(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:[.,](\d{1,3}))?/.exec(text) ?? [];
   return s === undefined ? Number.NaN : Number(h ?? 0) * 3600 + Number(m) * 60 + Number(s) + Number(`0.${part ?? 0}`);

@@ -88,8 +88,8 @@ function SaidElsewhere({ word: w }: { word: WordView }) {
               {v.lines.map((l) => (
                 <li key={l.at}>
                   {/* A moment early, so the line does not begin before the sound does. */}
-                  <Link href={v.written ? `${v.url}&p=${l.at}` : `${v.url}&t=${Math.max(0, Math.floor(l.at) - 1)}s`} className="tap-row said-line" data-written={(v.written && l.page === undefined) || undefined}>
-                    {(!v.written || l.page !== undefined) && <span style={{ fontSize: 13, color: C.muted, fontVariantNumeric: "tabular-nums" }}>{v.written ? `p.\u00a0${l.page! + 1}` : clock(l.at)}</span>}
+                  <Link href={v.written ? `${v.url}&p=${l.at}` : v.timeless ? v.url : `${v.url}&t=${Math.max(0, Math.floor(l.at) - 1)}s`} className="tap-row said-line" data-written={(v.written && l.page === undefined) || v.timeless}>
+                    {(v.written ? l.page !== undefined : !v.timeless) && <span style={{ fontSize: 13, color: C.muted, fontVariantNumeric: "tabular-nums" }}>{v.written ? `p.\u00a0${l.page! + 1}` : clock(l.at)}</span>}
                     <span lang={w.language} style={{ fontSize: 16 }}>{l.text.slice(0, l.from)}<mark style={{ background: "none", color: C.accent, fontWeight: 600 }}>{l.text.slice(l.from, l.from + l.length)}</mark>{l.text.slice(l.from + l.length)}</span>
                   </Link>
                 </li>
@@ -121,6 +121,7 @@ function Row({ word: w, showLanguage, phone, deckName }: { word: WordView; showL
   };
   // Zuke can have another address by now than when the word was saved.
   const inBook = /^https?:\/\/[^/]+(\/read\?b=.+)/.exec(w.url ?? "")?.[1];
+  const inSong = /^https?:\/\/[^/]+(\/watch\?s=.+)/.exec(w.url ?? "")?.[1];
   const failed = w.sent.find((s) => s.error);
   const done = w.sent.filter((s) => !s.error).map((s) => s.name);
   // The deck says more than the app, when there is only one of each.
@@ -152,7 +153,7 @@ function Row({ word: w, showLanguage, phone, deckName }: { word: WordView; showL
           <RemoveTool ask={done.length > 0} disabled={busy} onAsk={setRemoving} onRemove={() => void run(async () => { await api(`words/${w.id}`, { method: "DELETE" }); router.refresh(); })} />
         </>}
       >
-        {inBook ? <Action icon={ICON.book} href={inBook}>Read again</Action> : w.url && <Action icon={ICON.play} href={w.url.replace("https://www.youtube.com/watch?v=", "/watch?v=")}>Watch again</Action>}
+        {inBook ? <Action icon={ICON.book} href={inBook}>Read again</Action> : inSong ? <Action icon={ICON.song} href={inSong}>See lyrics</Action> : w.url && <Action icon={ICON.play} href={w.url.replace("https://www.youtube.com/watch?v=", "/watch?v=")}>Watch again</Action>}
         {/* Only while no app has its card, or this would make a second one. */}
         {phone === "ios" && done.length === 0 && <Action icon={ICON.plus} href={ankiMobile(w)}>AnkiMobile</Action>}
       </Actions>

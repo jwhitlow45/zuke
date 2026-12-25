@@ -19,6 +19,8 @@ export type Video = {
   language: string | null;
   /** A weaker guess, used only to decide whether to ask the user. */
   likelyLanguage: string | null;
+  /** Whether whoever uploaded it filed it under music. */
+  music?: boolean;
 };
 
 type CaptionTrack = { languageCode: string; kind?: string };
@@ -28,6 +30,7 @@ type PlayerResponse = {
   captions?: { playerCaptionsTracklistRenderer?: { captionTracks?: CaptionTrack[] } };
   /** Names the audio of videos that come in several languages, such as "en-US.4". The number says how it was made. */
   streamingData?: { adaptiveFormats?: { audioTrack?: { id?: string } }[] };
+  microformat?: { playerMicroformatRenderer?: { category?: string } };
 };
 
 /** YouTube would not say, which is no news about the video. Asking again later can work. `now` is false when it asks for fewer questions, or for proof of being human. */
@@ -71,10 +74,11 @@ export function readPlayerResponse(html: string): Video | null {
     seconds: Number(details.lengthSeconds) || 0,
     language: heard ?? agreed,
     likelyLanguage: script ?? (written.length === 1 ? written[0]! : null),
+    music: player.microformat?.playerMicroformatRenderer?.category === "Music",
   };
 }
 
-type ApiVideo = { snippet: { title: string; channelTitle: string; defaultAudioLanguage?: string }; contentDetails: { duration?: string } };
+type ApiVideo = { snippet: { title: string; channelTitle: string; defaultAudioLanguage?: string; categoryId?: string }; contentDetails: { duration?: string } };
 
 export function isoDurationSeconds(value: string | undefined): number {
   const m = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(value ?? "");
@@ -97,6 +101,7 @@ async function viaApi(id: string): Promise<Video | null | undefined> {
     seconds: isoDurationSeconds(item.contentDetails.duration),
     language: normalizeLanguage(item.snippet.defaultAudioLanguage),
     likelyLanguage: languageOfScript(item.snippet.title) ?? languageOfScript(item.snippet.channelTitle),
+    music: item.snippet.categoryId === "10",
   };
 }
 
