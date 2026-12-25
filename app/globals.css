@@ -433,14 +433,11 @@ legend { padding: 0; }
 .shelf .slosh { display: none; }
 /* Badges earned, one pile for each kind. Those underneath look out on both sides. */
 .piles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-inline: -6px; }
-.pile { display: grid; justify-items: center; align-content: start; min-width: 0; padding: 8px 2px 10px; border: 0; border-radius: 14px; background: none; color: var(--muted); font-size: 13px; line-height: 1.3; transition: background .2s, transform .22s var(--spring); -webkit-tap-highlight-color: transparent; }
-.pile[aria-expanded="true"] { background: var(--sunken); }
+.pile { display: grid; justify-items: center; align-content: start; min-width: 0; padding: 8px 2px 10px; border: 0; border-radius: 14px; background: none; color: var(--muted); font-size: 13px; line-height: 1.3; transition: opacity .2s, transform .35s var(--spring); -webkit-tap-highlight-color: transparent; }
 .pile:not(:disabled):active { transform: scale(.97); }
 .pile:disabled { opacity: 1; }
 .pile > strong { display: inline-flex; align-items: center; gap: 3px; margin-top: 4px; color: var(--text); font-size: 15px; }
 .pile > strong > .row-mark { width: 16px; height: 16px; margin-right: -6px; }
-.pile[aria-expanded="true"] .row-mark { rotate: 180deg; }
-.pile .row-mark { transition: rotate var(--fold); }
 .pile-badges { position: relative; display: grid; justify-items: center; }
 .pile-badges > * { display: grid; grid-area: 1 / 1; }
 .badge { display: block; overflow: visible; }
@@ -448,10 +445,25 @@ legend { padding: 0; }
 .pile .under { align-self: center; transform: translate(max(-22px, -5.6vw), -4px) rotate(-16deg); animation: deal .5s .25s var(--spring) backwards; }
 .pile .under[data-side="right"] { transform: translate(min(22px, 5.6vw), -4px) rotate(16deg); animation-delay: .33s; }
 @keyframes deal { from { transform: none; } }
-.badge-history { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 12px 4px; padding: 14px 0 6px; }
-.badge-history > li { display: grid; justify-items: center; align-content: start; gap: 1px; min-width: 0; color: var(--muted); font-size: 12px; line-height: 1.3; text-align: center; }
-/* One after another, the way they were earned. */
-.badge-history .hop { animation-delay: calc(var(--i) * 45ms); animation-fill-mode: backwards; }
+/* The badges of the one tapped fly out of it, and the others make room. They return once most badges are back. */
+.piles[data-open=""] > .pile:not([data-chosen]) { opacity: 0; transform: scale(.6); }
+.pile > :not(.pile-badges) { transition: opacity .15s; }
+.piles[data-open=""] > [data-chosen] > :not(.pile-badges) { opacity: 0; }
+.piles[data-open] > [data-chosen] > .pile-badges { visibility: hidden; }
+.piles[data-open="leaving"] > .pile, .piles[data-open="leaving"] > .pile > :not(.pile-badges) { transition-delay: .16s; }
+.piles-stage { position: relative; }
+/* One row, however many there are, as tall as the piles it lies over. The width leaves a part of a badge at the edge of a phone. */
+.badge-row { position: absolute; inset: -4px -14px; display: flex; align-items: center; padding-inline: 14px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.badge-row[data-moving] { mask-image: none; }
+.badge-row > li { position: relative; flex: 0 0 84px; display: grid; justify-items: center; gap: 1px; color: var(--muted); font-size: 12px; line-height: 1.3; white-space: nowrap; }
+.badge-row > li:first-child { margin-left: auto; }
+.badge-row > li:last-child { margin-right: auto; }
+.badge-row > li > [data-badge] { margin-bottom: 3px; }
+.badge-row [data-badge] > span { display: block; }
+.badge-row > li > :not([data-badge], .sr-only) { transition: opacity .12s; animation: appear .25s .3s backwards; }
+.badge-row[data-leaving] > li > :not([data-badge], .sr-only) { opacity: 0; }
+.title-back { position: relative; display: inline-flex; vertical-align: top; align-items: center; gap: 3px; margin-left: -4px; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; transform-origin: 0 50%; }
+.title-back::after { content: ""; position: absolute; inset: -12px -16px; }
 
 .vessels { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
 .vessels.row { display: flex; padding-bottom: 2px; }
