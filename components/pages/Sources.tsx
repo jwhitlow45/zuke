@@ -343,7 +343,6 @@ function GetExtension() {
         <>
           <ol className="steps">
             <li>
-              <p>Download it on your{"\u00a0"}computer.</p>
               <SaveFile key="firefox" path="/api/extension/firefox" method="POST" name="zuke-firefox.zip" className="button small primary">Download</SaveFile>
             </li>
             <li>Firefox only keeps what Mozilla has signed, which is{"\u00a0"}free. <a href="https://addons.mozilla.org/developers/addon/submit/distribution" target="_blank" rel="noreferrer">Sign in to{"\u00a0"}Mozilla</a>, choose “On{"\u00a0"}your{"\u00a0"}own”, and upload the{"\u00a0"}file. It holds nothing about{"\u00a0"}you.</li>
@@ -355,7 +354,6 @@ function GetExtension() {
       ) : (
         <ol className="steps">
           <li>
-            <p>Download it on your{"\u00a0"}computer. The file works only for{"\u00a0"}you.</p>
             <SaveFile key="chrome" path="/api/extension" method="POST" name="zuke-extension.zip" className="button small primary">Download</SaveFile>
           </li>
           <li>Unzip it. The extension stops working if the folder is moved or{"\u00a0"}deleted.</li>
