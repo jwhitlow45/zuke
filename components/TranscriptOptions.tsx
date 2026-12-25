@@ -42,7 +42,7 @@ export function useFurigana(lines: Pick<Line, "text">[] | null | undefined, lang
     return () => { gone = true; };
   }, [said, before]);
   const rubies = useMemo(() => (mode === "new" && known ? (all?.map((line, i) => { const words = known.get(i); return words ? line.filter(([at]) => !words.some(([from, to]) => at >= from && at < to)) : line; }) ?? null) : all), [mode, all, known]);
-  return { mode, rubies, choose: (next: Furigana) => { localStorage.setItem(FURIGANA_KEY, next); setMode(next); } };
+  return { mode, rubies, choose: (next: Furigana) => { localStorage.setItem(FURIGANA_KEY, next); before.current(); setMode(next); } };
 }
 
 const VEIL_KEY = "zuke-listen-first";

@@ -61,7 +61,7 @@ export function Book({ book, first, asked, languages }: { book: OpenBook; first:
   const vocabulary = useVocabulary(language === "ja" ? `book=${book.id}&chapter=${chapter.number}` : undefined, lines, true);
   const { hold, restore } = useHeldPlace(list, () => list.current?.querySelector<HTMLElement>(`[data-line="${screen.current()?.place}"]`));
   const furigana = useFurigana(lines, language, hold, vocabulary.known);
-  const rubies = useMemo(() => lines.map((l, i) => withOwn(l, furigana.rubies?.[i])), [lines, furigana.rubies]);
+  const rubies = useMemo(() => lines.map((l, i) => (furigana.mode === "off" ? undefined : withOwn(l, furigana.rubies?.[i]))), [lines, furigana.mode, furigana.rubies]);
   useLayoutEffect(restore, [restore, text.size, rubies]);
 
   // The server draws this too, where there is no address and nothing to save.
