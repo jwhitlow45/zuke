@@ -161,11 +161,25 @@ async function reread(connection: Connection, deck: Deck, texts: CardText[], row
 const LOST_AT_ONCE = 50;
 const DAY_MS = 86400_000;
 
-/** Finds the cards that came to the decks that are on, those that changed, and those that are gone. */
-export async function lookAtDecks(connection: Connection): Promise<void> {
+/** A deck can change its language, and somebody can start to learn another one. `before` is what it was when its cards were read. */
+async function readAnew(connection: Connection, key: string, languages: string[], before: string | undefined): Promise<void> {
+  if (before !== undefined && before !== languages.join()) await query("UPDATE card_recordings SET state = 'unread' WHERE connection_id = $1 AND deck = $2 AND state = 'waiting'", [connection.id, key]);
+  await query("UPDATE card_recordings SET state = 'leaving', since = now() WHERE connection_id = $1 AND deck = $2 AND state = 'added' AND NOT says[1]::jsonb->>0 = ANY($3::text[])", [connection.id, key, languages]);
+}
+
+/**
+ * Finds the cards that came to the decks that are on, those that changed, and
+ * those that are gone. False when a deck has to wait for a dictionary: without
+ * it, its words would seem to be none, or to be words of another language.
+ */
+export async function lookAtDecks(connection: Connection): Promise<boolean> {
   const source = SOURCES[connection.type]!, voices = source.voices!;
   const [decks, wanted, mine] = [await source.decks!.list(connection), await wantedOf(connection.id), await mineOf(connection.user_id)];
-  const on = decks.filter((d) => isWanted({ name: d.name, key: deckKey(d) }, keyed(decks), wanted, isNested(connection)) && languagesOf(connection, d, mine).length);
+  const loaded = new Set((await query<{ language: string }>("SELECT language FROM dictionary_versions")).map((r) => r.language));
+  const all = decks.filter((d) => isWanted({ name: d.name, key: deckKey(d) }, keyed(decks), wanted, isNested(connection)) && languagesOf(connection, d, mine).length);
+  const on = all.filter((d) => languagesOf(connection, d, mine).every((l) => loaded.has(l))), complete = on.length === all.length;
+  const languages = Object.fromEntries(on.map((d) => [deckKey(d), languagesOf(connection, d, mine)]));
+  for (const [key, now] of Object.entries(languages)) await readAnew(connection, key, now, (connection.state.voiceLanguages as Record<string, string> | undefined)?.[key]);
   const rows = new Map((await query<Row>("SELECT card, deck, state, says, seen FROM card_recordings WHERE connection_id = $1", [connection.id])).map((r) => [r.card, r]));
   const there = new Set<string>(), now = Date.now();
   const checkEdits = now - (Date.parse(String(connection.state.voicesEdited ?? "")) || 0) > DAY_MS;
@@ -190,8 +204,9 @@ export async function lookAtDecks(connection: Connection): Promise<void> {
     // Turned on in the meantime, another deck would have to wait for the next time.
     const same = (await db.query<{ deck: string; wanted: boolean }>("SELECT deck, wanted FROM recorded_decks WHERE connection_id = $1 FOR UPDATE", [connection.id])).rows;
     if (same.length !== Object.keys(wanted).length || same.some((r) => wanted[r.deck] !== r.wanted)) return;
-    await db.query("UPDATE connections SET state = state || $2::jsonb WHERE id = $1", [connection.id, JSON.stringify({ voicesAt: new Date(now).toISOString(), ...(checkEdits ? { voicesEdited: new Date(now).toISOString() } : {}) })]);
+    await db.query("UPDATE connections SET state = state || $2::jsonb WHERE id = $1", [connection.id, JSON.stringify({ ...(complete ? { voicesAt: new Date(now).toISOString() } : {}), voiceLanguages: Object.fromEntries(Object.entries(languages).map(([key, l]) => [key, l.join()])), ...(checkEdits ? { voicesEdited: new Date(now).toISOString() } : {}) })]);
   });
+  return complete;
 }
 
 const TYPES = Object.entries(SOURCES).filter(([, s]) => s.voices).map(([type]) => type);
@@ -200,6 +215,8 @@ type Stored = Parameters<typeof open>[0];
 const REACHABLE = "a.enabled AND a.last_error IS NULL AND a.last_ok_at IS NOT NULL";
 const retryAt = new Map<string, number>();
 const RETRY_MS = 60_000, LOOK_AGAIN_MS = 5 * RETRY_MS;
+/** Those with a deck that waits for a dictionary. The cards of their other decks go on meanwhile. */
+const lookAt = new Map<string, number>();
 const rested = (row: { id: string }) => Date.now() >= (retryAt.get(row.id) ?? 0);
 
 /** For the worker: looks through the decks of the connection that has waited the longest, if any is due. */
@@ -209,10 +226,11 @@ export async function lookAtNextDecks(): Promise<void> {
       `SELECT a.* FROM connections a WHERE ${REACHABLE} AND a.type = $1 AND EXISTS (SELECT 1 FROM recorded_decks d WHERE d.connection_id = a.id AND d.wanted)
        AND COALESCE((a.state->>'voicesAt')::timestamptz, 'epoch') < now() - make_interval(mins => $2) ORDER BY a.state->>'voicesAt' NULLS FIRST`, [type, SOURCES[type]!.voices!.minutes],
     );
-    const row = rows.find(rested);
+    const row = rows.find((r) => rested(r) && Date.now() >= (lookAt.get(r.id) ?? 0));
     if (!row) continue;
     retryAt.set(row.id, Date.now() + LOOK_AGAIN_MS);
-    await lookAtDecks(open(row));
+    if (await lookAtDecks(open(row))) lookAt.delete(row.id);
+    else lookAt.set(row.id, Date.now() + RETRY_MS);
     retryAt.delete(row.id);
   }
 }

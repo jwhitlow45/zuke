@@ -365,6 +365,35 @@ describe("voice recordings on cards", { skip: !available && "no Postgres on loca
     await query("DELETE FROM user_languages WHERE user_id = $1 AND language <> 'ja'", [me.id]);
   });
 
+  it("waits for the dictionary of a deck, and starts over when the deck gets another language", async () => {
+    await query("INSERT INTO wiktionary_words (language, id, key, word, data) VALUES ('de', 200, 'pain', 'Pain', '[]'), ('fr', 200, 'pain', 'pain', '[]')");
+    outside.commons = [["De-Pain.ogg", "", ""], ["Fr-pain.ogg", "", ""], ["LL-Q5287 (jpn)-Ada-水.wav", "水", "Ada"], ["LL-Q150 (fra)-Eva-pain.wav", "pain", "Eva"]];
+    await query("DELETE FROM recordings");
+    await query("DELETE FROM dictionary_versions WHERE language = 'de'");
+    const { url, notes } = await ankiWith({ A: 80, B: 81 }, { 1: { model: "Basic", deck: "A", fields: { Front: "Pain", Back: "x" } }, 2: { model: "Basic", deck: "B", fields: { Front: "水", Back: "water" } } });
+    const id = await connect("anki", { url, decks: { A: "de", B: "ja" } });
+    for (const deck of ["A", "B"]) await setVoices(me, id, { deck, on: true });
+    assert.equal(await look(id), false);
+    await settle();
+    // The other deck does not wait with it, and the page goes on asking.
+    assert.match(notes[2]!.fields.Back!, /zuke-said/);
+    assert.equal(notes[1]!.fields.Back, "x");
+    assert.equal(await shown(id, "A"), "on 0 of 0, 0 ours, busy");
+
+    await query("INSERT INTO dictionary_versions (language, version, loaded_at) VALUES ('de', '1', now())");
+    assert.equal(await look(id), true);
+    await settle();
+    const german = notes[1]!.fields.Back!;
+    assert.match(german, /zuke-said/);
+    assert.equal(await shown(id, "A"), "on 1 of 1, 1 ours");
+
+    await query(`UPDATE connections SET config = jsonb_set(config, '{decks}', '{"A": "fr", "B": "ja"}') WHERE id = $1`, [id]);
+    for (let i = 0; i < 2; i++) { await look(id); await settle(); }
+    assert.match(notes[1]!.fields.Back!, /^x \[sound:zuke-said-[0-9a-f]+\.mp3\]$/);
+    assert.notEqual(notes[1]!.fields.Back, german);
+    await query("DELETE FROM connections WHERE id = $1", [id]);
+  });
+
   it("does the same on Mochi, one question at a time", async () => {
     type MochiCard = { id: string; "deck-id": string; content: string; fields?: Record<string, { id: string; value: string }>; "template-id"?: string; "manual-tags"?: string[]; "trashed?"?: string };
     const cards: Record<string, MochiCard> = {
