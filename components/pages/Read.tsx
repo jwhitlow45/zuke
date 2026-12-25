@@ -55,7 +55,7 @@ export function Book({ book, first, asked, languages }: { book: OpenBook; first:
   const list = useRef<HTMLDivElement>(null), ruler = useRef<HTMLDivElement>(null);
   const textHandle = useRef<TextHandle>(null), pagesHandle = useRef<PagesHandle>(null);
   const screen = useRef<() => OnScreen | null>(() => null);
-  const [frame, followSheet] = useSheetFrame();
+  const [frame, followSheet] = useSheetFrame(list);
 
   const text = useTextSize();
   const vocabulary = useVocabulary(language === "ja" ? `book=${book.id}&chapter=${chapter.number}` : undefined, lines, true);

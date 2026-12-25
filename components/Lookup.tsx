@@ -9,6 +9,7 @@ import { cut, matchedRange } from "@/lib/matched";
 import { cardMeaning } from "@/lib/senses";
 import type { VocabularyWord } from "@/lib/vocabulary";
 import { api, type ApiError } from "./api";
+import { calm } from "./calm";
 import { Notice } from "./ui";
 import { DeckPicker, Definition, useKnownWords, useWordDecks } from "./WordCard";
 
@@ -251,36 +252,66 @@ export function useLookup<L extends { text: string }>({ lines, language, across 
   };
 }
 
-/** The frame around what a sheet comes up from. It gets shorter as the sheet rises, and follows a finger that pulls the sheet down. */
-export function useSheetFrame() {
+/** Lets a box scroll further than its lines go, for as long as that is needed. */
+function makeRoom(box: HTMLElement, missing: number, until: () => boolean) {
+  const stop = () => { box.style.paddingBottom = ""; resized.disconnect(); box.removeEventListener("scroll", look); };
+  const look = () => { if (until()) stop(); };
+  const resized = new ResizeObserver(look);
+  box.style.paddingBottom = `${parseFloat(getComputedStyle(box).paddingBottom) + missing}px`;
+  resized.observe(box);
+  box.addEventListener("scroll", look, { passive: true });
+  return stop;
+}
+
+/** The frame around what a sheet comes up from. It is as long as without a sheet while one moves, and shorter while one stands still. */
+export function useSheetFrame(list: RefObject<HTMLElement | null>) {
   const frame = useRef<HTMLDivElement>(null);
+  const room = useRef(() => {});
   const follow = useCallback((pulled: number | "away") => {
-    const el = frame.current;
+    const el = frame.current, box = list.current;
     if (!el) return;
-    el.toggleAttribute("data-leaving", pulled === "away");
-    el.toggleAttribute("data-pulled", typeof pulled === "number" && pulled > 0);
-    if (typeof pulled === "number") el.style.setProperty("--pulled", `${pulled}px`);
-  }, []);
+    const away = pulled === "away", moves = away || pulled > 0, moved = el.matches("[data-leaving], [data-pulled]");
+    const before = moves && !moved ? box?.scrollTop : undefined;
+    el.toggleAttribute("data-leaving", away);
+    el.toggleAttribute("data-pulled", !away && moves);
+    if (!box || (before === undefined && !away)) return;
+    // Longer again, it no longer reaches as far down at its end. The lines stay where they are, and go back only as the sheet leaves.
+    const tall = box.clientHeight, end = box.scrollTop;
+    if (before !== undefined && before > end) {
+      room.current();
+      room.current = makeRoom(box, before - end, () => box.clientHeight < tall || box.scrollTop <= end + 1);
+      box.scrollTop = before;
+    }
+    const furthest = box.scrollHeight - tall - (parseFloat(box.style.paddingBottom) || 0);
+    if (away && box.style.paddingBottom && box.scrollTop > furthest) box.scrollTo({ top: furthest, behavior: calm() ? "auto" : "smooth" });
+  }, [list]);
   return [frame, follow] as const;
 }
 
-/** A sheet makes the text shorter, which can hide the line it is about, as found by `about`. `opened` is what is in the sheet, and nothing while it is closed. */
+/** How much of the end of a box the sheet over it covers, once that has come all the way up. */
+export function coveredBySheet(box: HTMLElement) {
+  const sheet = box.closest(".watch")?.querySelector<HTMLElement>(".sheet");
+  // Where it is laid out, which its movement does not change.
+  return sheet && getComputedStyle(sheet).position === "fixed" ? Math.max(0, box.getBoundingClientRect().bottom - sheet.offsetTop) : 0;
+}
+
+/** A sheet covers the end of the text, which can hide the line it is about, as found by `about`. `opened` is what is in the sheet, and nothing while it is closed. */
 export function useInView(list: RefObject<HTMLElement | null>, opened: unknown, about: (box: HTMLElement) => HTMLElement | null | undefined) {
   const find = useRef(about);
   find.current = about;
   useEffect(() => {
     const box = list.current, row = box && opened ? find.current(box) : null;
     if (!box || !row) return;
-    const hidden = () => row.offsetTop + row.offsetHeight - box.scrollTop - box.clientHeight;
-    const above = row.offsetTop - box.scrollTop;
-    if (above < 0 || row.offsetHeight > box.clientHeight || hidden() >= row.offsetHeight) {
-      box.scrollTo({ top: row.offsetTop - 4, behavior: "smooth" });
-      return;
-    }
-    // Pushed up by the sheet as it rises, instead of scrolled there afterward.
-    const push = new ResizeObserver(() => { const by = hidden(); if (by > 0) box.scrollTop += by + 4; });
-    push.observe(box);
-    return () => push.disconnect();
+    const seen = box.clientHeight - coveredBySheet(box);
+    const above = row.offsetTop - box.scrollTop, hidden = above + row.offsetHeight - seen;
+    const elsewhere = above < 0 || above >= box.clientHeight || row.offsetHeight > seen;
+    if (!elsewhere && hidden <= 0) return;
+    const to = elsewhere ? row.offsetTop - 4 : box.scrollTop + hidden + 4;
+    // Near the end there is no more to scroll until the box is shorter. Nobody sees the room behind the sheet.
+    const missing = Math.min(to, box.scrollHeight - seen) - (box.scrollHeight - box.clientHeight);
+    const stop = missing > 0 ? makeRoom(box, missing, () => box.clientHeight <= seen + 1) : null;
+    box.scrollTo({ top: to, behavior: calm() ? "auto" : "smooth" });
+    return () => stop?.();
   }, [list, opened]);
 }
 

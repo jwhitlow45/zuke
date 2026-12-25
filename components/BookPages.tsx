@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type Ref, type RefObject } from "react";
 import { lettersIn, spreadsOf, type BookLine, type Pictures } from "@/lib/bookText";
 import { BookPicture } from "./BookPicture";
+import { coveredBySheet } from "./Lookup";
 import { typing } from "./Screen";
 import type { OnScreen } from "./useReading";
 
@@ -23,7 +24,7 @@ export type PagesHandle = { show: (page: number) => void };
  * it. A sheet covers their lower part instead of making them smaller, which
  * would move the bubble that was just tapped.
  */
-function useRoom(box: RefObject<HTMLElement | null>, ruler: RefObject<HTMLElement | null>) {
+function useRoom(box: RefObject<HTMLElement | null>, ruler: RefObject<HTMLElement | null>, bubble: number | null) {
   const [room, setRoom] = useState({ width: 0, height: 0 });
   const [open, setOpen] = useState(0);
   useLayoutEffect(() => {
@@ -32,14 +33,14 @@ function useRoom(box: RefObject<HTMLElement | null>, ruler: RefObject<HTMLElemen
       if (!el || !whole) return;
       const above = el.getBoundingClientRect().top - whole.getBoundingClientRect().top;
       setRoom((was) => { const now = { width: el.clientWidth, height: Math.floor(whole.offsetHeight - above) }; return was.width === now.width && was.height === now.height ? was : now; });
-      setOpen(el.clientHeight);
+      setOpen(el.clientHeight - coveredBySheet(el));
     };
     measure();
     const watcher = new ResizeObserver(measure);
     watcher.observe(box.current!);
     watcher.observe(ruler.current!);
     return () => watcher.disconnect();
-  }, [box, ruler]);
+  }, [box, ruler, bubble]);
   return { ...room, open };
 }
 
@@ -53,7 +54,7 @@ export function BookPages({ book, lines, pictures, title, rightToLeft, start, bu
   ruler: RefObject<HTMLElement | null>;
 }) {
   const box = useRef<HTMLDivElement>(null), track = useRef<HTMLDivElement>(null);
-  const { width, height, open } = useRoom(box, ruler);
+  const { width, height, open } = useRoom(box, ruler, bubble);
   // Two pages are shown where each one is still as tall as the room is. Most are about 7 by 10.
   const two = width > 0 && width / height > 1.25;
   const spreads = useMemo(() => spreadsOf(pictures, two), [pictures, two]);

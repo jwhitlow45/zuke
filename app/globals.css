@@ -438,15 +438,18 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
 
 /*
  * Exactly as tall as the space above the tab bar, or above the part of a sheet
- * that shows, so the page itself never needs to scroll. The timing is that of
- * the sheet, which keeps their edges together. Neither length is inherited, or
- * every word of the transcript would be styled again for every frame.
+ * that shows, so the page itself never needs to scroll. Its height changes at
+ * once, and only while the sheet covers the end of it: after the sheet has come
+ * up, and before it goes. A height that moved along with the sheet would lay out
+ * every line of the transcript again for each frame. It ends a little under the
+ * sheet, so that nothing is seen of the change. The length is not inherited, or
+ * every word would be styled again too.
  */
 @property --shown { syntax: "<length>"; inherits: false; initial-value: 0px; }
-@property --pulled { syntax: "<length>"; inherits: false; initial-value: 0px; }
-.watch { --above: 14px; --below: calc(84px + var(--safe-bottom)); display: flex; flex-direction: column; gap: 10px; height: calc(100dvh - var(--above) - max(var(--below), var(--shown) + 8px)); transition: --shown .16s ease-in; }
-.watch[data-lookup]:not([data-leaving]) { --shown: calc(var(--sheet) - var(--pulled)); transition: --shown .18s ease-out; }
-.watch[data-lookup][data-pulled] { transition: none; }
+.watch { --above: 14px; --below: calc(84px + var(--safe-bottom)); --tuck: 22px; display: flex; flex-direction: column; gap: 10px; height: calc(100dvh - var(--above) - max(var(--below), var(--shown))); }
+.watch > section::after { content: ""; flex: none; height: 0; }
+.watch[data-lookup]:not([data-leaving], [data-pulled]) { --shown: calc(var(--sheet) - var(--tuck)); transition: --shown 0s .2s; }
+.watch[data-lookup]:not([data-leaving], [data-pulled]) > section::after { height: var(--tuck); transition: height 0s .2s; }
 .watch > section { flex: 1 1 0; min-height: 150px; display: flex; flex-direction: column; }
 /* What stands in place of the video for a song, on two lines beside its cover. */
 .song-head { display: flex; align-items: center; }
@@ -513,6 +516,9 @@ html:has(.screen[data-full="window"]:not([data-turns])) body { height: 100dvh; o
 html:has(.screen[data-full="window"]:not([data-moving], [data-turns])), html:has(.screen[data-full="window"]:not([data-moving], [data-turns])) body { background: #000; }
 .screen-place { aspect-ratio: 16 / 9; }
 
+/* Not inherited, or every step of a finger would style all of the page beneath again. */
+@property --uncovered { syntax: "<number>"; inherits: false; initial-value: 0; }
+
 /*
  * On a phone, a video's page is a drawer over the Library page, pulled down by scrolling up into the empty space above it.
  * The space is more than any phone is tall. In it are places to snap to when let go halfway. See Drawer.tsx, which says
@@ -534,7 +540,7 @@ html:has(.screen[data-full="window"]:not([data-moving], [data-turns])), html:has
   /* Below the 4px where iOS looks for a plain bar at the top, or it would draw one of its own. */
   .stage[data-phone]:not([data-corner]) .pull { display: block; position: absolute; z-index: 10; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 4px; background: var(--line-strong); }
   .stage[data-pulled] > .drawer { border-radius: 22px 22px 0 0; box-shadow: 0 -6px 30px rgb(0 0 0 / .22); }
-  .before-stage:has(~ .stage[data-phone]) > .beneath { display: block; position: fixed; inset: 0; z-index: -1; max-width: none; overflow: hidden; visibility: hidden; opacity: calc(.4 + .6 * var(--uncovered, 0)); transform: scale(calc(.94 + .06 * var(--uncovered, 0))); }
+  .before-stage:has(~ .stage[data-phone]) > .beneath { display: block; position: fixed; inset: 0; z-index: -1; max-width: none; overflow: hidden; visibility: hidden; opacity: calc(.4 + .6 * var(--uncovered)); transform: scale(calc(.94 + .06 * var(--uncovered))); }
   .before-stage:has(~ .stage[data-phone]) > .beneath[data-uncovered] { visibility: visible; }
   /* Or its color, which the root has as well, would cover the page beneath. */
   html:has(.beneath) body { background: none; }
@@ -923,9 +929,11 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 .chapter small { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .chapter[aria-current] { color: var(--accent); font-weight: 600; }
 .book-pages { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: pan-y pinch-zoom; }
-/* Turning is one property and making room for a sheet another, since only the first takes its time. */
-.book-track { position: relative; translate: 0 var(--lift); transform: translateX(calc(var(--at) * (100% + 8px) + var(--pull, 0px))); }
-.book-track[data-slides]:not([data-held]) { transition: transform .24s cubic-bezier(.2, .8, .3, 1); }
+/* Turning is one property and making room for a sheet another, each with its own time. The pull is not inherited, or everything on the pages would be styled again for every step of a finger. */
+@property --pull { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.book-track { position: relative; translate: 0 var(--lift); transform: translateX(calc(var(--at) * (100% + 8px) + var(--pull))); transition: translate .18s ease-out; }
+.watch[data-leaving] .book-track { translate: none; }
+.book-track[data-slides]:not([data-held]) { transition: translate .18s ease-out, transform .24s cubic-bezier(.2, .8, .3, 1); }
 .book-spread { position: absolute; inset-block: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
 .book-sheet { position: relative; flex: none; background: var(--sunken); }
 .book-sheet > img { display: block; width: 100%; height: 100%; }
@@ -984,7 +992,7 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 @media (min-width: 820px) and (min-aspect-ratio: 1/1) {
   /* The video stops growing where a word looked up would no longer fit below it. */
   .watch { display: grid; grid-template-columns: max(45%, min(60%, (100dvh - 380px) * 16 / 9)) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px; min-height: 400px; }
-  .watch, .watch[data-lookup]:not([data-leaving]) { --shown: 0px; }
+  .watch, .watch[data-lookup]:not([data-leaving], [data-pulled]) { --shown: 0px; --tuck: 0px; }
   .watch-main { grid-template-rows: auto auto minmax(0, 1fr); min-height: 0; }
   .sheet[data-tall] { height: auto; }
   .shell:has(.book) { max-width: 1320px; }
@@ -1025,8 +1033,10 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 @keyframes hop { 0% { transform: scale(.7); } 35% { transform: translateY(-6px) scale(.94, 1.1); } 60% { transform: scale(1.08, .92); } 80% { transform: scale(.98, 1.03); } }
 @keyframes sway { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
 @keyframes pop { 30% { transform: scale(1.16); } 60% { transform: scale(.95); } }
-.live-dot { flex: none; width: 9px; height: 9px; margin: 0 4px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 25%, transparent); animation: live 1.8s ease-in-out infinite; }
-@keyframes live { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--danger) 45%, transparent); } 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--danger) 0%, transparent); } }
+.live-dot { position: relative; flex: none; width: 9px; height: 9px; margin: 0 4px; border-radius: 50%; background: var(--danger); }
+/* A ring made larger costs nothing for as long as a timer runs. A shadow made larger is drawn again for every frame. */
+.live-dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--danger); opacity: .45; animation: live 1.8s ease-in-out infinite; }
+@keyframes live { 50% { transform: scale(2.1); opacity: 0; } }
 @keyframes pop-in { from { transform: scale(.92); opacity: 0; } }
 /* A place's row, whole as a button so a tap or a key opens what is behind its number. */
 .place-row { position: relative; display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 5px 10px; border: 0; background: none; color: inherit; font-size: 15px; text-align: left; cursor: default; }

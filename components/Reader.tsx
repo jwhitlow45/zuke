@@ -209,7 +209,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   const full = showing ? filled : null;
   useEffect(() => { if (!showing) exitFull(); }, [showing, exitFull]);
 
-  const [frame, followSheet] = useSheetFrame();
+  const [frame, followSheet] = useSheetFrame(list);
   /** Whether looking something up is what stopped the video, so closing starts it again. */
   const interrupted = useRef(false);
   const { canLookUp, picked, pick, close, isOpen, matched, looking, word, error: saveError, marker, segmenter, saveFromList, isSaved, marks } = useLookup({
