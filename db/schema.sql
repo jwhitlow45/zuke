@@ -37,7 +37,7 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS theme TEXT NOT NULL DEFAULT 'eggplant
 -- Colors of the graphs, also from lib/themes.ts.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS graph_colors TEXT NOT NULL DEFAULT 'pickles';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS appearance TEXT NOT NULL DEFAULT 'auto' CHECK (appearance IN ('auto', 'light', 'dark'));
--- Highlight a saved word in every video, or only in the ones it was saved from.
+-- Highlight a saved word everywhere, or only in the videos and books it was saved from.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS highlight_everywhere BOOLEAN NOT NULL DEFAULT true;
 CREATE UNIQUE INDEX IF NOT EXISTS users_username_idx ON users (lower(username));
 

@@ -212,7 +212,7 @@ export function Highlights({ everywhere }: { everywhere: boolean }) {
   return (
     <Card>
       <div style={stack}>
-        <Named name="Highlight saved words in"><Segmented fill label="Highlight saved words in" value={chosen} onChange={(on) => { setChosen(on); save({ highlight_everywhere: on }); }} options={[{ value: true, label: "All videos" }, { value: false, label: "Only where saved" }]} /></Named>
+        <Named name="Highlight saved words"><Segmented fill label="Highlight saved words" value={chosen} onChange={(on) => { setChosen(on); save({ highlight_everywhere: on }); }} options={[{ value: true, label: "Everywhere" }, { value: false, label: "Only where saved" }]} /></Named>
         {error && <Notice tone="error">{error}</Notice>}
       </div>
     </Card>
