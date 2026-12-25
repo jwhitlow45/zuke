@@ -12,12 +12,12 @@ import { recapHref, shortName } from "@/lib/periods";
 import type { Dashboard as Data, Slice } from "@/lib/stats";
 import { C, R } from "@/lib/theme";
 import { vesselInfo } from "@/lib/vessels";
-import { api } from "../api";
 import { BarList, PlaceList, ShareBar, TimeChart, YearMap, type PickedBar } from "../charts";
 import { Segmented } from "../Choice";
 import { ICON } from "../Icon";
 import { KindIcon } from "../KindIcon";
 import { Cheer, LivelyVessel, Tiny } from "../Lively";
+import { isOutdated, isUp } from "../NewVersion";
 import { Action } from "../Tools";
 import { Card, Chevron, Empty, Stat } from "../ui";
 import { Unfold } from "../Unfold";
@@ -61,9 +61,9 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
       clearTimeout(timer);
       if (document.visibilityState !== "visible") return;
       // Next loads the whole page again when a refresh fails. While the server restarts, that would leave the browser's error page here for good.
-      const up = await api("health").then(() => true, () => false);
+      const up = await isUp();
       if (gone) return;
-      if (up) router.refresh();
+      if (up && !isOutdated()) router.refresh();
       wait(up ? (live ? 20_000 : 90_000) : 10_000);
     }
     wait(live ? 20_000 : 90_000);

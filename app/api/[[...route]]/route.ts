@@ -40,6 +40,7 @@ import { sharesOf } from "@/lib/wanted";
 import { jump, pasteLyrics, resetLyrics, shiftLyrics, songLyrics, songNow, songPlaying, videoTranscript, type Sung } from "@/lib/songs";
 import { AudioPending, audioOf, audioReply } from "@/lib/clips";
 import { highlightWord, knownWords, listWords, removeWord, saveWord, sendWordsNow } from "@/lib/words";
+import { version } from "@/lib/version";
 import { fromPage, settleSound, wordCard } from "@/lib/wordCard";
 import { lookupPlaylist, videoUrl } from "@/lib/youtube";
 import { prepareSound, soundPiece, soundPlaylist } from "@/lib/youtubeSound";
@@ -592,7 +593,7 @@ export async function GET(req: NextRequest, { params }: Context) {
     if (route.join("/") === "health") {
       // Asks each time, because Postgres can also go away after the start.
       await query("SELECT 1");
-      return ok();
+      return json({ ok: true, version: await version() });
     }
     // Nobody is signed in yet on the way to the provider, nor on the way back.
     if (route[0] === "sso" && (route.join("/") === "sso/login" || route.join("/") === "sso/callback")) return ssoStep(route[1] as "login" | "callback", req);

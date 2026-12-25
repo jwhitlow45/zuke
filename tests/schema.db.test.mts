@@ -57,8 +57,10 @@ describe("the database", { skip: !available && "no Postgres on localhost:5433" }
   });
 
   it("says so when it went away after the start, and works again once it is back", async () => {
-    const health = async () => (await GET(new NextRequest("http://localhost/api/health"), { params: Promise.resolve({ route: ["health"] }) })).status;
+    const ask = () => GET(new NextRequest("http://localhost/api/health"), { params: Promise.resolve({ route: ["health"] }) });
+    const health = async () => (await ask()).status;
     assert.equal(await health(), 200);
+    assert.equal(typeof ((await (await ask()).json()) as { version: unknown }).version, "string", "open pages tell by it that Zuke was updated");
     const closed = new Promise((r) => between.close(r));
     lines.forEach((line) => line.destroy());
     await closed;

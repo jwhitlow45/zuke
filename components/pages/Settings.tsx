@@ -9,10 +9,11 @@ import { languageName } from "@/lib/languages";
 import { samePart, WAYS } from "@/lib/places";
 import type { Choice } from "@/lib/stats";
 import { C } from "@/lib/theme";
-import { api, ApiError } from "../api";
+import { api } from "../api";
 import { GoalSlider } from "../GoalSlider";
 import { ICON } from "../Icon";
 import { LanguageSelect } from "../LanguageSelect";
+import { evenSignedOut, reloadZuke } from "../reload";
 import { TimezoneSelect, zoneLabel } from "../TimezoneSelect";
 import { Segmented } from "../Choice";
 import { Action, Actions, CopyButton, Pick, RemoveTool } from "../Tools";
@@ -527,8 +528,6 @@ export function Filling({ user }: { user: User }) {
   );
 }
 
-/** For what an ended session should not stand in the way of, since both of these lead to signing in again. */
-const evenSignedOut = (err: unknown) => { if (!(err instanceof ApiError && err.status === 401)) throw err; };
 const intoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
 /** Under a row of the settings list, whose edges the row itself fills. The last one would open behind the tab bar, so it scrolls clear of it. */
 const RowError = ({ children }: { children: string | null }) => (children ? <div ref={intoView} style={{ margin: "2px 14px 12px", scrollMarginBottom: "calc(84px + var(--safe-bottom))" }}><Notice tone="error">{children}</Notice></div> : null);
@@ -543,13 +542,7 @@ export function Reload({ className }: { className?: string }) {
     <>
       <button
         type="button" className={className} disabled={busy}
-        onClick={() => void run(async () => {
-          // The answer tells the browser to empty its cache for this site. Older ones ignore that, so everything on the page is also fetched again by hand.
-          await api("reload", { body: {} }).catch(evenSignedOut);
-          const files = performance.getEntriesByType("resource").map((r) => r.name).filter((url) => url.startsWith(location.origin) && !url.includes("/api/"));
-          await Promise.allSettled([location.href, ...new Set(files)].map((url) => fetch(url, { cache: "reload" })));
-          location.reload();
-        })}
+        onClick={() => void run(reloadZuke)}
       >
         <span>{busy ? "Reloading" : "Reload Zuke"}</span>
         <span className="one-line" style={{ color: C.muted, textAlign: "right" }}>Gets the newest version</span>

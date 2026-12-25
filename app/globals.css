@@ -330,6 +330,21 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .on-the-way:has(~ .beneath) { display: none; }
 @keyframes come { to { opacity: 1; } }
 @keyframes step-aside { to { opacity: 0; } }
+/* Offers the new version, over the end of a page, which can be scrolled out from under it. */
+.update {
+  position: fixed; z-index: 8; left: 50%; bottom: calc(70px + var(--safe-bottom)); translate: -50%;
+  display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 28px); min-height: 44px; padding: 8px 18px 8px 14px;
+  border: 1px solid var(--line-strong); border-radius: 22px; background: var(--surface); color: var(--text); box-shadow: 0 6px 24px rgb(0 0 0 / .22); font-size: 15px; text-align: left;
+  animation: update-in .4s var(--spring);
+}
+.update > strong, .update > svg { flex: none; color: var(--accent); }
+.update:disabled { opacity: 1; }
+.update:disabled > svg { animation: turn .8s linear infinite; }
+@keyframes update-in { from { opacity: 0; transform: translateY(24px) scale(.9); } }
+@keyframes turn { to { transform: rotate(1turn); } }
+div:has(> .update) ~ main { padding-bottom: 56px; }
+/* Not over what is being watched or read. Leaving either brings the new version anyway. */
+div:has(~ .beneath) > .update, .shell:has(.book) .update { display: none; }
 .columns { display: grid; gap: 12px; }
 /* Fades out toward whichever side has more, since the scrollbar is hidden. Without anything to scroll, the timeline never runs and nothing fades. */
 @property --fade-left { syntax: "<length>"; inherits: false; initial-value: 0px; }
@@ -597,6 +612,8 @@ html:has(.screen[data-full="window"]:not([data-moving], [data-turns])), html:has
 /* Room to scroll the end of the page out from under it. */
 html:has(.screen[data-corner]:not([data-elsewhere])) .shell:not(.stage) { padding-bottom: calc(168px + var(--safe-bottom)); }
 html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bottom: calc(330px + var(--safe-bottom)); }
+html:has(.screen[data-corner]:not([data-elsewhere])) .update { bottom: calc(162px + var(--safe-bottom)); }
+html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(69px + max(200px, (100vw - 18px) * 9 / 16) + 58px + var(--safe-bottom)); }
 
 /* The player's own buttons. They fade away while it plays, and stay while it is paused. */
 .player { position: absolute; inset: 0; z-index: 1; color: #fff; }
@@ -980,6 +997,7 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
   .topbar { display: flex; }
   .tabbar { display: none; }
   .on-the-way { bottom: 0; }
+  .update, html:has(.screen[data-corner]) .update { bottom: 20px; left: 32px; translate: none; }
   .columns.two, .columns.lead, .recap { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .recap { column-gap: 44px; }
   /* A mouse has no easy way to scroll sideways, and there is room to show everything. */

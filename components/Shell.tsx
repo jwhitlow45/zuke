@@ -1,10 +1,12 @@
 import { cache, type ReactNode } from "react";
 import type { User } from "@/lib/auth";
 import { reviewCount } from "@/lib/review";
+import { version } from "@/lib/version";
 import { Beneath } from "./Drawer";
 import { Fresh } from "./Fresh";
 import { VesselProvider } from "./Lively";
 import { Nav } from "./Nav";
+import { NewVersion } from "./NewVersion";
 import { SavedMark } from "./SavedMark";
 import { Waiting } from "./waiting";
 
@@ -13,11 +15,13 @@ const waiting = cache(reviewCount);
 
 /** The menu and whatever else stays while the pages inside change. See app/(panes)/layout.tsx. */
 export async function Shell({ user, children }: { user: User; children: ReactNode }) {
+  const [count, build] = await Promise.all([waiting(user.id), version()]);
   return (
     <VesselProvider value={user.vessel}>
       <div className="shell">
         <SavedMark />
-        <Nav reviewCount={await waiting(user.id)} account={user.id} />
+        <Nav reviewCount={count} account={user.id} />
+        <NewVersion build={build} />
         {children}
       </div>
     </VesselProvider>
