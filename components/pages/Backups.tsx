@@ -52,7 +52,7 @@ export function Backups({ backups, next, trouble }: { backups: Row[]; next: stri
             <li key={b.id} className="fixed-row">
               <Facts name={b.when} facts={facts(b)} />
               <Actions tools={<>
-                <SaveFile path={`/api/backups/${b.id}`} name={b.name} label={`Download: ${b.when}`} className="round" ask={{ title: "Save this backup?", about: <>It holds everybody's data and password hashes, so keep it somewhere{"\u00a0"}safe.</>, always: true }}><Icon d={ICON.download} size={20} /></SaveFile>
+                <SaveFile path={`/api/backups/${b.id}`} name={b.name} label={`Download: ${b.when}`} className="round" ask={{ title: "Save this backup?", about: <>Anyone with this file can read everyone's data and password{"\u00a0"}hashes.</>, always: true }}><Icon d={ICON.download} size={20} /></SaveFile>
                 <Tool name="Restore" aria-label={`Restore: ${b.when}`} icon={ICON.again} disabled={busy} onClick={() => { setError(null); setAsking(b); }} />
               </>} />
             </li>

@@ -77,7 +77,7 @@ export function Welcome({ user, timezones, connections, members }: Props) {
     { title: "How much each day?", note: "Watching, listening, reading, speaking, and studying all\u00a0count.", body: <Goals value={languages} onChange={setLanguages} />, save: saveSettings },
     { title: "What do you want to fill?", note: "It fills up as you get closer to the day's goal.", body: <VesselPicker languages={codes} value={vessel} onChange={setVessel} />, save: () => api("vessel", { body: { vessel } }) },
     {
-      title: "When does your day start?", note: "If you often watch past midnight, a later start counts it for the evening before.", save: saveSettings,
+      title: "When does your day start?", note: "Anything before this hour counts for the day\u00a0before.", save: saveSettings,
       body: (
         <Card>
           <div style={{ display: "grid", gap: 12 }}>
@@ -95,7 +95,7 @@ export function Welcome({ user, timezones, connections, members }: Props) {
     },
     { title: "What do you use?", note: "Once connected, most of these log your time for\u00a0you. More can be added later in Settings.", optional: connections.length === 0, body: <Sources connections={connections} languages={codes} members={members} me={user.id} /> },
     // Codes protect a password. An account without one signs in through its provider, which has its own.
-    ...(user.mfa || !user.password ? [] : [{ title: "Can strangers reach it?", note: "If this Zuke is open to the internet, protect your account with a code from your phone. On a private network you can skip this.", optional: true, body: <TwoFactor user={user} required={false} must={false} onDone={() => void finish()} /> }]),
+    ...(user.mfa || !user.password ? [] : [{ title: "Can strangers reach it?", note: "With two-factor codes, signing in also needs a code from your\u00a0phone.", optional: true, body: <TwoFactor user={user} required={false} must={false} onDone={() => void finish()} /> }]),
   ];
   const current = steps[Math.min(step, steps.length - 1)]!;
   const last = step >= steps.length - 1;

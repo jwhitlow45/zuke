@@ -66,7 +66,7 @@ export function LyricsOptions({ of, language, transcript, onChange, shift, onShi
         {pasted && <RemoveTool of="Pasted lyrics" disabled={busy} onRemove={reset} />}
         <Action icon={ICON.import} disabled={busy} onClick={paste}>{transcript.automatic ? "Paste lyrics" : "Paste others"}</Action>
       </div>
-      {pasted && !timed && <p style={{ fontSize: 13, color: C.muted, paddingBottom: 4 }}>Text from an LRC{"\u00a0"}file would follow the{"\u00a0"}song.</p>}
+      {pasted && !timed && <p style={{ fontSize: 13, color: C.muted, paddingBottom: 4 }}>This text has no times, so it does not follow the{"\u00a0"}song. Text from an LRC{"\u00a0"}file{"\u00a0"}does.</p>}
       {timed && !transcript.automatic && <Timing shift={shift} onShift={onShift} matching={matching} onMatch={onMatch} hint={hint} />}
       {children && <p style={{ marginTop: 8, fontSize: 14, color: C.muted }}>{children}</p>}
     </div>

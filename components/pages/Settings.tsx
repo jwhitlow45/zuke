@@ -120,7 +120,7 @@ export function Counting({ choices, show, english, asks }: { choices: Choice[]; 
       <input type="checkbox" role="switch" className="switch" checked={c.counts} onChange={(e) => change({ ...c, counts: e.target.checked })} />
     </label>
   );
-  if (list.length === 0) return <Card><Quiet>Once something is logged, choose here whether it{"\u00a0"}counts.</Quiet></Card>;
+  if (list.length === 0) return <Card><Quiet>Nothing logged yet. Sources show up here once they log{"\u00a0"}something.</Quiet></Card>;
   return (
     <div className="columns">
       {error && <Notice tone="error">{error}</Notice>}
@@ -183,7 +183,7 @@ export function Time({ user, timezones }: { user: User; timezones: string[] }) {
             {Array.from({ length: 7 }, (_, h) => <option key={h} value={h}>{startOf(h)}</option>)}
           </select>
         </Pick>
-        <p id="day-start" style={{ fontSize: 13, color: C.muted, textWrap: "pretty" }}>Decides which day something counts for. Later counts a late night for the evening before.</p>
+        <p id="day-start" style={{ fontSize: 13, color: C.muted, textWrap: "pretty" }}>Time logged before this hour counts for the day{"\u00a0"}before.</p>
       </div>
       {error && <Notice tone="error">{error}</Notice>}
     </Card>
@@ -232,7 +232,7 @@ export function TwoFactor({ user, required, must, onDone }: { user: User; requir
     return (
       <Card title="Save your recovery codes">
         <div style={stack}>
-          <p>Each one signs you in once if your phone is lost. Keep them in a password manager. They are not shown again.</p>
+          <p>Each one signs you in once if your phone is lost. They are not shown{"\u00a0"}again.</p>
           <pre style={{ padding: 14, borderRadius: 12, background: C.sunken, fontSize: 16, lineHeight: 1.8, overflowX: "auto", margin: 0 }}>{codes.join("\n")}</pre>
           <button type="button" className="button primary" onClick={() => { setCodes(null); setSetup(null); setInput(""); if (onDone) onDone(); else { router.replace("/settings"); router.refresh(); } }}>I saved them</button>
         </div>
@@ -268,7 +268,7 @@ export function TwoFactor({ user, required, must, onDone }: { user: User; requir
           </form>
         ) : (
           <>
-            <p>Off. Turn this on if Zuke can be reached from the internet.</p>
+            <p>Off. A password alone is enough to sign in. Two-factor codes are recommended if Zuke is open to the{"\u00a0"}internet.</p>
             {problem}
             <button
               type="button" className="button" style={{ justifySelf: "start" }} disabled={busy}

@@ -358,7 +358,7 @@ function GetExtension() {
             <p>Download it on your{"\u00a0"}computer. The file works only for{"\u00a0"}you.</p>
             <SaveFile key="chrome" path="/api/extension" method="POST" name="zuke-extension.zip" className="button small primary">Download</SaveFile>
           </li>
-          <li>Unzip it, and keep the folder somewhere it can{"\u00a0"}stay.</li>
+          <li>Unzip it. The extension stops working if the folder is moved or{"\u00a0"}deleted.</li>
           <li>Open <code>chrome://extensions</code>, turn on Developer{"\u00a0"}mode, click Load{"\u00a0"}unpacked, and choose the{"\u00a0"}folder.</li>
         </ol>
       )}
