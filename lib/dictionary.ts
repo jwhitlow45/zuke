@@ -792,8 +792,12 @@ type Ranked = LookupResult & { headword: string; meanings: number; spellings: st
  * Whether an ending only spells the same as a longer verb that kuromoji heard:
  * the うけとった of 電報をうけとった is 受け取る, not 受ける as うけておった, and
  * the したがった of 忠告にしたがった is 従う, not wanting to する.
+ * After の a verb's stem is a noun, whatever kuromoji heard: the おごり of 私のおごりだ is a treat, not "to treat".
+ * Not before another word, as in バイクの乗り方.
  */
-function strained(explained: Conjugation | null, term: string, token: Token | undefined, prev: Token | undefined): boolean {
+function strained(explained: Conjugation | null, term: string, token: Token | undefined, prev: Token | undefined, next: Token | undefined): boolean {
+  // 片づけ is also a command of 片づく.
+  if (explained?.steps.length === 1 && ["stem", "command"].includes(explained.steps[0]!.form) && token?.surface === explained.steps[0]!.text && prev?.surface === "の" && prev.pos === "助詞" && (!next || ["助詞", "助動詞", "記号"].includes(next.pos))) return true;
   if (!explained || !token?.known || token.base === term) return false;
   return explained.steps.some((s) => s.form === "ongoing-humble" || (s.form === "wants-to" && prev?.surface === "に"));
 }
@@ -896,7 +900,7 @@ async function searchJapanese(line: string, from: number, analysis: Analysis | n
       const searched = !kanji.includes(c.term) && !kana.some((k) => k === c.term || toHiragana(k) === c.term);
       const hidden = searched && !/\p{Script=Han}/u.test(c.term) && !said(c.term, c.matched);
       const built = changed ? conjugation(c.matched, c.term, pos, line.slice(0, from), line.slice(from + c.matched.length)) : null;
-      const forced = strained(built, c.term, token, analysis?.tokens[at - 1]);
+      const forced = strained(built, c.term, token, analysis?.tokens[at - 1], analysis?.tokens[at + 1]);
       // Better no explanation than one for another word.
       const explained = forced ? null : built;
       // Said quickly or roughly, as in すげえ, 行こっか and 分かんない, which IPAdic mostly does not know and takes apart at random.
