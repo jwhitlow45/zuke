@@ -95,7 +95,7 @@ export function Welcome({ user, timezones, connections, members }: Props) {
     },
     { title: "What do you use?", note: "Once connected, most of these log your time for\u00a0you. More can be added later in Settings.", optional: connections.length === 0, body: <Sources connections={connections} languages={codes} members={members} me={user.id} /> },
     // Codes protect a password. An account without one signs in through its provider, which has its own.
-    ...(user.mfa || !user.password ? [] : [{ title: "Can strangers reach it?", note: "With two-factor codes, signing in also needs a code from your\u00a0phone.", optional: true, body: <TwoFactor user={user} required={false} must={false} onDone={() => void finish()} /> }]),
+    ...(user.mfa || !user.password ? [] : [{ title: "Is it accessible from the\u00a0internet?", note: "With two-factor codes, signing in also needs a code from your\u00a0phone.", optional: true, body: <TwoFactor user={user} required={false} must={false} onDone={() => void finish()} /> }]),
   ];
   const current = steps[Math.min(step, steps.length - 1)]!;
   const last = step >= steps.length - 1;
