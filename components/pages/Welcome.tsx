@@ -95,7 +95,7 @@ export function Welcome({ user, timezones, connections, members }: Props) {
     },
     { title: "What do you use?", note: "Once connected, most of these log your time for\u00a0you. More can be added later in Settings.", optional: connections.length === 0, body: <Sources connections={connections} languages={codes} members={members} me={user.id} /> },
     // Codes protect a password. An account without one signs in through its provider, which has its own.
-    ...(user.mfa || !user.password ? [] : [{ title: "Is it accessible from the\u00a0internet?", note: "With two-factor codes, signing in also needs a code from your\u00a0phone.", optional: true, body: <TwoFactor user={user} required={false} must={false} onDone={() => void finish()} /> }]),
+    ...(user.mfa || !user.password ? [] : [{ title: "Is it accessible from the\u00a0internet?", optional: true, body: <TwoFactor user={user} required={false} must={false} onDone={() => void finish()} /> }]),
   ];
   const current = steps[Math.min(step, steps.length - 1)]!;
   const last = step >= steps.length - 1;
@@ -119,7 +119,7 @@ export function Welcome({ user, timezones, connections, members }: Props) {
       <div role="progressbar" aria-label="Setup" aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={step + 1} aria-valuetext={`Step ${step + 1} of ${steps.length}`} style={{ display: "flex", gap: 4, marginBottom: 18 }}>
         {steps.map((s, i) => <span key={s.title} style={{ flex: 1, height: 4, borderRadius: 4, background: i <= step ? C.accent : C.line }} />)}
       </div>
-      <h1 ref={heading} tabIndex={-1} style={{ fontSize: 26, outline: "none" }}>{current.title}</h1>
+      <h1 ref={heading} tabIndex={-1} style={{ fontSize: 26, marginBottom: current.note ? 0 : 16, outline: "none" }}>{current.title}</h1>
       {current.note && <p style={{ color: C.muted, margin: "4px 0 16px" }}>{current.note}</p>}
       <div key={step} className="arrive">{current.body}</div>
       {error && <div style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></div>}

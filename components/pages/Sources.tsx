@@ -338,7 +338,7 @@ function GetExtension() {
   const [firefox, setFirefox] = useState(() => navigator.userAgent.includes("Firefox/"));
   return (
     <div style={{ marginTop: 10, display: "grid", gap: 10 }}>
-      <Segmented label="Browser" value={firefox} onChange={setFirefox} options={[{ value: false, label: "Chrome, Edge, Brave" }, { value: true, label: "Firefox" }]} style={{ justifySelf: "start" }} />
+      <Segmented label="Browser" value={firefox} onChange={setFirefox} options={[{ value: false, label: "Chrome" }, { value: true, label: "Firefox" }]} style={{ justifySelf: "start" }} />
       {firefox ? (
         <>
           <ol className="steps">
