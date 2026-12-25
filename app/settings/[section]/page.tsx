@@ -93,7 +93,7 @@ const SECTIONS: Record<string, Section> = {
     },
   },
   backups: {
-    title: "Backups", note: <>Everything in Zuke except the pictures in books and{"\u00a0"}manga. Keep the original files yourself. Keep a copy of{"\u00a0"}.env{"\u00a0"}too: connections and <span style={{ whiteSpace: "nowrap" }}>two-factor codes</span> need the same{"\u00a0"}APP_SECRET.</>,
+    title: "Backups", note: <>Everything in Zuke. The .env file and the original files of books and{"\u00a0"}manga are not included. Restoring without the same APP_SECRET turns off <span style={{ whiteSpace: "nowrap" }}>two-factor codes</span>, and connections need their keys{"\u00a0"}again.</>,
     show: async (user) => {
       if (!user.is_admin) notFound();
       const { all, next, trouble } = await backupState();
