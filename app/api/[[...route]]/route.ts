@@ -518,13 +518,13 @@ async function ssoStep(step: "login" | "callback", req: NextRequest): Promise<Re
 /** Until a required second factor is set up, an account can do nothing else. */
 const bearer = (req: NextRequest) => /^Bearer (zuke_\S+)$/.exec(req.headers.get("authorization") ?? "")?.[1];
 
-/** What a key is for besides reporting: the browser extension looks words up, saves them, and takes one back. Everything else needs somebody signed in. */
+/** What the key of the browser extension is for besides reporting: it looks words up, saves them, and takes one back. Every other key only logs, as a phone shortcut is told. */
 const WITH_KEY = ["GET word-card", "GET word-decks", "POST words", "DELETE words"];
 
 /** Whose key a request carries, where a key will do. It cannot come from another site by accident, as a cookie can. */
 async function userByKey(req: NextRequest, [area]: string[]): Promise<auth.User | null> {
   const key = WITH_KEY.includes(`${req.method} ${area}`) ? bearer(req) : undefined;
-  return key ? auth.userForApiToken(key) : null;
+  return key ? auth.userForApiToken(key, EXTENSION_TOKEN) : null;
 }
 
 const mayProceed = (user: auth.User, area: string | undefined) => !auth.needsMfaSetup(user) || area === "mfa" || area === "logout";

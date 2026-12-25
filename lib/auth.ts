@@ -310,9 +310,9 @@ export async function createApiToken(userId: string, name: string): Promise<stri
   return token;
 }
 
-/** API tokens reach only the logging endpoints, never account settings. */
-export async function userForApiToken(token: string): Promise<User | null> {
-  const row = await one<{ user_id: string }>("UPDATE api_tokens SET last_used_at = now() WHERE token_hash = $1 RETURNING user_id", [hashToken(token)]);
+/** API tokens reach only the logging endpoints, never account settings. With `name`, only a token of that name will do. */
+export async function userForApiToken(token: string, name: string | null = null): Promise<User | null> {
+  const row = await one<{ user_id: string }>("UPDATE api_tokens SET last_used_at = now() WHERE token_hash = $1 AND ($2::text IS NULL OR name = $2) RETURNING user_id", [hashToken(token), name]);
   return row ? one<User>(`SELECT ${USER_COLUMNS} FROM users u WHERE u.id = $1`, [row.user_id]) : null;
 }
 
