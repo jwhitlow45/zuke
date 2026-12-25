@@ -55,7 +55,7 @@ async function show() {
     $("now").replaceChildren(line("strong", now.title ?? "Playing"), line("p", now.tracked ? `Counting, ${minutes(now.seconds)} so far` : "Not counted", now.tracked ? "on" : ""));
     if (now.reason) $("now").append(line("p", now.reason));
   } else {
-    $("now").replaceChildren(line("p", offered && !added ? "Zuke does not look at this site." : counted || added ? "Play something, and Zuke counts it." : "Open a video, and Zuke counts it."));
+    $("now").replaceChildren(line("p", offered && !added ? "Zuke does not count this site." : counted || added ? "Play something, and Zuke counts it." : "Open a video, and Zuke counts it."));
   }
   $("site").hidden = !offered;
   if (!offered) return;

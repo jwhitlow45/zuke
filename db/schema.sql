@@ -218,6 +218,9 @@ CREATE TABLE IF NOT EXISTS uncounted (
   way     TEXT NOT NULL,
   PRIMARY KEY (user_id, place, way)
 );
+-- Reading in Zuke was once listed as only Zuke. Moved rather than renamed, since a restored backup can hold both.
+WITH old AS (DELETE FROM uncounted WHERE place = 'Zuke' AND way = 'app' RETURNING user_id)
+INSERT INTO uncounted (user_id, place, way) SELECT user_id, 'Books in Zuke', 'app' FROM old ON CONFLICT DO NOTHING;
 
 -- Viewings deleted while their page may still be open and reporting. Cleared out after a week.
 CREATE TABLE IF NOT EXISTS deleted_viewings (

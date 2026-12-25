@@ -88,7 +88,7 @@ export const CATALOG: CatalogEntry[] = [
     ],
   },
   {
-    type: "jpdb", label: "jpdb", summary: "Receives the words you save, with their sentences.", words: true, language: "ja",
+    type: "jpdb", label: "jpdb", summary: "Receives the Japanese words you save, with their sentences.", words: true, language: "ja",
     fields: [{ key: "secret", label: "API key", secret: true, help: "In jpdb, open Settings. The key is at the bottom of the\u00a0page." }],
   },
   {

@@ -20,7 +20,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   return (
     <Shell user={user}>
       <SettingsFrame user={user} current="/sources">
-        <PageTitle back="/settings" note={<>These track on their own, on every device. For the rest, <Link href="/log">log it</Link> or <Link href="/import">import a file</Link>.</>}>Sources</PageTitle>
+        <PageTitle back="/settings" note={<>Once connected, most of these log your time for{"\u00a0"}you. For the rest, <Link href="/log">log it</Link> or <Link href="/import">import a file</Link>.</>}>Sources</PageTitle>
         <Sources problem={problem?.slice(0, 300)} browser={browser?.at ?? null} connections={connections} languages={user.languages.map((l) => l.language)} members={members} me={user.id} />
       </SettingsFrame>
     </Shell>

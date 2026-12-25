@@ -152,7 +152,7 @@ export function placeOf({ source, library, site, url, played }: Origin): Place {
   if (source === "youtube-tv") return place("YouTube", "tv");
   if (source === "youtube-playlist") return place("YouTube", "playlist");
   if (source === "player") return place(played === "youtube" ? "YouTube" : played && sourceLabel(played), "zuke");
-  if (source === "reader") return place("Zuke", "app");
+  if (source === "reader") return place("Books in Zuke", "app");
   if (source === "spotify") return place("Spotify", library === SPOTIFY_MUSIC ? "music" : "podcasts");
   if (BY_HAND.includes(source)) return place(siteAt(url), "hand");
   if (source in FROM_FILES) return place(FROM_FILES[source] ?? siteAt(url), "import");

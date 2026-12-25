@@ -144,7 +144,7 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone, addre
               <select className="field" value={libraries[l] ?? "tag"} onChange={(e) => setLibraries({ ...libraries, [l]: e.target.value })}>
                 <option value="tag">Audio tags</option>
                 {languages.map((code) => <option key={code} value={code}>{languageName(code)}</option>)}
-                <option value="skip">Never track</option>
+                <option value="skip">Not counted</option>
               </select>
             </label>
           ))}
@@ -323,7 +323,7 @@ export function Sources({ problem, browser, ...props }: Props & { problem?: stri
           <li>
             <AddRow
               open={adding === "browser"} name="Get the browser extension" label="Browser extension" onToggle={() => setAdding(adding === "browser" ? null : "browser")}
-              about={browser ? `Installed. Last used ${browser.replace(" ", "\u00a0")}.` : "On a\u00a0computer: counts YouTube, Netflix, Crunchyroll, and any site you add, and looks up words on any\u00a0page."}
+              about={browser ? `Installed. Last used ${browser.replace(" ", "\u00a0")}.` : "On a\u00a0computer: counts time on YouTube, Netflix, other video sites, and sites you add. Looks up words on any\u00a0page."}
             />
             <Unfold open={adding === "browser"} className="row-fold"><GetExtension /></Unfold>
           </li>

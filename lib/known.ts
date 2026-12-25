@@ -20,6 +20,8 @@ export type KnownWord = {
   videos: string[];
   /** Somebody turned off its highlight. */
   plain?: boolean;
+  /** The apps that have a card of it. */
+  apps?: string[];
 };
 
 /** Names the video or book a saved word's link leads to, whichever moment it opens at and whatever address Zuke had when it was saved. */

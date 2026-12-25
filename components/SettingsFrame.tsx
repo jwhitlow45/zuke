@@ -60,7 +60,7 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
         <nav aria-label="Main settings" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
           {main("/sources", ICON.plug, "Sources", s.broken && <span className="count">!<span className="sr-only"> {s.broken} has a problem</span></span>)}
           {main("/import", ICON.import, "Import")}
-          <SaveFile path="/api/export.csv" name="zuke.csv" className="button main-tile" ask={{ title: "Export your log?", about: <>Everything in it, as a spreadsheet{"\u00a0"}file.</> }}><Icon d={ICON.share} size={22} weight={2} /><span>Export</span></SaveFile>
+          <SaveFile path="/api/export.csv" name="zuke.csv" className="button main-tile" ask={{ title: "Export your log?", about: <>A spreadsheet of everything in History except Review and{"\u00a0"}Skipped.</> }}><Icon d={ICON.share} size={22} weight={2} /><span>Export</span></SaveFile>
         </nav>
       </div>
       <div className="settings-page">{children}</div>

@@ -20,7 +20,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       <Tabs current={skipped ? "skipped" : "review"} reviewCount={waiting} />
       {groups.length > 0 && (
         <p style={{ color: C.muted, fontSize: 15, marginBottom: 12 }}>
-          {skipped ? "Other languages are not counted. They stay here for two weeks, in case one was skipped by\u00a0mistake." : "Answer or dismiss each. One answer can cover a whole\u00a0show."}
+          {skipped ? "Skipped, dismissed, or not in a language you're learning. These don't count, and they're deleted after two\u00a0weeks." : "Answer or dismiss each. One answer can cover a whole\u00a0show. If you dismiss a language question, that time won't\u00a0count."}
         </p>
       )}
       <Review groups={groups} languages={user.languages.map((l) => l.language)} skipped={skipped} />

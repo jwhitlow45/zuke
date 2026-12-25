@@ -75,7 +75,7 @@ const SECTIONS: Record<string, Section> = {
     },
   },
   choices: {
-    title: "Language choices", note: "The language Zuke uses when a show does not say what language it is in. If you switch to a dubbed audio track, that time won't count.",
+    title: "Language choices", note: "Zuke uses these when a show's language or subtitles are missing or\u00a0wrong. If you switch to a dubbed audio track, that time won't count.",
     show: async (user) => {
       const from = (table: string) => `FROM ${table} r LEFT JOIN connections c ON c.id = r.connection_id WHERE r.user_id = $1 ORDER BY r.scope, lower(r.value)`;
       const [rules, subtitles] = await Promise.all([
@@ -93,7 +93,7 @@ const SECTIONS: Record<string, Section> = {
     },
   },
   backups: {
-    title: "Backups", note: <>Everything in Zuke but the dictionaries. Keep a copy of{"\u00a0"}.env{"\u00a0"}too: connections and <span style={{ whiteSpace: "nowrap" }}>two-factor codes</span> need the same{"\u00a0"}APP_SECRET.</>,
+    title: "Backups", note: <>Everything in Zuke except the pictures in books and{"\u00a0"}manga. Keep the original files yourself. Keep a copy of{"\u00a0"}.env{"\u00a0"}too: connections and <span style={{ whiteSpace: "nowrap" }}>two-factor codes</span> need the same{"\u00a0"}APP_SECRET.</>,
     show: async (user) => {
       if (!user.is_admin) notFound();
       const { all, next, trouble } = await backupState();

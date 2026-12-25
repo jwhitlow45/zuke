@@ -30,6 +30,9 @@ export function SaveButton({ saved, sure, onClick }: { saved: boolean; sure: boo
   return <Tool key={label} name={label} icon={saved && sure ? ICON.check : ICON.save} size={22} weight={2} className={saved && sure ? "save-button armed" : "save-button"} aria-pressed={saved} onClick={onClick} />;
 }
 
+/** What a second tap takes away. A card can have years of reviews. */
+export const removes = (apps: string[]) => `Tap again to remove the word${apps.length === 0 ? "" : apps.length === 1 ? ` and its ${apps[0]}\u00a0card` : ` and its cards in ${new Intl.ListFormat("en").format(apps)}`}.`;
+
 /** How a name is read. The same kanji are read in many ways, so mostly it is only the likeliest one or two, and says so. */
 function ReadAs({ name: { readings, sure }, language }: { name: Name; language: string }) {
   if (!readings) return null;
@@ -70,6 +73,7 @@ export function Definition({ results, name, ready, error, language, known, onSav
             {kept && <MarkButton on={!kept.plain} onClick={() => onMark(kept)} />}
             <SaveButton saved={saved} sure={removing === r.id} onClick={() => { const ask = saved && removing !== r.id; setRemoving(ask ? r.id : null); if (!ask) onSave(r); }} />
           </div>
+          <Unfold open={saved && removing === r.id}><p role="status" style={{ paddingBottom: 4, fontSize: 14, color: C.muted }}>{removes(kept?.apps ?? [])}</p></Unfold>
           {r.pitch && <Unfold open={pitched === r.id}><PitchNote pitch={r.pitch} language={language} /></Unfold>}
           {r.conjugation ? <Conjugated how={r.conjugation} language={language} /> : r.steps.length > 0 && <p style={{ fontSize: 13, color: C.muted }}><span lang={language}>{r.matched}</span>: {r.steps.join(", ")}</p>}
           {r.forms && <Unfold open={table === r.id}><ConjugationTable tables={r.forms} how={r.conjugation} language={language} /></Unfold>}

@@ -22,6 +22,7 @@ import { KindIcon, KindTiles } from "../KindIcon";
 import { Quiet } from "../Lively";
 import { Action, Actions, OpenRow, Pick, RemoveTool, Tool } from "../Tools";
 import { Card, Notice } from "../ui";
+import { Unfold } from "../Unfold";
 import { useAction } from "../useAction";
 
 export type HistoryEntry = {
@@ -357,6 +358,7 @@ function ReviewCard({ group: g, languages, skipped }: { group: Group; languages:
         </label>
         {!skipped && <Action disabled={busy} onClick={() => answer({ action: "dismiss" })}>Dismiss</Action>}
       </div>
+      <Unfold open={!skipped && remember === "library"}><p role="status" style={{ paddingTop: 10, fontSize: 14, color: C.muted }}>This also answers the same question for everything else from{"\u00a0"}{g.library}.</p></Unfold>
       {error && <div style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></div>}
     </Card>
   );

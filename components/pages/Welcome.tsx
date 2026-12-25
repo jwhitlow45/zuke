@@ -74,7 +74,7 @@ export function Welcome({ user, timezones, connections, members }: Props) {
   const saveSettings = () => api("settings", { body: { timezone, day_start_hour: hour, languages } });
   const steps: { title: string; note?: string; body: ReactNode; save?: () => Promise<unknown>; optional?: boolean }[] = [
     { title: "What are you learning?", note: "Only these languages are counted. Choose as many as you like.", body: <Languages value={languages} onChange={setLanguages} />, save: saveSettings },
-    { title: "How much each day?", note: "Watching, listening, reading, and study all count toward it.", body: <Goals value={languages} onChange={setLanguages} />, save: saveSettings },
+    { title: "How much each day?", note: "Watching, listening, reading, speaking, and studying all\u00a0count.", body: <Goals value={languages} onChange={setLanguages} />, save: saveSettings },
     { title: "What do you want to fill?", note: "It fills up as you get closer to the day's goal.", body: <VesselPicker languages={codes} value={vessel} onChange={setVessel} />, save: () => api("vessel", { body: { vessel } }) },
     {
       title: "When does your day start?", note: "If you often watch past midnight, a later start counts it for the evening before.", save: saveSettings,
@@ -93,7 +93,7 @@ export function Welcome({ user, timezones, connections, members }: Props) {
         </Card>
       ),
     },
-    { title: "What do you use?", note: "Each one you connect tracks itself from then on. More can be added later in Settings.", optional: connections.length === 0, body: <Sources connections={connections} languages={codes} members={members} me={user.id} /> },
+    { title: "What do you use?", note: "Once connected, most of these log your time for\u00a0you. More can be added later in Settings.", optional: connections.length === 0, body: <Sources connections={connections} languages={codes} members={members} me={user.id} /> },
     // Codes protect a password. An account without one signs in through its provider, which has its own.
     ...(user.mfa || !user.password ? [] : [{ title: "Can strangers reach it?", note: "If this Zuke is open to the internet, protect your account with a code from your phone. On a private network you can skip this.", optional: true, body: <TwoFactor user={user} required={false} must={false} onDone={() => void finish()} /> }]),
   ];

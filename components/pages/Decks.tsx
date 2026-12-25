@@ -17,6 +17,7 @@ import { LanguageSelect } from "../LanguageSelect";
 import { Filling, Quiet, Soon } from "../Lively";
 import { Action, Actions, OpenRow, Pick, RemoveTool, Tool } from "../Tools";
 import { Card, Field, Notice, RowMark } from "../ui";
+import { Unfold } from "../Unfold";
 import { useAction } from "../useAction";
 import { useFocusFirst } from "../useFocusFirst";
 
@@ -105,7 +106,10 @@ function Row({ connection: c, deck, branch: { depth, through, parent }, inside, 
     deck.cards !== null && `${plural(deck.cards, anki ? "card" : "word")}${deck.due ? together(`, ${deck.due.toLocaleString("en")} due`) : ""}`,
     deck.words > 0 && !open && plural(deck.words, "saved word"),
   ].filter(Boolean);
+  /** What a change to it means for reviews from before, said only once somebody makes one. */
+  const [recounted, setRecounted] = useState(false);
   const count = (language: string) => {
+    setRecounted(true);
     const { [deck.id]: _, ...others } = (c.config.decks as Record<string, string> | undefined) ?? {};
     return run(() => onChange(`connections/${c.id}`, { config: { decks: language ? { ...others, [deck.id]: language } : others } }, "PATCH"));
   };
@@ -150,9 +154,12 @@ function Row({ connection: c, deck, branch: { depth, through, parent }, inside, 
         ) : (
           <>
             {anki && (
-              <Pick label="Counts as" value={same || (deck.language ? languageName(deck.language) : "Not counted")}>
-                <LanguageSelect className="" mine={languages} disabled={busy} extra={[{ value: "", label: same || "Not counted" }]} value={deck.follows ? "" : (deck.language ?? "")} onChange={(e) => void count(e.target.value)} />
-              </Pick>
+              <div style={{ marginBlock: 0 }}>
+                <Pick label="Counts as" value={same || (deck.language ? languageName(deck.language) : "Not counted")}>
+                  <LanguageSelect className="" mine={languages} disabled={busy} extra={[{ value: "", label: same || "Not counted" }]} value={deck.follows ? "" : (deck.language ?? "")} onChange={(e) => void count(e.target.value)} />
+                </Pick>
+                <Unfold open={recounted && !busy}><p role="status" style={{ paddingBottom: 12, marginTop: -4, fontSize: 14, color: C.muted }}>{deck.language ? <>Past reviews count{"\u00a0"}too.</> : <>Time already logged still{"\u00a0"}counts.</>}</p></Unfold>
+              </div>
             )}
             {deck.words > 0 && <Link className="panel-line" href={wordsIn(c, deck)}><span>Saved words</span><span className="picked">{deck.words.toLocaleString("en")}<Icon d={ICON.forward} size={16} weight={2.4} /></span></Link>}
             {voices && <Voices deck={deck} voices={voices} onChange={(action, body) => onVoices(action, { deck: deck.id, ...body })} />}

@@ -108,6 +108,7 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     assert.deepEqual(notes.map((n) => n.deckName), ["Zuke::Japanese", "Zuke::Spanish"]);
     assert.equal(notes[0]!.fields.Sentence, "りんごを<b>食べたい</b> &lt;b&gt;。");
     assert.deepEqual(await sent(c), [{ word: "食べる", error: null }, { word: "perro", error: null }]);
+    assert.deepEqual((await knownWords(userId, "ja")).find((k) => k.word === "食べる")!.apps, [c.name], "removing the word can say that its card goes too");
     // The Spanish deck was there already, and not counting it may have been a choice.
     assert.deepEqual(await counted(c), { "Zuke::Japanese": "ja" });
   });

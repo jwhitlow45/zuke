@@ -156,7 +156,7 @@ export function Counting({ choices, show, english, asks }: { choices: Choice[]; 
       </Card>
       <Card style={{ padding: "6px 16px" }}>
         <label className="switch-row">
-          <span>Show uncounted sources in{"\u00a0"}graphs<span style={{ display: "block", fontSize: 13, color: C.muted }}>In muted colors, never in{"\u00a0"}totals</span></span>
+          <span>Show uncounted time on{"\u00a0"}Today<span style={{ display: "block", fontSize: 13, color: C.muted }}>In muted colors, never in{"\u00a0"}totals</span></span>
           <input type="checkbox" role="switch" className="switch" checked={shown} onChange={(e) => { setShown(e.target.checked); unsentRest.current.show_uncounted = e.target.checked; save(undefined); }} />
         </label>
       </Card>
@@ -300,7 +300,7 @@ export function Password() {
         <Field label="New password" help="10 or more characters"><input className="field" type="password" autoComplete="new-password" minLength={10} value={next} onChange={(e) => setNext(e.target.value)} required /></Field>
         </div>
         {error && <Notice tone="error">{error}</Notice>}
-        {saved && <Notice tone="good">Password changed.</Notice>}
+        {saved && <Notice tone="good">Password changed. Other devices are signed{"\u00a0"}out.</Notice>}
         <button className="button" disabled={busy}>Change password</button>
       </form>
     </Card>
@@ -465,7 +465,7 @@ function Remembered({ path, title, rules, label, value, options }: { path: strin
 }
 
 export function Rules({ rules, subtitles, languages }: { rules: Rule[]; subtitles: SubtitleChoice[]; languages: string[] }) {
-  if (rules.length + subtitles.length === 0) return <Card><Empty>None yet. When the audio language of a show is unclear, Zuke asks once and remembers the answer here.</Empty></Card>;
+  if (rules.length + subtitles.length === 0) return <Card><Empty>None yet. When the language or subtitles of a show are unclear, Zuke asks and remembers the answer{"\u00a0"}here.</Empty></Card>;
   const rule = new Map(rules.map((r) => [r.id, r])), subtitle = new Map(subtitles.map((r) => [r.id, r.language]));
   return (
     <div className="columns">
@@ -501,7 +501,7 @@ export function People({ members, me }: { members: Member[]; me: string }) {
         <ul className="rows first-plain" style={{ marginTop: -8 }}>
           {members.map((m) => (
             <li key={m.id} className="fixed-row">
-              <Facts name={m.username} facts={confirming === m.id ? "Their whole log goes too" : [m.is_admin ? "admin" : null, !m.password ? "single sign-on only" : m.mfa ? "two-factor on" : "two-factor off"].filter(Boolean).join(", ")} />
+              <Facts name={m.username} facts={confirming === m.id ? "Tap again to delete this account and everything in\u00a0it." : [m.is_admin ? "admin" : null, !m.password ? "single sign-on only" : m.mfa ? "two-factor on" : "two-factor off"].filter(Boolean).join(", ")} />
               {m.id !== me && (
                 <Actions tools={<RemoveTool verb="Delete" of={m.username} disabled={busy} onAsk={(asking) => setConfirming(asking ? m.id : null)} onRemove={() => void run(async () => { await api(`users/${m.id}`, { method: "DELETE" }); setConfirming(null); router.refresh(); })} />}>
                   <Action aria-label={`Password reset link for ${m.username}`} disabled={busy} onClick={() => make(`users/${m.id}/reset-link`, `Password reset link for ${m.username}`)}><span className="wide-text">Password </span><span className="starts">reset{"\u00a0"}link</span></Action>

@@ -156,7 +156,7 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
               <div style={{ display: "grid", gap: 14, justifyItems: "start" }}>
                 <p>Connect Plex, Jellyfin, YouTube on your TV, or Anki, and Zuke logs the rest by itself.</p>
                 <Link href="/sources" className="button primary">Connect a source</Link>
-                <p style={{ color: C.muted }}>Or <Link href="/log">log something by hand</Link>, or <Link href="/import">import your YouTube or Netflix history</Link>.</p>
+                <p style={{ color: C.muted }}>Or <Link href="/log">log something by hand</Link>, or <Link href="/import">import your YouTube, Netflix, or Spotify history</Link>.</p>
               </div>
             </Card>
           ) : (

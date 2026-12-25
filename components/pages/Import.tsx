@@ -30,7 +30,7 @@ const KINDS = {
   spotify: {
     title: "Spotify history", accept: ".zip,.json,application/zip,application/json", dated: true,
     summary: "Podcasts, and songs\u00a0too.",
-    help: "Spotify leaves out the language, so Zuke asks once per podcast. Songs count only when their names are written in one of your languages.",
+    help: "Spotify leaves out the language, so Zuke asks once per podcast. Songs count only when the title, artist, or album has Japanese, Korean, Thai, Greek, or Hebrew\u00a0characters.",
     steps: ["On spotify.com, open Account, then Account privacy.", "Request Extended streaming history. It can take up to 30\u00a0days.", "Choose the zip file it\u00a0makes."],
   },
   csv: {
