@@ -1,4 +1,5 @@
 import { Missing } from "../net";
+import { withoutFormMarkdown } from "../wordForm";
 import type { CardText, Connection, Voices } from "./types";
 
 /** Recordings of words on Mochi cards that are there already. A card is Markdown with its sides apart, or fills in a template by its fields. */
@@ -55,7 +56,7 @@ export function mochiVoices(call: Asks, attach: (c: Connection, card: string, na
     const template = await templateOf(c, card);
     const values = template ? byPos(template).map((f) => valueOf(card, f.id)) : (card.content ?? "").split(SIDES);
     const raw = `${values.join("\n")}\n${card.content ?? ""}`, made = card["manual-tags"]?.includes("zuke");
-    return { card: card.id, kind: template ? card["template-id"]! : "text", fields: values.map(plain), count: 1, ours: OURS.test(raw), spoken: SOUND.test(made ? raw.replace(SENTENCE_FILE, "") : raw) };
+    return { card: card.id, kind: template ? card["template-id"]! : "text", fields: values.map((v) => plain(withoutFormMarkdown(v))), count: 1, ours: OURS.test(raw), spoken: SOUND.test(made ? raw.replace(SENTENCE_FILE, "") : raw) };
   }
 
   const cardOf = async (c: Connection, id: string): Promise<Card | null> => {

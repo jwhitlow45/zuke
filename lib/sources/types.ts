@@ -3,6 +3,7 @@ import type { Rule, SubtitleRule } from "../decide";
 import type { NewEntry, Observed, OnDuplicate } from "../entries";
 import type { SavedWord } from "../cards";
 import type { Line } from "../transcripts";
+import type { WordForm } from "../wordForm";
 import { languageName } from "../languages";
 
 /** What every trackable source looks like to the worker and to the Sources page. */
@@ -201,6 +202,8 @@ export type Source = {
   unsend?(connection: Connection, card: SentCard): Promise<void>;
   /** Puts the sentence as it was said on a card that is there already, or takes it off again when `audio` is null. For apps whose cards can play it. Does nothing when the card is gone. */
   changeAudio?(connection: Connection, word: SavedWord, card: string, audio: Buffer | null): Promise<void>;
+  /** Explains on a card that is there already which form the word has in its sentence. Does nothing where that is on it, or when the card is gone or was made from another sentence. */
+  addForm?(connection: Connection, word: SavedWord, card: string, form: WordForm): Promise<void>;
   /** The cards somebody remembers by now, with what is on those that are not among `had`. `languages` leaves out the decks of others. */
   learned?(connection: Connection, languages: string[], had: Set<string>): Promise<{ cards: string[]; added: LearnedCard[] }>;
   /** Called once a connection is removed or paused, for sources that hold something open. */

@@ -1,3 +1,4 @@
+import { withoutForm } from "../wordForm";
 import type { CardText, Connection, Deck, Voices } from "./types";
 
 /**
@@ -25,7 +26,7 @@ function readNote(note: Note): CardText {
   const fields = inOrder(note);
   const ours = fields.some((f) => OURS.test(f.value));
   return {
-    card: String(note.noteId), kind: note.modelName, fields: fields.map((f) => f.value), ours, count: note.cards?.length ?? 1,
+    card: String(note.noteId), kind: note.modelName, fields: fields.map((f) => withoutForm(f.value)), ours, count: note.cards?.length ?? 1,
     spoken: ours || fields.some((f) => !SENTENCE_FIELD.test(f.name) && /\[sound:|<audio\b/i.test(f.value.replace(SENTENCE_FILE, ""))),
   };
 }
@@ -47,15 +48,29 @@ function shown(back: string, values: Map<string, string>, filled: string): Set<s
 
 const plain = (name: string) => name.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]/g, " ").trim();
 const WORD_AUDIO = /^(((target )?word|vocab(ulary)?|expression|term|kanji|hanzi|front|key) )?(audio|sound|pronunciation( audio)?|recording|voice)$/i;
+const MEANING = /^(meaning|((main|primary) )?definitions?|glossary|english|translation|(word|vocab(ulary)?) (meaning|translation)|back|answer)$/i;
 /** Good places, best first. Beside the reading, the recording comes before one of the sentence. */
-const PLACES = [/^((word|expression|vocab(ulary)?) )?(reading|kana|furigana|pinyin|romanization|pronunciation)$/i, /^(meaning|((main|primary) )?definitions?|glossary|english|translation|(word|vocab(ulary)?) (meaning|translation)|back|answer)$/i];
+const PLACES = [/^((word|expression|vocab(ulary)?) )?(reading|kana|furigana|pinyin|romanization|pronunciation)$/i, MEANING];
 const NO_PLACE = /sentence|context|example|source|link|url|sort|index|frequency|tags?$|picture|image|photo|screenshot|video|audio|sound/i;
 
-/** Where a recording can go without anybody hearing it before the answer. Null when there is no such place. */
-export function placeFor(templates: Templates, fields: { name: string; value: string }[]): string | null {
+type Field = { name: string; value: string };
+
+/** The fields that only an answer shows. */
+function answers(templates: Templates, fields: Field[]): Field[] {
   const values = new Map(fields.map((f) => [f.name, f.value])), sides = Object.values(templates);
   const asked = new Set(sides.flatMap((t) => [...mentioned(t.Front)]));
-  const free = fields.filter((f) => !asked.has(f.name) && sides.some((t) => shown(t.Back, values, f.name).has(f.name)));
+  return fields.filter((f) => !asked.has(f.name) && sides.some((t) => shown(t.Back, values, f.name).has(f.name)));
+}
+
+/** Where more about the word can go without giving the answer away: with the meaning, or else with notes. */
+export function placeForText(templates: Templates, fields: Field[]): string | null {
+  const free = answers(templates, fields);
+  return [MEANING, /^(notes?|extra|(additional|more|misc) ?info(rmation)?|info(rmation)?|comments?|explanation|grammar)$/i].map((p) => free.find((f) => p.test(plain(f.name)))).find(Boolean)?.name ?? null;
+}
+
+/** Where a recording can go without anybody hearing it before the answer. Null when there is no such place. */
+export function placeFor(templates: Templates, fields: Field[]): string | null {
+  const free = answers(templates, fields);
   return (
     free.find((f) => WORD_AUDIO.test(plain(f.name)) && !f.value.trim()) ??
     PLACES.map((p) => free.find((f) => p.test(plain(f.name)))).find(Boolean) ??

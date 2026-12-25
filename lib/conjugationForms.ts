@@ -131,3 +131,39 @@ export type Step = {
 export type Piece = { text: string; form: Form | null };
 /** `term` is the dictionary form, in the spelling the text used. */
 export type Conjugation = { term: string; steps: Step[]; pieces: Piece[] };
+
+/** Any word can be said this way, so these do not make it an irregular one. */
+const EVERYDAY: Irregular[] = ["n", "ra-dropped"];
+
+/** How much of what a step replaces it puts right back: the 来 of 来る, which stays as it is though it is read differently. */
+function unchanged({ cut, sound }: Step): number {
+  let same = 0;
+  while (same < sound.length && cut[same] === sound[same]) same++;
+  return same;
+}
+
+/** What happened to the letters: "く becomes か, plus ない." */
+function change(step: Step): string {
+  const same = unchanged(step);
+  const cut = step.cut.slice(same), sound = step.sound.slice(same), { add } = step;
+  if (!cut) return `Add\u00a0${sound + add}.`;
+  if (sound) return `${cut}\u00a0becomes\u00a0${sound}${add && `, plus\u00a0${add}`}.`;
+  return add ? `${cut}\u00a0becomes\u00a0${add}.` : `${cut}\u00a0comes\u00a0off.`;
+}
+
+/** The word after one step. `changed` is the part that was not so before, and `why` and `irregular` say how it came about. */
+export type BreakdownStep = { same: string; changed: string; name: string; why: string; irregular: string };
+export type Breakdown = { pieces: { text: string; name: string }[]; steps: BreakdownStep[] };
+
+/** The words for it, the same in the dictionary and on a flashcard. The first step is the dictionary form. */
+export function breakdown({ term, steps, pieces }: Conjugation): Breakdown {
+  // Only the first step changes the word itself. What comes after is at work on endings.
+  const note = steps[0]!.note, irregular = note && !EVERYDAY.includes(note);
+  return {
+    pieces: pieces.map((p) => ({ text: p.text, name: p.form ? FORMS[p.form].name : irregular ? "irregular" : "" })),
+    steps: [{ same: term, changed: "", name: "dictionary form", why: "", irregular: "" }, ...steps.map((s) => {
+      const form: { name: string; means?: string } = FORMS[s.form], from = s.from + unchanged(s);
+      return { same: s.text.slice(0, from), changed: s.text.slice(from), name: form.name, why: `${form.means ? `${form.means} ` : ""}${change(s)}`, irregular: s.note ? IRREGULAR[s.note] : "" };
+    })],
+  };
+}

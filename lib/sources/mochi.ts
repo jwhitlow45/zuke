@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Busy, explainError, Missing, request, requestJson } from "../net";
+import { formMarkdown } from "../wordForm";
 import { mochiVoices } from "./mochiVoices";
 import { type Connection, type Source } from "./types";
 
@@ -122,6 +123,12 @@ export const mochi: Source = {
     if (content === null || content.includes(line) === (sound !== null)) return;
     await call(c, path, { content: sound ? `${content}\n\n${line}` : content.replace(`\n\n${line}`, "").replace(line, "") });
     if (!sound) await detach(c, id, file);
+  },
+
+  async addForm(c, w, id, form) {
+    const path = `cards/${encodeURIComponent(id)}`, text = formMarkdown(form, escape);
+    const content = await call<{ content?: string }>(c, path).then((card) => card.content ?? "", (err: unknown) => { if (err instanceof Missing) return null; throw err; });
+    if (content !== null && !content.includes(text)) await call(c, path, { content: `${content}\n\n${text}` });
   },
 
   /** Into the trash, like decks. */

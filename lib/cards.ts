@@ -61,7 +61,7 @@ export const played = (w: Pick<SavedWord, "language" | "word" | "matched" | "sen
 
 const VOICE = /\[anki:tts lang=[^\]]*\]([\s\S]*?)\[\/anki:tts\]/g;
 /** The words between tags, however Anki's editor wrote them since. */
-const saysOnly = (html: string) => html.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&").normalize("NFC").replace(/\s+/g, " ").trim();
+export const saysOnly = (html: string) => html.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&").normalize("NFC").replace(/\s+/g, " ").trim();
 
 /**
  * What to write into which field of an Anki note, so that it plays the sentence
@@ -96,12 +96,12 @@ export const cardFields = (w: SavedWord, audio = ""): Record<CardField, string> 
   audio,
 });
 
-/** A file every version of Anki imports, phones included. The lines at the top set the columns for it. */
-export function ankiFile(words: SavedWord[]): string {
+/** A file every version of Anki imports, phones included. The lines at the top set the columns for it. `formOn` explains the form a word has in its sentence, as HTML. */
+export function ankiFile(words: SavedWord[], formOn: (word: SavedWord) => string = () => ""): string {
   const cell = (s: string) => s.replace(/[\t\r\n]+/g, " ");
   const rows = words.map((w) => {
     const f = cardFields(w);
-    return [f.word, f.reading, f.meaning, f.sentence, f.source, f.picture, `zuke ${w.language}`].map(cell).join("\t");
+    return [f.word, f.reading, f.meaning + formOn(w), f.sentence, f.source, f.picture, `zuke ${w.language}`].map(cell).join("\t");
   });
   return ["#separator:tab", "#html:true", "#columns:Word\tReading\tMeaning\tSentence\tSource\tPicture\tTags", "#tags column:7", ...rows].join("\n") + "\n";
 }

@@ -12,6 +12,7 @@ import { SOURCES } from "./sources";
 import { deckAround, deckMap } from "./sources/anki";
 import { lookupKey } from "./spelling";
 import { AUTOMATIC, automaticDeck, str, WordRefused, type Connection, type SentCard } from "./sources/types";
+import { formOf } from "./wordForm";
 
 /** Words saved from transcripts, and getting them into flashcard apps. */
 
@@ -208,6 +209,28 @@ async function changeAudio(connection: Connection, stillMine: StillMine): Promis
   }
 }
 
+/** Looking a word up in its sentence takes a moment, so many cards at once are spread over a few rounds. */
+const FORMS_PER_ROUND = 50;
+
+/** Explains on cards which form their word has in the sentence, on those that were there before Zuke did so too. */
+async function addForms(connection: Connection, stillMine: StillMine): Promise<void> {
+  const { addForm } = SOURCES[connection.type]!;
+  if (!addForm) return;
+  const waiting = await query<SavedWord & { card: string }>(
+    `SELECT ${COLUMNS}, d.card FROM word_deliveries d JOIN saved_words w ON w.id = d.word_id WHERE d.connection_id = $1 AND d.with_form IS NULL AND d.card IS NOT NULL AND d.error IS NULL ORDER BY w.created_at`, [connection.id],
+  );
+  let done = 0;
+  for (const { card, ...word } of waiting) {
+    if (done >= FORMS_PER_ROUND || !(await stillMine())) return;
+    const form = await formOf(word);
+    // Its dictionary is still on the way.
+    if (form === undefined) continue;
+    if (form) await addForm(connection, word, card, form);
+    await query("UPDATE word_deliveries SET with_form = $3 WHERE word_id = $1 AND connection_id = $2", [word.id, connection.id, form !== null]);
+    done++;
+  }
+}
+
 /** Makes a deck Zuke creates count as the language it is for, unless the deck around it already sees to that. */
 export async function countDeck(connection: Connection, deck: string, language: string): Promise<void> {
   const languages = deckMap(connection.config);
@@ -268,6 +291,7 @@ export async function deliverWords(connection: Connection): Promise<number> {
     let failure: unknown = null;
     try {
       sent += await deliverRound(current, stillMine);
+      await addForms(current, stillMine);
     } catch (err) {
       failure = err;
     }

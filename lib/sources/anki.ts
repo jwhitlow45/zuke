@@ -3,9 +3,10 @@ import { plural } from "../format";
 import { normalizeLanguage } from "../languages";
 import { requestJson } from "../net";
 import { dayStart, localDay } from "../time";
-import { cardFields, escapeHtml, played, swapAudio, type CardField, type SavedWord } from "../cards";
+import { cardFields, escapeHtml, played, saysOnly, sentenceHtml, swapAudio, type CardField, type SavedWord } from "../cards";
+import { formHtml, hasForm, withoutForm } from "../wordForm";
 import { findAnkiServer } from "./ankiServer";
-import { ankiVoices } from "./ankiVoices";
+import { ankiVoices, placeForText, type Templates } from "./ankiVoices";
 import { AUTOMATIC, join, str, WordRefused, type Connection, type DeckShelf, type LearnedCard, type PollResult, type Source } from "./types";
 
 /**
@@ -244,7 +245,7 @@ export const anki: Source = {
     const missing = cards.filter((id) => !had.has(id)), added: LearnedCard[] = [];
     for (let i = 0; i < missing.length; i += NOTES_AT_ONCE) {
       const notes = await call<{ noteId?: number; modelName: string; fields: Record<string, { value: string; order: number }> }[]>(c, "notesInfo", { notes: missing.slice(i, i + NOTES_AT_ONCE).map(Number) });
-      for (const n of notes) if (n.noteId) added.push({ card: String(n.noteId), kind: n.modelName, fields: Object.values(n.fields).sort((a, b) => a.order - b.order).map((f) => f.value) });
+      for (const n of notes) if (n.noteId) added.push({ card: String(n.noteId), kind: n.modelName, fields: Object.values(n.fields).sort((a, b) => a.order - b.order).map((f) => withoutForm(f.value)) });
     }
     return { cards, added };
   },
@@ -291,6 +292,24 @@ export const anki: Source = {
     const fields = await change();
     if (fields) await call(c, "updateNoteFields", { note: { id: Number(card), fields } });
     if (!sound && !(await call<number[]>(c, "findNotes", { query: `"${file}"` })).length) await call(c, "deleteMediaFile", { filename: file });
+  },
+
+  async addForm(c, word, card, form) {
+    type Note = { noteId?: number; modelName: string; fields: Record<string, { value: string; order: number }> };
+    const read = async () => { const [note] = await call<Note[]>(c, "notesInfo", { notes: [Number(card)] }); return note?.noteId ? note : null; };
+    const kind = (await read())?.modelName;
+    if (!kind) return;
+    const templates = await call<Templates>(c, "modelTemplates", { modelName: kind });
+    // Read again, so that nothing somebody wrote in the meantime is lost.
+    const note = await read();
+    if (note?.modelName !== kind) return;
+    const fields = Object.entries(note.fields).sort((a, b) => a[1].order - b[1].order).map(([name, { value }]) => ({ name, value }));
+    if (fields.some((f) => hasForm(f.value))) return;
+    // Two sentences of a word can share a card, which has the first one.
+    const sentence = sentenceHtml(word), hasSentence = Object.values(fillFields(fields.map((f) => f.name), word) ?? {}).some((value) => sentence && value.includes(sentence));
+    if (hasSentence && !fields.some((f) => saysOnly(f.value).includes(saysOnly(sentence)))) return;
+    const place = placeForText(templates, fields);
+    if (place) await call(c, "updateNoteFields", { note: { id: Number(card), fields: { [place]: note.fields[place]!.value + formHtml(form) } } });
   },
 
   async unsend(c, { card, word }) {

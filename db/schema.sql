@@ -595,6 +595,8 @@ CREATE TABLE IF NOT EXISTS audio_decks (
 ALTER TABLE saved_words ADD COLUMN IF NOT EXISTS with_audio BOOLEAN;
 -- Whether the card has it. Where the word says otherwise by now, the card is still to be changed. Null for cards from before this was kept.
 ALTER TABLE word_deliveries ADD COLUMN IF NOT EXISTS with_audio BOOLEAN;
+-- Whether the word has a form in its sentence for the card to explain. Null until somebody looked.
+ALTER TABLE word_deliveries ADD COLUMN IF NOT EXISTS with_form BOOLEAN;
 
 -- ------------------------------------------------- voice recordings on cards
 -- Decks whose cards get a recording of their word. One inside another follows it until it is changed itself.
