@@ -163,7 +163,7 @@ The lyrics come from [LRCLIB](https://lrclib.net), where people share them. Zuke
 
 ### Books and manga
 
-Add a book on the Library page. Zuke remembers where you are in it on every device, and counts the time while you scroll, turn pages, or tap words. Characters count the first time you read them. Tap a word to look it up, and save it with its sentence. The link on a saved word leads back to its paragraph.
+Add a book on the Library page. Zuke remembers where you are in it on every device, and counts the time while you scroll, turn pages, or tap words. Characters count the first time you read them. Tap a word to look it up, and save it with its sentence. The link on a saved word leads back to its paragraph. Furigana can stand over everything, only where the book has its own, or not at all.
 
 - **EPUB**: books with copy protection (DRM) cannot be opened.
 - **Plain text**: files from [Aozora Bunko](https://www.aozora.gr.jp) keep their furigana and chapters.

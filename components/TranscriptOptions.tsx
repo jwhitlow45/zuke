@@ -21,15 +21,27 @@ export function useTextSize() {
   return { size: SIZES[step]!, change, smallest: step === 0, largest: step === SIZES.length - 1 };
 }
 
-const FURIGANA_KEY = "zuke-furigana";
-export type Furigana = "off" | "new" | "all";
+const FURIGANA_KEY = "zuke-furigana", IN_BOOKS_KEY = "zuke-furigana-books";
+/** "own" leaves only what is printed in a book, which nothing else has. */
+export type Furigana = "off" | "own" | "new" | "all";
+const HERE: { value: Furigana; label: string }[] = [{ value: "off", label: "Off" }, { value: "new", label: "New\u00a0words" }, { value: "all", label: "All" }];
+const IN_BOOKS: typeof HERE = [{ value: "off", label: "Off" }, { value: "own", label: "Original\u00a0only" }, { value: "all", label: "On" }];
 
-/** The kana over the kanji of each line, over all or only where `known` has no word. `before` is called just before the lines change their height. */
-export function useFurigana(lines: Pick<Line, "text">[] | null | undefined, language: string, before: RefObject<() => void>, known: Map<number, [from: number, to: number][]> | null) {
-  const [mode, setMode] = useState<Furigana>("off");
+/**
+ * The kana over the kanji of each line, over all or only where `known` has no word. `before` is called just before the lines change their height.
+ * `printed` is for text that can have its own. That one starts out as the book was printed.
+ */
+export function useFurigana(lines: Pick<Line, "text">[] | null | undefined, language: string, before: RefObject<() => void>, known: Map<number, [from: number, to: number][]> | null, printed = false) {
+  const [mode, setMode] = useState<Furigana>(printed ? "own" : "off");
   const [all, setAll] = useState<Ruby[][] | null>(null);
-  useEffect(() => { const kept = localStorage.getItem(FURIGANA_KEY); if (kept === "new") setMode(kept); /* "on" is from when it was only on or off. */ else if (kept === "all" || kept === "on") setMode("all"); }, []);
-  const on = mode !== "off";
+  useEffect(() => {
+    const kept = localStorage.getItem(FURIGANA_KEY), inBooks = localStorage.getItem(IN_BOOKS_KEY);
+    // "on" is from when it was only on or off.
+    const usual = kept === "new" ? "new" : kept === "all" || kept === "on" ? "all" : "off";
+    // Books had the same setting at first, and showed their own with it off.
+    setMode(!printed ? usual : inBooks ? IN_BOOKS.find((o) => o.value === inBooks)?.value ?? "own" : usual === "off" ? "own" : "all");
+  }, [printed]);
+  const on = mode === "new" || mode === "all";
   // Lines that only moved in time are read the same.
   const said = useMemo(() => (on && language === "ja" && lines?.length ? JSON.stringify({ lines: lines.map((l) => l.text) }) : null), [on, language, lines]);
   useEffect(() => {
@@ -42,7 +54,7 @@ export function useFurigana(lines: Pick<Line, "text">[] | null | undefined, lang
     return () => { gone = true; };
   }, [said, before]);
   const rubies = useMemo(() => (mode === "new" && known ? (all?.map((line, i) => { const words = known.get(i); return words ? line.filter(([at]) => !words.some(([from, to]) => at >= from && at < to)) : line; }) ?? null) : all), [mode, all, known]);
-  return { mode, rubies, choose: (next: Furigana) => { localStorage.setItem(FURIGANA_KEY, next); before.current(); setMode(next); } };
+  return { mode, rubies, options: printed ? IN_BOOKS : HERE, choose: (next: Furigana) => { localStorage.setItem(printed ? IN_BOOKS_KEY : FURIGANA_KEY, next); before.current(); setMode(next); } };
 }
 
 const VEIL_KEY = "zuke-listen-first";
@@ -112,7 +124,7 @@ export function TranscriptOptions({ text, marks, furigana, veil, after, children
   /** Left out when there are no saved words in this language to highlight. */
   marks: { on: boolean; toggle: () => void } | null;
   /** Left out for other languages than Japanese. */
-  furigana: { mode: Furigana; choose: (mode: Furigana) => void } | null;
+  furigana: { mode: Furigana; options: { value: Furigana; label: string }[]; choose: (mode: Furigana) => void } | null;
   /** These two are left out for a book, which nobody listens to. */
   veil?: { on: boolean; toggle: () => void };
   after?: { mode: AfterLine; setMode: (mode: AfterLine) => void };
@@ -132,7 +144,7 @@ export function TranscriptOptions({ text, marks, furigana, veil, after, children
       {furigana && (
         <div className="switch-row" style={{ flexWrap: "wrap", rowGap: 4 }}>
           Furigana
-          <Segmented label="Furigana" value={furigana.mode} onChange={furigana.choose} options={[{ value: "off", label: "Off" }, { value: "new", label: "New\u00a0words" }, { value: "all", label: "All" }]} />
+          <Segmented label="Furigana" value={furigana.mode} onChange={furigana.choose} options={furigana.options} />
         </div>
       )}
       {veil && <label className="switch-row">Blur lines until{"\u00a0"}tapped<input type="checkbox" role="switch" className="switch" checked={veil.on} onChange={veil.toggle} /></label>}
