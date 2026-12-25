@@ -572,3 +572,44 @@ CREATE TABLE IF NOT EXISTS book_chapters (
   made_at   TIMESTAMPTZ    NOT NULL DEFAULT now(),
   UNIQUE (book_id, number)
 );
+
+-- ------------------------------------------------- voice recordings on cards
+-- Decks whose cards get a recording of their word. One inside another follows it until it is changed itself.
+CREATE TABLE IF NOT EXISTS recorded_decks (
+  connection_id UUID    NOT NULL REFERENCES connections(id) ON DELETE CASCADE,
+  -- As the app knows it whatever it is called.
+  deck          TEXT    NOT NULL,
+  wanted        BOOLEAN NOT NULL,
+  PRIMARY KEY (connection_id, deck)
+);
+
+-- The cards in those decks, and every card that Zuke added a recording to, so that it can take exactly those off again.
+CREATE TABLE IF NOT EXISTS card_recordings (
+  connection_id UUID        NOT NULL REFERENCES connections(id) ON DELETE CASCADE,
+  card          TEXT        NOT NULL,
+  deck          TEXT        NOT NULL,
+  -- Anki makes several cards from one note.
+  cards         INTEGER     NOT NULL DEFAULT 1,
+  -- unread: only its number is known. waiting: for the recordings. had: it came with one. added: by Zuke.
+  -- leaving: to be taken off again. refused: somebody took it off by hand, so it stays off.
+  state         TEXT        NOT NULL DEFAULT 'unread' CHECK (state IN ('unread', 'waiting', 'had', 'added', 'leaving', 'refused')),
+  -- What is to be said, as in recordings. Empty where the card does not settle it.
+  says          TEXT[]      NOT NULL DEFAULT '{}',
+  -- Tells whether what is on it has changed since.
+  seen          TEXT,
+  -- Not before this, after something went wrong with it.
+  since         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (connection_id, card)
+);
+CREATE INDEX IF NOT EXISTS card_recordings_state ON card_recordings (state) WHERE state <> 'added';
+
+-- Recordings of single words, looked for once for everybody. Without sound, none was found so far.
+CREATE TABLE IF NOT EXISTS recordings (
+  -- The language, the word, its reading, "masu" for the polite form, and the number of its entry, as JSON.
+  say      TEXT        PRIMARY KEY,
+  audio    BYTEA,
+  -- Where it is from, and who made it under which license.
+  page     TEXT,
+  credit   TEXT,
+  asked_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

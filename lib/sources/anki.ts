@@ -5,6 +5,7 @@ import { requestJson } from "../net";
 import { dayStart, localDay } from "../time";
 import { cardFields, escapeHtml, played, type CardField, type SavedWord } from "../cards";
 import { findAnkiServer } from "./ankiServer";
+import { ankiVoices } from "./ankiVoices";
 import { AUTOMATIC, join, str, WordRefused, type Connection, type DeckShelf, type LearnedCard, type PollResult, type Source } from "./types";
 
 /**
@@ -50,7 +51,7 @@ const shelf: DeckShelf = {
     return Object.entries(ids).map(([name, id]) => {
       const s = stats[id];
       // The deck every collection starts with has no numbers while it is empty, and Anki brings it back when it is deleted.
-      return { id: name, name, cards: s ? (s.total_in_deck ?? null) : 0, due: s && s.new_count + s.learn_count + s.review_count, builtIn: id === DEFAULT_DECK };
+      return { id: name, name, key: String(id), cards: s ? (s.total_in_deck ?? null) : 0, due: s && s.new_count + s.learn_count + s.review_count, builtIn: id === DEFAULT_DECK };
     });
   },
   create: (c, name) => call(c, "createDeck", { deck: name }),
@@ -163,6 +164,7 @@ async function notesFor(c: Connection, noteType: string, word: string): Promise<
 export const anki: Source = {
   intervalSeconds: 300,
   decks: shelf,
+  voices: ankiVoices(call, inDeck),
 
   async test(c) {
     const [decks, noteTypes] = await Promise.all([call<string[]>(c, "deckNames"), call<string[]>(c, "modelNames")]);

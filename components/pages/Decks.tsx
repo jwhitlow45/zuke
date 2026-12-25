@@ -10,11 +10,12 @@ import { plural, together } from "@/lib/format";
 import { languageName } from "@/lib/languages";
 import { AUTOMATIC } from "@/lib/sources/types";
 import { C } from "@/lib/theme";
+import { voicesOf, type VoiceState, type VoiceView } from "@/lib/voiceCounts";
 import { api } from "../api";
 import { Icon, ICON } from "../Icon";
 import { LanguageSelect } from "../LanguageSelect";
 import { Filling, Quiet, Soon } from "../Lively";
-import { Action, Actions, OpenRow, Pick, Tool } from "../Tools";
+import { Action, Actions, OpenRow, Pick, RemoveTool, Tool } from "../Tools";
 import { Card, Field, Notice, RowMark } from "../ui";
 import { useAction } from "../useAction";
 import { useFocusFirst } from "../useFocusFirst";
@@ -63,7 +64,37 @@ function NameForm({ anki, start = "", action, languages = [], around, onSave, on
 
 type Change = (path: string, body: object, method?: string) => Promise<void>;
 
-function Row({ connection: c, deck, branch: { depth, through, parent }, inside, languages, onChange }: { connection: ConnectionView; deck: DeckView; branch: Branch; inside: number; languages: string[]; onChange: Change }) {
+/** Recordings of people saying the words, on the cards that are in the deck already. Off, the ones on them stay until they are taken off. */
+function Voices({ deck, voices, onChange }: { deck: DeckView; voices: VoiceView; onChange: (action: "voices" | "remove-voices", body: object) => Promise<void> }) {
+  const { error, run } = useAction();
+  // The switch goes where it was put at once, and not only after Anki answered.
+  const [turned, setTurned] = useState<boolean | null>(null);
+  const on = turned ?? voices.on, all = voices.on && !voices.looking ? voices.cards : deck.cards;
+  const turn = async (to: boolean) => { setTurned(to); await run(() => onChange("voices", { on: to })); setTurned(null); };
+  return (
+    <>
+      <label className="panel-line">
+        {/* On a narrow screen the count wraps first, and the name only after that. */}
+        <span style={{ flex: "0 1 auto" }}>Voice recordings</span>
+        <span className="picked" style={{ flex: "0 1000 auto", minWidth: "min-content", gap: 10, marginRight: 0 }}>
+          {on && all !== null && <span role="status" style={{ textAlign: "end", lineHeight: 1.2 }}>{together(`${voices.on ? voices.done.toLocaleString("en") : 0} of`)} {together(plural(all, "card"))}</span>}
+          <input type="checkbox" role="switch" className="switch" checked={on} disabled={turned !== null} onChange={(e) => void turn(e.target.checked)} />
+        </span>
+      </label>
+      {!on && !voices.on && voices.ours > 0 && (
+        <div className="panel-line">
+          <span style={{ color: C.muted }}>Still on {together(plural(voices.ours, "card"))}</span>
+          {voices.busy ? null : <span className="tools"><RemoveTool of="Voice recordings" onRemove={() => void run(() => onChange("remove-voices", {}))} /></span>}
+        </div>
+      )}
+      {error && <Notice tone="error">{error}</Notice>}
+    </>
+  );
+}
+
+function Row({ connection: c, deck, branch: { depth, through, parent }, inside, languages, voices, onChange, onVoices }: {
+  connection: ConnectionView; deck: DeckView; branch: Branch; inside: number; languages: string[]; voices: VoiceView | null; onChange: Change; onVoices: (action: string, body: object) => Promise<void>;
+}) {
   const anki = c.type === "anki";
   const [open, setOpen] = useState(false);
   const [doing, setDoing] = useState<"rename" | "delete" | "why" | null>(null);
@@ -124,6 +155,7 @@ function Row({ connection: c, deck, branch: { depth, through, parent }, inside, 
               </Pick>
             )}
             {deck.words > 0 && <Link className="panel-line" href={wordsIn(c, deck)}><span>Saved words</span><span className="picked">{deck.words.toLocaleString("en")}<Icon d={ICON.forward} size={16} weight={2.4} /></span></Link>}
+            {voices && <Voices deck={deck} voices={voices} onChange={(action, body) => onVoices(action, { deck: deck.id, ...body })} />}
             {!deck.builtIn && (
               // Faded rather than gone, so that tapping it can say why.
               <Actions tools={<Tool name="Delete" icon={ICON.trash} className="remove" aria-disabled={deck.needed || undefined} onClick={() => setDoing(deck.needed && doing === "why" ? null : deck.needed ? "why" : "delete")} />}>
@@ -138,13 +170,17 @@ function Row({ connection: c, deck, branch: { depth, through, parent }, inside, 
   );
 }
 
+/** How often the number of cards with a recording is brought up to date while it still changes. */
+const COUNT_MS = 4000;
+
 function Shelf({ connection: c, languages, alone }: { connection: ConnectionView; languages: string[]; alone: boolean }) {
   const router = useRouter();
   const [decks, setDecks] = useState<DeckView[] | null>(null);
+  const [voices, setVoices] = useState<VoiceState | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const { busy, error, run } = useAction();
-  const load = useCallback(() => api<{ decks: DeckView[] }>(`decks/${c.id}`).then((r) => { setDecks(r.decks); setProblem(null); }, (err: Error) => setProblem(err.message)), [c.id]);
+  const load = useCallback(() => api<{ decks: DeckView[]; voices: VoiceState | null }>(`decks/${c.id}`).then((r) => { setDecks(r.decks); setVoices(r.voices); setProblem(null); }, (err: Error) => setProblem(err.message)), [c.id]);
   useEffect(() => void load(), [load]);
   const change: Change = async (path, body, method = "POST") => {
     await api(path, { method, body });
@@ -154,6 +190,17 @@ function Shelf({ connection: c, languages, alone }: { connection: ConnectionView
   };
   const wordDeck = String(c.config.wordDeck ?? "");
   const anki = c.type === "anki";
+  // Counted again from what Zuke has stored, so the app with the decks is not asked each time.
+  const count = useCallback(() => api<{ voices: VoiceState | null }>(`decks/${c.id}/voices`).then((r) => setVoices(r.voices)), [c.id]);
+  const changeVoices = async (action: string, body: object) => { await api(`decks/${c.id}/${action}`, { body }); await count(); };
+  const keyed = decks?.map((d) => ({ name: d.name, key: d.key ?? d.id })) ?? [];
+  const spoken = decks?.map((d, i) => (voices && d.voices ? voicesOf(keyed[i]!, keyed, voices, anki) : null)) ?? [];
+  const busyVoices = spoken.some((v) => v?.busy);
+  useEffect(() => {
+    if (!busyVoices) return;
+    const again = setInterval(() => { if (!document.hidden) count().catch(() => {}); }, COUNT_MS);
+    return () => clearInterval(again);
+  }, [busyVoices, count]);
   const known = wordDeck === "" || (anki && wordDeck === AUTOMATIC) || decks?.some((d) => d.id === wordDeck);
   // Only Anki puts decks inside others. Two colons in another app are a part of the name.
   const tree = decks ? (anki ? branches(decks.map((d) => d.name)) : decks.map(() => ({ depth: 0, through: [], parent: false }))) : [];
@@ -184,7 +231,7 @@ function Shelf({ connection: c, languages, alone }: { connection: ConnectionView
             </Pick>
           </div>
           {error && <div style={{ marginBottom: 10 }}><Notice tone="error">{error}</Notice></div>}
-          <ul className="rows first-plain decks">{decks.map((d, i) => <Row key={d.id} connection={c} deck={d} branch={tree[i]!} inside={anki ? decks.filter((o) => o.name.startsWith(`${d.name}::`)).length : 0} languages={languages} onChange={change} />)}</ul>
+          <ul className="rows first-plain decks">{decks.map((d, i) => <Row key={d.id} connection={c} deck={d} branch={tree[i]!} inside={anki ? decks.filter((o) => o.name.startsWith(`${d.name}::`)).length : 0} languages={languages} voices={spoken[i] ?? null} onChange={change} onVoices={changeVoices} />)}</ul>
         </>
       )}
     </Card>

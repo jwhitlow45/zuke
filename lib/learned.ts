@@ -20,10 +20,10 @@ export function plainWords(field: string): string[] {
     .split(/[\n、,/・;]/).map((word) => word.replace(/^[\s~〜～-]+|[\s~〜～。-]+$/g, "")).filter(Boolean);
 }
 
-const HAN = /\p{Script=Han}/u;
-const KANA_ONLY = /^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u;
+export const HAN = /\p{Script=Han}/u;
+export const KANA_ONLY = /^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u;
 /** A sentence, a letter, or a translation is no word. */
-const canBeWord = (text: string) => text.length > 0 && text.length <= 12 && /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text);
+export const canBeWord = (text: string) => text.length > 0 && text.length <= 12 && /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text);
 
 type Entry = { id: number; common: boolean; kana: string[] };
 
@@ -34,18 +34,18 @@ async function entriesOf(terms: string[]): Promise<Map<string, Entry[]>> {
   return Map.groupBy(rows, (r) => r.term);
 }
 
-/** One letter, which きゃ is too. */
-const LETTER = /^.[ゃゅょぁぃぅぇぉャュョァィゥェォ]?$/u;
+/** One letter, which きゃ is too. Korean writes a whole syllable as one, and 집 is a word. */
+const LETTER = /^[^가-힣][ゃゅょぁぃぅぇぉャュョァィゥェォ]?$/u;
 
-const WORDS_IN_FIELD = 4;
+export const WORDS_IN_FIELD = 4;
 /** Fewer say little about how the others of their kind are filled in. */
-const ENOUGH = 20;
+export const ENOUGH = 20;
 
 /** People fill cards in as they like. The word is in the field that most often holds something the dictionary has, with kanji where two do. -1 when none does. */
-function wordField(cards: string[][], entries: Map<string, Entry[]>): number {
+export function wordField(cards: string[][], has: (word: string) => boolean): number {
   let best = { field: -1, score: 0 };
   for (let field = 0; field < Math.max(...cards.map((c) => c.length)); field++) {
-    const words = cards.map((c) => c[field] ?? "").filter((w) => entries.has(w)), kanji = words.filter((w) => HAN.test(w)).length;
+    const words = cards.map((c) => c[field] ?? "").filter(has), kanji = words.filter((w) => HAN.test(w)).length;
     if (words.length < cards.length / 2) continue;
     // Cards that teach how a letter is written say nothing about words. A few words of one kanji are no such deck yet.
     const single = words.filter((w) => LETTER.test(w)).length;
@@ -66,7 +66,7 @@ export async function wordsOnCards(cards: LearnedCard[], known: WordFields = {})
   const plain = written.map(({ card, kind, all }) => ({ card, kind, all, fields: all.map((words) => words.find((w) => entries.has(w)) ?? "") }));
   const found = new Map<string, number | null>(cards.map((c) => [c.card, null]));
   for (const [kind, alike] of Map.groupBy(plain, (c) => c.kind)) {
-    const field = known[kind] ?? wordField(alike.map((c) => c.fields), entries);
+    const field = known[kind] ?? wordField(alike.map((c) => c.fields), (w) => entries.has(w));
     if (alike.length >= ENOUGH) known[kind] = field;
     for (const { card, fields, all } of alike) {
       const word = fields[field] ?? "", possible = entries.get(word) ?? [];

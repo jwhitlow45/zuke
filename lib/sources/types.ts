@@ -123,6 +123,8 @@ export type Library = {
 export type Deck = {
   id: string;
   name: string;
+  /** What it stays known by when it gets another name, where that is not its id. */
+  key?: string;
   /** Without what is in decks inside it. Null when the app does not say. */
   cards: number | null;
   /** To study today, including decks inside it. */
@@ -143,10 +145,45 @@ export type DeckShelf = {
   remove(connection: Connection, id: string): Promise<void>;
 };
 
+/** What is on one card, where somebody still has it. */
+export type CardText = LearnedCard & {
+  /** Somebody recorded its word already, or Zuke did. A recording of a whole sentence does not count. */
+  spoken: boolean;
+  /** Among them is one of Zuke's. */
+  ours: boolean;
+  /** How many cards the app makes of it. */
+  count: number;
+};
+
+/** One recording to add. `name` is made of letters and digits, and always the same for the same sound. */
+export type Voice = { name: string; audio: Buffer };
+
+/** Apps that take a recording of a person saying the word, for cards that are there already. */
+export type Voices = {
+  /** How long to wait before looking for new cards again. */
+  minutes: number;
+  /** Every card in one deck, without those in decks inside it. With what is on it where asking for that costs nothing more. */
+  cards(connection: Connection, deck: Deck): Promise<{ card: string; text?: CardText }[]>;
+  /** Cards that were changed lately, for apps where `cards` does not say what is on them. */
+  edited?(connection: Connection, deck: Deck): Promise<string[]>;
+  /** What is on these cards. One that is gone is left out. */
+  read(connection: Connection, cards: string[]): Promise<CardText[]>;
+  /** Which deck each of these is in by now. One that is gone is left out. */
+  whereabouts(connection: Connection, cards: string[], decks: Deck[]): Promise<Map<string, string>>;
+  /**
+   * Adds recordings to a card, read again right before. `fits` says whether it still has the word they are of.
+   * "none" is for a card with no place for sound that would not give the answer away, and "other" for one that is about something else by now.
+   */
+  add(connection: Connection, card: string, voices: Voice[], fits: (card: CardText) => boolean): Promise<"added" | "spoken" | "none" | "other" | "gone">;
+  /** Takes exactly those off again. */
+  remove(connection: Connection, card: string): Promise<void>;
+};
+
 export type Source = {
   intervalSeconds: number;
   library?: Library;
   decks?: DeckShelf;
+  voices?: Voices;
   /** Trades something short lived, such as a pairing code, for what should be stored. */
   prepare?(connection: Connection): Promise<{ config: Record<string, unknown>; secret: string }>;
   test(connection: Connection): Promise<Discovery>;

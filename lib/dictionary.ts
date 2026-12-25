@@ -41,7 +41,7 @@ export type Sense = { pos: string[]; notes: string[]; glosses: string[]; limits?
  * same for a meaning with `kanji` or `kana`. `pitch` is the accent of the
  * readings that have a certain one.
  */
-type DictionaryData = { kanji: string[]; kana: string[]; odd?: string[]; readingOf?: Record<string, string[]>; pitch?: Record<string, number>; senses: (Sense & { kanji?: string[]; kana?: string[] })[] };
+export type DictionaryData = { kanji: string[]; kana: string[]; odd?: string[]; readingOf?: Record<string, string[]>; pitch?: Record<string, number>; senses: (Sense & { kanji?: string[]; kana?: string[] })[] };
 
 /** A word of a phrase as it is written there, its dictionary form, how it was made from that, and what it means there. */
 export type Part = { text: string; word: string; steps: string[]; gloss: string; tapped: boolean };

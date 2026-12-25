@@ -28,7 +28,7 @@ It collects nothing else on any site, and nothing while nothing plays and you lo
 
 ## What it is used for
 
-To count your time toward your language goal on your Zuke server, and to show words and save them for your flashcards. Your server may look a YouTube video up on YouTube to find out its language, or to get the sound of a sentence you saved. It sends saved words to the flashcard apps you connected to it.
+To count your time toward your language goal on your Zuke server, and to show words and save them for your flashcards. Your server may look a YouTube video up on YouTube to find out its language, or to get the sound of a sentence you saved. It sends saved words to the flashcard apps you connected to it. If you turn voice recordings on for a deck, it looks for the words in that deck on the sites of OJAD and Wikimedia Commons.
 
 ## Where it goes
 

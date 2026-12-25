@@ -1,26 +1,54 @@
 import { randomUUID } from "node:crypto";
-import { explainError, Missing, request, requestJson } from "../net";
+import { Busy, explainError, Missing, request, requestJson } from "../net";
+import { mochiVoices } from "./mochiVoices";
 import { type Connection, type Source } from "./types";
 
 /** Mochi, a flashcard app with an official API. Cards are written in Markdown. */
 
+const turns = new Map<string, Promise<unknown>>();
+const WAIT_MS = 1500, TIMES = 4;
+
+/** Mochi answers one question at a time for each account, so the others here wait. Something else can still be asking, and then a moment later is fine. */
+async function inTurn<T>({ id }: Connection, ask: () => Promise<T>): Promise<T> {
+  const patiently = async (): Promise<T> => {
+    for (let time = 1; ; time++) {
+      try {
+        return await ask();
+      } catch (err) {
+        if (!(err instanceof Busy) || time === TIMES) throw err;
+        await new Promise((r) => setTimeout(r, WAIT_MS * time));
+      }
+    }
+  };
+  const turn = (turns.get(id) ?? Promise.resolve()).then(patiently, patiently);
+  turns.set(id, turn.catch(() => {}));
+  return turn;
+}
+
 const call = <T>(c: Connection, path: string, body?: unknown) =>
-  requestJson<T>(`https://app.mochi.cards/api/${path}`, {
+  inTurn(c, () => requestJson<T>(`https://app.mochi.cards/api/${path}`, {
     allowPrivate: false,
     method: body ? "POST" : "GET",
     // The key is the user name, and there is no password.
     headers: { Authorization: `Basic ${Buffer.from(`${c.secret}:`).toString("base64")}`, "Content-Type": "application/json", Accept: "application/json" },
     body: body ? JSON.stringify(body) : undefined,
-  });
+  }));
+
+async function detach(c: Connection, card: string, name: string): Promise<void> {
+  const { status } = await inTurn(c, () => request(`https://app.mochi.cards/api/cards/${encodeURIComponent(card)}/attachments/${name}`, {
+    allowPrivate: false, method: "DELETE", headers: { Authorization: `Basic ${Buffer.from(`${c.secret}:`).toString("base64")}` },
+  }));
+  if (status >= 300 && status !== 404) throw new Error(`It answered with status ${status}.`);
+}
 
 async function attach(c: Connection, card: string, name: string, audio: Buffer): Promise<void> {
   const edge = `zuke-${randomUUID()}`;
   const head = `--${edge}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: audio/mpeg\r\n\r\n`;
-  const reply = await request(`https://app.mochi.cards/api/cards/${encodeURIComponent(card)}/attachments/${name}`, {
+  const reply = await inTurn(c, () => request(`https://app.mochi.cards/api/cards/${encodeURIComponent(card)}/attachments/${name}`, {
     allowPrivate: false, method: "POST", timeoutMs: 30_000,
     headers: { Authorization: `Basic ${Buffer.from(`${c.secret}:`).toString("base64")}`, "Content-Type": `multipart/form-data; boundary=${edge}` },
     body: Buffer.concat([Buffer.from(head), audio, Buffer.from(`\r\n--${edge}--\r\n`)]),
-  });
+  }));
   if (reply.status >= 300) throw new Error(`It answered with status ${reply.status}.`);
 }
 
@@ -53,6 +81,8 @@ export const mochi: Source = {
     // Into the trash and not deleted, so it can be brought back in Mochi.
     remove: (c, id) => call(c, `decks/${encodeURIComponent(id)}`, { "trashed?": new Date().toISOString() }),
   },
+
+  voices: mochiVoices(call, attach, detach),
 
   async test(c) {
     const usable = await listDecks(c);

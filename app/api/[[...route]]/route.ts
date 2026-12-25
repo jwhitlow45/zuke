@@ -7,6 +7,7 @@ import { addBackup, backUp, fileName, openBackup, restoreBackup } from "@/lib/ba
 import { addText, openPicture, receiveBook, removeFiles, unpackBook } from "@/lib/bookFiles";
 import { booksOf, deleteBook, openChapter, placeIn, recordReading, setBookLanguage } from "@/lib/books";
 import { recordBrowsing } from "@/lib/browser";
+import { removeVoices, setVoices, voiceStateFor } from "@/lib/cardRecordings";
 import { ankiFile } from "@/lib/cards";
 import { isRange } from "@/lib/categories";
 import { beginSignIn, createConnection, deleteConnection, finishSignIn, forgetTranscripts, listConnections, testConnection, updateConnection } from "@/lib/connections";
@@ -284,7 +285,7 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       return json({ id: saved }, 201);
     }
     case "decks": {
-      const work = { create: createDeck, rename: renameDeck, remove: removeDeck }[action ?? ""];
+      const work = { create: createDeck, rename: renameDeck, remove: removeDeck, voices: setVoices, "remove-voices": removeVoices }[action ?? ""];
       if (!id || !work) return notFound();
       await fromOutside(work(user, id, body));
       return ok();
@@ -596,7 +597,8 @@ export async function GET(req: NextRequest, { params }: Context) {
       case "connections":
         return json(await listConnections(user.id));
       case "decks":
-        return json({ decks: await fromOutside(listDecks(user, route[1] ?? "")) });
+        if (route[2] === "voices") return json({ voices: await voiceStateFor(user, route[1] ?? "") });
+        return json({ decks: await fromOutside(listDecks(user, route[1] ?? "")), voices: await voiceStateFor(user, route[1] ?? "") });
       case "series":
         return json(await seriesUsed(user.id));
       case "word-card": {

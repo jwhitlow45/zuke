@@ -173,6 +173,17 @@ A word saved from your own Plex, Jellyfin, or Emby puts the audio of its sentenc
 
 Experimental: `EXPERIMENTAL_YOUTUBE_AUDIO=true` in `.env` does the same for words saved from YouTube. Zuke then downloads those few seconds with yt-dlp, without an account. YouTube's terms do not allow downloading, and it can start to refuse at any time.
 
+Cards that are in a deck already can get a recording of a person saying their word, in Anki and Mochi. Open a deck in Settings, Words and decks, and turn on "Voice recordings". Zuke adds them to the cards in that deck and in the decks inside it, and to new cards as they come. jpdb is not supported.
+
+- **Verbs and adjectives in Japanese** come from [OJAD](https://www.gavo.t.u-tokyo.ac.jp/ojad/), the accent dictionary of the University of Tokyo: a man for the dictionary form, and a woman for the ます form. A card that shows both forms gets both. OJAD is for education and research. Do not use its recordings commercially, and do not publish a deck that has them.
+- **Everything else** comes from [Wikimedia Commons](https://commons.wikimedia.org), for every language with a dictionary. Most of it is from [Lingua Libre](https://lingualibre.org) and Wiktionary.
+
+No recording is better than a wrong one. A card whose word can be read in more than one way, such as 辛い or 開く, gets one only when its kana, furigana, or meaning say which, and a file only counts when it says the same. Of 198 common words in Japanese, 171 got a recording.
+
+In Anki, only the text of one field changes: an empty field for the audio of the word, or the end of a field that is shown with the answer and never with the question. Fields, note types, and cards that have a recording already stay as they are. Anki has to be open. Turned off, a deck keeps its recordings, and the trash can beside their number takes exactly those off again.
+
+The recordings are cut to the word and made equally loud. Those from Commons are free to share, most of them under a license that asks for credit. So each file names whoever made it, the license, its page on Commons, and that it was changed, in the tags of the MP3. That goes along when you share a deck. Keep it there.
+
 ### Sound on a locked iPhone
 
 Videos from Plex, Jellyfin, and Emby go on as sound when an iPhone is locked or shows another app, with the usual buttons on the lock screen. The picture comes back when you do.
@@ -243,6 +254,7 @@ pnpm db:demo       # half a year of made-up data in an account named "demo"
 | `lib/align.ts` | Fitting the timing of subtitles to a video |
 | `anki/`, `lib/sources/ankiServer.ts` | Anki in a container, with the add-on that signs it in, and how Zuke talks to it |
 | `extension/`, `lib/browser.ts` | The browser extension, and judging what it reports |
+| `lib/cardWords.ts`, `lib/recordings.ts`, `lib/cardRecordings.ts` | Voice recordings on cards: what to say, finding it, and which decks get it |
 | `lib/japanese.ts`, `lib/dictionary.ts`, `lib/names.ts` | Undoing verb endings, looking words up, and how names are read |
 | `components/Vessel.tsx`, `lib/vessels.ts` | The things that fill up |
 | `worker/` | The background process |
@@ -251,7 +263,7 @@ pnpm db:demo       # half a year of made-up data in an account named "demo"
 
 ## Credits
 
-Japanese word lookup uses [JMdict](https://www.edrdg.org/wiki/JMdict-EDICT_Dictionary_Project.html) and, for how names are read, [JMnedict](https://www.edrdg.org/enamdict/enamdict_doc.html), both the property of the [Electronic Dictionary Research and Development Group](https://www.edrdg.org/), used under its [license](https://www.edrdg.org/edrdg/licence.html), in the [jmdict-simplified](https://github.com/scriptin/jmdict-simplified) format, under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Pitch accents are from [UniDic](https://clrd.ninjal.ac.jp/unidic/) of the National Institute for Japanese Language and Linguistics, under its [BSD license](db/pitch-license.txt), and only shown where Wiktionary says the same. `scripts/pitch.mts` puts them together. Which word a sentence means was learned from the [Tanaka Corpus](https://www.edrdg.org/wiki/Tanaka_Corpus.html) of [Tatoeba](https://tatoeba.org), under [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/). Every other language uses [Wiktionary](https://en.wiktionary.org) by way of [wty](https://github.com/yomidevs/wiktionary-to-yomitan), under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+Japanese word lookup uses [JMdict](https://www.edrdg.org/wiki/JMdict-EDICT_Dictionary_Project.html) and, for how names are read, [JMnedict](https://www.edrdg.org/enamdict/enamdict_doc.html), both the property of the [Electronic Dictionary Research and Development Group](https://www.edrdg.org/), used under its [license](https://www.edrdg.org/edrdg/licence.html), in the [jmdict-simplified](https://github.com/scriptin/jmdict-simplified) format, under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Pitch accents are from [UniDic](https://clrd.ninjal.ac.jp/unidic/) of the National Institute for Japanese Language and Linguistics, under its [BSD license](db/pitch-license.txt), and only shown where Wiktionary says the same. `scripts/pitch.mts` puts them together. Which word a sentence means was learned from the [Tanaka Corpus](https://www.edrdg.org/wiki/Tanaka_Corpus.html) of [Tatoeba](https://tatoeba.org), under [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/). Every other language uses [Wiktionary](https://en.wiktionary.org) by way of [wty](https://github.com/yomidevs/wiktionary-to-yomitan), under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Voice recordings on cards are from [OJAD](https://www.gavo.t.u-tokyo.ac.jp/ojad/) and from the volunteers of [Lingua Libre](https://lingualibre.org) and [Wikimedia Commons](https://commons.wikimedia.org), as [above](#audio-on-cards).
 
 ## License
 

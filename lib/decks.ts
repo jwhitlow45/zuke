@@ -1,3 +1,4 @@
+import { languagesOf } from "./cardRecordings";
 import { loadConnection, open } from "./connections";
 import { one, query, transaction } from "./db";
 import { InvalidInput } from "./entries";
@@ -23,6 +24,8 @@ export type DeckView = Deck & {
   needed: boolean;
   /** Saved words whose cards are in it, or in a deck inside it. */
   words: number;
+  /** Its cards can get voice recordings. */
+  voices: boolean;
 };
 
 async function shelfOf(actor: Actor, id: string): Promise<{ connection: Connection; shelf: DeckShelf }> {
@@ -55,9 +58,10 @@ const holds = (type: string, holder: Deck, deck: string) => (type === "anki" ? i
 
 export async function listDecks(actor: Actor, id: string): Promise<DeckView[]> {
   const { connection, shelf } = await shelfOf(actor, id);
-  const [decks, saved] = await Promise.all([
+  const [decks, saved, mine] = await Promise.all([
     shelf.list(connection).then((list) => list.sort(compare)),
     query<{ deck: string; words: number }>("SELECT deck, count(*)::int AS words FROM word_deliveries WHERE connection_id = $1 AND error IS NULL AND deck IS NOT NULL GROUP BY deck", [connection.id]),
+    query<{ language: string }>("SELECT language FROM user_languages WHERE user_id = $1", [connection.user_id]),
   ]);
   const languages = deckMap(connection.config);
   return decks.map((d) => {
@@ -67,6 +71,7 @@ export async function listDecks(actor: Actor, id: string): Promise<DeckView[]> {
       ...d, ...destination(connection, d), cards: d.cards === null ? null : inside.reduce((sum, o) => sum + (o.cards ?? 0), d.cards),
       language: languages[d.name] ?? (around && languages[around]!) ?? null, follows: languages[d.name] ? null : around,
       words: saved.filter((s) => holds(connection.type, d, s.deck)).reduce((sum, s) => sum + s.words, 0),
+      voices: SOURCES[connection.type]!.voices !== undefined && [d, ...inside].some((o) => languagesOf(connection, o, mine.map((m) => m.language)).length > 0),
     };
   });
 }

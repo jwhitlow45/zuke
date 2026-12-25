@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { backUpWhenDue, WORKER } from "../lib/backup";
 import { clearUploads } from "../lib/bookFiles";
+import { lookAtNextDecks, workOnCards } from "../lib/cardRecordings";
 import { audioOf, fetchNextClip, forgetClips } from "../lib/clips";
 import { appSecret, encrypt } from "../lib/crypto";
 import { forgetTranscripts, open, pollContext } from "../lib/connections";
@@ -14,6 +15,7 @@ import { hasDictionary } from "../lib/languages";
 import { readNextLearned } from "../lib/learned";
 import { NAMES, loadNames, namesOutdated } from "../lib/names";
 import { explainError } from "../lib/net";
+import { findNextRecording } from "../lib/recordings";
 import { SOURCES } from "../lib/sources";
 import { str, type Connection, type PollContext } from "../lib/sources/types";
 import { zonedTime } from "../lib/time";
@@ -270,6 +272,15 @@ async function every(seconds: number, name: string, job: () => Promise<unknown>)
   }
 }
 
+/** Leaves out a few runs after one that found nothing to do, where finding that out takes longer the more cards there are. */
+function restful(job: () => Promise<boolean>): () => Promise<void> {
+  let left = 0;
+  return async () => {
+    if (left > 0) left--;
+    else if (!(await job())) left = 5;
+  };
+}
+
 async function main() {
   appSecret();
   for (;;) {
@@ -299,6 +310,9 @@ async function main() {
   void every(15, "transcripts of watched videos", () => fetchNextWanted());
   void every(10, "words in transcripts and books", prepareNextVocabulary);
   void every(60, "learned words", readNextLearned);
+  void every(5, "decks with voice recordings", lookAtNextDecks);
+  void every(3, "voice recordings on cards", restful(workOnCards));
+  void every(2, "looking for voice recordings", restful(findNextRecording));
   void every(60, "backup", () => backUpWhenDue());
 }
 

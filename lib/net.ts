@@ -123,11 +123,14 @@ export async function request(address: string, options: RequestOptions): Promise
 /** Told apart from other failures, because something that is already gone needs no deleting. */
 export class Missing extends Error {}
 
+/** Told apart too, because a moment later the same question is fine. */
+export class Busy extends Error {}
+
 export async function requestJson<T>(address: string, options: RequestOptions): Promise<T> {
   const reply = await request(address, options);
   if (reply.status === 401 || reply.status === 403) throw new Error("The server refused the token or key.");
   if (reply.status === 404) throw new Missing("The server does not have that.");
-  if (reply.status === 429) throw new Error("The server says too many requests. It will be tried again later.");
+  if (reply.status === 429) throw new Busy("The server says too many requests. It will be tried again later.");
   if (reply.status < 200 || reply.status >= 300) throw new Error(`The server answered with status ${reply.status}.`);
   try {
     return JSON.parse(reply.text) as T;
