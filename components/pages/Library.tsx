@@ -2,7 +2,7 @@
 
 import type Hls from "hls.js";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { clock, duration } from "@/lib/format";
 import { languageName } from "@/lib/languages";
 import type { Shelf, Viewing } from "@/lib/media";
@@ -14,7 +14,6 @@ import { Back } from "../Back";
 import { TabStrip } from "../Choice";
 import { Filling, Quiet, Soon } from "../Lively";
 import { placeIn } from "../places";
-import { seenShelves, seeShelves } from "../seenShelves";
 import { Share, useShares } from "../shares";
 import { PlayerControls } from "../PlayerControls";
 import { Reader } from "../Reader";
@@ -58,21 +57,66 @@ function Tile({ connection, item, known }: { connection: string; item: LibraryIt
   );
 }
 
+/**
+ * For the list under a video that is pulled down, to hand what it shows to the
+ * page that takes its place. Gone with the last list, so whoever comes back to
+ * the Library page later sees what is there then.
+ */
+let onScreen: Shelf[] | null = null;
+let lists = 0;
+
+/**
+ * How much room the shelves took on this device, so the animation takes as much
+ * until they are here and nothing on the page moves. Only sizes are kept, and
+ * none of what is on the shelves.
+ */
+const ROOM = "zuke-shelves-room";
+type Room = { width: number; cards: number[] };
+const never = () => () => {};
+function useRoom(): (number | undefined)[] {
+  // One shelf until a device knows better, as nearly everybody has one server.
+  const kept = JSON.parse(useSyncExternalStore(never, () => localStorage.getItem(ROOM), () => null) ?? "null") as Room | null;
+  if (!kept) return [undefined];
+  return kept.width === innerWidth ? kept.cards : kept.cards.map(() => undefined);
+}
+
+/** The shelves before anything is on them. */
+function Coming() {
+  return useRoom().map((height, i) => (
+    <Card key={i} title="Continue watching" style={{ height }}>
+      <div className="coming">
+        <ul className="tiles row even"><li /></ul>
+        {i === 0 && <Soon><Filling size={56} /></Soon>}
+      </div>
+    </Card>
+  ));
+}
+
 /** What is on the person's servers: what they are in the middle of, or what matches a search. */
 export function Shelves({ search, several }: { search: string; several: boolean }) {
-  const [shelves, setShelves] = useState<Shelf[] | null>(search ? null : seenShelves());
+  const [shelves, setShelves] = useState<Shelf[] | null>(search ? null : onScreen);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let gone = false;
-    setShelves(search ? null : seenShelves());
+    setShelves(search ? null : onScreen);
     setError(null);
-    api<{ shelves: Shelf[] }>(`library?q=${encodeURIComponent(search)}`).then((r) => { if (gone) return; setShelves(r.shelves); if (!search) seeShelves(r.shelves); }, (err: Error) => { if (!gone) setError(err.message); });
+    api<{ shelves: Shelf[] }>(`library?q=${encodeURIComponent(search)}`).then((r) => { if (gone) return; setShelves(r.shelves); if (!search) onScreen = r.shelves; }, (err: Error) => { if (!gone) setError(err.message); });
     return () => { gone = true; };
   }, [search]);
+  useEffect(() => {
+    lists++;
+    return () => { if (--lists === 0) onScreen = null; };
+  }, []);
+  const list = useRef(new Map<string, HTMLElement>());
+  useLayoutEffect(() => {
+    if (search || !shelves || shelves.some((s) => s.error)) return;
+    const cards = shelves.flatMap((s) => list.current.get(s.id)?.parentElement?.offsetHeight ?? []);
+    localStorage.setItem(ROOM, JSON.stringify({ width: innerWidth, cards } satisfies Room));
+  }, [search, shelves]);
   const videos = (shelves ?? []).flatMap((s) => s.items.filter((i) => i.kind === "video").map((i) => nameOf(s.id, i)));
   const shares = useShares(videos, search ? [] : videos);
   if (error) return <Notice tone="error">{error}</Notice>;
-  if (!shelves) return <Soon><Filling label={search ? "Searching" : undefined} size={56} /></Soon>;
+  if (!shelves) return search ? <Soon><Filling label="Searching" size={56} /></Soon> : <Coming />;
   const working = shelves.filter((s) => !s.error);
   const found = working.filter((s) => s.items.length > 0);
   // Servers on one machine tend to be down together, for one reason.
@@ -81,7 +125,7 @@ export function Shelves({ search, several }: { search: string; several: boolean 
     <>
       {found.map((s) => (
         <Card key={s.id} title={search ? (several ? s.name : undefined) : "Continue watching"} aside={!search && several && <span style={{ fontSize: 13, color: C.muted }}>{s.name}</span>}>
-          <ul className={search ? "tiles" : "tiles scroll-x row"}>
+          <ul ref={(el) => { if (!el) return; list.current.set(s.id, el); return () => { list.current.delete(s.id); }; }} className={search ? "tiles" : "tiles scroll-x row even"}>
             {s.items.map((i) => <li key={i.id}><Tile connection={s.id} item={i} known={shares.get(nameOf(s.id, i))} /></li>)}
           </ul>
         </Card>
