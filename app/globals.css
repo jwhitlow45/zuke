@@ -296,8 +296,13 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .deck-mark[data-on] { background: var(--accent-wash); color: var(--accent); }
 /* How a language is confirmed. Skip is quiet and sits at the end, level with the time above it. */
 .answers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
-.saves { display: flex; gap: 16px; }
-@media (max-width: 360px) { .saves { gap: 12px; } .answers { gap: 6px; } .tabs { gap: 10px; } }
+/* Beside a drawing. On the narrowest screens hours and minutes still fit there on one line, or on two from ten hours on. */
+.big-time { font-size: 48px; font-weight: 700; letter-spacing: -0.04em; line-height: 1.05; white-space: nowrap; }
+@media (max-width: 355px) { .big-time { font-size: 43px; white-space: normal; } }
+.saves { display: flex; flex-wrap: wrap; justify-content: end; gap: 0 16px; }
+@media (max-width: 360px) { .saves { column-gap: 12px; } .answers { gap: 6px; } .tabs { gap: 10px; } }
+/* Both links and the longest title fit on one line without their icons. */
+@media (max-width: 355px) { .saves { column-gap: 8px; } .saves svg { display: none; } }
 
 @media (hover: hover) {
   .button:not(:disabled, [aria-pressed="true"]):hover { background: var(--sunken); }
@@ -333,7 +338,7 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
   inset: auto 0 0;
   z-index: 10;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   padding: 6px 4px calc(6px + var(--safe-bottom));
   background: var(--surface);
   border-top: 1px solid var(--line);
@@ -525,6 +530,11 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
 @property --kept-width { syntax: "*"; inherits: false; }
 @property --kept-height { syntax: "*"; inherits: false; }
 .watch { --above: 14px; --below: calc(84px + var(--safe-bottom)); --tuck: 22px; display: flex; flex-direction: column; gap: 10px; height: calc(100dvh - var(--above) - max(var(--below), var(--shown))); }
+/* A window zoomed in four times is as low as this. The page scrolls there, because what fits under a video or a title would be next to nothing. */
+@media (max-height: 420px) and (max-width: 499px) {
+  .watch { height: 440px; }
+  .shell:has(.watch) { padding-bottom: calc(84px + var(--safe-bottom)); }
+}
 .watch > section::after { content: ""; flex: none; height: 0; }
 .watch[data-lookup]:not([data-leaving], [data-pulled]) { --shown: calc(var(--sheet) - var(--tuck)); transition: --shown 0s .2s; }
 .watch[data-lookup]:not([data-leaving], [data-pulled]) > section::after { height: var(--tuck); transition: height 0s .2s; }
@@ -923,8 +933,8 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(69px + ma
 .one-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
 /* One row of five on any phone, where chips would wrap onto two. */
-.kinds { display: grid; grid-template-columns: repeat(5, auto); gap: 4px; padding: 4px; border-radius: 14px; background: var(--sunken); }
-.kinds button { display: grid; justify-items: center; gap: 4px; padding: 8px 0 6px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-size: clamp(11.5px, 3.2vw, 13px); font-weight: 600; letter-spacing: -0.01em; }
+.kinds { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 14px; background: var(--sunken); }
+.kinds button { flex: 1 1 auto; display: grid; justify-items: center; gap: 4px; padding: 8px 0 6px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-size: clamp(11.5px, 3.2vw, 13px); font-weight: 600; letter-spacing: -0.01em; }
 .kinds button[aria-pressed="true"] { background: var(--raised); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / .16); }
 /* Kana over the kanji. Every row gets the room for it, with kanji or without, so the rows stay evenly apart. */
 rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: none; user-select: none; }

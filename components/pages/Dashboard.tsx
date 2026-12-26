@@ -127,7 +127,7 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
               <div style={{ minWidth: 0 }}>
                 <Link href={days(today)} className="row-link">
                   <p style={{ fontSize: 14, color: C.muted }}>Today</p>
-                  <p style={{ fontSize: 48, fontWeight: 700, letterSpacing: "-0.04em", lineHeight: 1.05 }}>{duration(total)}</p>
+                  <p className="big-time">{duration(total).replace("\u00a0", " ")}</p>
                 </Link>
                 {data.goalSeconds > 0 && <p style={{ color: left > 0 ? C.muted : C.good, fontSize: 15, marginTop: 4 }}>{left > 0 ? `${duration(left)} to ${vesselInfo(vessel).toward}` : vesselInfo(vessel).done}</p>}
                 <ul style={{ marginTop: 8, display: "flex", flexWrap: "wrap", columnGap: 18, fontSize: 15 }}>
