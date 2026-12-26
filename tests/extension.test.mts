@@ -300,3 +300,19 @@ describe("what the extension reads from YouTube's player", () => {
     assert.deepEqual(said.map((s) => s?.id), ["aaaaaaaaaaa"]);
   });
 });
+
+describe("the extension's lookups", () => {
+  it("open for somebody who points at a word, and not for a page that makes the pointer up", () => {
+    const heard: Record<string, (e: object) => void> = {};
+    let looked = 0;
+    file("lookup.js").runInContext(vm.createContext({
+      document: { createRange: () => ({}), querySelector: () => null, querySelectorAll: () => [], addEventListener: (name: string, f: () => void) => { heard[name] = f; } },
+      chrome: { runtime: { id: "x", onMessage: { addListener: () => {} } } }, requestAnimationFrame: () => { looked++; },
+    }));
+    const point = (isTrusted: boolean) => { heard.mousemove!({ isTrusted, clientX: 5, clientY: 5, shiftKey: true, buttons: 0 }); heard.keydown!({ isTrusted, key: "Shift", repeat: false }); };
+    point(false);
+    assert.equal(looked, 0);
+    point(true);
+    assert.equal(looked, 1);
+  });
+});

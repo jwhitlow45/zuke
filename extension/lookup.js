@@ -461,13 +461,15 @@
     });
   }
   const typing = () => { const el = document.activeElement; return el && (el.isContentEditable || /^(input|textarea|select)$/.test(el.localName)); };
+  // A page can make up events. By its own doing it would open the card, and lay something over it that people click.
   document.addEventListener("mousemove", (e) => {
+    if (!e.isTrusted) return;
     pointer = { x: e.clientX, y: e.clientY };
     // With a button down, Shift is for selecting text.
     if (e.shiftKey && e.buttons === 0) point();
   }, { capture: true, passive: true });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Shift" && !e.repeat && !typing()) point();
+    if (e.isTrusted && e.key === "Shift" && !e.repeat && !typing()) point();
     if (e.key === "Escape" && about) close();
   }, true);
   for (const kind of ["pointerdown", "wheel"]) document.addEventListener(kind, () => { if (about) close(); }, { capture: true, passive: true });
