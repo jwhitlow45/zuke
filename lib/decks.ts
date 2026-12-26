@@ -2,6 +2,7 @@ import { languagesOf } from "./cardRecordings";
 import { loadConnection, open } from "./connections";
 import { one, query, transaction } from "./db";
 import { audioIn } from "./deckAudio";
+import { playMap, playOf, type PlayView } from "./deckPlay";
 import { InvalidInput } from "./entries";
 import { normalizeLanguage } from "./languages";
 import { SOURCES } from "./sources";
@@ -29,6 +30,8 @@ export type DeckView = Deck & {
   voices: boolean;
   /** Whether cards of saved words get audio from the video here. Null where no such card goes, or the app plays none. */
   audio: boolean | null;
+  /** When its cards play their audio in Zuke. Null where they are not studied there, or play none. */
+  play: PlayView | null;
 };
 
 async function shelfOf(actor: Actor, id: string): Promise<{ connection: Connection; shelf: DeckShelf }> {
@@ -67,6 +70,7 @@ export async function listDecks(actor: Actor, id: string): Promise<DeckView[]> {
     query<{ language: string }>("SELECT language FROM user_languages WHERE user_id = $1", [connection.user_id]),
   ]);
   const languages = deckMap(connection.config), audio = receivesWords(connection) ? await audioIn(connection, decks) : () => null, byDeck = BY_DECK.includes(connection.type);
+  const plays = playMap(connection.config), studied = connection.type === "anki" && Boolean(connection.state.ankiweb);
   // Kept where the ids do not say it, so that the list of saved words in a deck has those of the decks inside it.
   if (decks.some((d) => d.around)) await query("UPDATE connections SET state = state || jsonb_build_object('around', $2::jsonb) WHERE id = $1", [connection.id, JSON.stringify(Object.fromEntries(decks.map((d) => [d.id, d.around])))]);
   return decks.map((d) => {
@@ -78,6 +82,7 @@ export async function listDecks(actor: Actor, id: string): Promise<DeckView[]> {
       language, follows: follows && (decks.find((o) => o.id === follows)?.name ?? follows),
       words: saved.filter((s) => holds(decks, d, s.deck)).reduce((sum, s) => sum + s.words, 0),
       audio: goes.saved || (byDeck ? language : !d.builtIn) ? audio(d.id) : null,
+      play: studied && !d.session ? playOf(d, plays) : null,
       voices: !d.session && SOURCES[connection.type]!.voices !== undefined && [d, ...inside].some((o) => languagesOf(connection, o, mine.map((m) => m.language)).length > 0),
     };
   });
@@ -162,7 +167,7 @@ type Remembered = { config: Record<string, unknown>; state: Record<string, unkno
 const remember = (c: Connection, change: (name: string) => string | null, also?: (db: Parameters<Parameters<typeof transaction>[0]>[0]) => Promise<unknown>) =>
   transaction(async (db) => {
     const { config, state } = (await db.query<Remembered>("SELECT config, state FROM connections WHERE id = $1 FOR UPDATE", [c.id])).rows[0]!;
-    if (config.decks) config.decks = Object.fromEntries(Object.entries(config.decks).flatMap(([deck, language]) => { const name = change(deck); return name === null ? [] : [[name, language]]; }));
+    for (const key of ["decks", "play"]) if (config[key]) config[key] = Object.fromEntries(Object.entries(config[key]).flatMap(([deck, choice]) => { const name = change(deck); return name === null ? [] : [[name, choice]]; }));
     if (config.wordDeck) config.wordDeck = change(str(config, "wordDeck")) ?? "";
     if (Array.isArray(state.synced)) state.synced = (state.synced as string[]).map(change).filter((name) => name !== null);
     await db.query("UPDATE connections SET config = $2, state = $3 WHERE id = $1", [c.id, JSON.stringify(config), JSON.stringify(state)]);

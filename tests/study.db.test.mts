@@ -41,6 +41,7 @@ describe("study apps", { skip: !available && "no Postgres on localhost:5433" }, 
       Japanese: { id: 20, reviews: [[Date.now() - 40 * DAY, 60_000], [Date.now() - DAY, 30_000]] },
       "Japanese::Verbs": { id: 21, reviews: [[Date.now() - 40 * DAY, 5_000]] },
       Songs: { id: 22, reviews: [[Date.now() - 3 * DAY, 9_000]] },
+      Quiet: { id: 23, reviews: [] },
     };
     const url = await serve(async (req, res) => {
       const { action, params } = JSON.parse(await body(req));
@@ -49,7 +50,8 @@ describe("study apps", { skip: !available && "no Postgres on localhost:5433" }, 
           : decks[params.deck]!.reviews.filter(([at]) => at > params.startID).map(([at, ms]) => [at, 1, 0, 3, 1, 1, 2500, ms, 1]);
       res.end(JSON.stringify({ result, error: null }));
     });
-    const id = await connect("anki", { url, decks: { Japanese: "ja", "Japanese::Verbs": "ja", Songs: "ja" } });
+    // Quiet counts as nothing, and still has a choice of its own to keep.
+    const id = await connect("anki", { url, decks: { Japanese: "ja", "Japanese::Verbs": "ja", Songs: "ja" }, play: { Japanese: "before", Quiet: "after" } });
     const logged = async () => (await query<{ series: string; seconds: number }>("SELECT series, sum(seconds)::int AS seconds FROM entries WHERE connection_id = $1 GROUP BY 1 ORDER BY series COLLATE \"C\"", [id])).map((r) => [r.series, r.seconds]);
     await look(anki, id);
     assert.deepEqual(await logged(), [["Japanese", 90], ["Japanese::Verbs", 5], ["Songs", 9]]);
@@ -58,12 +60,12 @@ describe("study apps", { skip: !available && "no Postgres on localhost:5433" }, 
     await deleteEntry(userId, (await query<{ id: string }>("SELECT id FROM entries WHERE connection_id = $1 AND series = 'Songs'", [id]))[0]!.id);
 
     // Verbs moves out of the deck around it at the same time.
-    decks = { Default: decks.Default!, 日本語: decks.Japanese!, 動詞: decks["Japanese::Verbs"]!, 歌: decks.Songs! };
+    decks = { Default: decks.Default!, 日本語: decks.Japanese!, 動詞: decks["Japanese::Verbs"]!, 歌: decks.Songs!, 静か: decks.Quiet! };
     decks["日本語"]!.reviews.push([Date.now() - 1000, 10_000]);
     await look(anki, id);
     assert.deepEqual(await logged(), [["動詞", 5], ["日本語", 100]]);
-    const [{ config }] = await query<{ config: { decks: object } }>("SELECT config FROM connections WHERE id = $1", [id]) as [{ config: { decks: object } }];
-    assert.deepEqual(config.decks, { 日本語: "ja", 動詞: "ja", 歌: "ja" });
+    const [{ config }] = await query<{ config: { decks: object; play: object } }>("SELECT config FROM connections WHERE id = $1", [id]) as [{ config: { decks: object; play: object } }];
+    assert.deepEqual([config.decks, config.play], [{ 日本語: "ja", 動詞: "ja", 歌: "ja" }, { 日本語: "before", 静か: "after" }]);
   });
 
   it("counts the reviews of a custom study session once, for the decks the cards are from", async () => {

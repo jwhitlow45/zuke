@@ -8,7 +8,7 @@ import { addText, openPicture, receiveBook, removeFiles, unpackBook } from "@/li
 import { booksOf, deleteBook, openChapter, placeIn, printedIn, recordReading, setBookLanguage } from "@/lib/books";
 import { recordBrowsing } from "@/lib/browser";
 import { removeVoices, setVoices, voiceStateFor } from "@/lib/cardRecordings";
-import { setDeckAudio } from "@/lib/deckAudio";
+import { setDeckAudio, setDeckPlay } from "@/lib/deckAudio";
 import { ankiFile } from "@/lib/cards";
 import { isRange } from "@/lib/categories";
 import { beginSignIn, createConnection, deleteConnection, finishSignIn, forgetTranscripts, listConnections, testConnection, updateConnection } from "@/lib/connections";
@@ -302,7 +302,7 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       return json({ id: saved, audio: canCut(body.heard_at) }, 201);
     }
     case "decks": {
-      const work = { create: createDeck, rename: renameDeck, remove: removeDeck, audio: setDeckAudio, voices: setVoices, "remove-voices": removeVoices }[action ?? ""];
+      const work = { create: createDeck, rename: renameDeck, remove: removeDeck, audio: setDeckAudio, play: setDeckPlay, voices: setVoices, "remove-voices": removeVoices }[action ?? ""];
       if (!id || !work) return notFound();
       await fromOutside(work(user, id, body));
       return ok();

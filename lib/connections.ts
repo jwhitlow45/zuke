@@ -71,7 +71,7 @@ export type ConnectionInput = {
   libraries?: unknown;
 };
 
-const ALLOWED_KEYS = ["url", "account", "decks", "secondsPerAnswer", "code", "screen", "history", "wordDeck", "noteType", "clientId", "songs"];
+const ALLOWED_KEYS = ["url", "account", "decks", "secondsPerAnswer", "code", "screen", "history", "wordDeck", "noteType", "clientId", "songs", "play"];
 
 function readConfig(type: string, input: unknown): Record<string, unknown> {
   const raw = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
@@ -80,7 +80,7 @@ function readConfig(type: string, input: unknown): Record<string, unknown> {
     const value = raw[key];
     if (typeof value === "string" && value.length <= 2000) config[key] = value.trim();
     else if (key === "secondsPerAnswer" && typeof value === "number") config[key] = value;
-    else if (key === "decks" && value && typeof value === "object") config[key] = value;
+    else if ((key === "decks" || key === "play") && value && typeof value === "object") config[key] = value;
   }
   const fields = CATALOG.find((c) => c.type === type)!.fields;
   if (fields.some((f) => f.key === "url")) {

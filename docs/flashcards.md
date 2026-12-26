@@ -64,6 +64,14 @@ A word saved from your own Plex, Jellyfin, or Emby puts the audio of its sentenc
 
 Experimental: `EXPERIMENTAL_YOUTUBE_AUDIO=true` in `.env` does the same for words saved from YouTube. Zuke then downloads those few seconds with yt-dlp, without an account. YouTube's terms do not allow downloading, and it can start to refuse at any time.
 
+For each Anki deck studied in Zuke, you choose when its cards play. Open the deck in Settings, Words and decks, and set "Play audio":
+
+- **As in Anki** plays each sound with the side it is on, and follows the options of the deck in Anki.
+- **Before the answer** plays all audio of the card with the question, including what is only on the answer.
+- **After the answer** keeps the question quiet, and plays all audio once the answer shows.
+
+A deck inside another follows it until you change it. Anki itself keeps playing cards its own way.
+
 Cards that are in a deck already can get a recording of a person saying their word, in Anki and Mochi. Open a deck in Settings, Words and decks, and turn on "Voice recordings". Zuke adds them to the cards in that deck and in the decks inside it, and to new cards as they come. jpdb takes no audio from other apps.
 
 - **Verbs and adjectives in Japanese** come from [OJAD](https://www.gavo.t.u-tokyo.ac.jp/ojad/), the accent dictionary of the University of Tokyo: a man for the dictionary form, and a woman for the ます form. A card that shows both forms gets both. OJAD is for education and research. Do not use its recordings commercially, and do not publish a deck that has them.

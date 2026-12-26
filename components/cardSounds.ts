@@ -1,9 +1,7 @@
 "use client";
 
+import type { CardSound } from "@/lib/cardAudio";
 import { hush } from "./Stage";
-
-/** A sound on a card: a file of the deck, or text for the device to read out. */
-export type CardSound = { url: string | null; say: string | null; lang: string; front: boolean };
 
 /** A tenth of a second of nothing. */
 function silence(): Blob {

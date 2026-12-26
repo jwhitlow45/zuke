@@ -5,7 +5,9 @@ import { available, body, finish, serve, standInFor } from "./helpers.mts";
 
 const { pool, query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
-const { createConnection } = await import("../lib/connections");
+const { createConnection, updateConnection } = await import("../lib/connections");
+const { setDeckPlay } = await import("../lib/deckAudio");
+const { listDecks } = await import("../lib/decks");
 const { studyBegin, studyDue, studyFile, studyMore, studyOver, studyRefs, studyTurn } = await import("../lib/study");
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -30,7 +32,7 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
     const study = { name: "Core", cards: [card, { ...card, id: "8", deck: "French" }], counts: { new: 1, learning: 0, review: 2 }, later: null, undo: true, counted: true };
     before(async () => {
       url = await serve(
-        async (req, res) => { const { action } = JSON.parse(await body(req)); res.end(JSON.stringify({ result: action === "deckNamesAndIds" ? { Core: 2 } : [], error: null })); },
+        async (req, res) => { const { action } = JSON.parse(await body(req)); res.end(JSON.stringify({ result: action === "deckNamesAndIds" ? { Core: 2, "Core::Nouns": 3 } : action === "getDeckStats" ? {} : [], error: null })); },
         async (req, res) => {
           const sent = JSON.parse(await body(req));
           asked.push(sent);
@@ -62,6 +64,29 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
 
       await studyTurn(me, id, { deck: "2", undo: true });
       assert.deepEqual(asked[3], { action: "study", deck: "2", undo: true, key: "a key" });
+    });
+
+    it("says when the audio of a card plays, by its deck or the nearest one around it", async () => {
+      says = { study };
+      const plays = async () => (await studyTurn(me, id, { deck: "2" })).cards.map((c) => c.play);
+      const shown = async () => Object.fromEntries((await listDecks(me, id)).map((d) => [d.name, d.play]));
+      assert.deepEqual(await plays(), ["usual", "usual"]);
+      // An Anki without the add-on shows no cards in Zuke, so there is nothing to choose.
+      assert.deepEqual(await shown(), { Core: null, "Core::Nouns": null });
+      await query("UPDATE connections SET state = state || '{\"ankiweb\": {\"account\": null}}' WHERE id = $1", [id]);
+      await setDeckPlay(me, id, { deck: "Core", when: "before" });
+      assert.deepEqual(await plays(), ["before", "usual"]);
+      assert.deepEqual(await shown(), { Core: { own: "before", around: null }, "Core::Nouns": { own: null, around: { deck: "Core", when: "before" } } });
+      await setDeckPlay(me, id, { deck: "Core::Nouns", when: "usual" });
+      assert.deepEqual(await plays(), ["usual", "usual"]);
+      await setDeckPlay(me, id, { deck: "Core::Nouns", when: null });
+      // Changing something else about the app keeps it.
+      await updateConnection(me, id, { config: { decks: { Core: "ko" } } });
+      assert.deepEqual(await plays(), ["before", "usual"]);
+
+      await assert.rejects(setDeckPlay(me, id, { deck: "Core", when: "never" }), /Choose when/);
+      await assert.rejects(setDeckPlay(me, id, { deck: "Gone", when: "after" }), /no longer there/);
+      await assert.rejects(setDeckPlay(other, id, { deck: "Core", when: "after" }), /does not exist/);
     });
 
     it("takes only an answer that could be one", async () => {

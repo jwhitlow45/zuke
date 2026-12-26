@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, type MouseEvent } from "react";
+import { answerSounds, type CardSound } from "@/lib/cardAudio";
 import type { ShownCard } from "@/lib/study";
 import { calm } from "./calm";
 import { applyCss, blend, readCard, type FileUrl } from "./cardHtml";
-import type { CardSound } from "./cardSounds";
 import { markWords, showMatch } from "./cardText";
 import { ICON } from "./Icon";
 import { closestOf } from "./Lookup";
@@ -75,7 +75,7 @@ const soundOf = (el: Element, file: FileUrl): CardSound => {
   return { url: name ? file(name) : null, say: el.getAttribute("say"), lang: el.getAttribute("lang") ?? "", front: el.hasAttribute("front") };
 };
 
-export type Drawn = { lines: { text: string }[]; sounds: CardSound[] };
+export type Drawn = { lines: { text: string }[] };
 
 /** One side of a card as its deck designed it, closed off so that its styles reach nothing else, and the page's do not reach it. */
 export function CardFace({ card, side, file, segmenter, match, onDrawn, onPlay, onShow, onWord }: {
@@ -84,7 +84,7 @@ export function CardFace({ card, side, file, segmenter, match, onDrawn, onPlay, 
   match: { line: number; range: [number, number]; looking: boolean } | null;
   /** `lines` is empty where words cannot be looked up: on the front, which would give the answer away, and without a dictionary. */
   onDrawn: (drawn: Drawn) => void;
-  onPlay: (sound: CardSound) => void; onShow: () => void; onWord: (line: number, index: number) => void;
+  onPlay: (sounds: CardSound[]) => void; onShow: () => void; onWord: (line: number, index: number) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const recolored = useRecolored();
@@ -109,17 +109,19 @@ export function CardFace({ card, side, file, segmenter, match, onDrawn, onPlay, 
     root.replaceChildren(style(BASE), theirs, page, style(OWN));
     applyCss(theirs, `${card.css}\n${css}`, file);
 
-    const sounds = [...qa.querySelectorAll("zuke-sound")].map((from) => {
+    for (const from of qa.querySelectorAll("zuke-sound")) {
       const sound = soundOf(from, file);
-      from.replaceWith(playButton(() => told.current.onPlay(sound)));
-      return sound;
-    });
+      from.replaceWith(playButton(() => told.current.onPlay([sound])));
+    }
+    // The question plays what is on the answer, so it needs a way to hear that again.
+    const ahead = side === "front" && card.play === "before" ? answerSounds({ front: filesOn(card.front, file).sounds, back: filesOn(card.back, file).sounds }) : [];
+    if (ahead.length) { const line = document.createElement("div"); line.append(playButton(() => told.current.onPlay(ahead))); qa.append(line); }
     blend(body, surface, around.color);
     const lines = side === "back" && card.language ? markWords(qa, card.language, segmenter) : [];
     // What was on the front stays where it is, and only the answer under it comes in.
     const answer = side === "back" ? qa.querySelector("hr#answer") : null;
     if (side === "back" && !calm()) for (let next = answer?.nextElementSibling; next; next = next.nextElementSibling) next.animate({ opacity: [0, 1], translate: ["0 8px", "0 0"] }, { duration: 220, easing: "ease-out" });
-    told.current.onDrawn({ lines, sounds });
+    told.current.onDrawn({ lines });
   }, [card, side, file, segmenter, recolored]);
 
   useEffect(() => {

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import type { ConnectionView } from "@/lib/connections";
 import type { DeckView } from "@/lib/decks";
+import { playsWhen, type Play } from "@/lib/deckPlay";
 import { branches, leafOf, type Branch } from "@/lib/deckTree";
 import { total } from "@/lib/due";
 import { plural, together } from "@/lib/format";
@@ -114,6 +115,27 @@ function VideoAudio({ on: set, onChange }: { on: boolean; onChange: (on: boolean
   );
 }
 
+const PLAYED: Record<Play, string> = { usual: "As in\u00a0Anki", before: "Before the\u00a0answer", after: "After the\u00a0answer" };
+
+/** When the cards play their audio in Zuke. A deck inside another one follows it, until it is changed itself. */
+function PlayAudio({ play, onChange }: { play: NonNullable<DeckView["play"]>; onChange: (when: Play | null) => Promise<void> }) {
+  const { busy, error, run } = useAction();
+  const { own, around } = play, same = around && `Same as ${leafOf(around.deck)}`;
+  // Without a deck around it that says otherwise, as in Anki is what it is anyway.
+  const choices = (Object.keys(PLAYED) as Play[]).filter((p) => around || p !== "usual");
+  return (
+    <div style={{ marginBlock: 0 }}>
+      <Pick label="Play audio" value={own ? PLAYED[own] : same || PLAYED[playsWhen(play)]}>
+        <select disabled={busy} value={own ?? ""} onChange={(e) => { const when = e.target.value; void run(() => onChange((when || null) as Play | null)); }}>
+          <option value="">{same || PLAYED.usual}</option>
+          {choices.map((p) => <option key={p} value={p}>{PLAYED[p]}</option>)}
+        </select>
+      </Pick>
+      {error && <Notice tone="error">{error}</Notice>}
+    </div>
+  );
+}
+
 function Row({ connection: c, deck, branch, inside, languages, voices, onChange, onVoices }: {
   connection: ConnectionView; deck: DeckView; branch: Branch; inside: number; languages: string[]; voices: VoiceView | null; onChange: Change; onVoices: (action: string, body: object) => Promise<void>;
 }) {
@@ -180,6 +202,7 @@ function Row({ connection: c, deck, branch, inside, languages, voices, onChange,
               </div>
             )}
             {deck.words > 0 && <Link className="panel-line" href={wordsIn(c, deck)}><span>Saved words</span><span className="picked">{deck.words.toLocaleString("en")}<Icon d={ICON.forward} size={16} weight={2.4} /></span></Link>}
+            {deck.play && <PlayAudio play={deck.play} onChange={(when) => onChange(`decks/${c.id}/play`, { deck: deck.id, when })} />}
             {deck.audio !== null && <VideoAudio on={deck.audio} onChange={(on) => onChange(`decks/${c.id}/audio`, { deck: deck.id, on })} />}
             {voices && <Voices deck={deck} voices={voices} onChange={(action, body) => onVoices(action, { deck: deck.id, ...body })} />}
             {!deck.builtIn && (

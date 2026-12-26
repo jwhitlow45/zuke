@@ -1,6 +1,7 @@
 import { open } from "./connections";
 import { canDecrypt } from "./crypto";
 import { one, query } from "./db";
+import { playMap, playOf, playsWhen, type Play } from "./deckPlay";
 import { InvalidInput } from "./entries";
 import { inParts } from "./inParts";
 import { isWay, type More, type Wish } from "./more";
@@ -59,7 +60,7 @@ function languageOf(c: Connection, deck: string, languages: string[]): string | 
   return CATALOG.find((s) => s.type === c.type)?.language ?? deckLanguage({ id: deck }, deckMap(c.config)).language ?? languages[0] ?? null;
 }
 
-export type ShownCard = StudyCard & { language: string | null };
+export type ShownCard = StudyCard & { language: string | null; play: Play };
 export type ShownTurn = Omit<StudyTurn, "cards"> & { cards: ShownCard[] };
 
 const text = (value: unknown, max = 200) => (typeof value === "string" ? value.slice(0, max) : "");
@@ -80,8 +81,8 @@ export async function studyTurn(user: Learner, id: string, input: Record<string,
   const step = readStep(input);
   const { connection, study } = await openStudy(user.id, id);
   const languages = user.languages.map((l) => l.language);
-  const turn = await inWords(study.turn(connection, step));
-  return { ...turn, cards: turn.cards.map((card) => ({ ...card, language: languageOf(connection, card.deck, languages) })) };
+  const turn = await inWords(study.turn(connection, step)), plays = playMap(connection.config);
+  return { ...turn, cards: turn.cards.map((card) => ({ ...card, language: languageOf(connection, card.deck, languages), play: playsWhen(playOf({ id: card.deck }, plays)) })) };
 }
 
 /** `app` is what the app is called, whatever name somebody gave the connection. */

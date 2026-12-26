@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { playsAgain, playsAlone } from "@/lib/cardAudio";
 import { KINDS, total } from "@/lib/due";
 import { duration, plural, together } from "@/lib/format";
 import { splitWords } from "@/lib/known";
@@ -57,7 +58,7 @@ const AWAY = {
 export function Study({ connection, deck }: { connection: string; deck: string }) {
   const [turn, setTurn] = useState<ShownTurn | null>(null);
   const [side, setSide] = useState<"front" | "back">("front");
-  const [drawn, setDrawn] = useState<Drawn>({ lines: [], sounds: [] });
+  const [drawn, setDrawn] = useState<Drawn>({ lines: [] });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState({ cards: 0, ms: 0 });
@@ -162,9 +163,12 @@ export function Study({ connection, deck }: { connection: string; deck: string }
       }
     }
   }, [turn, file]);
-  const sounds = useRef<Drawn["sounds"]>([]);
-  const onDrawn = useCallback((now: Drawn) => { sounds.current = now.sounds; setDrawn(now); }, []);
-  useEffect(() => { if (card?.autoplay) void player.current?.play(sounds.current.filter((s) => side === "front" || !s.front)); }, [card, side]);
+  const sounds = useMemo(() => (card ? { front: filesOn(card.front, file).sounds, back: filesOn(card.back, file).sounds } : { front: [], back: [] }), [card, file]);
+  useEffect(() => {
+    const now = card && playsAlone(side, card, sounds);
+    if (now) void player.current?.play(now);
+  }, [card, side, sounds]);
+  const again = useMemo(() => (card ? playsAgain(side, card, sounds) : []), [card, side, sounds]);
 
   // Cards that come back in a while show up by themselves.
   useEffect(() => {
@@ -194,7 +198,7 @@ export function Study({ connection, deck }: { connection: string; deck: string }
     if (!turn?.undo) return;
     if (await step({ undo: true }, "back")) setDone((d) => ({ cards: Math.max(0, d.cards - 1), ms: d.ms }));
   }, [turn, step]);
-  const replay = useCallback(() => void player.current?.play(sounds.current.filter((s) => side === "front" || card?.replays || !s.front)), [side, card]);
+  const replay = useCallback(() => void player.current?.play(again), [again]);
 
   const router = useRouter();
   const [choosing, setChoosing] = useState(false);
@@ -204,7 +208,7 @@ export function Study({ connection, deck }: { connection: string; deck: string }
     // In place of this deck, so that the way back leads to the list of all.
     else router.replace(`/cards?${new URLSearchParams({ c: connection, deck: next })}`);
   }, [connection, deck, router, step]);
-  const again = useBegin(connection, deck, begun);
+  const restart = useBegin(connection, deck, begun);
   /** What was begun in the sheet. It starts once the sheet is gone, or drawing the next card would hold up the slide. */
   const chosen = useRef<Begun | null>(null);
   const chose = () => {
@@ -254,7 +258,7 @@ export function Study({ connection, deck }: { connection: string; deck: string }
         <>
           <div className="study-pile" data-more={left > 1 || undefined}>
             <section ref={box} className="study-card" tabIndex={-1} aria-label={side === "front" ? "Question" : "Answer"} data-side={side}>
-              <CardFace card={card} side={side} file={file} segmenter={segmenter} match={match} onDrawn={onDrawn} onPlay={(s) => { allowSounds(); void player.current?.play([s]); }} onShow={show} onWord={(line, index) => { if (canLookUp && card.language) pick(line, index); }} />
+              <CardFace card={card} side={side} file={file} segmenter={segmenter} match={match} onDrawn={setDrawn} onPlay={(s) => { allowSounds(); void player.current?.play(s); }} onShow={show} onWord={(line, index) => { if (canLookUp && card.language) pick(line, index); }} />
             </section>
           </div>
           <div className="study-bar">
@@ -276,10 +280,10 @@ export function Study({ connection, deck }: { connection: string; deck: string }
             {done.cards > 0 && <p>{plural(done.cards, "card")} in{"\u00a0"}{duration(done.ms / 1000)}</p>}
             {turn.later && <p>{plural(turn.later.cards, "card")} {turn.later.cards === 1 ? "comes" : "come"} back in{"\u00a0"}{duration(Math.max(60, turn.later.seconds))}</p>}
             <div className="actions" style={{ marginTop: 2 }}>
-              {turn.more === "session" && <Action icon={ICON.again} disabled={again.busy} onClick={() => again.begin({ way: "rebuild" })}>Rebuild</Action>}
+              {turn.more === "session" && <Action icon={ICON.again} disabled={restart.busy} onClick={() => restart.begin({ way: "rebuild" })}>Rebuild</Action>}
               <Action icon={ICON.deck} href="/cards">All decks</Action>
             </div>
-            {again.error && <Notice tone="error">{again.error}</Notice>}
+            {restart.error && <Notice tone="error">{restart.error}</Notice>}
           </div>
         </Card>
       )}
@@ -299,7 +303,7 @@ export function Study({ connection, deck }: { connection: string; deck: string }
           <Card title="Keys">
             <dl>
               {side === "front" ? <><dt><kbd>Space</kbd></dt><dd>Show answer</dd></> : card.answers.map((a, i) => <div key={a.label} style={{ display: "contents" }}><dt><kbd>{i + 1}</kbd></dt><dd>{a.label}{i + 1 === usual && <> <kbd>Space</kbd></>}</dd></div>)}
-              {drawn.sounds.length > 0 && <><dt><kbd>R</kbd></dt><dd>Play again</dd></>}
+              {again.length > 0 && <><dt><kbd>R</kbd></dt><dd>Play again</dd></>}
               {turn!.undo && <><dt><kbd>Z</kbd></dt><dd>Undo</dd></>}
             </dl>
           </Card>

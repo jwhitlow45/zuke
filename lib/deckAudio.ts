@@ -1,5 +1,6 @@
 import { loadConnection } from "./connections";
 import { query, transaction } from "./db";
+import { isPlay } from "./deckPlay";
 import { InvalidInput } from "./entries";
 import { SOURCES } from "./sources";
 import { NESTED } from "./sources/catalog";
@@ -45,4 +46,16 @@ export async function setDeckAudio(actor: Actor, id: string, input: { deck?: unk
     await db.query("DELETE FROM audio_decks WHERE connection_id = $1 AND deck = ANY($2::text[])", [connection.id, all]);
     if (!follows) await db.query("INSERT INTO audio_decks (connection_id, deck, wanted) VALUES ($1, $2, $3)", [connection.id, own.key, on]);
   });
+}
+
+/** When the cards of a deck play their audio in Zuke. Without a choice, it follows the deck around it. */
+export async function setDeckPlay(actor: Actor, id: string, input: { deck?: unknown; when?: unknown }): Promise<void> {
+  const connection = await loadConnection(actor, id), { deck, when } = input;
+  if (connection.type !== "anki") throw new InvalidInput("The cards of this app play no audio in\u00a0Zuke.");
+  if (when !== null && !isPlay(when)) throw new InvalidInput("Choose when to play the audio.");
+  if (typeof deck !== "string" || !(await SOURCES.anki!.decks!.list(connection)).some((d) => d.id === deck)) throw new InvalidInput("That deck is no longer there.");
+  await query(
+    "UPDATE connections SET config = config || jsonb_build_object('play', (COALESCE(config->'play', '{}') - $2::text) || $3::jsonb) WHERE id = $1",
+    [connection.id, deck, JSON.stringify(when === null ? {} : { [deck]: when })],
+  );
 }
