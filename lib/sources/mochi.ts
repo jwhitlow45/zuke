@@ -1,73 +1,12 @@
-import { randomUUID } from "node:crypto";
-import { Busy, explainError, Missing, request, requestJson } from "../net";
+import { plural } from "../format";
+import { explainError, Missing } from "../net";
 import { formMarkdown } from "../wordForm";
+import { attach, call, detach, listDecks, makeDeck, renameDeck } from "./mochiApi";
+import { learnedInMochi, mochiDue, pollMochi } from "./mochiReviews";
 import { mochiVoices } from "./mochiVoices";
-import { type Connection, type Source } from "./types";
+import { AUTOMATIC, type Source } from "./types";
 
-/** Mochi, a flashcard app with an official API. Cards are written in Markdown. */
-
-const turns = new Map<string, Promise<unknown>>();
-const WAIT_MS = 1500, TIMES = 4;
-
-/** Mochi answers one question at a time for each account, so the others here wait. Something else can still be asking, and then a moment later is fine. */
-async function inTurn<T>({ id }: Connection, ask: () => Promise<T>): Promise<T> {
-  const patiently = async (): Promise<T> => {
-    for (let time = 1; ; time++) {
-      try {
-        return await ask();
-      } catch (err) {
-        if (!(err instanceof Busy) || time === TIMES) throw err;
-        await new Promise((r) => setTimeout(r, WAIT_MS * time));
-      }
-    }
-  };
-  const turn = (turns.get(id) ?? Promise.resolve()).then(patiently, patiently);
-  turns.set(id, turn.catch(() => {}));
-  return turn;
-}
-
-const call = <T>(c: Connection, path: string, body?: unknown) =>
-  inTurn(c, () => requestJson<T>(`https://app.mochi.cards/api/${path}`, {
-    allowPrivate: false,
-    method: body ? "POST" : "GET",
-    // The key is the user name, and there is no password.
-    headers: { Authorization: `Basic ${Buffer.from(`${c.secret}:`).toString("base64")}`, "Content-Type": "application/json", Accept: "application/json" },
-    body: body ? JSON.stringify(body) : undefined,
-  }));
-
-async function detach(c: Connection, card: string, name: string): Promise<void> {
-  const { status } = await inTurn(c, () => request(`https://app.mochi.cards/api/cards/${encodeURIComponent(card)}/attachments/${name}`, {
-    allowPrivate: false, method: "DELETE", headers: { Authorization: `Basic ${Buffer.from(`${c.secret}:`).toString("base64")}` },
-  }));
-  if (status >= 300 && status !== 404) throw new Error(`It answered with status ${status}.`);
-}
-
-async function attach(c: Connection, card: string, name: string, audio: Buffer): Promise<void> {
-  const edge = `zuke-${randomUUID()}`;
-  const head = `--${edge}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: audio/mpeg\r\n\r\n`;
-  const reply = await inTurn(c, () => request(`https://app.mochi.cards/api/cards/${encodeURIComponent(card)}/attachments/${name}`, {
-    allowPrivate: false, method: "POST", timeoutMs: 30_000,
-    headers: { Authorization: `Basic ${Buffer.from(`${c.secret}:`).toString("base64")}`, "Content-Type": `multipart/form-data; boundary=${edge}` },
-    body: Buffer.concat([Buffer.from(head), audio, Buffer.from(`\r\n--${edge}--\r\n`)]),
-  }));
-  if (reply.status >= 300) throw new Error(`It answered with status ${reply.status}.`);
-}
-
-type Decks = { bookmark?: string; docs: { id: string; name: string; "archived?"?: boolean; "trashed?"?: unknown }[] };
-
-async function listDecks(c: Connection) {
-  const decks: Decks["docs"] = [];
-  let bookmark: string | undefined;
-  // A bookmark can also come with the last page, so an empty page is what ends it.
-  for (let page = 0; page < 20; page++) {
-    const reply = await call<Decks>(c, `decks/${bookmark ? `?bookmark=${encodeURIComponent(bookmark)}` : ""}`);
-    if (reply.docs.length === 0) break;
-    decks.push(...reply.docs);
-    if (!reply.bookmark || reply.bookmark === bookmark) break;
-    bookmark = reply.bookmark;
-  }
-  return decks.filter((d) => !d["archived?"] && !d["trashed?"]);
-}
+/** Mochi, a flashcard app with an official API. Cards are written in Markdown. Nothing but Mochi itself can answer them. */
 
 const audioFile = (wordId: string) => `${wordId.replaceAll("-", "").slice(0, 16)}.mp3`;
 
@@ -77,25 +16,21 @@ export const mochi: Source = {
   intervalSeconds: 900,
 
   decks: {
-    // Mochi counts cards one deck at a time, and allows one question at a time, so that would take too long.
-    list: async (c) => (await listDecks(c)).map((d) => ({ id: d.id, name: d.name, cards: null })),
-    create: (c, name) => call(c, "decks/", { name }),
-    rename: (c, id, name) => call(c, `decks/${encodeURIComponent(id)}`, { name }),
+    list: listDecks,
+    create: async (c, name) => void (await makeDeck(c, name)),
+    rename: renameDeck,
     // Into the trash and not deleted, so it can be brought back in Mochi.
     remove: (c, id) => call(c, `decks/${encodeURIComponent(id)}`, { "trashed?": new Date().toISOString() }),
   },
 
-  voices: mochiVoices(call, attach, detach),
+  voices: mochiVoices,
+  due: mochiDue,
+  poll: pollMochi,
+  learned: learnedInMochi,
 
   async test(c) {
-    const usable = await listDecks(c);
-    if (usable.length === 0) throw new Error("There are no decks on Mochi yet. Make one there first.");
-    return { message: "Connected. Choose where saved words go.", wordDecks: usable.map((d) => ({ id: d.id, name: d.name })) };
-  },
-
-  async poll(c) {
-    await call(c, "decks/");
-    return {};
+    const decks = (await listDecks(c)).map(({ id, name }) => ({ id, name })).sort((a, b) => (a.name < b.name ? -1 : 1));
+    return { message: `Connected. Found ${plural(decks.length, "deck")}.`, decks, wordDecks: [{ id: AUTOMATIC, name: "Zuke deck for each language" }, ...decks] };
   },
 
   async send(c, w, deck, { audio }) {

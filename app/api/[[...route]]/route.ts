@@ -33,7 +33,7 @@ import { finishSso, linkIdentity, readFlow, signInWithIdentity, SsoFailed, ssoCo
 import { isLook } from "@/lib/themes";
 import { isVessel } from "@/lib/vessels";
 import { PLAYED, seriesUsed, setCounting } from "@/lib/stats";
-import { studyApps, studyFile, studyOver, studyTurn } from "@/lib/study";
+import { studyDue, studyFile, studyOver, studyTurn } from "@/lib/study";
 import { isTimezone, zonedTime } from "@/lib/time";
 import { furiganaOf } from "@/lib/furigana";
 import { whereSaid } from "@/lib/said";
@@ -626,7 +626,8 @@ export async function GET(req: NextRequest, { params }: Context) {
         if (route[2] === "voices") return json({ voices: await voiceStateFor(user, route[1] ?? "") });
         return json({ decks: await fromOutside(listDecks(user, route[1] ?? "")), voices: await voiceStateFor(user, route[1] ?? "") });
       case "study":
-        if (!route[1]) return json({ apps: await studyApps(user.id) });
+        if (!route[1]) return notFound();
+        if (!route[2]) return json(await studyDue(user.id, route[1]));
         return (route[2] === "file" && (await studyFile(user.id, route[1], search.get("name") ?? "", req))) || notFound();
       case "series":
         return json(await seriesUsed(user.id));

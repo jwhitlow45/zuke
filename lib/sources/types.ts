@@ -5,6 +5,7 @@ import type { SavedWord } from "../cards";
 import type { Line } from "../transcripts";
 import type { WordForm } from "../wordForm";
 import { languageName } from "../languages";
+import { NESTED } from "./catalog";
 
 /** What every trackable source looks like to the worker and to the Sources page. */
 
@@ -57,7 +58,7 @@ export type Discovery = {
   message: string;
   accounts?: { id: string; name: string }[];
   libraries?: string[];
-  decks?: string[];
+  decks?: { id: string; name: string }[];
   /** Where saved words can go. */
   wordDecks?: { id: string; name: string }[];
   noteTypes?: string[];
@@ -126,6 +127,8 @@ export type Deck = {
   name: string;
   /** What it stays known by when it gets another name, where that is not its id. */
   key?: string;
+  /** Ids of the decks it is inside, nearest first, where the id does not say so by itself. */
+  around?: string[];
   /** Without what is in decks inside it. Null when the app does not say. */
   cards: number | null;
   /** To study today, including decks inside it. */
@@ -185,6 +188,9 @@ export type Due = { new: number; learning: number; review: number };
 /** Decks inside others are named "Outer::Inner", and count for the outer one too. */
 export type StudyDeck = Due & { id: string; name: string };
 
+/** What an answer says about how well the card was known. Answers are colored by it. */
+export type Grade = "forgot" | "hard" | "good" | "easy";
+
 /** One card with both of its sides. They are HTML from the app, so the page takes them apart before it shows any of it. */
 export type StudyCard = {
   id: string;
@@ -204,7 +210,9 @@ export type StudyCard = {
   /** Asked over the answers, where they alone do not say what they are about. */
   asks?: string;
   /** What can be answered, from the worst to the best, and when the card comes back after it. */
-  answers: { label: string; wait?: string }[];
+  answers: { label: string; grade: Grade; wait?: string }[];
+  /** The place of the answer most cards get, where it is not the usual one for that many answers. */
+  usual?: number;
 };
 
 /** `rating` is the place of the answer among those of the card. */
@@ -240,6 +248,9 @@ export type Study = {
   file(connection: Connection, name: string, had: string | null): Promise<StudyFile>;
 };
 
+/** For apps that say what is due but take no answers from others. `open` is the address where the cards are answered. */
+export type DueElsewhere = { open: string; decks(connection: Connection): Promise<StudyDeck[]> };
+
 /** Said to the person who studies as it is. `setup` when what is missing can be set up. */
 export class StudyProblem extends Error {
   constructor(message: string, readonly setup = false) { super(message); }
@@ -250,6 +261,7 @@ export type Source = {
   library?: Library;
   decks?: DeckShelf;
   study?: Study;
+  due?: DueElsewhere;
   voices?: Voices;
   /** Trades something short lived, such as a pairing code, for what should be stored. */
   prepare?(connection: Connection): Promise<{ config: Record<string, unknown>; secret: string }>;
@@ -283,8 +295,8 @@ export type LearnedCard = { card: string; kind: string; fields: string[] };
 
 /** The deck choice that lets Zuke make and pick decks itself. */
 export const AUTOMATIC = "zuke:automatic";
-/** What such a deck is called. */
-export const automaticDeck = (language: string) => `Zuke::${languageName(language)}`;
+/** What such a deck is called: one for each language inside another, where an app has that. */
+export const automaticDeck = (language: string, type: string) => (NESTED.includes(type) ? `Zuke::${languageName(language)}` : "Zuke");
 
 export const str = (config: Record<string, unknown>, key: string): string => {
   const value = config[key];

@@ -1,12 +1,12 @@
 import type { NewEntry } from "../entries";
 import { plural } from "../format";
-import { normalizeLanguage } from "../languages";
 import { requestJson } from "../net";
 import { dayStart, localDay } from "../time";
 import { cardFields, escapeHtml, played, saysOnly, sentenceHtml, swapAudio, type CardField, type SavedWord } from "../cards";
 import { formHtml, hasForm, withoutForm } from "../wordForm";
 import { ankiStudy, findAnkiServer } from "./ankiServer";
 import { ankiVoices, placeForText, type Templates } from "./ankiVoices";
+import { deckMap, isInside } from "./deckLanguages";
 import { AUTOMATIC, join, str, WordRefused, type Connection, type DeckShelf, type LearnedCard, type PollResult, type Source } from "./types";
 
 /**
@@ -68,24 +68,6 @@ const RECOUNT_DAYS = 14;
 
 /** Decks whose whole past has been read. Kept as `true` before single decks could be added later. */
 const readBefore = (c: Connection, chosen: string[]) => (Array.isArray(c.state.synced) ? (c.state.synced as string[]) : c.state.synced ? chosen : []);
-
-/** Anki names a deck inside another one "Parent::Child". */
-export const isInside = (deck: string, parent: string) => deck.startsWith(`${parent}::`);
-
-export const deckMap = (config: Record<string, unknown>): Record<string, string> => {
-  const decks: Record<string, string> = {};
-  if (config.decks && typeof config.decks === "object") {
-    for (const [deck, language] of Object.entries(config.decks)) {
-      const code = normalizeLanguage(String(language));
-      if (code) decks[deck] = code;
-    }
-  }
-  return decks;
-};
-
-/** The nearest deck around this one that has a language, which it follows until it gets one of its own. */
-export const deckAround = (deck: string, languages: Record<string, string>): string | null =>
-  Object.keys(languages).filter((name) => isInside(deck, name)).sort((a, b) => b.length - a.length)[0] ?? null;
 
 /** The deck every collection starts with has this id in all of them, so it says nothing about being the same deck. */
 const DEFAULT_DECK = 1;
@@ -170,10 +152,10 @@ export const anki: Source = {
 
   async test(c) {
     const [decks, noteTypes] = await Promise.all([call<string[]>(c, "deckNames"), call<string[]>(c, "modelNames")]);
-    decks.sort();
+    const listed = decks.sort().map((name) => ({ id: name, name }));
     return {
-      message: `Connected. Found ${plural(decks.length, "deck")}.`, decks,
-      wordDecks: [{ id: AUTOMATIC, name: "Zuke deck for each language" }, ...decks.map((d) => ({ id: d, name: d }))],
+      message: `Connected. Found ${plural(decks.length, "deck")}.`, decks: listed,
+      wordDecks: [{ id: AUTOMATIC, name: "Zuke deck for each language" }, ...listed],
       noteTypes: noteTypes.filter((n) => n !== NOTE_TYPE).sort(),
     };
   },

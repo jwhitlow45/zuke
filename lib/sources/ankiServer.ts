@@ -87,7 +87,7 @@ export async function tellAnkiServer(c: Connection, action: AnkiAction, account:
   return read(reply);
 }
 
-const ANSWERS = ["Again", "Hard", "Good", "Easy"];
+const ANSWERS = [["Again", "forgot"], ["Hard", "hard"], ["Good", "good"], ["Easy", "easy"]] as const;
 const NEEDS_ADDON = "This Anki has no Zuke add\u2011on, so its cards cannot be studied\u00a0here.";
 const NEEDS_UPDATE = "The Zuke add\u2011on in this Anki is too old to study its cards\u00a0here.";
 
@@ -119,7 +119,7 @@ export const ankiStudy: Study = {
     const { study } = await askForCards(c, { action: "study", deck, answer, undo });
     if (!study) throw new StudyProblem(NEEDS_UPDATE, true);
     const { name, cards, counts, later, undo: canUndo, counted } = study;
-    return { name, cards: cards.map(({ waits, ...card }) => ({ ...card, answers: ANSWERS.map((label, i) => ({ label, wait: unmarked(waits[i] ?? "") })) })), due: counts, later, undo: canUndo, counted };
+    return { name, cards: cards.map(({ waits, ...card }) => ({ ...card, answers: ANSWERS.map(([label, grade], i) => ({ label, grade, wait: unmarked(waits[i] ?? "") })) })), due: counts, later, undo: canUndo, counted };
   },
 
   async file(c, name, had) {

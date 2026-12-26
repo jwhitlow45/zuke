@@ -69,7 +69,7 @@ export type OnDuplicate = "ignore" | "set" | "grow" | "add";
 /** Sources that would bring a deleted entry back: a player still open, or Spotify's recently played list. */
 const REPLAYED = ["player", "reader", "browser", "spotify"];
 /** These report days or sessions of the past over and over, so theirs are remembered for good. Time added to one later still counts. */
-const RECOUNTED = ["anki", "audiobookshelf"];
+const RECOUNTED = ["anki", "mochi", "audiobookshelf"];
 
 export async function insertEntry(db: Queryable, userId: string, entry: NewEntry, onDuplicate: OnDuplicate = "ignore"): Promise<string | null> {
   if (entry.external_id && RECOUNTED.includes(entry.source) && onDuplicate !== "ignore") {
@@ -182,7 +182,7 @@ export async function takeOver(db: Queryable, connection: { id: string; user_id:
   await db.query(
     `UPDATE entries e SET connection_id = $2, external_id = $3::text || t.key,
        -- Its deck may have been set to another language this time.
-       language = CASE WHEN e.source = 'anki' AND e.language_reason = t.reason THEN t.language ELSE e.language END
+       language = CASE WHEN e.source IN ('anki', 'mochi') AND e.language_reason = t.reason THEN t.language ELSE e.language END
      FROM unnest($4::uuid[], $5::text[], $6::text[], $7::text[]) AS t(id, key, language, reason)
      WHERE e.id = t.id AND NOT EXISTS (SELECT 1 FROM entries WHERE user_id = $1 AND external_id = $3::text || t.key)`,
     [connection.user_id, connection.id, own, [...taken.values()], [...taken.keys()], ...(["language", "language_reason"] as const).map((k) => [...taken.keys()].map((key) => listed.get(key)![k] ?? null))],

@@ -5,57 +5,64 @@ import { InvalidInput } from "./entries";
 import { inParts } from "./inParts";
 import { explainError } from "./net";
 import { SOURCES } from "./sources";
-import { deckAround, deckMap } from "./sources/anki";
 import { CATALOG } from "./sources/catalog";
+import { deckLanguage, deckMap } from "./sources/deckLanguages";
 import { StudyProblem, type Connection, type Study, type StudyCard, type StudyDeck, type StudyStep, type StudyTurn } from "./sources/types";
 
 /** Answering the cards of connected flash card apps inside Zuke. The apps keep the cards and the answers. Zuke stores neither. */
 
 const STUDY_TYPES = Object.entries(SOURCES).filter(([, s]) => s.study).map(([type]) => type);
+/** Those that only say what is due, too. */
+const DUE_TYPES = Object.entries(SOURCES).filter(([, s]) => s.study || s.due).map(([type]) => type);
 
 type Row = Parameters<typeof open>[0];
 type Learner = { id: string; languages: { language: string }[] };
 
-/** Whether somebody has cards to study here at all. */
-export const studies = async (userId: string) =>
-  Boolean(await one("SELECT 1 FROM connections WHERE user_id = $1 AND enabled AND type = ANY($2) LIMIT 1", [userId, STUDY_TYPES]));
+export type StudyRef = { id: string; type: string; name: string };
+
+/** The apps of somebody that have cards to study. */
+export const studyRefs = (userId: string) =>
+  query<StudyRef>("SELECT id, type, name FROM connections WHERE user_id = $1 AND enabled AND type = ANY($2) ORDER BY created_at, id", [userId, DUE_TYPES]);
 
 /** Only one's own. Whoever set up a connection for somebody else does not answer their cards. */
-async function openStudy(userId: string, id: string): Promise<{ connection: Connection; study: Study }> {
-  const row = await one<Row>("SELECT * FROM connections WHERE id::text = $1 AND user_id = $2 AND enabled AND type = ANY($3)", [id, userId, STUDY_TYPES]);
+async function openOwn(userId: string, id: string, types: string[]): Promise<Connection> {
+  const row = await one<Row>("SELECT * FROM connections WHERE id::text = $1 AND user_id = $2 AND enabled AND type = ANY($3)", [id, userId, types]);
   if (!row) throw new InvalidInput("That app is not connected.");
   if (row.secret && !canDecrypt(row.secret)) throw new InvalidInput(`Zuke cannot read the key of ${row.name} anymore. Enter it again in\u00a0Sources.`);
-  return { connection: open(row), study: SOURCES[row.type]!.study! };
+  return open(row);
+}
+
+async function openStudy(userId: string, id: string): Promise<{ connection: Connection; study: Study }> {
+  const connection = await openOwn(userId, id, STUDY_TYPES);
+  return { connection, study: SOURCES[connection.type]!.study! };
 }
 
 const explained = (err: unknown) => (err instanceof StudyProblem || err instanceof InvalidInput ? err.message : explainError(err));
 const inWords = <T>(work: Promise<T>): Promise<T> => work.catch((err: unknown) => { throw new InvalidInput(explained(err)); });
 
-export type StudyApp = { id: string; type: string; name: string; decks: StudyDeck[]; syncing: boolean; error: string | null; setup: boolean };
+/** `open` is where the cards are answered, for an app that takes no answers from here. */
+export type StudyDue = { decks: StudyDeck[]; syncing: boolean; open: string | null; error: string | null; setup: boolean };
 
-/** One app that cannot be reached must not hide the others, so each answers for itself. */
-export async function studyApps(userId: string): Promise<StudyApp[]> {
-  const rows = await query<{ id: string; type: string; name: string }>("SELECT id, type, name FROM connections WHERE user_id = $1 AND enabled AND type = ANY($2) ORDER BY created_at, id", [userId, STUDY_TYPES]);
-  return Promise.all(rows.map(async (row) => {
-    try {
-      const { connection, study } = await openStudy(userId, row.id);
-      return { ...row, ...(await study.decks(connection)), error: null, setup: false };
-    } catch (err) {
-      return { ...row, decks: [], syncing: false, error: explained(err), setup: err instanceof StudyProblem && err.setup };
-    }
-  }));
+/** What is due in one app. Each is asked by itself, since some take long, and one that cannot be reached must not hide the others. */
+export async function studyDue(userId: string, id: string): Promise<StudyDue> {
+  const connection = await openOwn(userId, id, DUE_TYPES), { study, due } = SOURCES[connection.type]!, open = due?.open ?? null;
+  try {
+    return { ...(study ? await study.decks(connection) : { decks: await due!.decks(connection), syncing: false }), open, error: null, setup: false };
+  } catch (err) {
+    return { decks: [], syncing: false, open, error: explained(err), setup: err instanceof StudyProblem && err.setup };
+  }
 }
 
 /** What the words of a card are looked up as: the language its deck counts as, and otherwise the first one somebody learns. */
 function languageOf(c: Connection, deck: string, languages: string[]): string | null {
-  const chosen = deckMap(c.config), around = deckAround(deck, chosen);
-  return CATALOG.find((s) => s.type === c.type)?.language ?? chosen[deck] ?? (around ? chosen[around] : null) ?? languages[0] ?? null;
+  return CATALOG.find((s) => s.type === c.type)?.language ?? deckLanguage({ id: deck }, deckMap(c.config)).language ?? languages[0] ?? null;
 }
 
 export type ShownCard = StudyCard & { language: string | null };
 export type ShownTurn = Omit<StudyTurn, "cards"> & { cards: ShownCard[] };
 
 const text = (value: unknown, max = 200) => (typeof value === "string" ? value.slice(0, max) : "");
+const MOST_ANSWERS = 5;
 /** Anki stops a card's clock long before this. */
 const LONGEST_MS = 3600_000;
 
@@ -64,7 +71,7 @@ function readStep(input: Record<string, unknown>): StudyStep {
   if (!deck) throw new InvalidInput("Choose a deck.");
   if (!input.answer) return { deck, undo: input.undo === true };
   const { card, stamp, rating, milliseconds } = input.answer as Record<string, unknown>;
-  if (!text(card) || !text(stamp) || !Number.isInteger(rating) || Number(rating) < 1 || Number(rating) > 4) throw new InvalidInput("That is not an answer to a card.");
+  if (!text(card) || !text(stamp) || !Number.isInteger(rating) || Number(rating) < 1 || Number(rating) > MOST_ANSWERS) throw new InvalidInput("That is not an answer to a card.");
   return { deck, answer: { card: text(card), stamp: text(stamp), rating: Number(rating), milliseconds: Math.round(Math.min(LONGEST_MS, Math.max(0, Number(milliseconds) || 0))) } };
 }
 
@@ -76,9 +83,9 @@ export async function studyTurn(user: Learner, id: string, input: Record<string,
   return { ...turn, cards: turn.cards.map((card) => ({ ...card, language: languageOf(connection, card.deck, languages) })) };
 }
 
-/** Reads the answers into the log right away. It would happen by itself, but only some minutes later. */
+/** Reads the answers into the log right away. It would happen by itself, but only some minutes later. An app that is not looked through each time is told to be. */
 export async function studyOver(userId: string, id: string): Promise<void> {
-  await query("UPDATE connections SET last_polled_at = NULL WHERE id::text = $1 AND user_id = $2 AND enabled AND type = ANY($3)", [id, userId, STUDY_TYPES]);
+  await query("UPDATE connections SET last_polled_at = NULL, state = state || '{\"lookAgain\": true}' WHERE id::text = $1 AND user_id = $2 AND enabled AND type = ANY($3)", [id, userId, STUDY_TYPES]);
 }
 
 /** Files that cards show or play. No others are passed on, since a deck from somebody else can bring anything along. */

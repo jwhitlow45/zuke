@@ -71,7 +71,7 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone, addre
       setLibraries((old) => Object.fromEntries((result.libraries ?? []).map((l) => [l, old[l] ?? (existing ? "tag" : suggest(l, languages))])));
       if (!existing && result.accounts?.length === 1) setAccount(result.accounts[0]!.id);
       // Decks Zuke made before, as when Anki is connected again.
-      if (!existing && result.decks) setDecks(Object.fromEntries(result.decks.flatMap((d) => LANGUAGE_CODES.filter((code) => automaticDeck(code) === d).map((code) => [d, code]))));
+      if (!existing && result.decks) setDecks(Object.fromEntries(result.decks.flatMap((d) => LANGUAGE_CODES.filter((code) => automaticDeck(code, entry.type) === d.name).map((code) => [d.id, code]))));
       // For an app that only receives words, the first deck is a better start than none.
       if (!existing && result.wordDecks?.length) setWordDeck(result.wordDecks[0]!.id);
     });
@@ -150,18 +150,18 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone, addre
           ))}
         </fieldset>
       )}
-      {found?.decks && (
+      {found?.decks && found.decks.length > 0 && (
         <fieldset style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 10 }}>
           <legend style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>Which decks count?</legend>
           <p style={{ fontSize: 14, color: C.muted }}>Choosing a deck includes everything inside it.</p>
           <div style={{ display: "grid", gap: 10, maxHeight: 360, overflowY: "auto" }}>
             {found.decks.map((d) => (
-              <label key={d} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1.2fr)", gap: 12, alignItems: "center" }}>
+              <label key={d.id} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1.2fr)", gap: 12, alignItems: "center" }}>
                 {/* Parent and child decks are joined by "::", and a line may break after it. */}
-                <span style={{ overflowWrap: "anywhere" }}>{d.replaceAll("::", "::\u200b")}</span>
+                <span style={{ overflowWrap: "anywhere" }}>{d.name.replaceAll("::", "::\u200b")}</span>
                 <LanguageSelect
-                  mine={languages} extra={[{ value: "", label: "Not counted" }]} value={decks[d] ?? ""}
-                  onChange={(e) => { const { [d]: _, ...others } = decks; setDecks(e.target.value ? { ...others, [d]: e.target.value } : others); }}
+                  mine={languages} extra={[{ value: "", label: "Not counted" }]} value={decks[d.id] ?? ""}
+                  onChange={(e) => { const { [d.id]: _, ...others } = decks; setDecks(e.target.value ? { ...others, [d.id]: e.target.value } : others); }}
                 />
               </label>
             ))}
@@ -172,7 +172,7 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone, addre
         <div className={found.noteTypes && wordDeck ? "pair" : undefined}>
           <Field label="Send saved words to">
             <select className="field" value={wordDeck} onChange={(e) => setWordDeck(e.target.value)}>
-              {entry.decks && <option value="">No deck</option>}
+              <option value="">No deck</option>
               {found.wordDecks.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select>
           </Field>

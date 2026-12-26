@@ -5,10 +5,10 @@ import { audioIn } from "./deckAudio";
 import { InvalidInput } from "./entries";
 import { normalizeLanguage } from "./languages";
 import { SOURCES } from "./sources";
-import { deckAround, deckMap, isInside } from "./sources/anki";
-import { CATALOG, WITH_DECKS } from "./sources/catalog";
+import { BY_DECK, CATALOG, NESTED, WITH_DECKS } from "./sources/catalog";
+import { deckAncestors, deckLanguage, deckMap, isInside } from "./sources/deckLanguages";
 import { AUTOMATIC, str, type Connection, type Deck, type DeckShelf } from "./sources/types";
-import { countDeck, deckFor, noteRemoval, receivesWords, type DeckFilter } from "./words";
+import { countDeck, deckFor, deckThere, noteRemoval, receivesWords, type DeckFilter } from "./words";
 
 /** Looking after the decks of connected flash card apps, and keeping what Zuke knows about them in step. */
 
@@ -17,7 +17,7 @@ type Actor = { id: string; is_admin: boolean };
 export type DeckView = Deck & {
   /** The language its reviews count as. */
   language: string | null;
-  /** The deck around it that decides this when it has no choice of its own. */
+  /** The name of the deck around it that decides this when it has no choice of its own. */
   follows: string | null;
   /** Saved words arrive in it. */
   saved: boolean;
@@ -40,12 +40,15 @@ async function shelfOf(actor: Actor, id: string): Promise<{ connection: Connecti
 
 const isPartOf = (deck: string, parent: string) => deck === parent || isInside(deck, parent);
 
+/** Whether a card sent to the deck called `id` is in `holder` or in a deck inside it. One that is gone from Anki still says so by its name. */
+const holds = (decks: Deck[], holder: Deck, id: string) => holder.id === id || deckAncestors(decks.find((d) => d.id === id) ?? { id }).includes(holder.id);
+
 /** Where saved words go: the deck itself, and whether it is needed for them. */
-function destination({ type, config }: Connection, deck: Deck): { saved: boolean; needed: boolean } {
+function destination({ type, config }: Connection, decks: Deck[], deck: Deck): { saved: boolean; needed: boolean } {
   const chosen = str(config, "wordDeck");
-  if (chosen === AUTOMATIC) return { saved: isInside(deck.name, "Zuke"), needed: isPartOf(deck.name, "Zuke") };
-  const saved = chosen !== "" && chosen === deck.id;
-  return { saved, needed: saved || (type === "anki" && isInside(chosen, deck.name)) };
+  // One deck for each language inside another, or a single one where decks cannot be inside others.
+  if (chosen === AUTOMATIC) return { saved: NESTED.includes(type) ? isInside(deck.name, "Zuke") : deck.name === "Zuke", needed: isPartOf(deck.name, "Zuke") };
+  return { saved: chosen === deck.id, needed: chosen !== "" && holds(decks, deck, chosen) };
 }
 
 const byName = new Intl.Collator("en", { numeric: true });
@@ -56,9 +59,6 @@ function compare(a: Deck, b: Deck): number {
   return at < 0 || at >= y.length ? x.length - y.length : byName.compare(x[at]!, y[at]!);
 }
 
-/** Whether a card sent to `deck` is in `holder`, the way each app keeps decks. */
-const holds = (type: string, holder: Deck, deck: string) => (type === "anki" ? isPartOf(deck, holder.name) : deck === holder.id);
-
 export async function listDecks(actor: Actor, id: string): Promise<DeckView[]> {
   const { connection, shelf } = await shelfOf(actor, id);
   const [decks, saved, mine] = await Promise.all([
@@ -66,16 +66,18 @@ export async function listDecks(actor: Actor, id: string): Promise<DeckView[]> {
     query<{ deck: string; words: number }>("SELECT deck, count(*)::int AS words FROM word_deliveries WHERE connection_id = $1 AND error IS NULL AND deck IS NOT NULL GROUP BY deck", [connection.id]),
     query<{ language: string }>("SELECT language FROM user_languages WHERE user_id = $1", [connection.user_id]),
   ]);
-  const languages = deckMap(connection.config), audio = receivesWords(connection) ? await audioIn(connection, decks) : () => null;
+  const languages = deckMap(connection.config), audio = receivesWords(connection) ? await audioIn(connection, decks) : () => null, byDeck = BY_DECK.includes(connection.type);
+  // Kept where the ids do not say it, so that the list of saved words in a deck has those of the decks inside it.
+  if (decks.some((d) => d.around)) await query("UPDATE connections SET state = state || jsonb_build_object('around', $2::jsonb) WHERE id = $1", [connection.id, JSON.stringify(Object.fromEntries(decks.map((d) => [d.id, d.around])))]);
   return decks.map((d) => {
-    const around = deckAround(d.name, languages);
+    const { language, follows } = deckLanguage(d, languages);
     const inside = decks.filter((o) => isInside(o.name, d.name));
-    const goes = destination(connection, d);
+    const goes = destination(connection, decks, d);
     return {
       ...d, ...goes, cards: d.cards === null ? null : inside.reduce((sum, o) => sum + (o.cards ?? 0), d.cards),
-      language: languages[d.name] ?? (around && languages[around]!) ?? null, follows: languages[d.name] ? null : around,
-      words: saved.filter((s) => holds(connection.type, d, s.deck)).reduce((sum, s) => sum + s.words, 0),
-      audio: goes.saved || (connection.type === "anki" ? languages[d.name] || around : !d.builtIn) ? audio(d.id) : null,
+      language, follows: follows && (decks.find((o) => o.id === follows)?.name ?? follows),
+      words: saved.filter((s) => holds(decks, d, s.deck)).reduce((sum, s) => sum + s.words, 0),
+      audio: goes.saved || (byDeck ? language : !d.builtIn) ? audio(d.id) : null,
       voices: SOURCES[connection.type]!.voices !== undefined && [d, ...inside].some((o) => languagesOf(connection, o, mine.map((m) => m.language)).length > 0),
     };
   });
@@ -86,8 +88,9 @@ export type DeckChoice = { connection: string; app: string; decks: { id: string;
 /**
  * The decks a word of this language can be saved into, in each app that receives
  * saved words, and the one picked for the last word of this language. In Anki,
- * a deck is offered when it counts as this language. The other apps do not say,
- * so there it is every deck of one's own. An app that cannot be reached is left out.
+ * a deck is offered when it counts as this language, and in Mochi also when it
+ * counts as none. jpdb is for one language, so there it is every deck of one's
+ * own. An app that cannot be reached is left out.
  */
 export async function wordDeckChoices(userId: string, language: string): Promise<{ apps: DeckChoice[]; last: DeckFilter | null }> {
   const rows = await query<Parameters<typeof open>[0]>("SELECT * FROM connections WHERE user_id = $1 AND enabled AND type = ANY($2::text[]) ORDER BY created_at", [userId, WITH_DECKS]);
@@ -96,9 +99,10 @@ export async function wordDeckChoices(userId: string, language: string): Promise
     const decks = await SOURCES[c.type]!.decks!.list(c).catch(() => null);
     if (!decks) return null;
     const languages = deckMap(c.config);
-    const usual = deckFor(c, { language });
-    const fits = decks.filter((d) => d.id === usual || (c.type === "anki" ? (languages[d.name] ?? languages[deckAround(d.name, languages) ?? ""]) === language : !d.builtIn));
-    // Anki makes the deck for each language with its first word.
+    const wanted = deckFor(c, { language }), usual = deckThere(c, wanted, decks)?.id ?? wanted;
+    const isOpen = (d: Deck) => { const as = deckLanguage(d, languages).language; return as === language || (as === null && c.type !== "anki" && !d.builtIn); };
+    const fits = decks.filter((d) => d.id === usual || isOpen(d));
+    // Zuke makes the deck for each language with its first word.
     if (!fits.some((d) => d.id === usual)) fits.push({ id: usual, name: usual, cards: 0, builtIn: false });
     const audio = await audioIn(c, decks);
     return { connection: c.id, app: c.name, decks: fits.sort(compare).map(({ id, name }) => ({ id, name, audio: audio(id) })), usual };
@@ -118,14 +122,14 @@ function readName(value: unknown): string {
   return name;
 }
 
-async function find(connection: Connection, shelf: DeckShelf, id: unknown, newName?: string): Promise<Deck> {
+async function find(connection: Connection, shelf: DeckShelf, id: unknown, newName?: string): Promise<{ deck: Deck; decks: Deck[] }> {
   const decks = await shelf.list(connection);
   const deck = decks.find((d) => d.id === id);
   if (!deck) throw new InvalidInput("That deck is no longer there.");
   if (deck.builtIn) throw new InvalidInput("That deck belongs to the app and cannot be changed.");
   if (decks.some((d) => d !== deck && d.name === newName)) throw new InvalidInput("There is already a deck with that name.");
-  if (newName !== undefined && connection.type === "anki" && isInside(newName, deck.name)) throw new InvalidInput("A deck cannot go inside itself.");
-  return deck;
+  if (newName !== undefined && NESTED.includes(connection.type) && isInside(newName, deck.name)) throw new InvalidInput("A deck cannot go inside itself.");
+  return { deck, decks };
 }
 
 export async function createDeck(actor: Actor, id: string, input: { name?: unknown; language?: unknown }): Promise<void> {
@@ -134,19 +138,22 @@ export async function createDeck(actor: Actor, id: string, input: { name?: unkno
   if ((await shelf.list(connection)).some((d) => d.name === name)) throw new InvalidInput("There is already a deck with that name.");
   await shelf.create(connection, name);
   const language = normalizeLanguage(typeof input.language === "string" ? input.language : "");
-  // The other apps do not say which deck a review was in.
-  if (connection.type === "anki" && language) await countDeck(connection, name, language);
+  if (!language || !BY_DECK.includes(connection.type)) return;
+  // In Anki the name is all it takes, and elsewhere a new deck has an id of its own.
+  const made = connection.type === "anki" ? { id: name } : (await shelf.list(connection)).find((d) => d.name === name);
+  if (made) await countDeck(connection, made, language);
 }
 
 export async function renameDeck(actor: Actor, id: string, input: { deck?: unknown; name?: unknown }): Promise<void> {
   const { connection, shelf } = await shelfOf(actor, id);
   const name = readName(input.name);
-  const deck = await find(connection, shelf, input.deck, name);
+  const { deck, decks } = await find(connection, shelf, input.deck, name);
   if (deck.name === name) return;
   await shelf.rename(connection, deck.id, name);
-  // Everywhere else a deck keeps its id.
-  if (connection.type === "anki") await followRename(connection, deck.name, name);
-  else await query("UPDATE word_deliveries SET deck_name = $3 WHERE connection_id = $1 AND deck = $2", [connection.id, deck.id, name]);
+  if (connection.type === "anki") return followRename(connection, deck.name, name);
+  // Everywhere else a deck keeps its id. Those inside it are called after it.
+  const moved = decks.filter((d) => isPartOf(d.name, deck.name));
+  await query("UPDATE word_deliveries w SET deck_name = t.name FROM unnest($2::text[], $3::text[]) AS t(id, name) WHERE w.connection_id = $1 AND w.deck = t.id", [connection.id, moved.map((d) => d.id), moved.map((d) => name + d.name.slice(deck.name.length))]);
 }
 
 type Remembered = { config: Record<string, unknown>; state: Record<string, unknown> };
@@ -187,14 +194,14 @@ export const followRename = (c: Connection, from: string, to: string) =>
 
 export async function removeDeck(actor: Actor, id: string, input: { deck?: unknown }): Promise<void> {
   const { connection, shelf } = await shelfOf(actor, id);
-  const deck = await find(connection, shelf, input.deck);
+  const { deck, decks } = await find(connection, shelf, input.deck), isIn = (id: string) => holds(decks, deck, id);
   // It would come back with the next word, or every word after it would fail.
-  if (destination(connection, deck).needed) throw new InvalidInput("Saved words go to this deck. Choose another place for them first.");
+  if (destination(connection, decks, deck).needed) throw new InvalidInput("Saved words go to this deck. Choose another place for them first.");
   if (connection.type === "anki") await noteRemoval(connection.id);
   await shelf.remove(connection, deck.id);
-  if (connection.type === "anki") await remember(connection, (name) => (isPartOf(name, deck.name) ? null : name));
+  await remember(connection, (id) => (isIn(id) ? null : id));
   // The cards went with it. Their words stay in the list, marked as having none, and words still on their way go where saved words go.
-  const inIt = connection.type === "anki" ? "(deck = $2 OR starts_with(deck, $2 || '::'))" : "deck = $2";
-  await query(`UPDATE word_deliveries SET error = 'Its deck was deleted.', card = NULL WHERE connection_id = $1 AND error IS NULL AND ${inIt}`, [connection.id, deck.id]);
-  await query(`UPDATE saved_words SET deck_connection = NULL, deck = NULL WHERE deck_connection = $1 AND ${inIt}`, [connection.id, deck.id]);
+  const all = decks.filter((d) => isIn(d.id)).map((d) => d.id), inIt = "(deck = ANY($2::text[]) OR starts_with(deck, $3 || '::'))";
+  await query(`UPDATE word_deliveries SET error = 'Its deck was deleted.', card = NULL WHERE connection_id = $1 AND error IS NULL AND ${inIt}`, [connection.id, all, deck.id]);
+  await query(`UPDATE saved_words SET deck_connection = NULL, deck = NULL WHERE deck_connection = $1 AND ${inIt}`, [connection.id, all, deck.id]);
 }

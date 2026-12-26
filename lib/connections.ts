@@ -4,9 +4,9 @@ import { InvalidInput, languageContext } from "./entries";
 import { normalizeLanguage } from "./languages";
 import { explainError } from "./net";
 import { SOURCES } from "./sources";
-import { deckMap } from "./sources/anki";
 import type { AnkiServer } from "./sources/ankiServer";
-import { CATALOG } from "./sources/catalog";
+import { BY_DECK, CATALOG } from "./sources/catalog";
+import { deckMap } from "./sources/deckLanguages";
 import { finishSpotify, spotifyAuthorizeUrl } from "./sources/spotify";
 import type { Connection, Discovery } from "./sources/types";
 
@@ -248,9 +248,9 @@ export async function updateConnection(actor: Actor, id: string, input: Connecti
     // What the app refused was put down to these settings, such as a note type without a field for the word.
     await query("DELETE FROM word_deliveries WHERE connection_id = $1 AND error IS NOT NULL", [id]);
     // A deck first set to the wrong language takes its past along to the right one.
-    const before = existing.type === "anki" ? deckMap(existing.config) : {};
+    const before = BY_DECK.includes(existing.type) ? deckMap(existing.config) : {};
     for (const [deck, language] of Object.entries(deckMap(next.config))) {
-      if (before[deck] && before[deck] !== language) await query("UPDATE entries SET language = $4 WHERE connection_id = $1 AND source = 'anki' AND series = $2 AND language = $3", [id, deck, before[deck], language]);
+      if (before[deck] && before[deck] !== language) await query("UPDATE entries SET language = $4 WHERE connection_id = $1 AND language = $3 AND starts_with(external_id, $2) AND substr(external_id, length($2) + 1) ~ '^\\d{4}-\\d{2}-\\d{2}$'", [id, `${existing.type}:${id}:${deck}:`, before[deck], language]);
     }
   }
   await saveLibraryRules(existing, input.libraries);

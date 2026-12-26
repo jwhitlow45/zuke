@@ -21,6 +21,8 @@ export type CatalogEntry = {
   mediaServer?: boolean;
   /** Offers the deck and language choices after a test. */
   decks?: boolean;
+  /** Keeps decks inside others. */
+  nested?: boolean;
   /** Can bring in what was played before it was connected. */
   history?: boolean;
   /** Can receive saved words as flashcards. */
@@ -81,24 +83,27 @@ export const CATALOG: CatalogEntry[] = [
     fields: [{ key: "secret", label: "API key", secret: true, help: "Make a free account on jimaku.cc. On its Account\u00a0page, generate an API\u00a0key." }],
   },
   {
-    type: "anki", label: "Anki", summary: "Logs past and new reviews from every device. Turns saved words into\u00a0cards.", decks: true, words: true,
+    type: "anki", label: "Anki", summary: "Logs past and new reviews from every device. Turns saved words into\u00a0cards.", decks: true, nested: true, words: true,
     fields: [
       { key: "url", label: "AnkiConnect address", placeholder: "http://192.168.1.20:8765", inputMode: "url", help: "Install the AnkiConnect\u00a0add-on (code 2055492159). In its config, set webBindAddress to 0.0.0.0, then restart\u00a0Anki. Zuke syncs only while Anki is\u00a0open." },
       { key: "secret", label: "AnkiConnect API key", secret: true, optional: true, help: "Without one, every device on your network can use AnkiConnect. Set apiKey in the add-on's config, and enter the same value\u00a0here." },
     ],
   },
   {
-    type: "jpdb", label: "jpdb", summary: "Adds saved words to a deck, with their\u00a0sentences.", words: true, language: "ja",
-    fields: [{ key: "secret", label: "API key", secret: true, help: "In jpdb, open Settings. The key is at the bottom of the\u00a0page." }],
+    type: "jpdb", label: "jpdb", summary: "Logs reviews, with time estimated from the number of\u00a0answers. Reviews can be done in\u00a0Zuke. Adds saved words to a\u00a0deck.", words: true, language: "ja",
+    fields: [
+      { key: "secret", label: "API key", secret: true, help: "In jpdb, open Settings. The key is at the bottom of the\u00a0page." },
+      { key: "secondsPerAnswer", label: "Seconds per answer", placeholder: "8", optional: true, inputMode: "numeric" },
+    ],
   },
   {
-    type: "mochi", label: "Mochi", summary: "Turns saved words into\u00a0cards.", words: true,
+    type: "mochi", label: "Mochi", summary: "Logs past and new reviews. Turns saved words into\u00a0cards.", decks: true, nested: true, words: true,
     fields: [{ key: "secret", label: "API key", secret: true, help: "In Mochi, open Account\u00a0Settings, then API\u00a0Keys." }],
   },
   {
-    type: "wanikani", label: "WaniKani", summary: "Logs reviews, which can be answered in Zuke. Time is estimated from the number of\u00a0answers.", language: "ja",
+    type: "wanikani", label: "WaniKani", summary: "Logs reviews, with time estimated from the number of\u00a0answers. Reviews and lessons can be done in\u00a0Zuke.", language: "ja",
     fields: [
-      { key: "secret", label: "API token", secret: true, help: "In WaniKani, open Settings, then API\u00a0Tokens. A read-only token logs reviews. Answering them in Zuke takes one that may create\u00a0reviews." },
+      { key: "secret", label: "API token", secret: true, help: "In WaniKani, open Settings, then API\u00a0Tokens. A read-only token logs reviews. Studying in Zuke takes one that may create reviews and start\u00a0assignments." },
       { key: "secondsPerAnswer", label: "Seconds per answer", placeholder: "5", optional: true, inputMode: "numeric" },
     ],
   },
@@ -113,3 +118,7 @@ export const sourceLabel = (type: string) => CATALOG.find((c) => c.type === type
 
 /** The apps whose decks can be looked after in Zuke. */
 export const WITH_DECKS = CATALOG.filter((c) => c.words).map((c) => c.type);
+/** The apps that keep decks inside others. */
+export const NESTED = CATALOG.filter((c) => c.nested).map((c) => c.type);
+/** The apps that say which deck a review was in, so that each deck can count as a language. */
+export const BY_DECK = CATALOG.filter((c) => c.decks).map((c) => c.type);

@@ -16,7 +16,7 @@ It watches what you play on Plex, Jellyfin, Emby, Spotify, the YouTube app on yo
 - **Watch inside Zuke.** Play YouTube, or your own Plex, Jellyfin, and Emby library, beside a transcript that follows along. Tap a word to look it up. For Japanese, the ending is explained piece by piece, and a table has the word's other forms. A particle shows the meaning it has in the sentence first, where the grammar settles it. The video plays on in a corner while you use the rest of Zuke. Songs that play in Spotify show their lyrics the same way.
 - **Read inside Zuke.** Add novels as EPUB or plain text, and manga with the text Mokuro found in it. The same taps look words up, and the time and characters you read log themselves.
 - **Save words with their sentence**, send them to Anki, jpdb, or Mochi, and manage the decks there. A card in Anki or Mochi also explains the form the word has in that sentence, such as how it is conjugated. From your own Plex, Jellyfin, or Emby, it has the audio of the sentence too.
-- **Study flashcards inside Zuke.** Answer what is due in Anki and WaniKani, on their own schedule, and tap the words on a card to look them up.
+- **Study flashcards inside Zuke.** Answer what is due in Anki, jpdb, and WaniKani, on their own schedule, and tap the words on a card to look them up.
 - **Several people**, with two-factor codes for servers open to the internet.
 
 ## Start
@@ -85,7 +85,7 @@ Each person links their account in Settings, under Signing in, and can then sign
 
 | How | Sources |
 | --- | --- |
-| On its own | Plex, Jellyfin, Emby, Spotify, YouTube on a TV or console, a YouTube playlist, Audiobookshelf, Anki, WaniKani |
+| On its own | Plex, Jellyfin, Emby, Spotify, YouTube on a TV or console, a YouTube playlist, Audiobookshelf, Anki, Mochi, jpdb, WaniKani |
 | In a desktop browser | YouTube, Netflix, Crunchyroll, Disney+, Prime Video, HIDIVE, Viki, TVer, Niconico, ABEMA, U-NEXT, and any site you add |
 | From a link | YouTube videos and playlists, podcasts, AniList, MyAnimeList, TMDB, Niconico, Twitch, TVer, and most video pages |
 | From a file | YouTube history (Google Takeout), Netflix history, Spotify history, any CSV |
@@ -99,6 +99,8 @@ Some of these have limits worth knowing:
 - **YouTube on a phone** cannot be watched by anyone but YouTube. Share videos to Zuke, or save them to a playlist it follows. Both count the full length of the video.
 - **Anki** needs the [AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on, and answers only while Anki is open on a computer. Reviews done on a phone arrive after syncing. Zuke can also run [Anki on its own server](#anki-without-a-computer).
 - **WaniKani** reports answers but not time, so time is estimated.
+- **jpdb** reports neither. Zuke compares when each word is due, once an hour, and estimates the time. A word counts once per look, however often it came back before it was right.
+- **Mochi** reports both, also for the past. Reviews from before it kept the time count as 8 seconds. New ones show up within an hour, and cards learned for the first time within 12.
 - **Spotify** names the language of a podcast but never of a song, so songs count only if you ask for them and their names settle it. Tracking needs Premium and your own app from the [Spotify developer dashboard](https://developer.spotify.com/dashboard), with the redirect address that Zuke shows you. Importing history needs neither.
 - **Plex, Jellyfin, Emby, Audiobookshelf, and Anki** can also bring in what you did before you connected them.
 
@@ -152,7 +154,7 @@ YouTube videos use their own captions. Library videos use the subtitle files and
 
 The button with two letters holds the options: text size, furigana over the kanji, highlighted words, lines that stay blurred until you tap them, and what happens after each line. The video can go on, pause, or repeat the line until you tap the arrow beside it.
 
-For Japanese, the ring shows how many of the words said you know, in percent. Tap it for the ones you do not, the most frequent first, and mark or save them there. Zuke knows a word from Anki once its card has 3 days between reviews, from WaniKani at Guru, and from you when you tick it. Furigana can be left off the words you know.
+For Japanese, the ring shows how many of the words said you know, in percent. Tap it for the ones you do not, the most frequent first, and mark or save them there. Zuke knows a word from Anki or Mochi once its card has 3 days between reviews, from WaniKani at Guru, from jpdb once it is known there, and from you when you tick it. Furigana can be left off the words you know.
 
 Tap a word on the Saved words page to find every other time it was said in what you watched, each a tap away from playing. For that, Zuke gets the transcripts of videos you watched elsewhere too, one YouTube video every few minutes so that YouTube does not turn it away. Pictures on the Library page show how much of a video you know.
 
@@ -181,13 +183,17 @@ A book can be up to 1 GB. The text is in the database, and the pictures are in a
 The Library page has a link to Flashcards, which lists what is due today. The app a card is from decides which one comes next and when it returns. Zuke shows the card as its deck designed it, passes the answer on, and stores neither.
 
 - **Anki** needs the add-on that comes with Zuke, so this works with [Anki on a server](#anki-without-a-computer). Undo goes back to the last sync. Scripts in card templates do not run, answers are not typed in, and nothing loads from other websites.
-- **WaniKani** needs an API token that may create reviews. Reviews can be answered here, and lessons cannot. An answer cannot be taken back. Zuke is not made or endorsed by WaniKani.
-- **Mochi and jpdb** offer no way for another app to answer a card.
+- **WaniKani** has its reviews and lessons here. That needs an API token that may create reviews and start assignments. An answer cannot be taken back.
+- **jpdb** has its reviews here, for words. Its new words and its kanji cards stay on jpdb, because its API does not say which of them come next. An answer cannot be taken back.
+- **Mochi** offers no way for another app to answer a card. Zuke shows what is due and links to Mochi.
+
+Zuke is not made or endorsed by any of them.
 
 Syncing is kept light on the services:
 
 - Anki asks AnkiWeb every 10 minutes while something changes, and every 30 minutes while nothing does. All answers of a sitting go in one sync, two minutes after the last. Opening Flashcards syncs first, at most once a minute.
-- What is due in WaniKani is asked for once per sitting, and what is on its cards is asked for once. After that, each answer is one request.
+- What is due in WaniKani and jpdb is asked for once per sitting, and what is on their cards is asked for once. After that, each answer is one request.
+- Mochi is asked every 15 minutes what is due. All its cards are read only after reviews, or twice a day. The words of jpdb are read once an hour.
 
 ### Audio on cards
 
@@ -195,7 +201,7 @@ A word saved from your own Plex, Jellyfin, or Emby puts the audio of its sentenc
 
 Experimental: `EXPERIMENTAL_YOUTUBE_AUDIO=true` in `.env` does the same for words saved from YouTube. Zuke then downloads those few seconds with yt-dlp, without an account. YouTube's terms do not allow downloading, and it can start to refuse at any time.
 
-Cards that are in a deck already can get a recording of a person saying their word, in Anki and Mochi. Open a deck in Settings, Words and decks, and turn on "Voice recordings". Zuke adds them to the cards in that deck and in the decks inside it, and to new cards as they come. jpdb is not supported.
+Cards that are in a deck already can get a recording of a person saying their word, in Anki and Mochi. Open a deck in Settings, Words and decks, and turn on "Voice recordings". Zuke adds them to the cards in that deck and in the decks inside it, and to new cards as they come. jpdb takes no audio from other apps.
 
 - **Verbs and adjectives in Japanese** come from [OJAD](https://www.gavo.t.u-tokyo.ac.jp/ojad/), the accent dictionary of the University of Tokyo: a man for the dictionary form, and a woman for the ます form. A card that shows both forms gets both. OJAD is for education and research. Do not use its recordings commercially, and do not publish a deck that has them.
 - **Everything else** comes from [Wikimedia Commons](https://commons.wikimedia.org), for every language with a dictionary. Most of it is from [Lingua Libre](https://lingualibre.org) and Wiktionary.

@@ -7,11 +7,11 @@ import { audioIn, WITH_AUDIO } from "./deckAudio";
 import { InvalidInput, webUrl } from "./entries";
 import { sameWord, videoOf, writtenInKana, type KnownWord } from "./known";
 import { normalizeLanguage } from "./languages";
-import { CATALOG, WITH_DECKS } from "./sources/catalog";
+import { BY_DECK, CATALOG, WITH_DECKS } from "./sources/catalog";
 import { SOURCES } from "./sources";
-import { deckAround, deckMap } from "./sources/anki";
+import { deckLanguage, deckMap } from "./sources/deckLanguages";
 import { lookupKey } from "./spelling";
-import { AUTOMATIC, automaticDeck, str, WordRefused, type Connection, type SentCard } from "./sources/types";
+import { AUTOMATIC, automaticDeck, str, WordRefused, type Connection, type Deck, type SentCard } from "./sources/types";
 import { formOf } from "./wordForm";
 
 /** Words saved from transcripts, and getting them into flashcard apps. */
@@ -43,11 +43,15 @@ export async function saveWord(userId: string, input: Record<string, unknown>): 
 }
 
 /** Where a word's card goes in one app: the deck picked on saving it, or else where that app puts saved words. */
-export function deckFor(connection: Pick<Connection, "id" | "config">, word: Pick<SavedWord, "language" | "deck_connection" | "deck">): string {
+export function deckFor(connection: Pick<Connection, "id" | "type" | "config">, word: Pick<SavedWord, "language" | "deck_connection" | "deck">): string {
   if (word.deck_connection === connection.id && word.deck) return word.deck;
   const chosen = str(connection.config, "wordDeck");
-  return chosen === AUTOMATIC ? automaticDeck(word.language) : chosen;
+  return chosen === AUTOMATIC ? automaticDeck(word.language, connection.type) : chosen;
 }
+
+/** Zuke's own deck goes by its name until it is there, and in Anki for good. Elsewhere it then has an id like any other. */
+export const deckThere = ({ config }: Pick<Connection, "config">, wanted: string, decks: Deck[]): Deck | undefined =>
+  decks.find((d) => d.id === wanted) ?? (str(config, "wordDeck") === AUTOMATIC ? decks.find((d) => d.name === wanted && !d.builtIn) : undefined);
 
 const COLUMNS = "w.id, w.language, w.word, w.reading, w.meaning, w.sentence, w.matched, w.title, w.url, w.image_url, w.created_at, w.deck_connection, w.deck";
 
@@ -59,7 +63,7 @@ const ON_CARD = `CASE WHEN (a.audio IS NOT NULL OR (a.word_id IS NULL AND (w.hea
 
 export type WordView = SavedWord & { highlighted: boolean; sent: { name: string; error: string | null; deck: string | null }[]; audio: boolean; audio_error: string | null; on_card: boolean | null };
 
-/** One deck of one app. In Anki a deck holds the decks inside it too. */
+/** One deck of one app. A deck holds the decks inside it too. */
 export type DeckFilter = { connection: string; deck: string };
 
 export const listWords = (userId: string, limit = 500, only: DeckFilter | null = null) =>
@@ -70,7 +74,7 @@ export const listWords = (userId: string, limit = 500, only: DeckFilter | null =
      FROM saved_words w LEFT JOIN word_audio a ON a.word_id = w.id WHERE w.user_id = $1
        AND ($5::text IS NULL OR EXISTS (
          SELECT 1 FROM word_deliveries d JOIN connections c ON c.id = d.connection_id
-         WHERE d.word_id = w.id AND d.connection_id::text = $5 AND d.error IS NULL AND (d.deck = $6 OR (c.type = 'anki' AND starts_with(d.deck, $6 || '::')))))
+         WHERE d.word_id = w.id AND d.connection_id::text = $5 AND d.error IS NULL AND (d.deck = $6 OR (c.type = 'anki' AND starts_with(d.deck, $6 || '::')) OR c.state->'around'->d.deck ? $6)))
      ORDER BY w.created_at DESC LIMIT $2`,
     [userId, limit, youtubeAudio(), WITH_AUDIO, only?.connection ?? null, only?.deck ?? null],
   );
@@ -232,19 +236,26 @@ async function addForms(connection: Connection, stillMine: StillMine): Promise<v
 }
 
 /** Makes a deck Zuke creates count as the language it is for, unless the deck around it already sees to that. */
-export async function countDeck(connection: Connection, deck: string, language: string): Promise<void> {
-  const languages = deckMap(connection.config);
-  if ((languages[deck] ?? languages[deckAround(deck, languages) ?? ""]) === language) return;
-  await query("UPDATE connections SET config = jsonb_set(config, '{decks}', COALESCE(config->'decks', '{}') || jsonb_build_object($2::text, $3::text)) WHERE id = $1", [connection.id, deck, language]);
+export async function countDeck(connection: Connection, deck: Pick<Deck, "id" | "around">, language: string): Promise<void> {
+  if (!BY_DECK.includes(connection.type) || deckLanguage(deck, deckMap(connection.config)).language === language) return;
+  await query("UPDATE connections SET config = jsonb_set(config, '{decks}', COALESCE(config->'decks', '{}') || jsonb_build_object($2::text, $3::text)) WHERE id = $1", [connection.id, deck.id, language]);
 }
 
 /** Kept before cards are deleted, because their reviews vanish with them and the time already logged should stay. */
 export const noteRemoval = (connectionId: string) => query("UPDATE connections SET state = state || jsonb_build_object('removed', $2::text) WHERE id = $1", [connectionId, new Date().toISOString()]);
 
-/** The decks there are, and what each is called. Null for Anki, which knows a deck by its name and makes one that is not there. */
-async function decksThere(connection: Connection): Promise<Map<string, string> | null> {
-  const shelf = SOURCES[connection.type]?.decks;
-  return connection.type === "anki" || !shelf ? null : new Map((await shelf.list(connection)).map((d) => [d.id, d.name]));
+/** The decks there are. Null for Anki, which knows a deck by its name and makes one that is not there. */
+const decksThere = async (connection: Connection): Promise<Deck[] | null> => (connection.type === "anki" ? null : ((await SOURCES[connection.type]?.decks?.list(connection)) ?? null));
+
+/** Makes Zuke's own deck for a language, in apps that do not make one with its first card. `decks` is brought up to date. */
+async function makeOwnDeck(connection: Connection, decks: Deck[], language: string): Promise<string> {
+  const shelf = SOURCES[connection.type]!.decks!, name = automaticDeck(language, connection.type);
+  await shelf.create(connection, name);
+  decks.splice(0, decks.length, ...(await shelf.list(connection)));
+  const made = deckThere(connection, name, decks);
+  if (!made) throw new Error("The new deck is not there yet.");
+  await countDeck(connection, made, language);
+  return made.id;
 }
 
 /** The cards of words spelled like this one and read another way: 辛い, からい, for 辛い, つらい. */
@@ -331,29 +342,31 @@ async function deliverRound(connection: Connection, stillMine: StillMine): Promi
   );
   if (waiting.length === 0 && unplaced.length === 0) return 0;
   const decks = await decksThere(connection);
-  const nameOf = (deck: string) => decks?.get(deck) ?? deck;
+  const nameOf = (deck: string) => decks?.find((d) => d.id === deck)?.name ?? deck;
   // Cards sent before Zuke kept their deck went where saved words went then, which is most likely where they go now.
   for (const { language } of unplaced) {
-    const deck = deckFor(connection, { language });
+    const wanted = deckFor(connection, { language }), deck = (decks && deckThere(connection, wanted, decks)?.id) ?? wanted;
     await query(
       `UPDATE word_deliveries d SET deck = $3, deck_name = $4 FROM saved_words w
        WHERE w.id = d.word_id AND d.connection_id = $1 AND w.language = $2 AND d.deck IS NULL AND d.error IS NULL`,
       [connection.id, language, deck, nameOf(deck)],
     );
   }
-  const audioAt = waiting.length ? await audioIn(connection) : () => null;
-  let sent = 0, stranded = false;
+  const own = str(connection.config, "wordDeck") === AUTOMATIC;
+  let sent = 0, stranded = false, audioAt: Awaited<ReturnType<typeof audioIn>> | null = null;
   for (const word of waiting) {
     if (sent >= PER_ROUND || !(await stillMine())) break;
     let refused: string | null = null, card: string | null = null;
     // A deck deleted in the app itself takes nothing more. A word picked for it goes where saved words go, as
     // when it is deleted here. With that one gone too it waits for another choice, and holds up nothing else.
-    const deck = [deckFor(connection, word), deckFor(connection, { language: word.language })].find((d) => !decks || decks.has(d));
+    const wanted = [deckFor(connection, word), deckFor(connection, { language: word.language })];
+    const deck = !decks ? wanted[0]! : (wanted.map((d) => deckThere(connection, d, decks)?.id).find((d) => d !== undefined) ?? (own ? await makeOwnDeck(connection, decks, word.language) : undefined));
     if (deck === undefined) { stranded = true; continue; }
+    audioAt ??= await audioIn(connection, decks ?? undefined);
     let audio: Buffer | null = null;
-    const hear = async () => (audio = (word.with_audio ?? audioAt(deck)) === false ? null : await audioOf(word.id));
+    const hear = async () => (audio = (word.with_audio ?? audioAt!(deck)) === false ? null : await audioOf(word.id));
     try {
-      card = await SOURCES[connection.type]!.send!(connection, word, deck, { making: (made) => countDeck(connection, made, word.language), readOtherwise: await readOtherwise(connection, word), audio: hear });
+      card = await SOURCES[connection.type]!.send!(connection, word, deck, { making: (made) => countDeck(connection, { id: made }, word.language), readOtherwise: await readOtherwise(connection, word), audio: hear });
     } catch (err) {
       // The worker sends the card once the sound is there.
       if (err instanceof AudioPending) continue;

@@ -12,7 +12,7 @@ import { episodes, listLibraries, viewing } from "@/lib/media";
 import { explainError } from "@/lib/net";
 import { requireUser } from "@/lib/session";
 import { songById, songPlaying } from "@/lib/songs";
-import { studies } from "@/lib/study";
+import { studyRefs } from "@/lib/study";
 import type { User } from "@/lib/auth";
 import { lookupVideo, namedVideo } from "@/lib/youtube";
 import { pageForLink, startSeconds } from "@/lib/youtubeIds";
@@ -34,9 +34,9 @@ async function listed(user: User) {
     one<{ n: number }>("SELECT count(*)::int AS n FROM saved_words WHERE user_id = $1", [user.id]),
     listLibraries(user.id),
     songPlaying(user.id),
-    studies(user.id),
+    studyRefs(user.id),
   ]);
-  return { song, recent, books, words: words?.n ?? 0, cards, libraries: libraries.length };
+  return { song, recent, books, words: words?.n ?? 0, cards: cards.length > 0, libraries: libraries.length };
 }
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {

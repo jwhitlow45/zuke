@@ -9,7 +9,8 @@ import { hasDictionary } from "./languages";
 import type { WordFields } from "./learned";
 import { readKey, sayKey, UNASKED } from "./recordings";
 import { SOURCES } from "./sources";
-import { deckAround, deckMap } from "./sources/anki";
+import { NESTED } from "./sources/catalog";
+import { deckLanguage, deckMap, isInside } from "./sources/deckLanguages";
 import type { CardText, Connection, Deck, Voices } from "./sources/types";
 import { isWanted, type VoiceState } from "./voiceCounts";
 
@@ -23,11 +24,11 @@ type Actor = { id: string; is_admin: boolean };
 
 export const deckKey = (deck: Deck) => deck.key ?? deck.id;
 const keyed = (decks: Deck[]) => decks.map((d) => ({ name: d.name, key: deckKey(d) }));
-const isNested = (connection: Connection) => connection.type === "anki";
+const isNested = (connection: Connection) => NESTED.includes(connection.type);
 
-/** The languages a deck can be in, as far as recordings can be found in them. In Anki it can be set to one. */
+/** The languages a deck can be in, as far as recordings can be found in them. It can be set to one. */
 export function languagesOf(connection: Connection, deck: Deck, mine: string[]): string[] {
-  const set = deckMap(connection.config), around = deckAround(deck.name, set), language = isNested(connection) ? (set[deck.name] ?? (around && set[around])) : null;
+  const { language } = deckLanguage(deck, deckMap(connection.config));
   return (language ? [language] : mine).filter((l) => hasDictionary(l) && onCommons(l));
 }
 
@@ -61,7 +62,7 @@ async function deckOf(actor: Actor, id: string, asked: unknown) {
   if (!source?.voices || !source.decks) throw new InvalidInput("This app takes no recordings.");
   const decks = await source.decks.list(connection), deck = decks.find((d) => d.id === asked);
   if (!deck) throw new InvalidInput("That deck is no longer there.");
-  const inside = isNested(connection) ? decks.filter((d) => d.name.startsWith(`${deck.name}::`)) : [];
+  const inside = isNested(connection) ? decks.filter((d) => isInside(d.name, deck.name)) : [];
   return { connection, decks, deck, inside };
 }
 

@@ -1,15 +1,9 @@
-import { requestJson } from "../net";
-import { str, WordRefused, type Connection, type Source } from "./types";
+import { call, listDecks } from "./jpdbApi";
+import { learnedInJpdb, pollJpdb } from "./jpdbReviews";
+import { jpdbStudy } from "./jpdbStudy";
+import { AUTOMATIC, str, WordRefused, type Connection, type Source } from "./types";
 
 /** jpdb.io, a Japanese flashcard site. It writes its own cards, so it needs only the word and the sentence. */
-
-const call = <T>(c: Connection, path: string, body: unknown = {}) =>
-  requestJson<T>(`https://jpdb.io/api/v1/${path}`, {
-    allowPrivate: false,
-    method: "POST",
-    headers: { Authorization: `Bearer ${c.secret}`, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
 
 type Vocabulary = [vid: number, sid: number, spelling: string, reading: string];
 
@@ -21,13 +15,7 @@ async function find(c: Connection, { word, reading }: { word: string; reading: s
   return vocabulary.find((v) => v[2] === word && reading?.split("、").includes(v[3])) ?? vocabulary.find((v) => v[2] === word || v[3] === word);
 }
 
-async function listDecks(c: Connection) {
-  const { decks } = await call<{ decks: [number, string, number, boolean][] }>(c, "list-user-decks", { fields: ["id", "name", "vocabulary_count", "is_built_in"] });
-  return decks.map(([id, name, cards, builtIn]) => ({ id: String(id), name, cards, builtIn }));
-}
-
 export const jpdb: Source = {
-  // Only confirms that the key still works. Words are sent as they are saved.
   intervalSeconds: 900,
 
   decks: {
@@ -37,15 +25,13 @@ export const jpdb: Source = {
     remove: (c, id) => call(c, "deck/delete", { id: Number(id) }),
   },
 
-  async test(c) {
-    const { decks } = await call<{ decks: [number, string][] }>(c, "list-user-decks", { fields: ["id", "name"] });
-    if (decks.length === 0) throw new Error("There are no decks on jpdb yet. Make one there first.");
-    return { message: "Connected. Choose where saved words go.", wordDecks: decks.map(([id, name]) => ({ id: String(id), name })) };
-  },
+  study: jpdbStudy,
+  poll: pollJpdb,
+  learned: learnedInJpdb,
 
-  async poll(c) {
-    await call(c, "ping");
-    return {};
+  async test(c) {
+    const decks = (await listDecks(c)).filter((d) => !d.builtIn);
+    return { message: "Connected. Reviews are counted from now\u00a0on.", wordDecks: [{ id: AUTOMATIC, name: "Zuke deck" }, ...decks.map(({ id, name }) => ({ id, name }))] };
   },
 
   async send(c, word, to) {

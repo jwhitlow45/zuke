@@ -136,7 +136,7 @@ export function VideoWords({ vocabulary, language, isSaved, error, place, onOpen
       {learn.length > 0 && <ul className="rows first-plain">{learn.slice(0, all ? undefined : AT_FIRST).map(row)}</ul>}
       {!all && learn.length > AT_FIRST && <button type="button" className="more" onClick={() => { place.current.all = true; setAll(true); }}>{learn.length - AT_FIRST} more<Icon d={ICON.more} size={18} /></button>}
       {known.length > 0 && <More label={`${plural(known.length, "known word")}`} style={{ borderTop: "1px solid var(--line)" }}><ul className="rows">{known.map(row)}</ul></More>}
-      <p style={{ marginTop: 8, fontSize: 13, color: "var(--muted)" }}>Known means an Anki interval of 3{"\u00a0"}days or{"\u00a0"}more, or Guru and up in{"\u00a0"}WaniKani.</p>
+      <p style={{ marginTop: 8, fontSize: 13, color: "var(--muted)" }}>Known means 3{"\u00a0"}days or{"\u00a0"}more between reviews in Anki or{"\u00a0"}Mochi, known in{"\u00a0"}jpdb, or Guru and up in{"\u00a0"}WaniKani.</p>
     </div>
   );
 }

@@ -4,15 +4,13 @@ import { StudyProblem, type Connection, type Study, type StudyCard, type StudySt
 import { get, headersFor, nextPage, WANIKANI, type Pages } from "./wanikaniApi";
 
 /**
- * Reviews of WaniKani, through its official API. It takes one answer per
- * request, and at most 60 requests a minute. Everything else is therefore asked
- * for in one go and kept: what is due for some minutes, and what is on the
- * cards for as long as Zuke runs, as WaniKani asks its apps to do.
- *
- * Its lessons are left to WaniKani, since they teach rather than ask.
+ * Reviews and lessons of WaniKani, through its official API. It takes one
+ * answer per request, and at most 60 requests a minute. Everything else is
+ * therefore asked for in one go and kept: what is due for some minutes, and
+ * what is on the cards for as long as Zuke runs, as WaniKani asks its apps to do.
  */
 
-type Assignment = { subject_id: number; subject_type: string; available_at: string | null; hidden: boolean };
+type Assignment = { subject_id: number; subject_type: string; available_at: string | null; unlocked_at?: string | null; hidden: boolean };
 type Subject = {
   characters: string | null;
   character_images?: { url: string; content_type: string }[];
@@ -25,7 +23,9 @@ type Subject = {
 };
 type Waiting = { id: number; subject: number; type: string; since: string };
 
-const DECK = "reviews", NAME = "Reviews";
+const NAMES = { reviews: "Reviews", lessons: "Lessons" };
+type Kind = keyof typeof NAMES;
+const kindOf = (deck: string): Kind => (deck === "lessons" ? "lessons" : "reviews");
 /** For how long the list stays as it is: when somebody looks at what is due, and in the middle of answering. */
 const LIST_LASTS = { fresh: 5 * 60_000, kept: 60 * 60_000 };
 const SUBJECTS_AT_ONCE = 100;
@@ -34,6 +34,9 @@ const LONGEST_LIST = 1000;
 const MOST_SUBJECTS = 5000;
 const LARGEST_FILE = 10 * 1024 * 1024;
 const ALL_LEVELS = 60;
+
+/** Something new that has not sunk in yet is shown again after this many others. */
+const AGAIN_AFTER = 5;
 
 const lists = new Map<string, { at: number; secret: string; waiting: Waiting[] }>();
 const subjects = new Map<number, Subject>();
@@ -54,19 +57,30 @@ function shuffled<T>(items: T[]): T[] {
   return all;
 }
 
-async function listOf(c: Connection, how: keyof typeof LIST_LASTS): Promise<Waiting[]> {
-  const kept = lists.get(c.id);
+/** WaniKani teaches the parts of a kanji before it, and the kanji before the words. */
+const FIRST = ["radical", "kanji"];
+const order = (w: Waiting) => (FIRST.includes(w.type) ? FIRST.indexOf(w.type) : FIRST.length);
+/** What opens together does so within a second or two, and not in the order it is taught. */
+const opened = ({ since }: Waiting) => since.slice(0, "2026-01-01T00:00".length);
+const inOrder = (a: Waiting, b: Waiting) => opened(a).localeCompare(opened(b)) || order(a) - order(b) || a.subject - b.subject;
+
+async function listOf(c: Connection, kind: Kind, how: keyof typeof LIST_LASTS): Promise<Waiting[]> {
+  const key = `${c.id} ${kind}`, kept = lists.get(key), now = Date.now();
   // Another token can be another account.
-  if (kept?.secret === c.secret && Date.now() - kept.at < LIST_LASTS[how]) return kept.waiting;
+  if (kept?.secret === c.secret && now - kept.at < LIST_LASTS[how]) return kept.waiting;
   const waiting: Waiting[] = [];
-  let url: string | null = `${WANIKANI}/assignments?srs_stages=1,2,3,4,5,6,7,8&hidden=false&available_before=${encodeURIComponent(new Date().toISOString())}${await levels(c)}`;
+  const wanted = kind === "lessons" ? "immediately_available_for_lessons=true" : `srs_stages=1,2,3,4,5,6,7,8&available_before=${encodeURIComponent(new Date(now).toISOString())}`;
+  let url: string | null = `${WANIKANI}/assignments?${wanted}&hidden=false${await levels(c)}`;
   while (url && waiting.length < LONGEST_LIST) {
     const page: Pages<Assignment> = await get(c, url);
-    for (const { id, data } of page.data) if (data.available_at && Date.parse(data.available_at) <= Date.now()) waiting.push({ id, subject: data.subject_id, type: data.subject_type, since: data.available_at });
+    for (const { id, data } of page.data) {
+      const since = kind === "lessons" ? data.unlocked_at : data.available_at;
+      if (since && Date.parse(since) <= now) waiting.push({ id, subject: data.subject_id, type: data.subject_type, since });
+    }
     url = nextPage(page);
   }
-  const list = { at: Date.now(), secret: c.secret, waiting: shuffled(waiting) };
-  lists.set(c.id, list);
+  const list = { at: now, secret: c.secret, waiting: kind === "lessons" ? waiting.sort(inOrder) : shuffled(waiting) };
+  lists.set(key, list);
   return list.waiting;
 }
 
@@ -104,16 +118,23 @@ const speech = (s: Subject) => s.pronunciation_audios?.findIndex((a) => a.conten
 /** Only words and kanji are asked for their reading. */
 const isRead = (s: Subject) => Boolean(s.readings?.some((r) => r.accepted_answer));
 
-function drawCard(w: Waiting, s: Subject): StudyCard {
+/** Half right is still wrong to WaniKani, but less so. */
+const ANSWERS = {
+  lesson: [["Not yet", "hard"], ["Learned", "good"]],
+  both: [["Neither", "forgot"], ["Meaning", "hard"], ["Reading", "hard"], ["Both", "good"]],
+  meaning: [["Wrong", "forgot"], ["Right", "good"]],
+} as const;
+
+function drawCard(w: Waiting, s: Subject, lesson: boolean): StudyCard {
   const picture = s.character_images?.some((i) => i.content_type === "image/svg+xml") ? `<img src="picture-${w.subject}" alt="">` : "";
   const text = s.characters ? escapeHtml(s.characters) : picture;
   const front = `<div class="kind">${KINDS[w.type] ?? ""}</div><div class="subject${(s.characters?.length ?? 0) > 5 ? " long" : ""}" lang="ja">${text}</div>`;
   const [first, ...rest] = byImportance(s.meanings).map((m) => escapeHtml(m.meaning));
   const readings = byImportance(s.readings ?? []);
   const kind = readings[0]?.type ? READINGS[readings[0].type] : undefined;
-  const asksReading = isRead(s);
+  const asksReading = isRead(s) && !lesson;
   return {
-    id: String(w.id), stamp: w.since, kind: "review", deck: NAME, css: CSS, number: 1, autoplay: true, replays: false, front,
+    id: String(w.id), stamp: w.since, kind: lesson ? "new" : "review", deck: NAMES[lesson ? "lessons" : "reviews"], css: CSS, number: 1, autoplay: true, replays: false, front,
     back: [
       front,
       `<div class="meaning">${first ?? ""}</div>`,
@@ -121,10 +142,10 @@ function drawCard(w: Waiting, s: Subject): StudyCard {
       readings.length ? `<div class="reading" lang="ja">${readings.map((r) => escapeHtml(r.reading)).join("\u3001")}</div>` : "",
       kind ? `<div class="how">${kind}</div>` : "",
       speech(s) >= 0 ? `<div><zuke-sound name="sound-${w.subject}"></zuke-sound></div>` : "",
-      `<details><summary>Mnemonic</summary><p>${hint(s.meaning_mnemonic)}</p>${s.reading_mnemonic ? `<p>${hint(s.reading_mnemonic)}</p>` : ""}</details>`,
+      `<details${lesson ? " open" : ""}><summary>Mnemonic</summary><p>${hint(s.meaning_mnemonic)}</p>${s.reading_mnemonic ? `<p>${hint(s.reading_mnemonic)}</p>` : ""}</details>`,
     ].join(""),
     ...(asksReading ? { asks: "Which were right?" } : {}),
-    answers: (asksReading ? ["Neither", "Meaning", "Reading", "Both"] : ["Wrong", "Right"]).map((label) => ({ label })),
+    answers: ANSWERS[lesson ? "lesson" : asksReading ? "both" : "meaning"].map(([label, grade]) => ({ label, grade })),
   };
 }
 
@@ -134,19 +155,16 @@ function mistakes(s: Subject, rating: number): { incorrect_meaning_answers: numb
   return { incorrect_meaning_answers: rating === 1 || rating === 3 ? 1 : 0, incorrect_reading_answers: rating === 1 || rating === 2 ? 1 : 0 };
 }
 
-async function giveAnswer(c: Connection, list: Waiting[], { card, stamp, rating }: NonNullable<StudyStep["answer"]>): Promise<boolean> {
-  const at = list.findIndex((w) => String(w.id) === card && w.since === stamp), one = list[at];
-  if (!one) return false;
-  const subject = await subjectOf(c, one.subject);
-  // Off the list first, so the same answer arriving again meanwhile finds nothing.
-  if (!subject || list[at] !== one) return false;
-  list.splice(at, 1);
+type Change = { path: string; method: "POST" | "PUT"; body: object; /** What a token needs for it. */ permission: string };
+
+/** Takes a card off the list, and tells WaniKani. It goes back on where that failed. */
+async function send(c: Connection, list: Waiting[], one: Waiting, { path, method, body, permission }: Change): Promise<boolean> {
+  list.splice(list.indexOf(one), 1);
   const refused = (problem: Error) => { list.unshift(one); return problem; };
-  const reply = await request(`${WANIKANI}/reviews`, {
-    allowPrivate: false, method: "POST", headers: { ...headersFor(c), "Content-Type": "application/json; charset=utf-8" },
-    body: JSON.stringify({ review: { assignment_id: one.id, ...mistakes(subject, rating) } }),
+  const reply = await request(`${WANIKANI}/${path}`, {
+    allowPrivate: false, method, headers: { ...headersFor(c), "Content-Type": "application/json; charset=utf-8" }, body: JSON.stringify(body),
   }).catch((err: Error) => { throw refused(err); });
-  if (reply.status === 401 || reply.status === 403) throw refused(new StudyProblem("This WaniKani token may only read. Answering takes one that may create\u00a0reviews."));
+  if (reply.status === 401 || reply.status === 403) throw refused(new StudyProblem(`This WaniKani token does not allow that. It takes one that may ${permission}.`));
   if (reply.status === 429) throw refused(new StudyProblem("WaniKani takes 60 requests a minute, and that is used up. Try again in a\u00a0minute."));
   // Answered already, on WaniKani itself or in another app.
   if (reply.status === 422 || reply.status === 404 || reply.status === 409) return false;
@@ -154,28 +172,45 @@ async function giveAnswer(c: Connection, list: Waiting[], { card, stamp, rating 
   return true;
 }
 
-async function turn(c: Connection, list: Waiting[], counted: boolean): Promise<StudyTurn> {
-  const cards: StudyCard[] = [];
+async function giveAnswer(c: Connection, kind: Kind, list: Waiting[], { card, stamp, rating }: NonNullable<StudyStep["answer"]>): Promise<boolean> {
+  const one = list.find((w) => String(w.id) === card && w.since === stamp);
+  if (!one) return false;
+  if (kind === "lessons") {
+    // From here on WaniKani asks about it in reviews, the first time after some hours.
+    if (rating > 1) return send(c, list, one, { path: `assignments/${one.id}/start`, method: "PUT", body: { assignment: { started_at: new Date().toISOString() } }, permission: "start\u00a0assignments" });
+    list.splice(list.indexOf(one), 1);
+    list.splice(AGAIN_AFTER, 0, one);
+    return false;
+  }
+  const subject = await subjectOf(c, one.subject);
+  // The same answer arriving again meanwhile finds nothing.
+  if (!subject || !list.includes(one)) return false;
+  return send(c, list, one, { path: "reviews", method: "POST", body: { review: { assignment_id: one.id, ...mistakes(subject, rating) } }, permission: "create\u00a0reviews" });
+}
+
+async function turn(c: Connection, kind: Kind, list: Waiting[], counted: boolean): Promise<StudyTurn> {
+  const cards: StudyCard[] = [], lesson = kind === "lessons";
   while (cards.length < 2 && list.length > cards.length) {
     const one = list[cards.length]!, subject = await subjectOf(c, one.subject, list.map((w) => w.subject));
-    if (subject) cards.push(drawCard(one, subject));
+    if (subject) cards.push(drawCard(one, subject, lesson));
     else list.splice(cards.length, 1);
   }
-  return { name: NAME, cards, due: { new: 0, learning: 0, review: list.length }, later: null, undo: false, counted };
+  return { name: NAMES[kind], cards, due: { new: lesson ? list.length : 0, learning: 0, review: lesson ? 0 : list.length }, later: null, undo: false, counted };
 }
 
 const FILE = /^(picture|sound)-(\d+)$/;
 
 export const wanikaniStudy: Study = {
   async decks(c) {
-    return { decks: [{ id: DECK, name: NAME, new: 0, learning: 0, review: (await listOf(c, "fresh")).length }], syncing: false };
+    const review = (await listOf(c, "reviews", "fresh")).length, lessons = (await listOf(c, "lessons", "fresh")).length;
+    return { decks: [{ id: "reviews", name: NAMES.reviews, new: 0, learning: 0, review }, { id: "lessons", name: NAMES.lessons, new: lessons, learning: 0, review: 0 }], syncing: false };
   },
 
-  async turn(c, { answer }) {
-    const list = await listOf(c, "kept");
-    const counted = answer ? await giveAnswer(c, list, answer) : false;
+  async turn(c, { deck, answer }) {
+    const kind = kindOf(deck), list = await listOf(c, kind, "kept");
+    const counted = answer ? await giveAnswer(c, kind, list, answer) : false;
     // More can have become due since that list was made.
-    return turn(c, list.length ? list : await listOf(c, "fresh"), counted);
+    return turn(c, kind, list.length ? list : await listOf(c, kind, "fresh"), counted);
   },
 
   async file(c, name, had) {

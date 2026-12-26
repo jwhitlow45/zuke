@@ -15,6 +15,13 @@ export type OpenFrom = {
 /** Media servers whose videos play inside Zuke. */
 const LIBRARIES = ["plex", "jellyfin", "emby"];
 
+/** Reviews of a day have no page of their own there. */
+const CARD_SITES: Record<string, { name: string; url: string }> = {
+  wanikani: { name: "WaniKani", url: "https://www.wanikani.com/dashboard" },
+  jpdb: { name: "jpdb", url: "https://jpdb.io/" },
+  mochi: { name: "Mochi", url: "https://app.mochi.cards/" },
+};
+
 /** A server reached by a name without a dot, such as a Docker service or localhost, only works from Zuke's own server. */
 function reachable(address: string | null | undefined): string | null {
   if (!address || !URL.canParse(address)) return null;
@@ -26,7 +33,7 @@ function atSource({ source, library, media_ref, connection: c }: OpenFrom): Open
   const [kind, id] = Object.entries(media_ref ?? {})[0] ?? [];
   if (kind === "youtube" && id) return { name: "YouTube", url: `https://www.youtube.com/watch?v=${encodeURIComponent(id)}` };
   if (kind === "spotify" && id) return { name: "Spotify", url: `https://open.spotify.com/${library === SPOTIFY_PODCASTS ? "episode" : "track"}/${encodeURIComponent(id)}` };
-  if (source === "wanikani") return { name: "WaniKani", url: "https://www.wanikani.com/dashboard" };
+  if (CARD_SITES[source]) return CARD_SITES[source];
   if (!id || !c || c.type !== kind) return null;
   // Plex's web app finds the server by its id wherever the person is, unlike the address Zuke uses.
   if (kind === "plex" && c.machine) return { name: "Plex", url: `https://app.plex.tv/desktop/#!/server/${c.machine}/details?key=${encodeURIComponent(`/library/metadata/${id}`)}` };

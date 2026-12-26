@@ -6,7 +6,7 @@ import { available, body, finish, serve, standInFor } from "./helpers.mts";
 const { pool, query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { createConnection } = await import("../lib/connections");
-const { studies, studyApps, studyFile, studyOver, studyTurn } = await import("../lib/study");
+const { studyDue, studyFile, studyOver, studyRefs, studyTurn } = await import("../lib/study");
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 const request = (headers: Record<string, string> = {}) => new Request("http://zuke.test/", { headers });
@@ -46,8 +46,8 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
 
     it("lists what is due, and says so while it syncs", async () => {
       says = { syncing: true, decks: [{ id: "2", name: "Core", new: 1, learning: 0, review: 2 }] };
-      assert.equal(await studies(me.id), true);
-      assert.deepEqual(await studyApps(me.id), [{ id, type: "anki", name: "Anki", decks: [{ id: "2", name: "Core", new: 1, learning: 0, review: 2 }], syncing: true, error: null, setup: false }]);
+      assert.deepEqual(await studyRefs(me.id), [{ id, type: "anki", name: "Anki" }]);
+      assert.deepEqual(await studyDue(me.id, id), { decks: [{ id: "2", name: "Core", new: 1, learning: 0, review: 2 }], syncing: true, open: null, error: null, setup: false });
       assert.deepEqual(asked, [{}, { action: "decks", key: "a key" }]);
     });
 
@@ -57,7 +57,7 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
       assert.deepEqual(asked[1], { action: "study", deck: "2", answer: { card: "7", stamp: "3/100", rating: 3, milliseconds: 4200 }, key: "a key" });
       // The deck around it counts as Japanese. The other has no language, so it is the first one learned.
       assert.deepEqual(turn.cards.map((c) => c.language), ["ja", "ko"]);
-      assert.deepEqual(turn.cards[0]!.answers, [{ label: "Again", wait: "<10m" }, { label: "Hard", wait: "2d" }, { label: "Good", wait: "4d" }, { label: "Easy", wait: "5d" }]);
+      assert.deepEqual(turn.cards[0]!.answers, [{ label: "Again", grade: "forgot", wait: "<10m" }, { label: "Hard", grade: "hard", wait: "2d" }, { label: "Good", grade: "good", wait: "4d" }, { label: "Easy", grade: "easy", wait: "5d" }]);
       assert.deepEqual([turn.name, turn.due.review, turn.counted, turn.undo], ["Core", 2, true, true]);
 
       await studyTurn(me, id, { deck: "2", undo: true });
@@ -66,7 +66,7 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
 
     it("takes only an answer that could be one", async () => {
       says = { study };
-      for (const answer of [{ card: "7", stamp: "1", rating: 5 }, { card: "7", stamp: "1", rating: 0 }, { card: "7", stamp: "1", rating: "3" }, { card: { id: 7 }, stamp: "1", rating: 3 }, { card: "7", rating: 3 }]) {
+      for (const answer of [{ card: "7", stamp: "1", rating: 6 }, { card: "7", stamp: "1", rating: 0 }, { card: "7", stamp: "1", rating: "3" }, { card: { id: 7 }, stamp: "1", rating: 3 }, { card: "7", rating: 3 }]) {
         await assert.rejects(studyTurn(me, id, { deck: "2", answer }), /not an answer/);
       }
       await assert.rejects(studyTurn(me, id, {}), /Choose a deck/);
@@ -81,7 +81,8 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
       says = { study, decks: [] };
       await assert.rejects(studyTurn(other, id, { deck: "2" }), /not connected/);
       await assert.rejects(studyFile(other.id, id, "a.png", request()), /not connected/);
-      assert.deepEqual([await studies(other.id), await studyApps(other.id)], [false, []]);
+      await assert.rejects(studyDue(other.id, id), /not connected/);
+      assert.deepEqual(await studyRefs(other.id), []);
       await query("UPDATE connections SET enabled = false");
       await assert.rejects(studyTurn(me, id, { deck: "2" }), /not connected/);
       await assert.rejects(studyTurn(me, "no id", { deck: "2" }), /not connected/);
@@ -90,18 +91,18 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
 
     it("says what is missing, and what can be set up", async () => {
       says = {};
-      const [old] = await studyApps(me.id);
-      assert.match(old!.error!, /too old/);
-      assert.equal(old!.setup, true);
+      const old = await studyDue(me.id, id);
+      assert.match(old.error!, /too old/);
+      assert.equal(old.setup, true);
       says = { error: { kind: "other", text: "That deck is no longer in Anki." } };
       await assert.rejects(studyTurn(me, id, { deck: "2" }), /That deck is no longer in Anki\./);
       says = (res) => res.destroy();
       await assert.rejects(studyTurn(me, id, { deck: "2" }), /busy/);
 
       await query("UPDATE connections SET config = config || $1", [JSON.stringify({ url: "http://127.0.0.1:1" })]);
-      const [none] = await studyApps(me.id);
-      assert.match(none!.error!, /no Zuke add\u2011on/);
-      assert.equal(none!.setup, true);
+      const none = await studyDue(me.id, id);
+      assert.match(none.error!, /no Zuke add\u2011on/);
+      assert.equal(none.setup, true);
     });
 
     it("gives out pictures, sounds, and fonts, and nothing else", async () => {
@@ -146,6 +147,8 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
         if (host !== "api.wanikani.com") return { text: "file" };
         if (path.startsWith("/v2/user")) return { json: { data: { username: "me", subscription: { max_level_granted: level } } } };
         if (path.startsWith("/v2/reviews") && req.method === "POST") return refuse ? { status: refuse, json: { error: "no" } } : { status: 201, json: {} };
+        if (/^\/v2\/assignments\/\d+\/start$/.test(path) && req.method === "PUT") return refuse ? { status: refuse, json: { error: "no" } } : { json: {} };
+        if (path.includes("immediately_available_for_lessons")) return { json: { pages: { next_url: null }, data: [[3, "vocabulary", "2026-01-01T10:00:05.1Z"], [2, "vocabulary", "2026-01-01T10:00:05.2Z"], [1, "radical", "2026-01-01T10:00:06Z"], [4, "kanji", ago(-90)]].map(([n, type, unlocked_at]) => ({ id: 200 + Number(n), data: { subject_id: n, subject_type: type, available_at: null, unlocked_at, hidden: false } })) } };
         if (path.startsWith("/v2/assignments")) return { json: { pages: { next_url: null }, data: [1, 2, 3].map((n) => ({ id: 100 + n, data: { subject_id: n, subject_type: n === 1 ? "radical" : "vocabulary", available_at: ago(60), hidden: false } })).concat([{ id: 199, data: { subject_id: 9, subject_type: "kanji", available_at: ago(-60), hidden: false } }]) } };
         if (path.startsWith("/v2/subjects")) return { json: { pages: { next_url: null }, data: [radical, word(2), word(3)] } };
         return { json: { pages: { next_url: null }, data: [] } };
@@ -167,14 +170,14 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
     const answering = (turn: Awaited<ReturnType<typeof go>>, rating: number) => ({ answer: { card: turn.cards[0]!.id, stamp: turn.cards[0]!.stamp, rating } });
 
     it("asks once for the list and once for what is on the cards", async () => {
-      const [app] = await studyApps(me.id);
-      assert.deepEqual([app!.name, app!.decks], ["WaniKani", [{ id: "reviews", name: "Reviews", new: 0, learning: 0, review: 3 }]]);
+      const { decks } = await studyDue(me.id, id);
+      assert.deepEqual(decks, [{ id: "reviews", name: "Reviews", new: 0, learning: 0, review: 3 }, { id: "lessons", name: "Lessons", new: 3, learning: 0, review: 0 }]);
       let turn = await go();
       while (turn.cards.length) turn = await go(answering(turn, turn.cards[0]!.answers.length));
       const gets = seen.filter((s) => s.path !== "/v2/reviews").map((s) => s.path.split("?")[0]);
       // The list is asked for a second time when it is empty, since more can have become due.
       assert.deepEqual(gets.filter((p) => p === "/v2/subjects").length <= 1, true);
-      assert.ok(gets.filter((p) => p === "/v2/assignments").length <= 2, gets.join(" "));
+      assert.ok(gets.filter((p) => p === "/v2/assignments").length <= 3, gets.join(" "));
       assert.equal(posts().length, 3);
       assert.ok(seen.every((s) => s.auth === "Bearer a token"));
       assert.doesNotMatch(seen.find((s) => s.path.startsWith("/v2/assignments"))!.path, /levels/);
@@ -209,7 +212,7 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
 
     it("keeps a card whose answer was not taken, and says why", async () => {
       const turn = await go();
-      for (const [status, says] of [[403, /may only read/], [429, /60 requests/], [500, /said 500/]] as const) {
+      for (const [status, says] of [[403, /does not allow that\. It takes one that may create\u00a0reviews/], [429, /60 requests/], [500, /said 500/]] as const) {
         refuse = status;
         await assert.rejects(go(answering(turn, 1)), says);
         refuse = 0;
@@ -219,6 +222,28 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
       refuse = 422;
       const next = await go(answering(turn, 1));
       assert.deepEqual([next.counted, next.due.review], [false, 2]);
+    });
+
+    it("teaches the parts first, and starts a card only once it is learned", async () => {
+      const lesson = (input: object = {}) => studyTurn(me, id, { deck: "lessons", ...input });
+      const starts = () => seen.filter((s) => s.path.endsWith("/start")).map((s) => [s.path, Object.keys(JSON.parse(s.body).assignment)]);
+      let turn = await lesson();
+      assert.deepEqual([turn.name, turn.due, turn.cards.map((c) => c.id)], ["Lessons", { new: 3, learning: 0, review: 0 }, ["201", "202"]]);
+      assert.deepEqual([turn.cards[0]!.kind, turn.cards[0]!.answers.map((a) => a.label), turn.cards[1]!.asks], ["new", ["Not yet", "Learned"], undefined]);
+      assert.match(turn.cards[0]!.back, /<details open>/);
+
+      // Comes back after the others, and WaniKani hears nothing.
+      const first = turn;
+      turn = await lesson(answering(first, 1));
+      assert.deepEqual([turn.counted, turn.due.new, turn.cards[0]!.id, starts()], [false, 3, "202", []]);
+      refuse = 403;
+      await assert.rejects(lesson(answering(turn, 2)), /start\u00a0assignments/);
+      refuse = 0;
+      turn = await lesson(answering(turn, 2));
+      assert.deepEqual([turn.counted, turn.due.new, turn.cards[0]!.id], [true, 2, "203"]);
+      assert.deepEqual(starts().at(-1), ["/v2/assignments/202/start", ["started_at"]]);
+      turn = await lesson(answering(turn, 2));
+      assert.equal(turn.cards[0]!.id, "201");
     });
 
     it("leaves out levels that need a subscription", async () => {

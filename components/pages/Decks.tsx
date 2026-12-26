@@ -6,9 +6,12 @@ import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import type { ConnectionView } from "@/lib/connections";
 import type { DeckView } from "@/lib/decks";
 import { branches, type Branch } from "@/lib/deckTree";
+import { total } from "@/lib/due";
 import { plural, together } from "@/lib/format";
 import { languageName } from "@/lib/languages";
+import { BY_DECK, NESTED } from "@/lib/sources/catalog";
 import { AUTOMATIC } from "@/lib/sources/types";
+import type { StudyDue } from "@/lib/study";
 import { C } from "@/lib/theme";
 import { voicesOf, type VoiceState, type VoiceView } from "@/lib/voiceCounts";
 import { api } from "../api";
@@ -23,14 +26,14 @@ import { Unfold } from "../Unfold";
 import { useAction } from "../useAction";
 import { useFocusFirst } from "../useFocusFirst";
 
-/** Anki puts one deck inside another by the name alone. */
+/** A deck inside another is named after it, as in Anki. */
 const leafOf = (name: string) => name.split("::").at(-1)!;
 
 const NESTING = <>Japanese::Verbs puts Verbs inside{"\u00a0"}Japanese.</>;
 
 /** What deleting does differs in each app, and none of them ask again. */
 function consequence(type: string, deck: DeckView, inside: number): string {
-  if (type === "mochi") return `It moves to the trash in Mochi, where it can be restored.${kept(deck)}`;
+  if (type === "mochi") return `${inside ? `It and the ${plural(inside, "deck")} inside it move to the trash in Mochi, where they` : "It moves to the trash in Mochi, where it"} can be restored.${kept(deck)}`;
   if (type === "jpdb") return `jpdb deletes the deck and its list of ${plural(deck.cards ?? 0, "word")}. This cannot be undone.${kept(deck)}`;
   const cards = deck.cards === 0 ? "The deck" : `The deck${inside ? `, the ${plural(inside, "deck")} inside it,` : ""} and ${plural(deck.cards ?? 0, "card")} with all their reviews`;
   return `${cards} will be deleted from Anki on every device. This cannot be undone. ${deck.words ? `Logged time and ${savedIn(deck)}` : "Logged time stays."}`;
@@ -41,8 +44,9 @@ const kept = (deck: DeckView) => (deck.words ? ` ${deck.words === 1 ? "Its saved
 const wordsIn = (c: ConnectionView, deck: DeckView) => `/words?${new URLSearchParams({ c: c.id, deck: deck.id, from: "decks" })}`;
 
 /** `languages` is given for a new deck, whose reviews count from the start as the language it is for. */
-function NameForm({ anki, start = "", action, languages = [], around, onSave, onDone }: {
-  anki: boolean; start?: string; action: string; languages?: string[];
+function NameForm({ nested, start = "", action, languages = [], around, onSave, onDone }: {
+  /** Whether the app has decks inside others. */
+  nested: boolean; start?: string; action: string; languages?: string[];
   /** The language of the deck a name would put this one in. */
   around?: (name: string) => string | null;
   onSave: (name: string, language?: string) => Promise<void>; onDone: () => void;
@@ -54,7 +58,7 @@ function NameForm({ anki, start = "", action, languages = [], around, onSave, on
   const first = useFocusFirst();
   return (
     <form ref={first} style={{ display: "grid", gap: 10 }} onSubmit={(e) => { e.preventDefault(); void run(async () => { await onSave(name, language); onDone(); }); }}>
-      <Field label="Name" help={anki ? NESTING : undefined}><input className="field" required maxLength={120} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} /></Field>
+      <Field label="Name" help={nested ? NESTING : undefined}><input className="field" required maxLength={120} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} /></Field>
       {/* Nothing to choose with one language. It can still be changed on the deck itself. */}
       {languages.length > 1 && <Field label="Counts as"><LanguageSelect mine={languages} value={language} onChange={(e) => setChosen(e.target.value)} /></Field>}
       {error && <Notice tone="error">{error}</Notice>}
@@ -114,14 +118,17 @@ function VideoAudio({ on: set, onChange }: { on: boolean; onChange: (on: boolean
 function Row({ connection: c, deck, branch, inside, languages, voices, onChange, onVoices }: {
   connection: ConnectionView; deck: DeckView; branch: Branch; inside: number; languages: string[]; voices: VoiceView | null; onChange: Change; onVoices: (action: string, body: object) => Promise<void>;
 }) {
-  const anki = c.type === "anki";
+  const nested = NESTED.includes(c.type), byDeck = BY_DECK.includes(c.type);
+  /** What Zuke's own cards page knows the deck by, in the apps that are studied there. */
+  const studied = c.type === "jpdb" ? deck.id : c.type === "anki" && c.ankiweb ? deck.key : undefined;
   const [open, setOpen] = useState(false);
   const [doing, setDoing] = useState<"rename" | "delete" | "why" | null>(null);
   const { busy, error, run } = useAction();
   const facts = [
     // An open row says the rest underneath. One that follows the deck around it needs no saying at all.
     deck.language && !deck.follows && !open && together(`Counts as ${languageName(deck.language)}`),
-    deck.cards !== null && `${plural(deck.cards, anki ? "card" : "word")}${deck.due ? together(`, ${deck.due.toLocaleString("en")} due`) : ""}`,
+    deck.cards !== null && `${plural(deck.cards, c.type === "jpdb" ? "word" : "card")}${deck.due ? together(`, ${deck.due.toLocaleString("en")} due`) : ""}`,
+    deck.cards === null && Boolean(deck.due) && together(`${deck.due!.toLocaleString("en")} due`),
     deck.words > 0 && !open && plural(deck.words, "saved word"),
   ].filter(Boolean);
   /** What a change to it means for reviews from before, said only once somebody makes one. */
@@ -139,21 +146,21 @@ function Row({ connection: c, deck, branch, inside, languages, voices, onChange,
         <span className={open ? undefined : "one-line"} style={{ display: "block", fontWeight: 600, overflowWrap: "anywhere" }}>{leafOf(deck.name)}</span>
         {facts.length > 0 && <span style={{ display: "block", fontSize: 13, color: C.muted }}>{facts.join("\u00a0\u00b7 ")}</span>}
       </span>
-      {(!deck.builtIn || anki) && <RowMark d={ICON.more} />}
+      {(!deck.builtIn || byDeck) && <RowMark d={ICON.more} />}
     </>
   );
   const inset = { "--level": branch.depth } as CSSProperties;
   const lines = <DeckLines branch={branch} />;
   const columns = "30px minmax(0, 1fr) auto";
-  // Nothing about the app's own decks can be changed, except in Anki what they count as.
-  if (deck.builtIn && !anki) return <li style={inset}>{lines}<div className="row-button" style={{ gridTemplateColumns: columns, gap: 10, alignItems: "center" }}>{head}</div></li>;
+  // Nothing about the app's own decks can be changed, except what they count as.
+  if (deck.builtIn && !byDeck) return <li style={inset}>{lines}<div className="row-button" style={{ gridTemplateColumns: columns, gap: 10, alignItems: "center" }}>{head}</div></li>;
   const same = deck.follows && `Same as ${leafOf(deck.follows)}`;
   return (
     <OpenRow open={open} onToggle={() => { setOpen(!open); setDoing(null); }} columns={columns} style={inset} behind={lines} head={head}>
       <div className="panel">
         {error && <Notice tone="error">{error}</Notice>}
         {doing === "rename" ? (
-          <NameForm anki={anki} start={deck.name} action="Rename" onSave={(name) => onChange(`decks/${c.id}/rename`, { deck: deck.id, name })} onDone={() => setDoing(null)} />
+          <NameForm nested={nested} start={deck.name} action="Rename" onSave={(name) => onChange(`decks/${c.id}/rename`, { deck: deck.id, name })} onDone={() => setDoing(null)} />
         ) : doing === "delete" ? (
           // Asked in words rather than with a second tap, because in most apps nothing brings a deck back.
           <div style={{ display: "grid", gap: 10 }}>
@@ -165,7 +172,7 @@ function Row({ connection: c, deck, branch, inside, languages, voices, onChange,
           </div>
         ) : (
           <>
-            {anki && (
+            {byDeck && (
               <div style={{ marginBlock: 0 }}>
                 <Pick label="Counts as" value={same || (deck.language ? languageName(deck.language) : "Not counted")}>
                   <LanguageSelect className="" mine={languages} disabled={busy} extra={[{ value: "", label: same || "Not counted" }]} value={deck.follows ? "" : (deck.language ?? "")} onChange={(e) => void count(e.target.value)} />
@@ -180,7 +187,7 @@ function Row({ connection: c, deck, branch, inside, languages, voices, onChange,
               // Faded rather than gone, so that tapping it can say why.
               <Actions tools={<Tool name="Delete" icon={ICON.trash} className="remove" aria-disabled={deck.needed || undefined} onClick={() => setDoing(deck.needed && doing === "why" ? null : deck.needed ? "why" : "delete")} />}>
                 <Action icon={ICON.edit} onClick={() => setDoing("rename")}>Rename</Action>
-                {c.mine && c.ankiweb && deck.key && Boolean(deck.due) && <Action icon={ICON.deck} onClick={allowSounds} href={`/cards?${new URLSearchParams({ c: c.id, deck: deck.key })}`}>Study</Action>}
+                {c.mine && studied && Boolean(deck.due) && <Action icon={ICON.deck} onClick={allowSounds} href={`/cards?${new URLSearchParams({ c: c.id, deck: studied })}`}>Study</Action>}
               </Actions>
             )}
             {doing === "why" && <p role="status" style={{ fontSize: 14, color: C.muted, textWrap: "pretty" }}>Saved words go here, so it cannot be{"\u00a0"}deleted.</p>}
@@ -198,11 +205,15 @@ function Shelf({ connection: c, languages, alone }: { connection: ConnectionView
   const router = useRouter();
   const [decks, setDecks] = useState<DeckView[] | null>(null);
   const [voices, setVoices] = useState<VoiceState | null>(null);
+  const [due, setDue] = useState<Record<string, number>>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const { busy, error, run } = useAction();
   const load = useCallback(() => api<{ decks: DeckView[]; voices: VoiceState | null }>(`decks/${c.id}`).then((r) => { setDecks(r.decks); setVoices(r.voices); setProblem(null); }, (err: Error) => setProblem(err.message)), [c.id]);
   useEffect(() => void load(), [load]);
+  // Anki says it along with its decks. Others take longer to, and the decks need not wait for it.
+  const asksDue = c.mine && ["jpdb", "mochi"].includes(c.type);
+  useEffect(() => { if (asksDue) api<StudyDue>(`study/${c.id}`).then((r) => setDue(Object.fromEntries(r.decks.map((d) => [d.id, total(d)]))), () => {}); }, [asksDue, c.id]);
   const change: Change = async (path, body, method = "POST") => {
     await api(path, { method, body });
     // What the page knows about the connection changes too, such as which deck counts as what.
@@ -210,21 +221,23 @@ function Shelf({ connection: c, languages, alone }: { connection: ConnectionView
     await load();
   };
   const wordDeck = String(c.config.wordDeck ?? "");
-  const anki = c.type === "anki";
+  const anki = c.type === "anki", nested = NESTED.includes(c.type), byDeck = BY_DECK.includes(c.type);
   // Counted again from what Zuke has stored, so the app with the decks is not asked each time.
   const count = useCallback(() => api<{ voices: VoiceState | null }>(`decks/${c.id}/voices`).then((r) => setVoices(r.voices)), [c.id]);
   const changeVoices = async (action: string, body: object) => { await api(`decks/${c.id}/${action}`, { body }); await count(); };
   const keyed = decks?.map((d) => ({ name: d.name, key: d.key ?? d.id })) ?? [];
-  const spoken = decks?.map((d, i) => (voices && d.voices ? voicesOf(keyed[i]!, keyed, voices, anki) : null)) ?? [];
+  const spoken = decks?.map((d, i) => (voices && d.voices ? voicesOf(keyed[i]!, keyed, voices, nested) : null)) ?? [];
   const busyVoices = spoken.some((v) => v?.busy);
   useEffect(() => {
     if (!busyVoices) return;
     const again = setInterval(() => { if (!document.hidden) count().catch(() => {}); }, COUNT_MS);
     return () => clearInterval(again);
   }, [busyVoices, count]);
-  const known = wordDeck === "" || (anki && wordDeck === AUTOMATIC) || decks?.some((d) => d.id === wordDeck);
-  // Only Anki puts decks inside others. Two colons in another app are a part of the name.
-  const tree = decks ? (anki ? branches(decks.map((d) => d.name)) : decks.map(() => ({ depth: 0, through: [], parent: false }))) : [];
+  const known = wordDeck === "" || wordDeck === AUTOMATIC || decks?.some((d) => d.id === wordDeck);
+  /** Zuke makes these decks itself, with the first word. */
+  const own = nested ? "A\u00a0deck per language" : "Zuke\u00a0deck";
+  // Where decks are never inside others, two colons are a part of the name.
+  const tree = decks ? (nested ? branches(decks.map((d) => d.name)) : decks.map(() => ({ depth: 0, through: [], parent: false }))) : [];
   return (
     <Card style={{ paddingBottom: decks?.length ? 8 : 16 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 40 }}>
@@ -240,19 +253,19 @@ function Shelf({ connection: c, languages, alone }: { connection: ConnectionView
       )}
       {decks && !problem && (
         <>
-          {adding && <div style={{ margin: "4px 0 14px" }}><NameForm anki={anki} action="Create" languages={anki ? languages : []} around={(name) => decks.filter((d) => d.language && name.startsWith(`${d.name}::`)).at(-1)?.language ?? null} onSave={(name, language) => change(`decks/${c.id}/create`, { name, language })} onDone={() => setAdding(false)} /></div>}
+          {adding && <div style={{ margin: "4px 0 14px" }}><NameForm nested={nested} action="Create" languages={byDeck ? languages : []} around={(name) => decks.filter((d) => d.language && name.startsWith(`${d.name}::`)).at(-1)?.language ?? null} onSave={(name, language) => change(`decks/${c.id}/create`, { name, language })} onDone={() => setAdding(false)} /></div>}
           <div className="panel" style={{ marginBottom: 6 }}>
-            <Pick label="Saved words go to" value={wordDeck === "" ? "No deck" : anki && wordDeck === AUTOMATIC ? "A deck per language" : (decks.find((d) => d.id === wordDeck)?.name ?? (anki ? wordDeck : "A deck that is gone"))}>
+            <Pick label="Saved words go to" value={wordDeck === "" ? "No deck" : wordDeck === AUTOMATIC ? own : (decks.find((d) => d.id === wordDeck)?.name ?? (anki ? wordDeck : "A deck that is gone"))}>
               <select disabled={busy} value={wordDeck} onChange={(e) => { const to = e.target.value; void run(() => change(`connections/${c.id}`, { config: { wordDeck: to } }, "PATCH")); }}>
                 <option value="">No deck</option>
-                {anki && <option value={AUTOMATIC}>A{"\u00a0"}deck per language</option>}
+                <option value={AUTOMATIC}>{own}</option>
                 {!known && <option value={wordDeck}>{anki ? wordDeck : "A deck that is gone"}</option>}
                 {decks.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
               </select>
             </Pick>
           </div>
           {error && <div style={{ marginBottom: 10 }}><Notice tone="error">{error}</Notice></div>}
-          <ul className="rows first-plain decks">{decks.map((d, i) => <Row key={d.id} connection={c} deck={d} branch={tree[i]!} inside={anki ? decks.filter((o) => o.name.startsWith(`${d.name}::`)).length : 0} languages={languages} voices={spoken[i] ?? null} onChange={change} onVoices={changeVoices} />)}</ul>
+          <ul className="rows first-plain decks">{decks.map((d, i) => <Row key={d.id} connection={c} deck={{ ...d, due: d.due ?? due[d.id] }} branch={tree[i]!} inside={nested ? decks.filter((o) => o.name.startsWith(`${d.name}::`)).length : 0} languages={languages} voices={spoken[i] ?? null} onChange={change} onVoices={changeVoices} />)}</ul>
         </>
       )}
     </Card>
