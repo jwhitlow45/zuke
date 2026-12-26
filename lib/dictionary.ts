@@ -95,6 +95,9 @@ export async function lookupAt(text: string, before: string, language: string): 
   return { ...(name && { name }), results: results.map((r) => ({ ...r, forms: conjugationTables(r.word, r.reading, [...new Set(r.senses.flatMap((s) => s.pos))], r.senses[0]?.glosses[0] ?? "") })) };
 }
 
+/** The same answers for one word after another of a long Japanese text, without what only somebody reading them needs. `terms` is kept from one to the next. */
+export const wordsAt = async (text: string, before: string, terms: Terms): Promise<LookupResult[]> => (await lookupJapanese(text, before, terms, true)).results;
+
 export const lookup = async (text: string, language: string): Promise<LookupResult[]> => (await lookupAt(text, "", language)).results;
 
 export async function dictionaryReady(language: string): Promise<boolean> {
@@ -618,7 +621,45 @@ async function smoothed(line: string): Promise<Smoothed | null> {
   return out.line === line ? null : out;
 }
 
-async function lookupJapanese(text: string, before = ""): Promise<Lookup> {
+/** For many more, Postgres reads the whole table instead of its index, which takes ten times as long. */
+const TERMS_AT_ONCE = 1000;
+type Row = { term: string; id: number; common: boolean; data: DictionaryData };
+/**
+ * What the dictionary has for each term asked for so far, which for most is
+ * nothing. One lookup asks for the same term a few times over, and a whole text
+ * for the same ones all the time. What several lookups want at once is asked for
+ * together, since most of the time a question takes is its way there and back.
+ */
+export class Terms {
+  #rows = new Map<string, Row[]>();
+  #wanted = new Set<string>();
+  #asked: Promise<void> | null = null;
+
+  get size() { return this.#rows.size; }
+  /** Only what was read before. */
+  of(term: string): Row[] { return this.#rows.get(term) ?? []; }
+
+  async read(terms: string[]): Promise<void> {
+    const missing = terms.filter((t) => !this.#rows.has(t));
+    if (missing.length === 0) return;
+    for (const term of missing) this.#wanted.add(term);
+    await (this.#asked ??= new Promise(setImmediate).then(() => this.#ask()));
+  }
+
+  async #ask() {
+    const wanted = [...this.#wanted];
+    this.#wanted.clear();
+    this.#asked = null;
+    for (let at = 0; at < wanted.length; at += TERMS_AT_ONCE) {
+      const some = wanted.slice(at, at + TERMS_AT_ONCE);
+      const found = Map.groupBy(await query<Row>("SELECT t.term, e.id, e.common, e.data FROM dictionary_terms t JOIN dictionary_entries e ON e.id = t.entry_id WHERE t.term = ANY($1::text[]) ORDER BY e.id", [some]), (r) => r.term);
+      for (const term of some) this.#rows.set(term, found.get(term) ?? []);
+    }
+  }
+}
+
+/** `brief` leaves out how names are read and what phrases are made of, which take more lookups than the word itself. */
+async function lookupJapanese(text: string, before = "", terms = new Terms(), brief = false): Promise<Lookup> {
   const ahead = text.normalize("NFKC");
   // Space in front means the tap was not on a word, so what came before says nothing about it.
   const behind = /^\s/u.test(ahead) ? "" : before.normalize("NFKC");
@@ -643,21 +684,21 @@ async function lookupJapanese(text: string, before = ""): Promise<Lookup> {
   const analysis = isJapanese(line) ? await analyze(line, tap, breaks) : null;
   // kuromoji does not know most words with a ー put in, and would take them apart.
   const long = asSaid?.long.find((w) => w.start <= tap && tap < w.end);
-  const whole = long && (await searchJapanese(line, long.start, null)).filter((r) => r.matched.length === long.end - long.start && r.steps.length === 0);
-  const tapped = whole?.length ? { found: whole, start: long!.start } : await lookupTapped(line, tap, behind, analysis);
+  const whole = long && (await searchJapanese(line, long.start, null, terms)).filter((r) => r.matched.length === long.end - long.start && r.steps.length === 0);
+  const tapped = whole?.length ? { found: whole, start: long!.start } : await lookupTapped(line, tap, behind, analysis, terms);
   /** Where a stretch of the line was written, from the tap back. */
   const place = (start: number, length: number) => {
     const begins = asSaid?.from[start] ?? start;
     const back = begins < original.tap ? writtenLength(written, original.line.slice(begins, original.tap)) : 0;
     return { matched: original.line.slice(begins, asSaid?.to[start + length - 1] ?? start + length), ...(back && { back }) };
   };
-  const phrase = analysis && await phraseAround(line, tap, tapped.start, tapped.start + (tapped.found[0]?.matched.length ?? 0), analysis);
+  const phrase = analysis && await phraseAround(line, tap, tapped.start, tapped.start + (tapped.found[0]?.matched.length ?? 0), analysis, terms);
   const pieced = analysis && !phrase && await nameInPieces(line, analysis.tokens, tap);
   const somebody = pieced ? { token: pieced, found: [] } : analysis && !phrase && named(analysis, tap, tapped.found, tapped.start);
-  const read = somebody && /\p{Script=Han}/u.test(somebody.token.surface) && await readName(somebody.token.surface, somebody.token.known ? toHiragana(somebody.token.reading) : null, "place" in somebody && Boolean(somebody.place));
-  const name = somebody && { ...place(somebody.token.start, somebody.token.surface.length), ...read };
+  const reading = somebody && !brief && /\p{Script=Han}/u.test(somebody.token.surface) && await readName(somebody.token.surface, somebody.token.known ? toHiragana(somebody.token.reading) : null, "place" in somebody && Boolean(somebody.place));
+  const name = somebody && { ...place(somebody.token.start, somebody.token.surface.length), ...reading };
   const { found, start } = somebody ? { ...tapped, found: somebody.found } : tapped;
-  const parts = analysis && found[0] && await partsOf(line, tap, phrase ?? { found: found[0], start }, analysis);
+  const parts = !brief && analysis && found[0] && await partsOf(line, tap, phrase ?? { found: found[0], start }, analysis, terms);
   const all = [...(phrase ? [phrase] : []), ...found.filter((r) => r.id !== phrase?.found.id).map((r) => ({ found: r, start }))];
   const results = all.slice(0, 12).map(({ found: { id, word, reading, pitch, unshown, matched, steps, common, senses, conjugation, fitting }, start }, i) => {
     const inText = place(start, matched.length);
@@ -674,9 +715,13 @@ const onlyGrammar = (analysis: Analysis, start: number, end: number) => analysis
  * find it. By itself a word in it can mislead: the した of どうしたの is "did", and the しれない of かもしれない
  * "not become known".
  */
-async function phraseAround(line: string, tap: number, from: number, to: number, analysis: Analysis): Promise<{ found: Ranked; start: number } | null> {
-  for (const { start } of analysis.units.filter((u) => u.start < from && tap - u.start < LONGEST_WORD)) {
-    const [found] = await searchJapanese(line, start, analysis);
+async function phraseAround(line: string, tap: number, from: number, to: number, analysis: Analysis, terms: Terms): Promise<{ found: Ranked; start: number } | null> {
+  // Hardly any word before the tap goes on past it, and whether one does takes far less than a search.
+  const reaching = analysis.units.filter((u) => u.start < from && tap - u.start < LONGEST_WORD).map(({ start }) => ({ start, possible: candidatesAt(line, start, analysis, Math.max(tap + 1, to) - start).map((c) => c.term) }));
+  await terms.read(reaching.flatMap((u) => u.possible));
+  for (const { start, possible } of reaching) {
+    if (!possible.some((term) => terms.of(term).length)) continue;
+    const [found] = await searchJapanese(line, start, analysis, terms);
     const end = start + (found?.matched.length ?? 0);
     if (found?.fits && end > tap && end >= to && !onlyGrammar(analysis, start, end)) return { found, start };
   }
@@ -694,7 +739,7 @@ const PLAIN_PARTICLES = new Set(["は", "が", "を", "まで", "より", "だ�
  * own, nor for nouns that run together: the 品 of 作品 is not "elegance". And not for grammar, where the words have
  * lost their meanings, as in について and ものの.
  */
-async function partsOf(line: string, tap: number, { found: phrase, start }: { found: Ranked; start: number }, analysis: Analysis): Promise<Part[] | null> {
+async function partsOf(line: string, tap: number, { found: phrase, start }: { found: Ranked; start: number }, analysis: Analysis, terms: Terms): Promise<Part[] | null> {
   const end = start + phrase.matched.length;
   const within = analysis.units.filter((u) => u.start >= start && u.start < end);
   if (within.length < 2 || within.at(-1)!.end !== end || SAYINGS.has(phrase.matched) || onlyGrammar(analysis, start, end)) return null;
@@ -706,7 +751,7 @@ async function partsOf(line: string, tap: number, { found: phrase, start }: { fo
   const accounted = new Set<string>();
   for (const u of within) {
     const text = line.slice(u.start, u.end);
-    const fitting = (await searchMeaning(line, u.start, analysis)).filter((r) => r.fits && r.id !== phrase.id && r.matched === text);
+    const fitting = (await searchMeaning(line, u.start, analysis, terms)).filter((r) => r.fits && r.id !== phrase.id && r.matched === text);
     const spelled = kanjiIn(text).length > 0;
     const same = fitting.find((r) => kanjiIn(r.headword).length > 0 && r.spellings.some((s) => kanjiIn(s).length > 0 && kanjiIn(s).every((k) => inPhrase.has(k))));
     const best = (spelled ? null : same) ?? fitting[0];
@@ -727,8 +772,8 @@ async function partsOf(line: string, tap: number, { found: phrase, start }: { fo
 }
 
 /** What starts at `from`, with what a particle does there first when it is the answer. Within a longer one, such as からには, it has no meaning of its own. */
-async function searchMeaning(line: string, from: number, analysis: Analysis | null): Promise<Ranked[]> {
-  const found = await searchJapanese(line, from, analysis);
+async function searchMeaning(line: string, from: number, analysis: Analysis | null, terms: Terms): Promise<Ranked[]> {
+  const found = await searchJapanese(line, from, analysis, terms);
   const at = analysis?.tokens.findIndex((t) => t.start === from) ?? -1;
   const [first, ...rest] = found;
   if (!first || at < 0 || first.matched !== analysis!.tokens[at]!.surface) return found;
@@ -736,7 +781,7 @@ async function searchMeaning(line: string, from: number, analysis: Analysis | nu
 }
 
 /** What the word tapped can be, best first, and where it starts, which can be before the tap. */
-async function lookupTapped(line: string, tap: number, behind: string, analysis: Analysis | null): Promise<{ found: Ranked[]; start: number }> {
+async function lookupTapped(line: string, tap: number, behind: string, analysis: Analysis | null, terms: Terms): Promise<{ found: Ranked[]; start: number }> {
   // A counter after a number goes with it: 2人 is ふたり, and 5日 いつか. JMdict spells these with wide digits.
   // Tapped on the number, they are looked up together too.
   const passed = /[0-9]+$/.exec(behind)?.[0] ?? "";
@@ -744,7 +789,7 @@ async function lookupTapped(line: string, tap: number, behind: string, analysis:
   if (digits && /^[\p{Script=Han}つ]/u.test(line.slice(tap - passed.length + digits.length))) {
     const at = tap - passed.length;
     const wide = line.slice(0, at) + [...digits].map((d) => WIDE_DIGITS[Number(d)]).join("") + line.slice(at + digits.length);
-    const found = (await searchJapanese(wide, at, analysis)).filter((r) => r.matched.length > digits.length && !r.doubtful);
+    const found = (await searchJapanese(wide, at, analysis, terms)).filter((r) => r.matched.length > digits.length && !r.doubtful);
     if (found.length) return { found: found.map((r) => ({ ...r, matched: digits + r.matched.slice(digits.length) })), start: at };
   }
 
@@ -754,7 +799,7 @@ async function lookupTapped(line: string, tap: number, behind: string, analysis:
   while (number > 0 && analysis!.tokens[number - 1]!.detail === "数") number--;
   if (number < counted && !digits) {
     const at = analysis!.tokens[number]!.start;
-    const found = (await searchJapanese(line, at, analysis)).filter((r) => at + r.matched.length >= analysis!.tokens[counted]!.end && !r.doubtful && !r.senses.every((s) => s.notes.includes("arch")));
+    const found = (await searchJapanese(line, at, analysis, terms)).filter((r) => at + r.matched.length >= analysis!.tokens[counted]!.end && !r.doubtful && !r.senses.every((s) => s.notes.includes("arch")));
     if (found.length) return { found, start: at };
   }
 
@@ -763,7 +808,7 @@ async function lookupTapped(line: string, tap: number, behind: string, analysis:
   // starts later than kuromoji thought: the させて of 仕事もねさせて, not the 寝 it read.
   const word = analysis?.units.find((u) => u.start < tap && tap < u.end);
   for (const start of word?.tokens.map((t) => t.start).filter((at) => at < tap) ?? []) {
-    const found = (await searchJapanese(line, start, analysis)).filter((r) => start + r.matched.length > tap && !r.doubtful);
+    const found = (await searchJapanese(line, start, analysis, terms)).filter((r) => start + r.matched.length > tap && !r.doubtful);
     if (found.length) return { found, start };
   }
   // A suffix tapped on its own goes with the word before it when the two are one word:
@@ -775,14 +820,14 @@ async function lookupTapped(line: string, tap: number, behind: string, analysis:
     // After another suffix, only a noun: the 階建て of 3階建て, but not 注す, to pour, for the さそう of 良さそう.
     // After a word, anything, as kuromoji sometimes takes a verb for a noun: the 始め|よう of 始めよう.
     const nominal = (r: Ranked) => stem.detail !== "接尾" || r.senses.some((s) => s.pos.some((p) => /^(n|pn|adj-na|adj-no|suf)$/.test(p)));
-    const found = (await searchJapanese(line, stem.start, analysis)).filter((r) => stem.start + r.matched.length === suffix.end && !r.doubtful && nominal(r));
+    const found = (await searchJapanese(line, stem.start, analysis, terms)).filter((r) => stem.start + r.matched.length === suffix.end && !r.doubtful && nominal(r));
     if (found.length) return { found, start: stem.start };
   }
   // Nor is the middle of a name in kana a word of its own: the すけ of けいすけ is not 助, help. One in
   // kanji may be kuromoji's mistake, as with the 春野 of 春野菜, so the 野 there is still looked up.
   const inside = analysis?.tokens.find((t) => t.start < tap && tap < t.end);
   if (inside && !/\p{Script=Han}/u.test(inside.surface) && aName(analysis!, inside)) return { found: [], start: tap };
-  return { found: await searchMeaning(line, tap, analysis), start: tap };
+  return { found: await searchMeaning(line, tap, analysis, terms), start: tap };
 }
 
 /** `headword` is what JMdict lists first, whether or not that is shown, and `meanings` how many it has. */
@@ -805,17 +850,18 @@ function strained(explained: Conjugation | null, term: string, token: Token | un
 /** Particles that say what part a noun has in the sentence, so what stands before them is one: the いす of いすに座る. */
 const CASE = new Set(["が", "を", "に", "で", "へ"]);
 
-/** The words that `line` could start with at `from`, best first. */
-async function searchJapanese(line: string, from: number, analysis: Analysis | null): Promise<Ranked[]> {
+/** `partial` when the steps only reach part of what matched. */
+type Candidate = { matched: string; class: ReturnType<typeof deinflect>[number]["class"]; steps: string[]; term: string; converted: boolean; partial?: boolean };
+
+/** Every dictionary form that what starts at `from` could be, from the longest to the shortest of at least `least` letters. */
+function candidatesAt(line: string, from: number, analysis: Analysis | null, least = 1): Candidate[] {
   const start = [...line.slice(from)].slice(0, LONGEST_WORD);
   const end = start.findIndex((c) => !isJapanese(c) && !WIDE_DIGITS.includes(c));
   const run = start.slice(0, end < 0 ? undefined : end);
   if (run.length === 0) return [];
-
-  /** `partial` when the steps only reach part of what matched. */
-  type Candidate = { matched: string; class: ReturnType<typeof deinflect>[number]["class"]; steps: string[]; term: string; converted: boolean; partial?: boolean };
   const candidates: Candidate[] = run.flatMap((_, i) => {
     const matched = run.slice(0, run.length - i).join("");
+    if (matched.length < least) return [];
     return deinflect(matched).flatMap((c) => {
       const hiragana = toHiragana(c.term);
       const base = { matched, class: c.class, steps: c.steps };
@@ -828,7 +874,7 @@ async function searchJapanese(line: string, from: number, analysis: Analysis | n
   const unit = analysis?.units.find((u) => u.start === from);
   const base = unit && (SPOKEN[unit.tokens[0]!.base] ?? unit.tokens[0]!.base);
   const whole = unit && line.slice(from, unit.end);
-  if (base && whole && base !== "*" && isJapanese(base) && run.join("").startsWith(whole)) {
+  if (base && whole && whole.length >= least && base !== "*" && isJapanese(base) && run.join("").startsWith(whole)) {
     const at = candidates.findIndex((c) => c.matched.length < whole.length);
     // The steps of the longest part the endings do reach: negative, from the 使わない of 使わないで.
     const parts = unit.tokens.map((t) => line.slice(from, t.end)).reverse();
@@ -841,11 +887,14 @@ async function searchJapanese(line: string, from: number, analysis: Analysis | n
     const partial = reached ? reached.part !== whole && unit.tokens.length > 1 : unit.tokens.length > 1 || (whole !== base && (head.pos === "動詞" || head.pos === "形容詞") && ["基本形", "文語基本形"].includes(head.form));
     candidates.splice(at < 0 ? candidates.length : at, 0, { matched: whole, class: null, steps, term: base, converted: false, partial });
   }
-  const rows = await query<{ term: string; id: number; common: boolean; data: DictionaryData }>(
-    `SELECT t.term, e.id, e.common, e.data FROM dictionary_terms t JOIN dictionary_entries e ON e.id = t.entry_id WHERE t.term = ANY($1::text[])`,
-    [[...new Set(candidates.map((c) => c.term))]],
-  );
-  const byTerm = Map.groupBy(rows, (r) => r.term);
+  return candidates;
+}
+
+/** The words that `line` could start with at `from`, best first. */
+async function searchJapanese(line: string, from: number, analysis: Analysis | null, terms: Terms): Promise<Ranked[]> {
+  const candidates = candidatesAt(line, from, analysis);
+  if (candidates.length === 0) return [];
+  await terms.read(candidates.map((c) => c.term));
 
   const results = new Map<number, Ranked>();
   const at = analysis?.tokens.findIndex((t) => t.start === from) ?? -1;
@@ -872,7 +921,7 @@ async function searchJapanese(line: string, from: number, analysis: Analysis | n
   // the first way of reaching an entry is the best one, unless it does not fit
   // and a shorter one does: the ね of ね|え|あとは, first reached as ねえ.
   for (const c of candidates) {
-    for (const row of byTerm.get(c.term) ?? []) {
+    for (const row of terms.of(c.term)) {
       const { kanji, kana, senses } = row.data;
       const pos = [...new Set(senses.flatMap((s) => s.pos))];
       if (!classMatches(c.class, pos)) continue;
@@ -989,7 +1038,7 @@ async function searchJapanese(line: string, from: number, analysis: Analysis | n
     if (word >= 0 && word < sorted.indexOf(phrase)) sorted.splice(word, 0, ...sorted.splice(sorted.indexOf(phrase), 1));
   }
   // Without kuromoji, the browser's idea of a word is the next best guide.
-  if (!analysis) return particleFirst(run.join(""), sorted);
+  if (!analysis) return particleFirst(candidates[0]!.matched, sorted);
   const dropped = all.filter((r) => !sorted.includes(r)).sort(byLikelihood);
   return meantFirst(sorted, dropped.filter((r) => analysis.ends.has(from + r.matched.length)), analysis.tokens, from);
 }

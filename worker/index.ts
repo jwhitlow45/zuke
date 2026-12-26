@@ -310,7 +310,7 @@ async function main() {
   void every(20, "dictionary", ensureDictionaries);
   void every(600, "looking for missing transcripts", wantWatched);
   void every(15, "transcripts of watched videos", () => fetchNextWanted());
-  void every(10, "words in transcripts and books", prepareNextVocabulary);
+  void every(10, "words in transcripts and books", async () => { while (!stopping && (await prepareNextVocabulary())); });
   void every(60, "learned words", readNextLearned);
   void every(5, "decks with voice recordings", lookAtNextDecks);
   void every(3, "voice recordings on cards", restful(workOnCards));

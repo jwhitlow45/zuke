@@ -1,7 +1,7 @@
 import { chapterKey } from "./bookText";
 import { InvalidInput } from "./entries";
 import { one, query, transaction } from "./db";
-import { dictionaryReady, lookupAt, type LookupResult } from "./dictionary";
+import { dictionaryReady, Terms, wordsAt, type LookupResult } from "./dictionary";
 import { tokenize, units, type Token, type Unit } from "./japaneseWords";
 import { openLibrary, transcriptKey } from "./media";
 import type { Line } from "./transcripts";
@@ -44,40 +44,64 @@ function wordAt(results: LookupResult[], tokens: Token[], unit: Unit, done: numb
 }
 
 type Word = Omit<Said, "spots">;
-/** What a word turned out to be where it came up first. Asking again each time would take ten times as long. */
+/** What a word turned out to be where it came up first. Asking again each time would take several times as long. */
 type Met = Map<string, { word: Word; matched: string; within: boolean }[]>;
+
+const keyOf = (head: Token) => `${head.base === "*" ? head.surface : head.base}/${head.pos}/${head.detail}`;
+
+/** How many words are looked up side by side, and lines read in one go. Few enough that whoever else is waiting gets a turn after a few hundredths of a second. */
+const AT_ONCE = 16, LINES_AT_ONCE = 30;
+/** A long text could otherwise fill the memory with what was asked for. */
+const MOST_TERMS = 40_000;
 
 /** Every word said in these lines, the most frequent first. */
 export async function wordsSaid(lines: Pick<Line, "text">[], met: Met = new Map()): Promise<Said[]> {
   const said = new Map<number, Said>();
-  for (const [number, { text }] of lines.entries()) {
-    const line = text.normalize("NFC");
-    if (line.length !== text.length) continue;
-    const tokens = await tokenize(line), words = units(tokens);
-    let done = 0;
-    for (const unit of words) {
-      const head = unit.tokens[0]!;
-      if (unit.start < done || !counts(head, tokens[tokens.indexOf(head) - 1])) continue;
-      // A word the tokenizer does not know has no base, and two of those are not the same word.
-      const key = `${head.base === "*" ? head.surface : head.base}/${head.pos}/${head.detail}`, before = met.get(key) ?? [];
-      let found = before.find((m) => m.within || line.startsWith(m.matched, unit.start));
-      let spot: [from: number, length: number] = [unit.start, found?.within ? unit.end - unit.start : (found?.matched.length ?? 0)];
-      if (!found) {
-        const { results } = await lookupAt(line.slice(unit.start, unit.start + 80), line.slice(Math.max(0, unit.start - 20), unit.start), "ja");
-        const result = wordAt(results, tokens, unit, done);
-        if (!result) continue;
-        const from = unit.start - (result.back ?? 0);
-        // 行かん has an entry of its own, which says nothing about the next 行く.
-        const itself = result.word === head.base || Boolean(result.reading?.split("、").includes(head.base));
-        found = { word: { id: result.id, word: result.word, reading: result.reading, meaning: result.senses[0]?.glosses.join("; ") ?? "" }, matched: result.matched, within: itself && from === unit.start && result.matched.length <= unit.end - unit.start };
-        spot = [from, result.matched.length];
-        // One that began before this word says nothing about it standing elsewhere.
-        if (from === unit.start) met.set(key, [...before, found]);
+  let terms = new Terms();
+  const look = (line: string, unit: Unit) => wordsAt(line.slice(unit.start, unit.start + 80), line.slice(Math.max(0, unit.start - 20), unit.start), terms);
+  for (let next = 0; next < lines.length; ) {
+    await new Promise(setImmediate);
+    if (terms.size > MOST_TERMS) terms = new Terms();
+    // Words nobody met yet are looked up together, ahead of being counted one after another.
+    const read: { number: number; line: string; tokens: Token[]; words: Unit[] }[] = [], ahead: [Unit, string][] = [], asked = new Set<string>();
+    for (const last = next + LINES_AT_ONCE; next < lines.length && next < last && ahead.length < AT_ONCE; next++) {
+      const { text } = lines[next]!, line = text.normalize("NFC");
+      if (line.length !== text.length) continue;
+      const tokens = await tokenize(line), words = units(tokens);
+      read.push({ number: next, line, tokens, words });
+      for (const unit of words) {
+        const head = unit.tokens[0]!, key = keyOf(head);
+        if (met.has(key) || asked.has(key) || !counts(head, tokens[tokens.indexOf(head) - 1])) continue;
+        asked.add(key);
+        ahead.push([unit, line]);
       }
-      done = spot[0] + spot[1];
-      const entry = said.get(found.word.id) ?? { ...found.word, spots: [] };
-      entry.spots.push(number, ...spot);
-      said.set(found.word.id, entry);
+    }
+    const looked = new Map(await Promise.all(ahead.map(async ([unit, line]) => [unit, await look(line, unit)] as const)));
+    for (const { number, line, tokens, words } of read) {
+      let done = 0;
+      for (const unit of words) {
+        const head = unit.tokens[0]!;
+        if (unit.start < done || !counts(head, tokens[tokens.indexOf(head) - 1])) continue;
+        // A word the tokenizer does not know has no base, and two of those are not the same word.
+        const key = keyOf(head), before = met.get(key) ?? [];
+        let found = before.find((m) => m.within || line.startsWith(m.matched, unit.start));
+        let spot: [from: number, length: number] = [unit.start, found?.within ? unit.end - unit.start : (found?.matched.length ?? 0)];
+        if (!found) {
+          const result = wordAt(looked.get(unit) ?? (await look(line, unit)), tokens, unit, done);
+          if (!result) continue;
+          const from = unit.start - (result.back ?? 0);
+          // 行かん has an entry of its own, which says nothing about the next 行く.
+          const itself = result.word === head.base || Boolean(result.reading?.split("、").includes(head.base));
+          found = { word: { id: result.id, word: result.word, reading: result.reading, meaning: result.senses[0]?.glosses.join("; ") ?? "" }, matched: result.matched, within: itself && from === unit.start && result.matched.length <= unit.end - unit.start };
+          spot = [from, result.matched.length];
+          // One that began before this word says nothing about it standing elsewhere.
+          if (from === unit.start) met.set(key, [...before, found]);
+        }
+        done = spot[0] + spot[1];
+        const entry = said.get(found.word.id) ?? { ...found.word, spots: [] };
+        entry.spots.push(number, ...spot);
+        said.set(found.word.id, entry);
+      }
     }
   }
   return [...said.values()].sort((a, b) => b.spots.length - a.spots.length);
@@ -129,8 +153,8 @@ async function make(key: string) {
 
 /**
  * For the worker: the next transcript that has no list yet, and after those the
- * next chapter. A novel can take minutes, so the chapters somebody is about to
- * read go first.
+ * next chapter. A long novel can take a minute, so the chapters somebody is
+ * about to read go first.
  */
 export async function prepareNextVocabulary(): Promise<boolean> {
   if (!(await dictionaryReady("ja"))) return false;
@@ -141,6 +165,8 @@ export async function prepareNextVocabulary(): Promise<boolean> {
        ORDER BY c.number < b.chapter, COALESCE(b.read_at, b.added_at) DESC, c.number LIMIT 1`, [VERSION],
     ));
   if (next) await prepareVocabulary(next.media_key);
+  // The next one to come is hardly another chapter of the same book.
+  else sameBook = null;
   return Boolean(next);
 }
 
@@ -157,7 +183,7 @@ const KNOWN = `COALESCE(
 
 export type VocabularyWord = Said & { known: boolean };
 
-/** The words of one video, or null when it has no transcript yet. Those of a chapter are null until the worker has listed them, since a long one takes up to a minute. */
+/** The words of one video, or null when it has no transcript yet. Those of a chapter are null until the worker has listed them, since a long one takes a few seconds. */
 export async function vocabulary(userId: string, video: { youtube: string } | { song: string } | { connection: string; item: string } | { book: string; chapter: number }): Promise<VocabularyWord[] | null> {
   // Whoever cannot open the server cannot see what is on it either.
   if ("connection" in video) await openLibrary(userId, video.connection);

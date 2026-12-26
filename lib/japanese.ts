@@ -118,6 +118,10 @@ add("must", [], "adj-i", "なきゃ>ない なくちゃ>ない");
 // Most する verbs are listed in the dictionary as plain nouns.
 add("する verb", ["vs"], "vs-noun", "する>");
 
+/** The rules by the last letter of what they take off, in the order above, since most words fail most of them on that alone. The ones that take nothing off are among all of them. */
+const always = rules.filter((r) => !r.from);
+const byEnding = new Map([...new Set(rules.map((r) => r.from.at(-1)))].map((last) => [last, rules.filter((r) => !r.from || r.from.at(-1) === last)]));
+
 export type Candidate = { term: string; class: WordClass | null; steps: string[] };
 
 export function deinflect(word: string): Candidate[] {
@@ -126,7 +130,7 @@ export function deinflect(word: string): Candidate[] {
   for (let i = 0; i < found.length && found.length < 200; i++) {
     const current = found[i]!;
     if (current.steps.length >= 8) continue;
-    for (const rule of rules) {
+    for (const rule of byEnding.get(current.term.at(-1)) ?? always) {
       if (!current.term.endsWith(rule.from)) continue;
       if (current.class !== null && !rule.needs.includes(current.class)) continue;
       const term = current.term.slice(0, -rule.from.length || undefined) + rule.to;
