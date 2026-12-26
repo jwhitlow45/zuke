@@ -20,9 +20,15 @@ export function minutesText(minutes: number, some = minutes > 0): string {
   return h >= 10 || m === 0 ? `${h.toLocaleString("en")}h` : together(`${h}h ${m}m`);
 }
 
+/** One for each way to write a day. Safari takes so long to make one that a graph of a year stuttered under a finger. */
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
 /** "2026-12-21" is a calendar day, not an instant, so it is formatted in UTC to keep it from shifting. */
 export function dayLabel(day: string, options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" }): string {
-  return together(new Intl.DateTimeFormat("en", { ...options, timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`)));
+  const key = JSON.stringify(options);
+  let format = formatters.get(key);
+  if (!format) formatters.set(key, (format = new Intl.DateTimeFormat("en", { ...options, timeZone: "UTC" })));
+  return together(format.format(new Date(`${day}T00:00:00Z`)));
 }
 
 export const clock = (seconds: number) => {
