@@ -120,11 +120,13 @@ const HIRAGANA = /\p{Script=Hiragana}/gu;
 const JAPANESE: Older[] = [["shift_jis", HIRAGANA], ["euc-jp", HIRAGANA]];
 /** The commonest words, which are written the same in China, Taiwan, and Hong Kong. */
 const CHINESE = /[的是我你他不在一有了好大人]/g;
+/** The commonest syllables. By the web's standard, this encoding has rarer ones for nearly any two bytes, those of a Japanese file too. */
+const KOREAN = /[가고나는다도로를리사아어에은을의이지하한]/g;
 /** Whole words, since any byte at all is a letter in this one. */
 const CYRILLIC: Older[] = [["windows-1251", /[а-џґ]{3,}/g]];
 const OLDER: Record<string, Older[]> = {
   zh: [["gb18030", CHINESE], ["big5", CHINESE]], yue: [["big5", CHINESE], ["gb18030", CHINESE]],
-  ko: [["euc-kr", /[가-힣]/g]], ru: CYRILLIC, uk: CYRILLIC, bg: CYRILLIC, sr: CYRILLIC,
+  ko: [["euc-kr", KOREAN]], ru: CYRILLIC, uk: CYRILLIC, bg: CYRILLIC, sr: CYRILLIC,
 };
 
 /** Older subtitle files are often in an encoding of their own, and nothing in the file says so. `language` is what it should be in. */
