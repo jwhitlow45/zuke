@@ -21,7 +21,7 @@ const LOOK_AGAIN_MS = 2000;
 /** Coming back to the page after this long, it is looked up again. */
 const OLD_MS = 60_000;
 
-const SETUP = "https://github.com/jwhitlow45/zuke#anki-without-a-computer";
+const SETUP = "https://github.com/jwhitlow45/zuke/blob/main/docs/flashcards.md#anki-without-a-computer";
 
 /** One app, which says by itself what is due. Some take a while to, and those that are quicker need not wait. */
 function App({ app }: { app: StudyRef }) {

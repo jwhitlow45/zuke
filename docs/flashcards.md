@@ -1,0 +1,76 @@
+# Flashcards
+
+Zuke sends the words you save to Anki, jpdb, or Mochi, and shows the cards of Anki, jpdb, and WaniKani to study. It is not made or endorsed by any of them.
+
+- [Studying inside Zuke](#studying-inside-zuke)
+- [Anki without a computer](#anki-without-a-computer)
+- [Audio on cards](#audio-on-cards)
+
+## Studying inside Zuke
+
+Once Anki, jpdb, WaniKani, or Mochi is connected, the Library page has a link to Flashcards, which lists every deck and what is due in it. The app a card is from decides which one comes next and when it returns. Zuke shows the card as its deck designed it, passes the answer on, and stores neither.
+
+- **Anki** needs the add-on that comes with Zuke, so this works with [Anki on a server](#anki-without-a-computer). Undo goes back to the last sync. Scripts in card templates do not run, answers are not typed in, and nothing loads from other websites.
+- **WaniKani** has its reviews and lessons here, and its Extra Study: recent lessons, recent mistakes, and burned items. That needs an API token that may create reviews and start assignments. An answer cannot be taken back.
+- **jpdb** has its reviews here, for words, and new words in the order of their deck. Its kanji cards stay on jpdb, because its API leaves them out. An answer cannot be taken back.
+- **Mochi** offers no way for another app to answer a card. Zuke shows what is due and links to Mochi.
+
+### Custom study
+
+A deck can be studied beyond what is due:
+
+| | Anki | jpdb |
+| --- | --- | --- |
+| More new cards today | Yes | Yes |
+| More reviews today | Yes | |
+| Forgotten cards | Yes | Yes |
+| Review ahead | Yes | Yes |
+| Preview new cards | Yes | |
+| By state | Yes | Yes |
+| By tag | Yes | |
+
+Anki collects the cards in a deck named Custom Study Session, the same one its own custom study uses.
+
+### When it syncs
+
+Zuke asks each service as rarely as it can:
+
+- Anki asks AnkiWeb every 10 minutes while something changes, and every 30 minutes while nothing does. All answers of a sitting go in one sync, two minutes after the last. Opening Flashcards syncs first, at most once a minute.
+- What is due in WaniKani and jpdb is asked for once per sitting, and what is on their cards is asked for once. After that, each answer is one request.
+- Mochi is asked every 15 minutes what is due. All its cards are read only after reviews, or twice a day. The words of jpdb are read once an hour.
+
+## Anki without a computer
+
+Anki can run beside Zuke, in a container that is off by default. Reviews from a phone and saved words then sync by themselves, with no computer on, and the cards can be studied inside Zuke.
+
+```sh
+echo "COMPOSE_PROFILES=anki" >> .env
+docker compose up -d
+```
+
+Then an admin opens Settings, Sources, Anki, and signs in with an AnkiWeb account. The cards download by themselves. If both sides have cards that cannot be merged, Zuke asks which to keep.
+
+- It holds one person's cards, downloads 360 MB once, and needs about 250 MB of memory. Set `TZ` in `.env` to your time zone.
+- The password goes to Anki once and is stored nowhere. Anki keeps a key for your account, as it does on a computer. [AnkiWeb's terms](https://ankiweb.net/account/terms) allow syncing through Anki itself, which is what this does.
+- No port is published. Anyone who can reach this container can read and delete the cards, so keep it that way.
+- For a sync server of your own, set `ANKI_SYNC_URL` to its address.
+- Backups made by Zuke do not hold these cards. AnkiWeb has them.
+
+If you already run Anki on a server, copy [`anki/addon`](../anki/addon) into its `addons21/zuke` folder and restart it. The same sign-in then works for that connection, and its cards can be studied in Zuke. The add-on listens on the port after AnkiConnect's, usually 8766, with the same address and key.
+
+## Audio on cards
+
+A word saved from your own Plex, Jellyfin, or Emby puts the audio of its sentence on the card in Anki or Mochi. In Anki, a card without audio has the sentence read aloud by the voice of the device.
+
+Experimental: `EXPERIMENTAL_YOUTUBE_AUDIO=true` in `.env` does the same for words saved from YouTube. Zuke then downloads those few seconds with yt-dlp, without an account. YouTube's terms do not allow downloading, and it can start to refuse at any time.
+
+Cards that are in a deck already can get a recording of a person saying their word, in Anki and Mochi. Open a deck in Settings, Words and decks, and turn on "Voice recordings". Zuke adds them to the cards in that deck and in the decks inside it, and to new cards as they come. jpdb takes no audio from other apps.
+
+- **Verbs and adjectives in Japanese** come from [OJAD](https://www.gavo.t.u-tokyo.ac.jp/ojad/), the accent dictionary of the University of Tokyo: a man for the dictionary form, and a woman for the ます form. A card that shows both forms gets both. OJAD is for education and research. Do not use its recordings commercially, and do not publish a deck that has them.
+- **Everything else** comes from [Wikimedia Commons](https://commons.wikimedia.org), for every language with a dictionary. Most of it is from [Lingua Libre](https://lingualibre.org) and Wiktionary.
+
+No recording is better than a wrong one. A card whose word can be read in more than one way, such as 辛い or 開く, gets one only when its kana, furigana, or meaning say which, and a file only counts when it says the same. Of 198 common words in Japanese, 171 got a recording.
+
+In Anki, only the text of one field changes: an empty field for the audio of the word, or the end of a field that is shown with the answer and never with the question. Fields, note types, and cards that have a recording already stay as they are. Anki has to be open. Turned off, a deck keeps its recordings, and the trash can beside their number takes exactly those off again.
+
+The recordings are cut to the word and made equally loud. Those from Commons are free to share, most of them under a license that asks for credit. So each file names whoever made it, the license, its page on Commons, and that it was changed, in the tags of the MP3. That goes along when you share a deck. Keep it there.

@@ -22,7 +22,7 @@ docker compose up -d
 
 Open <http://localhost:3939>. Whoever creates the first account is the admin, so create it before opening the server to anyone else.
 
-[Reaching it from your phone](https://github.com/jwhitlow45/zuke#from-your-phone), [single sign-on](https://github.com/jwhitlow45/zuke#single-sign-on), and [backups](https://github.com/jwhitlow45/zuke#backups) are explained on GitHub.
+[Reaching it from your phone](https://github.com/jwhitlow45/zuke/blob/main/docs/self-hosting.md#access-from-other-devices), [single sign-on](https://github.com/jwhitlow45/zuke/blob/main/docs/single-sign-on.md), and [backups](https://github.com/jwhitlow45/zuke/blob/main/docs/self-hosting.md#backups) are explained on GitHub.
 
 ## Tags
 

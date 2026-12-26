@@ -1,0 +1,49 @@
+# Watching and reading
+
+Videos, songs, and books open on the Library page, with words you can tap.
+
+- [Transcripts](#transcripts)
+- [Lyrics](#lyrics)
+- [Books and manga](#books-and-manga)
+- [Sound on a locked iPhone](#sound-on-a-locked-iphone)
+- [Dictionaries](#dictionaries)
+
+## Transcripts
+
+YouTube videos use their own captions. Library videos use the subtitle files and tracks on your server, except picture subtitles such as PGS. Shows without Japanese subtitles can get them from [Jimaku](https://jimaku.cc), which needs a free account and its API key under Sources, or from a file you add. Zuke fits their timing to your copy by comparing them with any other subtitles it has. You can also shift them by hand.
+
+The button with two letters holds the options: text size, furigana over the kanji, highlighted words, lines that stay blurred until you tap them, and what happens after each line. The video can go on, pause, or repeat the line until you tap the arrow beside it. A name that is read in more than one way, such as 翔, has no furigana. Tapping it lists the readings, the most common first.
+
+For Japanese, the ring shows how many of the words said you know, in percent. Tap it for the ones you do not, the most frequent first, and mark or save them there. Zuke knows a word from Anki or Mochi once its card has 3 days between reviews, from WaniKani at Guru, from jpdb once it is known there, and from you when you tick it. Furigana can be left off the words you know.
+
+Saved words opens from the number of words at the top of the Library page. Tap a word there to find every other time it was said in what you watched, each a tap away from playing. For that, Zuke gets the transcripts of videos you watched elsewhere too, one YouTube video every few minutes so that YouTube does not turn it away. Pictures on the Library page show how much of a video you know.
+
+## Lyrics
+
+While a song plays in Spotify, it is on the Library page. Open it there, or an earlier one from History, and its lyrics follow along. Spotify plays on in its own app, on any device, and the page goes on with the next song by itself. Words work as in a transcript. Tap the time beside a line to go there, which Spotify allows only with Premium. If you connected Spotify before Zuke could do this, sign in to it again under Sources. Songs still count only through the Spotify connection, so an open page adds no time.
+
+The lyrics come from [LRCLIB](https://lrclib.net), where people share them. Zuke brings none of its own. They can be missing or wrong, and some have no times, so they do not follow the song. Zuke asks LRCLIB only when somebody opens a song. It sends the title, artist, and length, and keeps the answer. If there are none, it asks again after a month. Music videos on YouTube get lyrics the same way, in place of automatic captions, if the video is as long as the song. Lines that come too early or too late can be shifted by hand.
+
+If LRCLIB has none for a song, or the wrong ones, copy the lyrics from anywhere and tap **Paste some** or **Paste others** on the page of the song or music video. Plain text works, text from an LRC file also follows the song, and everybody on your server sees what you paste.
+
+## Books and manga
+
+Add a book on the Library page. Zuke remembers where you are in it on every device, and counts the time while you scroll, turn pages, or tap words. Characters count the first time you read them. Tap a word to look it up, and save it with its sentence. The link on a saved word leads back to its paragraph. Furigana can stand over everything, only where the book has its own, or not at all.
+
+- **EPUB**: books with copy protection (DRM) cannot be opened.
+- **Plain text**: files from [Aozora Bunko](https://www.aozora.gr.jp) keep their furigana and chapters.
+- **Manga**: a `.cbz` or `.zip` of pictures. Zuke does not find text in pictures itself. Run the volume through [Mokuro](https://github.com/kha-white/mokuro) first, then add the pictures with the `.mokuro` file inside, or choose the two files together. Tap a speech bubble to read its text and look up its words. Without that file, a manga can still be read, and its time and pages count.
+
+For Japanese, Zuke lists the words of each chapter in the background, which takes a few minutes for a novel. After that the ring shows how many of them you know.
+
+A book can be up to 1 GB. The text is in the database, and the pictures are in a Docker volume of their own. For another disk, set `BOOK_FOLDER` in `.env` to a folder that belongs to user 1001, the way it works for [backups](self-hosting.md#backups). A proxy in front of Zuke may have a lower limit for uploads.
+
+## Sound on a locked iPhone
+
+Videos from Plex, Jellyfin, and Emby go on as sound when an iPhone is locked or shows another app, with the usual buttons on the lock screen. The picture comes back when you do.
+
+Experimental: `EXPERIMENTAL_YOUTUBE_BACKGROUND=true` in `.env` does the same for YouTube. iOS stops YouTube's own player, so Zuke then plays the sound itself. The server finds it with yt-dlp and passes it on, without an account or storing it. YouTube's terms do not allow this, and it can start to refuse at any time.
+
+## Dictionaries
+
+Zuke downloads a dictionary into its own database for each language somebody is learning, so lookups never leave your server. Once a week, at night, it looks for a newer version of each. Set `DICTIONARY=off` in `.env` to skip this.

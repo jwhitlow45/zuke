@@ -97,7 +97,8 @@ services:
       - /tmp:mode=1777,size=64m
 
   # Anki itself, so that cards and reviews sync without a computer. Only runs
-  # with COMPOSE_PROFILES=anki in .env. See "Anki without a computer" in README.md.
+  # with COMPOSE_PROFILES=anki in .env. See "Anki without a computer" in
+  # https://github.com/jwhitlow45/zuke/blob/main/docs/flashcards.md
   anki:
     profiles: ["anki"]
     build: anki

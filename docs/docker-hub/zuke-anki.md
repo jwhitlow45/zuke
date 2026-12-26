@@ -15,4 +15,4 @@ Then an admin opens Settings, Sources, Anki in Zuke, and signs in with an AnkiWe
 - It has the add-ons [AnkiConnect](https://ankiweb.net/shared/info/2055492159) and Zuke's own. Neither asks who is calling, and no port is published. Whoever can reach this container can read and delete every card.
 - The tags are the same as [Zuke's](https://hub.docker.com/r/jwhitlow45/zuke), and the two belong together.
 
-More about it is [on GitHub](https://github.com/jwhitlow45/zuke#anki-without-a-computer). Zuke is not made or endorsed by Anki.
+More about it is [on GitHub](https://github.com/jwhitlow45/zuke/blob/main/docs/flashcards.md#anki-without-a-computer). Zuke is not made or endorsed by Anki.
