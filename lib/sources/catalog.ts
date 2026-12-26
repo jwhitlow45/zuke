@@ -4,6 +4,8 @@ export type Field = {
   key: string;
   label: string;
   placeholder?: string;
+  /** What it says before anyone types. */
+  start?: string;
   help?: string;
   secret?: boolean;
   optional?: boolean;
@@ -108,6 +110,13 @@ export const CATALOG: CatalogEntry[] = [
     ],
   },
 ];
+
+/** Anki on the same computer as the desktop app, where the add-on works as it comes and nobody else can reach it. */
+const ANKI_HERE: Field[] = [
+  { key: "url", label: "AnkiConnect address", start: "http://127.0.0.1:8765", inputMode: "url", help: "Install the AnkiConnect\u00a0add-on (code 2055492159), then restart\u00a0Anki. Zuke syncs only while Anki is\u00a0open." },
+  { key: "secret", label: "AnkiConnect API key", secret: true, optional: true, help: "The apiKey in the add-on's config, if you set\u00a0one." },
+];
+export const catalogFor = (desktop: boolean) => (desktop ? CATALOG.map((c) => (c.type === "anki" ? { ...c, fields: ANKI_HERE } : c)) : CATALOG);
 
 const OTHER_LABELS: Record<string, string> = {
   manual: "Logged by hand", youtube: "YouTube", player: "Watched in Zuke", reader: "Read in Zuke", timer: "Timer", api: "API", import: "Import", netflix: "Netflix",

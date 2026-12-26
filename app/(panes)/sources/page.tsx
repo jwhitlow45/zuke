@@ -5,6 +5,7 @@ import { Pane } from "@/components/Shell";
 import { PageTitle } from "@/components/ui";
 import { listConnections, listMembers } from "@/lib/connections";
 import { one } from "@/lib/db";
+import { isDesktop } from "@/lib/desktop";
 import { EXTENSION_TOKEN } from "@/lib/extension";
 import { requireUser } from "@/lib/session";
 import { readParams } from "@/lib/params";
@@ -23,7 +24,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     <Pane user={user}>
       <SettingsFrame user={user} current="/sources">
         <PageTitle back="/settings" note={<>Anything not listed can be <Link href="/log">logged by{"\u00a0"}hand</Link> or <Link href="/import">imported from a{"\u00a0"}file</Link>.</>}>Sources</PageTitle>
-        <Sources problem={problem?.slice(0, 300)} browser={browser?.at ?? null} connections={connections} languages={user.languages.map((l) => l.language)} members={members} me={user.id} />
+        <Sources problem={problem?.slice(0, 300)} browser={browser?.at ?? null} connections={connections} languages={user.languages.map((l) => l.language)} members={members} me={user.id} desktop={isDesktop()} />
       </SettingsFrame>
     </Pane>
   );

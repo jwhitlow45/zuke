@@ -24,7 +24,7 @@ const COMMON = [
 ] as const;
 
 type Goal = { language: string; goal_minutes: number };
-type Props = { user: User; timezones: string[]; connections: ConnectionView[]; members: { id: string; username: string }[] };
+type Props = { user: User; timezones: string[]; connections: ConnectionView[]; members: { id: string; username: string }[]; desktop: boolean };
 
 function Languages({ value, onChange }: { value: Goal[]; onChange: (next: Goal[]) => void }) {
   const has = (code: string) => value.some((l) => l.language === code);
@@ -61,7 +61,7 @@ function Goals({ value, onChange }: { value: Goal[]; onChange: (next: Goal[]) =>
 }
 
 /** The questions asked once, right after an account is made. Each answer is saved on the way to the next, so leaving halfway loses nothing. */
-export function Welcome({ user, timezones, connections, members }: Props) {
+export function Welcome({ user, timezones, connections, members, desktop }: Props) {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [languages, setLanguages] = useState<Goal[]>(user.languages);
@@ -93,7 +93,7 @@ export function Welcome({ user, timezones, connections, members }: Props) {
         </Card>
       ),
     },
-    { title: "What do you use?", note: "Once connected, most of these log your time for\u00a0you. More can be added later in Settings.", optional: connections.length === 0, body: <Sources connections={connections} languages={codes} members={members} me={user.id} /> },
+    { title: "What do you use?", note: "Once connected, most of these log your time for\u00a0you. More can be added later in Settings.", optional: connections.length === 0, body: <Sources connections={connections} languages={codes} members={members} me={user.id} desktop={desktop} /> },
     // Codes protect a password. An account without one signs in through its provider, which has its own.
     ...(user.mfa || !user.password ? [] : [{ title: "Is it accessible from the\u00a0internet?", optional: true, body: <TwoFactor user={user} required={false} must={false} onDone={() => void finish()} /> }]),
   ];

@@ -7,7 +7,7 @@ import type { ConnectionView } from "@/lib/connections";
 import { plural } from "@/lib/format";
 import { LANGUAGE_CODES, languageName } from "@/lib/languages";
 import type { AnkiServer } from "@/lib/sources/ankiServer";
-import { CATALOG, type CatalogEntry } from "@/lib/sources/catalog";
+import { catalogFor, type CatalogEntry } from "@/lib/sources/catalog";
 import { automaticDeck, type Discovery } from "@/lib/sources/types";
 import { C } from "@/lib/theme";
 import { AnkiAccount, AnkiWeb } from "../AnkiWeb";
@@ -25,7 +25,7 @@ import { useAction } from "../useAction";
 import { useFocusFirst } from "../useFocusFirst";
 
 type Member = { id: string; username: string };
-type Props = { connections: ConnectionView[]; languages: string[]; members: Member[]; me: string };
+type Props = { connections: ConnectionView[]; languages: string[]; members: Member[]; me: string; desktop: boolean };
 
 /** Libraries named after a kind of show that is nearly always in one language. */
 const suggest = (library: string, languages: string[]) => (languages.includes("ja") && /anime|アニメ|j-?drama|japan/i.test(library) ? "ja" : languages.includes("ko") && /k-?drama|korea/i.test(library) ? "ko" : "tag");
@@ -41,7 +41,7 @@ type FormProps = {
 
 function ConnectionForm({ entry, existing, languages, members, me, onDone, address, account: signedIn, note }: FormProps) {
   const config: Record<string, unknown> = existing?.config ?? { url: address };
-  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(entry.fields.map((f) => [f.key, f.secret ? "" : String(config[f.key] ?? "")])));
+  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(entry.fields.map((f) => [f.key, f.secret ? "" : String(config[f.key] ?? f.start ?? "")])));
   const [owner, setOwner] = useState(me);
   const [found, setFound] = useState<Discovery | null>(null);
   const [account, setAccount] = useState(String(config.account ?? ""));
@@ -222,7 +222,7 @@ function ConnectionCard({ connection: c, ...rest }: { connection: ConnectionView
   const [signing, setSigning] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const { busy, error, run } = useAction();
-  const entry = CATALOG.find((e) => e.type === c.type)!;
+  const entry = catalogFor(rest.desktop).find((e) => e.type === c.type)!;
   // Not being reached at all is the bigger problem of the two.
   const unsynced = c.enabled && !c.last_error && c.ankiweb?.problem ? c.ankiweb : null;
   const state = !c.enabled ? "Paused" : c.last_error ? "Not working" : unsynced ? "Not syncing" : c.last_ok_at ? "Working" : "Starting";
@@ -305,7 +305,7 @@ export function Sources({ problem, browser, ...props }: Props & { problem?: stri
   // Asked for ahead of time, so that the right form is there when it opens. Again once one was connected or removed.
   useEffect(() => { void api<AnkiBeside>("anki/beside").catch(() => ({ url: null, server: null, hint: null })).then(setBeside); }, [connections.length]);
   const done = () => { setAdding(null); router.refresh(); };
-  const offered = CATALOG.filter((c) => !c.language || props.languages.includes(c.language) || props.members.length > 1);
+  const offered = catalogFor(props.desktop).filter((c) => !c.language || props.languages.includes(c.language) || props.members.length > 1);
   return (
     <div className="columns">
       {problem && <Notice tone="error">{problem}</Notice>}
