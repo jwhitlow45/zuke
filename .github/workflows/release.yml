@@ -59,32 +59,59 @@ jobs:
       - run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
         env:
           GH_TOKEN: ${{ github.token }}
-      - run: docker compose push app anki
+      # Docker Hub gets them only once both kinds of processor work, from the job below.
+      - run: |
+          for image in zuke zuke-anki; do
+            made=ghcr.io/$GITHUB_REPOSITORY_OWNER/$image:$ZUKE_VERSION
+            docker tag docker.io/jwhitlow45/$image:$ZUKE_VERSION $made && docker push $made
+          done
 
   publish:
     needs: [version, build]
     runs-on: ubuntu-24.04
+    # Holds the token for Docker Hub, and lets only main and tags of versions have it.
+    environment: dockerhub
     permissions:
       contents: write
       packages: write
     env:
       TAG: ${{ needs.version.outputs.tag }}
       GH_TOKEN: ${{ github.token }}
+      DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.version.outputs.tag }}
           fetch-depth: 0
       - run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - run: echo "$TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+        env:
+          TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
       # One name for both kinds of processor. 1.2.3 is also 1.2, 1, and the
       # latest, while a version to try, such as 1.2.3-rc.1, is only itself.
       - run: |
           version=${TAG#v} names=$version
           case $version in *-*) ;; *) names="$version ${version%.*} ${version%%.*} latest" ;; esac
           for image in zuke zuke-anki; do
-            all=ghcr.io/$GITHUB_REPOSITORY_OWNER/$image
-            docker buildx imagetools create $(printf -- "--tag $all:%s " $names) $all:$version-amd64 $all:$version-arm64
+            made=ghcr.io/$GITHUB_REPOSITORY_OWNER/$image
+            for all in $made docker.io/$DOCKERHUB_USERNAME/$image; do
+              docker buildx imagetools create $(printf -- "--tag $all:%s " $names) $made:$version-amd64 $made:$version-arm64
+            done
           done
+      # What the pages on Docker Hub say. Its login wants the token in the request, which goes in on stdin to stay out of the list of processes.
+      - if: github.ref_type == 'tag'
+        env:
+          TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          access=$(jq -n '{identifier: env.DOCKERHUB_USERNAME, secret: env.TOKEN}' | curl -sf -H 'Content-Type: application/json' -d @- https://hub.docker.com/v2/auth/token | jq -er .access_token)
+          echo "::add-mask::$access"
+          page() {
+            jq -n --arg description "$2" --rawfile full_description "$3" '$ARGS.named' > page.json
+            echo "Authorization: Bearer $access" | curl -sf -o /dev/null -X PATCH -H @- -H 'Content-Type: application/json' -d @page.json "https://hub.docker.com/v2/repositories/$DOCKERHUB_USERNAME/$1/"
+          }
+          page zuke "Self-hosted immersion tracker for language learners" docs/docker-hub/zuke.md
+          page zuke-anki "Anki without a screen, for Zuke to sync and study cards with" docs/docker-hub/zuke-anki.md
       - if: github.ref_type == 'tag'
         run: |
           before=$(git describe --tags --abbrev=0 --exclude '*-*' "$TAG^" 2>/dev/null || true)
