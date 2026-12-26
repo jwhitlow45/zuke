@@ -283,7 +283,7 @@ const GROUPS = new Set([
 const SAYINGS = new Set([
   "しょうがない", "仕方ない", "しかたない", "とんでもない", "なんともない", "何ともない", "大したことない", "どうりで", "ていうか", "つーか", "とりま",
   "またね", "じゃあね", "いってきます", "いってらっしゃい", "いらっしゃいませ", "おつかれ", "ごちそうさまでした", "ご馳走様でした",
-  "おはようございます", "おめでとうございます", "ありがとうございます", "ありがとうございました", "腹減った", "うっせー", "うっせえ", "かっけー", "かっけえ", "やべー", "やべえ", "きもい", "うざい",
+  "何それ", "何これ", "おはようございます", "おめでとうございます", "ありがとうございます", "ありがとうございました", "腹減った", "うっせー", "うっせえ", "かっけー", "かっけえ", "やべー", "やべえ", "きもい", "うざい",
 ]);
 
 /**
@@ -294,6 +294,58 @@ const SAID_AS: Record<string, string> = {
   日本: "にほん", 日本人: "にほんじん", 明日: "あした", 昨日: "きのう", 一昨日: "おととい", 明後日: "あさって", この間: "このあいだ", 一人: "ひとり", 二人: "ふたり", 私: "わたし", 眼鏡: "めがね",
   二日: "ふつか", 三日: "みっか", 四日: "よっか", 五日: "いつか", 六日: "むいか", 七日: "なのか", 八日: "ようか", 九日: "ここのか", 十日: "とおか", 二十日: "はつか",
 };
+
+/** Kanji and katakana say which word it is. In kana, words that only meet spell others too easily. */
+const WRITTEN = /[\p{Script=Han}\p{Script=Katakana}]/u;
+/** What can follow a noun without making another word of its end, as 者 does with the 技術 of 運転技術者. */
+const AFTER_NOUNS = new Set([..."的中用等風達様内外後前側間時目化"]);
+/** How long a saying has to be before its words hardly ever meet by chance: 上から目線, 何でもいい. */
+const SAYING = 5;
+const CONTENT = new Set(["名詞", "動詞", "形容詞", "副詞", "接頭詞", "連体詞"]);
+
+/**
+ * Whether these pieces are one word that IPAdic does not have, spelled as JMdict has it: 各駅停車, 飲み会, 高さ, 神々,
+ * 使い回す. Its first piece alone would mislead, as "high" for 高さ does. But not where they only meet: the 中, 英語 of
+ * シェアハウスの中英語に is not Middle English, nor the 朝, 起き of 朝起きて an early riser.
+ */
+function joined(analysis: Analysis, pieces: Token[], senses: Sense[], common: boolean): boolean {
+  const [first, last] = [pieces[0], pieces.at(-1)], at = analysis.tokens.indexOf(first!);
+  if (!first || !last || pieces.length < 2) return false;
+  const [prev, next] = [analysis.tokens[at - 1], analysis.tokens[at + pieces.length]];
+  const is = (kind: RegExp) => senses.some((s) => s.pos.some((p) => kind.test(p)));
+  const ends = analysis.units.some((u) => u.end === last.end);
+  if (last.surface === "々") return pieces.length === 2;
+  if (ends && senses.some((s) => s.pos.includes("exp")) && last.end - first.start >= SAYING && !pieces.some(standsAlone)) {
+    // The 所ではない of 住むのによい所ではない is about a place, not a time.
+    const [, second, third] = pieces, content = pieces.filter((t) => CONTENT.has(t.pos) && !["接尾", "数", "非自立"].includes(t.detail) && t.base !== "ない");
+    // Each word of こうやって見る and ちょっと難しい says what it always does.
+    if ((first.pos === "動詞" && ["て", "で"].includes(second!.surface) && third?.pos === "動詞") || (first.pos === "副詞" && last.pos === "形容詞")) return false;
+    return content.includes(first) || (first.detail === "非自立" && content.length > 0);
+  }
+  // 基本的に, 久しぶりに, 逆に. Not 外に, which is outside far more often than "in addition", nor where the noun has its own
+  // part in the sentence: その試みに成功した, 種類別に.
+  if (first.pos === "名詞" && last.surface === "に") {
+    const said = !prev || !(prev.pos === "連体詞" || prev.detail === "連体化" || (prev.pos === "名詞" && !["副詞可能", "代名詞"].includes(prev.detail)));
+    return said && (last.start - first.start > 1 || ["逆", "別"].includes(first.surface)) && is(/^adv/);
+  }
+  // 薄い本 is a thin book far more often than what JMdict has it as, and 高さ and 楽しげ do not have the い.
+  const begins = { 名詞: !["接尾", "数", "非自立"].includes(first.detail), 接頭詞: true, 形容詞: first.detail === "自立" && (common || first.surface !== first.base), 動詞: first.detail === "自立" && first.form.startsWith("連用") }[first.pos];
+  if (!begins) return false;
+  // モテる, モテたい, 告る: verbs whose stem IPAdic takes for a noun.
+  if (first.pos === "名詞" && pieces.slice(1).every((t) => t.pos === "助動詞")) return ends && (first.detail === "ナイ形容詞語幹" || is(/^v(?!s$|i$|t$)/));
+  if (!pieces.every((t) => NOMINAL.has(t.pos) || t.pos === "動詞" || t.pos === "形容詞")) return false;
+  // Somebody looking for words says 今, 今. And the end of the word before is not the start of this one: the 捨離 of 断捨離,
+  // the 前, 彼 of この前彼に会った.
+  if (first.surface.length === 1 && (prev?.pos === "名詞" || (prev?.pos === "連体詞" && first.detail === "副詞可能") || (pieces.length === 2 && first.surface === last.surface))) return false;
+  if (last.pos === "名詞") return (first.detail !== "代名詞" || last.detail !== "代名詞") && last.detail !== "数" && is(/^(n|adj-n|vs|adv|exp)/) && !(next?.detail === "接尾" && /^\p{Script=Han}$/u.test(next.surface) && !AFTER_NOUNS.has(next.surface));
+  if (first.pos === "名詞" && last.pos === "形容詞") return ends;
+  if (first.pos === "動詞" && ends && is(/^v(?!s$|i$|t$)/)) return true;
+  // A verb that is a noun by now, as in 鍵開けの専門家, not one still said of somebody, as in お酒飲みたい.
+  if (last.pos !== "動詞" || !last.form.startsWith("連用") || !is(/^n/)) return false;
+  if (!next || next.pos === "名詞" || next.pos === "記号" || next.detail === "自立") return next?.base !== "する" || is(/^vs/);
+  if (next.surface === "に") return last.surface.length > 1;
+  return (next.pos === "助詞" && next.detail !== "接続助詞") || ["だ", "です"].includes(next.base);
+}
 
 /**
  * Whether a match reads the line the way kuromoji does. It has to end where a
@@ -307,10 +359,11 @@ function fits(analysis: Analysis, from: number, matched: string, senses: Sense[]
   if (!analysis.ends.has(end)) return false;
   const unit = analysis.units.find((u) => u.start <= from && from < u.end);
   if (unit && end <= unit.end) return true;
+  const spanned = analysis.tokens.filter((t) => t.start >= from && t.end <= end);
+  if (spelled && WRITTEN.test(matched) && joined(analysis, spanned, senses, common)) return true;
   // Not into the middle of a word: the もし of 病気もして is も and して.
   if (!analysis.units.some((u) => u.end === end)) return false;
   if (SAYINGS.has(matched)) return true;
-  const spanned = analysis.tokens.filter((t) => t.start >= from && t.end <= end);
   // Nor past the か of かな, which ends the sentence: the どう, か, な of どうかな is not どうか, please.
   if (spanned.length > 1 && spanned.at(-1)!.surface === "か" && analysis.tokens.find((t) => t.start === end)?.detail === "終助詞") return false;
   // Particles that make one together: the よね and かな that end a sentence, the には of 日本には.
@@ -331,10 +384,10 @@ function fits(analysis: Analysis, from: number, matched: string, senses: Sense[]
   // Only grammar is taken on its own say-so, like the なので of な|の|で.
   // The こと of 不思議なことに and the とき of 食べるときに are what is said of them, so with に they are not "especially" and "by the way".
   const phrase = (p: string) => PHRASES.has(p) && (p !== "pn" || first.detail === "代名詞") && (p !== "adv" || first.detail !== "非自立" || !["こと", "とき"].includes(first.surface));
-  if (common) return senses.some((s) => s.pos.some(phrase));
+  if (common && senses.some((s) => s.pos.some(phrase))) return true;
   // Sayings that end in the verb said, spelled as they usually are: 喉が乾く, 気になる, but not the よくする of 僕もよくする.
   const last = analysis.units.find((u) => u.start < end && end <= u.end)?.tokens[0];
-  if (spelled && (first.pos === "名詞" || first.pos === "形容詞") && (last?.pos === "動詞" || last?.pos === "形容詞") && senses.some((s) => s.pos.some((p) => /^(v|adj-i)/.test(p)))) return true;
+  if (spelled && first.detail !== "非自立" && (first.pos === "名詞" || first.pos === "形容詞") && (last?.pos === "動詞" || last?.pos === "形容詞") && senses.some((s) => s.pos.some((p) => /^(v(?!s$|i$|t$)|adj-i)/.test(p)))) return true;
   // Adverbs made from a describing word, such as 確かに and 気軽に.
   if (first.detail === "形容動詞語幹" || first.pos === "副詞" || first.pos === "形容詞") return senses.some((s) => s.pos.some((p) => p === "adv" || p === "conj"));
   return spanned.every(linking) && senses.some((s) => s.pos.some((p) => p === "conj" || p === "prt" || p.startsWith("aux")));
@@ -703,7 +756,8 @@ async function lookupJapanese(text: string, before = "", terms = new Terms(), br
   const name = somebody && { ...place(somebody.token.start, somebody.token.surface.length), ...(spot?.start === somebody.token.start && spot.surface === somebody.token.surface && around!.read) };
   const { found, start } = somebody ? { ...tapped, found: somebody.found } : tapped;
   const parts = !brief && analysis && found[0] && await partsOf(line, tap, phrase ?? { found: found[0], start }, analysis, terms);
-  const all = [...(phrase ? [phrase] : []), ...found.filter((r) => r.id !== phrase?.found.id).map((r) => ({ found: r, start }))];
+  const phrases = phrase ? [phrase.found, ...phrase.shorter] : [];
+  const all = [...phrases.map((r) => ({ found: r, start: phrase!.start })), ...found.filter((r) => !phrases.some((p) => p.id === r.id)).map((r) => ({ found: r, start }))];
   const results = all.slice(0, 12).map(({ found: { id, word, reading, pitch, unshown, matched, steps, common, senses, conjugation, fitting }, start }, i) => {
     const inText = place(start, matched.length);
     return { id, word, reading, ...(pitch && { pitch }), ...(unshown && { unshown }), ...inText, steps, common, senses, conjugation, ...(fitting && { fitting }), ...(i === 0 && parts && { parts }) };
@@ -719,15 +773,16 @@ const onlyGrammar = (analysis: Analysis, start: number, end: number) => analysis
  * find it. By itself a word in it can mislead: the した of どうしたの is "did", and the しれない of かもしれない
  * "not become known".
  */
-async function phraseAround(line: string, tap: number, from: number, to: number, analysis: Analysis, terms: Terms): Promise<{ found: Ranked; start: number } | null> {
+async function phraseAround(line: string, tap: number, from: number, to: number, analysis: Analysis, terms: Terms): Promise<{ found: Ranked; start: number; shorter: Ranked[] } | null> {
   // Hardly any word before the tap goes on past it, and whether one does takes far less than a search.
   const reaching = analysis.units.filter((u) => u.start < from && tap - u.start < LONGEST_WORD).map(({ start }) => ({ start, possible: candidatesAt(line, start, analysis, Math.max(tap + 1, to) - start).map((c) => c.term) }));
   await terms.read(reaching.flatMap((u) => u.possible));
   for (const { start, possible } of reaching) {
     if (!possible.some((term) => terms.of(term).length)) continue;
-    const [found] = await searchJapanese(line, start, analysis, terms);
-    const end = start + (found?.matched.length ?? 0);
-    if (found?.fits && end > tap && end >= to && !onlyGrammar(analysis, start, end)) return { found, start };
+    const around = (r: Ranked) => { const end = start + r.matched.length; return r.fits && end > tap && end >= to && !onlyGrammar(analysis, start, end); };
+    const [found, ...others] = await searchJapanese(line, start, analysis, terms);
+    // The お風呂 of お風呂に入る is worth showing too.
+    if (found && around(found)) return { found, start, shorter: others.filter((r) => r.matched.length < found.matched.length && around(r)) };
   }
   return null;
 }

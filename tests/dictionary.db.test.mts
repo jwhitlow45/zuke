@@ -73,6 +73,41 @@ const WORDS = [
   entry(56, ["野菜"], ["やさい"], { gloss: "vegetable" }),
   entry(57, ["翔る"], ["かける"], { gloss: "to fly", pos: ["v1"] }),
   entry(58, ["陽子"], ["ようし"], { gloss: "proton" }),
+  entry(60, ["各駅:x"], ["かくえき:x"], { gloss: "every station" }),
+  entry(61, ["各駅停車:x"], ["かくえきていしゃ:x"], { gloss: "local train" }),
+  entry(62, ["高い"], ["たかい"], { gloss: "high", pos: ["adj-i"] }),
+  entry(63, ["高"], ["たか"], { gloss: "quantity" }),
+  entry(64, ["高さ"], ["たかさ"], { gloss: "height" }),
+  entry(65, ["飲む"], ["のむ"], { gloss: "to drink", pos: ["v5m"] }),
+  entry(66, ["飲み会"], ["のみかい"], { gloss: "drinking party" }),
+  entry(67, ["神"], ["かみ"], { gloss: "god" }),
+  entry(68, ["神々:x"], ["かみがみ:x"], { gloss: "gods" }),
+  entry(69, ["気持ち"], ["きもち"], { gloss: "feeling" }),
+  entry(70, ["気持ち悪い"], ["きもちわるい"], { gloss: "unpleasant", pos: ["exp", "adj-i"] }),
+  entry(71, ["告る:x"], ["こくる:x"], { gloss: "to confess one's love", pos: ["v5r"] }),
+  entry(72, ["お会計:x"], ["おかいけい:x"], { gloss: "bill" }),
+  entry(73, ["鍵"], ["かぎ"], { gloss: "key" }),
+  entry(74, ["鍵開け:x"], ["かぎあけ:x"], { gloss: "lock-picking" }),
+  entry(75, ["上"], ["うえ"], { gloss: "above" }),
+  entry(76, ["上から目線:x"], ["うえからめせん:x"], { gloss: "condescension", pos: ["exp", "n"] }),
+  entry(77, ["別に"], ["べつに"], { gloss: "not particularly", pos: ["adv"] }),
+  entry(78, ["別"], ["べつ"], { gloss: "distinction" }),
+  entry(79, ["お風呂"], ["おふろ"], { gloss: "bath" }),
+  entry(80, ["お風呂に入る:x"], ["おふろにはいる:x"], { gloss: "to take a bath", pos: ["exp", "v5r"] }),
+  entry(81, ["中"], ["なか"], { gloss: "inside" }),
+  entry(82, ["中英語:x"], ["ちゅうえいご:x"], { gloss: "Middle English" }),
+  entry(83, ["朝"], ["あさ"], { gloss: "morning" }),
+  entry(84, ["朝起き:x"], ["あさおき:x"], { gloss: "early rising", pos: ["n", "vs"] }),
+  entry(85, ["前"], ["まえ"], { gloss: "before" }),
+  entry(86, ["前彼:x"], ["まえかれ:x"], { gloss: "former boyfriend" }),
+  entry(87, ["薄い"], ["うすい"], { gloss: "thin", pos: ["adj-i"] }),
+  entry(88, ["薄い本:x"], ["うすいほん:x"], { gloss: "fan comic", pos: ["exp", "n"] }),
+  entry(89, ["試み"], ["こころみ"], { gloss: "attempt" }),
+  entry(90, ["試みに:x"], ["こころみに:x"], { gloss: "as a test", pos: ["adv"] }),
+  entry(91, ["酒"], ["さけ"], { gloss: "alcohol" }),
+  entry(92, ["酒飲み:x"], ["さけのみ:x"], { gloss: "drunkard" }),
+  entry(93, ["為る:rK"], ["する"], { gloss: "to do", pos: ["vs-i"] }),
+  entry(94, ["安定"], ["あんてい"], { gloss: "stability", pos: ["n", "vs", "vi"] }),
   // With JMdict's own numbers, which is what accents go by.
   entry(1476410, ["箸"], ["はし"], { gloss: "chopsticks" }),
   entry(1358280, ["食べる"], ["たべる"], { gloss: "to eat", pos: ["v1"] }),
@@ -179,6 +214,30 @@ describe("the Japanese dictionary", { skip: !available && "no Postgres on localh
     assert.equal(await said("なんだい？"), "何/なん: what");
     assert.equal(await said("鳥山さんなら", 2), "さん/: Mr or Ms");
     assert.deepEqual((await lookupAt("バクさん", "", "ja")).results.map((r) => r.word), []);
+  });
+
+  it("finds a word that kuromoji takes apart, and not two words that only meet", async () => {
+    assert.equal(await said("これは各駅停車です", 3), "各駅停車/かくえきていしゃ: local train");
+    assert.equal(await said("各駅に止まる"), "各駅/かくえき: every station");
+    assert.equal(await said("高さは"), "高さ/たかさ: height");
+    assert.equal(await said("飲み会が"), "飲み会/のみかい: drinking party");
+    assert.equal(await said("神々の"), "神々/かみがみ: gods");
+    assert.equal(await said("気持ち悪かった"), "気持ち悪い/きもちわるい: unpleasant");
+    assert.equal(await said("告るわ"), "告る/こくる: to confess one's love");
+    assert.equal(await said("お会計してください"), "お会計/おかいけい: bill");
+    assert.equal(await said("鍵開けの専門家"), "鍵開け/かぎあけ: lock-picking");
+    assert.equal(await said("上から目線だ"), "上から目線/うえからめせん: condescension");
+    assert.equal(await said("別に平気"), "別に/べつに: not particularly");
+    assert.deepEqual((await lookupAt("風呂に入る", "お", "ja")).results.slice(0, 2).map((r) => r.word), ["お風呂に入る", "お風呂"]);
+
+    assert.equal(await said("シェアハウスの中英語に", 7), "中/なか: inside");
+    assert.equal(await said("朝起きて"), "朝/あさ: morning");
+    assert.equal(await said("この前彼に会った", 2), "前/まえ: before");
+    assert.equal(await said("この薄い本は", 2), "薄い/うすい: thin");
+    assert.equal(await said("その試みに成功した", 2), "試み/こころみ: attempt");
+    assert.equal(await said("種類別に分ける", 2), "別/べつ: distinction");
+    assert.equal(await said("酒飲みたい"), "酒/さけ: alcohol");
+    assert.equal(await said("安定した"), "安定/あんてい: stability");
   });
 
   it("says that a word is likely a name, without what it is not", async () => {
