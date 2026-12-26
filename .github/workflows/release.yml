@@ -31,6 +31,7 @@ jobs:
     needs: version
     if: needs.version.outputs.tag
     strategy:
+      fail-fast: false
       matrix:
         include:
           - { arch: amd64, on: ubuntu-24.04 }
@@ -48,6 +49,8 @@ jobs:
         with:
           ref: ${{ needs.version.outputs.tag }}
           persist-credentials: false
+      # Settings, About shows the one in package.json.
+      - run: version=${TAG%%-*} && test "$(node -p 'require("./package.json").version')" = "${version#v}"
       - run: echo "ZUKE_VERSION=${TAG#v}-${{ matrix.arch }}" >> "$GITHUB_ENV"
       - run: docker compose build app anki
       - run: docker compose up -d --wait
