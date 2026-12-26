@@ -7,6 +7,7 @@ import type { Marker } from "@/lib/known";
 import { BookPicture } from "./BookPicture";
 import { nearestWord, read, useParts, Words, type Picked, type PickInLine } from "./Lookup";
 import { passedOf, type OnScreen } from "./useReading";
+import { KEYS, useWordKeys } from "./wordKeys";
 
 /** One chapter to scroll through, in the look of a transcript. */
 
@@ -15,7 +16,7 @@ type Chosen = { picked: Picked | null; matched: [number, number] | null; looking
 
 function Piece({ line, number, rubies, chosen, drawing: { language, segmenter, marker, onPick } }: { line: BookLine; number: number; rubies: Ruby[] | undefined; chosen: Chosen | null; drawing: Drawing }) {
   const parts = useParts(line.text, rubies, language, segmenter, marker);
-  return <Words parts={parts} rubies={rubies} picked={chosen?.picked?.index ?? null} matched={chosen?.matched ?? null} onPick={(index, from) => onPick(number, index, from)} />;
+  return <Words parts={parts} rubies={rubies} picked={chosen?.picked?.index ?? null} matched={chosen?.matched ?? null} inList onPick={(index, from) => onPick(number, index, from)} />;
 }
 
 /** The lines from one to another, which the book has as one paragraph. Its words are only taken apart `near` the screen: a chapter can have thirty thousand of them. */
@@ -135,9 +136,10 @@ export function BookText({ chapter, lines, rubies, size, chosen, screen, list, h
     return () => { screen.current = () => null; };
   }, [screen, list, inSight, lines]);
 
+  useWordKeys(list, true);
   const raised = rubies.some((r) => r?.length);
   return (
-    <div ref={list} className="transcript book-text" lang={drawing.language} tabIndex={-1} data-read={raised || undefined} style={{ "--size": `${size}px`, visibility: placed ? undefined : "hidden" } as React.CSSProperties}>
+    <div ref={list} className="transcript book-text" role="group" aria-label="Text" lang={drawing.language} tabIndex={0} aria-description={KEYS} data-read={raised || undefined} style={{ "--size": `${size}px`, visibility: placed ? undefined : "hidden" } as React.CSSProperties}>
       {paragraphs.map(({ from, lines: pieces, rubies }) => {
         const to = from + pieces.length, open = chosen.picked && chosen.picked.line >= from && chosen.picked.line < to;
         return <Paragraph key={from} lines={pieces} from={from} rubies={rubies} near={Boolean(open) || (to > near[0] && from < near[1])} chosen={open ? chosen : null} found={found !== null && found >= from && found < to ? found : null} drawing={drawing} />;

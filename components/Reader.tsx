@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent as KeyPress, type MouseEvent, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent as KeyPress, type MouseEvent, type ReactNode } from "react";
 import { clock } from "@/lib/format";
 import type { Marker } from "@/lib/known";
 import { languageName } from "@/lib/languages";
@@ -18,6 +18,7 @@ import { closeCorner, useWhere } from "./Stage";
 import { Tool } from "./Tools";
 import { LettersIcon, TranscriptOptions, useAfterLine, useFurigana, useTextSize, useVeil } from "./TranscriptOptions";
 import { ShareRing, useVocabulary, VideoWords } from "./VideoWords";
+import { KEYS, useWordKeys } from "./wordKeys";
 import { Card } from "./ui";
 import type { Ruby } from "@/lib/furigana";
 
@@ -28,27 +29,29 @@ import type { Ruby } from "@/lib/furigana";
  */
 
 /** What a line does while it is blurred: any tap on it shows it, and none looks up a word nobody can read yet. */
-const veil = (onLift: () => void) => ({
-  "data-veiled": true, role: "button", tabIndex: 0, "aria-label": "Show this line",
+const veil = (onLift: () => void, inList = false) => ({
+  "data-veiled": true, role: "button", tabIndex: inList ? -1 : 0, "aria-label": "Show this line",
   onClick: (e: MouseEvent) => { e.stopPropagation(); onLift(); },
   onKeyDown: (e: KeyPress) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); onLift(); } },
 });
 
-const TranscriptLine = memo(function TranscriptLine({ line, rubies, number, time, current, repeats, veiled, picked, matched, looking, segmenter, marker, onSeek, onGoOn, onLift, onPick, lookup, language }: {
+const TranscriptLine = memo(function TranscriptLine({ id, line, rubies, number, time, current, repeats, veiled, picked, matched, looking, segmenter, marker, onSeek, onGoOn, onLift, onPick, lookup, language }: {
   /** What its time is: something to tap, something to read, or left out for lines without one. */
   time: "tap" | "read" | null;
+  /** Of all the lines, for the time of one to be read out along with what is said there. */
+  id: string;
   line: Line; rubies: Ruby[] | undefined; number: number; current: boolean; repeats: boolean; veiled: boolean; onGoOn: () => void; onLift: (line: number) => void; picked: Picked | null; matched: [number, number] | null; looking: boolean; segmenter: Intl.Segmenter | null; marker: Marker | null; lookup: boolean; language: string;
   onSeek: (seconds: number, line: number) => void; onPick: PickInLine;
 }) {
   const parts = useParts(line.text, rubies, language, segmenter, marker);
   return (
-    <li data-line={number} data-current={current || undefined} data-read={rubies ? true : undefined} data-looking={looking || undefined} className="line">
+    <li data-line={number} data-current={current || undefined} aria-current={current || undefined} data-read={rubies ? true : undefined} data-looking={looking || undefined} className="line">
       {repeats
-        ? <button type="button" className="repeats" onClick={onGoOn} aria-label="Stop repeating" title="Stop repeating"><Icon d={ICON.again} size={17} weight={2.4} /></button>
-        : time === "tap" ? <button type="button" onClick={() => onSeek(line.start, number)} aria-label={`Play from ${clock(line.start)}`}>{clock(line.start)}</button>
+        ? <button type="button" tabIndex={-1} className="repeats" onClick={onGoOn} aria-label="Stop repeating" title="Stop repeating"><Icon d={ICON.again} size={17} weight={2.4} /></button>
+        : time === "tap" ? <button type="button" tabIndex={-1} onClick={() => onSeek(line.start, number)} aria-label={`Play from ${clock(line.start)}`} aria-describedby={veiled ? undefined : `${id}-${number}`}>{clock(line.start)}</button>
         : time && <time>{clock(line.start)}</time>}
-      <p lang={language} {...(veiled ? veil(() => onLift(number)) : null)} onClick={veiled ? veil(() => onLift(number)).onClick : lookup ? (e) => { const word = nearestWord(e); if (word) onPick(number, Number(word.dataset.index)); } : undefined}>
-        {lookup ? <Words parts={parts} rubies={rubies} picked={picked?.index ?? null} matched={matched} veiled={veiled} onPick={(index, from) => onPick(number, index, from)} /> : line.text}
+      <p id={`${id}-${number}`} lang={language} {...(veiled ? veil(() => onLift(number), true) : null)} onClick={veiled ? veil(() => onLift(number)).onClick : lookup ? (e) => { const word = nearestWord(e); if (word) onPick(number, Number(word.dataset.index)); } : undefined}>
+        {lookup ? <Words parts={parts} rubies={rubies} picked={picked?.index ?? null} matched={matched} veiled={veiled} inList onPick={(index, from) => onPick(number, index, from)} /> : line.text}
       </p>
     </li>
   );
@@ -57,7 +60,7 @@ const TranscriptLine = memo(function TranscriptLine({ line, rubies, number, time
 /** All the lines, which can be more than a thousand. The page around them is drawn again four times a second while the video plays, and what is on screen here changes only with the line that is said. */
 const Lines = memo(function Lines({ lines, rubies, current, repeated, covers, picked, matched, looking, ...same }: {
   lines: Line[]; rubies: Ruby[][] | null; current: number; repeated: number; covers: (line: number) => boolean; picked: Picked | null; matched: [number, number] | null; looking: boolean;
-} & Pick<ComponentProps<typeof TranscriptLine>, "time" | "segmenter" | "marker" | "lookup" | "language" | "onSeek" | "onGoOn" | "onLift" | "onPick">) {
+} & Pick<ComponentProps<typeof TranscriptLine>, "id" | "time" | "segmenter" | "marker" | "lookup" | "language" | "onSeek" | "onGoOn" | "onLift" | "onPick">) {
   return lines.map((l, i) => {
     const open = picked?.line === i;
     return <TranscriptLine key={i} {...same} line={l} rubies={rubies?.[i]} number={i} current={i === current} repeats={i === repeated} veiled={covers(i)} picked={open ? picked : null} matched={open ? matched : null} looking={open && looking} />;
@@ -261,6 +264,8 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
     moved.current = false;
   }, [current, picked, showing, said]);
   const hold = () => { touched.current = Date.now(); };
+  const id = useId();
+  useWordKeys(list, Boolean(lines), hold);
 
   useLayoutEffect(restore, [restore, text.size, furigana.rubies]);
 
@@ -438,9 +443,9 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
           </span>
         </div>
         {lines === undefined ? <Filling label={song ? "Getting the lyrics" : "Getting the transcript"} /> : lines === null ? <div style={{ padding: "4px 8px 8px" }}><Quiet>{missing(() => setMenu("options"))}</Quiet></div> : (
-          <ul ref={list} className="transcript" data-untimed={!timed || undefined} style={{ position: "relative", "--size": `${text.size}px`, "--time": (lines.at(-1)?.start ?? 0) < 3600 ? "40px" : "52px" } as React.CSSProperties} onTouchMove={hold} onWheel={hold}>
+          <ul ref={list} className="transcript" tabIndex={0} aria-label={song ? "Lyrics" : "Transcript"} aria-description={canLookUp ? KEYS : undefined} data-untimed={!timed || undefined} style={{ position: "relative", "--size": `${text.size}px`, "--time": (lines.at(-1)?.start ?? 0) < 3600 ? "40px" : "52px" } as React.CSSProperties} onTouchMove={hold} onWheel={hold}>
             <Lines
-              lines={lines} rubies={furigana.rubies} current={current} repeated={after.mode === "repeat" ? after.line : -1} covers={veiled.covers} picked={picked} matched={matched} looking={looking}
+              id={id} lines={lines} rubies={furigana.rubies} current={current} repeated={after.mode === "repeat" ? after.line : -1} covers={veiled.covers} picked={picked} matched={matched} looking={looking}
               time={timed ? (jumps ? "tap" : "read") : null} segmenter={segmenter} marker={marker} lookup={canLookUp} language={language} onSeek={seek} onGoOn={goOn} onLift={veiled.lift} onPick={pick}
             />
           </ul>

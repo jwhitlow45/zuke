@@ -25,7 +25,7 @@ function joined(parts: Part[], rubies: Ruby[] | undefined): Part[] {
   }, []);
 }
 
-/** A part of a line with the small kana over its kanji. */
+/** A part of a line with the small kana over its kanji. A screen reader would say both, one after the other. */
 export function read({ text, index }: Pick<Part, "text" | "index">, rubies: Ruby[] | undefined): ReactNode {
   const over = rubies?.filter(([at, length]) => at >= index && at + length <= index + text.length);
   if (!over?.length) return text;
@@ -33,7 +33,7 @@ export function read({ text, index }: Pick<Part, "text" | "index">, rubies: Ruby
   const shown = over.flatMap(([at, length, kana]) => {
     const [from, to] = [at - index, at - index + length], plain = text.slice(done, from);
     done = to;
-    return [plain, <ruby key={at}>{text.slice(from, to)}<rt>{kana}</rt></ruby>];
+    return [plain, <ruby key={at}>{text.slice(from, to)}<rt aria-hidden>{kana}</rt></ruby>];
   });
   return <>{shown}{text.slice(done)}</>;
 }
@@ -93,11 +93,15 @@ export function useParts(text: string, rubies: Ruby[] | undefined, language: str
  * the part of the line the dictionary matched from the word picked, which is
  * often more or less than the browser takes for one word: どうしたの against どうし.
  */
-export function Words({ parts, rubies, picked, matched, veiled = false, onPick }: { parts: ReturnType<Marker>; rubies: Ruby[] | undefined; picked: number | null; matched: [number, number] | null; veiled?: boolean; onPick: PickWord }) {
+export function Words({ parts, rubies, picked, matched, veiled = false, inList = false, onPick }: {
+  parts: ReturnType<Marker>; rubies: Ruby[] | undefined; picked: number | null; matched: [number, number] | null; veiled?: boolean; onPick: PickWord;
+  /** Among other lines, where the arrow keys go from word to word. See wordKeys.ts. */
+  inList?: boolean;
+}) {
   const active = (p: Part) => picked !== null && (matched ? p.index >= matched[0] && p.index < matched[1] : p.index === picked);
   return pieces(parts, picked, matched).map((p) =>
     p.isWord ? (
-      <span key={p.index} role={veiled ? undefined : "button"} tabIndex={veiled ? undefined : 0} className="word" data-saved={p.saved || undefined} data-index={p.index} data-active={active(p)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(p.index, e.currentTarget); } }}>
+      <span key={p.index} role={veiled ? undefined : "button"} tabIndex={veiled ? undefined : inList ? -1 : 0} className="word" data-saved={p.saved || undefined} data-index={p.index} data-active={active(p)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(p.index, e.currentTarget); } }}>
         {read(p, rubies)}
       </span>
     ) : (

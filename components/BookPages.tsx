@@ -44,8 +44,8 @@ function useRoom(box: RefObject<HTMLElement | null>, ruler: RefObject<HTMLElemen
   return { ...room, open };
 }
 
-export function BookPages({ book, lines, pictures, title, rightToLeft, start, bubble, onBubble, onPage, screen, handle, ruler }: {
-  book: string; lines: BookLine[]; pictures: Pictures; title: string; rightToLeft: boolean; start: number;
+export function BookPages({ book, lines, pictures, title, language, rightToLeft, start, bubble, onBubble, onPage, screen, handle, ruler }: {
+  book: string; lines: BookLine[]; pictures: Pictures; title: string; language: string; rightToLeft: boolean; start: number;
   /** The one that is open, by the number of its line. */
   bubble: number | null; onBubble: (line: number | null) => void;
   onPage: (pages: number[]) => void;
@@ -184,7 +184,7 @@ export function BookPages({ book, lines, pictures, title, rightToLeft, start, bu
                     const [left, top, right, bottom] = lines[n]!.box!;
                     return (
                       <button
-                        key={n} type="button" className="bubble" data-bubble={n} aria-pressed={bubble === n} tabIndex={index === at ? 0 : -1} aria-label={lines[n]!.text}
+                        key={n} type="button" className="bubble" data-bubble={n} aria-pressed={bubble === n} tabIndex={index === at ? 0 : -1} lang={language} aria-label={lines[n]!.text}
                         style={{ left: `${left * 100}%`, top: `${top * 100}%`, width: `${(right - left) * 100}%`, height: `${(bottom - top) * 100}%` }}
                       />
                     );

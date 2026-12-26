@@ -375,6 +375,7 @@ div:has(~ .beneath) > .update, .shell:has(.book) .update { display: none; }
   animation-timeline: scroll(self x);
 }
 /* Inside the edge here too, where a row that scrolls would cut it off. */
+:is(.line > button, .scroll-x, .scroll-table, .transcript):focus-visible { outline-offset: -2px; }
 .scroll-x > :is(.preset, .shortcut, .token):focus-visible, .vessels.row .vessel:has(:focus-visible) { outline-offset: -4px; }
 .tiles.row { padding: 4px; margin: -4px; }
 .chips { display: flex; gap: 8px; }
@@ -1413,6 +1414,8 @@ button[aria-expanded="true"] > .row-mark { rotate: 180deg; }
   }
   /* Rows close together share the gap between them. Any more, and one would take the taps meant for the next. */
   .place-row::after, .tap-row::after { content: ""; position: absolute; inset: -2px 0; }
+  .line > button { position: relative; }
+  .line > button::after { content: ""; position: absolute; inset: -5px -4px -5px 0; }
   .segmented > button { min-height: 38px; }
   /* Two icons, which always fit, so nothing has to scroll here. */
   .time-chart .segmented { overflow: visible; }

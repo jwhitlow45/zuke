@@ -194,12 +194,12 @@ export function Book({ book, first, asked, languages }: { book: OpenBook; first:
       <Card style={{ padding: 0, borderWidth: "var(--border)", borderRadius: "var(--round)", overflow: "hidden" }}>
         {trouble && <div style={{ padding: "0 14px 8px" }}><Notice tone="error">{trouble.message} <button type="button" className="link" onClick={() => void turnTo(trouble.to)}>Try{"\u00a0"}again</button></Notice></div>}
         {manga ? (
-          <BookPages key={book.id} book={book.id} lines={lines} pictures={book.pictures} title={book.title} rightToLeft={rightToLeft} start={asked !== null ? (lines[asked]?.page ?? 0) : start.place} bubble={bubble} onBubble={onBubble} onPage={setPages} screen={screen} handle={pagesHandle} ruler={ruler} />
+          <BookPages key={book.id} book={book.id} lines={lines} pictures={book.pictures} title={book.title} language={language} rightToLeft={rightToLeft} start={asked !== null ? (lines[asked]?.page ?? 0) : start.place} bubble={bubble} onBubble={onBubble} onPage={setPages} screen={screen} handle={pagesHandle} ruler={ruler} />
         ) : (
           <BookText
             key={chapter.number} chapter={chapter.number} lines={lines} rubies={rubies} size={text.size} chosen={{ picked, matched, looking }} screen={screen} list={list} handle={textHandle} start={start} drawing={drawing}
             after={
-              <footer className="book-end">
+              <footer lang="en" className="book-end">
                 {next ? (
                   <>
                     <button type="button" className="button" onClick={() => { setVisiting(false); void turnTo({ chapter: chapter.number + 1, place: 0 }); }}>Next chapter</button>
