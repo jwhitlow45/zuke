@@ -41,6 +41,9 @@ const failures = new Map<string, number>();
 const MAX_BACKOFF_SECONDS = 300;
 const waitAfter = (failed: number) => Math.min(MAX_BACKOFF_SECONDS, 15 * 2 ** Math.min(failed, 6));
 
+/** A pause of this length is more than an update of Zuke or a restart of the media server, and somebody may have watched something meanwhile. */
+const MISSED_AFTER = "10 minutes";
+
 type Due = Connection & { secret: never; last_polled_at: Date | null; created_at: Date };
 const running = new Set<string>();
 
@@ -72,8 +75,12 @@ async function poll(row: Due) {
       for (const { entry, onDuplicate } of result.entries ?? []) await insertEntry(db, connection.user_id, entry, onDuplicate);
       for (const play of result.played ?? []) if (!(await alreadyHeard(db, connection, play))) await insertEntry(db, connection.user_id, play.entry);
       if (result.gone?.length) await db.query("DELETE FROM entries WHERE user_id = $1 AND external_id = ANY($2::text[])", [connection.user_id, result.gone]);
-      await db.query("UPDATE connections SET last_polled_at = now(), last_ok_at = now(), last_error = $5, state = state || COALESCE($2::jsonb, '{}'), secret = COALESCE($3, secret), name = COALESCE($4, name) WHERE id = $1", [
-        connection.id, result.state ? JSON.stringify(result.state) : null, secret, result.name?.trim().slice(0, 80) || null, pastTrouble.get(connection.id)?.message ?? null,
+      await db.query(
+        `UPDATE connections SET last_polled_at = now(), last_ok_at = now(), last_error = $5, secret = COALESCE($3, secret), name = COALESCE($4, name),
+           state = state || COALESCE($2::jsonb, '{}') || CASE WHEN $6 AND last_ok_at < now() - $7::interval
+             THEN jsonb_build_object('missed', jsonb_build_object('since', COALESCE(state->'missed'->'since', to_jsonb(last_ok_at)), 'before', now(), 'cursor', NULL)) ELSE '{}' END
+         WHERE id = $1`, [
+        connection.id, result.state ? JSON.stringify(result.state) : null, secret, result.name?.trim().slice(0, 80) || null, pastTrouble.get(connection.id)?.message ?? null, Boolean(SOURCES[connection.type]!.history), MISSED_AFTER,
       ]);
       return true;
     });
@@ -101,6 +108,7 @@ async function readPast(row: Due, connection: Connection, context: PollContext) 
   if (readingPast.has(row.id) || (trouble && performance.now() < trouble.retryAt)) return;
   readingPast.add(row.id);
   try {
+    await readMissed(connection, context);
     await readHistory(row, connection, context);
     if (pastTrouble.delete(row.id)) log(`${row.type} "${row.name}" can read the past again`);
   } catch (err) {
@@ -141,6 +149,28 @@ async function readHistory(row: Due, connection: Connection, context: PollContex
     const next: HistoryState = { ...state, found, cursor: page.cursor, done: page.cursor === null };
     await db.query("UPDATE connections SET state = jsonb_set(state, '{history}', $2) WHERE id = $1", [connection.id, JSON.stringify(next)]);
     if (next.done) log(`${connection.type} "${connection.name}": ${found} from before it was connected`);
+  });
+}
+
+type Missed = { since: string; before: string; cursor: unknown };
+
+/** What was watched while Zuke was off or could not reach the server, from the server's own history. A page after each poll here too. */
+async function readMissed(connection: Connection, context: PollContext) {
+  const missed = (await query<{ missed: Missed | null }>("SELECT state->'missed' AS missed FROM connections WHERE id = $1", [connection.id]))[0]?.missed;
+  if (!missed) return;
+  const page = await SOURCES[connection.type]!.history!(connection, context, { since: new Date(missed.since), before: new Date(missed.before), cursor: missed.cursor });
+  await transaction(async (db) => {
+    const now = (await db.query<{ config: unknown; missed: Missed | null }>("SELECT config, state->'missed' AS missed FROM connections WHERE id = $1 FOR UPDATE", [connection.id])).rows[0];
+    if (!now || !isDeepStrictEqual([now.config, now.missed], [connection.config, missed])) return;
+    let found = 0;
+    for (const entry of page.entries) {
+      // A server calls something watched shortly before its end. What still plays is counted as it plays.
+      if ((await db.query("SELECT 1 FROM live_sessions WHERE connection_id = $1 AND item->'mediaRef' = $2::jsonb", [connection.id, JSON.stringify(entry.media_ref ?? null)])).rowCount) continue;
+      if (await mediaAlreadyLogged(db, connection.user_id, entry)) continue;
+      if (await insertEntry(db, connection.user_id, entry)) found++;
+    }
+    await db.query("UPDATE connections SET state = CASE WHEN $2::jsonb = 'null' THEN state - 'missed' ELSE jsonb_set(state, '{missed,cursor}', $2) END WHERE id = $1", [connection.id, JSON.stringify(page.cursor)]);
+    if (found) log(`${connection.type} "${connection.name}": ${found} from while it could not be reached`);
   });
 }
 
@@ -298,7 +328,7 @@ async function main() {
   // until the first goes away.
   const lock = await pool().connect();
   await lock.query("SELECT pg_advisory_lock(7285002)");
-  // Losing this connection loses the lock, so stop and let Docker start again.
+  // Losing this connection loses the lock, so stop and let Docker or the desktop app start again.
   lock.on("error", () => process.exit(1));
   log("worker started");
   void every(5, "polling", pollDue);

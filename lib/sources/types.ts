@@ -279,7 +279,7 @@ export type Source = {
   prepare?(connection: Connection): Promise<{ config: Record<string, unknown>; secret: string }>;
   test(connection: Connection): Promise<Discovery>;
   poll(connection: Connection, context: PollContext): Promise<PollResult>;
-  /** Reads what was played before the connection was made, newest first, a page at a time. */
+  /** Reads what was played before the connection was made, or while Zuke could not look, newest first, a page at a time. */
   history?(connection: Connection, context: PollContext, request: HistoryRequest): Promise<HistoryPage>;
   /**
    * Adds one saved word as a flashcard, and says what the app calls it. Null when somebody else's card was there already.

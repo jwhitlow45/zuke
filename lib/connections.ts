@@ -234,15 +234,17 @@ export async function finishSignIn(actor: Actor, state: string, code: string): P
 export async function updateConnection(actor: Actor, id: string, input: ConnectionInput & { enabled?: unknown }): Promise<void> {
   const existing = await loadConnection(actor, id);
   if (typeof input.enabled === "boolean") {
-    await query("UPDATE connections SET enabled = $2, last_error = NULL WHERE id = $1", [id, input.enabled]);
+    // What was watched during a pause is not looked up afterwards, unlike what was watched while Zuke was off.
+    await query("UPDATE connections SET enabled = $2, last_error = NULL, last_ok_at = CASE WHEN $2 AND NOT enabled THEN NULL ELSE last_ok_at END WHERE id = $1", [id, input.enabled]);
   }
   if (CATALOG.find((e) => e.type === existing.type)?.signIn && input.secret) throw new InvalidInput("Sign in again to change that.");
   if (input.config || input.secret || input.name) {
     const next = await draft(actor, input, existing);
     await query(
       `UPDATE connections SET name = $2, config = $3, secret = $4, allow_private = $5, last_polled_at = NULL, last_error = NULL,
-         state = CASE WHEN COALESCE(config->>'history', '') IS DISTINCT FROM COALESCE($3::jsonb->>'history', '')
-                        OR COALESCE(config->>'account', '') IS DISTINCT FROM COALESCE($3::jsonb->>'account', '') THEN state - 'history' ELSE state END WHERE id = $1`,
+         state = CASE WHEN COALESCE(config->>'account', '') IS DISTINCT FROM COALESCE($3::jsonb->>'account', '') THEN state - 'history' - 'missed'
+                      WHEN COALESCE(config->>'history', '') IS DISTINCT FROM COALESCE($3::jsonb->>'history', '') THEN state - 'history' ELSE state END,
+         last_ok_at = CASE WHEN COALESCE(config->>'account', '') IS DISTINCT FROM COALESCE($3::jsonb->>'account', '') THEN NULL ELSE last_ok_at END WHERE id = $1`,
       [id, next.name, JSON.stringify(next.config), next.secret ? encrypt(next.secret) : null, next.allow_private],
     );
     // What the app refused was put down to these settings, such as a note type without a field for the word.
