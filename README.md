@@ -32,7 +32,7 @@ It watches what you play on Plex, Jellyfin, Emby, Spotify, the YouTube app on yo
 - **Watch inside Zuke.** Play YouTube, or your own Plex, Jellyfin, and Emby library, beside a transcript that follows along. Tap a word to look it up. For Japanese, the ending is explained piece by piece, and a table has the word's other forms. A particle shows the meaning it has in the sentence first, where the grammar settles it. The video plays on in a corner while you use the rest of Zuke. Songs that play in Spotify show their lyrics the same way.
 - **Read inside Zuke.** Add novels as EPUB or plain text, and manga with the text Mokuro found in it. The same taps look words up, and the time and characters you read log themselves.
 - **Save words with their sentence**, send them to Anki, jpdb, or Mochi, and manage the decks there. A card in Anki or Mochi also explains the form the word has in that sentence, such as how it is conjugated. From your own Plex, Jellyfin, or Emby, it has the audio of the sentence too.
-- **Study flashcards inside Zuke.** Answer what is due in Anki, jpdb, and WaniKani, on their own schedule, and tap the words on a card to look them up.
+- **Study flashcards inside Zuke.** Answer what is due in Anki, jpdb, and WaniKani, on their own schedule, or go beyond it with custom study, and tap the words on a card to look them up.
 - **Several people**, with two-factor codes for servers open to the internet.
 
 ## Start
