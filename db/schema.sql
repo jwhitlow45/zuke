@@ -608,6 +608,25 @@ ALTER TABLE word_deliveries ADD COLUMN IF NOT EXISTS with_audio BOOLEAN;
 -- Whether the word has a form in its sentence for the card to explain. Null until somebody looked.
 ALTER TABLE word_deliveries ADD COLUMN IF NOT EXISTS with_form BOOLEAN;
 
+-- ------------------------------------------------------------------- saved
+-- Videos and YouTube playlists somebody keeps on the Library page.
+CREATE TABLE IF NOT EXISTS saved (
+  user_id       UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  -- youtube:<video>, media:<connection>:<item>, or playlist:<YouTube's id>
+  item          TEXT        NOT NULL,
+  -- The server a video is on. Without it there is nothing left to open.
+  connection_id UUID        REFERENCES connections(id) ON DELETE CASCADE,
+  title         TEXT        NOT NULL,
+  -- The channel or the show.
+  series        TEXT,
+  seconds       INTEGER,
+  -- What was in a playlist when it was last looked at, for when YouTube does not say.
+  videos        JSONB,
+  looked_at     TIMESTAMPTZ,
+  saved_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, item)
+);
+
 -- ------------------------------------------------- voice recordings on cards
 -- Decks whose cards get a recording of their word. One inside another follows it until it is changed itself.
 CREATE TABLE IF NOT EXISTS recorded_decks (

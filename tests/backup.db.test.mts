@@ -60,6 +60,7 @@ async function fill() {
   await query("INSERT INTO card_recordings (connection_id, card, deck, state, says, seen) VALUES ($1, '7', '1', 'added', $2, 'x')", [plex!.id, [JSON.stringify(["ja", "漬物", "つけもの", "", 1]), NASTY]]);
   const [book] = await query<{ id: string }>("INSERT INTO books (user_id, kind, title, language, pictures, chapter, place, progress, read_at) VALUES ($1, 'text', $2, 'ja', '[[600, 800]]', 1, 7, 0.25, now()) RETURNING id", [ada, NASTY]);
   await query("INSERT INTO book_chapters (media_key, book_id, number, title, lines, letters, read) VALUES ('book:' || $1::uuid || ':0', $1::uuid, 0, $2, $3, 3, '{[0,4),[6,8)}')", [book!.id, NASTY, JSON.stringify([{ text: "漢字\t\\N", rubies: [[0, 2, "かんじ"]] }, { text: "", picture: 0 }])]);
+  await query("INSERT INTO saved (user_id, item, title, videos, looked_at) VALUES ($1, 'playlist:PLtest0000001', $2, $3, now())", [ada, NASTY, JSON.stringify([{ id: "a", title: NASTY.replace("\u0001", "") }])]);
   return { ada, ben: other!.id };
 }
 

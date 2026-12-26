@@ -188,16 +188,17 @@ export function videoItem(video: Video, subtitleLanguage: string | null = null):
   };
 }
 
-export type Playlist = { id: string; title: string; videos: { id: string; title: string; seconds: number | null }[] };
+export type Playlist = { id: string; title: string; channel: string | null; videos: { id: string; title: string; channel: string | null; seconds: number | null }[] };
 
-/** Lists a public or unlisted playlist. yt-dlp needs no API key and is in the Docker image. */
-export async function lookupPlaylist(id: string): Promise<Playlist> {
-  const out = await ytDlp(["--flat-playlist", "-J", "--", `https://www.youtube.com/playlist?list=${id}`]);
-  const list = JSON.parse(out) as { title?: string; entries?: { id: string; title?: string; duration?: number }[] };
+/** Lists a public or unlisted playlist, or its first `most` videos. yt-dlp needs no API key and is in the Docker image. */
+export async function lookupPlaylist(id: string, most?: number): Promise<Playlist> {
+  const out = await ytDlp(["--flat-playlist", "-J", ...(most ? ["--playlist-end", String(most)] : []), "--", `https://www.youtube.com/playlist?list=${id}`]);
+  const list = JSON.parse(out) as { title?: string; channel?: string; entries?: { id: string; title?: string; channel?: string; duration?: number }[] };
   return {
     id,
     title: list.title ?? "Playlist",
-    videos: (list.entries ?? []).filter((e) => VIDEO_ID.test(e.id)).map((e) => ({ id: e.id, title: e.title ?? "Untitled", seconds: e.duration ?? null })),
+    channel: list.channel ?? null,
+    videos: (list.entries ?? []).filter((e) => VIDEO_ID.test(e.id)).map((e) => ({ id: e.id, title: e.title ?? "Untitled", channel: e.channel ?? null, seconds: e.duration ?? null })),
   };
 }
 

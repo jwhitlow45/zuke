@@ -1,6 +1,10 @@
 /** Reads the ids out of any kind of YouTube link. No server code, so the browser can import it. */
 
 export const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+/** Watch later ("WL") and liked videos ("LL") are shorter, and nobody but their owner can see those. */
+export const PLAYLIST_ID = /^[A-Za-z0-9_-]{10,64}$/;
+/** Mixes, which YouTube makes up anew for each viewer. Those of YouTube Music ("RDCLAK") are the same for everybody. */
+const MIX = /^RD(?!CLAK)/;
 const YOUTUBE_HOSTS = new Set(["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "www.youtube-nocookie.com"]);
 
 export function youtubeIds(address: string): { video: string | null; playlist: string | null } | null {
@@ -18,7 +22,7 @@ export function youtubeIds(address: string): { video: string | null; playlist: s
   return {
     // Followed by whatever else the link was written into, such as a full stop.
     video: /^[A-Za-z0-9_-]{11}(?![A-Za-z0-9_-])/.exec(candidate ?? "")?.[0] ?? null,
-    playlist: list && /^[A-Za-z0-9_-]{10,64}$/.test(list) ? list : null,
+    playlist: list && PLAYLIST_ID.test(list) ? list : null,
   };
 }
 
@@ -46,13 +50,14 @@ export function findLink(text: string): string | null {
   return bare ? `https://${bare}` : null;
 }
 
-/** Where in Zuke a shared link opens. Anything that is not a video here can still be logged. */
+/** Where in Zuke a shared link opens. Anything that is no video or playlist here can still be logged. */
 export function pageForLink(shared: string): string {
   const link = findLink(shared);
   if (!link) return "/watch";
-  const video = youtubeIds(link)?.video;
-  if (!video) return `/log?url=${encodeURIComponent(link)}`;
+  const ids = youtubeIds(link), video = ids?.video;
+  const list = ids?.playlist && !MIX.test(ids.playlist) ? ids.playlist : null;
+  if (!video) return list ? `/watch?list=${list}` : `/log?url=${encodeURIComponent(link)}`;
   const params = new URL(link).searchParams;
   const start = startSeconds(params.get("t") ?? params.get("start"));
-  return `/watch?v=${video}${start ? `&t=${start}` : ""}`;
+  return `/watch?v=${video}${list ? `&list=${list}` : ""}${start ? `&t=${start}` : ""}`;
 }

@@ -3,6 +3,7 @@
 Videos, songs, and books open on the Library page, with words you can tap.
 
 - [Transcripts](#transcripts)
+- [Playlists and saved videos](#playlists-and-saved-videos)
 - [Lyrics](#lyrics)
 - [Books and manga](#books-and-manga)
 - [Sound on a locked iPhone](#sound-on-a-locked-iphone)
@@ -19,6 +20,14 @@ On a computer, drag the bar between the video and the transcript to give one of 
 For Japanese, the ring shows how many of the words said you know, in percent. Tap it for the ones you do not, the most frequent first, and mark or save them there. Zuke knows a word from Anki or Mochi once its card has 3 days between reviews, from WaniKani at Guru, from jpdb once it is known there, and from you when you tick it. Furigana can be left off the words you know.
 
 Saved words opens from the number of words at the top of the Library page. Tap a word there to find every other time it was said in what you watched, each a tap away from playing. For that, Zuke gets the transcripts of videos you watched elsewhere too, one YouTube video every few minutes so that YouTube does not turn it away. Pictures on the Library page show how much of a video you know.
+
+## Playlists and saved videos
+
+Paste the link to a YouTube playlist on the Library page to open it. When one of its videos ends, the next one starts, also while it plays in the corner of another page. A link to a video that names its playlist works the same way. The page of the playlist shows what you have watched, which is when at least 80% of a video is in your log, and which one is next. Videos whose owner does not let them play on other sites are skipped.
+
+The bookmark on the page of a playlist, or of a video from YouTube, Plex, Jellyfin, or Emby, keeps it under Saved on the Library page. A saved playlist opens even while YouTube does not answer, as it was when Zuke last looked at it.
+
+The playlist has to be public or unlisted. YouTube shows Watch later and liked videos to nobody but you, and makes up its mixes anew for each viewer. Zuke opens the first 1,000 videos of a playlist.
 
 ## Lyrics
 

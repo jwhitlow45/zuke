@@ -46,6 +46,7 @@ The name means "pickled", as in 日本語漬け (*nihongo-zuke*): steeped in Jap
 ### Watch, listen, and read
 
 - **Transcripts** that follow along beside YouTube videos and your own Plex, Jellyfin, and Emby library, with furigana, lines that stay blurred until you tap them, and a pause or repeat after each line.
+- **YouTube playlists** that go on from one video to the next, and videos saved for later.
 - **Lyrics** that follow the song playing in Spotify.
 - **Novels and manga**, as EPUB, plain text, or manga with the text [Mokuro](https://github.com/kha-white/mokuro) found in it. The time and the characters you read log themselves.
 

@@ -2,6 +2,8 @@ import type { User } from "./auth";
 import { countViewing, InvalidInput, languageContext, type Counted } from "./entries";
 import { languageName, normalizeLanguage } from "./languages";
 import { recordPlayback, type Report } from "./media";
+import { explainError } from "./net";
+import { isSaved } from "./saved";
 import { lookupVideo, namedVideo, videoUrl, YoutubeRefused, type Video } from "./youtube";
 
 /**
@@ -42,6 +44,33 @@ async function playing(id: string): Promise<Video | null> {
     turnedAway.set(id, { video, until: Date.now() + TURNED_AWAY_MS });
     return video;
   });
+}
+
+/** What a page needs to play a video from YouTube. */
+export type Playable = {
+  id: string; title: string; channel: string; seconds: number;
+  /** What its transcript is asked for in. */
+  language: string;
+  /** Filed under music, so that its transcript can be the words of a song. */
+  music: boolean;
+  /** Whether time spent on it counts. */
+  tracked: boolean;
+  saved: boolean;
+};
+
+/** `refused` is when YouTube did not say everything, so that asking again can work. */
+export async function openVideo(user: User, id: string): Promise<{ video: Playable | null; refused: boolean }> {
+  let refused = false;
+  const video = await lookupVideo(id).catch((err: unknown) => {
+    console.warn(`YouTube video ${id}: ${explainError(err)}`);
+    refused = true;
+    return namedVideo(id).catch(() => null);
+  });
+  if (!video) return { video, refused };
+  const languages = user.languages.map((l) => l.language);
+  const language = video.language ?? video.likelyLanguage ?? languages[0]!;
+  const { title, channel, seconds, music = false } = video;
+  return { video: { id, title, channel, seconds, language, music, tracked: languages.includes(language), saved: await isSaved(user.id, `youtube:${id}`) }, refused };
 }
 
 async function recordYouTube(user: User, { session, started, seconds }: Report, input: Record<string, unknown>): Promise<Counted> {

@@ -57,6 +57,8 @@ export const ICON = {
   deck: "M4.5 9.5h15v10h-15zM6.5 6.5h11M8.5 3.5h7",
   /** More cards than there would be. */
   moreCards: "M4.5 9.5h15v10h-15zM6.5 6.5h11M8.5 3.5h7M12 12v5M9.5 14.5h5",
+  /** Several videos one after another: lines, and something to play. */
+  playlist: "M4 6.5h16M4 12h8M4 17.5h8M15.5 11.5v8l5.5-4z",
   words: "M5 4.5h14v15H5zM8.5 9h7M8.5 12.5h7M8.5 16h4",
   /** The chapters of a book, one under another. */
   contents: "M4.5 6.5h.01M9 6.5h11M4.5 12h.01M9 12h11M4.5 17.5h.01M9 17.5h11",

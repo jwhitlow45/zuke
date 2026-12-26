@@ -74,6 +74,8 @@ type Options = {
   setPlaying: (playing: boolean) => void;
   /** Starts the video itself again. */
   resume: () => void;
+  /** At the end of the sound: goes on to what comes after it, and gives the address of that. Null when nothing does. */
+  next?: () => string | null;
 };
 
 /**
@@ -98,7 +100,16 @@ export function useLockedSound(screen: Screen, options: Options) {
       const { signal } = (listening.current = new AbortController());
       const says = (playing: boolean) => () => { if (alone.current) latest.current.setPlaying(playing); };
       el.addEventListener("playing", says(true), { signal });
-      for (const event of ["pause", "waiting", "ended", "error"]) el.addEventListener(event, says(false), { signal });
+      for (const event of ["pause", "waiting", "error"]) el.addEventListener(event, says(false), { signal });
+      el.addEventListener("ended", () => {
+        if (!alone.current) return;
+        const source = latest.current.next?.();
+        if (!source) return latest.current.setPlaying(false);
+        // In this event, the last moment at which a locked iPhone lets another sound start.
+        alone.current = { at: 0 };
+        el.src = source;
+        void el.play().catch(() => latest.current.setPlaying(false));
+      }, { signal });
       // The stream names the second to start at, but Safari starts at the beginning of the piece that has it.
       el.addEventListener("loadedmetadata", () => { if (alone.current && Math.abs(el.currentTime - alone.current.at) > 0.3) el.currentTime = alone.current.at; }, { signal });
       el.addEventListener("timeupdate", () => { if (alone.current && el.readyState) alone.current.at = el.currentTime; }, { signal });

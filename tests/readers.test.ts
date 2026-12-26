@@ -157,6 +157,16 @@ describe("YouTube", () => {
     assert.equal(pageForLink("notyoutube.com/x"), "/watch");
     for (const [value, seconds] of [["90", 90], ["90s", 90], ["1h2m3s", 3723], ["", 0], [null, 0], ["soon", 0]] as const) assert.equal(startSeconds(value), seconds);
   });
+  it("opens playlists, and videos as part of theirs, but not what only one person can see", () => {
+    const list = "PLBCF2DAC6FFB574DE";
+    assert.equal(pageForLink(`https://www.youtube.com/playlist?list=${list}`), `/watch?list=${list}`);
+    assert.equal(pageForLink(`https://www.youtube.com/watch?v=jNQXAC9IVRw&list=${list}&index=3&t=90s`), `/watch?v=jNQXAC9IVRw&list=${list}&t=90`);
+    assert.equal(pageForLink("https://music.youtube.com/playlist?list=RDCLAK5uy_kFQXdnqMaQCVx2wpUM4ZfbsGCDibZtkJk"), "/watch?list=RDCLAK5uy_kFQXdnqMaQCVx2wpUM4ZfbsGCDibZtkJk");
+    for (const mine of ["WL", "LL", "RDjNQXAC9IVRw"]) {
+      assert.equal(pageForLink(`https://www.youtube.com/watch?v=jNQXAC9IVRw&list=${mine}`), "/watch?v=jNQXAC9IVRw", mine);
+      assert.match(pageForLink(`https://www.youtube.com/playlist?list=${mine}`), /^\/log\?url=/, mine);
+    }
+  });
   it("prefers the language YouTube heard over the one the title suggests", () => {
     const page = (captionTracks: object[], title = "日本語のタイトルです") =>
       `var ytInitialPlayerResponse = ${JSON.stringify({ videoDetails: { videoId: "jNQXAC9IVRw", title, author: "Ch", lengthSeconds: "100" }, captions: { playerCaptionsTracklistRenderer: { captionTracks } } })};</script>`;

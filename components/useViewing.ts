@@ -48,7 +48,8 @@ type Options = {
 /** Counts the time a video really plays, logs it, and remembers the place. Shared by every player. */
 export function useViewing(options: Options) {
   const latest = useRef(options);
-  latest.current = options;
+  // Not while drawing: a playlist goes on to its next video in here, and the last words about the one before are said after that.
+  useLayoutEffect(() => { latest.current = options; });
   const { id, startAt } = options;
   const router = useRouter();
   const where = useWhere();
@@ -75,6 +76,8 @@ export function useViewing(options: Options) {
     const position = startAt || known;
     viewing.current = { session: again ? left.session : newSession(), started: again ? left.started : Date.now(), position, played: again ? left.played : 0, at: Date.now(), saved: 0, sent: position };
     setPosition(position);
+    setSeconds(Math.floor(viewing.current.played));
+    setUntracked(null);
     // Kept from the moment it opens, so leaving before pressing play comes back here too.
     keep();
     markOpen(id);

@@ -17,6 +17,7 @@ import { placeIn } from "../places";
 import { Share, useShares } from "../shares";
 import { PlayerControls } from "../PlayerControls";
 import { Reader } from "../Reader";
+import { SaveTool } from "../SaveTool";
 import { SubtitleOptions } from "../SubtitleOptions";
 import { ICON } from "../Icon";
 import { Action, Tool } from "../Tools";
@@ -187,7 +188,7 @@ const PATIENCE = { playing: 10, jumping: 30, starting: 60 };
 /** Longer without a word from this page, and a server drops the stream. */
 const ASLEEP = 2 * 60_000;
 
-export function LibraryWatch({ connection, viewing, startAt }: { connection: string; viewing: Viewing; startAt: number }) {
+export function LibraryWatch({ connection, viewing, saved, startAt }: { connection: string; viewing: Viewing; saved: boolean; startAt: number }) {
   const { item, audio, next } = viewing;
   const id = `${connection}:${item.id}`;
   // The audio it was last watched with. Read while drawing, which is safe because the stage only exists in the browser.
@@ -436,6 +437,7 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
             <Back href={item.show ? `/watch?c=${connection}&show=${item.show}` : "/watch"} />
             <h1 className="clamp" title={name} style={{ fontSize: 17, overflowWrap: "anywhere", flex: 1 }}>{item.title}</h1>
             {next && <Action after={ICON.forward} href={link(connection, next)} title={next.title} style={{ marginLeft: 12 }}>Next</Action>}
+            <SaveTool item={`media:${connection}:${item.id}`} saved={saved} title={item.title} series={item.series} seconds={item.seconds} />
           </div>
           <div className="under-title">
             {audio.length > 1 ? (

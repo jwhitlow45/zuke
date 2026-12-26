@@ -25,7 +25,7 @@ import { explainError } from "@/lib/net";
 import { lookupLink } from "@/lib/links";
 import { applySubtitles, browse, joinStream, mediaTranscript, picture, resetSubtitles, shiftSubtitles, startStream, streamPart, subtitleChoices } from "@/lib/media";
 import { placeOf, type Origin } from "@/lib/places";
-import { recordWatching } from "@/lib/player";
+import { openVideo, recordWatching } from "@/lib/player";
 import { isAnkiAction } from "@/lib/sources/ankiServer";
 import { changeRule, changeSubtitleRule, resolve } from "@/lib/review";
 import { clearSessionCookie, clientInfo, currentUser, lookNow, rememberLook, rememberVessel, safeReturn, sessionToken, setSessionCookie, setSsoCookie, takeSsoCookie } from "@/lib/session";
@@ -37,6 +37,7 @@ import { studyBegin, studyDue, studyFile, studyMore, studyOver, studyTurn } from
 import { isTimezone, zonedTime } from "@/lib/time";
 import { furiganaOf } from "@/lib/furigana";
 import { whereSaid } from "@/lib/said";
+import { openPlaylist, save, unsave } from "@/lib/saved";
 import { sayKnown, vocabulary } from "@/lib/vocabulary";
 import { sharesOf } from "@/lib/wanted";
 import { jump, pasteLyrics, resetLyrics, shiftLyrics, songLyrics, songNow, songPlaying, videoTranscript, type Sung } from "@/lib/songs";
@@ -46,6 +47,7 @@ import { chooseAudio, highlightWord, knownWords, listWords, removeWord, saveWord
 import { version } from "@/lib/version";
 import { fromPage, settleSound, wordCard } from "@/lib/wordCard";
 import { lookupPlaylist, videoUrl } from "@/lib/youtube";
+import { PLAYLIST_ID } from "@/lib/youtubeIds";
 import { prepareSound, soundPiece, soundPlaylist } from "@/lib/youtubeSound";
 
 /** Every API route. Each handler validates through lib/, so pages and scripts meet the same rules. */
@@ -219,7 +221,7 @@ async function runImport(kind: string | undefined, req: NextRequest, user: auth.
     case "playlist": {
       const body = await readBody(req);
       const id = String(body.playlist ?? "");
-      if (!/^[A-Za-z0-9_-]{10,64}$/.test(id)) throw new InvalidInput("That is not a playlist.");
+      if (!PLAYLIST_ID.test(id)) throw new InvalidInput("That is not a playlist.");
       const list = await fromOutside(lookupPlaylist(id));
       const now = new Date();
       return json({ queued: await queueVideos(user.id, list.videos.map((v) => ({ url: videoUrl(v.id), title: v.title, occurred_at: now }))) });
@@ -274,6 +276,9 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
     case "song":
       if (id !== "jump") return notFound();
       await fromOutside(jump(user.id, body.to));
+      return ok();
+    case "saved":
+      await save(user.id, body);
       return ok();
     case "shares":
       return json({ shares: await sharesOf(user, body.videos, body.soon) });
@@ -674,6 +679,8 @@ export async function GET(req: NextRequest, { params }: Context) {
         return json({ shelves: await browse(user.id, (search.get("q") ?? "").trim().slice(0, 100)) });
       case "youtube": {
         const [, video = "", what, piece] = route, language = search.get("language") ?? "";
+        if (video === "playlist") return json(await fromOutside(openPlaylist(user.id, what ?? "")));
+        if (what === "about") return json(await openVideo(user, video));
         if (what === "ready") return json(await fromOutside(prepareSound(video, language)));
         if (what === "sound.m3u8") return fromOutside(soundPlaylist(video, language, Number(search.get("from"))));
         if (what === "sound" && piece) return fromOutside(soundPiece(video, language, piece, req.signal));
@@ -813,6 +820,9 @@ export async function DELETE(req: NextRequest, context: Context) {
         return (await query("DELETE FROM api_tokens WHERE id::text = $1 AND user_id = $2 RETURNING id", [id, user.id])).length ? ok() : notFound();
       case "books":
         return (await deleteBook(user.id, id)) ? ok() : notFound();
+      case "saved":
+        await unsave(user.id, id);
+        return ok();
       case "users": {
         requireAdmin(user);
         if (id === user.id) throw new InvalidInput("You cannot delete your own account here.");

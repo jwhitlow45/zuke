@@ -1389,9 +1389,10 @@ button[aria-expanded="true"] > .row-mark { rotate: 180deg; }
 .mark-button[aria-pressed="false"] { color: var(--muted); }
 .mark-button[aria-pressed="true"] { color: color-mix(in srgb, var(--takuan) 80%, var(--text)); }
 .mark-button svg { animation: pop-in .32s var(--spring); }
-.save-button[aria-pressed="true"]:not(.armed) { color: color-mix(in srgb, var(--takuan) 80%, var(--text)); }
-.save-button[aria-pressed="true"]:not(.armed) path { fill: currentColor; }
-.save-button[aria-pressed="true"] svg { animation: pop-in .32s var(--spring); }
+.keep-button { flex: none; }
+:is(.save-button, .keep-button)[aria-pressed="true"]:not(.armed) { color: color-mix(in srgb, var(--takuan) 80%, var(--text)); }
+:is(.save-button, .keep-button)[aria-pressed="true"]:not(.armed) path { fill: currentColor; }
+:is(.save-button, .keep-button)[aria-pressed="true"] svg { animation: pop-in .32s var(--spring); }
 .forms-button[aria-expanded="true"] { background: var(--accent-wash); color: var(--accent); }
 /* Every form of a word, with its endings in color. The type gets smaller with the room there is, as beside a video. */
 .forms { container-type: inline-size; margin: 2px 0 8px; }
