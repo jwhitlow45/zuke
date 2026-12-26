@@ -47,7 +47,7 @@ tailscale serve --bg 3939
 
 Set `APP_URL` in `.env` to the `https://` address it prints, then run `docker compose up -d`.
 
-**Home network**: set `APP_BIND=0.0.0.0` in `.env`, then run `docker compose up -d`.
+**Home network**: set `APP_BIND=0.0.0.0` in `.env`, then run `docker compose up -d`. Zuke is then at `http://`, the address of the machine, and `:3939`, such as `http://192.168.1.20:3939`.
 
 **The internet**: put a reverse proxy with HTTPS in front, and set `APP_URL`, `REQUIRE_MFA=true`, and `TRUST_PROXY=true`.
 
@@ -89,8 +89,8 @@ Each person links their account in Settings, under Signing in, and can then sign
 | --- | --- |
 | On its own | Plex, Jellyfin, Emby, Spotify, YouTube on a TV or console, a YouTube playlist, Audiobookshelf, Anki, Mochi, jpdb, WaniKani |
 | In a desktop browser | YouTube, Netflix, Crunchyroll, Disney+, Prime Video, HIDIVE, Viki, TVer, Niconico, ABEMA, U-NEXT, and any site you add |
-| From a link | YouTube videos and playlists, podcasts, AniList, MyAnimeList, TMDB, Niconico, Twitch, TVer, and most video pages |
-| From a file | YouTube history (Google Takeout), Netflix history, Spotify history, any CSV |
+| From a link | YouTube videos and playlists, podcasts, AniList, MyAnimeList, TMDB (needs a free `TMDB_API_KEY` in `.env`), Niconico, Twitch, TVer, and most video pages |
+| From a file | YouTube history (Google Takeout), Netflix history, Spotify history, or a CSV with the columns `title` and `minutes` |
 | By hand | A timer, one tap for Bunpro, Duolingo, and other study apps, or anything you type |
 | From a script | `POST /api/ingest` with a token from Settings |
 
@@ -99,6 +99,7 @@ Some of these have limits worth knowing:
 - **Plex and Jellyfin** are checked every few seconds while something plays. Pauses do not count.
 - **YouTube on a TV** uses the same unofficial connection as casting from a phone. YouTube could change it at any time. The TV may show that a device connected.
 - **YouTube on a phone** cannot be watched by anyone but YouTube. Share videos to Zuke, or save them to a playlist it follows. Both count the full length of the video.
+- **YouTube can take a server for a bot**, mostly in a data center or behind a VPN. Videos still play in Zuke and count, but transcripts are missing, and links to log are refused. With a `YOUTUBE_API_KEY` from Google in `.env`, links work again. Transcripts come back once YouTube lets the server in.
 - **Anki** needs the [AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on, and answers only while Anki is open on a computer. Reviews done on a phone arrive after syncing. Zuke can also run [Anki on its own server](#anki-without-a-computer).
 - **WaniKani** reports answers but not time, so time is estimated.
 - **jpdb** reports neither. Zuke compares when each word is due, once an hour, and estimates the time. A word counts once per look, however often it came back before it was right.
@@ -117,7 +118,7 @@ docker compose up -d
 
 Then an admin opens Settings, Sources, Anki, and signs in with an AnkiWeb account. The cards download by themselves. If both sides have cards that cannot be merged, Zuke asks which to keep.
 
-- It holds one person's cards, and needs about 250 MB of memory. Set `TZ` in `.env` to your time zone.
+- It holds one person's cards, downloads 360 MB once, and needs about 250 MB of memory. Set `TZ` in `.env` to your time zone.
 - The password goes to Anki once and is stored nowhere. Anki keeps a key for your account, as it does on a computer. [AnkiWeb's terms](https://ankiweb.net/account/terms) allow syncing through Anki itself, which is what this does.
 - No port is published. Anyone who can reach this container can read and delete the cards, so keep it that way.
 - For a sync server of your own, set `ANKI_SYNC_URL` to its address.
@@ -158,7 +159,7 @@ The button with two letters holds the options: text size, furigana over the kanj
 
 For Japanese, the ring shows how many of the words said you know, in percent. Tap it for the ones you do not, the most frequent first, and mark or save them there. Zuke knows a word from Anki or Mochi once its card has 3 days between reviews, from WaniKani at Guru, from jpdb once it is known there, and from you when you tick it. Furigana can be left off the words you know.
 
-Tap a word on the Saved words page to find every other time it was said in what you watched, each a tap away from playing. For that, Zuke gets the transcripts of videos you watched elsewhere too, one YouTube video every few minutes so that YouTube does not turn it away. Pictures on the Library page show how much of a video you know.
+Saved words opens from the number of words at the top of the Library page. Tap a word there to find every other time it was said in what you watched, each a tap away from playing. For that, Zuke gets the transcripts of videos you watched elsewhere too, one YouTube video every few minutes so that YouTube does not turn it away. Pictures on the Library page show how much of a video you know.
 
 ### Lyrics
 
@@ -182,7 +183,7 @@ A book can be up to 1 GB. The text is in the database, and the pictures are in a
 
 ### Studying flashcards
 
-The Library page has a link to Flashcards, which lists what is due today. The app a card is from decides which one comes next and when it returns. Zuke shows the card as its deck designed it, passes the answer on, and stores neither.
+Once Anki, jpdb, WaniKani, or Mochi is connected, the Library page has a link to Flashcards, which lists what is due today. The app a card is from decides which one comes next and when it returns. Zuke shows the card as its deck designed it, passes the answer on, and stores neither.
 
 - **Anki** needs the add-on that comes with Zuke, so this works with [Anki on a server](#anki-without-a-computer). Undo goes back to the last sync. Scripts in card templates do not run, answers are not typed in, and nothing loads from other websites.
 - **WaniKani** has its reviews and lessons here. That needs an API token that may create reviews and start assignments. An answer cannot be taken back.
@@ -233,11 +234,11 @@ docker compose pull
 docker compose up -d
 ```
 
-[Releases](https://github.com/jwhitlow45/zuke/releases) lists what changed. The database updates itself at the next start. `ZUKE_VERSION=1.0.0` in `.env` stays on that version until you change it.
+[Releases](https://github.com/jwhitlow45/zuke/releases) lists what changed. The database updates itself at the next start. `ZUKE_VERSION=1.0.0` in `.env` stays on that version until you change it. A release that needs a newer `docker-compose.yml` says so in its notes.
 
 Links and transcripts from many sites rely on [yt-dlp](https://github.com/yt-dlp/yt-dlp), which is inside the image. When they stop working, an update usually fixes it, even without a new version of Zuke: the newest release is built again every week with the yt-dlp of that week.
 
-Someone locked out:
+Someone locked out: an admin opens Settings, People, and sends them a password reset link. For the only admin, or a lost second factor, on the server:
 
 ```sh
 docker compose exec worker node dist/cli.cjs reset-password <username>
@@ -248,19 +249,23 @@ docker compose exec worker node dist/cli.cjs disable-mfa <username>
 
 Zuke backs itself up every night at 4 am, and keeps the newest seven and one a week for four weeks before those. Admins find them in Settings, under Backups. Restoring one first makes a backup of the present, so it can be undone. Backups made by hand, before a restore, or added from a file are kept until there are five newer ones.
 
-A backup holds everything but the dictionaries, which are downloaded again, and the pictures of books and manga. After a restore on another machine, their text and your place are there, and the pictures say that they are missing. It does not hold `.env`, so keep a copy of that as well. Restored with another `APP_SECRET`, connections need their keys again and two-factor codes are turned off.
+A backup holds everything but the dictionaries, which are downloaded again, and the pictures of books and manga. After a restore on another machine, their text and your place are there, and the pictures say that they are missing. The `.env` file is not included. Restored with another `APP_SECRET`, connections need their keys again and two-factor codes are turned off.
 
-They are in a Docker volume, on the same disk as the rest. For another disk, set `BACKUP_FOLDER` in `.env` to a folder that belongs to user 1001, then run `docker compose up -d`:
+They are in a Docker volume, on the same disk as the rest. For another disk, make a folder there that belongs to user 1001:
 
 ```sh
 sudo mkdir -p /mnt/disk/zuke && sudo chown 1001 /mnt/disk/zuke
 ```
 
+Then set `BACKUP_FOLDER=/mnt/disk/zuke` in `.env` and run `docker compose up -d`. Earlier backups stay in the Docker volume, and Zuke no longer lists them.
+
 To move to another machine, start Zuke there with the same `APP_SECRET`, create an account, add the downloaded backup under Backups, and restore it. Then sign in with an account from the backup. Restore only files you trust, since the accounts in them replace yours. Backups from an older version of Zuke work in a newer one, but not the other way around.
 
 ## Development
 
-To run Zuke from its source, clone the repository, set `APP_SECRET` in `.env` as above, and run `docker compose up -d --build`.
+To run Zuke from its source, clone the repository, set `APP_SECRET` in `.env` as above, and run `docker compose up -d --build`. The first build takes a few minutes.
+
+On a machine that already runs Zuke, the one from source uses the same database. Copy the `.env` you have into the clone. With a new `APP_SECRET`, two-factor codes and connections stop working.
 
 To work on it, you need Node 24, pnpm, and Docker for Postgres.
 
