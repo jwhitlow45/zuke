@@ -59,7 +59,9 @@ const PENDING_MINUTES = 10;
 async function countAttempt(subjects: [subject: string, limit: number][]): Promise<() => Promise<unknown>> {
   const counted = await transaction(async (db) => {
     const ids: string[] = [];
-    for (const [subject, limit] of subjects) {
+    for (const [written, limit] of subjects) {
+      // By the database, which also finds the account by its name. JavaScript has another idea of some letters.
+      const { subject } = (await db.query<{ subject: string }>("SELECT lower($1::text) AS subject", [written])).rows[0]!;
       // One at a time, so that each sees the ones before it.
       await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`attempt ${subject}`]);
       const row = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM login_failures WHERE subject = $1 AND failed_at > now() - interval '15 minutes'", [subject]);
@@ -232,7 +234,7 @@ let decoy: Promise<string> | undefined;
 
 export async function signIn(username: string, password: string, client: { ip: string | null; userAgent: string }) {
   if (!passwordLogin()) throw new InvalidInput("Signing in with a password is turned off here.");
-  const name = username.trim().slice(0, 40).toLowerCase();
+  const name = username.trim().slice(0, 40);
   // Behind a proxy the limit is per address, so a stranger guessing passwords
   // does not lock the real owner out. A looser limit still covers the account.
   const subjects: [string, number][] = client.ip ? [[`user:${name}@${client.ip}`, 8], [`user:${name}`, 100], [`ip:${client.ip}`, 40]] : [[`user:${name}`, 8]];

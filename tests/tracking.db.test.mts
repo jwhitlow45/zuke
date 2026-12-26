@@ -348,6 +348,13 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     for (let i = 0; i < 8; i++) await assert.rejects(guess(), /Wrong username/);
     await assert.rejects(guess(), /Too many/);
   });
+  it("counts guesses for the account they are for, however its name is written", async () => {
+    await auth.createAccount({ username: "Smiling", password: "a long password", invite: await auth.createInvite(userId, null) });
+    const signIn = (name: string, password: string) => auth.signIn(name, password, { ip: null, userAgent: "" });
+    const names = ["smiling", "SMILING", "sm\u0130l\u0130ng", "sm\u0130ling"];
+    for (let i = 0; i < 8; i++) await assert.rejects(signIn(names[i % names.length]!, "wrong password"), /Wrong username/);
+    for (const name of names) await assert.rejects(signIn(name, "a long password"), /Too many/, name);
+  });
   it("stops guessing when every guess arrives at once", async () => {
     const outcomes = async (guesses: Promise<unknown>[]) => {
       const messages = (await Promise.allSettled(guesses)).map((r) => (r.status === "rejected" ? String(r.reason.message) : "in"));
