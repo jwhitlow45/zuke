@@ -36,3 +36,6 @@ updates:
     cooldown: { default-days: 7 }
     groups:
       anki: { patterns: ["*"] }
+    ignore:
+      # Anki names the versions of Qt it works with. They change together with Anki, by hand.
+      - { dependency-name: "pyqt6*" }
