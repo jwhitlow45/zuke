@@ -237,7 +237,8 @@ async function describe(address: string): Promise<Described> {
   if (tmdb && onHost(host, "themoviedb.org")) return fromTmdb(found, tmdb[1]!, tmdb[2]!);
   const apple = /\/id(\d+)/.exec(url.pathname)?.[1];
   if (apple && host === "podcasts.apple.com") return fromApple(found, apple, /^\d+$/.exec(url.searchParams.get("i") ?? "")?.[0] ?? null);
-  if (YTDLP_HOSTS.some((d) => onHost(host, d))) return fromYtDlp(found);
+  // As it was understood here. yt-dlp can read another host out of the address as it was typed.
+  if (YTDLP_HOSTS.some((d) => onHost(host, d))) return fromYtDlp(url.href);
   return fromPage(found);
 }
 

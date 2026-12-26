@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import http from "node:http";
 import https from "node:https";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { lookupLink } from "../lib/links";
 import { findLink, pageForLink, youtubeIds } from "../lib/youtubeIds";
@@ -42,4 +45,13 @@ describe("pages of other sites", () => {
     page = Buffer.from('<html><head><meta charset="nonsense"><title>猫の話</title>');
     assert.equal((await lookupLink("https://example.com/a")).title, "猫の話");
   });
+});
+
+it("gives yt-dlp the address of the site it was recognized as", async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), "zuke-yt-dlp-")), had = process.env.PATH;
+  t.after(async () => { process.env.PATH = had; await rm(folder, { recursive: true }); });
+  await writeFile(join(folder, "yt-dlp"), `#!${process.execPath}\nconsole.log(JSON.stringify({ title: process.argv.at(-1) }));\n`, { mode: 0o755 });
+  process.env.PATH = `${folder}${delimiter}${had}`;
+  assert.equal((await lookupLink("https://vimeo.com/76979871?a=b#t=5")).title, "https://vimeo.com/76979871?a=b#t=5");
+  assert.equal((await lookupLink("https://vimeo.com\\@example.com/a")).title, "https://vimeo.com/@example.com/a");
 });
