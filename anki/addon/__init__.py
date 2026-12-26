@@ -1,6 +1,7 @@
 """
-Signs this Anki in to AnkiWeb when Zuke asks, and keeps it synced, for an Anki
-on a server where nobody sees its window.
+Signs this Anki in to AnkiWeb when Zuke asks, keeps it synced, and gives out
+its cards to be answered in Zuke, for an Anki on a server where nobody sees its
+window.
 
 Anki does all of it with its own code. This only stands in for the person who
 would type into its dialogs and click their buttons. It listens beside
@@ -13,6 +14,7 @@ import time
 from concurrent.futures import Future
 from hmac import compare_digest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from threading import Thread
 
 import aqt.sync
@@ -22,7 +24,16 @@ from aqt.progress import ProgressDialog
 from aqt.qt import QApplication, QDialog, QMessageBox
 from aqt.utils import tr
 
-EVERY_MINUTES = 10
+from .study import decks, study
+
+MINUTE = 60
+# AnkiWeb is asked this often while something changes, and less and less while nothing does.
+OFTEN, SELDOM = 10 * MINUTE, 30 * MINUTE
+# One sync takes along all the answers of a sitting. It waits for the end of it, because it also takes away Undo.
+SITTING = 2 * MINUTE
+# Somebody who opens their cards in Zuke may just have answered some on another device.
+FRESH = MINUTE
+LOOK_SECONDS = 15
 MAX_BYTES = 10_000
 
 
@@ -30,6 +41,13 @@ class Last:
     """How the last sync went."""
 
     at = None
+    # When it began, on a clock that nobody sets.
+    begun = -SELDOM
+    # When the collection had last changed as of the last one that worked.
+    had = None
+    wait = OFTEN
+    # The last answer from Zuke that has not been synced.
+    answered = None
     problem = None
     # Set when only a person can say which side to keep.
     asking = None
@@ -84,13 +102,18 @@ aqt.sync.full_sync = replace_one_side
 
 
 def sync_starts():
-    Last.problem = Last.asking = None
+    Last.problem = Last.asking = Last.answered = None
+    Last.begun = time.monotonic()
 
 
 def sync_ended():
     Last.keep = None
     if not Last.problem and not Last.asking:
         Last.at = int(time.time())
+        # The collection's own time of change moves along with changes from either side.
+        now = mw.col.mod if mw.col else None
+        Last.wait = min(Last.wait + OFTEN, SELDOM) if now == Last.had else OFTEN
+        Last.had = now
     # Anki itself stores the sign-in only when it closes properly, which a power cut or a reboot does not wait for.
     mw.pm.save()
 
@@ -105,6 +128,17 @@ def sync_soon():
     Last.due = True
     # Waits for whatever Anki is in the middle of.
     mw.progress.single_shot(0, sync)
+
+
+def sync_when_due():
+    now = time.monotonic()
+    if Last.answered:
+        due = now - Last.answered > SITTING
+    else:
+        changed = mw.col and mw.col.mod != Last.had
+        due = now - Last.begun > (OFTEN if changed else Last.wait)
+    if due:
+        sync()
 
 
 def on_main(work):
@@ -154,9 +188,38 @@ def sign_out():
     sync_starts()
 
 
+def freshen():
+    if not Last.answered and time.monotonic() - Last.begun > FRESH:
+        sync_soon()
+
+
+def one_step(request):
+    if not mw.col:
+        # For the moment it takes to put another collection in its place.
+        raise LookupError("Anki is syncing. Try again in a moment.")
+    step = study(mw.col, request)
+    if step["counted"] or request.get("undo"):
+        Last.answered = time.monotonic()
+    return step
+
+
+def picture_or_sound(name):
+    """Where a file of the cards is, if it is one of theirs."""
+    folder = Path(mw.pm.profileFolder(create=False), "collection.media")
+    file = folder / name
+    return file if file.parent == folder and file.is_file() else None
+
+
 def answer(request):
     action = request.get("action")
     try:
+        if action == "study":
+            return {"zuke": 1, "study": on_main(lambda: one_step(request))}
+        if action == "decks":
+            # Before the sync, which would keep them waiting. Zuke asks again once it is over.
+            found = on_main(lambda: decks(mw.col) if mw.col else [])
+            on_main(freshen)
+            return {**on_main(status), "decks": found}
         if action == "signIn":
             sign_in(str(request["email"]).strip(), str(request["password"]))
         elif action == "signOut":
@@ -187,7 +250,25 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {"zuke": 1})
         if wanted and not compare_digest(str(request.get("key")).encode(), wanted.encode()):
             return self.reply(401, {})
+        if request.get("action") == "media":
+            return self.send_file(picture_or_sound(str(request.get("name"))), request.get("had"))
         self.reply(200, answer(request))
+
+    def send_file(self, file, had):
+        if not file:
+            return self.reply(404, {})
+        about = file.stat()
+        version = f'"{about.st_mtime_ns:x}-{about.st_size:x}"'
+        if had == version:
+            self.send_response(304)
+            return self.end_headers()
+        self.send_response(200)
+        self.send_header("Content-Length", str(about.st_size))
+        self.send_header("ETag", version)
+        self.end_headers()
+        with file.open("rb") as content:
+            # Not a byte more than announced, should it grow meanwhile.
+            self.wfile.write(content.read(about.st_size))
 
     def reply(self, code, value):
         body = json.dumps(value).encode()
@@ -233,7 +314,7 @@ def start():
         mw.progress.timer(3000, say_no, True, False, parent=mw)
     gui_hooks.sync_will_start.append(sync_starts)
     gui_hooks.sync_did_finish.append(sync_ended)
-    mw.progress.timer(EVERY_MINUTES * 60_000, sync, True, parent=mw)
+    mw.progress.timer(LOOK_SECONDS * 1000, sync_when_due, True, parent=mw)
     at = beside()
     server = ThreadingHTTPServer((at["address"], at["port"]), Handler)
     server.daemon_threads = True
