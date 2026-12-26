@@ -63,7 +63,9 @@ jobs:
       - run: |
           for image in zuke zuke-anki; do
             made=ghcr.io/$GITHUB_REPOSITORY_OWNER/$image:$ZUKE_VERSION
-            docker tag docker.io/jwhitlow45/$image:$ZUKE_VERSION $made && docker push $made
+            docker tag docker.io/jwhitlow45/$image:$ZUKE_VERSION $made
+            # The registry sometimes loses a layer on the way. What it has already is not sent again.
+            docker push $made || docker push $made || docker push $made
           done
 
   publish:
