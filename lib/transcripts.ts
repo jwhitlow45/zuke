@@ -33,6 +33,9 @@ export function readJson3(data: Json3): Line[] {
   return lines.map((line, i) => ({ ...line, end: Math.min(line.end, lines[i + 1]?.start ?? line.end) }));
 }
 
+/** Captions with a name of their own have something made up after the language, such as "ja-x5YFpvug5sY". */
+const languageBefore = (key: string) => normalizeLanguage(key) ?? normalizeLanguage(key.split("-")[0]);
+
 /**
  * Captions somebody wrote beat automatic ones. An automatic track counts only
  * if it is in the language that was spoken: YouTube also offers machine
@@ -43,7 +46,8 @@ export function chooseTrack(written: CaptionFiles, automatic: CaptionFiles, lang
     const key = Object.keys(tracks).find(accept);
     return key ? tracks[key]!.find((t) => t.ext === "json3")?.url : undefined;
   };
-  const byHand = pick(written, (k) => k !== "live_chat" && normalizeLanguage(k) === language);
+  // The ones without a name come first, since a name can say that they are something else, such as romaji.
+  const byHand = pick(written, (k) => k !== "live_chat" && normalizeLanguage(k) === language) ?? pick(written, (k) => languageBefore(k) === language);
   if (byHand) return { url: byHand, automatic: false };
   const spoken = pick(automatic, (k) => k.endsWith("-orig") && normalizeLanguage(k.slice(0, -5)) === language);
   return spoken ? { url: spoken, automatic: true } : null;

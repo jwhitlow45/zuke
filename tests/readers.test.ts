@@ -174,6 +174,17 @@ describe("YouTube", () => {
     assert.deepEqual(chooseTrack({}, { "ja-orig": t, en: t }, "ja"), { url: "u", automatic: true });
     assert.deepEqual(chooseTrack({ "ja-JP": t }, { "ja-orig": t }, "ja"), { url: "u", automatic: false });
   });
+  it("finds captions that have a name of their own, after those without one", () => {
+    const from = (url: string) => [{ ext: "json3", url }];
+    assert.deepEqual(chooseTrack({ "ja-x5YFpvug5sY": from("named"), "live_chat": from("chat") }, {}, "ja"), { url: "named", automatic: false });
+    assert.deepEqual(chooseTrack({ "ja-x5YFpvug5sY": from("named"), ja: from("plain") }, {}, "ja"), { url: "plain", automatic: false });
+    assert.equal(chooseTrack({ "en-x5YFpvug5sY": from("named") }, {}, "ja"), null);
+  });
+  it("says so when YouTube takes the server for a bot", () => {
+    const answer = (reason: string) => () => readPlayerResponse(`<script>var ytInitialPlayerResponse = ${JSON.stringify({ playabilityStatus: { status: "LOGIN_REQUIRED", reason } })};</script>`);
+    assert.throws(answer("Sign in to confirm you\u2019re not a bot"), /takes this server for a bot/);
+    assert.equal(answer("This video is private")(), null);
+  });
   it("ends each transcript line where the next begins", () => {
     const lines = readJson3({ events: [{ tStartMs: 0, dDurationMs: 9000 }, { tStartMs: 200, dDurationMs: 3900, segs: [{ utf8: "はい、" }, { utf8: "皆さん" }] }, { tStartMs: 300, aAppend: 1, segs: [{ utf8: "\n" }] }, { tStartMs: 2000, dDurationMs: 1000, segs: [{ utf8: "次" }] }] });
     assert.deepEqual(lines, [{ start: 0.2, end: 2, text: "はい、皆さん" }, { start: 2, end: 3, text: "次" }]);
