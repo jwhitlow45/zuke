@@ -77,9 +77,11 @@ async function main() {
   if (!id || !issuer || !secret) throw new Error("FIREFOX_ADDON_ID, AMO_ISSUER, and AMO_SECRET are needed.");
   const [page, description, notes] = await Promise.all(["page.json", "description.md", "notes.md"].map((name) => readFile(join(FOLDER, name), "utf8")));
   const { summary, reviewers, pictures } = JSON.parse(page!) as Page, addon = `addon/${encodeURIComponent(id)}/`;
-  const pack = () => packExtension({ browser: "firefox", id }, async (size) => Buffer.from(await (await iconPng("jar", "tab", size)).arrayBuffer()));
-  const file = process.argv[2] === "page" ? null : await upload(await pack());
+  const icon = async (size: number) => Buffer.from(await (await iconPng("jar", "tab", size)).arrayBuffer());
+  const file = process.argv[2] === "page" ? null : await upload(await packExtension({ browser: "firefox", id }, icon));
   await ask("PATCH", addon, { summary: { "en-US": summary }, description: { "en-US": description!.trim() } });
+  // The store does not take its icon from the extension.
+  await ask("PATCH", addon, asForm({ icon: new File([new Uint8Array(await icon(512))], "icon.png", { type: "image/png" }) }));
   await showPictures(addon, pictures);
   console.log("The page in the store is up to date.");
   if (!file) return;

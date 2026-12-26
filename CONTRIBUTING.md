@@ -63,5 +63,5 @@ Set the version in `package.json`, run `pnpm docker-button`, and push a signed t
 
 The extension has a version of its own, in `extension/manifest.json`.
 
-- **Firefox**: write what is new in `docs/firefox-store/notes.md`, with the version on its first line, and push a signed tag such as `extension-v1.9`. GitHub sends the extension to Mozilla, with the texts and pictures in `docs/firefox-store`. It is public once Mozilla has looked at it. A tag such as `extension-v1.9-page` sends only the texts and pictures.
+- **Firefox**: write what is new in `docs/firefox-store/notes.md`, with the version on its first line, and push a signed tag such as `extension-v1.9`. GitHub sends the extension to Mozilla, with the texts and pictures in `docs/firefox-store`. It is public once Mozilla has looked at it. A tag such as `extension-v1.9-page` sends only the texts, the icon, and the pictures, and `extension-v1.9-page2` does it once more.
 - **Chrome Web Store**: `pnpm extension:store` writes `dist/zuke-chrome-store.zip`, which holds no address and no key and is connected like the one for Firefox. The Chrome download from Zuke itself holds both, so it stays out of the store.

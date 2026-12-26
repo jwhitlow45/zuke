@@ -47,7 +47,7 @@ test("the extension goes to Firefox's store with its page, and the version comes
   const { pictures } = JSON.parse(readFileSync("docs/firefox-store/page.json", "utf8")) as { pictures: { caption: string }[] };
   const addon = `addon/${encodeURIComponent(ID)}/`;
   assert.deepEqual(asked.map((a) => a.what), [
-    "POST upload/", "GET upload/u1/", "GET upload/u1/", `PATCH ${addon}`, `GET ${addon}`,
+    "POST upload/", "GET upload/u1/", "GET upload/u1/", `PATCH ${addon}`, `PATCH ${addon}`, `GET ${addon}`,
     ...pictures.map(() => `POST ${addon}previews/`), `GET ${addon}`, `GET ${addon}`,
     ...pictures.map((_, i) => `PATCH ${addon}previews/${100 + i}/`),
     `DELETE ${addon}previews/1/`, `DELETE ${addon}previews/2/`, `POST ${addon}versions/`,
