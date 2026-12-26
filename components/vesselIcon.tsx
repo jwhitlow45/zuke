@@ -26,8 +26,8 @@ function iconColors({ theme, graph }: IconLook): Record<string, string> {
 }
 
 /**
- * The chosen drawing on a solid tile. A tab shows it at 16 pixels, so there it
- * fills the tile. A phone may crop the tile to a circle, so there it does not.
+ * The chosen drawing on a solid tile, with room around it: a phone may crop the
+ * tile to a circle, and a drawing that fills it looks cramped anywhere else too.
  */
 export async function iconSvg(id: VesselId, place: "tab" | "phone", look = FIRST_LOOK): Promise<string> {
   // Next refuses this import at the top of a file.
@@ -35,7 +35,7 @@ export async function iconSvg(id: VesselId, place: "tab" | "phone", look = FIRST
   const { body, top, bottom, view = [0, 208], inside, over } = DRAWINGS[id];
   const [viewTop, viewHeight] = view;
   const fill = (from: number) => top + (bottom - top) * from;
-  const side = Math.max(160, viewHeight) * (place === "tab" ? 1.1 : 1.36);
+  const side = Math.max(160, viewHeight) * 1.36;
   const [left, topEdge] = [80 - side / 2, viewTop + viewHeight / 2 - side / 2];
   const svg = renderToStaticMarkup(
     <svg xmlns="http://www.w3.org/2000/svg" viewBox={`${left} ${topEdge} ${side} ${side}`}>
