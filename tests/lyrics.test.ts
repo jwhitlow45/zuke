@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { InvalidInput } from "../lib/entries";
 import { bareTitle, chooseLyrics, readLrc, readPasted, songsNamed, writtenIn, type Named, type Shared } from "../lib/lyrics";
 
 // Every line in here was made up for these tests. No real lyrics belong in this repository.
@@ -20,6 +21,11 @@ describe("reading lyrics", () => {
   });
   it("puts a line with several times at each of them", () => {
     assert.deepEqual(readLrc("[00:10.00][00:30.00]もう一度\n[00:20.00]それから", 40).map((l) => [l.start, l.text]), [[10, "もう一度"], [20, "それから"], [30, "もう一度"]]);
+  });
+  it("reads the longest text quickly, whatever is in it", () => {
+    const began = performance.now();
+    for (const text of ["{\\p1", "[", "間奏", "[00:01]", "[00:01]あ\n"].map((part) => `${part.repeat(Math.floor(49_000 / part.length))}x`)) assert.throws(() => readPasted(text, ["ja", "ko", "zh"]), InvalidInput);
+    assert.ok(performance.now() - began < 3000);
   });
   it("leaves out notes, credits, and what says that nobody sings", () => {
     const file = "[00:00.00] 作詞：だれか\n[00:01.00] 作曲・編曲: だれか\n[00:02.00] Lyrics by: Somebody\n[00:03.00] ♪\n[00:04.00] (間奏)\n[00:05.00] ♪ <00:05.10>朝の<00:05.60>駅 ♪\n[00:09.00] Instrumental";
@@ -47,6 +53,10 @@ describe("choosing lyrics", () => {
     assert.equal(texts([shared({ duration: 82 })]), null);
     assert.deepEqual(texts([shared({ duration: 61.8, syncedLyrics: timed(["別の", "録音"]) }), shared({ duration: 60.2 })]), JAPANESE);
     assert.equal(texts([shared({ duration: Number.NaN })]), null);
+  });
+  it("passes over a record that is too long for a song", () => {
+    const brackets = "(".repeat(200_000);
+    assert.deepEqual(texts([shared({ trackName: brackets }), shared({ artistName: brackets }), shared({ syncedLyrics: `${timed(["別の", "歌詞"])}${brackets}` }), shared()]), JAPANESE);
   });
   it("takes an artist by either spelling, but a song by somebody else is another one", () => {
     assert.deepEqual(texts([shared({ artistName: "Mizuiro Band" })]), JAPANESE);

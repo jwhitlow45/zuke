@@ -23,7 +23,7 @@ export function lineAt(lines: Line[], now: number): number {
 export const isTimed = (lines: Pick<Line, "end">[]) => lines.some((l) => l.end > 0);
 
 const clock = (text: string): number => {
-  const [, h, m, s, part] = /(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:[.,](\d{1,3}))?/.exec(text) ?? [];
+  const [, h, m, s, part] = /(?:(\d{1,4}):)?(\d{1,2}):(\d{1,2})(?:[.,](\d{1,3}))?/.exec(text) ?? [];
   return s === undefined ? Number.NaN : Number(h ?? 0) * 3600 + Number(m) * 60 + Number(s) + Number(`0.${part ?? 0}`);
 };
 
@@ -35,15 +35,26 @@ export function entity(whole: string, name: string): string {
   return code > 0 && code < 0xd800 || code > 0xdfff && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
 }
 
+/** Leaves out styles in braces, and the shapes that some of them have drawn in place of text, such as the box behind a sign. In one pass, since a pattern for a whole shape takes hours on a long line full of braces. */
+function withoutStyles(text: string): string {
+  const parts = text.split("}"), last = parts.pop()!;
+  let kept = "", drawing = false;
+  for (const part of parts) {
+    const from = part.indexOf("{"), style = from < 0 ? "" : part.slice(from);
+    if (!drawing) kept += from < 0 ? `${part}}` : part.slice(0, from);
+    if (/\\p[1-9]/.test(style)) drawing = true;
+    else if (style.includes("\\p0")) drawing = false;
+  }
+  return drawing ? kept : kept + last;
+}
+
 export function plainText(text: string): string {
-  return text
-    // Shapes drawn with text commands, such as the box behind a sign.
-    .replace(/\{[^}]*\\p[1-9][^}]*\}.*?(?=\{[^}]*\\p0[^}]*\}|$)/gs, "")
+  return withoutStyles(text)
     // How a word is read, which would otherwise stand in the line as a second copy of it.
     .replace(/<(rt|rp)\b[^<>]*>[^<]*(?:<\/\1>|(?=<\/ruby>))/gi, "")
     .replace(/<br\s*\/?>/gi, "\n")
     // A tag starts with a letter, or is the time of a word. Anything else in brackets was written to be read, such as <3 or <<ナレーター>>.
-    .replace(/\{[^}]*\}|<\/?[a-z][^<>]*>|<[\d:]+\.\d+>/gi, "")
+    .replace(/<\/?[a-z][^<>]*>|<[\d:]+\.\d+>/gi, "")
     .replace(/&(#?\w+);/g, entity)
     // Postgres cannot store this one.
     .replace(/\0/g, "")

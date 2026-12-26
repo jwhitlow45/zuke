@@ -39,6 +39,9 @@ export function bareTitle(title: string): string {
   const bare = title.normalize("NFKC").replace(/\s[-–\u2014~〜]\s.*$/u, "").replace(BRACKETED, " ").replace(/\s(?:feat|ft|featuring|with)\b.*$/iu, "").replace(/\s+/g, " ").trim();
   return bare || title.trim();
 }
+/** More than any song or artist is called, and more than any song has. Anybody can share a record. */
+const LONGEST_NAME = 500, MOST_LETTERS = 50_000;
+
 /** What stands in brackets, which can be the title in another language. */
 const inBrackets = (title: string) => [...title.normalize("NFKC").matchAll(BRACKETED)].map((m) => m[1]!);
 
@@ -59,6 +62,7 @@ function same(ours: string[], theirs: string[]): boolean | null {
 
 /** How sure it is that a record is of this song: 2 when both names say so, 1 when nothing tells for one of them, and 0 when it is another. */
 function sureness(song: Named, found: Shared): 0 | 1 | 2 {
+  if (Math.max(found.trackName.length, found.artistName.length) > LONGEST_NAME) return 0;
   const [a, b] = [bareTitle(song.title), bareTitle(found.trackName)];
   const title = same([a], [b, ...inBrackets(found.trackName)]) || same(inBrackets(song.title), [b]) || same([a], [b]);
   const artist = same(song.artists.flatMap((n) => [n, bareTitle(n), ...inBrackets(n)]), [found.artistName]);
@@ -94,19 +98,23 @@ export function writtenIn(language: string, text: string): number {
 
 /** Who wrote and played it, which some put before the first line. */
 const CREDIT = /^(?:作[詞词曲]|[編编]曲|[歌演]唱|歌手|歌[詞词]|原唱|制作人?|製作人?|監製|监制|混音|作詞・作曲|詞|曲|词|작사|작곡|편곡|노래|lyrics?|lyricist|music|composer|arranger|producer|singer|artist|title|vocals?|(?:written|composed|arranged|produced|sung|lyrics|music) by)(?:\s*[/・&,]\s*\S+)?\s*[:：]/iu;
-const WORDLESS = /^\W*(?:instrumental|interlude|intro|outro|間奏|前奏|後奏|伴奏|간주)\W*$/iu;
+const WORDLESS = /^\W{0,50}(?:instrumental|interlude|intro|outro|間奏|前奏|後奏|伴奏|간주)\W{0,50}$/iu;
 
 /** What is sung in a row, or nothing for a gap, notes of music, or who wrote it. */
 function sung(row: string): string {
-  const text = plainText(row.replace(/\[[^\]]*\]|<[\d:.]+>/g, "").replace(/[♪♫♬♩🎵🎶]/gu, " "));
+  const text = plainText(row.replace(/\[[^[\]]*\]|<[\d:.]+>/g, "").replace(/[♪♫♬♩🎵🎶]/gu, " "));
   return /[\p{L}\p{N}]/u.test(text) && !CREDIT.test(text) && !WORDLESS.test(text) ? text : "";
 }
 
 /** The rows of an LRC file as lines. A row without words says when the one before it is over. */
 export function readLrc(file: string, seconds: number): Line[] {
-  const rows = file.split(/\r?\n/).flatMap((row) => [...row.matchAll(/\[(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)\]/g)].map(([, m, s]) => ({ start: Number(m) * 60 + Number(s!.replace(":", ".")), text: sung(row) })));
+  const rows = file.split(/\r?\n/).flatMap((row) => {
+    const text = sung(row);
+    return [...row.matchAll(/\[(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)\]/g)].map(([, m, s]) => ({ start: Number(m) * 60 + Number(s!.replace(":", ".")), text }));
+  });
+  const starts = [...new Set(rows.map((r) => r.start))].sort((a, b) => a - b), next = new Map(starts.map((start, i) => [start, starts[i + 1]]));
   rows.sort((a, b) => a.start - b.start);
-  return rows.flatMap(({ start, text }, i) => (text ? [{ start, end: Math.min(rows.slice(i + 1).find((r) => r.start > start)?.start ?? Math.max(seconds, start + 1), start + LONGEST), text }] : []));
+  return rows.flatMap(({ start, text }) => (text ? [{ start, end: Math.min(next.get(start) ?? Math.max(seconds, start + 1), start + LONGEST), text }] : []));
 }
 
 /** As `isTimed` knows them. */
@@ -135,7 +143,7 @@ const shareIn = (language: string, lines: Line[]) => writtenIn(language, lines.m
 export function chooseLyrics(found: Shared[], song: Named, language: string): Line[] | null {
   const fitting = found.flatMap((f) => {
     const apart = Math.abs(f.duration - song.seconds), sure = sureness(song, f);
-    if (!sure || !(apart <= NEAR[sure])) return [];
+    if (!sure || !(apart <= NEAR[sure]) || Math.max(f.syncedLyrics?.length ?? 0, f.plainLyrics?.length ?? 0) > MOST_LETTERS) return [];
     const lines = readLines(f.syncedLyrics ?? "", f.plainLyrics ?? "", song.seconds, language);
     const share = shareIn(language, lines);
     return lines.length > 1 && share >= ENOUGH ? [{ lines, score: (isTimed(lines) ? 10 : 0) + sure * 2 + share - apart / 4 }] : [];
@@ -145,8 +153,8 @@ export function chooseLyrics(found: Shared[], song: Named, language: string): Li
 
 // --------------------------------------------------------------------- pasted
 
-/** More than any song has. What is longer is something else that was copied. */
-const MOST_LETTERS = 50_000, MOST_LINES = 1000;
+/** What has more is not a song, but something else that was copied. */
+const MOST_LINES = 1000;
 /** What no word of Japanese in Latin letters has in it. */
 const NOT_ROMAJI = /[lqvx]|c(?!h)|r(?![aiueoyāīūēō])|[^aiueoāīūēōn]$/;
 

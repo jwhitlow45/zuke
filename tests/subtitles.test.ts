@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decodeSubtitles, lineAt, plainText } from "../lib/subtitles";
+import { decodeSubtitles, lineAt, plainText, readSubtitles } from "../lib/subtitles";
 
 test("the line to show, when some run over others", () => {
   const line = (start: number, end: number) => ({ start, end, text: "x" });
@@ -20,6 +20,20 @@ test("only real tags are taken out of a line", () => {
     ['<font color="#fff">白</font>い', "<c.yellow>hey</c> <00:00:01.500>you", "<v Aki>やあ</v>", "<01:02:03.004>x", "one<br>two<BR/>three", "<i>x</i>"].map(plainText),
     ["白い", "hey you", "やあ", "x", "one two three", "x"],
   );
+});
+
+test("styles and the shapes drawn with them are not part of the line", () => {
+  assert.deepEqual(
+    ["{\\an8}上の\\N字幕", "{\\p1}m 0 0 l 10 0{\\p0}看板", "前{\\pos(1,2)\\p2}m 0 0{\\bord2}l 1 1{\\p0\\i1}後{\\i0}", "{\\p1}m 0 0 l 10 0", "看板{\\p1}m 0{\\p0\\p1}m 1", "a } b { c"].map(plainText),
+    ["上の 字幕", "看板", "前後", "", "看板", "a } b { c"],
+  );
+});
+
+test("a long line of nothing but the beginnings of styles is read quickly", () => {
+  const began = performance.now();
+  for (const text of ["{\\p1".repeat(100_000), "{".repeat(500_000), "{\\p1}{".repeat(100_000)]) readSubtitles(`1\n00:00:01,000 --> 00:00:02,000\n${text}\n`);
+  readSubtitles(`${"1".repeat(500_000)} --> 00:00:02,000\nx\n`);
+  assert.ok(performance.now() - began < 2000);
 });
 
 test("the reading beside a word is not part of the line", () => {
