@@ -3,7 +3,7 @@
 import Form from "next/form";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { memo, useRef, useState, useTransition } from "react";
 import { CATEGORY_LABELS, type Category } from "@/lib/categories";
 import { dayLabel, duration, minutesText, plural } from "@/lib/format";
 import { languageName } from "@/lib/languages";
@@ -140,13 +140,21 @@ export function Tabs({ current, reviewCount }: { current: "history" | "review" |
   return <TabStrip label="Entries" tabs={tabs} current={current} style={{ marginBottom: 12, paddingLeft: "calc(var(--title-edge) - 2px)" }} />;
 }
 
+/** Sixty entries, which the filters opening over them do not change. */
+const Days = memo(function Days({ entries, ...same }: { entries: HistoryEntry[]; languages: string[]; places: string[]; timezone: string }) {
+  return [...Map.groupBy(entries, (e) => e.day)].map(([day, list]) => (
+    <Card key={day} title={dayLabel(day, { weekday: "short", month: "short", day: "numeric", year: "numeric" })} aside={<span style={{ color: C.muted, fontVariantNumeric: "tabular-nums" }}>{minutesText(list[0]!.day_minutes, list[0]!.day_seconds > 0)}</span>} style={{ paddingBottom: 8 }}>
+      <ul className="rows">{list.map((e) => <Row key={e.id} entry={e} {...same} />)}</ul>
+    </Card>
+  ));
+});
+
 export function History({ entries, languages, places, timezone, filter, totals, options, page, hasMore }: {
   entries: HistoryEntry[]; languages: string[]; places: string[]; timezone: string;
   filter: HistoryFilter; totals: HistoryTotals; options: HistoryOptions; page: number; hasMore: boolean;
 }) {
   const [choosing, setChoosing] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
-  const days = Map.groupBy(entries, (e) => e.day);
   const parts = filterParts(filter);
   // A search keeps the filter, so it goes along with the words.
   const kept = [...new URLSearchParams(historyHref({ ...filter, q: undefined }).split("?")[1])];
@@ -193,11 +201,7 @@ export function History({ entries, languages, places, timezone, filter, totals, 
         </Card>
       )}
       <div className="columns">
-        {[...days].map(([day, list]) => (
-          <Card key={day} title={dayLabel(day, { weekday: "short", month: "short", day: "numeric", year: "numeric" })} aside={<span style={{ color: C.muted, fontVariantNumeric: "tabular-nums" }}>{minutesText(list[0]!.day_minutes, list[0]!.day_seconds > 0)}</span>} style={{ paddingBottom: 8 }}>
-            <ul className="rows">{list.map((e) => <Row key={e.id} entry={e} languages={languages} places={places} timezone={timezone} />)}</ul>
-          </Card>
-        ))}
+        <Days entries={entries} languages={languages} places={places} timezone={timezone} />
       </div>
       {(page > 1 || hasMore) && (
         <div style={{ display: "flex", justifyContent: "space-between", marginTop: 18 }}>
