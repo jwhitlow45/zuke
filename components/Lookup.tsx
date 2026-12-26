@@ -53,13 +53,16 @@ const following = (lines: { text: string }[], line: number, across: boolean) => 
  * text run up and down the screen.
  */
 export function nearestWord(e: MouseEvent<HTMLElement>, turned = false): HTMLElement | null {
-  const hit = (e.target as HTMLElement).closest<HTMLElement>(".word");
-  if (hit) return hit;
+  return (e.target as HTMLElement).closest<HTMLElement>(".word") ?? closestOf(e.currentTarget.querySelectorAll<HTMLElement>(".word"), e, turned);
+}
+
+/** The word closest to a tap that landed beside it. */
+export function closestOf(words: Iterable<HTMLElement>, tap: { clientX: number; clientY: number }, turned = false): HTMLElement | null {
   let best: { word: HTMLElement; far: number } | null = null;
-  for (const word of e.currentTarget.querySelectorAll<HTMLElement>(".word")) {
+  for (const word of words) {
     for (const r of word.getClientRects()) {
-      const dx = Math.max(r.left - e.clientX, 0, e.clientX - r.right);
-      const dy = Math.max(r.top - e.clientY, 0, e.clientY - r.bottom);
+      const dx = Math.max(r.left - tap.clientX, 0, tap.clientX - r.right);
+      const dy = Math.max(r.top - tap.clientY, 0, tap.clientY - r.bottom);
       // Another row of text is further away than another word on the same one.
       const far = turned ? dx * 3 + dy : dx + dy * 3;
       if (!best || far < best.far) best = { word, far };

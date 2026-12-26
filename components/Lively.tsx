@@ -115,9 +115,9 @@ function useFirstSight(name: string, what: string | null, celebrate: () => void)
 }
 
 /** Celebrates a line that begins with a Tiny, the first time it is seen. Goes beside it, in the same positioned box. */
-export function Cheer({ what }: { what: string }) {
+export function Cheer({ what, name = "zuke-cheered" }: { what: string; /** Tells it from the lines on other pages. */ name?: string }) {
   const [bursts, setBursts] = useState(0);
-  useFirstSight("zuke-cheered", what, () => setBursts((n) => n + 1));
+  useFirstSight(name, what, () => setBursts((n) => n + 1));
   return bursts > 0 && <span className="small-burst"><Burst /></span>;
 }
 

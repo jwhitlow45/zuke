@@ -11,6 +11,8 @@ export const ICON = {
   again: "M4 12a8 8 0 1 0 2.4-5.7M4 3.5V9h5.5",
   /** The other way around: gets the newest of something. */
   reload: "M20 12a8 8 0 1 1-2.4-5.7M20 3v5h-5",
+  /** Takes the last step back. */
+  undo: "M8.5 4.5L4 9l4.5 4.5M4 9h10a5.5 5.5 0 0 1 0 11h-4",
   search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20",
   filter: "M4 6h16M7 12h10M10 18h4",
   back: "M15 5l-7 7 7 7",

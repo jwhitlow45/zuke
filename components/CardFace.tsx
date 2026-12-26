@@ -1,0 +1,142 @@
+"use client";
+
+import { useEffect, useLayoutEffect, useRef, type MouseEvent } from "react";
+import type { ShownCard } from "@/lib/study";
+import { calm } from "./calm";
+import { applyCss, blend, readCard, type FileUrl } from "./cardHtml";
+import type { CardSound } from "./cardSounds";
+import { markWords, showMatch } from "./cardText";
+import { ICON } from "./Icon";
+import { closestOf } from "./Lookup";
+
+/** What Anki gives every card, and how Zuke draws its own parts of one. */
+const BASE = `
+:host { display: block; }
+zuke-page, zuke-card { display: block; }
+zuke-card { overflow-wrap: break-word; }
+#qa { min-height: 1px; }
+img, video { max-width: 100%; max-height: 50dvh; }
+img:not([height]) { height: auto; }
+li { text-align: start; }
+pre { text-align: left; white-space: pre-wrap; }
+table { max-width: 100%; }
+hr { height: 0; border: 0; border-top: 1px solid var(--line-strong); margin: 1em 0; }
+a[href] { color: var(--accent); }
+rt { line-height: 1.1; }
+summary { cursor: pointer; -webkit-user-select: none; user-select: none; }
+`;
+/** After the styles of the card, which are not meant for these. */
+const OWN = `
+zuke-card[data-side="back"] #qa { -webkit-user-select: text; user-select: text; }
+.zuke-play { all: unset; display: inline-grid; place-items: center; vertical-align: middle; width: 44px; height: 44px; margin: 2px; border-radius: 999px; color: var(--accent); background: var(--accent-wash); cursor: pointer; -webkit-user-select: none; user-select: none; transition: scale .22s var(--spring); }
+.zuke-play:active { scale: .9; }
+.zuke-play:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.zuke-play svg { width: 22px; height: 22px; }
+zuke-word { cursor: pointer; border-radius: 4px; }
+@media (hover: hover) { zuke-word:not([data-active]):hover { background: var(--accent-wash); } }
+zuke-word[data-active] { background: var(--takuan) !important; color: #16130a !important; }
+zuke-word[data-active][data-looking] { background: color-mix(in srgb, var(--takuan) 34%, transparent) !important; color: inherit !important; }
+`;
+
+const SVG = "http://www.w3.org/2000/svg";
+function playButton(onPlay: () => void): HTMLButtonElement {
+  const button = document.createElement("button"), svg = document.createElementNS(SVG, "svg"), path = document.createElementNS(SVG, "path");
+  button.className = "zuke-play";
+  button.type = "button";
+  button.setAttribute("aria-label", "Play sound");
+  for (const [name, value] of Object.entries({ viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2.2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) svg.setAttribute(name, value);
+  path.setAttribute("d", ICON.sound);
+  svg.append(path);
+  button.append(svg);
+  button.addEventListener("click", onPlay);
+  return button;
+}
+
+/** Styles of a card can ask what they are shown on, by the names Anki's own apps go by. */
+function device(): string {
+  const agent = navigator.userAgent;
+  if (/iPhone|iPod/.test(agent)) return "mobile iphone";
+  if (/iPad/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1)) return "mobile ipad";
+  if (/Android/.test(agent)) return "mobile android";
+  return /Mac/.test(agent) ? "mac" : /Win/.test(agent) ? "win" : "linux";
+}
+
+const isDark = (surface: string) => { const [r = 255, g = 255, b = 255] = (surface.match(/\d+/g) ?? []).map(Number); return r * 0.3 + g * 0.59 + b * 0.11 < 128; };
+
+/** The pictures and sounds on one side of a card, for having them there before it is shown. */
+export function filesOn(html: string, file: FileUrl): { pictures: string[]; sounds: CardSound[] } {
+  const { content } = readCard(html, file);
+  return { pictures: [...content.querySelectorAll("img")].flatMap((i) => i.getAttribute("src") ?? []), sounds: [...content.querySelectorAll("zuke-sound")].map((s) => soundOf(s, file)) };
+}
+
+const soundOf = (el: Element, file: FileUrl): CardSound => {
+  const name = el.getAttribute("name");
+  return { url: name ? file(name) : null, say: el.getAttribute("say"), lang: el.getAttribute("lang") ?? "", front: el.hasAttribute("front") };
+};
+
+export type Drawn = { lines: { text: string }[]; sounds: CardSound[] };
+
+/** One side of a card as its deck designed it, closed off so that its styles reach nothing else, and the page's do not reach it. */
+export function CardFace({ card, side, file, segmenter, match, onDrawn, onPlay, onShow, onWord }: {
+  card: ShownCard; side: "front" | "back"; file: FileUrl; segmenter: Intl.Segmenter | null;
+  /** The word that was looked up. */
+  match: { line: number; range: [number, number]; looking: boolean } | null;
+  /** `lines` is empty where words cannot be looked up: on the front, which would give the answer away, and without a dictionary. */
+  onDrawn: (drawn: Drawn) => void;
+  onPlay: (sound: CardSound) => void; onShow: () => void; onWord: (line: number, index: number) => void;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const told = useRef({ onDrawn, onPlay });
+  told.current = { onDrawn, onPlay };
+
+  useLayoutEffect(() => {
+    const el = host.current!, root = el.shadowRoot ?? el.attachShadow({ mode: "open" });
+    const around = getComputedStyle(el), surface = getComputedStyle(el.closest(".study-card")!).backgroundColor, dark = isDark(surface);
+    const { content, css } = readCard(side === "front" ? card.front : card.back, file);
+    const style = (text: string) => { const s = document.createElement("style"); s.textContent = text; return s; };
+    const theirs = document.createElement("style"), page = document.createElement("zuke-page"), body = document.createElement("zuke-card"), qa = document.createElement("div");
+    page.className = `${device()}${dark ? " night-mode nightMode" : ""}`;
+    body.className = `card card${card.number}${dark ? " nightMode night_mode" : ""}`;
+    body.dataset.side = side;
+    // Kanji are drawn the way this language writes them.
+    if (card.language) page.lang = card.language;
+    qa.id = "qa";
+    qa.append(content);
+    body.append(qa);
+    page.append(body);
+    root.replaceChildren(style(BASE), theirs, page, style(OWN));
+    applyCss(theirs, `${card.css}\n${css}`, file);
+
+    const sounds = [...qa.querySelectorAll("zuke-sound")].map((from) => {
+      const sound = soundOf(from, file);
+      from.replaceWith(playButton(() => told.current.onPlay(sound)));
+      return sound;
+    });
+    blend(body, surface, around.color);
+    const lines = side === "back" && card.language ? markWords(qa, card.language, segmenter) : [];
+    // What was on the front stays where it is, and only the answer under it comes in.
+    const answer = side === "back" ? qa.querySelector("hr#answer") : null;
+    if (side === "back" && !calm()) for (let next = answer?.nextElementSibling; next; next = next.nextElementSibling) next.animate({ opacity: [0, 1], translate: ["0 8px", "0 0"] }, { duration: 220, easing: "ease-out" });
+    told.current.onDrawn({ lines, sounds });
+  }, [card, side, file, segmenter]);
+
+  useEffect(() => {
+    const body = host.current!.shadowRoot!.querySelector<HTMLElement>("zuke-card");
+    if (body) showMatch(body, match?.line ?? null, match?.range ?? null, match?.looking ?? false);
+  }, [match, card, side]);
+
+  const tap = (e: MouseEvent) => {
+    const path = e.nativeEvent.composedPath().filter((t): t is HTMLElement => t instanceof HTMLElement);
+    const inside = path.slice(0, path.indexOf(host.current!));
+    if (inside.some((t) => t.matches("a, button, summary, audio, video"))) return;
+    if (side === "front") return onShow();
+    // Somebody marked a part of it to copy.
+    if (getSelection()?.toString()) return;
+    const word = inside.find((t) => t.localName === "zuke-word") ?? closestOf(host.current!.shadowRoot!.querySelectorAll<HTMLElement>("zuke-word"), e);
+    if (word) onWord(Number(word.dataset.line), Number(word.dataset.index));
+  };
+  return <div ref={host} className="study-face" onClick={tap} />;
+}
+
+/** Where the word that was looked up is on the card. */
+export const wordOn = (box: HTMLElement) => box.querySelector(".study-face")?.shadowRoot?.querySelector<HTMLElement>("zuke-word[data-active]") ?? null;

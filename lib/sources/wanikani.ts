@@ -1,6 +1,7 @@
-import { requestJson } from "../net";
 import { localDay } from "../time";
-import type { Connection, LearnedCard, PollResult, Source } from "./types";
+import { wanikaniStudy } from "./wanikaniStudy";
+import { get, nextPage, WANIKANI as BASE, type Pages } from "./wanikaniApi";
+import type { LearnedCard, PollResult, Source } from "./types";
 
 /**
  * WaniKani reports how many answers were given, but never how long they took.
@@ -13,19 +14,12 @@ type Stats = {
   data: { data_updated_at?: string; data: { subject_id: number; meaning_correct: number; meaning_incorrect: number; reading_correct: number; reading_incorrect: number } }[];
 };
 
-type Pages<T> = { pages: { next_url: string | null }; data: { id: number; data: T }[] };
-/** Followed only within WaniKani, since the token goes along with it. */
-const nextPage = (page: { pages: { next_url: string | null } }) => (page.pages.next_url?.startsWith(`${BASE}/`) ? page.pages.next_url : null);
 const SUBJECTS_AT_ONCE = 500;
-
-const BASE = "https://api.wanikani.com/v2";
 const DEFAULT_SECONDS_PER_ANSWER = 5;
-
-const get = <T>(c: Connection, url: string) =>
-  requestJson<T>(url, { allowPrivate: false, headers: { Authorization: `Bearer ${c.secret}`, "Wanikani-Revision": "20170710" } });
 
 export const wanikani: Source = {
   intervalSeconds: 900,
+  study: wanikaniStudy,
 
   async test(c) {
     const user = await get<{ data: { username: string; level: number } }>(c, `${BASE}/user`);

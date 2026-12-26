@@ -42,6 +42,11 @@ const config: NextConfig = {
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
         ],
       },
+      {
+        // Files of flashcards come from whoever made the deck. Opened by itself, a drawing could run scripts as a page of Zuke.
+        source: "/api/study/:id/file",
+        headers: [{ key: "Content-Security-Policy", value: "default-src 'none'; style-src 'unsafe-inline'; sandbox" }],
+      },
     ];
   },
 };

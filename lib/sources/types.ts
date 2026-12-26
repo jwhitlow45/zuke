@@ -180,10 +180,76 @@ export type Voices = {
   remove(connection: Connection, card: string): Promise<void>;
 };
 
+/** What there is to study today. */
+export type Due = { new: number; learning: number; review: number };
+/** Decks inside others are named "Outer::Inner", and count for the outer one too. */
+export type StudyDeck = Due & { id: string; name: string };
+
+/** One card with both of its sides. They are HTML from the app, so the page takes them apart before it shows any of it. */
+export type StudyCard = {
+  id: string;
+  /** Changes with every answer, so one that arrives twice counts once. */
+  stamp: string;
+  kind: keyof Due;
+  /** The deck it is in, by name, which can be one inside the deck that was opened. */
+  deck: string;
+  front: string;
+  back: string;
+  css: string;
+  /** Which of the cards of its note it is, as styles can tell them apart. */
+  number: number;
+  /** Whether its sounds play by themselves, and whether playing those of the back again plays those of the front first. */
+  autoplay: boolean;
+  replays: boolean;
+  /** Asked over the answers, where they alone do not say what they are about. */
+  asks?: string;
+  /** What can be answered, from the worst to the best, and when the card comes back after it. */
+  answers: { label: string; wait?: string }[];
+};
+
+/** `rating` is the place of the answer among those of the card. */
+export type StudyStep = { deck: string; answer?: { card: string; stamp: string; rating: number; milliseconds: number }; undo?: boolean };
+
+export type StudyTurn = {
+  /** What the deck is called. */
+  name: string;
+  /** The one to answer now, and the one that most likely comes after it. */
+  cards: StudyCard[];
+  due: Due;
+  /** With nothing left now, the cards that come back today, and when the first of them does. */
+  later: { cards: number; seconds: number } | null;
+  undo: boolean;
+  /** Whether the answer was taken. It is not for a card that was answered already, here or elsewhere. */
+  counted: boolean;
+};
+
+/** `version` changes with the content. "same" when it is still the version somebody has. */
+export type StudyFile = { bytes: Buffer; version: string | null } | "same" | null;
+
+/**
+ * Answering the cards of an app inside Zuke. The app itself says which card
+ * comes next and when it comes back, and keeps every answer, so its other
+ * programs go on from there. Only for apps with an official way to do that.
+ */
+export type Study = {
+  /** `syncing` while the app looks for changes from other devices, which can still change this. */
+  decks(connection: Connection): Promise<{ decks: StudyDeck[]; syncing: boolean }>;
+  /** Gives an answer or takes back the last one, if asked to, and gets the next card. */
+  turn(connection: Connection, step: StudyStep): Promise<StudyTurn>;
+  /** A picture, sound, or font of the cards, by the name they give it. */
+  file(connection: Connection, name: string, had: string | null): Promise<StudyFile>;
+};
+
+/** Said to the person who studies as it is. `setup` when what is missing can be set up. */
+export class StudyProblem extends Error {
+  constructor(message: string, readonly setup = false) { super(message); }
+}
+
 export type Source = {
   intervalSeconds: number;
   library?: Library;
   decks?: DeckShelf;
+  study?: Study;
   voices?: Voices;
   /** Trades something short lived, such as a pairing code, for what should be stored. */
   prepare?(connection: Connection): Promise<{ config: Record<string, unknown>; secret: string }>;

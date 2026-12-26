@@ -96,9 +96,9 @@ export const CATALOG: CatalogEntry[] = [
     fields: [{ key: "secret", label: "API key", secret: true, help: "In Mochi, open Account\u00a0Settings, then API\u00a0Keys." }],
   },
   {
-    type: "wanikani", label: "WaniKani", summary: "Logs reviews. Time is estimated from the number of\u00a0answers.", language: "ja",
+    type: "wanikani", label: "WaniKani", summary: "Logs reviews, which can be answered in Zuke. Time is estimated from the number of\u00a0answers.", language: "ja",
     fields: [
-      { key: "secret", label: "API token", secret: true, help: "In WaniKani, open Settings, then API\u00a0Tokens. A read-only token is\u00a0enough." },
+      { key: "secret", label: "API token", secret: true, help: "In WaniKani, open Settings, then API\u00a0Tokens. A read-only token logs reviews. Answering them in Zuke takes one that may create\u00a0reviews." },
       { key: "secondsPerAnswer", label: "Seconds per answer", placeholder: "5", optional: true, inputMode: "numeric" },
     ],
   },

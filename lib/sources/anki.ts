@@ -5,7 +5,7 @@ import { requestJson } from "../net";
 import { dayStart, localDay } from "../time";
 import { cardFields, escapeHtml, played, saysOnly, sentenceHtml, swapAudio, type CardField, type SavedWord } from "../cards";
 import { formHtml, hasForm, withoutForm } from "../wordForm";
-import { findAnkiServer } from "./ankiServer";
+import { ankiStudy, findAnkiServer } from "./ankiServer";
 import { ankiVoices, placeForText, type Templates } from "./ankiVoices";
 import { AUTOMATIC, join, str, WordRefused, type Connection, type DeckShelf, type LearnedCard, type PollResult, type Source } from "./types";
 
@@ -165,6 +165,7 @@ async function notesFor(c: Connection, noteType: string, word: string): Promise<
 export const anki: Source = {
   intervalSeconds: 300,
   decks: shelf,
+  study: ankiStudy,
   voices: ankiVoices(call, inDeck),
 
   async test(c) {

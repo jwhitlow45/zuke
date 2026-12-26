@@ -52,7 +52,9 @@ export function keepPlace(video: string, place: Place): void {
   localStorage.setItem(places(), JSON.stringify(Object.fromEntries(kept)));
 }
 
-type Open = { video: string; at: number };
+/** `href` is there for a deck of flashcards, which has no place in it to go back to: what comes next is up to the app it is from. */
+type Open = { video: string; at: number; href?: string };
+const DECK = "cards";
 
 /** Kept apart from the place, which is also written on the way out, after the video was put away. */
 export const markOpen = (video: string) => localStorage.setItem(open(), JSON.stringify({ video, at: Date.now() } satisfies Open));
@@ -62,9 +64,16 @@ export function stillOpen(video: string): void {
   if (read<Open>(open())?.video === video) markOpen(video);
 }
 
-/** The video the Library tab returns to. */
+export const markDeckOpen = (href: string) => localStorage.setItem(open(), JSON.stringify({ video: DECK, href, at: Date.now() } satisfies Open));
+/** Done, or left for the list of decks. */
+export function putDeckAway(): void {
+  if (read<Open>(open())?.video === DECK) putAway();
+}
+
+/** The video, book, or deck that the Library tab returns to. */
 export function openVideo(): string | null {
   const last = read<Open>(open());
+  if (last?.href) return isSameViewing(last) ? last.href : null;
   const place = last && placeIn(last.video);
   return place && (isSameViewing(last) || isSameViewing(place)) ? place.href : null;
 }

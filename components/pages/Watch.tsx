@@ -236,7 +236,7 @@ export function Watch({ videoId, title, channel, language, music, tracked, start
   );
 }
 
-type Listed = { song: Song | null; recent: { video: string; title: string; series: string | null }[]; books: BookTile[]; words: number; libraries: number; search: string };
+type Listed = { song: Song | null; recent: { video: string; title: string; series: string | null }[]; books: BookTile[]; words: number; /** Whether there is an app with flashcards to study here. */ cards: boolean; libraries: number; search: string };
 
 /** The Library page itself. Being here puts an open video away, unless it went on in the corner. */
 export function WatchHome(listed: Listed) {
@@ -247,7 +247,7 @@ export function WatchHome(listed: Listed) {
 }
 
 /** What is on the Library page, which also shows from under a video as it is pulled down. */
-export function WatchList({ song, recent, books, words, libraries, search }: Listed) {
+export function WatchList({ song, recent, books, words, cards, libraries, search }: Listed) {
   const router = useRouter();
   const [text, setText] = useState(search);
   useEffect(() => setText(search), [search]);
@@ -255,7 +255,7 @@ export function WatchList({ song, recent, books, words, libraries, search }: Lis
   const shares = useShares(recent.map((r) => `youtube:${r.video}`));
   return (
     <>
-      <PageTitle note={search || words > 0 ? undefined : "Videos and books opened here are logged automatically. Tap a word to look it\u00a0up."} back={search ? "/watch" : undefined} aside={words > 0 && <Action icon={ICON.words} href="/words">{plural(words, "word")}</Action>}>Library</PageTitle>
+      <PageTitle note={search || words > 0 ? undefined : "Videos and books opened here are logged automatically. Tap a word to look it\u00a0up."} back={search ? "/watch" : undefined} aside={(words > 0 || cards) && <span className="library-links">{cards && <Action icon={ICON.deck} href="/cards">Flashcards</Action>}{words > 0 && <Action icon={ICON.words} href="/words">{plural(words, "word")}</Action>}</span>}>Library</PageTitle>
       <div className="columns">
         <Card>
           <form style={{ display: "grid", gap: 10 }} onSubmit={(e) => { e.preventDefault(); void run(async () => {

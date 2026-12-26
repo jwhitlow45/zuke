@@ -3,7 +3,8 @@
 /**
  * Where each tab was left, so going to another one and back returns to the same
  * page with the same filters, as far down as it was. Today always starts over,
- * because it is about now, and Library remembers its video in places.ts.
+ * because it is about now, and Library remembers its video, book, or
+ * deck in places.ts.
  */
 
 export const TABS = ["/", "/watch", "/log", "/history", "/settings"] as const;
@@ -12,7 +13,7 @@ export const KEPT = ["/log", "/history", "/settings"] as const satisfies readonl
 const isKept = (tab: Tab | undefined): tab is (typeof KEPT)[number] => (KEPT as readonly (Tab | undefined)[]).includes(tab);
 
 /** Pages without a tab of their own, and the tab that stays selected on them. */
-const PART_OF: Record<string, Tab> = { "/sources": "/settings", "/import": "/settings", "/review": "/history", "/recap": "/history", "/words": "/watch", "/read": "/watch" };
+const PART_OF: Record<string, Tab> = { "/sources": "/settings", "/import": "/settings", "/review": "/history", "/recap": "/history", "/words": "/watch", "/read": "/watch", "/cards": "/watch" };
 
 const under = (path: string, page: string) => path === page || path.startsWith(`${page}/`);
 

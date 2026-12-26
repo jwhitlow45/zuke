@@ -8,6 +8,7 @@ import path from "node:path";
 import { pipeline } from "node:stream";
 import { promisify } from "node:util";
 import { one, query } from "./db";
+import { inParts } from "./inParts";
 import { openLibrary } from "./media";
 import { explainError, openStream } from "./net";
 import { join, str } from "./sources/types";
@@ -256,16 +257,10 @@ export async function audioOf(wordId: string): Promise<Buffer | null> {
   return work;
 }
 
-/** Sends the sound as a player asks for it. Safari plays nothing it cannot ask for in parts. */
 export async function audioReply(userId: string, wordId: string, range: string | null): Promise<Response | null> {
   const row = await one<{ audio: Buffer }>("SELECT a.audio FROM word_audio a JOIN saved_words w ON w.id = a.word_id WHERE w.id::text = $1 AND w.user_id = $2 AND a.audio IS NOT NULL", [wordId, userId]);
   if (!row) return null;
   const { audio } = row;
-  const headers = { "Content-Type": "audio/mpeg", "Accept-Ranges": "bytes", "Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" };
-  const asked = /^bytes=(\d*)-(\d*)$/.exec(range ?? "");
-  if (!asked || (!asked[1] && !asked[2])) return new Response(new Uint8Array(audio), { headers });
-  const from = asked[1] ? Number(asked[1]) : Math.max(0, audio.length - Number(asked[2]));
-  const to = Math.min(asked[1] && asked[2] ? Number(asked[2]) : Infinity, audio.length - 1);
-  if (from > to) return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${audio.length}` } });
-  return new Response(new Uint8Array(audio.subarray(from, to + 1)), { status: 206, headers: { ...headers, "Content-Range": `bytes ${from}-${to}/${audio.length}` } });
+  const headers = { "Content-Type": "audio/mpeg", "Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" };
+  return inParts(audio, headers, range);
 }

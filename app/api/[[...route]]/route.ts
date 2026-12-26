@@ -33,6 +33,7 @@ import { finishSso, linkIdentity, readFlow, signInWithIdentity, SsoFailed, ssoCo
 import { isAppearance, isGraph, isTheme } from "@/lib/themes";
 import { isVessel } from "@/lib/vessels";
 import { PLAYED, seriesUsed, setCounting } from "@/lib/stats";
+import { studyApps, studyFile, studyOver, studyTurn } from "@/lib/study";
 import { isTimezone, zonedTime } from "@/lib/time";
 import { furiganaOf } from "@/lib/furigana";
 import { whereSaid } from "@/lib/said";
@@ -303,6 +304,11 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       await fromOutside(work(user, id, body));
       return ok();
     }
+    case "study":
+      if (!id) return notFound();
+      if (action !== "over") return json(await studyTurn(user, id, body));
+      await studyOver(user.id, id);
+      return ok();
     case "anki":
       if (!isAnkiAction(id)) return notFound();
       return json({ server: await fromOutside(changeAnkiServer(user, id, body)) });
@@ -617,6 +623,9 @@ export async function GET(req: NextRequest, { params }: Context) {
       case "decks":
         if (route[2] === "voices") return json({ voices: await voiceStateFor(user, route[1] ?? "") });
         return json({ decks: await fromOutside(listDecks(user, route[1] ?? "")), voices: await voiceStateFor(user, route[1] ?? "") });
+      case "study":
+        if (!route[1]) return json({ apps: await studyApps(user.id) });
+        return (route[2] === "file" && (await studyFile(user.id, route[1], search.get("name") ?? "", req))) || notFound();
       case "series":
         return json(await seriesUsed(user.id));
       case "word-card": {

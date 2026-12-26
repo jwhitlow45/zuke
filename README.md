@@ -16,6 +16,7 @@ It watches what you play on Plex, Jellyfin, Emby, Spotify, the YouTube app on yo
 - **Watch inside Zuke.** Play YouTube, or your own Plex, Jellyfin, and Emby library, beside a transcript that follows along. Tap a word to look it up. For Japanese, the ending is explained piece by piece, and a table has the word's other forms. A particle shows the meaning it has in the sentence first, where the grammar settles it. The video plays on in a corner while you use the rest of Zuke. Songs that play in Spotify show their lyrics the same way.
 - **Read inside Zuke.** Add novels as EPUB or plain text, and manga with the text Mokuro found in it. The same taps look words up, and the time and characters you read log themselves.
 - **Save words with their sentence**, send them to Anki, jpdb, or Mochi, and manage the decks there. A card in Anki or Mochi also explains the form the word has in that sentence, such as how it is conjugated. From your own Plex, Jellyfin, or Emby, it has the audio of the sentence too.
+- **Study flashcards inside Zuke.** Answer what is due in Anki and WaniKani, on their own schedule, and tap the words on a card to look them up.
 - **Several people**, with two-factor codes for servers open to the internet.
 
 ## Start
@@ -103,7 +104,7 @@ Some of these have limits worth knowing:
 
 ### Anki without a computer
 
-Anki can run beside Zuke, in a container that is off by default. Reviews from a phone and saved words then sync every ten minutes, with no computer on.
+Anki can run beside Zuke, in a container that is off by default. Reviews from a phone and saved words then sync by themselves, with no computer on, and the cards can be [studied inside Zuke](#studying-flashcards).
 
 ```sh
 echo "COMPOSE_PROFILES=anki" >> .env
@@ -118,7 +119,7 @@ Then an admin opens Settings, Sources, Anki, and signs in with an AnkiWeb accoun
 - For a sync server of your own, set `ANKI_SYNC_URL` to its address.
 - Backups made by Zuke do not hold these cards. AnkiWeb has them.
 
-If you already run Anki on a server, copy [`anki/addon`](anki/addon) into its `addons21/zuke` folder and restart it. The same sign-in then works for that connection. The add-on listens on the port after AnkiConnect's, usually 8766, with the same address and key.
+If you already run Anki on a server, copy [`anki/addon`](anki/addon) into its `addons21/zuke` folder and restart it. The same sign-in then works for that connection, and its cards can be studied in Zuke. The add-on listens on the port after AnkiConnect's, usually 8766, with the same address and key.
 
 ### Browser extension
 
@@ -174,6 +175,19 @@ Add a book on the Library page. Zuke remembers where you are in it on every devi
 For Japanese, Zuke lists the words of each chapter in the background, which takes a few minutes for a novel. After that the ring shows how many of them you know.
 
 A book can be up to 1 GB. The text is in the database, and the pictures are in a Docker volume of their own. For another disk, set `BOOK_FOLDER` in `.env` to a folder that belongs to user 1001, the way it works for [backups](#backups). A proxy in front of Zuke may have a lower limit for uploads.
+
+### Studying flashcards
+
+The Library page has a link to Flashcards, which lists what is due today. The app a card is from decides which one comes next and when it returns. Zuke shows the card as its deck designed it, passes the answer on, and stores neither.
+
+- **Anki** needs the add-on that comes with Zuke, so this works with [Anki on a server](#anki-without-a-computer). Undo goes back to the last sync. Scripts in card templates do not run, answers are not typed in, and nothing loads from other websites.
+- **WaniKani** needs an API token that may create reviews. Reviews can be answered here, and lessons cannot. An answer cannot be taken back. Zuke is not made or endorsed by WaniKani.
+- **Mochi and jpdb** offer no way for another app to answer a card.
+
+Syncing is kept light on the services:
+
+- Anki asks AnkiWeb every 10 minutes while something changes, and every 30 minutes while nothing does. All answers of a sitting go in one sync, two minutes after the last. Opening Flashcards syncs first, at most once a minute.
+- What is due in WaniKani is asked for once per sitting, and what is on its cards is asked for once. After that, each answer is one request.
 
 ### Audio on cards
 
@@ -261,6 +275,7 @@ pnpm db:demo       # half a year of made-up data in an account named "demo"
 | `lib/media.ts`, `components/Stage.tsx` | Playing library videos, and keeping the open one across pages |
 | `lib/align.ts` | Fitting the timing of subtitles to a video |
 | `anki/`, `lib/sources/ankiServer.ts` | Anki in a container, with the add-on that signs it in, and how Zuke talks to it |
+| `lib/study.ts`, `components/CardFace.tsx` | Answering flashcards, and showing a card from a deck anyone could have made |
 | `extension/`, `lib/browser.ts` | The browser extension, and judging what it reports |
 | `lib/cardWords.ts`, `lib/recordings.ts`, `lib/cardRecordings.ts` | Voice recordings on cards: what to say, finding it, and which decks get it |
 | `lib/japanese.ts`, `lib/dictionary.ts`, `lib/names.ts` | Undoing verb endings, looking words up, and how names are read |

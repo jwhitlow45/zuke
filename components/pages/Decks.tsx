@@ -12,6 +12,8 @@ import { AUTOMATIC } from "@/lib/sources/types";
 import { C } from "@/lib/theme";
 import { voicesOf, type VoiceState, type VoiceView } from "@/lib/voiceCounts";
 import { api } from "../api";
+import { allowSounds } from "../cardSounds";
+import { DeckLines } from "../DeckLines";
 import { Icon, ICON } from "../Icon";
 import { LanguageSelect } from "../LanguageSelect";
 import { Filling, Quiet, Soon } from "../Lively";
@@ -109,7 +111,7 @@ function VideoAudio({ on: set, onChange }: { on: boolean; onChange: (on: boolean
   );
 }
 
-function Row({ connection: c, deck, branch: { depth, through, parent }, inside, languages, voices, onChange, onVoices }: {
+function Row({ connection: c, deck, branch, inside, languages, voices, onChange, onVoices }: {
   connection: ConnectionView; deck: DeckView; branch: Branch; inside: number; languages: string[]; voices: VoiceView | null; onChange: Change; onVoices: (action: string, body: object) => Promise<void>;
 }) {
   const anki = c.type === "anki";
@@ -140,14 +142,8 @@ function Row({ connection: c, deck, branch: { depth, through, parent }, inside, 
       {(!deck.builtIn || anki) && <RowMark d={ICON.more} />}
     </>
   );
-  const inset = { "--level": depth } as CSSProperties;
-  const lines = (
-    <>
-      {through.map((level) => <span key={level} className="deck-line" aria-hidden style={{ "--level": level } as CSSProperties} />)}
-      {depth > 0 && <span className="deck-line bend" aria-hidden style={{ "--level": depth - 1 } as CSSProperties} />}
-      {parent && <span className="deck-line down" aria-hidden />}
-    </>
-  );
+  const inset = { "--level": branch.depth } as CSSProperties;
+  const lines = <DeckLines branch={branch} />;
   const columns = "30px minmax(0, 1fr) auto";
   // Nothing about the app's own decks can be changed, except in Anki what they count as.
   if (deck.builtIn && !anki) return <li style={inset}>{lines}<div className="row-button" style={{ gridTemplateColumns: columns, gap: 10, alignItems: "center" }}>{head}</div></li>;
@@ -184,6 +180,7 @@ function Row({ connection: c, deck, branch: { depth, through, parent }, inside, 
               // Faded rather than gone, so that tapping it can say why.
               <Actions tools={<Tool name="Delete" icon={ICON.trash} className="remove" aria-disabled={deck.needed || undefined} onClick={() => setDoing(deck.needed && doing === "why" ? null : deck.needed ? "why" : "delete")} />}>
                 <Action icon={ICON.edit} onClick={() => setDoing("rename")}>Rename</Action>
+                {c.mine && c.ankiweb && deck.key && Boolean(deck.due) && <Action icon={ICON.deck} onClick={allowSounds} href={`/cards?${new URLSearchParams({ c: c.id, deck: deck.key })}`}>Study</Action>}
               </Actions>
             )}
             {doing === "why" && <p role="status" style={{ fontSize: 14, color: C.muted, textWrap: "pretty" }}>Saved words go here, so it cannot be{"\u00a0"}deleted.</p>}
