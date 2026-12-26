@@ -92,12 +92,22 @@ const stems = (spelling: string): string[] => {
   return [spelling.slice(0, /(する|くる|来る)$/.test(spelling) ? -2 : /[うくぐすつぬぶむるい]$/.test(spelling) ? -1 : undefined) || spelling];
 };
 
+/** How a word can be written, all in hiragana. */
+const spellingsOf = (w: KnownWord) => new Set([w.word, ...readings(w.reading).filter((r) => w.kana || r.length >= SHORTEST_READING)].map(toHiragana));
+const keysOf = (words: KnownWord[], language: string) => new Set(words.flatMap((w) => [lookupKey(w.word, language), ...w.forms]));
+
+/** Whether a line can have any of these words in it. Splitting it into words takes far longer, so with many lines this is asked first. */
+export function mayHold(words: KnownWord[], language: string): (line: string) => boolean {
+  const starts = language === "ja" ? words.flatMap((w) => [...spellingsOf(w)].flatMap(stems)) : [...keysOf(words, language)].map((key) => key.split(" ")[0]!);
+  return (line) => {
+    const text = language === "ja" ? toHiragana(line) : lookupKey(line, language);
+    return starts.some((start) => text.includes(start));
+  };
+}
+
 function japanese(words: KnownWord[]): RangeAt {
   const bySpelling = new Map<string, KnownWord[]>();
-  for (const w of words) {
-    const kana = readings(w.reading).filter((r) => w.kana || r.length >= SHORTEST_READING);
-    for (const spelling of new Set([w.word, ...kana].map(toHiragana))) bySpelling.set(spelling, [...(bySpelling.get(spelling) ?? []), w]);
-  }
+  for (const w of words) for (const spelling of spellingsOf(w)) bySpelling.set(spelling, [...(bySpelling.get(spelling) ?? []), w]);
   const byFirst = Map.groupBy([...bySpelling.keys()].flatMap(stems), (stem) => stem[0]!);
   return (line, start, ends) => {
     const text = toHiragana(line.slice(start, start + LONGEST));
@@ -120,7 +130,7 @@ function japanese(words: KnownWord[]): RangeAt {
 }
 
 function others(words: KnownWord[], language: string): RangeAt {
-  const keys = new Set(words.flatMap((w) => [lookupKey(w.word, language), ...w.forms]));
+  const keys = keysOf(words, language);
   return (line, start, ends) => {
     for (const piece of candidates(line.slice(start, start + 80), language)) {
       if (!keys.has(lookupKey(piece, language))) continue;

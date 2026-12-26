@@ -10,7 +10,7 @@ import { isTimezone, dayStart, localDay, readDate, wallClock, zonedTime } from "
 import { chooseTrack, readJson3 } from "../lib/transcripts";
 import { isoDurationSeconds, readPlayerResponse, youtubeIds } from "../lib/youtube";
 import { pageForLink, startSeconds } from "../lib/youtubeIds";
-import { markerFor, sameWord, videoOf, type KnownWord } from "../lib/known";
+import { markerFor, mayHold, sameWord, videoOf, type KnownWord } from "../lib/known";
 import { steady } from "../lib/steady";
 
 describe("files", () => {
@@ -259,6 +259,7 @@ describe("saved words in a transcript", () => {
     const parts = [...new Intl.Segmenter(language, { granularity: "word" }).segment(line)].map((s) => ({ text: s.segment, index: s.index, isWord: Boolean(s.isWordLike) }));
     const marked = markerFor(words, language)(line, parts);
     assert.equal(marked.map((p) => p.text).join(""), line);
+    if (marked.some((p) => p.saved)) assert.ok(mayHold(words, language)(line), "a line with the word in it is never passed over");
     return marked.map((p) => (p.saved ? `[${p.text}]` : p.text)).join("").replaceAll("][", "");
   };
 

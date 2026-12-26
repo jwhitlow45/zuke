@@ -95,12 +95,14 @@ export const wordDecks = (userId: string) =>
 export const takesWords = async (userId: string) =>
   (await one<{ any: boolean }>("SELECT EXISTS (SELECT 1 FROM connections WHERE user_id = $1 AND type = ANY($2::text[])) AS any", [userId, WITH_DECKS]))!.any;
 
-/** Everything needed to recognize the saved words of one language in a transcript. */
-export async function knownWords(userId: string, language: string): Promise<KnownWord[]> {
+/** Everything needed to recognize the saved words of one language in a transcript, or only the one that was saved as `id`. */
+export async function knownWords(userId: string, language: string, id: string | null = null): Promise<KnownWord[]> {
   const rows = await query<{ id: string; word: string; reading: string | null; matched: string | null; url: string | null; highlighted: boolean; on_card: boolean | null; apps: string[] }>(
     `SELECT w.id, w.word, w.reading, w.matched, w.url, w.highlighted, ${ON_CARD} AS on_card,
        ARRAY(SELECT c.name FROM word_deliveries d JOIN connections c ON c.id = d.connection_id WHERE d.word_id = w.id AND d.error IS NULL ORDER BY d.sent_at) AS apps
-     FROM saved_words w LEFT JOIN word_audio a ON a.word_id = w.id WHERE w.user_id = $1 AND w.language = $2 ORDER BY w.created_at`, [userId, language, youtubeAudio(), WITH_AUDIO],
+     FROM saved_words w LEFT JOIN word_audio a ON a.word_id = w.id WHERE w.user_id = $1 AND w.language = $2
+       AND ($5::text IS NULL OR (w.word, COALESCE(w.reading, '')) = (SELECT o.word, COALESCE(o.reading, '') FROM saved_words o WHERE o.id::text = $5 AND o.user_id = $1))
+     ORDER BY w.created_at`, [userId, language, youtubeAudio(), WITH_AUDIO, id],
   );
   const known = [...Map.groupBy(rows, (r) => `${r.word}/${r.reading ?? ""}`).values()].map((copies): KnownWord => ({
     ids: copies.map((c) => c.id), word: copies[0]!.word, reading: copies[0]!.reading, kana: copies.some((c) => c.matched !== null && writtenInKana(c.matched)), pos: [], forms: [],
