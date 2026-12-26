@@ -35,9 +35,9 @@ function linkTo(address: string): string | null {
   return /^(javascript|data|vbscript|blob|file|about|view-source|filesystem):$/.test(url.protocol) ? null : url.href;
 }
 
-/** Styles can load files too. */
+/** Styles can load files too. No two parts of this pattern take the same letters, since a card could keep the page busy for minutes with a row of spaces otherwise. */
 export const cssFiles = (css: string, file: FileUrl) =>
-  css.replace(/@import[^;]*;?/gi, "").replace(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"']*))\s*\)/gi, (_, a?: string, b?: string, c?: string) => {
+  css.replace(/@import[^;]*;?/gi, "").replace(/url\((?:\s*"([^"]*)"\s*|\s*'([^']*)'\s*|([^()"']*))\)/gi, (_, a?: string, b?: string, c?: string) => {
     const at = fileAt(a ?? b ?? c ?? "", file);
     return at ? `url("${at.replace(/["\\\n]/g, encodeURIComponent)}")` : "none";
   });

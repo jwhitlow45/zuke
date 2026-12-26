@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { unstable_getResponseFromNextConfig as answerTo } from "next/experimental/testing/server";
+import { cssFiles } from "../components/cardHtml";
 import nextConfig from "../next.config";
 
 describe("files that come from outside", () => {
@@ -16,5 +17,20 @@ describe("files that come from outside", () => {
       assert.match(policy, /script-src 'self'/, path);
       assert.doesNotMatch(policy, /sandbox/, path);
     }
+  });
+});
+
+describe("the styles of a card", () => {
+  const files = (css: string) => cssFiles(css, (name) => `/file/${name}`);
+
+  it("load the files of the deck, and nothing from another website", () => {
+    assert.equal(files(`@import "a.css"; a { src: url(_font.ttf), url( "my font.ttf" ), url('b.ttf') }`), ` a { src: url("/file/_font.ttf"), url("/file/my font.ttf"), url("/file/b.ttf") }`);
+    assert.doesNotMatch(files(`a { background: url(https://other.example/a.png) } b { background: url("//other.example/b.png") }`), /other/);
+  });
+  it("cannot keep the page busy", () => {
+    const started = performance.now();
+    for (const css of [`url(${" ".repeat(4_000)}"`, "url(".repeat(4_000), `url("${" ".repeat(4_000)}`]) files(css);
+    // A pattern that tries every way to share out the spaces takes many seconds.
+    assert.ok(performance.now() - started < 1000);
   });
 });
