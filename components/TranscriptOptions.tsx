@@ -72,7 +72,7 @@ export function useVeil(lines: Line[] | null | undefined) {
     on,
     toggle: () => { localStorage.setItem(VEIL_KEY, on ? "off" : "on"); setOn(!on); setLifted(NONE); },
     lift: useCallback((line: number) => setLifted((all) => new Set(all).add(line)), []),
-    covers: (line: number) => on && !lifted.has(line),
+    covers: useCallback((line: number) => on && !lifted.has(line), [on, lifted]),
   };
 }
 

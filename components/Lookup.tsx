@@ -260,9 +260,9 @@ export function useLookup<L extends { text: string }>({ lines, language, across 
       <Definition {...definition} language={language} known={known} onSave={(r) => void toggleSaved(r, picked)} onMark={(k) => void toggleMark(k)} onAudio={(k) => void toggleAudio(k)} below={Boolean(decks.chosen && definition.results?.length)} />
     </div>
   );
+  const isSaved = useCallback((w: { word: string; reading: string | null }) => known.some((k) => sameWord(k, w)), [known]);
   return {
-    canLookUp, picked, pick, close, isOpen, matched, looking, word, error, marker, segmenter, saveFromList,
-    isSaved: (w: { word: string; reading: string | null }) => known.some((k) => sameWord(k, w)),
+    canLookUp, picked, pick, close, isOpen, matched, looking, word, error, marker, segmenter, saveFromList, isSaved,
     marks: known.some((k) => !k.plain) ? { mode: marking, choose: mark } : null,
   };
 }

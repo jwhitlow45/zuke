@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyPress, type MouseEvent, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent as KeyPress, type MouseEvent, type ReactNode } from "react";
 import { clock } from "@/lib/format";
 import type { Marker } from "@/lib/known";
 import { languageName } from "@/lib/languages";
@@ -52,6 +52,16 @@ const TranscriptLine = memo(function TranscriptLine({ line, rubies, number, time
       </p>
     </li>
   );
+});
+
+/** All the lines, which can be more than a thousand. The page around them is drawn again four times a second while the video plays, and what is on screen here changes only with the line that is said. */
+const Lines = memo(function Lines({ lines, rubies, current, repeated, covers, picked, matched, looking, ...same }: {
+  lines: Line[]; rubies: Ruby[][] | null; current: number; repeated: number; covers: (line: number) => boolean; picked: Picked | null; matched: [number, number] | null; looking: boolean;
+} & Pick<ComponentProps<typeof TranscriptLine>, "time" | "segmenter" | "marker" | "lookup" | "language" | "onSeek" | "onGoOn" | "onLift" | "onPick">) {
+  return lines.map((l, i) => {
+    const open = picked?.line === i;
+    return <TranscriptLine key={i} {...same} line={l} rubies={rubies?.[i]} number={i} current={i === current} repeats={i === repeated} veiled={covers(i)} picked={open ? picked : null} matched={open ? matched : null} looking={open && looking} />;
+  });
 });
 
 /** About how many letters wide a text is, counting a kanji or kana as one. */
@@ -428,7 +438,10 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
         </div>
         {lines === undefined ? <Filling label={song ? "Getting the lyrics" : "Getting the transcript"} /> : lines === null ? <div style={{ padding: "4px 8px 8px" }}><Quiet>{missing(() => setMenu("options"))}</Quiet></div> : (
           <ul ref={list} className="transcript" data-untimed={!timed || undefined} style={{ position: "relative", "--size": `${text.size}px`, "--time": (lines.at(-1)?.start ?? 0) < 3600 ? "40px" : "52px" } as React.CSSProperties} onTouchMove={hold} onWheel={hold}>
-            {lines.map((l, i) => <TranscriptLine key={i} line={l} rubies={furigana.rubies?.[i]} number={i} time={timed ? (jumps ? "tap" : "read") : null} current={i === current} repeats={after.mode === "repeat" && i === after.line} veiled={veiled.covers(i)} picked={picked?.line === i ? picked : null} matched={picked?.line === i ? matched : null} looking={looking && picked?.line === i} segmenter={segmenter} marker={marker} lookup={canLookUp} language={language} onSeek={seek} onGoOn={goOn} onLift={veiled.lift} onPick={pick} />)}
+            <Lines
+              lines={lines} rubies={furigana.rubies} current={current} repeated={after.mode === "repeat" ? after.line : -1} covers={veiled.covers} picked={picked} matched={matched} looking={looking}
+              time={timed ? (jumps ? "tap" : "read") : null} segmenter={segmenter} marker={marker} lookup={canLookUp} language={language} onSeek={seek} onGoOn={goOn} onLift={veiled.lift} onPick={pick}
+            />
           </ul>
         )}
       </Card>

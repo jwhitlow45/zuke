@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { plural } from "@/lib/format";
 import type { Line } from "@/lib/transcripts";
 import type { VocabularyWord } from "@/lib/vocabulary";
@@ -85,12 +85,13 @@ export function ShareRing({ share }: { share: number }) {
   );
 }
 
-function Row({ word: w, language, saved, onOpen, onKnown, onSave }: { word: VocabularyWord; language: string; saved: boolean; onOpen: () => void; onKnown: () => void; onSave: () => void }) {
+/** Kept while nothing about its word changes, because the page around the list is drawn again four times a second as a video plays. */
+const Row = memo(function Row({ word: w, language, saved, onOpen, onKnown, onSave }: { word: VocabularyWord; language: string; saved: boolean; onOpen: (word: VocabularyWord) => void; onKnown: (id: VocabularyWord["id"], known: boolean) => void; onSave: (word: VocabularyWord) => void }) {
   // Removing also forgets the sentences it was saved from earlier, so that takes a second tap.
   const [sure, setSure] = useState(false);
   return (
     <li className="video-word">
-      <button type="button" className="row-button" onClick={onOpen}>
+      <button type="button" className="row-button" onClick={() => onOpen(w)}>
         <span className="word-head" lang={language}>
           <strong style={{ fontSize: 18 }}>{w.word}</strong>
           {w.reading && <span style={{ fontSize: 14 }}><Readings of={w.reading} /></span>}
@@ -98,11 +99,11 @@ function Row({ word: w, language, saved, onOpen, onKnown, onSave }: { word: Voca
         <span className="one-line" style={{ fontSize: 14, color: "var(--muted)" }}>{w.meaning}</span>
       </button>
       <span className="video-word-times" aria-label={`Comes up ${plural(times(w), "time")}`}>×{times(w)}</span>
-      <Tool name="Known" className="known-button" aria-pressed={w.known} onClick={onKnown}><KnownIcon /></Tool>
-      <SaveButton saved={saved} sure={sure} onClick={() => { const ask = saved && !sure; setSure(ask); if (!ask) onSave(); }} />
+      <Tool name="Known" className="known-button" aria-pressed={w.known} onClick={() => onKnown(w.id, !w.known)}><KnownIcon /></Tool>
+      <SaveButton saved={saved} sure={sure} onClick={() => { const ask = saved && !sure; setSure(ask); if (!ask) onSave(w); }} />
     </li>
   );
-}
+});
 
 const AT_FIRST = 60;
 
@@ -124,7 +125,11 @@ export function VideoWords({ vocabulary, language, isSaved, error, place, onOpen
     box.addEventListener("scroll", keep, { passive: true });
     return () => box.removeEventListener("scroll", keep);
   }, [place]);
-  const row = (w: VocabularyWord) => <Row key={w.id} word={w} language={language} saved={isSaved(w)} onOpen={() => onOpen(w)} onKnown={() => void vocabulary.say(w.id, !w.known)} onSave={() => onSave(w)} />;
+  const saved = useMemo(() => new Set(words.filter(isSaved).map((w) => w.id)), [words, isSaved]);
+  const latest = useRef({ onOpen, onSave });
+  latest.current = { onOpen, onSave };
+  const open = useCallback((w: VocabularyWord) => latest.current.onOpen(w), []), save = useCallback((w: VocabularyWord) => latest.current.onSave(w), []);
+  const row = (w: VocabularyWord) => <Row key={w.id} word={w} language={language} saved={saved.has(w.id)} onOpen={open} onKnown={vocabulary.say} onSave={save} />;
   const learn = words.filter((w) => unknown.has(w.id)), known = words.filter((w) => !unknown.has(w.id));
   return (
     <div ref={top}>
