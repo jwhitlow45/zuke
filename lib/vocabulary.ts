@@ -171,8 +171,11 @@ export async function prepareNextVocabulary(): Promise<boolean> {
 }
 
 export const forgetVocabularies = async () => {
-  await query("DELETE FROM vocabularies v WHERE NOT EXISTS (SELECT 1 FROM transcripts t WHERE t.media_key = v.media_key) AND NOT EXISTS (SELECT 1 FROM book_chapters c WHERE c.media_key = v.media_key)");
-  await query("DELETE FROM vocabulary_words w WHERE NOT EXISTS (SELECT 1 FROM vocabularies v WHERE v.media_key = w.media_key)");
+  // The words go with their list. Looking for those without one would read the largest table there is every hour.
+  await query(
+    `WITH gone AS (DELETE FROM vocabularies v WHERE NOT EXISTS (SELECT 1 FROM transcripts t WHERE t.media_key = v.media_key) AND NOT EXISTS (SELECT 1 FROM book_chapters c WHERE c.media_key = v.media_key) RETURNING v.media_key)
+     DELETE FROM vocabulary_words WHERE media_key = ANY(ARRAY(SELECT media_key FROM gone))`,
+  );
   await query("DELETE FROM learned_cards l WHERE NOT EXISTS (SELECT 1 FROM connections c WHERE c.id = l.connection_id)");
 };
 
