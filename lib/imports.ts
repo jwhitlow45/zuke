@@ -61,7 +61,11 @@ export function unpack(bytes: Buffer, wanted: RegExp, name: string): string[] {
 const MOST_CELLS = 5_000_000;
 
 export function parseCsv(input: string): Record<string, string>[] {
-  const text = input.replace(/^\uFEFF/, "");
+  const file = input.replace(/^\uFEFF/, "");
+  // Old Mac programs end lines with this alone.
+  const text = file.includes("\n") ? file : file.replace(/\r/g, "\n");
+  // Excel separates with a semicolon where numbers are written with a comma. The names of the columns have neither in them.
+  const names = /[^\n]+/.exec(text)?.[0] ?? "", between = [",", ";", "\t"].reduce((most, c) => (names.split(c).length > names.split(most).length ? c : most));
   const rows: string[][] = [];
   let row: string[] = [], cell = "", quoted = false;
   const endRow = () => {
@@ -79,7 +83,7 @@ export function parseCsv(input: string): Record<string, string>[] {
       else if (c === '"') quoted = false;
       else cell += c;
     } else if (c === '"') quoted = true;
-    else if (c === ",") row.push(cell), (cell = "");
+    else if (c === between) row.push(cell), (cell = "");
     else if (c === "\n") endRow();
     else cell += c;
   }
@@ -103,21 +107,24 @@ const EXPECTED = "date, title, minutes, category, language, series, url, subtitl
 /** Zuke's own format, which is also what the export writes. */
 export function readZukeCsv(text: string, targets: string[], timezone: string): NewEntry[] {
   const rows = parseCsv(text);
-  const header = text.split(/\r?\n/, 1)[0]!.toLowerCase();
+  const header = text.split(/\r?\n|\r/, 1)[0]!.toLowerCase();
   if (!/\btitle\b/.test(header) || !/\bminutes\b/.test(header)) throw new InvalidInput(`The first line must name the columns: ${EXPECTED}. Only title and minutes are required.`);
   const seen = new Map<string, number>();
   return rows.flatMap((r, i) => {
     // An export lists live streams, whose length nobody knew. They hold no time to bring in, and must not hold up the rest.
-    if (r.minutes && Number(r.minutes) === 0 && !Number(r.units)) return [];
+    const minutes = Number(r.minutes?.replace(/^(\d+),(\d{1,2})$/, "$1.$2"));
+    if (r.minutes && minutes === 0 && !Number(r.units)) return [];
     try {
       const date = r.date ? readDate(r.date, timezone) : null;
       if (r.date && !date) throw new InvalidInput(`"${r.date.slice(0, 40)}" is not a date. Write it like 2026-12-31.`);
       // Noon can still be ahead of whoever imports today's row in the morning.
       const occurred = date && !date.hasTime && dayStart(date.at, timezone, 0) <= new Date() ? new Date(Math.min(date.at.getTime(), Date.now())) : date?.at;
+      // Nobody typed a name that long. It is the address of a site, which the link has as well.
+      const place = plainCell(r.site), site = place && place.length > LIMITS.site ? undefined : place;
       const entry = parseEntry(
         {
-          title: plainCell(r.title), seconds: Number(r.minutes) * 60, category: (r.category || "watching").toLowerCase(), language: r.language, series: plainCell(r.series),
-          url: r.url, notes: plainCell(r.notes), subtitle_language: r.subtitles, units: r.units, unit_name: plainCell(r.unit_name), site: plainCell(r.site), source: "import", occurred_at: occurred,
+          title: plainCell(r.title), seconds: minutes * 60, category: (r.category || "watching").toLowerCase(), language: r.language, series: plainCell(r.series),
+          url: r.url, notes: plainCell(r.notes), subtitle_language: r.subtitles, units: r.units, unit_name: plainCell(r.unit_name), site, source: "import", occurred_at: occurred,
         },
         targets,
       );

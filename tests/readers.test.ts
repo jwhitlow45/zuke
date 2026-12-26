@@ -38,6 +38,16 @@ describe("files", () => {
     assert.deepEqual([e!.language, e!.seconds, e!.category, e!.occurred_at.toISOString()], ["ja", 1800, "watching", "2026-03-08T19:00:00.000Z"]);
     assert.throws(() => readZukeCsv("title,minutes\nok,5\nbad,-3\n", ["ja"], "UTC"), /Line 3/);
   });
+  it("reads what Excel writes in Europe, tables pasted into a file, and the line ends of old Macs", () => {
+    const read = (file: string) => readZukeCsv(file, ["ja"], "UTC").map((e) => [e.title, e.seconds]);
+    assert.deepEqual(read('title;minutes;notes\r\n"Kino; Teil 2";12,5;a, b\r\nBuch;30;'), [["Kino; Teil 2", 750], ["Buch", 1800]]);
+    assert.deepEqual(read("title\tminutes\nA, B\t5"), [["A, B", 300]]);
+    assert.deepEqual(read("title,minutes\rA; B; C,5\rD,6\r"), [["A; B; C", 300], ["D", 360]]);
+  });
+  it("brings back an export of a site with a very long name", () => {
+    const host = `${"long-".repeat(13)}name.example`, [e] = readZukeCsv(`title,minutes,url,site\nA,5,https://${host}/1,${host}\n`, ["ja"], "UTC");
+    assert.deepEqual([e!.title, e!.url], ["A", `https://${host}/1`]);
+  });
   it("keeps repeated rows apart, and reads the same file the same way twice", () => {
     const file = "date,title,minutes,notes\n2026-12-01,Anki,10,\n2026-12-01,Anki,10,\n12/2/2026,Excel,30,'- first point\n,Undated,5,";
     const [first, second] = [readZukeCsv(file, ["ja"], "Pacific/Honolulu"), readZukeCsv(file, ["ja"], "Pacific/Honolulu")];
