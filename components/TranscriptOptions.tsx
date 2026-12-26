@@ -30,21 +30,22 @@ const IN_BOOKS: typeof HERE = [{ value: "off", label: "Off" }, { value: "own", l
 
 /**
  * The kana over the kanji of each line, over all or only where `known` has no word. `before` is called just before the lines change their height.
- * `printed` is for text that can have its own. That one starts out as the book was printed.
+ * `printed` is for text that can have its own, and says where it is from. That one starts out as the book was printed.
  */
-export function useFurigana(lines: Pick<Line, "text">[] | null | undefined, language: string, before: RefObject<() => void>, known: Map<number, [from: number, to: number][]> | null, printed = false) {
-  const [mode, setMode] = useState<Furigana>(printed ? "own" : "off");
+export function useFurigana(lines: Pick<Line, "text">[] | null | undefined, language: string, before: RefObject<() => void>, known: Map<number, [from: number, to: number][]> | null, printed?: { book: string; chapter: number }) {
+  const own = printed !== undefined, book = printed?.book, chapter = printed?.chapter;
+  const [mode, setMode] = useState<Furigana>(own ? "own" : "off");
   const [all, setAll] = useState<Ruby[][] | null>(null);
   useEffect(() => {
     const kept = localStorage.getItem(FURIGANA_KEY), inBooks = localStorage.getItem(IN_BOOKS_KEY);
     // "on" is from when it was only on or off.
     const usual = kept === "new" ? "new" : kept === "all" || kept === "on" ? "all" : "off";
     // Books had the same setting at first, and showed their own with it off.
-    setMode(!printed ? usual : inBooks ? IN_BOOKS.find((o) => o.value === inBooks)?.value ?? "own" : usual === "off" ? "own" : "all");
-  }, [printed]);
+    setMode(!own ? usual : inBooks ? IN_BOOKS.find((o) => o.value === inBooks)?.value ?? "own" : usual === "off" ? "own" : "all");
+  }, [own]);
   const on = mode === "new" || mode === "all";
   // Lines that only moved in time are read the same.
-  const said = useMemo(() => (on && language === "ja" && lines?.length ? JSON.stringify({ lines: lines.map((l) => l.text) }) : null), [on, language, lines]);
+  const said = useMemo(() => (on && language === "ja" && lines?.length ? JSON.stringify({ lines: lines.map((l) => l.text), book, chapter }) : null), [on, language, lines, book, chapter]);
   useEffect(() => {
     if (!said) { before.current(); return setAll(null); }
     let gone = false;
@@ -55,7 +56,7 @@ export function useFurigana(lines: Pick<Line, "text">[] | null | undefined, lang
     return () => { gone = true; };
   }, [said, before]);
   const rubies = useMemo(() => (mode === "new" && known ? (all?.map((line, i) => { const words = known.get(i); return words ? line.filter(([at]) => !words.some(([from, to]) => at >= from && at < to)) : line; }) ?? null) : all), [mode, all, known]);
-  return { mode, rubies, options: printed ? IN_BOOKS : HERE, choose: (next: Furigana) => { localStorage.setItem(printed ? IN_BOOKS_KEY : FURIGANA_KEY, next); before.current(); setMode(next); } };
+  return { mode, rubies, options: own ? IN_BOOKS : HERE, choose: (next: Furigana) => { localStorage.setItem(own ? IN_BOOKS_KEY : FURIGANA_KEY, next); before.current(); setMode(next); } };
 }
 
 const VEIL_KEY = "zuke-listen-first";

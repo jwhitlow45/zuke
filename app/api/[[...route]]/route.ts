@@ -5,7 +5,7 @@ import * as auth from "@/lib/auth";
 import { iconPng } from "@/components/vesselIcon";
 import { addBackup, backUp, fileName, openBackup, restoreBackup } from "@/lib/backup";
 import { addText, openPicture, receiveBook, removeFiles, unpackBook } from "@/lib/bookFiles";
-import { booksOf, deleteBook, openChapter, placeIn, recordReading, setBookLanguage } from "@/lib/books";
+import { booksOf, deleteBook, openChapter, placeIn, printedIn, recordReading, setBookLanguage } from "@/lib/books";
 import { recordBrowsing } from "@/lib/browser";
 import { removeVoices, setVoices, voiceStateFor } from "@/lib/cardRecordings";
 import { setDeckAudio } from "@/lib/deckAudio";
@@ -282,7 +282,7 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       return ok();
     case "furigana": {
       const lines = Array.isArray(body.lines) ? body.lines.slice(0, 5000).map((l) => String(l).slice(0, 500)) : [];
-      return json({ rubies: await furiganaOf(lines) });
+      return json({ rubies: await furiganaOf(lines, body.book ? await printedIn(user.id, String(body.book), Number(body.chapter)) : []) });
     }
     case "words": {
       if (action === "highlight") return (await highlightWord(user.id, id ?? "", body.on === true)) ? ok() : notFound();

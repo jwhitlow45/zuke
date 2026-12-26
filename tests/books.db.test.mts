@@ -125,6 +125,14 @@ describe("books", { skip: !available && "no Postgres on localhost:5433" }, () =>
     assert.equal((await ask("GET", `books/${id}/pictures/0`, session)).status, 401);
   });
 
+  it("reads a name by the furigana printed earlier in the same book", async () => {
+    const id = await added("night.txt", "炭治郎《たんじろう》は来た。\n\n炭治郎は寝た。");
+    const read = async (body: object, token = ada) => (await ask("POST", "furigana", token, JSON.stringify({ lines: ["炭治郎"], ...body }))).json.rubies[0];
+    assert.deepEqual(await read({ book: id, chapter: 0 }), [[0, 3, "たんじろう"]]);
+    for (const other of [{}, { book: id, chapter: -1 }, { book: id, chapter: "x" }, { book: "x", chapter: 0 }]) assert.deepEqual(await read(other), [], JSON.stringify(other));
+    assert.deepEqual(await read({ book: id, chapter: 0 }, ben), [], "of somebody else");
+  });
+
   it("logs time once it is worth it, and counts no line twice", async () => {
     const id = await added("night.txt", "ではみなさんは\n\nそういうふうに\n\n川だと言われたり");
     const read = (await openChapter(adaId, id, 0))!.lines.map((l) => l.text.length);

@@ -4,6 +4,7 @@ import { chapterKey, isIn, lettersIn, placeOfLine, rangesIn, writeRanges, type B
 import { one, query, type Queryable } from "./db";
 import { countViewing, InvalidInput, languageContext, type Counted } from "./entries";
 import { languageName } from "./languages";
+import type { Printed } from "./namesInText";
 import { readReport } from "./player";
 
 /** Books and manga read in Zuke itself: what somebody has, where they are in each, and what they read. */
@@ -40,6 +41,11 @@ export async function openChapter(userId: string, id: string, number: number): P
   const found = await one<{ lines: BookLine[]; read: string }>("SELECT c.lines, c.read::text AS read FROM book_chapters c JOIN books b ON b.id = c.book_id WHERE b.id = $1 AND b.user_id = $2 AND c.number = $3", [id, userId, number]);
   return found && { number, lines: found.lines, read: rangesIn(found.read) };
 }
+
+/** The lines up to the end of a chapter that have readings of their own. A book gives the one of a name where it comes first. */
+export const printedIn = async (userId: string, id: string, chapter: number): Promise<Printed[]> => (UUID.test(id) && Number.isInteger(chapter) ? query<Printed>(
+  "SELECT l->>'text' AS line, l->'rubies' AS rubies FROM book_chapters c JOIN books b ON b.id = c.book_id, jsonb_array_elements(c.lines) l WHERE b.id = $1 AND b.user_id = $2 AND c.number <= $3 AND l ? 'rubies' ORDER BY c.number", [id, userId, chapter],
+) : []);
 
 /** Where somebody is by now, perhaps on another device. */
 export async function placeIn(userId: string, id: string): Promise<{ chapter: number; place: number; at: number } | null> {
