@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { CATEGORIES, CATEGORY_LABELS, RANGE_LABELS, RANGES, type Range } from "@/lib/categories";
 import { clock, dayLabel, duration, minutesBetween, minutesText, plural, together } from "@/lib/format";
 import { historyHref, type HistoryFilter } from "@/lib/historyFilter";
@@ -102,6 +102,8 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
   const scope: HistoryFilter = bar ? { ...mine, from: bar.key, to: bar.last } : inRange;
   const nothing = bar && (bar.key === bar.last ? "Nothing on this day." : "Nothing this week.");
   const note = bar && <span className="pick-note">{bar.label}</span>;
+  // Its 365 days stay the same while a finger moves along the graph above, which picks another bar many times a second.
+  const pastYear = useMemo(() => <YearMap year={data.year} hrefFor={(day) => historyHref({ ...(language && { language }), from: day, to: day })} />, [data.year, language]);
 
   return (
     <div className="columns">
@@ -194,7 +196,7 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
                 </span>
               }>{data.places.length ? <PlaceList places={slice.places} hrefFor={(place, way) => historyHref({ ...scope, place, way })} keep={data.places.length} empty={nothing ?? undefined} /> : <Empty>Nothing in this period.</Empty>}</Card>
             </div>
-            <Card title="Past year"><YearMap year={data.year} hrefFor={days} /></Card>
+            <Card title="Past year">{pastYear}</Card>
           </>
         )}
       </div>

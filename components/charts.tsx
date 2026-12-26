@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { bars } from "@/lib/bars";
 import { CATEGORIES, CATEGORY_LABELS, type Category } from "@/lib/categories";
 import { dayLabel, duration, plural } from "@/lib/format";
@@ -102,7 +102,8 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
   const [pinned, setPinned] = useState(false);
   const press = useRef<{ x: number; was: number | null; moved: boolean } | null>(null);
   const [table, setTable] = useState(false);
-  const data = buckets(days);
+  // The same for as long as the graph shows the same days, however often a finger on it moves.
+  const data = useMemo(() => buckets(days), [days]);
   const daily = days.length <= 31;
   const goal = daily && goalSeconds > 0 ? goalSeconds : 0;
   const { top, ticks } = scale(Math.max(60, goal, ...data.map((d) => totalOf(d) + totalOf(d.uncounted))));
@@ -391,30 +392,26 @@ function useGlide(list: RefObject<HTMLElement | null>, keep: number) {
     if (!el) return;
     const rows = [...el.children].filter((r): r is HTMLElement => r instanceof HTMLElement && r.dataset.key !== undefined);
     const still = first.current || calm();
-    const now = new Map<string, number>();
-    for (const row of rows) {
-      const at = row.offsetTop;
-      now.set(row.dataset.key!, at);
-      if (still) continue;
-      const before = was.current.get(row.dataset.key!);
-      if (before === undefined) {
-        for (const a of row.getAnimations()) a.cancel();
-        row.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "ease-out" });
-        continue;
-      }
-      // Read before the old slide is cancelled, which puts the row back where the layout has it.
+    // Everything is read before anything moves. A row that starts to slide would have the next one measured all over again.
+    const now = new Map(rows.map((row) => [row.dataset.key!, row.offsetTop]));
+    // Every row is one line, so one row's height gives the room for all of them.
+    const tall = rows.find((r) => r.dataset.key)?.getBoundingClientRect().height;
+    const moves = still ? [] : rows.map((row) => {
+      const before = was.current.get(row.dataset.key!), old = row.getAnimations();
+      if (before === undefined) return { row, old, from: null, opacity: 0 };
+      // Also before the old slide is cancelled, which puts the row back where the layout has it.
       const style = getComputedStyle(row);
-      const from = before + new DOMMatrix(style.transform).m42 - at;
-      const opacity = Number(style.opacity);
-      if (Math.abs(from) <= 0.5) continue;
-      for (const a of row.getAnimations()) a.cancel();
-      row.animate([{ transform: `translateY(${from}px)`, opacity }, { transform: "none", opacity: 1 }], { duration: 420, easing: SETTLE });
+      return { row, old, from: before + new DOMMatrix(style.transform).m42 - now.get(row.dataset.key!)!, opacity: Number(style.opacity) };
+    });
+    for (const { row, old, from, opacity } of moves) {
+      if (from !== null && Math.abs(from) <= 0.5) continue;
+      for (const a of old) a.cancel();
+      if (from === null) row.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "ease-out" });
+      else row.animate([{ transform: `translateY(${from}px)`, opacity }, { transform: "none", opacity: 1 }], { duration: 420, easing: SETTLE });
     }
     was.current = now;
     first.current = false;
-    // Every row is one line, so one row's height gives the room for all of them.
-    const row = rows.find((r) => r.dataset.key)?.getBoundingClientRect().height;
-    if (row) el.style.minHeight = `${keep * row + (keep - 1) * GAP}px`;
+    if (tall) el.style.minHeight = `${keep * tall + (keep - 1) * GAP}px`;
   });
 }
 
