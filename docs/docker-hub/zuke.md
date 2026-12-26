@@ -6,7 +6,7 @@ It watches what you play on Plex, Jellyfin, Emby, Spotify, the YouTube app on yo
 
 ![The dashboard on a phone](https://raw.githubusercontent.com/jwhitlow45/zuke/main/docs/dashboard.png)
 
-The source and everything there is to know about it are [on GitHub](https://github.com/jwhitlow45/zuke). It is free software under the GNU AGPL v3.0.
+The source and everything there is to know about it are [on GitHub](https://github.com/jwhitlow45/zuke). It is free software under the GNU AGPL v3.0. The app for Windows, macOS, and Linux, which needs no server, is there too.
 
 ## Start
 
@@ -29,8 +29,8 @@ Open <http://localhost:3939>. Whoever creates the first account is the admin, so
 Every tag is for `linux/amd64` and `linux/arm64`.
 
 - `latest`: the newest release. The compose file uses it.
-- `1` and `1.0`: the newest release of that line.
-- `1.0.0`: one release. Set `ZUKE_VERSION=1.0.0` in `.env` to stay on it.
+- `1` and `1.1`: the newest release of that line.
+- `1.1.0`: one release. Set `ZUKE_VERSION=1.1.0` in `.env` to stay on it.
 
 The newest release is built again every week under the same tags, since [yt-dlp](https://github.com/yt-dlp/yt-dlp) inside the image goes out of date when websites change.
 

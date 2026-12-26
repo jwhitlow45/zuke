@@ -44,7 +44,7 @@ These go in `.env`. Run `docker compose up -d` after changing one.
 | `REQUIRE_MFA` | `false` | Has every account set up two-factor codes |
 | `TRUST_PROXY` | `false` | Limits sign-in attempts per visitor. Only for a proxy that sets `X-Forwarded-For`. |
 | `OIDC_…` | | [Single sign-on](single-sign-on.md) |
-| `ZUKE_VERSION` | | Stays on one version, such as `1.0.0`. Empty takes the newest. |
+| `ZUKE_VERSION` | | Stays on one version, such as `1.1.0`. Empty takes the newest. |
 | `YOUTUBE_API_KEY` | | A key from Google, used when YouTube's own pages stop answering |
 | `TMDB_API_KEY` | | Logs links to themoviedb.org, and looks up how long a film was that Plex has since deleted |
 | `BACKUP_FOLDER` | | A folder for [backups](#backups), in place of a Docker volume |
@@ -63,7 +63,7 @@ docker compose pull
 docker compose up -d
 ```
 
-[Releases](https://github.com/jwhitlow45/zuke/releases) lists what changed. The database updates itself at the next start. `ZUKE_VERSION=1.0.0` in `.env` stays on that version until you change it. A release that needs a newer `docker-compose.yml` says so in its notes.
+[Releases](https://github.com/jwhitlow45/zuke/releases) lists what changed. The database updates itself at the next start. `ZUKE_VERSION=1.1.0` in `.env` stays on that version until you change it. A release that needs a newer `docker-compose.yml` says so in its notes.
 
 Links and transcripts from many sites rely on [yt-dlp](https://github.com/yt-dlp/yt-dlp), which is inside the image. When they stop working, an update usually fixes it, even without a new version of Zuke: the newest release is built again every week with the yt-dlp of that week.
 
