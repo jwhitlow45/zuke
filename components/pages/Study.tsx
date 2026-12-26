@@ -243,7 +243,7 @@ export function Study({ connection, deck }: { connection: string; deck: string }
               {KINDS.filter(([kind]) => turn.due[kind] > 0).map(([kind, name]) => <span key={kind} data-kind={kind} data-on={card.kind === kind || undefined}>{together(`${turn.due[kind].toLocaleString("en")} ${name}`)}</span>)}
             </p>
             {side === "front" ? <button type="button" className="button primary" disabled={busy} onClick={show}>Show answer</button> : (
-              card.answers.map((a, i) => <button key={a.label} type="button" className="button" data-grade={a.grade} data-usual={i + 1 === usual || undefined} aria-disabled={busy || undefined} onClick={() => void answer(i + 1)}><span>{answers > 4 && <Icon d={i + 1 < known ? ICON.cross : ICON.check} size={15} weight={2.6} />}{a.label}</span>{a.wait && <small>{a.wait}</small>}</button>)
+              card.answers.map((a, i) => <button key={a.label} type="button" className="button" data-grade={a.grade} aria-disabled={busy || undefined} onClick={() => void answer(i + 1)}><span>{answers > 4 && <Icon d={i + 1 < known ? ICON.cross : ICON.check} size={15} weight={2.6} />}{a.label}</span>{a.wait && <small>{a.wait}</small>}</button>)
             )}
           </div>
         </>

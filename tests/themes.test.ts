@@ -43,12 +43,7 @@ test("text can be read in every theme, in light and in dark", () => {
       assert.ok(got >= least, `${id} ${mode} ${graph}: ${text} on ${on} is ${got.toFixed(2)}, under ${least}`);
     };
     for (const on of ["ground", "surface", "sunken", "accent-wash", "bar", "bar-place"]) enough("text", on, 7);
-    for (const on of ["ground", "surface"]) for (const text of ["muted", "accent", "danger", "good", "fresh"]) enough(text, on, 4.5);
-    // The answers of a flashcard, on a light wash of their own color.
-    for (const grade of ["danger", "hard", "good", "fresh"]) {
-      const got = contrast(c[grade]!, resolve(`color-mix(in oklab, var(--${grade}) 18%, var(--surface))`, c));
-      assert.ok(got >= 4.5, `${id} ${mode}: ${grade} on its own wash is ${got.toFixed(2)}`);
-    }
+    for (const on of ["ground", "surface"]) for (const text of ["muted", "accent", "danger", "good", "fresh", "hard"]) enough(text, on, 4.5);
     enough("on-accent", "accent", 4.5);
     assert.notEqual(c.bar, c["bar-place"]);
     for (let n = 1; n <= 5; n++) {

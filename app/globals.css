@@ -1034,12 +1034,12 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 .study-face { box-sizing: border-box; min-height: 100%; padding: clamp(18px, 9dvh, 72px) 18px 24px; font-size: 20px; line-height: 1.5; text-align: center; -webkit-touch-callout: none; }
 .study-bar { flex: none; display: flex; flex-wrap: wrap; align-content: end; gap: 6px 8px; height: var(--answers); }
 .study-bar > .button { flex: 1 1 0; flex-direction: column; min-width: 0; height: 58px; gap: 0; padding: 4px; line-height: 1.25; }
-.study-bar > .button > small { font-size: 13px; font-weight: 400; font-variant-numeric: tabular-nums; }
-.study-bar > .button[data-grade] { --grade: var(--good); background: color-mix(in oklab, var(--grade) 9%, var(--surface)); border-color: color-mix(in oklab, var(--grade) 40%, var(--surface)); color: var(--grade); }
-.study-bar > .button[data-grade="forgot"] { --grade: var(--danger); }
-.study-bar > .button[data-grade="hard"] { --grade: var(--hard); }
-.study-bar > .button[data-grade="easy"] { --grade: var(--fresh); }
-.study-bar > .button[data-usual] { background: color-mix(in oklab, var(--grade) 18%, var(--surface)); border-color: var(--grade); }
+.study-bar > .button > small { color: var(--muted); font-size: 13px; font-weight: 400; font-variant-numeric: tabular-nums; }
+/* Only the word has a color. Whole buttons in four of them took the eye off the card. */
+.study-bar > .button[data-grade="forgot"] { color: var(--danger); }
+.study-bar > .button[data-grade="hard"] { color: var(--hard); }
+.study-bar > .button[data-grade="good"] { color: var(--good); }
+.study-bar > .button[data-grade="easy"] { color: var(--fresh); }
 .study-bar > .button svg { margin: 0 4px -2px -3px; }
 .study[data-answers="4"] .study-bar > .button { font-size: clamp(14px, 4.2vw, 16px); }
 /* Too many for one line on a phone: the two for a word that was forgotten, and under them the three for one that was not. */
