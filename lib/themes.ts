@@ -174,13 +174,13 @@ function graphColors(id: GraphId, mode: Mode, surface: string): Record<string, s
 const SHARED: Record<Mode, Record<string, string>> = {
   light: {
     danger: "#b3263f", good: "#2c6e28", fresh: "#2456c4", hard: "#8a4b00", badge: "#c22f4b", marker: "#ffd978",
-    takuan: "#e8a200", "way-import": "#477314", "way-playlist": "#793942", "way-hand": "#a09ca7",
+    takuan: "#e8a200", "way-import": "#477314", "way-playlist": "#793942", "way-hand": "#95919c",
     /* The shadow of a list over the page. */
     lift: "0 10px 28px rgb(0 0 0 / .16)",
   },
   dark: {
     danger: "#ff8b9c", good: "#7ccb74", fresh: "#8db0ff", hard: "#f5b25c", badge: "#c22f4b", marker: "#7a5a12",
-    takuan: "#cf8f0a", "way-import": "#477314", "way-playlist": "#824767", "way-hand": "#ccc8d3",
+    takuan: "#cf8f0a", "way-import": "#477314", "way-playlist": "#905474", "way-hand": "#ccc8d3",
     /* A dark card hides a light shadow, so the list lifts with a darker one. */
     lift: "0 12px 32px rgb(0 0 0 / .55)",
   },
@@ -191,13 +191,24 @@ export const themeColors = (id: ThemeId, mode: Mode, graph: GraphId = DEFAULT_GR
 /** What is drawn over a video that fills the screen. Dark whatever the page is, because it is all on black. */
 const OVER_VIDEO = ["surface", "raised", "sunken", "line", "line-strong", "text", "muted", "accent", "on-accent", "accent-wash", "marker", "danger", "good", "takuan"];
 
+/** What changes for whoever asked their phone or computer for more contrast: quiet text gets closer to the rest, edges and switches stand out, and the pale colors of the graphs get darker by day. */
+export function stronger(id: ThemeId, mode: Mode, graph: GraphId = DEFAULT_GRAPH): Record<string, string> {
+  const { muted, text, ...rest } = THEMES[id][mode];
+  return {
+    muted: mix(muted, 45, text), line: rest["line-strong"], "line-strong": muted,
+    ...(mode === "light" && Object.fromEntries(GRAPHS[graph].light.map((color, i) => [`stat-${i + 1}`, mix(color, 80, "black")]))),
+  };
+}
+
 export function themeCss(id: ThemeId, appearance: Appearance, graph: GraphId): string {
   const variables = (colors: Record<string, string>) => Object.entries(colors).map(([name, value]) => `--${name}:${value}`).join(";");
   // The logo is the mark of the app, so its jar keeps the first colors whatever the graphs have.
   const root = (mode: Mode) => `:root{color-scheme:${mode};${variables(themeColors(id, mode, graph))}}.logo-jar{${variables(graphColors(DEFAULT_GRAPH, mode, THEMES[id][mode].surface))}}`;
   const dark = themeColors(id, "dark");
   const page = appearance === "auto" ? `${root("light")}@media (prefers-color-scheme:dark){${root("dark")}}` : root(appearance);
-  return `${page}.screen[data-full]{color-scheme:dark;${variables(Object.fromEntries(OVER_VIDEO.map((name) => [name, dark[name]!])))}}`;
+  const more = (["light", "dark"] as const).filter((mode) => appearance === "auto" || appearance === mode)
+    .map((mode) => `@media (prefers-contrast:more)${appearance === "auto" ? ` and (prefers-color-scheme:${mode})` : ""}{:root{${variables(stronger(id, mode, graph))}}}`).join("");
+  return `${page}.screen[data-full]{color-scheme:dark;${variables(Object.fromEntries(OVER_VIDEO.map((name) => [name, dark[name]!])))}}${more}`;
 }
 
 /** The color around the page, for the bars of the phone and the browser. One for each mode the page may be in. */

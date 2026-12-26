@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { APPEARANCES, barColors, contrast, DEFAULT_GRAPH, DEFAULT_THEME, GRAPH_IDS, isAppearance, isGraph, isTheme, THEME_IDS, themeColors, themeCss } from "../lib/themes";
+import { APPEARANCES, barColors, contrast, DEFAULT_GRAPH, DEFAULT_THEME, GRAPH_IDS, isAppearance, isGraph, isTheme, stronger, THEME_IDS, themeColors, themeCss } from "../lib/themes";
+import { C } from "../lib/theme";
 
 type Color = [number, number, number];
 const MODES = ["light", "dark"] as const;
@@ -44,12 +45,31 @@ test("text can be read in every theme, in light and in dark", () => {
     };
     for (const on of ["ground", "surface", "sunken", "accent-wash", "bar", "bar-place"]) enough("text", on, 7);
     for (const on of ["ground", "surface"]) for (const text of ["muted", "accent", "danger", "good", "fresh", "hard"]) enough(text, on, 4.5);
+    for (const on of ["sunken", "accent-wash"]) for (const text of ["muted", "accent"]) enough(text, on, 4.5);
     enough("on-accent", "accent", 4.5);
+    enough("text", "marker", 4.5);
+    // The other sets reuse colors of the graph for these.
+    if (graph === DEFAULT_GRAPH) for (const way of ["way-import", "way-playlist", "way-hand"]) enough(way, "surface", 3);
+    for (const [text, on] of [[C.mutedOnBar, "bar"], [C.mutedOnBar, "bar-place"], ["white", "badge"]] as const) {
+      const got = contrast(resolve(text, c), resolve(c[on]!, c));
+      assert.ok(got >= 4.5, `${id} ${mode} ${graph}: ${text} on ${on} is ${got.toFixed(2)}, under 4.5`);
+    }
     assert.notEqual(c.bar, c["bar-place"]);
     for (let n = 1; n <= 5; n++) {
       enough(`on-stat-${n}`, `stat-${n}`, 3);
       // Yellow by day is the exception. Its name or icon is always with it.
       enough(`stat-${n}`, "surface", mode === "light" ? 2.1 : 3);
+    }
+  }
+});
+
+test("whoever asked for more contrast gets it: text at 7, and edges, switches and graphs at 3", () => {
+  for (const id of THEME_IDS) for (const mode of MODES) for (const graph of GRAPH_IDS) {
+    const c = { ...themeColors(id, mode, graph), ...stronger(id, mode, graph) };
+    for (const on of ["ground", "surface"]) for (const [name, least] of [["muted", 7], ["line-strong", 3], ...[1, 2, 3, 4, 5].map((n) => [`stat-${n}`, 3])] as [string, number][]) {
+      if (name.startsWith("stat") && on === "ground") continue;
+      const got = contrast(resolve(c[name]!, c), resolve(c[on]!, c));
+      assert.ok(got >= least, `${id} ${mode} ${graph}: ${name} on ${on} is ${got.toFixed(2)}, under ${least}`);
     }
   }
 });

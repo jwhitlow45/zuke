@@ -22,6 +22,8 @@ export const C = {
   accentWash: "var(--accent-wash)",
   bar: "var(--bar)",
   barPlace: "var(--bar-place)",
+  /** Quiet text that a bar can pass behind. */
+  mutedOnBar: "color-mix(in oklab, var(--muted) 74%, var(--text))",
   danger: "var(--danger)",
   good: "var(--good)",
 } as const;
