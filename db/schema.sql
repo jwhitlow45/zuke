@@ -332,9 +332,9 @@ CREATE TABLE IF NOT EXISTS dictionary_terms (
   entry_id INTEGER NOT NULL REFERENCES dictionary_entries(id) ON DELETE CASCADE,
   PRIMARY KEY (term, entry_id)
 );
--- How Japanese names in kanji are read, from JMnedict. `person` when somebody can
--- be called so, `people` is how many known people are, and `longer` how many other
--- names begin with it. See lib/names.ts.
+-- How Japanese names in kanji are read, from JMnedict and db/names.tsv. `person` when
+-- somebody can be called so, `people` is how many known people are, `given` how many of
+-- them by first name, and `longer` how many other names begin with it. See lib/names.ts.
 CREATE TABLE IF NOT EXISTS dictionary_names (
   name    TEXT    NOT NULL,
   reading TEXT    NOT NULL,
@@ -401,6 +401,10 @@ DO $$ BEGIN
   -- The other way around: every form of a word, to find saved words in a transcript.
   IF to_regclass('wiktionary_forms_word_idx') IS NULL THEN
     CREATE INDEX wiktionary_forms_word_idx ON wiktionary_forms (language, word_key);
+  END IF;
+  -- Adding a column waits in the same way.
+  IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'dictionary_names'::regclass AND attname = 'given') THEN
+    ALTER TABLE dictionary_names ADD COLUMN given INTEGER NOT NULL DEFAULT 0;
   END IF;
 END $$;
 

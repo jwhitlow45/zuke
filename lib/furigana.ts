@@ -1,5 +1,6 @@
 import { toHiragana } from "./japanese";
 import { tokenize, type Token } from "./japaneseWords";
+import { inTurns, namesIn, type NameHere, type Printed } from "./namesInText";
 
 /**
  * How the kanji of a line are read, for the small kana above them.
@@ -158,19 +159,27 @@ function word(t: Token, before: Token | undefined, after: Token | undefined, lin
   return t.reading;
 }
 
-export async function furigana(text: string): Promise<Ruby[]> {
+/** The line as it is read, and nothing where no kana can go over it. */
+async function heard(text: string): Promise<{ line: string; tokens: Token[] }> {
   const line = text.normalize("NFC");
-  if (line.length !== text.length || !KANJI.test(line)) return [];
-  const tokens = await tokenize(line);
+  return { line, tokens: line.length === text.length && KANJI.test(line) ? await tokenize(line) : [] };
+}
+
+function rubies({ line, tokens }: { line: string; tokens: Token[] }, names: NameHere[]): Ruby[] {
   const found: Ruby[] = [];
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i]!;
+    const named = names.filter((n) => n.start < t.end && t.start < n.end);
     // The longest of the words above that starts and ends where tokens do.
     let to = tokens.findLastIndex((o, k) => k >= i && o.end - t.start <= LONGEST && WORDS[line.slice(t.start, o.end)] !== undefined);
-    if (to >= 0) {
+    if (to >= 0 && !named.some((n) => n.end > tokens[to]!.end)) {
       const whole = line.slice(t.start, tokens[to]!.end);
       found.push(...spread(whole, WORDS[whole]!, t.start));
       i = to;
+      continue;
+    }
+    if (named.length) {
+      for (const { start, end, reading } of named) if (start >= t.start && reading) found.push(...spread(line.slice(start, end), reading, start));
       continue;
     }
     const digits = /^[0-9０-９一二三四五六七八九十百千万億兆〇零何数]+/.exec(line.slice(t.start))?.[0];
@@ -199,15 +208,11 @@ export async function furigana(text: string): Promise<Ruby[]> {
   return found;
 }
 
-/** For all lines of a video. Lets others in between, since a long one keeps the server at it for a second or two. */
-export async function furiganaOf(lines: string[]): Promise<Ruby[][]> {
-  const all: Ruby[][] = [];
-  let letters = 0;
-  for (const line of lines) {
-    // About as many as 25 lines of a film have.
-    if (letters > 500) { await new Promise(setImmediate); letters = 0; }
-    all.push(await furigana(line));
-    letters += line.length;
-  }
-  return all;
+/** For all lines of a video or a chapter, whose names are read the same in all of them. */
+export async function furiganaOf(lines: string[], printed?: Printed[]): Promise<Ruby[][]> {
+  const text = await inTurns(lines, (line) => line.length, heard);
+  const names = await namesIn(text, printed);
+  return inTurns(text, ({ line }) => line.length, (line, i) => rubies(line, names[i]!));
 }
+
+export const furigana = async (text: string): Promise<Ruby[]> => (await furiganaOf([text]))[0]!;

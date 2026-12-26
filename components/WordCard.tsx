@@ -33,10 +33,10 @@ export function SaveButton({ saved, sure, onClick }: { saved: boolean; sure: boo
 /** What a second tap takes away. A card can have years of reviews. */
 export const removes = (apps: string[]) => `Tap again to remove the word${apps.length === 0 ? "" : apps.length === 1 ? ` and its ${apps[0]}\u00a0card` : ` and its cards in ${new Intl.ListFormat("en").format(apps)}`}.`;
 
-/** How a name is read. The same kanji are read in many ways, so mostly it is only the likeliest one or two, and says so. */
+/** How a name is read. The same kanji are read in many ways, so where it is not certain these are the likeliest, the most usual first. */
 function ReadAs({ name: { readings, sure }, language }: { name: Name; language: string }) {
   if (!readings) return null;
-  return <>, {sure ? "read" : "maybe\u00a0read"} {readings.map((r, i) => <Fragment key={r}>{i > 0 && " "}<span style={{ whiteSpace: "nowrap" }}>{i > 0 && "or "}<span lang={language}>{r}</span></span></Fragment>)}</>;
+  return <>, {sure ? "read" : "maybe\u00a0read"} {readings.map((r, i) => { const last = i > 0 && i === readings.length - 1; return <Fragment key={r}>{last ? " " : i > 0 && ", "}<span style={{ whiteSpace: "nowrap" }}>{last && "or "}<span lang={language}>{r}</span></span></Fragment>; })}</>;
 }
 
 /** The best match comes first in full view. Everything else is a scroll away. */

@@ -71,6 +71,8 @@ const WORDS = [
   entry(54, [], ["フリー"], { gloss: "free", pos: ["adj-na"] }),
   entry(55, ["武し"], ["たけし"], { gloss: "brave", pos: ["adj-ku"], misc: ["arch"] }),
   entry(56, ["野菜"], ["やさい"], { gloss: "vegetable" }),
+  entry(57, ["翔る"], ["かける"], { gloss: "to fly", pos: ["v1"] }),
+  entry(58, ["陽子"], ["ようし"], { gloss: "proton" }),
   // With JMdict's own numbers, which is what accents go by.
   entry(1476410, ["箸"], ["はし"], { gloss: "chopsticks" }),
   entry(1358280, ["食べる"], ["たべる"], { gloss: "to eat", pos: ["v1"] }),
@@ -193,6 +195,7 @@ describe("the Japanese dictionary", { skip: !available && "no Postgres on localh
     // Both, where the word can be what was meant.
     assert.deepEqual(await about("守衛さんが"), ["守衛/0", "守衛"]);
     assert.deepEqual(await about("森さんは"), ["森/0", "森"]);
+    assert.deepEqual(await about("翔くんと"), ["翔/0", null]);
     // And only the word where it is no name, or not for certain where it ends.
     assert.deepEqual(await about("半田で付ける"), [null, "半田"]);
     assert.deepEqual(await about("お母さんは", 1), [null, "お母さん"]);
@@ -202,7 +205,7 @@ describe("the Japanese dictionary", { skip: !available && "no Postgres on localh
 
   it("says how a name is read as far as that is known", async () => {
     const read = async (line: string, at = 0) => { const { name } = await lookupAt(line.slice(at), line.slice(0, at), "ja"); return name && `${name.matched}: ${name.sure ? "" : "maybe "}${name.readings?.join(", ")}`; };
-    assert.equal((await lookupAt("種崎さん", "", "ja")).name?.readings, undefined, "a name is one without them too");
+    assert.equal(await read("種崎さん"), "種崎: maybe たねざき", "without the lists there is only what kuromoji says");
     assert.equal(await namesOutdated(), true);
     await loadNames(() => {});
     assert.equal(await namesOutdated(), false);
@@ -211,10 +214,13 @@ describe("the Japanese dictionary", { skip: !available && "no Postgres on localh
     // As kuromoji reads it, and the only other way.
     assert.equal(await read("鬼太郎が"), "鬼太郎: maybe おにたろう, きたろう");
     // As known people are called, not whatever else is listed.
-    assert.equal(await read("上田さん"), "上田: maybe うえだ");
+    assert.equal(await read("上田さん"), "上田: うえだ");
     assert.equal(await read("中島さん"), "中島: maybe なかじま, なかしま");
-    assert.equal(await read("新宿から"), "新宿: maybe しんじゅく");
-    assert.equal((await lookupAt("種さん", "", "ja")).name?.readings, undefined);
+    assert.equal(await read("新宿から"), "新宿: しんじゅく");
+    assert.equal(await read("種さん"), "種: maybe たね");
+    // Both are listed, but one is a word and the other mostly somebody.
+    const { name, results } = await lookupAt("陽子が", "", "ja");
+    assert.deepEqual([name?.readings?.[0], name?.sure, results[0]?.word], ["ようこ", false, "陽子"]);
   });
 
   it("puts together a name that was taken apart, before a title or where captions say who speaks", async () => {

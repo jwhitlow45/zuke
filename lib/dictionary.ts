@@ -9,7 +9,8 @@ import { fittingFirst, meantHere } from "./particles";
 import { downloadLatest, entriesIn } from "./jmdictRelease";
 import { lost, standsAlone, tokenize, tokenizeLines, units, type Token, type Unit } from "./japaneseWords";
 import { loadPitch } from "./pitchFile";
-import { nameInPieces, readName, TITLES, type Read } from "./names";
+import { TITLES } from "./names";
+import { maybeSomebody, nameAround, type Read } from "./namesInText";
 import { loadWiktionary, lookupWiktionary } from "./wiktionary";
 
 /**
@@ -516,7 +517,7 @@ function inOnePiece(tokens: Token[], tap: number): Token[] {
  * takes everyday words for them too. So a word goes only when it is plainly something else, as solder is for 半田さん,
  * and otherwise stays beside the name.
  */
-function named(analysis: Analysis, tap: number, found: Ranked[], start: number): { token: Token; place?: boolean; found: Ranked[] } | null {
+function named(analysis: Analysis, tap: number, found: Ranked[], start: number): { token: Token; found: Ranked[] } | null {
   const tokens = inOnePiece(analysis.tokens, tap);
   const at = tokens.findIndex((t) => t.start <= tap && tap < t.end);
   const token = tokens[at];
@@ -536,13 +537,14 @@ function named(analysis: Analysis, tap: number, found: Ranked[], start: number):
     // Kanji right after it that is no name shows that kuromoji ended the word too soon: the 春野 of 春野菜.
     if (spelled && next && /^\p{Script=Han}$/u.test(next.surface) && next.kind !== "地域" && !person(next)) return null;
     // A word of old is less likely than the name kuromoji read: たけし is not 武し, brave.
-    return aName(analysis, token) && whole.every((r) => r.senses.every((s) => s.notes.includes("arch"))) ? { token, place: token.kind === "地域", found: [] } : null;
+    return aName(analysis, token) && whole.every((r) => r.senses.every((s) => s.notes.includes("arch"))) ? { token, found: [] } : null;
   }
   if (spelled) {
     // A word kuromoji does not know is as good a name as any, unless JMdict has it.
     if (token.known ? !["人名", "地域"].includes(token.kind) || token.surface.endsWith("屋") : whole.length > 0) return null;
-    // One character is many things: 竜殿 is a dragon.
-    return { token, found: [...token.surface].length === 1 || whole.some((r) => r.senses.some((s) => s.glosses.some((g) => SOMEBODY.test(g)))) ? whole : [] };
+    // One character is many things: 竜殿 is a dragon. But 翔くん has nothing to do with 翔る, to fly.
+    const itself = whole.filter((r) => r.steps.length === 0);
+    return { token, found: [...token.surface].length === 1 || itself.some((r) => r.senses.some((s) => s.glosses.some((g) => SOMEBODY.test(g)))) ? itself : [] };
   }
   const likely = whole.filter((r) => r.exact);
   if (/^\p{Script=Hiragana}/u.test(token.surface)) return person(token) ? { token, found: likely.filter((r) => r.common) } : null;
@@ -658,7 +660,7 @@ export class Terms {
   }
 }
 
-/** `brief` leaves out how names are read and what phrases are made of, which take more lookups than the word itself. */
+/** `brief` leaves out what phrases are made of, which takes more lookups than the word itself. */
 async function lookupJapanese(text: string, before = "", terms = new Terms(), brief = false): Promise<Lookup> {
   const ahead = text.normalize("NFKC");
   // Space in front means the tap was not on a word, so what came before says nothing about it.
@@ -693,10 +695,12 @@ async function lookupJapanese(text: string, before = "", terms = new Terms(), br
     return { matched: original.line.slice(begins, asSaid?.to[start + length - 1] ?? start + length), ...(back && { back }) };
   };
   const phrase = analysis && await phraseAround(line, tap, tapped.start, tapped.start + (tapped.found[0]?.matched.length ?? 0), analysis, terms);
-  const pieced = analysis && !phrase && await nameInPieces(line, analysis.tokens, tap);
-  const somebody = pieced ? { token: pieced, found: [] } : analysis && !phrase && named(analysis, tap, tapped.found, tapped.start);
-  const reading = somebody && !brief && /\p{Script=Han}/u.test(somebody.token.surface) && await readName(somebody.token.surface, somebody.token.known ? toHiragana(somebody.token.reading) : null, "place" in somebody && Boolean(somebody.place));
-  const name = somebody && { ...place(somebody.token.start, somebody.token.surface.length), ...reading };
+  // A word that hardly anybody uses may be somebody too, and so may one like 陽子, a proton.
+  const rare = tapped.found[0] && tapped.start === tap && (!tapped.found[0].common || /^\p{Script=Han}+子$/u.test(tapped.found[0].matched));
+  const around = analysis && !phrase && (rare || maybeSomebody(line, analysis.tokens, tap)) ? await nameAround(line, analysis.tokens, tap) : null;
+  const spot = around && { start: around.start, surface: line.slice(around.start, around.end) };
+  const somebody = around?.pieces ? { token: spot!, found: [] } : (analysis && !phrase && named(analysis, tap, tapped.found, tapped.start)) || (around?.word ? { token: spot!, found: tapped.found } : null);
+  const name = somebody && { ...place(somebody.token.start, somebody.token.surface.length), ...(spot?.start === somebody.token.start && spot.surface === somebody.token.surface && around!.read) };
   const { found, start } = somebody ? { ...tapped, found: somebody.found } : tapped;
   const parts = !brief && analysis && found[0] && await partsOf(line, tap, phrase ?? { found: found[0], start }, analysis, terms);
   const all = [...(phrase ? [phrase] : []), ...found.filter((r) => r.id !== phrase?.found.id).map((r) => ({ found: r, start }))];
