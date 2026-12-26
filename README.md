@@ -147,7 +147,7 @@ This works on the built-in video sites at once. The switch behind the Zuke icon 
 ### From a phone
 
 - **Android**: open Zuke over HTTPS, install it from the browser menu, and it appears when you share a video.
-- **iPhone**: Settings, Phone shortcuts has two descriptions to paste into the Shortcuts app. One opens a shared video in Zuke, and the other logs it without opening anything.
+- **iPhone**: Settings, Shortcuts and tokens has two descriptions to paste into the Shortcuts app. One opens a shared video in Zuke, and the other logs it without opening anything.
 - **Links**: `https://your-zuke/watch?url=<link>` opens any YouTube link beside its transcript.
 
 ### Transcripts

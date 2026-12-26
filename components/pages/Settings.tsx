@@ -90,14 +90,13 @@ export function Learning({ user }: { user: User }) {
 }
 
 /** Which places add to the time, down to the way they are used, so that music can be left out while podcasts from the same app stay. */
-export function Counting({ choices, show, english, asks }: { choices: Choice[]; show: boolean; english: boolean; asks: boolean }) {
+export function Counting({ choices, show, english }: { choices: Choice[]; show: boolean; english: boolean }) {
   const [list, setList] = useState(choices);
   const [shown, setShown] = useState(show);
   const [englishCounts, setEnglishCounts] = useState(english);
-  const [asking, setAsking] = useState(asks);
   // Only what changed is sent, so a page left open cannot undo what was chosen on another device.
   const unsent = useRef<Choice[]>([]);
-  const unsentRest = useRef<{ show_uncounted?: boolean; count_english_subtitles?: boolean; ask_subtitles?: boolean }>({});
+  const unsentRest = useRef<{ show_uncounted?: boolean; count_english_subtitles?: boolean }>({});
   const { save, error } = useSaver(async () => {
     const counting = unsent.current, rest = unsentRest.current;
     unsent.current = [];
@@ -140,26 +139,17 @@ export function Counting({ choices, show, english, asks }: { choices: Choice[]; 
         </ul>
       </Card>
       <Card style={{ padding: "6px 16px" }}>
-        <ul className="switches">
-          <li>
-            <label className="switch-row">
-              <span>Videos with English{"\u00a0"}subtitles</span>
-              <input type="checkbox" role="switch" className="switch" checked={englishCounts} onChange={(e) => { setEnglishCounts(e.target.checked); unsentRest.current.count_english_subtitles = e.target.checked; save(undefined); }} />
-            </label>
-          </li>
-          <li>
-            <label className="switch-row">
-              <span>Ask about unknown{"\u00a0"}subtitles<span style={{ display: "block", fontSize: 13, color: C.muted }}>Questions show up in{"\u00a0"}Review</span></span>
-              <input type="checkbox" role="switch" className="switch" checked={asking} onChange={(e) => { setAsking(e.target.checked); unsentRest.current.ask_subtitles = e.target.checked; save(undefined); }} />
-            </label>
-          </li>
-        </ul>
-      </Card>
-      <Card style={{ padding: "6px 16px" }}>
         <label className="switch-row">
-          <span>Show uncounted time on{"\u00a0"}Today<span style={{ display: "block", fontSize: 13, color: C.muted }}>In muted colors, never in{"\u00a0"}totals</span></span>
-          <input type="checkbox" role="switch" className="switch" checked={shown} onChange={(e) => { setShown(e.target.checked); unsentRest.current.show_uncounted = e.target.checked; save(undefined); }} />
+          <span>Videos with English{"\u00a0"}subtitles</span>
+          <input type="checkbox" role="switch" className="switch" checked={englishCounts} onChange={(e) => { setEnglishCounts(e.target.checked); unsentRest.current.count_english_subtitles = e.target.checked; save(undefined); }} />
         </label>
+        {/* Says nothing while everything counts. */}
+        <Unfold open={!englishCounts || list.some((c) => !c.counts)}>
+          <label className="switch-row" style={{ borderTop: `1px solid ${C.line}` }}>
+            <span>Show uncounted time on{"\u00a0"}Today<span className="switch-note">In muted colors, never in{"\u00a0"}totals</span></span>
+            <input type="checkbox" role="switch" className="switch" checked={shown} onChange={(e) => { setShown(e.target.checked); unsentRest.current.show_uncounted = e.target.checked; save(undefined); }} />
+          </label>
+        </Unfold>
       </Card>
     </div>
   );
@@ -201,19 +191,6 @@ export function TodayRange({ user }: { user: User }) {
     <Card>
       <div style={stack}>
         <Named name="Today opens with"><Segmented fill label="Range Today opens with" value={range} onChange={(r) => { setRange(r); save({ today_range: r }); }} options={RANGES.map((r) => ({ value: r, label: RANGE_LABELS[r] }))} /></Named>
-        {error && <Notice tone="error">{error}</Notice>}
-      </div>
-    </Card>
-  );
-}
-
-export function Highlights({ everywhere }: { everywhere: boolean }) {
-  const [chosen, setChosen] = useState(everywhere);
-  const { save, error } = useSaver((body: { highlight_everywhere: boolean }) => api("settings", { body }));
-  return (
-    <Card>
-      <div style={stack}>
-        <Named name="Highlight saved words"><Segmented fill label="Highlight saved words" value={chosen} onChange={(on) => { setChosen(on); save({ highlight_everywhere: on }); }} options={[{ value: true, label: "Everywhere" }, { value: false, label: "Only where saved" }]} /></Named>
         {error && <Notice tone="error">{error}</Notice>}
       </div>
     </Card>
@@ -462,11 +439,20 @@ function Remembered({ path, title, rules, label, value, options }: { path: strin
   );
 }
 
-export function Rules({ rules, subtitles, languages }: { rules: Rule[]; subtitles: SubtitleChoice[]; languages: string[] }) {
-  if (rules.length + subtitles.length === 0) return <Card><Empty>None yet. Answers from Review show up{"\u00a0"}here.</Empty></Card>;
+export function Rules({ rules, subtitles, languages, asks }: { rules: Rule[]; subtitles: SubtitleChoice[]; languages: string[]; asks: boolean }) {
+  const [asking, setAsking] = useState(asks);
+  const { save, error } = useSaver((body: { ask_subtitles: boolean }) => api("settings", { body }));
   const rule = new Map(rules.map((r) => [r.id, r])), subtitle = new Map(subtitles.map((r) => [r.id, r.language]));
   return (
     <div className="columns">
+      <Card style={{ padding: "6px 16px" }}>
+        <label className="switch-row">
+          <span>Ask about unknown{"\u00a0"}subtitles<span className="switch-note">Questions show up in{"\u00a0"}Review</span></span>
+          <input type="checkbox" role="switch" className="switch" checked={asking} onChange={(e) => { setAsking(e.target.checked); save({ ask_subtitles: e.target.checked }); }} />
+        </label>
+        {error && <Notice tone="error">{error}</Notice>}
+      </Card>
+      {rules.length + subtitles.length === 0 && <Card><Empty>None yet. Answers from Review show up{"\u00a0"}here.</Empty></Card>}
       {rules.length > 0 && (
         <Remembered path="rules" rules={rules} label={(name) => `What ${name} counts as`} value={(id) => { const { action, language } = rule.get(id)!; return action === "skip" ? "skip" : language ?? ""; }} options={(id) => {
           const { language } = rule.get(id)!;

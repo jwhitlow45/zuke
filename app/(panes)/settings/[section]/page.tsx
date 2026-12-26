@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { Backups } from "@/components/pages/Backups";
 import { Decks } from "@/components/pages/Decks";
-import { Counting, Highlights, NoPassword, Password, People, Rules, SignOut, SingleSignOn, Time, TodayRange, Tokens, TwoFactor, type Member, type Rule, type SubtitleChoice, type Token } from "@/components/pages/Settings";
+import { Counting, NoPassword, Password, People, Rules, SignOut, SingleSignOn, Time, TodayRange, Tokens, TwoFactor, type Member, type Rule, type SubtitleChoice, type Token } from "@/components/pages/Settings";
 import { SettingsFrame } from "@/components/SettingsFrame";
 import { Pane } from "@/components/Shell";
 import { shownName } from "@/components/ssoNotice";
@@ -22,6 +22,7 @@ import { choices } from "@/lib/stats";
 import { lookOf } from "@/lib/themes";
 import { localDay, timeOfDay, wallClock } from "@/lib/time";
 import { WITH_DECKS } from "@/lib/sources/catalog";
+import { version } from "@/package.json";
 
 type Section = { title: string; note?: ReactNode; show: (user: User) => ReactNode | Promise<ReactNode> };
 
@@ -50,7 +51,7 @@ const SECTIONS: Record<string, Section> = {
   decks: {
     title: "Words and decks",
     show: async (user) => {
-      const [connections, words] = await Promise.all([listConnections(user.id), one<{ saved: number; everywhere: boolean }>("SELECT highlight_everywhere AS everywhere, (SELECT count(*)::int FROM saved_words WHERE user_id = u.id) AS saved FROM users u WHERE id = $1", [user.id])]);
+      const [connections, words] = await Promise.all([listConnections(user.id), one<{ saved: number }>("SELECT count(*)::int AS saved FROM saved_words WHERE user_id = $1", [user.id])]);
       return (
         <div className="settings-stack">
           {words!.saved > 0 && (
@@ -58,32 +59,32 @@ const SECTIONS: Record<string, Section> = {
               <li><Link href="/words?from=decks" className="setting"><span>Saved words</span><span style={{ color: C.muted }}>{words!.saved.toLocaleString("en")}</span><Chevron /></Link></li>
             </ul>
           )}
-          <Highlights everywhere={words!.everywhere} />
           <Decks connections={connections.filter((c) => WITH_DECKS.includes(c.type))} languages={user.languages.map((l) => l.language)} />
         </div>
       );
     },
   },
   shortcuts: {
-    title: "Phone shortcuts",
+    title: "Shortcuts and tokens",
     show: async (user) => <Tokens tokens={await query<Token>("SELECT id, name, to_char(last_used_at AT TIME ZONE $2, 'Mon FMDD') AS last_used FROM api_tokens WHERE user_id = $1 ORDER BY created_at", [user.id, user.timezone])} />,
   },
   counting: {
     title: "What counts", note: <>Turn off what should not count towards your goal and totals, such as{"\u00a0"}music. It{"\u00a0"}stays in{"\u00a0"}History.</>,
     show: async (user) => {
-      const [list, settings] = await Promise.all([choices(user.id), one<{ show_uncounted: boolean; count_english_subtitles: boolean; ask_subtitles: boolean }>("SELECT show_uncounted, count_english_subtitles, ask_subtitles FROM users WHERE id = $1", [user.id])]);
-      return <Counting choices={list} show={settings!.show_uncounted} english={settings!.count_english_subtitles} asks={settings!.ask_subtitles} />;
+      const [list, settings] = await Promise.all([choices(user.id), one<{ show_uncounted: boolean; count_english_subtitles: boolean }>("SELECT show_uncounted, count_english_subtitles FROM users WHERE id = $1", [user.id])]);
+      return <Counting choices={list} show={settings!.show_uncounted} english={settings!.count_english_subtitles} />;
     },
   },
   choices: {
     title: "Language choices", note: "Zuke uses these when a show's language or subtitles are missing or\u00a0wrong. If you switch to a dubbed audio track, that time won't count.",
     show: async (user) => {
       const from = (table: string) => `FROM ${table} r LEFT JOIN connections c ON c.id = r.connection_id WHERE r.user_id = $1 ORDER BY r.scope, lower(r.value)`;
-      const [rules, subtitles] = await Promise.all([
+      const [settings, rules, subtitles] = await Promise.all([
+        one<{ asks: boolean }>("SELECT ask_subtitles AS asks FROM users WHERE id = $1", [user.id]),
         query<Rule>(`SELECT r.id, r.scope, r.value, r.action, r.language, c.name AS connection ${from("language_rules")}`, [user.id]),
         query<SubtitleChoice>(`SELECT r.id, r.scope, r.value, r.language, c.name AS connection ${from("subtitle_rules")}`, [user.id]),
       ]);
-      return <Rules rules={rules} subtitles={subtitles} languages={user.languages.map((l) => l.language)} />;
+      return <Rules rules={rules} subtitles={subtitles} languages={user.languages.map((l) => l.language)} asks={settings!.asks} />;
     },
   },
   people: {
@@ -111,6 +112,10 @@ const SECTIONS: Record<string, Section> = {
     show: async (user) => {
       const loaded = await query<{ language: string; version: string }>("SELECT language, version FROM dictionary_versions WHERE language = ANY($1::text[]) ORDER BY language", [user.languages.map((l) => l.language)]);
       return (
+        <div className="settings-stack">
+        <Card>
+          <p style={{ fontSize: 15 }}>Zuke {version} is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html">AGPL-3.0</a>. The <a href="https://github.com/jwhitlow45/zuke">source code</a> and <a href="https://github.com/jwhitlow45/zuke/releases">release{"\u00a0"}notes</a> are on{"\u00a0"}GitHub.</p>
+        </Card>
         <Card title="Dictionaries">
           <div style={{ display: "grid", gap: 10, fontSize: 15 }}>
             {loaded.length > 0 && <ul>{loaded.map((d) => <li key={d.language}>{languageName(d.language)}, version {d.version}</li>)}</ul>}
@@ -119,6 +124,7 @@ const SECTIONS: Record<string, Section> = {
             <p>They update by themselves once a{"\u00a0"}week.</p>
           </div>
         </Card>
+        </div>
       );
     },
   },

@@ -107,6 +107,8 @@ export function Definition({ results, name, ready, error, language, known, onSav
 }
 
 const MARKS_KEY = "zuke-mark-saved";
+/** Which saved words are highlighted: none, those saved from what is open, or all. */
+export type Marking = "off" | "here" | "all";
 
 /** Every saved word of this language, and which of them to mark in this video. */
 export function useKnownWords(language: string, video: string | null) {
@@ -114,6 +116,7 @@ export function useKnownWords(language: string, video: string | null) {
   const [everywhere, setEverywhere] = useState(true);
   const [marks, setMarks] = useState(true);
   useEffect(() => setMarks(localStorage.getItem(MARKS_KEY) !== "off"), []);
+  const marking: Marking = !marks ? "off" : everywhere ? "all" : "here";
   const latest = useRef(0);
   /** Changes the list here at once. An answer still on its way would bring the old one back, so it no longer counts. */
   const change = useCallback((to: (known: KnownWord[]) => KnownWord[]) => { latest.current++; setKnown(to); }, []);
@@ -125,9 +128,16 @@ export function useKnownWords(language: string, video: string | null) {
   // Again on every return to the video, because words can be removed on another page meanwhile.
   const shown = useShown();
   useEffect(() => { if (shown && hasDictionary(language)) load(); }, [shown, language, load]);
-  const toggleMarks = () => setMarks((on) => { localStorage.setItem(MARKS_KEY, on ? "off" : "on"); return !on; });
+  /** On or off is for this device, as the size of the text is. Where they are highlighted is for the account. */
+  const mark = (to: Marking) => {
+    localStorage.setItem(MARKS_KEY, to === "off" ? "off" : "on");
+    setMarks(to !== "off");
+    if (to === "off" || (to === "all") === everywhere) return;
+    setEverywhere(to === "all");
+    void api("settings", { body: { highlight_everywhere: to === "all" } }).catch(load);
+  };
   const marked = useMemo(() => known.filter((k) => !k.plain && (everywhere || (video && k.videos.includes(video)))), [everywhere, known, video]);
-  return { known, change, load, marked, marks, toggleMarks };
+  return { known, change, load, marked, marking, mark };
 }
 
 /** Says which app and deck, in a select's value. */

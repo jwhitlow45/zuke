@@ -96,6 +96,9 @@ select.field {
 .field[type^="date"] { appearance: none; min-width: 0; max-width: 100%; height: 46px; }
 .field::-webkit-date-and-time-value { text-align: left; }
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; font-weight: 600; line-height: 1.35; }
+.switch-note { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+/* Two lines fill the usual height, and would touch the lines between the rows. */
+.switch-row:has(.switch-note) { padding-block: 10px; }
 .switches > li + li { border-top: 1px solid var(--line); }
 .switches legend { font-weight: 600; line-height: 1.35; }
 .switches fieldset .switch-row { min-height: 38px; font-weight: 400; }

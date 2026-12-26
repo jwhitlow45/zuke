@@ -6,6 +6,7 @@ import { one } from "@/lib/db";
 import { dayLabel, plural } from "@/lib/format";
 import { WITH_DECKS } from "@/lib/sources/catalog";
 import { C } from "@/lib/theme";
+import { version } from "@/package.json";
 import { localDay } from "@/lib/time";
 import { APPEARANCE_LABELS, DEFAULT_GRAPH, graphName, themeName } from "@/lib/themes";
 import { Reload, SignOut } from "./pages/Settings";
@@ -69,7 +70,7 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
           {row("/settings/counting", "What counts", s.uncounted ? `${s.uncounted} left out` : "Everything")}
           {row("/settings/choices", "Language choices", s.choices ? `${s.choices} remembered` : "None yet")}
           {row("/settings/decks", "Words and decks", s.decks ?? "No decks yet")}
-          {row("/settings/shortcuts", "Phone shortcuts", s.shortcuts ? plural(s.shortcuts, "token") : "None yet")}
+          {row("/settings/shortcuts", "Shortcuts and tokens", s.shortcuts ? plural(s.shortcuts, "token") : "None yet")}
           {row("/settings/time", "Time and days", user.timezone.split("/").at(-1)!.replaceAll("_", " "))}
         </Group>
         <Group title="Zuke">
@@ -77,7 +78,7 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
           {row("/settings/security", "Signing in", !user.password ? "Single sign-on" : user.mfa ? "Password and code" : "Password only")}
           {user.is_admin && row("/settings/people", "People", String(s.people))}
           {user.is_admin && row("/settings/backups", "Backups", s.backups_failing ? <span style={{ color: C.danger }}>Not working</span> : newest ? dayLabel(localDay(newest.made, user.timezone, 0)) : "None yet")}
-          {row("/settings/about", "About")}
+          {row("/settings/about", "About", `Version\u00a0${version}`)}
           <li><Reload className="setting" /></li>
           <li><SignOut username={user.username} className="setting" /></li>
         </Group>

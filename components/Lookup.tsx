@@ -121,9 +121,9 @@ export function useLookup<L extends { text: string }>({ lines, language, across 
   const [error, setError] = useState<string | null>(null);
   const canLookUp = hasDictionary(language);
   const thisSource = useMemo(() => (lines?.[0] ? videoOf(cite(lines[0], 0).url) : null), [lines, cite]);
-  const { known, change: changeKnown, load: loadKnown, marked, marks, toggleMarks } = useKnownWords(language, thisSource);
+  const { known, change: changeKnown, load: loadKnown, marked, marking, mark } = useKnownWords(language, thisSource);
   const decks = useWordDecks(language, canLookUp);
-  const marker = useMemo(() => (marks && marked.length ? markerFor(marked, language) : null), [marks, marked, language]);
+  const marker = useMemo(() => (marking !== "off" && marked.length ? markerFor(marked, language) : null), [marking, marked, language]);
   const segmenter = useMemo(() => (typeof Intl.Segmenter === "function" ? new Intl.Segmenter(language, { granularity: "word" }) : null), [language]);
   const heard = useRef({ onOpen, onClose });
   heard.current = { onOpen, onClose };
@@ -263,7 +263,7 @@ export function useLookup<L extends { text: string }>({ lines, language, across 
   return {
     canLookUp, picked, pick, close, isOpen, matched, looking, word, error, marker, segmenter, saveFromList,
     isSaved: (w: { word: string; reading: string | null }) => known.some((k) => sameWord(k, w)),
-    marks: marked.length > 0 ? { on: marks, toggle: toggleMarks } : null,
+    marks: known.some((k) => !k.plain) ? { mode: marking, choose: mark } : null,
   };
 }
 

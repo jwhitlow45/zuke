@@ -7,6 +7,7 @@ import type { Line } from "@/lib/transcripts";
 import { api } from "./api";
 import { Segmented } from "./Choice";
 import type { Controls } from "./Reader";
+import type { Marking } from "./WordCard";
 
 /** How a transcript is read and listened to, or a book is read. What the video itself needs, such as other subtitles, goes under it. */
 
@@ -122,7 +123,7 @@ export const LettersIcon = () => <svg width="24" height="20" viewBox="0 0 26 22"
 export function TranscriptOptions({ text, marks, furigana, veil, after, children }: {
   text: { larger?: () => void; smaller?: () => void };
   /** Left out when there are no saved words in this language to highlight. */
-  marks: { on: boolean; toggle: () => void } | null;
+  marks: { mode: Marking; choose: (mode: Marking) => void } | null;
   /** Left out for other languages than Japanese. */
   furigana: { mode: Furigana; options: { value: Furigana; label: string }[]; choose: (mode: Furigana) => void } | null;
   /** These two are left out for a book, which nobody listens to. */
@@ -140,7 +141,12 @@ export function TranscriptOptions({ text, marks, furigana, veil, after, children
           <button type="button" aria-label="Larger text" title="Larger text" disabled={!text.larger} onClick={text.larger} style={{ fontSize: 19 }}>A</button>
         </span>
       </div>
-      {marks && <label className="switch-row">Highlight saved words<input type="checkbox" role="switch" className="switch" checked={marks.on} onChange={marks.toggle} /></label>}
+      {marks && (
+        <div className="switch-row" style={{ flexWrap: "wrap", rowGap: 4, paddingBottom: 6 }}>
+          Highlight saved{"\u00a0"}words
+          <Segmented fill style={{ flexBasis: "100%" }} label="Highlight saved words" value={marks.mode} onChange={marks.choose} options={[{ value: "off", label: "Off" }, { value: "here", label: "Where\u00a0saved" }, { value: "all", label: "Everywhere" }]} />
+        </div>
+      )}
       {furigana && (
         <div className="switch-row" style={{ flexWrap: "wrap", rowGap: 4 }}>
           Furigana
