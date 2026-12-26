@@ -13,8 +13,8 @@
 <p align="center">
   <a href="https://github.com/jwhitlow45/zuke/actions/workflows/test.yml"><img src="https://img.shields.io/github/actions/workflow/status/jwhitlow45/zuke/test.yml?branch=main&amp;label=tests&amp;logo=githubactions&amp;logoColor=white" alt="Tests"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="License: AGPL-3.0"></a>
-  <a href="https://hub.docker.com/r/jwhitlow45/zuke"><img src="https://img.shields.io/docker/pulls/jwhitlow45/zuke?logo=docker&amp;logoColor=white&amp;label=pulls" alt="Docker pulls"></a>
-  <a href="https://hub.docker.com/r/jwhitlow45/zuke/tags"><img src="https://img.shields.io/docker/image-size/jwhitlow45/zuke/latest?logo=docker&amp;logoColor=white&amp;label=size" alt="Size of the Docker image"></a>
+  <a href="https://hub.docker.com/r/jwhitlow45/zuke"><img src="https://img.shields.io/docker/pulls/jwhitlow45/zuke?logo=docker&amp;logoColor=white&amp;label=pulls&amp;color=blue" alt="Docker pulls"></a>
+  <a href="https://hub.docker.com/r/jwhitlow45/zuke/tags"><img src="https://img.shields.io/docker/image-size/jwhitlow45/zuke/latest?logo=docker&amp;logoColor=white&amp;label=size&amp;color=blue" alt="Size of the Docker image"></a>
   <img src="https://img.shields.io/badge/platforms-amd64%20%7C%20arm64-blue?logo=linux&amp;logoColor=white" alt="Platforms: amd64 and arm64">
 </p>
 
@@ -31,7 +31,7 @@ Zuke logs the time you spend with a language you are learning. It follows what y
 The name means "pickled", as in 日本語漬け (*nihongo-zuke*): steeped in Japanese.
 
 <!-- GitHub scrolls a <pre> sideways, and wraps or shrinks pictures in anything else. -->
-<pre align="center"><img src="docs/dashboard.png" width="220" alt="The dashboard on a phone, with an onigiri filling up toward the daily goal"> <img src="docs/log.png" width="220" alt="Logging something by hand on a phone"> <img src="docs/fill.png" width="220" alt="Choosing what fills up each day, from a pickle jar to a taco"></pre>
+<pre align="center"><img src="docs/dashboard.png" width="220" alt="The dashboard on a phone, with an onigiri filling up toward the daily goal"> <img src="docs/transcript.png" width="220" alt="A video above its transcript, with a tapped word explained: 食べさせられました, taken apart into 食べる, causative, passive, and past"> <img src="docs/novel.png" width="220" alt="A novel with furigana, and a tapped word explained below it"> <img src="docs/flashcard.png" width="220" alt="A flashcard with its answer, and buttons for how well it was remembered"> <img src="docs/months.png" width="220" alt="A month at a glance, with an onigiri for every day"> <img src="docs/history.png" width="220" alt="The history, with what was watched and studied on each day"> <img src="docs/log.png" width="220" alt="Logging something by hand on a phone"> <img src="docs/fill.png" width="220" alt="Choosing what fills up each day, from a pickle jar to a taco"></pre>
 
 ## Features
 
