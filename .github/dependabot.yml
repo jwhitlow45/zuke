@@ -4,13 +4,13 @@ version: 2
 # has to be out for a week first, which is when most bad ones have been noticed.
 updates:
   - package-ecosystem: npm
-    directory: /
+    directories: [/, /desktop]
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
     groups:
       packages: { patterns: ["*"] }
     ignore:
-      # Follows the version of Node in the image.
+      # Follows the version of Node in the image and in Electron.
       - { dependency-name: "@types/node", update-types: ["version-update:semver-major"] }
 
   - package-ecosystem: docker
