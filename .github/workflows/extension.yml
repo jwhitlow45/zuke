@@ -20,9 +20,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: test "extension-v$(node -p 'require("./extension/manifest.json").version')" = "$GITHUB_REF_NAME"
+      - run: test "extension-v$(node -p 'require("./extension/manifest.json").version')" = "${GITHUB_REF_NAME%-page}"
       - run: corepack enable && pnpm install --frozen-lockfile
-      - run: pnpm extension:firefox
+      # A version can be sent only once. What the store says about it can be sent again.
+      - run: pnpm extension:firefox ${{ endsWith(github.ref_name, '-page') && 'page' || '' }}
         env:
           FIREFOX_ADDON_ID: ${{ vars.FIREFOX_ADDON_ID }}
           AMO_ISSUER: ${{ secrets.AMO_ISSUER }}
