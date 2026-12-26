@@ -20,7 +20,7 @@ const fields = (e: FormEvent<HTMLFormElement>) => {
  * `sso` is the identity provider, when one is set up, and how the last trip to it
  * ended. `passwords` is false when only the provider may sign people in.
  */
-export function Login({ next, passwords, sso }: { next: string; passwords: boolean; sso: { name: string; outcome: string | null } | null }) {
+export function Login({ next, passwords, desktop, sso }: { next: string; desktop: boolean; passwords: boolean; sso: { name: string; outcome: string | null } | null }) {
   const router = useRouter();
   // A session that ended elsewhere leads here with a video still playing.
   useEffect(clearStage, []);
@@ -63,6 +63,11 @@ export function Login({ next, passwords, sso }: { next: string; passwords: boole
         <Field label="Password"><input className="field" name="password" type="password" autoComplete="current-password" required /></Field>
         {error && <Notice tone="error">{error}</Notice>}
         <button className={sso ? "button" : "button primary"} disabled={busy}>Sign in</button>
+        {/* Nobody else runs this Zuke, so there is no admin to ask for a link. */}
+        {desktop && <button type="button" className="button quiet" disabled={busy} onClick={(e) => { const username = (e.currentTarget.form!.elements.namedItem("username") as HTMLInputElement).value.trim(); void run(async () => {
+          if (!username) throw new Error("Enter your username first.");
+          if (!(await window.zukeDesktop!.resetPassword(username))) throw new Error(`There is no user named ${username}.`);
+        }); }}>Forgot your password?</button>}
       </form>}
     </Frame>
   );

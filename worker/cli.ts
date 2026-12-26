@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { disableMfa, forgetAttempts } from "../lib/auth";
+import { createInvite, disableMfa, forgetAttempts } from "../lib/auth";
 import { hashPassword } from "../lib/crypto";
 import { one, pool, query } from "../lib/db";
 
@@ -7,11 +7,12 @@ import { one, pool, query } from "../lib/db";
 
 const USAGE = `Usage:
   reset-password <username>   sets a random password and prints it
+  reset-link <username>       prints the page to choose a new password on
   disable-mfa <username>      turns off two-factor codes`;
 
 async function main() {
   const [command, username] = process.argv.slice(2);
-  if (!username || !["reset-password", "disable-mfa"].includes(command ?? "")) {
+  if (!username || !["reset-password", "reset-link", "disable-mfa"].includes(command ?? "")) {
     console.error(USAGE);
     process.exitCode = 1;
     return;
@@ -20,6 +21,10 @@ async function main() {
   if (!user) {
     console.error(`There is no user named ${username}.`);
     process.exitCode = 1;
+    return;
+  }
+  if (command === "reset-link") {
+    console.log(`/invite?token=${await createInvite(user.id, user.id)}`);
     return;
   }
   if (command === "disable-mfa") {

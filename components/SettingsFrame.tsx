@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { User } from "@/lib/auth";
 import { listBackups } from "@/lib/backup";
 import { one } from "@/lib/db";
+import { inDesktopWindow } from "@/lib/desktop";
 import { dayLabel, plural } from "@/lib/format";
 import { WITH_DECKS } from "@/lib/sources/catalog";
 import { C } from "@/lib/theme";
@@ -78,6 +79,7 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
           {row("/settings/security", "Signing in", !user.password ? "Single sign-on" : user.mfa ? "Password and code" : "Password only")}
           {user.is_admin && row("/settings/people", "People", String(s.people))}
           {user.is_admin && row("/settings/backups", "Backups", s.backups_failing ? <span style={{ color: C.danger }}>Not working</span> : newest ? dayLabel(localDay(newest.made, user.timezone, 0)) : "None yet")}
+          {(await inDesktopWindow()) && row("/settings/app", "Desktop app")}
           {row("/settings/about", "About", `Version\u00a0${version}`)}
           <li><Reload className="setting" /></li>
           <li><SignOut username={user.username} className="setting" /></li>

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Backups } from "@/components/pages/Backups";
 import { Decks } from "@/components/pages/Decks";
 import { Counting, NoPassword, Password, People, Rules, SignOut, SingleSignOn, Time, TodayRange, Tokens, TwoFactor, type Member, type Rule, type SubtitleChoice, type Token } from "@/components/pages/Settings";
+import { DesktopApp } from "@/components/Desktop";
 import { SettingsFrame } from "@/components/SettingsFrame";
 import { Pane } from "@/components/Shell";
 import { shownName } from "@/components/ssoNotice";
@@ -14,6 +15,7 @@ import { mfaRequired, needsMfaSetup, passwordLogin, type User } from "@/lib/auth
 import { backupState, sameSecret } from "@/lib/backup";
 import { listConnections } from "@/lib/connections";
 import { one, query } from "@/lib/db";
+import { inDesktopWindow, isDesktop } from "@/lib/desktop";
 import { dayLabel, fileSize, together } from "@/lib/format";
 import { hasWiktionary, LANGUAGE_CODES, languageName } from "@/lib/languages";
 import { requireUser } from "@/lib/session";
@@ -95,7 +97,7 @@ const SECTIONS: Record<string, Section> = {
     },
   },
   backups: {
-    title: "Backups", note: <>Everything in Zuke. The .env file and the original files of books and{"\u00a0"}manga are not included. Restoring without the same APP_SECRET turns off <span style={{ whiteSpace: "nowrap" }}>two-factor codes</span>, and connections need their keys{"\u00a0"}again.</>,
+    title: "Backups", note: <>Everything in Zuke. {isDesktop() ? <>The</> : <>The .env file and the</>} original files of books and{"\u00a0"}manga are not included. {isDesktop() ? <>Restoring on another computer</> : <>Restoring without the same APP_SECRET</>} turns off <span style={{ whiteSpace: "nowrap" }}>two-factor codes</span>, and connections need their keys{"\u00a0"}again.</>,
     show: async (user) => {
       if (!user.is_admin) notFound();
       const { all, next, trouble } = await backupState();
@@ -104,8 +106,12 @@ const SECTIONS: Record<string, Section> = {
         id: b.id, kind: b.kind, when: when(b.made), size: fileSize(b.size), readable: await sameSecret(b.id),
         name: `zuke-${wallClock(b.made, user.timezone).replace("T", "-").replace(":", "")}.backup`,
       })));
-      return <Backups backups={backups} next={next && together(timeOfDay(next, user.timezone))} trouble={trouble} />;
+      return <Backups backups={backups} next={next && together(timeOfDay(next, user.timezone))} trouble={trouble} desktop={isDesktop()} />;
     },
+  },
+  app: {
+    title: "Desktop app",
+    show: async () => ((await inDesktopWindow()) ? <DesktopApp /> : notFound()),
   },
   about: {
     title: "About",

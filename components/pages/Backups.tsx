@@ -18,7 +18,7 @@ type Row = { id: string; kind: Backup["kind"]; when: string; size: string; name:
 
 const KINDS: Record<Row["kind"], string | null> = { daily: null, manual: "by\u00a0hand", restore: "before\u00a0a\u00a0restore", added: "from\u00a0a\u00a0file" };
 
-export function Backups({ backups, next, trouble }: { backups: Row[]; next: string | null; trouble: string | null }) {
+export function Backups({ backups, next, trouble, desktop }: { backups: Row[]; next: string | null; trouble: string | null; desktop: boolean }) {
   const router = useRouter();
   const { busy, error, setError, run } = useAction();
   /** What is being done: one of the two buttons, or the backup that is being restored. */
@@ -71,7 +71,7 @@ export function Backups({ backups, next, trouble }: { backups: Row[]; next: stri
               <div>
                 <h2 style={{ fontSize: 19 }}>Restore this backup?</h2>
                 <p style={{ fontSize: 15, textWrap: "pretty" }}>Everyone's data goes back to {asking.when}. Zuke backs up the current data first, so this can be{"\u00a0"}undone.</p>
-                {!asking.readable && <p style={{ fontSize: 15, marginTop: 8, textWrap: "pretty" }}>It was made with another{"\u00a0"}APP_SECRET. Connections will need their keys again, and <span style={{ whiteSpace: "nowrap" }}>two-factor codes</span> will be turned{"\u00a0"}off.</p>}
+                {!asking.readable && <p style={{ fontSize: 15, marginTop: 8, textWrap: "pretty" }}>{desktop ? <>It was made on another{"\u00a0"}computer.</> : <>It was made with another{"\u00a0"}APP_SECRET.</>} Connections will need their keys again, and <span style={{ whiteSpace: "nowrap" }}>two-factor codes</span> will be turned{"\u00a0"}off.</p>}
               </div>
               {problem}
               <div style={{ display: "flex", gap: 8 }}>

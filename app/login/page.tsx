@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { Login } from "@/components/pages/Auth";
 import { shownName } from "@/components/ssoNotice";
+import { inDesktopWindow } from "@/lib/desktop";
 import { hasUsers, passwordLogin } from "@/lib/auth";
 import { currentUser, safeReturn } from "@/lib/session";
 import { ssoConfig } from "@/lib/sso";
@@ -14,5 +15,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   if (await currentUser()) redirect(next);
   if (!(await hasUsers())) redirect("/setup");
   const sso = ssoConfig();
-  return <Login next={next} passwords={passwordLogin()} sso={sso && { name: shownName(sso.name), outcome: params.sso ?? null }} />;
+  return <Login desktop={await inDesktopWindow()} next={next} passwords={passwordLogin()} sso={sso && { name: shownName(sso.name), outcome: params.sso ?? null }} />;
 }
