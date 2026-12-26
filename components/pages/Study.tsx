@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { KINDS, total } from "@/lib/due";
 import { duration, plural, together } from "@/lib/format";
 import { splitWords } from "@/lib/known";
-import type { Due } from "@/lib/sources/types";
 import type { ShownTurn } from "@/lib/study";
 import { api, beacon } from "../api";
 import { Back } from "../Back";
@@ -12,7 +12,7 @@ import { calm } from "../calm";
 import { CardFace, filesOn, wordOn, type Drawn } from "../CardFace";
 import { dropFonts } from "../cardHtml";
 import { allowSounds, cardPlayer, type CardPlayer } from "../cardSounds";
-import { ICON } from "../Icon";
+import { Icon, ICON } from "../Icon";
 import { Cheer, Filling, Soon, Tiny } from "../Lively";
 import { coveredBySheet, useLookup, useSheetFrame } from "../Lookup";
 import { markDeckOpen, putDeckAway } from "../places";
@@ -25,9 +25,6 @@ const TOO_SOON = 300;
 const SHEET_MS = 240;
 /** Cards that come back later than this are for another sitting. */
 const WAIT_FOR = 2 * 3600;
-
-export const KINDS = [["new", "new"], ["learning", "learning"], ["review", "to\u00a0review"]] as const satisfies readonly (readonly [keyof Due, string])[];
-export const total = (due: Due) => due.new + due.learning + due.review;
 
 /** How long a card has been looked at, without the time the page was out of sight. */
 function useClock() {
@@ -63,8 +60,11 @@ export function Study({ connection, deck }: { connection: string; deck: string }
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState({ cards: 0, ms: 0 });
   const card = turn?.cards[0] ?? null;
+  const answers = card?.answers.length ?? 0;
   /** What the space bar gives, as in Anki. A question with a right answer to pick has none. */
-  const usual = card?.asks ? null : card && card.answers.length > 2 ? 3 : 2;
+  const usual = card?.asks ? null : card?.usual ?? (answers > 2 ? 3 : 2);
+  /** The lowest answer that says the card was known. */
+  const known = card?.asks ? answers : answers > 4 ? 3 : 2;
   const clock = useClock();
   const file = useCallback((name: string) => `/api/study/${connection}/file?name=${encodeURIComponent(name)}`, [connection]);
 
@@ -183,11 +183,11 @@ export function Study({ connection, deck }: { connection: string; deck: string }
     if (!card || side === "front" || rating > card.answers.length || performance.now() - since.current < TOO_SOON) return;
     allowSounds();
     const milliseconds = clock.read();
-    const next = await step({ answer: { card: card.id, stamp: card.stamp, rating, milliseconds } }, rating === 1 ? "again" : "on");
+    const next = await step({ answer: { card: card.id, stamp: card.stamp, rating, milliseconds } }, rating < known ? "again" : "on");
     if (!next?.counted) return;
     answered.current = true;
     setDone((d) => ({ cards: d.cards + 1, ms: d.ms + milliseconds }));
-  }, [card, side, clock, step]);
+  }, [card, side, known, clock, step]);
   const undo = useCallback(async () => {
     if (!turn?.undo) return;
     if (await step({ undo: true }, "back")) setDone((d) => ({ cards: Math.max(0, d.cards - 1), ms: d.ms }));
@@ -208,7 +208,7 @@ export function Study({ connection, deck }: { connection: string; deck: string }
         if (side === "front") show();
         else if (usual) void answer(usual);
         else return;
-      } else if (/^[1-4]$/.test(e.key)) void (side === "front" ? show() : answer(Number(e.key)));
+      } else if (/^[1-5]$/.test(e.key)) void (side === "front" ? show() : answer(Number(e.key)));
       else return;
       e.preventDefault();
     };
@@ -220,13 +220,10 @@ export function Study({ connection, deck }: { connection: string; deck: string }
   const leaf = turn?.name.split("::").at(-1);
   const [today] = useState(() => String(Date.now()));
   return (
-    <div ref={frame} className="watch study" data-lookup={picked ? true : undefined} data-asks={(side === "back" && card?.asks) ? true : undefined}>
+    <div ref={frame} className="watch study" data-lookup={picked ? true : undefined} data-answers={side === "back" ? answers : undefined}>
       <header className="study-head">
         <Back href="/cards" />
-        <div className="study-name">
-          <h1 className="one-line" title={turn?.name.split("::").join(" \u203a ")}>{leaf ?? "Flashcards"}</h1>
-          {card && <p className="study-left">{KINDS.filter(([kind]) => turn!.due[kind] > 0).map(([kind, name]) => <span key={kind} data-on={card.kind === kind || undefined}>{together(`${turn!.due[kind].toLocaleString("en")} ${name}`)}</span>)}</p>}
-        </div>
+        <h1 className="one-line" title={turn?.name.split("::").join(" \u203a ")}>{leaf ?? "Flashcards"}</h1>
         {turn?.undo && <Tool name="Undo last answer" icon={ICON.undo} className="pop-in" disabled={busy} onClick={() => void undo()} />}
         {/* Fills up as the deck gets done. */}
         {card && <span style={{ marginRight: -6 }}><Tiny key={done.cards} size={24} share={Math.max(0.02, done.cards / (done.cards + left))} /></span>}
@@ -240,11 +237,13 @@ export function Study({ connection, deck }: { connection: string; deck: string }
             </section>
           </div>
           <div className="study-bar">
+            <p className="study-left">
+              {side === "back" && card.asks && <span>{card.asks}</span>}
+              {/* As in Anki: how many of each kind are left, with the kind of this card underlined. */}
+              {KINDS.filter(([kind]) => turn.due[kind] > 0).map(([kind, name]) => <span key={kind} data-kind={kind} data-on={card.kind === kind || undefined}>{together(`${turn.due[kind].toLocaleString("en")} ${name}`)}</span>)}
+            </p>
             {side === "front" ? <button type="button" className="button primary" disabled={busy} onClick={show}>Show answer</button> : (
-              <>
-                {card.asks && <span className="study-asks">{card.asks}</span>}
-                {card.answers.map((a, i) => <button key={a.label} type="button" className="button" data-usual={i + 1 === usual || undefined} aria-disabled={busy || undefined} onClick={() => void answer(i + 1)}><span>{a.label}</span>{a.wait && <small>{a.wait}</small>}</button>)}
-              </>
+              card.answers.map((a, i) => <button key={a.label} type="button" className="button" data-grade={a.grade} data-usual={i + 1 === usual || undefined} aria-disabled={busy || undefined} onClick={() => void answer(i + 1)}><span>{answers > 4 && <Icon d={i + 1 < known ? ICON.cross : ICON.check} size={15} weight={2.6} />}{a.label}</span>{a.wait && <small>{a.wait}</small>}</button>)
             )}
           </div>
         </>

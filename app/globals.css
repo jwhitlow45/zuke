@@ -1012,14 +1012,16 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
  * scrolls by itself, and its answers in reach of a thumb. A sheet covers the
  * answers, and the card ends a little under it.
  */
-.study { --answers: 58px; --tuck: calc(var(--answers) + 32px); }
-.study[data-asks] { --answers: 86px; }
+.study { --answers: 84px; --tuck: calc(var(--answers) + 32px); }
 .study > section { flex: none; }
-.study-head { display: flex; align-items: center; gap: 2px; min-height: 40px; }
-.study-name { flex: 1; min-width: 0; line-height: 1.3; }
-.study-name > h1 { font-size: 17px; }
-.study-left { display: flex; flex-wrap: wrap; column-gap: 12px; color: var(--muted); font-size: 13px; }
-.study-left > [data-on] { color: var(--accent); font-weight: 600; }
+/* Drawn a little together, so that the card has more of the screen. */
+.study-head { display: flex; align-items: center; gap: 2px; min-height: 40px; margin-block: -6px -7px; }
+.study-head > h1 { flex: 1; min-width: 0; font-size: 17px; }
+.study-left { flex: 0 0 100%; display: flex; justify-content: center; gap: 14px; color: var(--muted); font-size: 14px; line-height: 20px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.study-left > [data-kind="new"] { color: var(--fresh); }
+.study-left > [data-kind="learning"] { color: var(--danger); }
+.study-left > [data-kind="review"] { color: var(--good); }
+.study-left > [data-on] { font-weight: 600; text-decoration: underline 2px; text-underline-offset: 2px; }
 .study-pile { position: relative; flex: 1 1 0; min-height: 0; margin-bottom: 5px; }
 /* The next card shows from under this one. */
 .study-pile[data-more]::before { content: ""; position: absolute; inset: 20px 9px -6px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
@@ -1032,10 +1034,20 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 .study-face { box-sizing: border-box; min-height: 100%; padding: clamp(18px, 9dvh, 72px) 18px 24px; font-size: 20px; line-height: 1.5; text-align: center; -webkit-touch-callout: none; }
 .study-bar { flex: none; display: flex; flex-wrap: wrap; align-content: end; gap: 6px 8px; height: var(--answers); }
 .study-bar > .button { flex: 1 1 0; flex-direction: column; min-width: 0; height: 58px; gap: 0; padding: 4px; line-height: 1.25; }
-.study-bar > .button > small { font-size: 13px; font-weight: 400; opacity: .8; font-variant-numeric: tabular-nums; }
-.study-bar > .button[data-usual] { background: var(--accent-wash); border-color: var(--accent); color: var(--accent); }
-.study-asks { flex: 0 0 100%; color: var(--muted); font-size: 14px; text-align: center; }
-.study-asks ~ .button { font-size: clamp(14px, 4.2vw, 16px); }
+.study-bar > .button > small { font-size: 13px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.study-bar > .button[data-grade] { --grade: var(--good); background: color-mix(in oklab, var(--grade) 9%, var(--surface)); border-color: color-mix(in oklab, var(--grade) 40%, var(--surface)); color: var(--grade); }
+.study-bar > .button[data-grade="forgot"] { --grade: var(--danger); }
+.study-bar > .button[data-grade="hard"] { --grade: var(--hard); }
+.study-bar > .button[data-grade="easy"] { --grade: var(--fresh); }
+.study-bar > .button[data-usual] { background: color-mix(in oklab, var(--grade) 18%, var(--surface)); border-color: var(--grade); }
+.study-bar > .button svg { margin: 0 4px -2px -3px; }
+.study[data-answers="4"] .study-bar > .button { font-size: clamp(14px, 4.2vw, 16px); }
+/* Too many for one line on a phone: the two for a word that was forgotten, and under them the three for one that was not. */
+@media (max-width: 599px) {
+  .study[data-answers="5"] { --answers: 130px; }
+  .study[data-answers="5"] .study-bar > .button { flex-basis: 30%; height: 49px; }
+  .study[data-answers="5"] .study-bar > .button:nth-of-type(-n + 2) { flex-basis: 40%; }
+}
 .study-done { display: grid; justify-items: center; gap: 6px; text-align: center; color: var(--muted); }
 .study-done > h2 { color: var(--text); font-size: 20px; margin-top: 6px; }
 .study-done > .action { margin-top: 6px; }
@@ -1110,12 +1122,12 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
   .book > :is(.sheet, section + section) { grid-area: beside; }
   .book-text { padding: 24px max(28px, (100% - 40em) / 2) 0; }
   .study { grid-template: "head head" auto "card beside" minmax(0, 1fr) "bar beside" auto / minmax(0, 1fr) 300px; gap: 10px 16px; min-height: 290px; }
-  .study-head { grid-area: head; }
+  .study-head { grid-area: head; margin-block: 0; }
   .study > section, .study-pile { grid-area: card; align-self: stretch; }
   .study > section { align-self: start; }
   .study-bar { grid-area: bar; }
   .study > .sheet, .study-keys { grid-area: beside; }
-  .study[data-asks], .study { --answers: auto; }
+  .study { --answers: auto; }
   .book[data-kind="manga"] { --border: 0; --round: 0px; }
   .sheet { position: relative; z-index: 0; height: auto; min-height: 0; border: 1px solid var(--line-strong); border-radius: 18px; box-shadow: none; animation: none; }
   .grabber { height: 8px; visibility: hidden; }

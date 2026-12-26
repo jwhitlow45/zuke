@@ -170,16 +170,16 @@ function graphColors(id: GraphId, mode: Mode, surface: string): Record<string, s
   return id === DEFAULT_GRAPH ? colors : { ...colors, ...shades(mode) };
 }
 
-/** The same in every theme: red still means trouble, and a word is marked in yellow. */
+/** The same in every theme: red still means trouble, a word is marked in yellow, and flashcards have the colors of Anki, where new ones are blue. */
 const SHARED: Record<Mode, Record<string, string>> = {
   light: {
-    danger: "#b3263f", good: "#2c6e28", badge: "#c22f4b", marker: "#ffd978",
+    danger: "#b3263f", good: "#2c6e28", fresh: "#2456c4", hard: "#8a4b00", badge: "#c22f4b", marker: "#ffd978",
     takuan: "#e8a200", "way-import": "#477314", "way-playlist": "#793942", "way-hand": "#a09ca7",
     /* The shadow of a list over the page. */
     lift: "0 10px 28px rgb(0 0 0 / .16)",
   },
   dark: {
-    danger: "#ff8b9c", good: "#7ccb74", badge: "#c22f4b", marker: "#7a5a12",
+    danger: "#ff8b9c", good: "#7ccb74", fresh: "#8db0ff", hard: "#f5b25c", badge: "#c22f4b", marker: "#7a5a12",
     takuan: "#cf8f0a", "way-import": "#477314", "way-playlist": "#824767", "way-hand": "#ccc8d3",
     /* A dark card hides a light shadow, so the list lifts with a darker one. */
     lift: "0 12px 32px rgb(0 0 0 / .55)",
