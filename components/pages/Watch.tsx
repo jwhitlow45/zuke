@@ -57,7 +57,8 @@ const UNSTARTED = -1, ENDED = 0, PLAYING = 1, PAUSED = 2, BUFFERING = 3, CUED = 
 
 /** How long a video plays before its sound is looked up, so that skipping through several asks YouTube for none of them. */
 const SETTLED_MS = 2_000;
-const ASK_AGAIN_MS = 60_000, ASK_AT_MOST = 3;
+/** Twice as long after each refusal, since YouTube refuses more the more it is asked. */
+const ASK_AGAIN_MS = 60_000, ASK_AT_MOST = 6;
 
 /** `music` is whether it was filed under music, so that its transcript can be the words of a song. */
 export function Watch({ videoId, title, channel, language, music, tracked, startAt, background }: { videoId: string; title: string; channel: string; language: string; music: boolean; tracked: boolean; startAt: number; background: boolean }) {
@@ -153,7 +154,7 @@ export function Watch({ videoId, title, channel, language, music, tracked, start
     const timer = setTimeout(() => {
       const again = () => setAsked((n) => n + 1);
       api<{ ready: boolean }>(`youtube/${videoId}/ready?language=${language}`).then((r) => (r.ready ? setReady(true) : setAsked(ASK_AT_MOST)), again);
-    }, asked ? ASK_AGAIN_MS : SETTLED_MS);
+    }, asked ? ASK_AGAIN_MS * 2 ** (asked - 1) : SETTLED_MS);
     return () => clearTimeout(timer);
   }, [background, ready, playing, asked, videoId, language]);
   const open = useWhere() !== "away";

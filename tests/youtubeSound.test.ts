@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { SoundFormat } from "../lib/youtube";
-import { chooseSound, playlistOf, readIndex, steadily } from "../lib/youtubeSound";
+import { askedTwice, chooseSound, playlistOf, readIndex, steadily } from "../lib/youtubeSound";
 
 const box = (type: string, content: Buffer) => {
   const head = Buffer.alloc(8);
@@ -55,6 +55,14 @@ test("writes a list of pieces that starts at the second the phone was locked", (
 /api/youtube/abc/sound/1?language=ja
 #EXT-X-ENDLIST
 `);
+});
+
+test("asks YouTube once more after a refusal, and no more than that", async () => {
+  let asked = 0;
+  assert.equal(await askedTwice(async () => { if (++asked === 1) throw new Error("bot"); return "sound"; }, 0), "sound");
+  asked = 0;
+  await assert.rejects(askedTwice(async () => { asked++; throw new Error("bot"); }, 0), /bot/);
+  assert.equal(asked, 2);
 });
 
 test("hands out a few pieces at once and then one at a time", () => {
