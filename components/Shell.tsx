@@ -1,8 +1,10 @@
 import { cache, type ReactNode } from "react";
 import type { User } from "@/lib/auth";
 import { reviewCount } from "@/lib/review";
+import { lookOf } from "@/lib/themes";
 import { version } from "@/lib/version";
 import { Beneath } from "./Drawer";
+import { FollowTheme } from "./FollowTheme";
 import { Fresh } from "./Fresh";
 import { VesselProvider } from "./Lively";
 import { Nav } from "./Nav";
@@ -22,6 +24,7 @@ export async function Shell({ user, children }: { user: User; children: ReactNod
         <SavedMark />
         <Nav reviewCount={count} account={user.id} />
         <NewVersion build={build} />
+        <FollowTheme first={lookOf(user)} />
         {children}
       </div>
     </VesselProvider>

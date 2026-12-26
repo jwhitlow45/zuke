@@ -37,6 +37,8 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS theme TEXT NOT NULL DEFAULT 'eggplant
 -- Colors of the graphs, also from lib/themes.ts.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS graph_colors TEXT NOT NULL DEFAULT 'pickles';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS appearance TEXT NOT NULL DEFAULT 'auto' CHECK (appearance IN ('auto', 'light', 'dark'));
+-- Whether a theme chosen on one device is for all of them. Without it, those here are what a new device starts with.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS same_theme BOOLEAN NOT NULL DEFAULT true;
 -- Highlight a saved word everywhere, or only in the videos and books it was saved from.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS highlight_everywhere BOOLEAN NOT NULL DEFAULT true;
 CREATE UNIQUE INDEX IF NOT EXISTS users_username_idx ON users (lower(username));
@@ -62,6 +64,10 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires_at   TIMESTAMPTZ NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions (user_id);
+-- The theme of this device alone. Empty while it has the one of the account.
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS theme TEXT;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS graph_colors TEXT;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS appearance TEXT CHECK (appearance IN ('auto', 'light', 'dark'));
 
 CREATE TABLE IF NOT EXISTS recovery_codes (
   user_id   UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,

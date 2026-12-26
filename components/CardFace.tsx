@@ -8,6 +8,7 @@ import type { CardSound } from "./cardSounds";
 import { markWords, showMatch } from "./cardText";
 import { ICON } from "./Icon";
 import { closestOf } from "./Lookup";
+import { useRecolored } from "./look";
 
 /** What Anki gives every card, and how Zuke draws its own parts of one. */
 const BASE = `
@@ -86,6 +87,7 @@ export function CardFace({ card, side, file, segmenter, match, onDrawn, onPlay, 
   onPlay: (sound: CardSound) => void; onShow: () => void; onWord: (line: number, index: number) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
+  const recolored = useRecolored();
   const told = useRef({ onDrawn, onPlay });
   told.current = { onDrawn, onPlay };
 
@@ -118,12 +120,12 @@ export function CardFace({ card, side, file, segmenter, match, onDrawn, onPlay, 
     const answer = side === "back" ? qa.querySelector("hr#answer") : null;
     if (side === "back" && !calm()) for (let next = answer?.nextElementSibling; next; next = next.nextElementSibling) next.animate({ opacity: [0, 1], translate: ["0 8px", "0 0"] }, { duration: 220, easing: "ease-out" });
     told.current.onDrawn({ lines, sounds });
-  }, [card, side, file, segmenter]);
+  }, [card, side, file, segmenter, recolored]);
 
   useEffect(() => {
     const body = host.current!.shadowRoot!.querySelector<HTMLElement>("zuke-card");
     if (body) showMatch(body, match?.line ?? null, match?.range ?? null, match?.looking ?? false);
-  }, [match, card, side]);
+  }, [match, card, side, recolored]);
 
   const tap = (e: MouseEvent) => {
     const path = e.nativeEvent.composedPath().filter((t): t is HTMLElement => t instanceof HTMLElement);

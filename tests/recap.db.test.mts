@@ -20,7 +20,7 @@ const said = (reached: Milestone[]) => reached.map((m) => `${m.day} ${milestoneN
 
 describe("months in review with a database", { skip: !available && "no Postgres on localhost:5433" }, () => {
   // Tokyo, with days that start at 4 in the morning.
-  let user = { id: "", username: "Recap", is_admin: true, timezone: "Asia/Tokyo", day_start_hour: 4, today_range: 7 as const, mfa: false, password: true, vessel: "jar", theme: "eggplant" as const, appearance: "auto" as const, graph_colors: "pickles" as const, onboarded: true, languages: [{ language: "ja", goal_minutes: 60 }, { language: "ko", goal_minutes: 30 }] };
+  let user = { id: "", username: "Recap", is_admin: true, timezone: "Asia/Tokyo", day_start_hour: 4, today_range: 7 as const, mfa: false, password: true, vessel: "jar", same_theme: true, theme: "eggplant" as const, appearance: "auto" as const, graph_colors: "pickles" as const, onboarded: true, languages: [{ language: "ja", goal_minutes: 60 }, { language: "ko", goal_minutes: 30 }] };
   const at = (local: string) => new Date(`${local}:00+09:00`);
   const entry = (local: string, hours: number, more: Partial<NewEntry> = {}): NewEntry => ({ category: "watching", title: "Film", source: "plex", language: "ja", subtitle_language: null, occurred_at: at(local), seconds: hours * HOUR, ...more });
   const add = (...entries: NewEntry[]) => transaction(async (db) => { const ids = []; for (const e of entries) ids.push((await insertEntry(db, user.id, e))!); return ids; });

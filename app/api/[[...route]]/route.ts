@@ -28,9 +28,9 @@ import { placeOf, type Origin } from "@/lib/places";
 import { recordWatching } from "@/lib/player";
 import { isAnkiAction } from "@/lib/sources/ankiServer";
 import { changeRule, changeSubtitleRule, resolve } from "@/lib/review";
-import { clearSessionCookie, clientInfo, currentUser, rememberTheme, rememberVessel, safeReturn, sessionToken, setSessionCookie, setSsoCookie, takeSsoCookie } from "@/lib/session";
+import { clearSessionCookie, clientInfo, currentUser, lookNow, rememberLook, rememberVessel, safeReturn, sessionToken, setSessionCookie, setSsoCookie, takeSsoCookie } from "@/lib/session";
 import { finishSso, linkIdentity, readFlow, signInWithIdentity, SsoFailed, ssoConfig, startSso, unlinkIdentity } from "@/lib/sso";
-import { isAppearance, isGraph, isTheme } from "@/lib/themes";
+import { isLook } from "@/lib/themes";
 import { isVessel } from "@/lib/vessels";
 import { PLAYED, seriesUsed, setCounting } from "@/lib/stats";
 import { studyApps, studyFile, studyOver, studyTurn } from "@/lib/study";
@@ -329,11 +329,11 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
         if (!isRange(body.today_range)) throw new InvalidInput("Choose 7, 30, or 90 days, or a year.");
         await query("UPDATE users SET today_range = $2 WHERE id = $1", [user.id, body.today_range]);
       }
-      if (body.theme !== undefined || body.appearance !== undefined || body.graph_colors !== undefined) {
-        const theme = body.theme ?? user.theme, appearance = body.appearance ?? user.appearance, graph = body.graph_colors ?? user.graph_colors;
-        if (!isTheme(theme) || !isAppearance(appearance) || !isGraph(graph)) throw new InvalidInput("Choose a theme from the list.");
-        await query("UPDATE users SET theme = $2, appearance = $3, graph_colors = $4 WHERE id = $1", [user.id, theme, appearance, graph]);
-        await rememberTheme(theme, appearance, graph);
+      if (body.theme !== undefined || body.appearance !== undefined || body.graph_colors !== undefined || typeof body.same_theme === "boolean") {
+        const look = { theme: body.theme ?? user.theme, appearance: body.appearance ?? user.appearance, graph_colors: body.graph_colors ?? user.graph_colors };
+        if (!isLook(look)) throw new InvalidInput("Choose a theme from the list.");
+        await auth.setLook(user.id, (await sessionToken())!, look, typeof body.same_theme === "boolean" ? body.same_theme : user.same_theme);
+        await rememberLook(user.id, look);
       }
       if (body.timezone !== undefined || body.day_start_hour !== undefined) {
         const hour = Number(body.day_start_hour);
@@ -620,6 +620,8 @@ export async function GET(req: NextRequest, { params }: Context) {
         return json(route[1] === "beside" ? await ankiBeside(user) : { server: await ankiServer(user, search.get("c")) });
       case "connections":
         return json(await listConnections(user.id));
+      case "look":
+        return json(await lookNow(user));
       case "decks":
         if (route[2] === "voices") return json({ voices: await voiceStateFor(user, route[1] ?? "") });
         return json({ decks: await fromOutside(listDecks(user, route[1] ?? "")), voices: await voiceStateFor(user, route[1] ?? "") });

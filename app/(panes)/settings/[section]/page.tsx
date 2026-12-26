@@ -19,6 +19,7 @@ import { hasWiktionary, LANGUAGE_CODES, languageName } from "@/lib/languages";
 import { requireUser } from "@/lib/session";
 import { linkedIdentity, ssoConfig } from "@/lib/sso";
 import { choices } from "@/lib/stats";
+import { lookOf } from "@/lib/themes";
 import { localDay, timeOfDay, wallClock } from "@/lib/time";
 import { WITH_DECKS } from "@/lib/sources/catalog";
 
@@ -32,7 +33,7 @@ const SECTIONS: Record<string, Section> = {
     title: "Time and days",
     show: (user) => <div className="settings-stack"><Time user={user} timezones={Intl.supportedValuesOf("timeZone")} /><TodayRange user={user} /></div>,
   },
-  theme: { title: "Theme", show: (user) => <ThemePicker theme={user.theme} appearance={user.appearance} graph_colors={user.graph_colors} vessel={user.vessel} /> },
+  theme: { title: "Theme", show: (user) => <ThemePicker vessel={user.vessel} first={lookOf(user)} /> },
   security: {
     title: "Signing in",
     show: async (user) => {

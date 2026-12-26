@@ -1,9 +1,9 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { hasUsers, needsMfaSetup, userForSession, type User } from "./auth";
+import { hasUsers, needsMfaSetup, setLook, userForSession, type User } from "./auth";
 import { secure, SESSION_COOKIE, sessionCookieOptions } from "./sessionCookie";
-import { DEFAULT_GRAPH, DEFAULT_THEME, isAppearance, isGraph, isTheme, type Appearance, type GraphId, type ThemeId } from "./themes";
+import { DEFAULT_GRAPH, DEFAULT_THEME, isAppearance, isGraph, isLook, isTheme, lookOf, type Appearance, type GraphId, type Look, type SharedLook, type ThemeId } from "./themes";
 import { vesselInfo, type VesselId } from "./vessels";
 
 /** Connects lib/auth.ts to the browser's cookie. */
@@ -19,7 +19,11 @@ export async function setSessionCookie(token: string): Promise<void> {
   const user = await userForSession(token);
   if (!user) return;
   await rememberVessel(user.vessel);
-  await rememberTheme(user.theme, user.appearance, user.graph_colors);
+  const { owner, ...kept } = await keptLook();
+  // A device with a theme of its own has it again after signing out and in, unless it was someone else's.
+  const own = !user.same_theme && owner === user.id && isLook(kept);
+  if (own) await setLook(user.id, token, kept, false);
+  await rememberLook(user.id, own ? kept : user);
 }
 
 const remember = async (name: string, value: string) => {
@@ -29,7 +33,19 @@ const remember = async (name: string, value: string) => {
 /** Kept after signing out, so Zuke still has the person's own icon on the sign in page, and can be put on a home screen from there. */
 export const rememberVessel = (id: string) => remember(VESSEL, id);
 /** Kept as well, so signing in and out does not change the colors. */
-export const rememberTheme = (theme: ThemeId, appearance: Appearance, graph: GraphId) => remember(THEME, `${theme} ${appearance} ${graph}`);
+export const rememberLook = (userId: string, look: Look) => remember(THEME, `${look.theme} ${look.appearance} ${look.graph_colors} ${userId}`);
+
+async function keptLook() {
+  const [theme, appearance, graph_colors, owner] = ((await cookies()).get(THEME)?.value ?? "").split(" ");
+  return { theme, appearance, graph_colors, owner };
+}
+
+/** For a page that is open while its theme changes on another device. */
+export async function lookNow(user: User): Promise<SharedLook & { vessel: string }> {
+  const { theme, appearance, graph_colors } = user, kept = await keptLook();
+  if (kept.owner !== user.id || kept.theme !== theme || kept.appearance !== appearance || kept.graph_colors !== graph_colors) await rememberLook(user.id, user);
+  return { ...lookOf(user), vessel: user.vessel };
+}
 
 export async function clearSessionCookie(): Promise<void> {
   (await cookies()).delete(SESSION_COOKIE);
@@ -72,7 +88,7 @@ export async function chosenVessel(): Promise<VesselId> {
 export async function chosenTheme(): Promise<{ theme: ThemeId; appearance: Appearance; graph: GraphId }> {
   // As above, a page that says what is wrong needs colors too.
   const user = await currentUser().catch(() => null);
-  const [theme, appearance, graph] = user ? [user.theme, user.appearance, user.graph_colors] : ((await cookies()).get(THEME)?.value ?? "").split(" ");
+  const { theme, appearance, graph_colors: graph } = user ?? (await keptLook());
   return { theme: isTheme(theme) ? theme : DEFAULT_THEME, appearance: isAppearance(appearance) ? appearance : "auto", graph: isGraph(graph) ? graph : DEFAULT_GRAPH };
 }
 

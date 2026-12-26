@@ -4,7 +4,7 @@ import { decrypt, encrypt, hashPassword, hashToken, newToken, verifyPassword } f
 import { one, query, transaction, type Queryable } from "./db";
 import { InvalidInput } from "./entries";
 import { normalizeLanguage } from "./languages";
-import type { Appearance, GraphId, ThemeId } from "./themes";
+import type { Look } from "./themes";
 import { isTimezone } from "./time";
 import { matchTotp, newTotpSecret, otpauthUrl } from "./totp";
 
@@ -22,13 +22,12 @@ export type User = {
   /** False for an account made by single sign-on, which signs in only through its provider. */
   password: boolean;
   vessel: string;
-  theme: ThemeId;
-  /** Light, dark, or as the phone or computer is set. */
-  appearance: Appearance;
-  graph_colors: GraphId;
+  /** Whether all devices have the same theme. */
+  same_theme: boolean;
   onboarded: boolean;
   languages: { language: string; goal_minutes: number }[];
-};
+  // The theme of the device that asks, if it has its own.
+} & Look;
 
 export class TooManyAttempts extends Error {
   constructor() {
@@ -283,14 +282,14 @@ export async function submitCode(pendingToken: string, code: string, userAgent: 
 
 export const signOut = (token: string) => query("DELETE FROM sessions WHERE token_hash = $1", [hashToken(token)]);
 
-const USER_COLUMNS = `u.id, u.username, u.is_admin, u.timezone, u.day_start_hour, u.today_range, u.totp_enabled_at IS NOT NULL AS mfa, u.password_hash IS NOT NULL AS password, u.vessel, u.theme, u.appearance, u.graph_colors, u.onboarded_at IS NOT NULL AS onboarded,
+const USER_COLUMNS = `u.id, u.username, u.is_admin, u.timezone, u.day_start_hour, u.today_range, u.totp_enabled_at IS NOT NULL AS mfa, u.password_hash IS NOT NULL AS password, u.vessel, u.same_theme, u.onboarded_at IS NOT NULL AS onboarded,
   COALESCE((SELECT json_agg(json_build_object('language', l.language, 'goal_minutes', l.goal_minutes) ORDER BY l.position)
             FROM user_languages l WHERE l.user_id = u.id), '[]') AS languages`;
 
 export async function userForSession(token: string): Promise<User | null> {
   const hash = hashToken(token);
   const user = await one<User & { last_seen_at: Date }>(
-    `SELECT ${USER_COLUMNS}, s.last_seen_at FROM sessions s JOIN users u ON u.id = s.user_id
+    `SELECT ${USER_COLUMNS}, COALESCE(s.theme, u.theme) AS theme, COALESCE(s.appearance, u.appearance) AS appearance, COALESCE(s.graph_colors, u.graph_colors) AS graph_colors, s.last_seen_at FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = $1 AND s.verified AND s.expires_at > now()`,
     [hash],
   );
@@ -313,10 +312,24 @@ export async function createApiToken(userId: string, name: string): Promise<stri
 /** API tokens reach only the logging endpoints, never account settings. With `name`, only a token of that name will do. */
 export async function userForApiToken(token: string, name: string | null = null): Promise<User | null> {
   const row = await one<{ user_id: string }>("UPDATE api_tokens SET last_used_at = now() WHERE token_hash = $1 AND ($2::text IS NULL OR name = $2) RETURNING user_id", [hashToken(token), name]);
-  return row ? one<User>(`SELECT ${USER_COLUMNS} FROM users u WHERE u.id = $1`, [row.user_id]) : null;
+  return row ? one<User>(`SELECT ${USER_COLUMNS}, u.theme, u.appearance, u.graph_colors FROM users u WHERE u.id = $1`, [row.user_id]) : null;
 }
 
 // ------------------------------------------------------------ account changes
+
+/** For all devices or, unless they are to have the same, only for the one of this session. */
+export async function setLook(userId: string, sessionToken: string, look: Look, same: boolean): Promise<void> {
+  const colors = [look.theme, look.appearance, look.graph_colors];
+  await transaction(async (db) => {
+    if (!same) {
+      await db.query("UPDATE users SET same_theme = false WHERE id = $1", [userId]);
+      await db.query("UPDATE sessions SET theme = $3, appearance = $4, graph_colors = $5 WHERE user_id = $1 AND token_hash = $2", [userId, hashToken(sessionToken), ...colors]);
+      return;
+    }
+    await db.query("UPDATE users SET same_theme = true, theme = $2, appearance = $3, graph_colors = $4 WHERE id = $1", [userId, ...colors]);
+    await db.query("UPDATE sessions SET theme = NULL, appearance = NULL, graph_colors = NULL WHERE user_id = $1 AND theme IS NOT NULL", [userId]);
+  });
+}
 
 export async function confirmPassword(userId: string, password: unknown): Promise<void> {
   const takeBack = await countAttempt([[`confirm:${userId}`, 8]]);

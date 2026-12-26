@@ -132,6 +132,13 @@ export const DEFAULT_GRAPH: GraphId = "pickles";
 export const isGraph = (id: unknown): id is GraphId => typeof id === "string" && Object.hasOwn(GRAPHS, id);
 export const graphName = (id: GraphId): string => GRAPHS[id].name;
 
+/** All that is chosen on the Theme page. */
+export type Look = { theme: ThemeId; appearance: Appearance; graph_colors: GraphId };
+/** With whether all devices of the account have it. */
+export type SharedLook = Look & { same_theme: boolean };
+export const lookOf = ({ theme, appearance, graph_colors, same_theme }: SharedLook): SharedLook => ({ theme, appearance, graph_colors, same_theme });
+export const isLook = (look: Record<keyof Look, unknown>): look is Look => isTheme(look.theme) && isAppearance(look.appearance) && isGraph(look.graph_colors);
+
 const lightOf = (hex: string) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)) as [number, number, number];
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
