@@ -153,6 +153,8 @@ export async function setLanguages(userId: string, languages: LanguageGoal[]) {
   });
 }
 
+const USED_INVITE = "This invitation has expired or was already used.", USED_LINK = "This link has expired or was already used.";
+
 /**
  * Creates the first account, or one from an invitation.
  *
@@ -164,7 +166,9 @@ export async function createAccount(input: Record<string, unknown>): Promise<str
   // Usually absent, because the setup questions that follow ask for them.
   const languages = input.languages === undefined ? [] : parseLanguages(input.languages);
   const timezone = isTimezone(input.timezone) ? input.timezone : "UTC";
-  const invite = typeof input.invite === "string" ? hashToken(input.invite) : null;
+  const token = typeof input.invite === "string" ? input.invite : "", invite = hashToken(token);
+  // Hashing a password is a lot of work, and nobody without an invitation gets it done.
+  if ((await hasUsers()) && (await inviteKind(token)) !== "signup") throw new InvalidInput(USED_INVITE);
   const passwordHash = await hashPassword(password);
 
   const id = await transaction(async (db) => {
@@ -172,7 +176,7 @@ export async function createAccount(input: Record<string, unknown>): Promise<str
     const first = (await db.query("SELECT 1 FROM users LIMIT 1")).rowCount === 0;
     if (!first) {
       const used = await db.query("DELETE FROM invites WHERE token_hash = $1 AND user_id IS NULL AND expires_at > now()", [invite]);
-      if (used.rowCount === 0) throw new InvalidInput("This invitation has expired or was already used.");
+      if (used.rowCount === 0) throw new InvalidInput(USED_INVITE);
     }
     if ((await db.query("SELECT 1 FROM users WHERE lower(username) = lower($1)", [username])).rowCount) {
       throw new InvalidInput("That username is taken.");
@@ -200,14 +204,16 @@ export async function inviteKind(token: string): Promise<"signup" | "reset" | nu
 
 /** Two-factor codes stay on after a reset. The admin who made the link must not be able to use it to get past them. */
 export async function resetPassword(token: string, password: string): Promise<void> {
-  const hash = await hashPassword(parsePassword(password));
+  const chosen = parsePassword(password);
+  if ((await inviteKind(token)) !== "reset") throw new InvalidInput(USED_LINK);
+  const hash = await hashPassword(chosen);
   await transaction(async (db) => {
     const row = await db.query<{ user_id: string }>(
       "DELETE FROM invites WHERE token_hash = $1 AND user_id IS NOT NULL AND expires_at > now() RETURNING user_id",
       [hashToken(token)],
     );
     const userId = row.rows[0]?.user_id;
-    if (!userId) throw new InvalidInput("This link has expired or was already used.");
+    if (!userId) throw new InvalidInput(USED_LINK);
     // One that went astray before must not undo this.
     await db.query("DELETE FROM invites WHERE user_id = $1", [userId]);
     await db.query("UPDATE users SET password_hash = $2 WHERE id = $1", [userId, hash]);

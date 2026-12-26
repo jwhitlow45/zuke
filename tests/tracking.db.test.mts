@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import crypto from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -387,6 +389,18 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     await assert.rejects(account("other", invite), /invitation/);
   });
 
+  it("hashes a password only for somebody whose link is good", async (t) => {
+    const hashed = t.mock.method(crypto, "scrypt");
+    syncBuiltinESMExports();
+    t.after(() => { hashed.mock.restore(); syncBuiltinESMExports(); });
+    const [invite, reset] = [await auth.createInvite(userId, null), await auth.createInvite(userId, userId)];
+    for (const token of [undefined, "made up", reset]) await assert.rejects(auth.createAccount({ username: "stranger", password: "a long password", invite: token }), /invitation has expired/);
+    for (const token of ["", "made up", invite]) await assert.rejects(auth.resetPassword(token, "a long password"), /link has expired/);
+    assert.equal(hashed.mock.callCount(), 0);
+    await auth.createAccount({ username: "invited", password: "a long password", invite });
+    assert.equal(hashed.mock.callCount(), 1);
+    await query("DELETE FROM invites");
+  });
   it("lets somebody who guessed too often in with the password set on the server", async () => {
     await auth.createAccount({ username: "locked-out", password: "a long password", invite: await auth.createInvite(userId, null) });
     const signIn = (password: string) => auth.signIn("locked-out", password, { ip: null, userAgent: "" });
