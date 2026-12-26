@@ -202,9 +202,12 @@ export async function furigana(text: string): Promise<Ruby[]> {
 /** For all lines of a video. Lets others in between, since a long one keeps the server at it for a second or two. */
 export async function furiganaOf(lines: string[]): Promise<Ruby[][]> {
   const all: Ruby[][] = [];
-  for (const [i, line] of lines.entries()) {
-    if (i % 25 === 24) await new Promise(setImmediate);
+  let letters = 0;
+  for (const line of lines) {
+    // About as many as 25 lines of a film have.
+    if (letters > 500) { await new Promise(setImmediate); letters = 0; }
     all.push(await furigana(line));
+    letters += line.length;
   }
   return all;
 }

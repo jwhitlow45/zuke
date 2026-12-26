@@ -37,3 +37,17 @@ test("a whole video keeps one answer for each line", async () => {
   assert.equal(rubies.length, 62);
   assert.deepEqual([rubies[59], rubies[60], rubies[61]], [[[0, 1, "みず"]], [], []]);
 });
+
+test("long lines let others in between as often as many short ones", async () => {
+  const pauses = async (lines: string[]) => {
+    let turns = 0, over = false;
+    const count = () => { turns++; if (!over) setImmediate(count); };
+    setImmediate(count);
+    await furiganaOf(lines);
+    over = true;
+    return turns;
+  };
+  const long = Array<string>(20).fill("猫と水を見る。".repeat(75));
+  assert.ok((await pauses(long)) >= 19);
+  assert.ok((await pauses(Array<string>(500).fill("猫と水を見る。").concat(long))) >= 24);
+});
