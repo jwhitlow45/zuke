@@ -1,10 +1,10 @@
 # syntax=docker/dockerfile:1
 
-# Pinned by digest so a rebuild later gives the same runtime. Refresh with:
-#   docker buildx imagetools inspect node:24-alpine
-ARG NODE_IMAGE=node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+# Pinned by digest so a rebuild later gives the same runtime. Dependabot
+# refreshes it, which it can only do when the whole name is after FROM.
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS base
 
-FROM ${NODE_IMAGE} AS deps
+FROM base AS deps
 WORKDIR /app
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -12,7 +12,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 # pnpm's symlinked store.
 RUN pnpm install --frozen-lockfile --node-linker=hoisted
 
-FROM ${NODE_IMAGE} AS build
+FROM base AS build
 WORKDIR /app
 RUN corepack enable
 COPY --from=deps /app/node_modules ./node_modules
@@ -24,7 +24,7 @@ RUN pnpm build
 
 # One image for both containers. The worker is the same code with a different
 # command, so the two can never run mismatched versions.
-FROM ${NODE_IMAGE} AS runner
+FROM base AS runner
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 

@@ -37,7 +37,7 @@ const unmarked = (text: string) => text.replace(/[\u2066-\u2069]/g, "").trim();
 const inWords = ({ kind, text }: Trouble) =>
   kind === "auth" ? "AnkiWeb did not accept that email and password."
     : kind === "offline" ? "Anki cannot reach AnkiWeb. Check the internet connection of the server."
-      : kind === "outdated" ? "AnkiWeb asks for a newer version of Anki. Update Zuke, then run docker\u00a0compose up\u00a0-d\u00a0--build."
+      : kind === "outdated" ? "AnkiWeb asks for a newer version of Anki. Update Zuke to get\u00a0it."
         : `Anki could not sync: ${unmarked(text)}`;
 
 function read({ user, signedIn, syncing, asking, syncedAt, problem }: Reply): AnkiServer {

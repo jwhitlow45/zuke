@@ -21,17 +21,19 @@ It watches what you play on Plex, Jellyfin, Emby, Spotify, the YouTube app on yo
 
 ## Start
 
-You need Docker with Compose.
+You need Docker with Compose, on an Intel, AMD, or 64-bit ARM machine.
 
 ```sh
-cp .env.example .env
+mkdir zuke && cd zuke
+curl -fLO https://github.com/jwhitlow45/zuke/releases/latest/download/docker-compose.yml
+curl -fLo .env https://github.com/jwhitlow45/zuke/releases/latest/download/env.example
 echo "APP_SECRET=$(openssl rand -hex 32)" >> .env
-docker compose up -d --build
+docker compose up -d
 ```
 
 Open <http://localhost:3939>. The first account becomes the admin, and a few questions set up your languages, goal, and sources.
 
-Create that account before opening the server to anyone else, since whoever arrives first is the admin. Keep a copy of `APP_SECRET`: without it, saved connections and two-factor codes cannot be read.
+Whoever creates the first account is the admin, so create it before opening the server to anyone else. `APP_SECRET` encrypts saved connections and two-factor codes. Backups do not include it, and nothing can read those without it.
 
 ### From your phone
 
@@ -227,16 +229,13 @@ Zuke downloads a dictionary into its own database for each language somebody is 
 Update:
 
 ```sh
-git pull
-docker compose up -d --build
-```
-
-Links and transcripts from many sites rely on [yt-dlp](https://github.com/yt-dlp/yt-dlp), which is inside the image. When they stop working, a fresh copy usually fixes it:
-
-```sh
-docker compose build --no-cache
+docker compose pull
 docker compose up -d
 ```
+
+[Releases](https://github.com/jwhitlow45/zuke/releases) lists what changed. The database updates itself at the next start. `ZUKE_VERSION=1.0.0` in `.env` stays on that version until you change it.
+
+Links and transcripts from many sites rely on [yt-dlp](https://github.com/yt-dlp/yt-dlp), which is inside the image. When they stop working, an update usually fixes it, even without a new version of Zuke: the newest release is built again every week with the yt-dlp of that week.
 
 Someone locked out:
 
@@ -261,7 +260,9 @@ To move to another machine, start Zuke there with the same `APP_SECRET`, create 
 
 ## Development
 
-Node 24, pnpm, and Docker for Postgres.
+To run Zuke from its source, clone the repository, set `APP_SECRET` in `.env` as above, and run `docker compose up -d --build`.
+
+To work on it, you need Node 24, pnpm, and Docker for Postgres.
 
 ```sh
 pnpm install
@@ -271,7 +272,9 @@ pnpm dev:worker    # in a second terminal: polling, imports, dictionary
 pnpm db:demo       # half a year of made-up data in an account named "demo"
 ```
 
-`pnpm test` runs against a temporary database when Postgres is up, and skips those tests when it is not. `pnpm typecheck` checks types.
+`pnpm test` runs against a temporary database when Postgres is up, and skips those tests when it is not. `pnpm typecheck` checks types. GitHub runs both on every push and pull request, and starts everything once with Docker.
+
+A tag such as `v1.2.0` makes a release: GitHub builds the images for both kinds of processor, starts them, publishes them, and lists the `feat`, `fix`, and `perf` commits since the last one.
 
 | Where | What |
 | --- | --- |

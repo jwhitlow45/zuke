@@ -6,8 +6,9 @@
 name: zuke
 
 x-app: &app
+  # Downloaded when there is no Dockerfile here or no --build, and else built from this folder.
   build: .
-  image: zuke:latest
+  image: ghcr.io/jwhitlow45/zuke:${ZUKE_VERSION:-latest}
   restart: unless-stopped
   init: true
   read_only: true
@@ -100,7 +101,7 @@ services:
   anki:
     profiles: ["anki"]
     build: anki
-    image: zuke-anki:latest
+    image: ghcr.io/jwhitlow45/zuke-anki:${ZUKE_VERSION:-latest}
     restart: unless-stopped
     init: true
     read_only: true
