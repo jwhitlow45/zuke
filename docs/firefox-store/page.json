@@ -1,0 +1,11 @@
+{
+  "summary": "Tracks the time you spend watching videos in your target language, looks up words on any page, and saves them as flashcards. For a self-hosted Zuke server.",
+  "reviewers": "The extension talks only to the Zuke server a person connects it to. Its code is not bundled or minified. It is the folder \"extension\" of https://github.com/jwhitlow45/zuke, packed by scripts/firefox-store.mts.",
+  "pictures": [
+    { "file": "1-counting.jpg", "caption": "Counts your time while you watch in your target language" },
+    { "file": "2-look-up.jpg", "caption": "Look up any word, and save it as a flashcard" },
+    { "file": "3-other-language.jpg", "caption": "Videos in other languages aren't counted" },
+    { "file": "4-any-site.jpg", "caption": "Add any other site from the toolbar button" },
+    { "file": "5-connect.jpg", "caption": "Connect to your self-hosted Zuke server in one click" }
+  ]
+}

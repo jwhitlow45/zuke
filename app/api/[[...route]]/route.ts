@@ -16,7 +16,7 @@ import { DatabaseUnavailable, one, query, ready, transaction } from "@/lib/db";
 import { createDeck, listDecks, removeDeck, renameDeck, wordDeckChoices } from "@/lib/decks";
 import { dictionaryReady, lookupAt } from "@/lib/dictionary";
 import { deleteEntry, insertEntry, InvalidInput, languageContext, parseEntry, withoutExported, withoutHeard, withoutSeen, type NewEntry } from "@/lib/entries";
-import { EXTENSION_TOKEN, packExtension, type Recipient } from "@/lib/extension";
+import { EXTENSION_TOKEN, firefoxId, packExtension, type Recipient } from "@/lib/extension";
 import { duration } from "@/lib/format";
 import { isDay } from "@/lib/historyFilter";
 import { readNetflixCsv, readSpotify, readTakeout, readZukeCsv, toCsv, unpack } from "@/lib/imports";
@@ -390,7 +390,7 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       // Firefox asks for its token later, from this very page.
       const token = id === "firefox" ? null : await auth.createApiToken(user.id, EXTENSION_TOKEN);
       if (id === "token") return json({ token, vessel: user.vessel }, 201);
-      const recipient: Recipient = token ? { browser: "chrome", origin: req.headers.get("origin")!, token } : { browser: "firefox", userId: user.id };
+      const recipient: Recipient = token ? { browser: "chrome", origin: req.headers.get("origin")!, token } : { browser: "firefox", id: firefoxId(user.id) };
       // One signed file serves everybody, so the one for Firefox carries the icon everybody starts with.
       const vessel = token && isVessel(user.vessel) ? user.vessel : "jar";
       const zip = await packExtension(recipient, async (size) => Buffer.from(await (await iconPng(vessel, "tab", size)).arrayBuffer()));

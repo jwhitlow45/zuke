@@ -7,7 +7,7 @@ const auth = await import("../lib/auth");
 const { recordWatching } = await import("../lib/player");
 const { recordBrowsing, withoutSite } = await import("../lib/browser");
 const { deleteEntry } = await import("../lib/entries");
-const { packExtension } = await import("../lib/extension");
+const { firefoxId, packExtension } = await import("../lib/extension");
 const { resolve } = await import("../lib/review");
 const { dashboard } = await import("../lib/stats");
 const { readZip } = await import("../lib/zip");
@@ -39,7 +39,7 @@ describe("the browser extension", () => {
   });
 
   it("is packed for Firefox with nothing Mozilla should not see", async () => {
-    const pack = async (userId: string) => open(await packExtension({ browser: "firefox", userId }, icon));
+    const pack = async (userId: string) => open(await packExtension({ browser: "firefox", id: firefoxId(userId) }, icon));
     const { files, manifest } = await pack("user-1");
     assert.ok(!files.has("connection.json"));
     assert.ok(![...files.values()].some((text) => text.includes("user-1")));

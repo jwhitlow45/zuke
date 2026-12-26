@@ -7,7 +7,7 @@ import { writeZip } from "./zip";
 export const EXTENSION_TOKEN = "Browser extension";
 
 /** What a download knows about whom it is for. */
-export type Recipient = { browser: "chrome"; origin: string; token: string } | { browser: "firefox"; userId: string } | { browser: "chrome-store" };
+export type Recipient = { browser: "chrome"; origin: string; token: string } | { browser: "firefox"; id: string } | { browser: "chrome-store" };
 
 type Manifest = { host_permissions: string[]; action: object; background: object; minimum_chrome_version?: string };
 
@@ -28,7 +28,7 @@ export async function packExtension(to: Recipient, icon: (size: number) => Promi
     manifest.host_permissions.push(`${protocol}//${hostname}/*`);
     files.set("connection.json", Buffer.from(JSON.stringify({ origin: to.origin, token: to.token })));
   } else if (to.browser === "firefox") {
-    forFirefox(manifest, to.userId);
+    forFirefox(manifest, to.id);
   }
   files.set("manifest.json", Buffer.from(JSON.stringify(manifest, null, 2)));
   for (const size of [48, 128]) files.set(`icon${size}.png`, await icon(size));
@@ -37,7 +37,10 @@ export async function packExtension(to: Recipient, icon: (size: number) => Promi
   return writeZip([...files].map(([name, data]) => ({ name: inside + name, data })));
 }
 
-function forFirefox(manifest: Manifest, userId: string): void {
+/** An id belongs to the first Mozilla account that has it signed, so everybody needs one, and it has to stay the same for updates. */
+export const firefoxId = (userId: string) => `zuke-${createHash("sha256").update(`firefox ${userId}`).digest("hex").slice(0, 16)}@zuke`;
+
+function forFirefox(manifest: Manifest, id: string): void {
   delete manifest.minimum_chrome_version;
   manifest.background = { scripts: ["connection.js", "background.js"] };
   // Otherwise the icon hides in a menu.
@@ -47,8 +50,7 @@ function forFirefox(manifest: Manifest, userId: string): void {
     content_security_policy: { extension_pages: "script-src 'self'" },
     browser_specific_settings: {
       gecko: {
-        // An id belongs to the first Mozilla account that has it signed, so everybody needs one, and it has to stay the same for updates.
-        id: `zuke-${createHash("sha256").update(`firefox ${userId}`).digest("hex").slice(0, 16)}@zuke`,
+        id,
         // The first version that shows what an extension sends when it is installed.
         strict_min_version: "140.0",
         data_collection_permissions: { required: ["browsingActivity", "websiteContent"] },
