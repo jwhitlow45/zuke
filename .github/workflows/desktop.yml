@@ -1,0 +1,115 @@
+name: Desktop app
+
+# Makes the installers and uses each of them on its own system. release.yml calls
+# it for a release. Otherwise it runs when something about the app changes.
+on:
+  workflow_call:
+  push:
+    branches: [main, try/**]
+    paths: &paths [desktop/**, lib/desktopBridge.ts, next.config.ts, package.json, pnpm-lock.yaml, .github/workflows/desktop.yml]
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.workflow == 'Desktop app' }}
+
+jobs:
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      # Links between folders, which pnpm makes otherwise, do not survive an installer.
+      pnpm_config_node_linker: hoisted
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 24 }
+      - run: corepack enable && pnpm install --frozen-lockfile && pnpm build
+      - run: node desktop/scripts/bundle.mts server && tar -czf server.tar.gz -C desktop/bundle server
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: server, path: server.tar.gz, retention-days: 3, compression-level: 0 }
+
+  installers:
+    needs: server
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: windows, on: windows-2025-vs2026 }
+          - { target: macos-arm64, on: macos-15 }
+          - { target: macos-x64, on: macos-15-intel }
+          - { target: linux-x64, on: ubuntu-24.04 }
+          - { target: linux-arm64, on: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 45
+    defaults:
+      run: { shell: bash, working-directory: desktop }
+    steps:
+      - run: git config --global core.autocrlf false
+        working-directory: .
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: server, path: desktop }
+      - run: mkdir -p bundle && tar -xzf server.tar.gz -C bundle && node scripts/bundle.mts programs
+      - run: corepack enable && pnpm install --frozen-lockfile && pnpm typecheck && pnpm run pack
+
+      - name: Use the Windows app
+        if: runner.os == 'Windows'
+        run: |
+          install() { MSYS_NO_PATHCONV=1 "$1" /S; }
+          install out/dist/Zuke-windows.exe
+          zuke=$(find "$(cygpath "$LOCALAPPDATA")/Programs" -name Zuke.exe)
+          log=$(cygpath "$LOCALAPPDATA")/Zuke/zuke.log
+          # Once more over a Zuke that runs, whose database has to stop first.
+          "$zuke" & until grep -sq ' is at ' "$log"; do sleep 1; done
+          install out/dist/Zuke-windows.exe
+          ! tasklist | grep -iE '^(zuke|postgres)\.exe'
+          rm -r "$(dirname "$log")"
+          node scripts/smoke.mts "$(cygpath -w "$zuke")"
+          pnpm run pack --next
+          node scripts/smoke.mts "$(cygpath -w "$zuke")" out/next
+          MSYS_NO_PATHCONV=1 "$(dirname "$zuke")/Uninstall Zuke.exe" /S
+          for i in $(seq 60); do [ -e "$zuke" ] || exit 0; sleep 1; done; exit 1
+
+      - name: Use the Mac app
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach -nobrowse -mountpoint /tmp/zuke out/dist/Zuke-macos-*.dmg
+          codesign --verify --deep --strict /tmp/zuke/Zuke.app
+          # From inside the image, where the app cannot change anything about itself.
+          node scripts/smoke.mts /tmp/zuke/Zuke.app/Contents/MacOS/Zuke
+
+      - name: Use the Linux app
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y xvfb "$(ls "$PWD"/out/dist/*.deb)"
+          xvfb-run -a node scripts/smoke.mts /opt/Zuke/zuke
+          # Ubuntu lets no program make a sandbox that has no profile from a package. Other systems do.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          chmod +x out/dist/*.AppImage
+          xvfb-run -a node scripts/smoke.mts out/dist/*.AppImage
+          pnpm run pack --next
+          # Taken out of its file, so that it can be told to look for updates here.
+          cp out/dist/*.AppImage "$RUNNER_TEMP/Zuke.AppImage"
+          (cd "$RUNNER_TEMP" && ./Zuke.AppImage --appimage-extract > /dev/null)
+          APPIMAGE="$RUNNER_TEMP/Zuke.AppImage" APPDIR="$RUNNER_TEMP/squashfs-root" xvfb-run -a node scripts/smoke.mts "$RUNNER_TEMP/squashfs-root/zuke" out/next
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-${{ matrix.target }}
+          path: |
+            desktop/out/dist/Zuke-*
+            desktop/out/dist/latest*.yml
+            !desktop/out/dist/*.dmg.blockmap
+            !desktop/out/dist/latest-mac.yml
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
