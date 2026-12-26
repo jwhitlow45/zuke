@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { cloneElement, useId, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { C, R } from "@/lib/theme";
+import { Aloud } from "./Aloud";
 import { Back } from "./Back";
 import { Icon, ICON } from "./Icon";
 
@@ -48,14 +49,15 @@ export function Stat({ label, value, change = null, note, href }: { label: strin
   );
 }
 
-/** `back` is where a page inside another section returns to. On a home screen there is no browser button for it. */
-export function PageTitle({ children, note, aside, back }: { children: ReactNode; note?: ReactNode; aside?: ReactNode; back?: string }) {
+/** `back` is where a page inside another section returns to. On a home screen there is no browser button for it. `beside` is for the title of a list that the page itself lies beside, which has one of its own. */
+export function PageTitle({ children, note, aside, back, beside = false }: { children: ReactNode; note?: ReactNode; aside?: ReactNode; back?: string; beside?: boolean }) {
+  const Title = beside ? "h2" : "h1";
   return (
     <header style={{ marginBottom: 14 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, minHeight: 40 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 2, minWidth: 0 }}>
           {back && <Back href={back} />}
-          <h1 className="page-title">{children}</h1>
+          <Title className="page-title">{children}</Title>
         </div>
         {aside}
       </div>
@@ -82,11 +84,8 @@ export function Field({ label, help, after, children }: { label: string; help?: 
 
 export function Notice({ tone = "info", children }: { tone?: "info" | "error" | "good"; children: ReactNode }) {
   const color = tone === "error" ? C.danger : tone === "good" ? C.good : C.text;
-  return (
-    <p role={tone === "error" ? "alert" : "status"} className={tone === "good" ? "pop-in" : undefined} style={{ padding: "10px 14px", borderRadius: R.control, background: C.sunken, color, fontSize: 15, overflowWrap: "anywhere" }}>
-      {children}
-    </p>
-  );
+  const look: CSSProperties = { padding: "10px 14px", borderRadius: R.control, background: C.sunken, color, fontSize: 15, overflowWrap: "anywhere" };
+  return tone === "error" ? <p role="alert" style={look}>{children}</p> : <Aloud className={tone === "good" ? "pop-in" : undefined} style={look}>{children}</Aloud>;
 }
 
 /** How a word is read. Where there is more than one way, a line only breaks between them. */

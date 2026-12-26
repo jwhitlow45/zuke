@@ -98,7 +98,7 @@ const Row = memo(function Row({ word: w, language, saved, onOpen, onKnown, onSav
         </span>
         <span className="one-line" style={{ fontSize: 14, color: "var(--muted)" }}>{w.meaning}</span>
       </button>
-      <span className="video-word-times" aria-label={`Comes up ${plural(times(w), "time")}`}>×{times(w)}</span>
+      <span className="video-word-times"><span aria-hidden>×{times(w)}</span><span className="sr-only">{plural(times(w), "time")}</span></span>
       <Tool name="Known" className="known-button" aria-pressed={w.known} onClick={() => onKnown(w.id, !w.known)}><KnownIcon /></Tool>
       <SaveButton saved={saved} sure={sure} onClick={() => { const ask = saved && !sure; setSure(ask); if (!ask) onSave(w); }} />
     </li>

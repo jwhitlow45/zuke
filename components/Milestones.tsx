@@ -63,7 +63,7 @@ export function Milestones({ reached, ahead, thisYear }: { reached: Milestone[];
             const top = badges.at(-1);
             return (
               <button key={kind} type="button" className="pile" data-kind={kind} data-chosen={open === kind || undefined} disabled={!top && !next} onClick={(e) => show(kind, e)}>
-                <span className="pile-badges">
+                <span className="pile-badges" aria-hidden>
                   {badges.slice(0, -1).slice(-UNDER).reverse().map((m, i) => <span key={idOf(m)} data-badge={idOf(m)} className="under" data-side={i ? "right" : "left"}><Badge kind={kind} count={m.count} size={58} /></span>)}
                   <span data-badge={top ? idOf(top) : NEXT} className="hop">{top ? <Badge kind={kind} count={top.count} size={80} /> : <Badge kind={kind} count={next?.count ?? firstOf(kind)} size={80} share={next?.share ?? 0} />}</span>
                 </span>
@@ -85,7 +85,7 @@ function Row({ ref, pile: { kind, badges, next }, thisYear, leaving, onClick }: 
   const languages = new Set([...badges, ...(next ? [next] : [])].map((m) => m.language)).size > 1;
   const item = (id: string, m: Milestone | Ahead, under: string, share?: number) => (
     <li key={id}>
-      <span data-badge={id}><span><Badge kind={kind} count={m.count} size={72} share={share} /></span></span>
+      <span data-badge={id} aria-hidden><span><Badge kind={kind} count={m.count} size={72} share={share} /></span></span>
       <span className="sr-only">{milestoneName(m)}, </span>
       {languages && m.language && <span style={{ color: C.text }}>{languageName(m.language)}</span>}
       <span>{under}</span>

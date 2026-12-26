@@ -13,7 +13,7 @@ export function TableButton({ open, onToggle }: { open: boolean; onToggle: () =>
 /** 来 is written the same in every form, so how it is read stands above it. */
 function Kanji({ text, kuru }: { text: string; kuru: Cell["kuru"] }) {
   const at = kuru ? text.lastIndexOf("来") : -1;
-  return at < 0 ? text : <>{text.slice(0, at)}<ruby>来<rt>{kuru}</rt></ruby>{text.slice(at + 1)}</>;
+  return at < 0 ? text : <>{text.slice(0, at)}<ruby>来<rt aria-hidden>{kuru}</rt></ruby>{text.slice(at + 1)}</>;
 }
 
 /** Every everyday form of a word. The one it has in the text is marked, or the one that was built on. */
@@ -35,7 +35,7 @@ export function ConjugationTable({ tables, how, language }: { tables: Table[]; h
   return tables.map((t) => (
     <div key={t.kind} className="forms">
       <table lang={language}>
-        <thead><tr lang="en"><td /><td /><th scope="col">negative</th></tr></thead>
+        <thead><tr lang="en"><td /><th scope="col"><span className="sr-only">plain</span></th><th scope="col">negative</th></tr></thead>
         <tbody>
           {t.rows.map((r) => <tr key={r.name}><th scope="row" lang="en">{r.name}</th>{side(r.plain)}{side(r.negative)}</tr>)}
         </tbody>

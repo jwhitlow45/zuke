@@ -8,6 +8,7 @@ import { C } from "@/lib/theme";
 import { api, ApiError } from "../api";
 import { BookCover } from "../BookPicture";
 import { ICON } from "../Icon";
+import { say } from "../say";
 import { Share, useShares } from "../shares";
 import { Action } from "../Tools";
 import { Card, Notice } from "../ui";
@@ -52,6 +53,7 @@ export function Books({ books }: { books: BookTile[] }) {
   const add = (chosen: File[]) => void run(async () => {
     const all = pairs(chosen);
     let last = "";
+    say(all.length > 1 ? "Adding books" : "Adding book");
     try {
       for (const [i, { file, text }] of all.entries()) {
         const which = all.length > 1 ? `${i + 1} of ${all.length}, ` : "";
@@ -65,10 +67,11 @@ export function Books({ books }: { books: BookTile[] }) {
       if (last) router.refresh();
     }
     if (all.length === 1) router.push(`/read?b=${last}`);
+    else say("Added");
   });
   const adding = (
     <>
-      <Action icon={ICON.plus} title="EPUB, plain text, or a manga with its Mokuro file" disabled={busy} onClick={() => input.current?.click()}><span role="status" style={{ fontVariantNumeric: "tabular-nums" }}>{progress ? `Adding\u00a0${progress}` : "Add\u00a0book"}</span></Action>
+      <Action icon={ICON.plus} title="EPUB, plain text, or a manga with its Mokuro file" disabled={busy} onClick={() => input.current?.click()}><span style={{ fontVariantNumeric: "tabular-nums" }}>{progress ? `Adding\u00a0${progress}` : "Add\u00a0book"}</span></Action>
       {/* Not limited to some kinds of files, because a phone would not let anybody choose the ones it has no name for. */}
       <input ref={input} type="file" multiple hidden onChange={(e) => { const chosen = [...(e.target.files ?? [])]; e.target.value = ""; if (chosen.length) add(chosen); }} />
     </>

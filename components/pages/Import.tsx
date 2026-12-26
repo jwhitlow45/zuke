@@ -81,7 +81,7 @@ function Importer({ kind }: { kind: keyof typeof KINDS }) {
         </div>
         {/* The browser's own file box shows a second button and its own words, so it stays hidden behind this one. */}
         <input ref={input} type="file" accept={k.accept} hidden onChange={(e) => { choose(e.target.files?.[0]); e.target.value = ""; }} />
-        <Action icon={file ? ICON.edit : ICON.import} disabled={busy} onClick={() => input.current?.click()} aria-label={`Choose a file: ${k.title}`}>{file ? "Change" : "Choose file"}</Action>
+        <Action icon={file ? ICON.edit : ICON.import} disabled={busy} onClick={() => input.current?.click()} aria-label={`${file ? "Change" : "Choose file"}: ${k.title}`}>{file ? "Change" : "Choose file"}</Action>
       </div>
       {!file && !result && (
         <More label={kind === "csv" ? "What it should contain" : "How to get the file"} style={{ fontSize: 14, margin: "-8px 0 -4px" }}>

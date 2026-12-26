@@ -14,6 +14,7 @@ import { AUTOMATIC } from "@/lib/sources/types";
 import type { StudyDue } from "@/lib/study";
 import { C } from "@/lib/theme";
 import { voicesOf, type VoiceState, type VoiceView } from "@/lib/voiceCounts";
+import { Aloud } from "../Aloud";
 import { api } from "../api";
 import { allowSounds } from "../cardSounds";
 import { DeckLines } from "../DeckLines";
@@ -107,7 +108,7 @@ function VideoAudio({ on: set, onChange }: { on: boolean; onChange: (on: boolean
   return (
     <div style={{ marginBlock: 0 }}>
       <label className="panel-line"><span style={{ flex: "0 1 auto" }}>Audio from videos</span><input type="checkbox" role="switch" className="switch" checked={turned ?? set} disabled={turned !== null} onChange={(e) => void turn(e.target.checked)} /></label>
-      <Unfold open={changed && turned === null && !error}><p role="status" style={{ paddingBottom: 12, marginTop: -4, fontSize: 14, color: C.muted }}>Cards already made stay as they{"\u00a0"}are.</p></Unfold>
+      <Unfold open={changed && turned === null && !error}><Aloud style={{ paddingBottom: 12, marginTop: -4, fontSize: 14, color: C.muted }}>Cards already made stay as they{"\u00a0"}are.</Aloud></Unfold>
       {error && <Notice tone="error">{error}</Notice>}
     </div>
   );
@@ -175,7 +176,7 @@ function Row({ connection: c, deck, branch, inside, languages, voices, onChange,
                 <Pick label="Counts as" value={same || (deck.language ? languageName(deck.language) : "Not counted")}>
                   <LanguageSelect className="" mine={languages} disabled={busy} extra={[{ value: "", label: same || "Not counted" }]} value={deck.follows ? "" : (deck.language ?? "")} onChange={(e) => void count(e.target.value)} />
                 </Pick>
-                <Unfold open={recounted && !busy}><p role="status" style={{ paddingBottom: 12, marginTop: -4, fontSize: 14, color: C.muted }}>{deck.language ? <>Past reviews count{"\u00a0"}too.</> : <>Time already logged still{"\u00a0"}counts.</>}</p></Unfold>
+                <Unfold open={recounted && !busy}><Aloud style={{ paddingBottom: 12, marginTop: -4, fontSize: 14, color: C.muted }}>{deck.language ? <>Past reviews count{"\u00a0"}too.</> : <>Time already logged still{"\u00a0"}counts.</>}</Aloud></Unfold>
               </div>
             )}
             {deck.words > 0 && <Link className="panel-line" href={wordsIn(c, deck)}><span>Saved words</span><span className="picked">{deck.words.toLocaleString("en")}<Icon d={ICON.forward} size={16} weight={2.4} /></span></Link>}
@@ -188,7 +189,7 @@ function Row({ connection: c, deck, branch, inside, languages, voices, onChange,
                 {c.mine && studied && deck.cards !== 0 && <Action icon={ICON.deck} onClick={allowSounds} href={`/cards?${new URLSearchParams({ c: c.id, deck: studied })}`}>Study</Action>}
               </Actions>
             )}
-            {doing === "why" && <p role="status" style={{ fontSize: 14, color: C.muted, textWrap: "pretty" }}>Saved words go here, so it cannot be{"\u00a0"}deleted.</p>}
+            {doing === "why" && <Aloud style={{ fontSize: 14, color: C.muted, textWrap: "pretty" }}>Saved words go here, so it cannot be{"\u00a0"}deleted.</Aloud>}
           </>
         )}
       </div>

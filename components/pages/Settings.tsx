@@ -9,11 +9,13 @@ import { languageName } from "@/lib/languages";
 import { samePart, WAYS } from "@/lib/places";
 import type { Choice } from "@/lib/stats";
 import { C } from "@/lib/theme";
+import { Aloud } from "../Aloud";
 import { api } from "../api";
 import { GoalSlider } from "../GoalSlider";
 import { ICON } from "../Icon";
 import { LanguageSelect } from "../LanguageSelect";
 import { evenSignedOut, reloadZuke } from "../reload";
+import { say } from "../say";
 import { TimezoneSelect, zoneLabel } from "../TimezoneSelect";
 import { Segmented } from "../Choice";
 import { Action, Actions, CopyButton, Pick, RemoveTool } from "../Tools";
@@ -36,7 +38,9 @@ export type Member = { id: string; username: string; is_admin: boolean; mfa: boo
 const stack = { display: "grid", gap: 12 } as const;
 
 /** Shown once, since only a hash of it is stored. */
-function Secret({ label, value, note }: { label: string; value: string; note?: ReactNode }) {
+function Secret({ label, value, note }: { label: string; value: string; note: string }) {
+  // It appears above what was pressed, where a screen reader has already been.
+  useEffect(() => say(`${label}. ${note}`), [label, note, value]);
   return (
     <div style={{ display: "grid", gap: 8 }}>
       <Field label={label} help={note}><input className="field" readOnly value={value} onFocus={(e) => e.currentTarget.select()} style={{ fontFamily: "ui-monospace, monospace", fontSize: 16 }} /></Field>
@@ -170,7 +174,7 @@ export function Time({ user, timezones }: { user: User; timezones: string[] }) {
       <Pick label="Time zone" value={zoneLabel(timezone)}><TimezoneSelect className="" zones={timezones} value={timezone} onChange={(zone) => save(zone, hour)} /></Pick>
       <div style={{ borderTop: `1px solid ${C.line}`, paddingBottom: 12 }}>
         <Pick label="New day starts at" value={startOf(hour)}>
-          <select value={hour} aria-describedby="day-start" onChange={(e) => save(timezone, Number(e.target.value))}>
+          <select value={hour} aria-describedby={hour > 0 ? "day-start" : undefined} onChange={(e) => save(timezone, Number(e.target.value))}>
             {Array.from({ length: 7 }, (_, h) => <option key={h} value={h}>{startOf(h)}</option>)}
           </select>
         </Pick>
@@ -210,7 +214,7 @@ export function TwoFactor({ user, required, must, onDone }: { user: User; requir
     return (
       <Card title="Save your recovery codes">
         <div style={stack}>
-          <p>Each one signs you in once if your phone is lost. They are not shown{"\u00a0"}again.</p>
+          <Aloud>Each one signs you in once if your phone is lost. They are not shown{"\u00a0"}again.</Aloud>
           <pre style={{ padding: 14, borderRadius: 12, background: C.sunken, fontSize: 16, lineHeight: 1.8, overflowX: "auto", margin: 0 }}>{codes.join("\n")}</pre>
           <button type="button" className="button primary" onClick={() => { setCodes(null); setSetup(null); setInput(""); if (onDone) onDone(); else { router.replace("/settings"); router.refresh(); } }}>I saved them</button>
         </div>
@@ -407,7 +411,7 @@ Content-Type: application/json
             {tokens.map((t) => (
               <li key={t.id} className="fixed-row">
                 <Facts name={t.name} facts={t.last_used ? together(`used ${t.last_used}`) : "never used"} />
-                <Actions tools={<RemoveTool verb="Revoke" of={t.name} disabled={busy} onRemove={() => void run(async () => { await api(`tokens/${t.id}`, { method: "DELETE" }); setMade(null); setShortcut(null); router.refresh(); })} />} />
+                <Actions tools={<RemoveTool verb="Revoke" of={t.name} disabled={busy} onRemove={() => void run(async () => { await api(`tokens/${t.id}`, { method: "DELETE" }); say("Revoked"); setMade(null); setShortcut(null); router.refresh(); })} />} />
               </li>
             ))}
           </ul>
@@ -430,7 +434,7 @@ function Remembered({ path, title, rules, label, value, options }: { path: strin
             <span className="plain-select" style={{ fontSize: 14 }}>
               <select aria-label={label(r.value)} disabled={busy} value={value(r.id)} onChange={(e) => { const choice = e.target.value; void run(async () => { await api(`${path}/${r.id}`, { method: "PATCH", body: { choice } }); router.refresh(); }); }}>{options(r.id)}</select>
             </span>
-            <Actions tools={<RemoveTool verb="Forget" of={r.value} disabled={busy} onRemove={() => void run(async () => { await api(`${path}/${r.id}`, { method: "DELETE" }); router.refresh(); })} />} />
+            <Actions tools={<RemoveTool verb="Forget" of={r.value} disabled={busy} onRemove={() => void run(async () => { await api(`${path}/${r.id}`, { method: "DELETE" }); say("Forgotten"); router.refresh(); })} />} />
           </li>
         ))}
       </ul>
@@ -473,6 +477,8 @@ export function Rules({ rules, subtitles, languages, asks }: { rules: Rule[]; su
   );
 }
 
+const DELETES = "Tap again to delete this account and everything in\u00a0it.";
+
 export function People({ members, me }: { members: Member[]; me: string }) {
   const router = useRouter();
   const [link, setLink] = useState<{ label: string; url: string } | null>(null);
@@ -485,9 +491,9 @@ export function People({ members, me }: { members: Member[]; me: string }) {
         <ul className="rows first-plain" style={{ marginTop: -8 }}>
           {members.map((m) => (
             <li key={m.id} className="fixed-row">
-              <Facts name={m.username} facts={confirming === m.id ? "Tap again to delete this account and everything in\u00a0it." : [m.is_admin ? "admin" : null, !m.password ? "single sign-on only" : m.mfa ? "two-factor on" : "two-factor off"].filter(Boolean).join(", ")} />
+              <Facts name={m.username} facts={confirming === m.id ? DELETES : [m.is_admin ? "admin" : null, !m.password ? "single sign-on only" : m.mfa ? "two-factor on" : "two-factor off"].filter(Boolean).join(", ")} />
               {m.id !== me && (
-                <Actions tools={<RemoveTool verb="Delete" of={m.username} disabled={busy} onAsk={(asking) => setConfirming(asking ? m.id : null)} onRemove={() => void run(async () => { await api(`users/${m.id}`, { method: "DELETE" }); setConfirming(null); router.refresh(); })} />}>
+                <Actions tools={<RemoveTool verb="Delete" of={m.username} disabled={busy} onAsk={(asking) => { setConfirming(asking ? m.id : null); if (asking) say(DELETES); }} onRemove={() => void run(async () => { await api(`users/${m.id}`, { method: "DELETE" }); say("Deleted"); setConfirming(null); router.refresh(); })} />}>
                   <Action aria-label={`Password reset link for ${m.username}`} disabled={busy} onClick={() => make(`users/${m.id}/reset-link`, `Password reset link for ${m.username}`)}><span className="wide-text">Password </span><span className="starts">reset{"\u00a0"}link</span></Action>
                 </Actions>
               )}

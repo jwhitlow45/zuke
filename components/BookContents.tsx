@@ -65,7 +65,7 @@ export function BookContents({ book, chapter, page, rightToLeft, language, langu
       )}
       {error && <Notice tone="error">{error}</Notice>}
       <div className="panel-line" style={{ color: C.muted }}>
-        <span style={{ fontSize: 14 }}>{asking ? "Confirm? What you read stays in\u00a0History." : book.letters ? plural(book.letters, "character") : plural(book.pictures.length, "page")}</span>
+        <span role="status" style={{ fontSize: 14 }}>{asking ? "Confirm? What you read stays in\u00a0History." : book.letters ? plural(book.letters, "character") : plural(book.pictures.length, "page")}</span>
         <RemoveTool verb="Delete" of={book.title} onAsk={setAsking} disabled={busy} onRemove={() => void run(async () => { await api(`books/${book.id}`, { method: "DELETE" }); onDeleted(); })} />
       </div>
     </div>

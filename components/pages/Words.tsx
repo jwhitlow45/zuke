@@ -9,9 +9,11 @@ import { languageName } from "@/lib/languages";
 import type { whereSaid } from "@/lib/said";
 import { C } from "@/lib/theme";
 import type { DeckFilter, WordDeck, WordView } from "@/lib/words";
+import { Aloud } from "../Aloud";
 import { api } from "../api";
 import { Icon, ICON } from "../Icon";
 import { SaveFile } from "../SaveFile";
+import { say } from "../say";
 import { Quiet } from "../Lively";
 import { AudioButton, audioNote, MarkButton } from "../MarkButton";
 import { hush } from "../Stage";
@@ -83,7 +85,7 @@ function SaidElsewhere({ word: w }: { word: WordView }) {
           <div key={v.url} style={{ marginBottom: 8 }}>
             <p style={{ display: "flex", gap: 10, fontSize: 13, color: C.muted }}>
               <span className="one-line" style={{ flex: 1 }}>{v.series ? `${v.series}, ${v.title}` : v.title}</span>
-              {videos.length > 1 && <span aria-label={plural(v.times, "time")}>×{v.times}</span>}
+              {videos.length > 1 && <span><span aria-hidden>×{v.times}</span><span className="sr-only">{plural(v.times, "time")}</span></span>}
             </p>
             <ul>
               {v.lines.map((l) => (
@@ -164,16 +166,16 @@ function Row({ word: w, showLanguage, phone, deckName }: { word: WordView; showL
           <MarkButton on={marked} onClick={mark} />
           {phone && <Tool name="Share" icon={ICON.share} onClick={() => void navigator.share({ title: w.word, text: [w.reading, w.meaning, w.sentence].filter(Boolean).join("\n") }).catch(() => {})} />}
           {/* A card can have years of reviews, so losing one takes a second tap. */}
-          <RemoveTool ask={done.length > 0} disabled={busy} onAsk={setRemoving} onRemove={() => void run(async () => { await api(`words/${w.id}`, { method: "DELETE" }); router.refresh(); })} />
+          <RemoveTool ask={done.length > 0} disabled={busy} onAsk={setRemoving} onRemove={() => void run(async () => { await api(`words/${w.id}`, { method: "DELETE" }); say("Removed"); router.refresh(); })} />
         </>}
       >
         {inBook ? <Action icon={ICON.book} href={inBook}>Read again</Action> : inSong ? <Action icon={ICON.song} href={inSong}>See lyrics</Action> : w.url && <Action icon={ICON.play} href={w.url.replace("https://www.youtube.com/watch?v=", "/watch?v=")}>Watch again</Action>}
         {/* Only while no app has its card, or this would make a second one. */}
         {phone === "ios" && done.length === 0 && <Action icon={ICON.plus} href={ankiMobile(w)}>AnkiMobile</Action>}
       </Actions>
-      <Unfold open={changed && onCard !== null && !removing}><p role="status" style={{ paddingBottom: 8, fontSize: 14, color: C.muted }}>{audioNote(onCard === true)}</p></Unfold>
+      <Unfold open={changed && onCard !== null && !removing}><Aloud style={{ paddingBottom: 8, fontSize: 14, color: C.muted }}>{audioNote(onCard === true)}</Aloud></Unfold>
       <SaidElsewhere word={w} />
-      {removing && <p role="status" style={{ fontSize: 14, color: C.muted }}>{removes(done)}</p>}
+      {removing && <Aloud style={{ fontSize: 14, color: C.muted }}>{removes(done)}</Aloud>}
     </OpenRow>
   );
 }

@@ -7,6 +7,7 @@ import { sameWord, type KnownWord } from "@/lib/known";
 import { hasDictionary } from "@/lib/languages";
 import { senseLabels } from "@/lib/senses";
 import { C } from "@/lib/theme";
+import { Aloud } from "./Aloud";
 import { api } from "./api";
 import { Conjugated } from "./Conjugated";
 import { ConjugationTable, TableButton } from "./ConjugationTable";
@@ -14,6 +15,7 @@ import { ICON } from "./Icon";
 import { Filling, Soon } from "./Lively";
 import { AudioButton, audioNote, MarkButton } from "./MarkButton";
 import { Pitch, PitchNote, usePitchNote } from "./Pitch";
+import { say } from "./say";
 import { useShown } from "./Stage";
 import { Tool } from "./Tools";
 import { Empty, Notice, Readings } from "./ui";
@@ -27,7 +29,7 @@ const CLOSE_ROOM = "var(--close-room, 48px)";
 /** A bookmark, filled in the color saved words have in the transcript. `sure` when the next tap removes the word. */
 export function SaveButton({ saved, sure, onClick }: { saved: boolean; sure: boolean; onClick: () => void }) {
   const label = !saved ? "Save" : sure ? "Remove?" : "Saved";
-  return <Tool key={label} name={label} icon={saved && sure ? ICON.check : ICON.save} size={22} weight={2} className={saved && sure ? "save-button armed" : "save-button"} aria-pressed={saved} onClick={onClick} />;
+  return <Tool name={label} icon={saved && sure ? ICON.check : ICON.save} size={22} weight={2} className={saved && sure ? "save-button armed" : "save-button"} aria-pressed={saved} onClick={onClick} />;
 }
 
 /** What a second tap takes away. A card can have years of reviews. */
@@ -52,6 +54,13 @@ export function Definition({ results, name, ready, error, language, known, onSav
   /** The word whose conjugation table was opened last. Closed, it stays until it has folded away. */
   const [table, setTable] = useState<number | null>(null);
   const [pitched, togglePitch] = usePitchNote(results);
+  useEffect(() => {
+    if (!results) return;
+    const best = results[0], word = best?.word ?? name?.matched;
+    if (!word) return say("Not in the dictionary.");
+    const reading = best ? best.reading : name?.readings?.[0];
+    say({ text: [word, reading].filter(Boolean).join(", "), lang: language }, `: ${best ? best.senses[0]?.glosses.join(", ") : "likely a name"}`);
+  }, [results, name, language]);
   if (error) return <div style={{ paddingRight: CLOSE_ROOM }}><Notice tone="error">{error}</Notice></div>;
   if (!ready) return <Filling size={56} label="The dictionary is still downloading. It takes about a minute the first time." />;
   if (!results) return <Soon><Filling size={56} label="Looking it up" /></Soon>;
@@ -76,8 +85,8 @@ export function Definition({ results, name, ready, error, language, known, onSav
             {kept && <MarkButton on={!kept.plain} onClick={() => onMark(kept)} />}
             <SaveButton saved={saved} sure={removing === r.id} onClick={() => { const ask = saved && removing !== r.id; setRemoving(ask ? r.id : null); if (!ask) onSave(r); }} />
           </div>
-          <Unfold open={saved && removing === r.id}><p role="status" style={{ paddingBottom: 4, fontSize: 14, color: C.muted }}>{removes(kept?.apps ?? [])}</p></Unfold>
-          <Unfold open={saved && heard === r.id && removing !== r.id}><p role="status" style={{ paddingBottom: 4, fontSize: 14, color: C.muted }}>{audioNote(kept?.audio === true)}</p></Unfold>
+          <Unfold open={saved && removing === r.id}><Aloud style={{ paddingBottom: 4, fontSize: 14, color: C.muted }}>{removes(kept?.apps ?? [])}</Aloud></Unfold>
+          <Unfold open={saved && heard === r.id && removing !== r.id}><Aloud style={{ paddingBottom: 4, fontSize: 14, color: C.muted }}>{audioNote(kept?.audio === true)}</Aloud></Unfold>
           {r.pitch && <Unfold open={pitched === r.id}><PitchNote pitch={r.pitch} language={language} /></Unfold>}
           {r.conjugation ? <Conjugated how={r.conjugation} language={language} /> : r.steps.length > 0 && <p style={{ fontSize: 13, color: C.muted }}><span lang={language}>{r.matched}</span>: {r.steps.join(", ")}</p>}
           {r.forms && <Unfold open={table === r.id}><ConjugationTable tables={r.forms} how={r.conjugation} language={language} /></Unfold>}

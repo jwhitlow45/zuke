@@ -57,7 +57,7 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
   return (
     <div className="settings" data-index={current === "/settings" || undefined}>
       <div className="settings-head">
-        <PageTitle>Settings</PageTitle>
+        <PageTitle beside={current !== "/settings"}>Settings</PageTitle>
         <nav aria-label="Main settings" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
           {main("/sources", ICON.plug, "Sources", s.broken && <span className="count">!<span className="sr-only"> {s.broken} has a problem</span></span>)}
           {main("/import", ICON.import, "Import")}

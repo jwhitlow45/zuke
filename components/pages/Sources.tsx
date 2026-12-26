@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { AnkiBeside } from "@/lib/ankiServer";
 import type { ConnectionView } from "@/lib/connections";
 import { plural } from "@/lib/format";
@@ -17,6 +17,7 @@ import { ICON } from "../Icon";
 import { LanguageSelect } from "../LanguageSelect";
 import { Filling } from "../Lively";
 import { SaveFile } from "../SaveFile";
+import { say } from "../say";
 import { Action, Actions, RemoveTool, Tool } from "../Tools";
 import { Card, Chevron, Field, Notice } from "../ui";
 import { Unfold } from "../Unfold";
@@ -268,13 +269,13 @@ function ConnectionCard({ connection: c, ...rest }: { connection: ConnectionView
         <div style={{ margin: `${fixed ? 0 : 6}px 0 -8px` }}>
           <Actions
             tools={<>
-              <Tool name={c.enabled ? "Pause" : "Resume"} icon={c.enabled ? ICON.pause : ICON.play} disabled={busy} onClick={() => run(async () => { await api(`connections/${c.id}`, { method: "PATCH", body: { enabled: !c.enabled } }); refresh(); })} />
-              <RemoveTool disabled={busy} onAsk={setConfirming} onRemove={() => void run(async () => { await api(`connections/${c.id}`, { method: "DELETE" }); refresh(); })} />
+              <Tool name={c.enabled ? "Pause" : "Resume"} aria-label={`${c.enabled ? "Pause" : "Resume"}: ${c.name}`} icon={c.enabled ? ICON.pause : ICON.play} disabled={busy} onClick={() => run(async () => { await api(`connections/${c.id}`, { method: "PATCH", body: { enabled: !c.enabled } }); refresh(); })} />
+              <RemoveTool of={c.name} disabled={busy} onAsk={setConfirming} onRemove={() => void run(async () => { await api(`connections/${c.id}`, { method: "DELETE" }); say("Removed"); refresh(); })} />
             </>}
           >
             {fixed && about}
             {unsynced && !unsynced.signedIn && <Action icon={ICON.signIn} onClick={() => setSigning(true)}>Sign in</Action>}
-            {entry.type !== "youtube-tv" && <Action icon={ICON.edit} onClick={() => setEditing(true)}>Change</Action>}
+            {entry.type !== "youtube-tv" && <Action icon={ICON.edit} aria-label={`Change: ${c.name}`} onClick={() => setEditing(true)}>Change</Action>}
             {entry.words && !unsynced && <Action icon={ICON.words} href="/settings/decks">Decks</Action>}
           </Actions>
         </div>
@@ -284,13 +285,12 @@ function ConnectionCard({ connection: c, ...rest }: { connection: ConnectionView
 }
 
 /** Thirteen of these in a row read as a list to pick from, like Settings, rather than thirteen of the same button. */
-function AddRow({ open, name, label, about, onToggle }: { open: boolean; name: string; label: string; about: string; onToggle: () => void }) {
-  const id = useId();
+function AddRow({ open, verb, label, about, onToggle }: { open: boolean; verb?: string; label: string; about: string; onToggle: () => void }) {
   return (
-    <button type="button" className="tap-row row-button add-row" aria-expanded={open} aria-label={name} aria-describedby={id} onClick={onToggle}>
+    <button type="button" className="tap-row row-button add-row" aria-expanded={open} onClick={onToggle}>
       <span style={{ minWidth: 0 }}>
-        <strong>{label}</strong>
-        <span id={id} style={{ display: "block", color: C.muted, fontSize: 14, lineHeight: 1.4 }}>{about}</span>
+        <strong>{verb && <span className="sr-only">{verb} </span>}{label}</strong>
+        <span style={{ display: "block", color: C.muted, fontSize: 14, lineHeight: 1.4 }}>{about}</span>
       </span>
       <Chevron />
     </button>
@@ -314,7 +314,7 @@ export function Sources({ problem, browser, ...props }: Props & { problem?: stri
         <ul className="rows first-plain">
           {offered.map((entry) => (
             <li key={entry.type}>
-              <AddRow open={adding === entry.type} name={`Connect ${entry.label}`} label={entry.label} about={entry.summary} onToggle={() => setAdding(adding === entry.type ? null : entry.type)} />
+              <AddRow open={adding === entry.type} verb="Connect" label={entry.label} about={entry.summary} onToggle={() => setAdding(adding === entry.type ? null : entry.type)} />
               <Unfold open={adding === entry.type} className="row-fold">
                 {entry.type === "anki" ? <ConnectAnki entry={entry} {...rest} onDone={done} beside={beside} onBeside={setBeside} /> : <ConnectionForm entry={entry} {...rest} onDone={done} />}
               </Unfold>
@@ -322,7 +322,7 @@ export function Sources({ problem, browser, ...props }: Props & { problem?: stri
           ))}
           <li>
             <AddRow
-              open={adding === "browser"} name="Get the browser extension" label="Browser extension" onToggle={() => setAdding(adding === "browser" ? null : "browser")}
+              open={adding === "browser"} label="Browser extension" onToggle={() => setAdding(adding === "browser" ? null : "browser")}
               about={browser ? `Installed. Last used ${browser.replace(" ", "\u00a0")}.` : "Logs YouTube, Netflix, and other sites on a\u00a0computer. Looks up words on any\u00a0page."}
             />
             <Unfold open={adding === "browser"} className="row-fold"><GetExtension /></Unfold>

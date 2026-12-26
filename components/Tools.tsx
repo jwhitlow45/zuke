@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { Icon, ICON } from "./Icon";
+import { say } from "./say";
 import { Unfold } from "./Unfold";
 
 /** What the items of every list are built from, so that a row looks and works the same on each page. */
@@ -85,7 +86,7 @@ export function RemoveTool({ verb = "Remove", of, ask = true, onAsk, onRemove, d
     <span ref={button}>
       <Tool
         name={name} aria-label={of ? `${name}: ${of}` : name} icon={asking ? ICON.check : ICON.trash} weight={asking ? 2.6 : undefined} className={asking ? "remove armed" : "remove"} disabled={disabled}
-        onClick={() => { if (ask && !asking) turn(true); else if (!ask || Date.now() - since.current > TOO_SOON) onRemove(); }}
+        onClick={() => { if (ask && !asking) { turn(true); if (!onAsk) say(`Press again to ${verb.toLowerCase()}`); } else if (!ask || Date.now() - since.current > TOO_SOON) onRemove(); }}
       />
     </span>
   );
@@ -109,5 +110,5 @@ export function CopyButton({ text }: { text: string }) {
   const [works, setWorks] = useState(false);
   useEffect(() => setWorks(Boolean(navigator.clipboard)), []);
   if (!works) return null;
-  return <Action icon={copied ? ICON.check : ICON.copy} style={{ justifySelf: "start" }} onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true))}>{copied ? "Copied" : "Copy"}</Action>;
+  return <Action icon={copied ? ICON.check : ICON.copy} style={{ justifySelf: "start" }} onClick={() => void navigator.clipboard.writeText(text).then(() => { setCopied(true); say("Copied"); })}>{copied ? "Copied" : "Copy"}</Action>;
 }

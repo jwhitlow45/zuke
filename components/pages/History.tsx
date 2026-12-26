@@ -3,7 +3,7 @@
 import Form from "next/form";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { memo, useRef, useState, useTransition } from "react";
+import { memo, useEffect, useRef, useState, useTransition } from "react";
 import { CATEGORY_LABELS, type Category } from "@/lib/categories";
 import { dayLabel, duration, minutesText, plural } from "@/lib/format";
 import { languageName } from "@/lib/languages";
@@ -13,6 +13,7 @@ import { NAMED_BY_LIBRARY, placeLabel, SPOTIFY_MUSIC, type Way } from "@/lib/pla
 import type { Opening } from "@/lib/opening";
 import { C } from "@/lib/theme";
 import { wallClock } from "@/lib/time";
+import { Aloud } from "../Aloud";
 import { api } from "../api";
 import { BottomSheet } from "../BottomSheet";
 import { TabStrip } from "../Choice";
@@ -20,6 +21,7 @@ import { EntryForm, type Draft } from "../EntryForm";
 import { Icon, ICON } from "../Icon";
 import { KindIcon, KindTiles } from "../KindIcon";
 import { Quiet } from "../Lively";
+import { say } from "../say";
 import { Action, Actions, OpenRow, Pick, RemoveTool, Tool } from "../Tools";
 import { Card, Notice } from "../ui";
 import { Unfold } from "../Unfold";
@@ -103,6 +105,7 @@ function Row({ entry, languages, places, timezone }: { entry: HistoryEntry; lang
               // The boxes show less than is stored, so what was not touched goes back exactly as it came.
               const kept = { ...(typed.minutes === draft.minutes && { seconds: entry.seconds, keep_seconds: true }), ...(typed.when === draft.when && { occurred_at: entry.occurred_at }), ...(typed.site === draft.site && { site: entry.site }), units: entry.units, unit_name: entry.unit_name };
               await api(`entries/${entry.id}`, { method: "PATCH", body: { ...body, ...kept } });
+              say("Saved");
               setMode("closed");
               router.refresh();
             }}
@@ -116,7 +119,7 @@ function Row({ entry, languages, places, timezone }: { entry: HistoryEntry; lang
           <Actions
             tools={<>
               <Tool name="Edit" icon={ICON.edit} onClick={() => setMode("edit")} />
-              <RemoveTool verb="Delete" disabled={busy} onRemove={() => void run(async () => { await api(`entries/${entry.id}`, { method: "DELETE" }); router.refresh(); })} />
+              <RemoveTool verb="Delete" disabled={busy} onRemove={() => void run(async () => { await api(`entries/${entry.id}`, { method: "DELETE" }); say("Deleted"); router.refresh(); })} />
             </>}
           >
             {entry.open.zuke && <Action icon={ICON.play} href={entry.open.zuke}><span className="wide-text">Open in </span>Zuke</Action>}
@@ -154,14 +157,15 @@ export function History({ entries, languages, places, timezone, filter, totals, 
   filter: HistoryFilter; totals: HistoryTotals; options: HistoryOptions; page: number; hasMore: boolean;
 }) {
   const [choosing, setChoosing] = useState(false);
-  const opener = useRef<HTMLButtonElement>(null);
   const parts = filterParts(filter);
+  const asked = historyHref(filter), nothing = entries.length === 0 && Boolean(parts.length || filter.q);
+  useEffect(() => { if (nothing) say("Nothing matches"); }, [nothing, asked]);
   // A search keeps the filter, so it goes along with the words.
   const kept = [...new URLSearchParams(historyHref({ ...filter, q: undefined }).split("?")[1])];
   return (
     <>
       {/* Without loading the site again, which would stop a video playing in the corner. */}
-      <Form action="/history" onSubmit={() => (document.activeElement as HTMLElement | null)?.blur()} style={{ display: "flex", gap: 8, marginBottom: parts.length ? 8 : 12 }}>
+      <Form action="/history" onSubmit={() => { if (matchMedia("(pointer: coarse)").matches) (document.activeElement as HTMLElement | null)?.blur(); }} style={{ display: "flex", gap: 8, marginBottom: parts.length ? 8 : 12 }}>
         {/* The button sits inside the field, so the filters fit beside it on a narrow phone without cutting off the hint. */}
         <div className="search-field">
           <input key={filter.q ?? ""} className="field" type="search" name="q" defaultValue={filter.q} placeholder="Search titles and series" aria-label="Search titles and series" />
@@ -170,13 +174,13 @@ export function History({ entries, languages, places, timezone, filter, totals, 
           </button>
         </div>
         {kept.map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
-        <button ref={opener} type="button" className="button icon-button" data-on={parts.length > 0 || undefined} aria-haspopup="dialog" aria-label={parts.length ? `Filters, ${parts.length} on` : "Filters"} onClick={() => setChoosing(true)}>
+        <button type="button" className="button icon-button" data-on={parts.length > 0 || undefined} aria-haspopup="dialog" aria-label={parts.length ? `Filters, ${parts.length} on` : "Filters"} onClick={() => setChoosing(true)}>
           <Icon d={ICON.filter} size={20} />
           {parts.length > 0 && <span key={parts.length} className="pop-in" aria-hidden>{parts.length}</span>}
         </button>
       </Form>
       {parts.length > 0 && (
-        <div className="scroll-x chips" style={{ gap: 6, marginBottom: 3 }} aria-label="Filters on">
+        <div className="scroll-x chips" role="group" style={{ gap: 6, marginBottom: 3 }} aria-label="Filters on">
           {parts.map((p) => (
             <Link key={p.part} href={historyHref(without(filter, p.part))} scroll={false} className="token pop-in" aria-label={`Remove filter: ${p.label}`}>
               {p.label}
@@ -187,9 +191,9 @@ export function History({ entries, languages, places, timezone, filter, totals, 
       )}
       {(parts.length > 0 || filter.q) && totals.count > 0 && (
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, minHeight: 32, marginBottom: 8 }}>
-          <p role="status" style={{ color: C.muted, fontSize: 14 }}>
+          <Aloud style={{ color: C.muted, fontSize: 14 }}>
             {[plural(totals.count, "entry", "entries"), totals.seconds || !totals.uncounted ? duration(totals.seconds) : null, totals.uncounted ? `${duration(totals.uncounted)}${"\u00a0"}not${"\u00a0"}counted` : null].filter(Boolean).join(" · ")}
-          </p>
+          </Aloud>
           {parts.length > 1 && <Action href={historyHref(searchOnly(filter))} scroll={false}>Clear filters</Action>}
         </div>
       )}
@@ -209,7 +213,7 @@ export function History({ entries, languages, places, timezone, filter, totals, 
           {hasMore && <Action after={ICON.forward} href={historyHref(filter, page + 1)}>Older</Action>}
         </div>
       )}
-      {choosing && <FilterSheet filter={filter} totals={totals} options={options} languages={languages} onClose={() => { setChoosing(false); opener.current?.focus(); }} />}
+      {choosing && <FilterSheet filter={filter} totals={totals} options={options} languages={languages} onClose={() => setChoosing(false)} />}
     </>
   );
 }
@@ -362,7 +366,7 @@ function ReviewCard({ group: g, languages, skipped }: { group: Group; languages:
         </label>
         {!skipped && <Action disabled={busy} onClick={() => answer({ action: "dismiss" })}>Dismiss</Action>}
       </div>
-      <Unfold open={!skipped && remember === "library"}><p role="status" style={{ paddingTop: 10, fontSize: 14, color: C.muted }}>This also answers the same question for everything else from{"\u00a0"}{g.library}.</p></Unfold>
+      <Unfold open={!skipped && remember === "library"}><Aloud style={{ paddingTop: 10, fontSize: 14, color: C.muted }}>This also answers the same question for everything else from{"\u00a0"}{g.library}.</Aloud></Unfold>
       {error && <div style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></div>}
     </Card>
   );
