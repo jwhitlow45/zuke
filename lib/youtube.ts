@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { atOnce } from "./atOnce";
 import type { Observed } from "./entries";
 import { languageOfScript, normalizeLanguage } from "./languages";
 import { VIDEO_ID, youtubeIds } from "./youtubeIds";
@@ -215,12 +216,15 @@ export function videoInfo(id: string): Promise<VideoInfo> {
 /** For when what it said has stopped being true, such as an address that ended early. */
 export const forgetVideoInfo = (id: string) => void infos.delete(id);
 
+/** Each is a program of its own that takes about 100 MB, and anybody can ask about many videos at once. */
+const asking = atOnce(4);
+
 export async function ytDlp(args: string[]): Promise<string> {
   try {
-    const { stdout } = await run("yt-dlp", ["--no-warnings", "--ignore-config", "--no-cache-dir", "--socket-timeout", "15", ...args], {
+    const { stdout } = await asking(() => run("yt-dlp", ["--no-warnings", "--ignore-config", "--no-cache-dir", "--socket-timeout", "15", ...args], {
       timeout: 60_000,
       maxBuffer: 64 * 1024 * 1024,
-    });
+    }));
     return stdout;
   } catch (err) {
     const e = err as { code?: string | number; stderr?: string; killed?: boolean };

@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pipeline } from "node:stream";
 import { promisify } from "node:util";
+import { atOnce } from "./atOnce";
 import { one, query } from "./db";
 import { inParts } from "./inParts";
 import { openLibrary } from "./media";
@@ -110,10 +111,13 @@ async function cut(source: string, track: number, { start, end }: Span, protocol
   }
 }
 
+/** Each keeps a core busy for a while, and all of them share a small folder for their files. */
+const cutting = atOnce(2);
+
 async function make(userId: string, moment: LibraryMoment): Promise<Buffer> {
   const { connection, library } = await openLibrary(userId, moment.connection);
   const { path, track } = await library.file(connection, moment.item, moment.audio);
-  return lend(join(str(connection.config, "url"), path), { allowPrivate: connection.allow_private, headers: library.headers(connection) }, (url) => cut(url, track, moment));
+  return cutting(() => lend(join(str(connection.config, "url"), path), { allowPrivate: connection.allow_private, headers: library.headers(connection) }, (url) => cut(url, track, moment)));
 }
 
 // --------------------------------------------------------------- recordings
@@ -131,7 +135,10 @@ async function loudest(file: string): Promise<number> {
 
 /** Keeps what the browser extension recorded as the sound of a word, on sites Zuke cannot get it from by itself. Says whether it did. */
 export async function keepRecording(wordId: string, encoded: unknown): Promise<boolean> {
-  if (typeof encoded !== "string" || encoded.length > LARGEST_RECORDING * 1.4) return false;
+  return typeof encoded === "string" && encoded.length <= LARGEST_RECORDING * 1.4 && cutting(() => keep(wordId, encoded));
+}
+
+async function keep(wordId: string, encoded: string): Promise<boolean> {
   const folder = await mkdtemp(path.join(tmpdir(), "zuke-recording-"));
   try {
     const file = path.join(folder, "recording");
