@@ -51,12 +51,17 @@ function Timer({ onStop, onDiscard }: { onStop: (timer: Timed) => void; onDiscar
     setTimer(saved);
     if (saved?.stopped) stopped.current(saved);
     setNow(Date.now());
-    const tick = setInterval(() => setNow(Date.now()), 1000);
     // Another tab started, stopped, or logged it. Saving does the same in this one.
-    const follow = (e: StorageEvent) => { if (e.key === TIMER_KEY || e.key === null) setTimer(readTimer()); };
+    const follow = (e: StorageEvent) => { if (e.key === TIMER_KEY || e.key === null) { setTimer(readTimer()); setNow(Date.now()); } };
     addEventListener("storage", follow);
-    return () => { clearInterval(tick); removeEventListener("storage", follow); };
+    return () => removeEventListener("storage", follow);
   }, []);
+  const running = timer !== null && !timer.stopped;
+  useEffect(() => {
+    if (!running) return;
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, [running]);
   if (!timer) return <Action icon={ICON.timer} onClick={() => change({ started: Date.now() })}>Start a timer</Action>;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
