@@ -56,6 +56,23 @@ function formNote(notes: string[]): string {
   return (ordinary.length ? ordinary : notes).slice(0, 2).join(" or ").slice(0, MAX_NOTE);
 }
 
+/** The rows of a file, which is one list of them without line breaks. One at a time, since the largest would take hundreds of megabytes as objects. */
+export function* rowsIn(file: Buffer): Generator<Row> {
+  let depth = 0, from = 0, quoted = false;
+  for (let i = 0; i < file.length; i++) {
+    const c = file[i];
+    if (quoted) {
+      if (c === 0x5c /* \ */) i++;
+      else if (c === 0x22 /* " */) quoted = false;
+    } else if (c === 0x22) quoted = true;
+    else if (c === 0x5b /* [ */ || c === 0x7b /* { */) { if (++depth === 2) from = i; }
+    else if (c === 0x5d /* ] */ || c === 0x7d /* } */) { if (depth-- === 2) yield JSON.parse(file.toString("utf8", from, i + 1)) as Row; }
+  }
+  if (depth !== 0 || quoted) throw new Error("The dictionary was cut short.");
+}
+
+const ROWS_AT_ONCE = 2000;
+
 /** Turns one row of the file into either a word with meanings, or forms that point at one. */
 export function readRow(row: Row): Word | Form[] {
   const [term, reading, tags, , , meanings] = row;
@@ -165,20 +182,26 @@ export async function loadWiktionary(language: string, log: (message: string) =>
     for (const file of readZip(zip)) {
       if (file.name === "index.json") version = String((JSON.parse(file.data().toString("utf8")) as { revision?: string }).revision ?? version);
       if (!/^term_bank_\d+\.json$/.test(file.name)) continue;
-      const words: (Word & { id: number })[] = [];
-      const forms: Form[] = [];
-      for (const row of JSON.parse(file.data().toString("utf8")) as Row[]) {
-        const read = readRow(row);
-        if (Array.isArray(read)) forms.push(...read, ...(code === "sh" ? read.flatMap((f) => participle(f) ?? []) : []));
-        else if (read.senses.length) words.push({ ...read, id: id++ });
+      let words: (Word & { id: number })[] = [], forms: Form[] = [];
+      const flush = async () => {
+        await db.query(
+          `INSERT INTO wiktionary_words (language, id, key, word, reading, data)
+           SELECT $1, * FROM unnest($2::int[], $3::text[], $4::text[], $5::text[], $6::jsonb[])`,
+          [language, words.map((w) => w.id), words.map((w) => lookupKey(w.word, language)), words.map((w) => w.word), words.map((w) => w.reading), words.map((w) => JSON.stringify(w.senses))],
+        );
+        await keepForms(forms, "DO NOTHING");
+        simplified.push(...forms.filter((f) => f.note === SIMPLIFIED));
+        words = [];
+        forms = [];
+      };
+      let read = 0;
+      for (const row of rowsIn(file.data())) {
+        const found = readRow(row);
+        if (Array.isArray(found)) forms.push(...found, ...(code === "sh" ? found.flatMap((f) => participle(f) ?? []) : []));
+        else if (found.senses.length) words.push({ ...found, id: id++ });
+        if (++read % ROWS_AT_ONCE === 0) await flush();
       }
-      await db.query(
-        `INSERT INTO wiktionary_words (language, id, key, word, reading, data)
-         SELECT $1, * FROM unnest($2::int[], $3::text[], $4::text[], $5::text[], $6::jsonb[])`,
-        [language, words.map((w) => w.id), words.map((w) => lookupKey(w.word, language)), words.map((w) => w.word), words.map((w) => w.reading), words.map((w) => JSON.stringify(w.senses))],
-      );
-      await keepForms(forms, "DO NOTHING");
-      simplified.push(...forms.filter((f) => f.note === SIMPLIFIED));
+      await flush();
     }
     await keepForms(simplifiedCharacters(simplified), "(language, key, word) DO UPDATE SET note = EXCLUDED.note");
     return version;

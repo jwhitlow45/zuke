@@ -17,7 +17,7 @@ const { mochi: mochiSource } = await import("../lib/sources/mochi");
 const { wanikani } = await import("../lib/sources/wanikani");
 const { spotify, finishSpotify } = await import("../lib/sources/spotify");
 const { loadDictionary, lookup, lookupAt } = await import("../lib/dictionary");
-const { participle, readRow, simplifiedCharacters } = await import("../lib/wiktionary");
+const { participle, readRow, rowsIn, simplifiedCharacters } = await import("../lib/wiktionary");
 const { candidates, lookupKey, verbsWithin } = await import("../lib/spelling");
 type Connection = import("../lib/sources/types").Connection;
 
@@ -1164,6 +1164,12 @@ describe("Wiktionary", () => {
     assert.equal(form("bu\u030Fde\u0304m govorio", "singular future future-ii")!.note, "past participle");
     assert.equal(form("govorim"), null);
     assert.equal(form("bilo je"), null);
+  });
+  it("reads a file row by row, whatever is inside the texts", () => {
+    const rows = [["a]b", "", "n", "", 0, ["[{\\", 'say "\\"'], 0, ""], ["é먹", "", "n", "", 0, [{ tag: "div", content: ["]", { tag: "a" }] }], 0, ""], []];
+    for (const file of [JSON.stringify(rows), JSON.stringify(rows, null, 2)]) assert.deepEqual([...rowsIn(Buffer.from(file))], rows);
+    assert.deepEqual([...rowsIn(Buffer.from("[]"))], []);
+    assert.throws(() => [...rowsIn(Buffer.from(JSON.stringify(rows).slice(0, -4)))], /cut short/);
   });
   it("keeps definitions and drops examples", () => {
     const item = { tag: "li", content: [{ tag: "div", content: [{ tag: "div", data: { content: "tags" }, content: [{ tag: "span", title: "slang", data: { content: "tag" }, content: "sl" }] }, "to eat", { tag: "details", content: "3 examples" }] }] };
