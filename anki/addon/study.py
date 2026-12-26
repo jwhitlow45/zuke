@@ -29,7 +29,7 @@ def decks(col):
     def under(node, around):
         for deck in node.children:
             name = f"{around}{deck.name}"
-            yield {"id": str(deck.deck_id), "name": name, "new": deck.new_count, "learning": deck.learn_count, "review": deck.review_count}
+            yield {"id": str(deck.deck_id), "name": name, "new": deck.new_count, "learning": deck.learn_count, "review": deck.review_count, "session": deck.filtered}
             yield from under(deck, f"{name}::")
 
     return list(under(col.sched.deck_due_tree(), ""))
@@ -102,8 +102,10 @@ def can_undo(col):
 def turn(col):
     queue = col.sched.get_queued_cards(fetch_limit=2)
     Shown.queued = queue.cards[0] if queue.cards else None
+    deck = col.decks.get_current_id()
     return {
-        "name": col.decks.name(col.decks.get_current_id()),
+        "name": col.decks.name(deck),
+        "session": col.decks.is_filtered(deck),
         "cards": [draw(col, queued) for queued in queue.cards],
         "counts": {"new": queue.new_count, "learning": queue.learning_count, "review": queue.review_count},
         "later": None if queue.cards else later(col),

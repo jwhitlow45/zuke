@@ -2,6 +2,7 @@ import type { Playing } from "../live";
 import type { Rule, SubtitleRule } from "../decide";
 import type { NewEntry, Observed, OnDuplicate } from "../entries";
 import type { SavedWord } from "../cards";
+import type { More, Wish } from "../more";
 import type { Line } from "../transcripts";
 import type { WordForm } from "../wordForm";
 import { languageName } from "../languages";
@@ -135,6 +136,8 @@ export type Deck = {
   due?: number;
   /** Belongs to the app itself, so it cannot be changed. */
   builtIn?: boolean;
+  /** Only holds cards of other decks for a while, as the one Anki makes for custom study. Their reviews count for those. */
+  session?: boolean;
 };
 
 /** `card` is null for cards from before their names were kept. */
@@ -186,7 +189,8 @@ export type Voices = {
 /** What there is to study today. */
 export type Due = { new: number; learning: number; review: number };
 /** Decks inside others are named "Outer::Inner", and count for the outer one too. */
-export type StudyDeck = Due & { id: string; name: string };
+/** `session` marks a deck that only holds cards of others for a while, as Anki's custom study makes one. */
+export type StudyDeck = Due & { id: string; name: string; session?: boolean };
 
 /** What an answer says about how well the card was known. Answers are colored by it. */
 export type Grade = "forgot" | "hard" | "good" | "easy";
@@ -229,6 +233,10 @@ export type StudyTurn = {
   undo: boolean;
   /** Whether the answer was taken. It is not for a card that was answered already, here or elsewhere. */
   counted: boolean;
+  /** What else the deck has besides what is due: more ways to study it, or for a session, putting its cards back. */
+  more: "ways" | "session" | null;
+  /** Looking through cards on the side. The app does not hear of the answers. */
+  practice?: boolean;
 };
 
 /** `version` changes with the content. "same" when it is still the version somebody has. */
@@ -244,6 +252,10 @@ export type Study = {
   decks(connection: Connection): Promise<{ decks: StudyDeck[]; syncing: boolean }>;
   /** Gives an answer or takes back the last one, if asked to, and gets the next card. */
   turn(connection: Connection, step: StudyStep): Promise<StudyTurn>;
+  /** How to study more of a deck than is due. */
+  more(connection: Connection, deck: string): Promise<More>;
+  /** Gets the cards for that ready, and gives the deck they are in. */
+  begin(connection: Connection, deck: string, wish: Wish): Promise<string>;
   /** A picture, sound, or font of the cards, by the name they give it. */
   file(connection: Connection, name: string, had: string | null): Promise<StudyFile>;
 };

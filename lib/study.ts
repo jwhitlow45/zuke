@@ -3,6 +3,7 @@ import { canDecrypt } from "./crypto";
 import { one, query } from "./db";
 import { InvalidInput } from "./entries";
 import { inParts } from "./inParts";
+import { isWay, type More, type Wish } from "./more";
 import { explainError } from "./net";
 import { SOURCES } from "./sources";
 import { CATALOG } from "./sources/catalog";
@@ -81,6 +82,26 @@ export async function studyTurn(user: Learner, id: string, input: Record<string,
   const languages = user.languages.map((l) => l.language);
   const turn = await inWords(study.turn(connection, step));
   return { ...turn, cards: turn.cards.map((card) => ({ ...card, language: languageOf(connection, card.deck, languages) })) };
+}
+
+/** `app` is what the app is called, whatever name somebody gave the connection. */
+export type ShownMore = More & { app: string };
+
+export async function studyMore(userId: string, id: string, deck: string): Promise<ShownMore> {
+  const { connection, study } = await openStudy(userId, id);
+  return { ...(await inWords(study.more(connection, deck))), app: CATALOG.find((s) => s.type === connection.type)!.label };
+}
+
+const MOST_CARDS = 9999;
+
+/** Gets more cards of a deck ready than are due, and says which deck to open for them. */
+export async function studyBegin(userId: string, id: string, input: Record<string, unknown>): Promise<{ deck: string }> {
+  const deck = text(input.deck), { way, amount } = input;
+  if (!deck) throw new InvalidInput("Choose a deck.");
+  if (!isWay(way) && way !== "rebuild" && way !== "empty") throw new InvalidInput("Choose what to study.");
+  const wish: Wish = { way, amount: Math.min(MOST_CARDS, Math.max(0, Math.round(Number(amount)) || 0)), tag: text(input.tag), without: text(input.without) };
+  const { connection, study } = await openStudy(userId, id);
+  return { deck: await inWords(study.begin(connection, deck, wish)) };
 }
 
 /** Reads the answers into the log right away. It would happen by itself, but only some minutes later. An app that is not looked through each time is told to be. */

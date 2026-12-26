@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import type { ConnectionView } from "@/lib/connections";
 import type { DeckView } from "@/lib/decks";
-import { branches, type Branch } from "@/lib/deckTree";
+import { branches, leafOf, type Branch } from "@/lib/deckTree";
 import { total } from "@/lib/due";
 import { plural, together } from "@/lib/format";
 import { languageName } from "@/lib/languages";
@@ -26,15 +26,13 @@ import { Unfold } from "../Unfold";
 import { useAction } from "../useAction";
 import { useFocusFirst } from "../useFocusFirst";
 
-/** A deck inside another is named after it, as in Anki. */
-const leafOf = (name: string) => name.split("::").at(-1)!;
-
 const NESTING = <>Japanese::Verbs puts Verbs inside{"\u00a0"}Japanese.</>;
 
 /** What deleting does differs in each app, and none of them ask again. */
 function consequence(type: string, deck: DeckView, inside: number): string {
   if (type === "mochi") return `${inside ? `It and the ${plural(inside, "deck")} inside it move to the trash in Mochi, where they` : "It moves to the trash in Mochi, where it"} can be restored.${kept(deck)}`;
   if (type === "jpdb") return `jpdb deletes the deck and its list of ${plural(deck.cards ?? 0, "word")}. This cannot be undone.${kept(deck)}`;
+  if (deck.session) return "The deck will be deleted from Anki on every device. Its cards go back to their own\u00a0decks.";
   const cards = deck.cards === 0 ? "The deck" : `The deck${inside ? `, the ${plural(inside, "deck")} inside it,` : ""} and ${plural(deck.cards ?? 0, "card")} with all their reviews`;
   return `${cards} will be deleted from Anki on every device. This cannot be undone. ${deck.words ? `Logged time and ${savedIn(deck)}` : "Logged time stays."}`;
 }
@@ -118,7 +116,7 @@ function VideoAudio({ on: set, onChange }: { on: boolean; onChange: (on: boolean
 function Row({ connection: c, deck, branch, inside, languages, voices, onChange, onVoices }: {
   connection: ConnectionView; deck: DeckView; branch: Branch; inside: number; languages: string[]; voices: VoiceView | null; onChange: Change; onVoices: (action: string, body: object) => Promise<void>;
 }) {
-  const nested = NESTED.includes(c.type), byDeck = BY_DECK.includes(c.type);
+  const nested = NESTED.includes(c.type), byDeck = BY_DECK.includes(c.type) && !deck.session;
   /** What Zuke's own cards page knows the deck by, in the apps that are studied there. */
   const studied = c.type === "jpdb" ? deck.id : c.type === "anki" && c.ankiweb ? deck.key : undefined;
   const [open, setOpen] = useState(false);
@@ -187,7 +185,7 @@ function Row({ connection: c, deck, branch, inside, languages, voices, onChange,
               // Faded rather than gone, so that tapping it can say why.
               <Actions tools={<Tool name="Delete" icon={ICON.trash} className="remove" aria-disabled={deck.needed || undefined} onClick={() => setDoing(deck.needed && doing === "why" ? null : deck.needed ? "why" : "delete")} />}>
                 <Action icon={ICON.edit} onClick={() => setDoing("rename")}>Rename</Action>
-                {c.mine && studied && Boolean(deck.due) && <Action icon={ICON.deck} onClick={allowSounds} href={`/cards?${new URLSearchParams({ c: c.id, deck: studied })}`}>Study</Action>}
+                {c.mine && studied && deck.cards !== 0 && <Action icon={ICON.deck} onClick={allowSounds} href={`/cards?${new URLSearchParams({ c: c.id, deck: studied })}`}>Study</Action>}
               </Actions>
             )}
             {doing === "why" && <p role="status" style={{ fontSize: 14, color: C.muted, textWrap: "pretty" }}>Saved words go here, so it cannot be{"\u00a0"}deleted.</p>}
@@ -260,7 +258,7 @@ function Shelf({ connection: c, languages, alone }: { connection: ConnectionView
                 <option value="">No deck</option>
                 <option value={AUTOMATIC}>{own}</option>
                 {!known && <option value={wordDeck}>{anki ? wordDeck : "A deck that is gone"}</option>}
-                {decks.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                {decks.filter((d) => !d.session).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
               </select>
             </Pick>
           </div>

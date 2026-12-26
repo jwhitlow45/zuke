@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { KINDS, total } from "@/lib/due";
 import { duration, plural, together } from "@/lib/format";
@@ -15,6 +16,7 @@ import { allowSounds, cardPlayer, type CardPlayer } from "../cardSounds";
 import { Icon, ICON } from "../Icon";
 import { Cheer, Filling, Soon, Tiny } from "../Lively";
 import { coveredBySheet, useLookup, useSheetFrame } from "../Lookup";
+import { MoreStudy, useBegin, type Begun } from "../MoreStudy";
 import { markDeckOpen, putDeckAway } from "../places";
 import { Action, Tool } from "../Tools";
 import { Card, Notice } from "../ui";
@@ -185,7 +187,7 @@ export function Study({ connection, deck }: { connection: string; deck: string }
     const milliseconds = clock.read();
     const next = await step({ answer: { card: card.id, stamp: card.stamp, rating, milliseconds } }, rating < known ? "again" : "on");
     if (!next?.counted) return;
-    answered.current = true;
+    if (!next.practice) answered.current = true;
     setDone((d) => ({ cards: d.cards + 1, ms: d.ms + milliseconds }));
   }, [card, side, known, clock, step]);
   const undo = useCallback(async () => {
@@ -194,8 +196,20 @@ export function Study({ connection, deck }: { connection: string; deck: string }
   }, [turn, step]);
   const replay = useCallback(() => void player.current?.play(sounds.current.filter((s) => side === "front" || card?.replays || !s.front)), [side, card]);
 
+  const router = useRouter();
+  const [choosing, setChoosing] = useState(false);
+  const begun = useCallback(({ deck: next, way }: Begun) => {
+    setChoosing(false);
+    if (way === "empty") router.replace("/cards");
+    else if (next === deck) void step({}, null);
+    // In place of this deck, so that the way back leads to the list of all.
+    else router.replace(`/cards?${new URLSearchParams({ c: connection, deck: next })}`);
+  }, [connection, deck, router, step]);
+  const again = useBegin(connection, deck, begun);
+
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (choosing) return;
       const on = e.target as HTMLElement;
       if (e.altKey || e.repeat || on.matches("input, select, textarea")) return;
       const undoes = e.key.toLowerCase() === "z";
@@ -214,7 +228,7 @@ export function Study({ connection, deck }: { connection: string; deck: string }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [card, side, usual, show, answer, undo, replay]);
+  }, [card, side, usual, choosing, show, answer, undo, replay]);
 
   const left = turn ? total(turn.due) : 0;
   const leaf = turn?.name.split("::").at(-1);
@@ -225,6 +239,7 @@ export function Study({ connection, deck }: { connection: string; deck: string }
         <Back href="/cards" />
         <h1 className="one-line" title={turn?.name.split("::").join(" \u203a ")}>{leaf ?? "Flashcards"}</h1>
         {turn?.undo && <Tool name="Undo last answer" icon={ICON.undo} className="pop-in" disabled={busy} onClick={() => void undo()} />}
+        {card && turn!.more && <Tool name="Custom study" icon={ICON.moreCards} aria-haspopup="dialog" disabled={busy} onClick={() => setChoosing(true)} />}
         {/* Fills up as the deck gets done. */}
         {card && <span style={{ marginRight: -6 }}><Tiny key={done.cards} size={24} share={Math.max(0.02, done.cards / (done.cards + left))} /></span>}
       </header>
@@ -248,15 +263,26 @@ export function Study({ connection, deck }: { connection: string; deck: string }
           </div>
         </>
       ) : (
-        <Card style={{ padding: "36px 20px 28px" }}>
+        <Card style={{ padding: done.cards > 0 ? "36px 20px 28px" : "24px 20px 14px" }}>
           <div className="study-done">
             <span style={{ position: "relative" }}><Tiny size={92} share={1} />{done.cards > 0 && <Cheer name="zuke-studied" what={today} />}</span>
-            <h2>{turn.later ? "Done for now" : "Done for today"}</h2>
+            <h2>{turn.later ? "Done for now" : turn.more !== "ways" ? "Done" : done.cards > 0 ? "Done for today" : "Nothing due"}</h2>
             {done.cards > 0 && <p>{plural(done.cards, "card")} in{"\u00a0"}{duration(done.ms / 1000)}</p>}
             {turn.later && <p>{plural(turn.later.cards, "card")} {turn.later.cards === 1 ? "comes" : "come"} back in{"\u00a0"}{duration(Math.max(60, turn.later.seconds))}</p>}
-            <Action icon={ICON.deck} href="/cards">All decks</Action>
+            <div className="actions" style={{ marginTop: 2 }}>
+              {turn.more === "session" && <Action icon={ICON.again} disabled={again.busy} onClick={() => again.begin({ way: "rebuild" })}>Rebuild</Action>}
+              <Action icon={ICON.deck} href="/cards">All decks</Action>
+            </div>
+            {again.error && <Notice tone="error">{again.error}</Notice>}
           </div>
         </Card>
+      )}
+      {turn && !card && turn.more === "ways" && <Card title="Custom study" style={{ paddingBottom: 6 }}><MoreStudy connection={connection} deck={deck} onBegin={begun} /></Card>}
+      {choosing && turn && (
+        <BottomSheet modal label="Custom study" onClose={() => setChoosing(false)}>
+          <h2 tabIndex={-1} ref={(el) => el?.setAttribute("autofocus", "")} className="sheet-title">{turn.more === "session" ? leaf : "Custom study"}</h2>
+          <MoreStudy connection={connection} deck={deck} onBegin={begun} />
+        </BottomSheet>
       )}
       {picked ? (
         <BottomSheet key="word" label="Dictionary" about={`${picked.line}/${picked.index}`} grows={{ top: () => frame.current!.querySelector(".study-head")!.getBoundingClientRect().bottom + 8 }} onSlide={followSheet} onClose={close}>{word}</BottomSheet>

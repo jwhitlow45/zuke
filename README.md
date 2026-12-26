@@ -183,12 +183,26 @@ A book can be up to 1 GB. The text is in the database, and the pictures are in a
 
 ### Studying flashcards
 
-Once Anki, jpdb, WaniKani, or Mochi is connected, the Library page has a link to Flashcards, which lists what is due today. The app a card is from decides which one comes next and when it returns. Zuke shows the card as its deck designed it, passes the answer on, and stores neither.
+Once Anki, jpdb, WaniKani, or Mochi is connected, the Library page has a link to Flashcards, which lists every deck and what is due in it. The app a card is from decides which one comes next and when it returns. Zuke shows the card as its deck designed it, passes the answer on, and stores neither.
 
 - **Anki** needs the add-on that comes with Zuke, so this works with [Anki on a server](#anki-without-a-computer). Undo goes back to the last sync. Scripts in card templates do not run, answers are not typed in, and nothing loads from other websites.
-- **WaniKani** has its reviews and lessons here. That needs an API token that may create reviews and start assignments. An answer cannot be taken back.
-- **jpdb** has its reviews here, for words. Its new words and its kanji cards stay on jpdb, because its API does not say which of them come next. An answer cannot be taken back.
+- **WaniKani** has its reviews and lessons here, and its Extra Study: recent lessons, recent mistakes, and burned items. That needs an API token that may create reviews and start assignments. An answer cannot be taken back.
+- **jpdb** has its reviews here, for words, and new words in the order of their deck. Its kanji cards stay on jpdb, because its API leaves them out. An answer cannot be taken back.
 - **Mochi** offers no way for another app to answer a card. Zuke shows what is due and links to Mochi.
+
+A deck can be studied beyond what is due with Custom study:
+
+| | Anki | jpdb |
+| --- | --- | --- |
+| More new cards today | Yes | Yes |
+| More reviews today | Yes | |
+| Forgotten cards | Yes | Yes |
+| Review ahead | Yes | Yes |
+| Preview new cards | Yes | |
+| By state | Yes | Yes |
+| By tag | Yes | |
+
+Anki collects the cards in a deck named Custom Study Session, the same one its own custom study uses.
 
 Zuke is not made or endorsed by any of them.
 

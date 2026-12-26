@@ -70,7 +70,7 @@ export async function listDecks(actor: Actor, id: string): Promise<DeckView[]> {
   // Kept where the ids do not say it, so that the list of saved words in a deck has those of the decks inside it.
   if (decks.some((d) => d.around)) await query("UPDATE connections SET state = state || jsonb_build_object('around', $2::jsonb) WHERE id = $1", [connection.id, JSON.stringify(Object.fromEntries(decks.map((d) => [d.id, d.around])))]);
   return decks.map((d) => {
-    const { language, follows } = deckLanguage(d, languages);
+    const { language, follows } = d.session ? { language: null, follows: null } : deckLanguage(d, languages);
     const inside = decks.filter((o) => isInside(o.name, d.name));
     const goes = destination(connection, decks, d);
     return {
@@ -78,7 +78,7 @@ export async function listDecks(actor: Actor, id: string): Promise<DeckView[]> {
       language, follows: follows && (decks.find((o) => o.id === follows)?.name ?? follows),
       words: saved.filter((s) => holds(decks, d, s.deck)).reduce((sum, s) => sum + s.words, 0),
       audio: goes.saved || (byDeck ? language : !d.builtIn) ? audio(d.id) : null,
-      voices: SOURCES[connection.type]!.voices !== undefined && [d, ...inside].some((o) => languagesOf(connection, o, mine.map((m) => m.language)).length > 0),
+      voices: !d.session && SOURCES[connection.type]!.voices !== undefined && [d, ...inside].some((o) => languagesOf(connection, o, mine.map((m) => m.language)).length > 0),
     };
   });
 }
@@ -101,7 +101,7 @@ export async function wordDeckChoices(userId: string, language: string): Promise
     const languages = deckMap(c.config);
     const wanted = deckFor(c, { language }), usual = deckThere(c, wanted, decks)?.id ?? wanted;
     const isOpen = (d: Deck) => { const as = deckLanguage(d, languages).language; return as === language || (as === null && c.type !== "anki" && !d.builtIn); };
-    const fits = decks.filter((d) => d.id === usual || isOpen(d));
+    const fits = decks.filter((d) => !d.session && (d.id === usual || isOpen(d)));
     // Zuke makes the deck for each language with its first word.
     if (!fits.some((d) => d.id === usual)) fits.push({ id: usual, name: usual, cards: 0, builtIn: false });
     const audio = await audioIn(c, decks);

@@ -6,7 +6,7 @@ import { available, body, finish, serve, standInFor } from "./helpers.mts";
 const { pool, query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { createConnection } = await import("../lib/connections");
-const { studyDue, studyFile, studyOver, studyRefs, studyTurn } = await import("../lib/study");
+const { studyBegin, studyDue, studyFile, studyMore, studyOver, studyRefs, studyTurn } = await import("../lib/study");
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 const request = (headers: Record<string, string> = {}) => new Request("http://zuke.test/", { headers });
@@ -124,6 +124,44 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
       assert.equal(await file("gone.png"), null);
     });
 
+    it("offers more than is due, without what would bring nothing", async () => {
+      says = { more: { session: false, cards: { new: 12, review: 0, all: 240, allNew: 12, allDue: 0, allReview: 228 }, days: { forgotten: { 1: 0, 3: 4, 7: 4, 30: 9 }, ahead: { 1: 0, 3: 0, 7: 0, 30: 0 }, preview: {} }, tags: ["n5"] } };
+      assert.deepEqual(await studyMore(me.id, id, "2"), {
+        app: "Anki", session: false, tags: ["n5"], ways: [
+          { id: "new", effect: "plans", portions: [5, 10, 12].map((n) => ({ amount: n, cards: n })) },
+          { id: "forgotten", effect: "keeps", portions: [{ amount: 3, cards: 4 }, { amount: 7, cards: 4 }, { amount: 30, cards: 9 }] },
+          { id: "all", effect: "keeps", portions: [20, 50, 100, 240].map((n) => ({ amount: n, cards: n })) },
+          { id: "allNew", effect: "plans", portions: [{ amount: 12, cards: 12 }] },
+          { id: "allReview", effect: "plans", portions: [20, 50, 100, 228].map((n) => ({ amount: n, cards: n })) },
+        ],
+      });
+      assert.deepEqual(asked[1], { action: "more", deck: "2", key: "a key" });
+      says = { more: { session: true } };
+      assert.deepEqual(await studyMore(me.id, id, "2"), { app: "Anki", session: true, ways: [], tags: [] });
+    });
+
+    it("gets cards ready, and says which deck they are in", async () => {
+      says = { deck: "9" };
+      assert.deepEqual(await studyBegin(me.id, id, { deck: "2", way: "all", amount: 50.2, tag: "n5", without: { x: 1 }, more: "x" }), { deck: "9" });
+      assert.deepEqual(asked[1], { action: "begin", deck: "2", way: "all", amount: 50, tag: "n5", without: "", key: "a key" });
+      await studyBegin(me.id, id, { deck: "9", way: "empty", amount: 1e9 });
+      assert.equal(asked.at(-1)!.amount, 9999);
+      const before = asked.length;
+      for (const way of ["constructor", "", undefined, 3]) await assert.rejects(studyBegin(me.id, id, { deck: "2", way }), /Choose what to study/);
+      await assert.rejects(studyBegin(me.id, id, { way: "all" }), /Choose a deck/);
+      await assert.rejects(studyBegin(other.id, id, { deck: "2", way: "all" }), /not connected/);
+      await assert.rejects(studyMore(other.id, id, "2"), /not connected/);
+      assert.equal(asked.length, before);
+      // An add-on from before that says only how it is.
+      says = {};
+      await assert.rejects(studyMore(me.id, id, "2"), /too old for custom\u00a0study/);
+      await assert.rejects(studyBegin(me.id, id, { deck: "2", way: "all" }), /too old for custom\u00a0study/);
+      says = { study: { ...study, session: true } };
+      assert.equal((await studyTurn(me, id, { deck: "9" })).more, "session");
+      says = { study };
+      assert.equal((await studyTurn(me, id, { deck: "2" })).more, "ways");
+    });
+
     it("has the answers read into the log soon after", async () => {
       await query("UPDATE connections SET last_polled_at = now()");
       const polled = async () => (await query<{ last_polled_at: Date | null }>("SELECT last_polled_at FROM connections"))[0]!.last_polled_at;
@@ -137,7 +175,7 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
   describe("in WaniKani", () => {
     type Seen = { host: string; path: string; body: string; auth?: string };
     const seen: Seen[] = [];
-    let level = 60, refuse = 0, id = "", restore = () => {};
+    let level = 60, refuse = 0, burned = 2, id = "", restore = () => {};
     const word = (n: number) => ({ id: n, data: { characters: `語${n}`, meanings: [{ meaning: "Other", primary: false, accepted_answer: true }, { meaning: `Word <${n}>`, primary: true, accepted_answer: true }, { meaning: "Wrong", primary: false, accepted_answer: false }], readings: [{ reading: "ご", primary: true, accepted_answer: true }], meaning_mnemonic: "A <radical>drop</radical> <img src=x>", reading_mnemonic: "go", pronunciation_audios: [{ url: "https://files.wanikani.com/a.mp3", content_type: "audio/mpeg" }] } });
     const radical = { id: 1, data: { characters: null, character_images: [{ url: "https://files.wanikani.com/r.svg", content_type: "image/svg+xml" }], meanings: [{ meaning: "Gun", primary: true, accepted_answer: true }], meaning_mnemonic: "" } };
     const posts = () => seen.filter((s) => s.path === "/v2/reviews").map((s) => JSON.parse(s.body).review);
@@ -149,6 +187,9 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
         if (path.startsWith("/v2/reviews") && req.method === "POST") return refuse ? { status: refuse, json: { error: "no" } } : { status: 201, json: {} };
         if (/^\/v2\/assignments\/\d+\/start$/.test(path) && req.method === "PUT") return refuse ? { status: refuse, json: { error: "no" } } : { json: {} };
         if (path.includes("immediately_available_for_lessons")) return { json: { pages: { next_url: null }, data: [[3, "vocabulary", "2026-01-01T10:00:05.1Z"], [2, "vocabulary", "2026-01-01T10:00:05.2Z"], [1, "radical", "2026-01-01T10:00:06Z"], [4, "kanji", ago(-90)]].map(([n, type, unlocked_at]) => ({ id: 200 + Number(n), data: { subject_id: n, subject_type: type, available_at: null, unlocked_at, hidden: false } })) } };
+        if (path.includes("burned=true")) return { json: { total_count: burned, pages: { next_url: null }, data: [2, 3].map((n) => ({ id: 400 + n, data: { subject_id: n, subject_type: "vocabulary", available_at: null, hidden: false } })) } };
+        if (path.includes("started=true")) return { json: { pages: { next_url: null }, data: [[2, 60], [3, 5 * 1440], [1, 90 * 1440]].map(([n, minutes]) => ({ id: 300 + n!, data: { subject_id: n, subject_type: "vocabulary", started_at: ago(minutes!), available_at: null, hidden: false } })) } };
+        if (path.startsWith("/v2/review_statistics")) return { json: { pages: { next_url: null }, data: [[1, 2, 1, 0, 9], [2, 3, 5, 0, 9], [3, 0, 9, 1, 1]].map(([n, meaning_incorrect, meaning_current_streak, reading_incorrect, reading_current_streak]) => ({ id: 500 + n!, data_updated_at: ago(60), data: { subject_id: n, subject_type: "vocabulary", meaning_incorrect, meaning_current_streak, reading_incorrect, reading_current_streak } })) } };
         if (path.startsWith("/v2/assignments")) return { json: { pages: { next_url: null }, data: [1, 2, 3].map((n) => ({ id: 100 + n, data: { subject_id: n, subject_type: n === 1 ? "radical" : "vocabulary", available_at: ago(60), hidden: false } })).concat([{ id: 199, data: { subject_id: 9, subject_type: "kanji", available_at: ago(-60), hidden: false } }]) } };
         if (path.startsWith("/v2/subjects")) return { json: { pages: { next_url: null }, data: [radical, word(2), word(3)] } };
         return { json: { pages: { next_url: null }, data: [] } };
@@ -246,6 +287,41 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
       assert.equal(turn.cards[0]!.id, "201");
     });
 
+    it("offers what WaniKani calls extra study, and keeps those answers to itself", async () => {
+      const { app, ways } = await studyMore(me.id, id, "reviews");
+      assert.equal(app, "WaniKani");
+      const all = (cards: number, days = [1, 3, 7, 30]) => days.map((amount) => ({ amount, cards }));
+      // Learned an hour, five days, and three months ago. Missed lately: only where the row of right answers is short.
+      assert.deepEqual(ways, [
+        { id: "lessons", effect: "none", portions: [...all(1, [1, 3]), ...all(2, [7, 30])] },
+        { id: "mistakes", effect: "none", portions: all(2) },
+        { id: "burned", effect: "none", portions: [{ amount: 2, cards: 2 }] },
+      ]);
+      const gets = seen.length;
+      await studyMore(me.id, id, "lessons");
+      assert.equal(seen.length, gets);
+
+      const { deck } = await studyBegin(me.id, id, { deck: "reviews", way: "mistakes", amount: 7 });
+      let turn = await go({ deck });
+      assert.deepEqual([turn.name, turn.due.review, turn.more, turn.practice, turn.cards.map((c) => c.id).sort()], ["Recent mistakes", 2, null, true, ["501", "503"]]);
+      const [first, second] = turn.cards;
+      // Not known, so it comes again after the others.
+      turn = await go({ deck, ...answering(turn, 1) });
+      assert.deepEqual([turn.counted, turn.due.review, turn.cards.map((c) => c.id)], [false, 2, [second!.id, first!.id]]);
+      while (turn.cards.length) turn = await go({ deck, ...answering(turn, turn.cards[0]!.answers.length) });
+      assert.deepEqual([turn.counted, turn.due.review], [true, 0]);
+      assert.deepEqual(seen.filter((s) => s.path === "/v2/reviews" || s.path.endsWith("/start")), []);
+    });
+
+    it("looks through a few levels of somebody who burned thousands", async () => {
+      burned = 6000;
+      try {
+        assert.deepEqual((await studyMore(me.id, id, "reviews")).ways.at(-1)!.portions.map((p) => p.amount), [20, 50, 100]);
+        await studyBegin(me.id, id, { deck: "reviews", way: "burned", amount: 20 });
+        assert.equal(/levels=([\d,]+)$/.exec(seen.at(-1)!.path)![1]!.split(",").length, 10);
+      } finally { burned = 2; }
+    });
+
     it("leaves out levels that need a subscription", async () => {
       level = 3;
       await go();
@@ -266,6 +342,81 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
       assert.ok(seen.every((s) => s.host === "files.wanikani.com" && s.auth === undefined));
       assert.equal((await studyFile(me.id, id, sound, request({ "if-none-match": `"${sound}"` })))!.status, 304);
       assert.equal(seen.length, 2);
+    });
+  });
+
+  describe("in jpdb", () => {
+    type Word = { spelling: string; card_state: string[] | null; due_at: number | null };
+    const inHours = (hours: number) => Math.round(Date.now() / 1000 + hours * 3600);
+    let words: Record<number, Word> = {}, id = "", restore = () => {};
+    const graded: [vid: number, grade: string][] = [];
+    before(async () => {
+      restore = await standInFor((_host, path, _req, text) => {
+        const sent = JSON.parse(text), what = path.replace("/api/v1/", "");
+        if (what === "list-user-decks") return { json: { decks: [[5, "Core", 6, false], [6, "Songs", 1, false], [1, "Never forget", 1, true]] } };
+        if (what === "deck/list-vocabulary") return { json: { vocabulary: ({ 5: [1, 2, 3, 4, 5, 6], 6: [7], 1: [8] } as Record<number, number[]>)[sent.id]!.map((v) => [v, v]) } };
+        if (what === "lookup-vocabulary") return { json: { vocabulary_info: sent.list.map(([v]: [number]) => sent.fields.map((f: string) => ({ vid: v, sid: v, reading: "", meanings: ["x"], ...words[v] } as Record<string, unknown>)[f])) } };
+        if (what === "review") { graded.push([sent.vid, sent.grade]); Object.assign(words[sent.vid]!, ["nothing", "something"].includes(sent.grade) ? { card_state: ["failed"], due_at: inHours(0.1) } : { card_state: ["known"], due_at: inHours(72) }); }
+        return { json: {} };
+      });
+    });
+    after(() => restore());
+    beforeEach(async () => {
+      const word = (spelling: string, card_state: string[] | null, due_at: number | null): Word => ({ spelling, card_state, due_at });
+      words = { 1: word("一", ["new"], null), 2: word("二", ["new"], null), 3: word("三", ["new", "locked"], null), 4: word("四", ["due"], inHours(-3)), 5: word("五", ["known"], inHours(40)), 6: word("六", ["failed"], inHours(2)), 7: word("七", ["known"], inHours(900)), 8: word("八", ["never-forget"], null) };
+      graded.length = 0;
+      id = await createConnection(me, { type: "jpdb", secret: "a key" });
+    });
+    const go = (deck: string, turn?: Awaited<ReturnType<typeof studyTurn>>, rating = 4) => studyTurn(me, id, { deck, ...(turn ? { answer: { card: turn.cards[0]!.id, stamp: turn.cards[0]!.stamp, rating } } : {}) });
+    const begin = async (way: string, amount = 0, deck = "5") => (await studyBegin(me.id, id, { deck, way, amount })).deck;
+
+    it("lists decks with nothing due as well, but not the ones for words it never asks about", async () => {
+      assert.deepEqual((await studyDue(me.id, id)).decks.map((d) => [d.name, d.new, d.learning, d.review]), [["Core", 0, 0, 1], ["Songs", 0, 0, 0]]);
+    });
+
+    it("offers new words, forgotten ones, and those of the next days", async () => {
+      const { app, ways } = await studyMore(me.id, id, "5");
+      assert.deepEqual([app, ways.map((w) => [w.id, w.effect, w.portions.map((p) => [p.amount, p.cards])])], ["jpdb", [
+        ["new", "plans", [[2, 2]]], ["forgotten", "plans", [[0, 1]]], ["ahead", "plans", [[1, 2], [3, 3], [7, 3], [30, 3]]],
+        ["all", "none", [[5, 5]]], ["allNew", "none", [[2, 2]]], ["allReview", "none", [[3, 3]]],
+      ]]);
+      assert.deepEqual((await studyMore(me.id, id, "6")).ways.map((w) => w.id), ["all", "allReview"]);
+      await assert.rejects(studyMore(me.id, id, "77"), /no longer on\u00a0jpdb/);
+      await assert.rejects(begin("ahead", 1, "6"), /no such cards/);
+    });
+
+    it("teaches as many new words as asked for, and says when a forgotten one comes back", async () => {
+      const deck = await begin("new", 2);
+      let turn = await go(deck);
+      assert.deepEqual([turn.name, turn.due, turn.more, turn.practice, turn.cards[0]!.kind], ["Core::More new cards", { new: 2, learning: 0, review: 0 }, null, undefined, "new"]);
+      const same = turn;
+      turn = await go(deck, turn, 1);
+      assert.deepEqual([turn.counted, turn.due.new, turn.later], [true, 1, null]);
+      // The same answer arriving again finds nothing.
+      assert.equal((await go(deck, same, 1)).counted, false);
+      turn = await go(deck, turn);
+      assert.deepEqual([turn.counted, turn.cards.length, turn.later?.cards], [true, 0, 1]);
+      assert.deepEqual(graded, [[1, "nothing"], [2, "okay"]]);
+    });
+
+    it("asks words of the next days in the order of their dates, and jpdb hears of each answer", async () => {
+      const deck = await begin("ahead", 3);
+      let turn = await go(deck);
+      while (turn.cards.length) turn = await go(deck, turn);
+      assert.deepEqual(graded, [[4, "okay"], [6, "okay"], [5, "okay"]]);
+      // Put together again after a restart, as an open page asks for it.
+      assert.equal((await go("allReview:20:5")).due.review, 3);
+    });
+
+    it("lets somebody look through words without jpdb hearing of it", async () => {
+      const deck = await begin("allReview", 20);
+      let turn = await go(deck);
+      assert.deepEqual([turn.practice, turn.cards.length, turn.due.review + turn.due.learning], [true, 2, 3]);
+      const [first] = turn.cards;
+      turn = await go(deck, turn, 2);
+      assert.deepEqual([turn.counted, turn.cards.some((c) => c.id === first!.id)], [false, false]);
+      for (let i = 0; i < 3; i++) turn = await go(deck, turn);
+      assert.deepEqual([turn.counted, turn.cards.length, graded], [true, 0, []]);
     });
   });
 });

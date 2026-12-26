@@ -55,6 +55,8 @@ export const ICON = {
   save: "M7 4h10a1 1 0 0 1 1 1v15l-6-4.4L6 20V5a1 1 0 0 1 1-1z",
   /** A card with lines of writing, for saved words. */
   deck: "M4.5 9.5h15v10h-15zM6.5 6.5h11M8.5 3.5h7",
+  /** More cards than there would be. */
+  moreCards: "M4.5 9.5h15v10h-15zM6.5 6.5h11M8.5 3.5h7M12 12v5M9.5 14.5h5",
   words: "M5 4.5h14v15H5zM8.5 9h7M8.5 12.5h7M8.5 16h4",
   /** The chapters of a book, one under another. */
   contents: "M4.5 6.5h.01M9 6.5h11M4.5 12h.01M9 12h11M4.5 17.5h.01M9 17.5h11",

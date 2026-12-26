@@ -3,7 +3,7 @@ import type { Connection } from "./types";
 
 export const WANIKANI = "https://api.wanikani.com/v2";
 
-export type Pages<T> = { pages: { next_url: string | null }; data: { id: number; data: T }[] };
+export type Pages<T> = { pages: { next_url: string | null }; data: { id: number; data_updated_at?: string; data: T }[] };
 
 /** Followed only within WaniKani, since the token goes along with it. */
 export const nextPage = (page: { pages: { next_url: string | null } }) => (page.pages.next_url?.startsWith(`${WANIKANI}/`) ? page.pages.next_url : null);

@@ -66,7 +66,12 @@ export async function readShelf(c: Connection): Promise<Shelf> {
   return { decks, words: await standings(c, [...new Set(decks.flatMap((d) => d.words))]) };
 }
 
-/** Never asked about, whatever its date says. New ones are left to jpdb, which knows how many somebody wants each day. */
-const LEFT_OUT = ["new", "redundant", "locked", "suspended", "blacklisted", "never-forget"];
-export const isDue = ({ states, due }: Standing, now: number) =>
-  states.length > 0 && !states.some((s) => LEFT_OUT.includes(s)) && (due === null ? states.includes("due") || states.includes("failed") : due <= now);
+/** Never asked about, whatever its date says. */
+const LEFT_OUT = ["redundant", "locked", "suspended", "blacklisted", "never-forget"];
+const isLeftOut = ({ states }: Standing) => states.some((s) => LEFT_OUT.includes(s));
+export const isNew = (word: Standing) => word.states.includes("new") && !isLeftOut(word);
+/** Comes up in reviews, today or some day. */
+export const isAsked = (word: Standing) => word.states.length > 0 && !word.states.includes("new") && !isLeftOut(word);
+/** New ones are left to jpdb, which knows how many somebody wants each day. */
+export const isDue = (word: Standing, now: number) =>
+  isAsked(word) && (word.due === null ? word.states.includes("due") || word.states.includes("failed") : word.due <= now);

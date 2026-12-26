@@ -33,7 +33,7 @@ import { finishSso, linkIdentity, readFlow, signInWithIdentity, SsoFailed, ssoCo
 import { isLook } from "@/lib/themes";
 import { isVessel } from "@/lib/vessels";
 import { PLAYED, seriesUsed, setCounting } from "@/lib/stats";
-import { studyDue, studyFile, studyOver, studyTurn } from "@/lib/study";
+import { studyBegin, studyDue, studyFile, studyMore, studyOver, studyTurn } from "@/lib/study";
 import { isTimezone, zonedTime } from "@/lib/time";
 import { furiganaOf } from "@/lib/furigana";
 import { whereSaid } from "@/lib/said";
@@ -309,6 +309,7 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
     }
     case "study":
       if (!id) return notFound();
+      if (action === "begin") return json(await studyBegin(user.id, id, body));
       if (action !== "over") return json(await studyTurn(user, id, body));
       await studyOver(user.id, id);
       return ok();
@@ -631,6 +632,7 @@ export async function GET(req: NextRequest, { params }: Context) {
       case "study":
         if (!route[1]) return notFound();
         if (!route[2]) return json(await studyDue(user.id, route[1]));
+        if (route[2] === "more") return json(await studyMore(user.id, route[1], search.get("deck") ?? ""));
         return (route[2] === "file" && (await studyFile(user.id, route[1], search.get("name") ?? "", req))) || notFound();
       case "series":
         return json(await seriesUsed(user.id));

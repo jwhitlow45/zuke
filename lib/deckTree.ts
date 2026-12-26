@@ -20,22 +20,4 @@ export function branches(names: string[]): Branch[] {
   });
 }
 
-export type DueDeck<T> = { deck: T; label: string; branch: Branch };
-
-/**
- * The decks with something to study. One that has nothing of its own beside a
- * single deck inside it is left out, since both would open the same cards. The
- * inner one then says where it is.
- */
-export function dueDecks<T extends { name: string; new: number; learning: number; review: number }>(decks: T[]): DueDeck<T>[] {
-  const inside = (deck: T, outer: T) => deck.name.startsWith(`${outer.name}::`);
-  const same = (a: T, b: T) => a.new === b.new && a.learning === b.learning && a.review === b.review;
-  const due = decks.filter((d) => d.new + d.learning + d.review > 0);
-  const shown = due.filter((d) => !due.some((o) => inside(o, d) && same(o, d)));
-  const labels = shown.map((d) => {
-    const around = shown.filter((o) => inside(d, o)).sort((a, b) => b.name.length - a.name.length)[0];
-    return d.name.slice(around ? around.name.length + 2 : 0).split("::").join(" \u203a ");
-  });
-  const names = shown.map((d) => shown.flatMap((o, i) => (o === d || inside(d, o) ? [labels[i]!] : [])).join("::"));
-  return branches(names).map((branch, i) => ({ deck: shown[i]!, label: labels[i]!, branch }));
-}
+export const leafOf = (name: string) => name.split("::").at(-1)!;

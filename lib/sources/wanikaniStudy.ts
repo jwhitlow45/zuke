@@ -1,16 +1,20 @@
 import { escapeHtml } from "../cards";
+import { DAYS, isWay, offer, ofCards, ofDays, WAYS, type WayId } from "../more";
 import { request, requestBytes } from "../net";
+import { shuffled } from "../shuffle";
 import { StudyProblem, type Connection, type Study, type StudyCard, type StudyStep, type StudyTurn } from "./types";
 import { get, headersFor, nextPage, WANIKANI, type Pages } from "./wanikaniApi";
 
 /**
- * Reviews and lessons of WaniKani, through its official API. It takes one
+ * Reviews and lessons of WaniKani, through its official API, and what it calls
+ * Extra Study, whose answers it does not take from anybody. It takes one
  * answer per request, and at most 60 requests a minute. Everything else is
  * therefore asked for in one go and kept: what is due for some minutes, and
  * what is on the cards for as long as Zuke runs, as WaniKani asks its apps to do.
  */
 
-type Assignment = { subject_id: number; subject_type: string; available_at: string | null; unlocked_at?: string | null; hidden: boolean };
+type Assignment = { subject_id: number; subject_type: string; available_at: string | null; unlocked_at?: string | null; started_at?: string | null; hidden: boolean };
+type Statistic = { subject_id: number; subject_type: string } & Record<`${"meaning" | "reading"}_${"incorrect" | "current_streak"}`, number>;
 type Subject = {
   characters: string | null;
   character_images?: { url: string; content_type: string }[];
@@ -48,15 +52,6 @@ async function levels(c: Connection): Promise<string> {
   return most >= ALL_LEVELS ? "" : `&levels=${Array.from({ length: most }, (_, i) => i + 1).join(",")}`;
 }
 
-function shuffled<T>(items: T[]): T[] {
-  const all = [...items];
-  for (let i = all.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [all[i], all[j]] = [all[j]!, all[i]!];
-  }
-  return all;
-}
-
 /** WaniKani teaches the parts of a kanji before it, and the kanji before the words. */
 const FIRST = ["radical", "kanji"];
 const order = (w: Waiting) => (FIRST.includes(w.type) ? FIRST.indexOf(w.type) : FIRST.length);
@@ -82,6 +77,65 @@ async function listOf(c: Connection, kind: Kind, how: keyof typeof LIST_LASTS): 
   const list = { at: now, secret: c.secret, waiting: kind === "lessons" ? waiting.sort(inOrder) : shuffled(waiting) };
   lists.set(key, list);
   return list.waiting;
+}
+
+/** What each kind of extra study can bring, as found for the whole month, with when it was learned or missed. */
+type Extra = { at: number; secret: string; learned: Waiting[]; missed: Waiting[]; burned: number };
+const extras = new Map<string, Extra>();
+type Sitting = { deck: string; secret: string; way: WayId; waiting: Waiting[] };
+/** Each connection has one at a time. */
+const sittings = new Map<string, Sitting>();
+const SITTING = /^(lessons|mistakes|burned):(\d+)$/;
+
+const DAY_MS = 86_400_000;
+/** Items on the way through these stages were learned not long ago. */
+const APPRENTICE = "1,2,3,4";
+
+async function pagesOf<T>(c: Connection, path: string, most = LONGEST_LIST): Promise<{ id: number; data: T; updated: string }[]> {
+  const found: { id: number; data: T; updated: string }[] = [];
+  let url: string | null = `${WANIKANI}/${path}`;
+  while (url && found.length < most) {
+    const page: Pages<T> = await get(c, url);
+    found.push(...page.data.map((d) => ({ id: d.id, data: d.data, updated: d.data_updated_at ?? "" })));
+    url = nextPage(page);
+  }
+  return found;
+}
+
+async function extrasOf(c: Connection): Promise<Extra> {
+  const kept = extras.get(c.id);
+  if (kept?.secret === c.secret && Date.now() - kept.at < LIST_LASTS.fresh) return kept;
+  const since = new Date(Date.now() - DAYS.at(-1)! * DAY_MS).toISOString(), open = await levels(c);
+  const started = await pagesOf<Assignment>(c, `assignments?srs_stages=${APPRENTICE}&started=true&hidden=false${open}`);
+  const answered = await pagesOf<Statistic>(c, `review_statistics?updated_after=${encodeURIComponent(since)}&percentages_less_than=100&hidden=false`);
+  const { total_count } = await get<{ total_count: number }>(c, `${WANIKANI}/assignments?burned=true&hidden=false${open}`);
+  // A mistake sets the row of right answers back, and the right one that ends the review starts it again.
+  const wrong = (s: Statistic, of: "meaning" | "reading") => s[`${of}_incorrect`] > 0 && s[`${of}_current_streak`] <= 1;
+  const found = {
+    at: Date.now(), secret: c.secret, burned: total_count,
+    learned: started.flatMap(({ id, data }) => (data.started_at && data.started_at >= since ? [{ id, subject: data.subject_id, type: data.subject_type, since: data.started_at }] : [])),
+    missed: answered.filter(({ data }) => wrong(data, "meaning") || wrong(data, "reading")).map(({ id, data, updated }) => ({ id, subject: data.subject_id, type: data.subject_type, since: updated })),
+  };
+  extras.set(c.id, found);
+  return found;
+}
+
+const within = (days: number) => ({ since }: Waiting) => Date.parse(since) >= Date.now() - days * DAY_MS;
+
+async function sit(c: Connection, deck: string): Promise<Sitting | null> {
+  const [, way, digits] = SITTING.exec(deck) ?? [];
+  if (!isWay(way)) return null;
+  const { learned, missed, burned } = await extrasOf(c), amount = Number(digits);
+  let waiting = way === "lessons" ? learned.filter(within(amount)) : missed.filter(within(amount));
+  if (way === "burned") {
+    // With thousands of them, a few levels are enough to pick from.
+    const some = burned > LONGEST_LIST ? shuffled(Array.from({ length: ALL_LEVELS }, (_, i) => i + 1)).slice(0, Math.ceil((ALL_LEVELS * LONGEST_LIST) / burned)) : [];
+    const items = await pagesOf<Assignment>(c, `assignments?burned=true&hidden=false${some.length ? `&levels=${some.join(",")}` : await levels(c)}`);
+    waiting = items.map(({ id, data }) => ({ id, subject: data.subject_id, type: data.subject_type, since: data.available_at ?? "burned" }));
+  }
+  const sitting = { deck, secret: c.secret, way, waiting: shuffled(waiting).slice(0, way === "burned" ? amount : undefined) };
+  sittings.set(c.id, sitting);
+  return sitting;
 }
 
 async function subjectOf(c: Connection, id: number, along: number[] = []): Promise<Subject | undefined> {
@@ -125,7 +179,7 @@ const ANSWERS = {
   meaning: [["Wrong", "forgot"], ["Right", "good"]],
 } as const;
 
-function drawCard(w: Waiting, s: Subject, lesson: boolean): StudyCard {
+function drawCard(w: Waiting, s: Subject, lesson: boolean, deck: string = NAMES[lesson ? "lessons" : "reviews"]): StudyCard {
   const picture = s.character_images?.some((i) => i.content_type === "image/svg+xml") ? `<img src="picture-${w.subject}" alt="">` : "";
   const text = s.characters ? escapeHtml(s.characters) : picture;
   const front = `<div class="kind">${KINDS[w.type] ?? ""}</div><div class="subject${(s.characters?.length ?? 0) > 5 ? " long" : ""}" lang="ja">${text}</div>`;
@@ -134,7 +188,7 @@ function drawCard(w: Waiting, s: Subject, lesson: boolean): StudyCard {
   const kind = readings[0]?.type ? READINGS[readings[0].type] : undefined;
   const asksReading = isRead(s) && !lesson;
   return {
-    id: String(w.id), stamp: w.since, kind: lesson ? "new" : "review", deck: NAMES[lesson ? "lessons" : "reviews"], css: CSS, number: 1, autoplay: true, replays: false, front,
+    id: String(w.id), stamp: w.since, kind: lesson ? "new" : "review", deck, css: CSS, number: 1, autoplay: true, replays: false, front,
     back: [
       front,
       `<div class="meaning">${first ?? ""}</div>`,
@@ -188,14 +242,32 @@ async function giveAnswer(c: Connection, kind: Kind, list: Waiting[], { card, st
   return send(c, list, one, { path: "reviews", method: "POST", body: { review: { assignment_id: one.id, ...mistakes(subject, rating) } }, permission: "create\u00a0reviews" });
 }
 
-async function turn(c: Connection, kind: Kind, list: Waiting[], counted: boolean): Promise<StudyTurn> {
-  const cards: StudyCard[] = [], lesson = kind === "lessons";
+async function draw(c: Connection, list: Waiting[], lesson: boolean, deck?: string): Promise<StudyCard[]> {
+  const cards: StudyCard[] = [];
   while (cards.length < 2 && list.length > cards.length) {
     const one = list[cards.length]!, subject = await subjectOf(c, one.subject, list.map((w) => w.subject));
-    if (subject) cards.push(drawCard(one, subject, lesson));
+    if (subject) cards.push(drawCard(one, subject, lesson, deck));
     else list.splice(cards.length, 1);
   }
-  return { name: NAMES[kind], cards, due: { new: lesson ? list.length : 0, learning: 0, review: lesson ? 0 : list.length }, later: null, undo: false, counted };
+  return cards;
+}
+
+async function turn(c: Connection, kind: Kind, list: Waiting[], counted: boolean): Promise<StudyTurn> {
+  const lesson = kind === "lessons", cards = await draw(c, list, lesson);
+  return { name: NAMES[kind], cards, due: { new: lesson ? list.length : 0, learning: 0, review: lesson ? 0 : list.length }, later: null, undo: false, counted, more: "ways" };
+}
+
+/** What was not known comes again after some others. All of it stays in here. */
+async function sittingTurn(c: Connection, { way, waiting }: Sitting, answer: StudyStep["answer"]): Promise<StudyTurn> {
+  const one = answer && waiting.find((w) => String(w.id) === answer.card), subject = one && (await subjectOf(c, one.subject));
+  let counted = false;
+  if (one && subject && waiting.includes(one)) {
+    waiting.splice(waiting.indexOf(one), 1);
+    counted = answer.rating >= ANSWERS[isRead(subject) ? "both" : "meaning"].length;
+    if (!counted) waiting.splice(AGAIN_AFTER, 0, one);
+  }
+  const cards = await draw(c, waiting, false, WAYS[way]);
+  return { name: WAYS[way], cards, due: { new: 0, learning: 0, review: waiting.length }, later: null, undo: false, counted, more: null, practice: true };
 }
 
 const FILE = /^(picture|sound)-(\d+)$/;
@@ -207,10 +279,23 @@ export const wanikaniStudy: Study = {
   },
 
   async turn(c, { deck, answer }) {
+    const open = sittings.get(c.id), sitting = open?.deck === deck && open.secret === c.secret ? open : await sit(c, deck);
+    if (sitting) return sittingTurn(c, sitting, answer);
     const kind = kindOf(deck), list = await listOf(c, kind, "kept");
     const counted = answer ? await giveAnswer(c, kind, list, answer) : false;
     // More can have become due since that list was made.
     return turn(c, kind, list.length ? list : await listOf(c, kind, "fresh"), counted);
+  },
+
+  async more(c) {
+    const { learned, missed, burned } = await extrasOf(c);
+    return offer([ofDays("lessons", (days) => learned.filter(within(days)).length, "none"), ofDays("mistakes", (days) => missed.filter(within(days)).length, "none"), ofCards("burned", burned, "none")]);
+  },
+
+  async begin(c, _deck, { way, amount }) {
+    const deck = `${way}:${amount}`, sitting = await sit(c, deck);
+    if (!sitting?.waiting.length) throw new StudyProblem("WaniKani has none of\u00a0those.");
+    return deck;
   },
 
   async file(c, name, had) {

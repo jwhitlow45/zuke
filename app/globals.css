@@ -263,7 +263,7 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 /* Not as "* + *": with that, anything that comes or goes anywhere on the page has everything after it styled again. */
 .panel > :where(:not(:first-child)) { border-top: 1px solid var(--line); }
 .panel > :not(.actions, .panel-line) { margin-block: 10px; }
-.panel > p:where(:not(:first-child)) { padding-top: 10px; margin-top: 0; }
+.panel > p:not(.actions):where(:not(:first-child)) { padding-top: 10px; margin-top: 0; }
 /* A name at one end and its value at the other, so everything on the panel shares the same two edges. */
 .panel-line { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 40px; color: inherit; font-size: 14px; text-decoration: none; }
 .panel-line > span:first-child { flex: none; }
@@ -320,7 +320,8 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 
 /* Phones first. The bottom bar becomes a top bar once there is room for one. */
 .shell { max-width: 1080px; margin: 0 auto; padding: 14px 14px calc(84px + var(--safe-bottom)); }
-.shell:has(> .beneath) { padding-bottom: 0; }
+/* What is as high as the window leaves the room below it by itself. */
+.shell:has(> .beneath, .study-pile, .book) { padding-bottom: 0; }
 .stage { padding-top: 0; }
 .topbar { display: none; }
 .tabbar {
@@ -848,6 +849,7 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(69px + ma
 /* Taller than it looks, to be easy to catch. */
 .grabber { height: 20px; touch-action: none; display: grid; place-items: center; }
 .grabber::before { content: ""; width: 40px; height: 5px; border-radius: 9px; background: var(--line-strong); }
+.sheet-title { min-height: 36px; font-size: 19px; outline: none; }
 .sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 0 16px calc(12px + var(--safe-bottom)); }
 .sheet .sheet-close { position: absolute; top: 20px; right: 16px; z-index: 2; background: var(--sunken); }
 /* A finger swipes the sheet away. The button is still there for a keyboard and a screen reader. */
@@ -1026,6 +1028,8 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
  * answers, and the card ends a little under it.
  */
 .study { --answers: 84px; --tuck: calc(var(--answers) + 32px); }
+/* Without a card the page is as long as what is on it. */
+.study:has(> section) { height: auto; }
 .study > section { flex: none; }
 /* Drawn a little together, so that the card has more of the screen. */
 .study-head { display: flex; align-items: center; gap: 2px; min-height: 40px; margin-block: -6px -7px; }
@@ -1063,18 +1067,15 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 }
 .study-done { display: grid; justify-items: center; gap: 6px; text-align: center; color: var(--muted); }
 .study-done > h2 { color: var(--text); font-size: 20px; margin-top: 6px; }
-.study-done > .action { margin-top: 6px; }
 .study-done .small-burst { top: 50%; left: calc(50% - 4px); width: 0; height: 0; scale: 1.1; }
 .study-keys { display: none; }
 .study-keys dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: center; font-size: 14px; }
 .study-keys dd { color: var(--muted); }
 .study-keys kbd { display: inline-block; min-width: 26px; padding: 2px 7px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 7px; background: var(--sunken); font: inherit; font-size: 13px; text-align: center; }
 .library-links { display: flex; flex: none; gap: 16px; }
-.decks-rest { padding: 10px 0 8px; color: var(--muted); font-size: 14px; }
 
 @media (max-width: 819px), (max-aspect-ratio: 999/1000) {
   .book { --below: calc(64px + var(--safe-bottom)); margin-inline: -14px; }
-  .shell:has(.book) { padding-bottom: 0; }
   .book-head { padding-inline: 14px; }
   .book-facts { padding-inline: var(--title-edge); }
   .book[data-kind="manga"] { --sheet: min(44dvh, 360px); }
@@ -1086,7 +1087,6 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 
 @media (min-width: 820px) {
   .shell { padding: 24px 32px 64px; }
-  .shell:has(> .beneath) { padding-bottom: 0; }
   .stage { padding-top: 0; padding-bottom: calc(24px + var(--safe-bottom)); }
   .columns { gap: 16px; }
   .song-fold { --above: 16px; }
@@ -1141,7 +1141,7 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
   .study > section, .study-pile { grid-area: card; align-self: stretch; }
   .study > section { align-self: start; }
   .study-bar { grid-area: bar; }
-  .study > .sheet, .study-keys { grid-area: beside; }
+  .study > :is(.sheet, section + section), .study-keys { grid-area: beside; }
   .study { --answers: auto; }
   .book[data-kind="manga"] { --border: 0; --round: 0px; }
   .sheet { position: relative; z-index: 0; height: auto; min-height: 0; border: 1px solid var(--line-strong); border-radius: 18px; box-shadow: none; animation: none; }

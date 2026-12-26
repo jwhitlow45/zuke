@@ -1,4 +1,5 @@
 import { plural } from "../format";
+import { offer, ofCards, ofDays, type WayId } from "../more";
 import { requestBytes, requestJson } from "../net";
 import { str, StudyProblem, type Connection, type Study, type StudyCard, type StudyDeck, type StudyTurn } from "./types";
 
@@ -90,12 +91,17 @@ export async function tellAnkiServer(c: Connection, action: AnkiAction, account:
 const ANSWERS = [["Again", "forgot"], ["Hard", "hard"], ["Good", "good"], ["Easy", "easy"]] as const;
 const NEEDS_ADDON = "This Anki has no Zuke add\u2011on, so its cards cannot be studied\u00a0here.";
 const NEEDS_UPDATE = "The Zuke add\u2011on in this Anki is too old to study its cards\u00a0here.";
+const NO_CUSTOM_STUDY = "The Zuke add\u2011on in this Anki is too old for custom\u00a0study.";
 
 /** Cards can hold whole articles, and there are two of them in an answer. */
 const LARGEST_CARDS = 8 * 1024 * 1024;
 
 type Dealt = Omit<StudyCard, "answers"> & { waits: string[] };
-type StudyReply = { error?: Trouble; syncing?: boolean; decks?: StudyDeck[]; study?: Omit<StudyTurn, "cards" | "due"> & { cards: Dealt[]; counts: StudyTurn["due"] } };
+type MoreReply = { session: true } | { session: false; cards: Partial<Record<WayId, number>>; days: Partial<Record<WayId, Record<string, number>>>; tags: string[] };
+type StudyReply = {
+  error?: Trouble; syncing?: boolean; decks?: StudyDeck[]; more?: MoreReply; deck?: string;
+  study?: Omit<StudyTurn, "cards" | "due" | "more"> & { cards: Dealt[]; counts: StudyTurn["due"]; session?: boolean };
+};
 
 async function askForCards(c: Connection, request: object): Promise<StudyReply> {
   const reply = await ask<StudyReply>(c, request, STUDY_MS, LARGEST_CARDS).catch((err: Error & { code?: string }) => {
@@ -118,8 +124,24 @@ export const ankiStudy: Study = {
   async turn(c, { deck, answer, undo }) {
     const { study } = await askForCards(c, { action: "study", deck, answer, undo });
     if (!study) throw new StudyProblem(NEEDS_UPDATE, true);
-    const { name, cards, counts, later, undo: canUndo, counted } = study;
-    return { name, cards: cards.map(({ waits, ...card }) => ({ ...card, answers: ANSWERS.map(([label, grade], i) => ({ label, grade, wait: unmarked(waits[i] ?? "") })) })), due: counts, later, undo: canUndo, counted };
+    const { name, cards, counts, later, undo: canUndo, counted, session } = study;
+    return { name, cards: cards.map(({ waits, ...card }) => ({ ...card, answers: ANSWERS.map(([label, grade], i) => ({ label, grade, wait: unmarked(waits[i] ?? "") })) })), due: counts, later, undo: canUndo, counted, more: session ? "session" : "ways" };
+  },
+
+  async more(c, deck) {
+    const { more } = await askForCards(c, { action: "more", deck });
+    if (!more) throw new StudyProblem(NO_CUSTOM_STUDY, true);
+    if (more.session) return { session: true, ways: [], tags: [] };
+    const { cards, days, tags } = more;
+    const perDay = (id: WayId, effect: "plans" | "keeps") => ofDays(id, (n) => days[id]?.[n] ?? 0, effect), perCard = (id: WayId, effect: "plans" | "keeps" = "plans") => ofCards(id, cards[id] ?? 0, effect);
+    // Anki plans a card anew only where that makes sense: not for one that is looked at ahead of its first time, or again right after.
+    return offer([perCard("new"), perCard("review"), perDay("forgotten", "keeps"), perDay("ahead", "plans"), perDay("preview", "keeps"), perCard("all", "keeps"), perCard("allNew"), perCard("allDue"), perCard("allReview")], tags);
+  },
+
+  async begin(c, deck, { way, amount, tag, without }) {
+    const reply = await askForCards(c, { action: "begin", deck, way, amount, tag, without });
+    if (!reply.deck) throw new StudyProblem(NO_CUSTOM_STUDY, true);
+    return reply.deck;
   },
 
   async file(c, name, had) {

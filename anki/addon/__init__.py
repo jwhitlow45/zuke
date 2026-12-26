@@ -24,6 +24,7 @@ from aqt.progress import ProgressDialog
 from aqt.qt import QApplication, QDialog, QMessageBox
 from aqt.utils import tr
 
+from .more import begin, more
 from .study import decks, study
 
 MINUTE = 60
@@ -193,14 +194,26 @@ def freshen():
         sync_soon()
 
 
-def one_step(request):
+def collection():
     if not mw.col:
         # For the moment it takes to put another collection in its place.
         raise LookupError("Anki is syncing. Try again in a moment.")
-    step = study(mw.col, request)
+    return mw.col
+
+
+def one_step(request):
+    step = study(collection(), request)
     if step["counted"] or request.get("undo"):
         Last.answered = time.monotonic()
     return step
+
+
+def begin_more(request):
+    tags = [[str(request[key])] if request.get(key) else [] for key in ("tag", "without")]
+    deck = begin(collection(), int(request["deck"]), str(request["way"]), int(request.get("amount") or 0), *tags)
+    # The answers that follow go in the same sync.
+    Last.answered = time.monotonic()
+    return str(deck)
 
 
 def picture_or_sound(name):
@@ -215,6 +228,10 @@ def answer(request):
     try:
         if action == "study":
             return {"zuke": 1, "study": on_main(lambda: one_step(request))}
+        if action == "more":
+            return {"zuke": 1, "more": on_main(lambda: more(collection(), int(request["deck"])))}
+        if action == "begin":
+            return {"zuke": 1, "deck": on_main(lambda: begin_more(request))}
         if action == "decks":
             # Before the sync, which would keep them waiting. Zuke asks again once it is over.
             found = on_main(lambda: decks(mw.col) if mw.col else [])
