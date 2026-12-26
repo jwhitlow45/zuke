@@ -15,7 +15,8 @@ import { Filling, Quiet } from "./Lively";
 import { nearestWord, pieces, read, useHeldPlace, useInView, useLookup, useParts, useSheetFrame, Words, type Picked, type PickInLine, type Source } from "./Lookup";
 import { Divider } from "./Divider";
 import { BigVideoIcon, FullScreenIcon, ScreenContext, SubtitlesIcon, onItsSide, typing, useBigVideo, useFullScreen, useSubtitlePrefs, type ScreenState } from "./Screen";
-import { closeCorner, useWhere } from "./Stage";
+import { SaveSheet, useKeeping, type Keep } from "./SaveTool";
+import { closeCorner, useTurn, useWhere } from "./Stage";
 import { Tool } from "./Tools";
 import { LettersIcon, TranscriptOptions, useAfterLine, useFurigana, useTextSize, useVeil } from "./TranscriptOptions";
 import { ShareRing, useVocabulary, VideoWords } from "./VideoWords";
@@ -168,7 +169,7 @@ export type Controls = {
   time?(): number | null;
 };
 
-export function Reader({ video, words: wordsOf, overlay, drawOver = true, about, options, onOptionsClose, lines, missing, note, automatic = false, language, position, playing, controls, jumps = true, cite, heard, corner, onReading }: {
+export function Reader({ video, words: wordsOf, overlay, drawOver = true, about, options, onOptionsClose, lines, missing, note, automatic = false, language, position, playing, controls, jumps = true, cite, heard, corner, keep, onReading }: {
   /** Left out for a song, which plays in an app of its own. */
   video?: ReactNode;
   /** The player's own buttons, drawn over the video. */
@@ -198,6 +199,8 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   words?: string;
   /** For the corner of other pages: what plays, the way back to it, and whether the system already shows it in a window. */
   corner: { title: string; href: string; elsewhere?: boolean };
+  /** Left out for a song, which is not kept. */
+  keep?: Keep;
   /** Told while a word or a menu is open, which something else should not take away. */
   onReading?: (reading: boolean) => void;
 }) {
@@ -207,7 +210,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   const list = useRef<HTMLUListElement>(null);
   const text = useTextSize();
   /** Which menu is open under the video. A word opened from the list of words goes over it, and closed, the list is there again. */
-  const [menu, setMenu] = useState<"options" | "words" | null>(null);
+  const [menu, setMenu] = useState<"options" | "words" | "keep" | null>(null);
   const wordsPlace = useRef({ top: 0, all: false });
   const wordsTall = useRef(false);
   const veiled = useVeil(lines);
@@ -219,9 +222,10 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   const goOn = useCallback(() => setAfter("continue"), [setAfter]);
 
   const screenFrame = useRef<HTMLDivElement>(null);
-  const { full: filled, toggle: toggleFull, exit: exitFull } = useFullScreen(screenFrame, !drawOver, showing);
+  const turn = useTurn(), waits = turn === "waits";
+  const { full: filled, toggle: toggleFull, exit: exitFull, drop: dropFull } = useFullScreen(screenFrame, !drawOver, showing, turn !== null);
   const full = showing ? filled : null;
-  useEffect(() => { if (!showing) exitFull(); }, [showing, exitFull]);
+  useEffect(() => { if (waits) dropFull(); else if (!showing) exitFull(); }, [showing, waits, exitFull, dropFull]);
 
   const vocabulary = useVocabulary(wordsOf, lines);
   const { hold: holdPlace, restore } = useHeldPlace(list, () => {
@@ -247,6 +251,13 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
     },
     onClose: () => { if (interrupted.current) controls.play(); },
   });
+
+  useEffect(() => {
+    if (!waits) return;
+    interrupted.current = false;
+    if (isOpen.current) close();
+    setMenu(null);
+  }, [waits, close, isOpen]);
 
   // Follows along, but holds still while a word is open or someone is reading ahead.
   const touched = useRef(0);
@@ -335,7 +346,11 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
     return () => document.removeEventListener("keydown", key);
   }, [showing, song, full, picked, close, exitFull, toggleFull, toggleSubtitles]);
 
-  const screenState: ScreenState = { full, toggle: toggleFull, lookingUp, subtitles: { ...subtitles, toggle: toggleSubtitles, cycleSize, available } };
+  const keeping = useKeeping(keep);
+  const screenState: ScreenState = {
+    full, toggle: toggleFull, lookingUp, subtitles: { ...subtitles, toggle: toggleSubtitles, cycleSize, available },
+    keeping: keep ? { kept: keeping.kept, open: menu === "keep", toggle: () => { if (menu === "options") onOptionsClose?.(); if (menu === "keep") return setMenu(null); if (picked) close(); void keeping.look().then(() => setMenu("keep")); } } : null,
+  };
 
   /** A sheet can cover all of the transcript, never the video. */
   const belowVideo = () => frame.current!.querySelector(song ? ".about" : ".screen")!.getBoundingClientRect().bottom + 8;
@@ -343,7 +358,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   useInView(list, picked ?? menu, (box) => box.querySelector<HTMLElement>(`[data-line="${picked?.line ?? current}"]`));
 
   const reading = Boolean(picked || menu);
-  useEffect(() => onReading?.(reading), [onReading, reading]);
+  useEffect(() => { onReading?.(reading); return () => onReading?.(false); }, [onReading, reading]);
 
   // Pressing play on the video itself means the same as closing.
   const stopped = useRef(true);
@@ -413,6 +428,11 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
               vocabulary={vocabulary} language={language} isSaved={isSaved} error={saveError} place={wordsPlace}
               onOpen={(w) => pick(w.spots[0]!, w.spots[1]!)} onSave={(w) => void saveFromList(w)}
             />
+          </BottomSheet>
+        )}
+        {!picked && menu === "keep" && (
+          <BottomSheet label="Save" about="keep" grows={{ top: belowVideo, anywhere: true }} onSlide={followSheet} onClose={() => setMenu(null)}>
+            {(leave) => <SaveSheet keep={keep!} keeping={keeping} leave={leave} />}
           </BottomSheet>
         )}
         {!picked && menu === "options" && (

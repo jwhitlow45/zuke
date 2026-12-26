@@ -6,7 +6,7 @@ import type { Counted } from "@/lib/entries";
 import { api, beacon, type ApiError } from "./api";
 import { isSameViewing, keepPlace, markOpen, placeIn, stillOpen } from "./places";
 import type { Controls } from "./Reader";
-import { holdPlayer, showInCorner, useWhere } from "./Stage";
+import { holdPlayer, showInCorner, useTurn, useWhere } from "./Stage";
 
 const REPORT_EVERY = 15;
 /** Shorter viewings are not logged. The server decides this too. */
@@ -16,6 +16,13 @@ export const KEEP_HIDDEN = 10 * 60_000;
 
 // randomUUID needs https, and this often runs on plain http at home.
 export const newSession = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+
+type Elsewhere = { position: number; at: number };
+/** Where a video was left. The more recent of the two places wins, with a minute of slack, because the server hears about the same viewing a little later and a little less exactly. */
+export function leftAt(id: string, elsewhere?: Elsewhere | null): number {
+  const left = placeIn(id);
+  return left && !(elsewhere && elsewhere.at > left.at + 60_000) ? left.position : (elsewhere?.position ?? 0);
+}
 
 const NOTHING = {
   session: "", started: 0, position: 0, played: 0, at: 0,
@@ -31,8 +38,8 @@ type Options = {
   href: string;
   /** Asked for by the link, in seconds. Zero means wherever it was left. */
   startAt: number;
-  /** Where another app left it. The more recent of the two places wins. */
-  elsewhere?: { position: number; at: number } | null;
+  /** Where another app left it. */
+  elsewhere?: Elsewhere | null;
   tracked: boolean;
   /** Which audio plays. Time with another one is another viewing. */
   audio?: string;
@@ -54,6 +61,8 @@ export function useViewing(options: Options) {
   const router = useRouter();
   const where = useWhere();
   const shown = where === "page", out = where === "away";
+  const waits = useRef(false);
+  waits.current = useTurn() === "waits";
   const viewing = useRef({ ...NOTHING });
   const live = useRef(false);
   const [playing, showPlaying] = useState(false);
@@ -71,9 +80,7 @@ export function useViewing(options: Options) {
     const left = placeIn(id);
     const { startAt, elsewhere, audio } = latest.current;
     const again = left && isSameViewing(left) && left.audio === audio;
-    // A minute of slack, because the server hears about the same viewing a little later and a little less exactly.
-    const known = left && !(elsewhere && elsewhere.at > left.at + 60_000) ? left.position : (elsewhere?.position ?? 0);
-    const position = startAt || known;
+    const position = startAt || leftAt(id, elsewhere);
     viewing.current = { session: again ? left.session : newSession(), started: again ? left.started : Date.now(), position, played: again ? left.played : 0, at: Date.now(), saved: 0, sent: position };
     setPosition(position);
     setSeconds(Math.floor(viewing.current.played));
@@ -123,6 +130,7 @@ export function useViewing(options: Options) {
   const setPlaying = useCallback((now: boolean) => {
     const v = viewing.current;
     if (now && !seen.current) {
+      if (waits.current) return latest.current.controls.pause();
       // Started just before the page was left, and only now ready to be heard on another one.
       if (Date.now() - hiddenAt.current < 10_000) {
         interrupted.current = true;
@@ -203,7 +211,8 @@ export function useViewing(options: Options) {
     return () => clearInterval(timer);
   }, [id, keep]);
 
-  useLayoutEffect(() => holdPlayer(options.controls), [options.controls]);
+  // Of several players in a playlist, the one whose turn it is.
+  useLayoutEffect(() => (out ? undefined : holdPlayer(options.controls)), [out, options.controls]);
   useEffect(() => { if (!shown) stillOpen(id); }, [shown, id]);
   useEffect(() => {
     if (out !== seen.current) return;

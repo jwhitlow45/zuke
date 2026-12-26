@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { inSystemWindow } from "./systemWindow";
 
+/** Safari, and every browser on an iPhone. */
+export const isApple = () => /apple/i.test(navigator.vendor);
 /** iPhones and iPads. Everywhere else a video is left alone, or cannot be helped this way. */
-export const isPhone = () => /apple/i.test(navigator.vendor) && navigator.maxTouchPoints > 1;
+export const isPhone = () => isApple() && navigator.maxTouchPoints > 1;
 /** iOS stops the video and says the page is hidden within moments of each other, in no fixed order. */
 const TOGETHER_MS = 1500;
 /** Shorter where nobody says whether it was a tap that stopped the video, because the phone may be locked right after one. */
@@ -61,12 +63,24 @@ export const screenOf = (video: RefObject<HTMLVideoElement | null>): Screen => (
  * tap only after it was loaded in one, so it is kept once that has happened.
  */
 let speaker: HTMLAudioElement | null = null;
+/** The same for videos from somebody's own servers, for a playlist to go on to one by itself. */
+let picture: HTMLVideoElement | null = null;
+/** An element for such a video. Only one of them plays in a playlist at a time. */
+export const elementFor = (inPlaylist: boolean) => (inPlaylist && isApple() ? (picture ??= document.createElement("video")) : document.createElement("video"));
+/** The sound went on to the next video of a playlist, which has a player of its own that has yet to take it over. */
+let handedOver: { at: number } | null = null;
 
 /** YouTube's player keeps the taps on it to itself, so any earlier tap in Zuke has to do, such as the one that opened the video. */
 export function unlockOnFirstTap() {
-  if (!isPhone()) return;
-  document.addEventListener("click", () => { if (!speaker) (speaker = new Audio()).load(); }, { capture: true, once: true });
+  if (!isApple()) return;
+  document.addEventListener("click", () => {
+    if (!speaker && isPhone()) (speaker = new Audio()).load();
+    if (!picture) (picture = document.createElement("video")).load();
+  }, { capture: true, once: true });
 }
+
+/** What comes after a sound: its address, the second it starts at, and whether it has a player of its own. */
+export type NextSound = { source: string; from: number; leaves: boolean };
 
 type Options = {
   /** The address of the stream from this second on, or null while there is none. */
@@ -74,8 +88,10 @@ type Options = {
   setPlaying: (playing: boolean) => void;
   /** Starts the video itself again. */
   resume: () => void;
-  /** At the end of the sound: goes on to what comes after it, and gives the address of that. Null when nothing does. */
-  next?: () => string | null;
+  /** At the end of the sound: goes on to what comes after it. Null when nothing does. */
+  next?: () => NextSound | null;
+  /** Back on the page after the sound had ended with nothing to go on to. */
+  ended?: () => void;
 };
 
 /**
@@ -103,11 +119,12 @@ export function useLockedSound(screen: Screen, options: Options) {
       for (const event of ["pause", "waiting", "error"]) el.addEventListener(event, says(false), { signal });
       el.addEventListener("ended", () => {
         if (!alone.current) return;
-        const source = latest.current.next?.();
-        if (!source) return latest.current.setPlaying(false);
+        const next = latest.current.next?.();
+        if (!next) return latest.current.setPlaying(false);
         // In this event, the last moment at which a locked iPhone lets another sound start.
-        alone.current = { at: 0 };
-        el.src = source;
+        alone.current = next.leaves ? null : { at: next.from };
+        handedOver = next.leaves ? { at: next.from } : null;
+        el.src = next.source;
         void el.play().catch(() => latest.current.setPlaying(false));
       }, { signal });
       // The stream names the second to start at, but Safari starts at the beginning of the piece that has it.
@@ -133,6 +150,14 @@ export function useLockedSound(screen: Screen, options: Options) {
       time: () => alone.current?.at ?? null,
       element: () => (alone.current ? speaker : null),
       begin,
+      /** Takes over what the player before this one started. */
+      adopt: () => {
+        if (!handedOver) return;
+        const el = player();
+        alone.current = handedOver;
+        handedOver = null;
+        latest.current.setPlaying(!el.paused);
+      },
       /** Playing again, by its own button. */
       started: () => { meant.current = false; },
       play: () => { meant.current = false; if (alone.current) void speaker!.play().catch(() => {}); else begin(); },
@@ -143,12 +168,12 @@ export function useLockedSound(screen: Screen, options: Options) {
       end: () => {
         const was = alone.current, el = speaker;
         if (!was || !el) return null;
-        const playing = !el.paused && !el.ended;
+        const playing = !el.paused && !el.ended, over = el.ended;
         alone.current = null;
         el.pause();
         el.removeAttribute("src");
         el.load();
-        return { at: was.at, playing };
+        return { at: was.at, playing, over };
       },
     };
   }, [screen]);
@@ -170,6 +195,7 @@ export function useLockedSound(screen: Screen, options: Options) {
       }
       const was = sound.end();
       if (!was) return;
+      if (was.over && latest.current.ended) return latest.current.ended();
       screen.go(was.at);
       if (was.playing) latest.current.resume();
       else latest.current.setPlaying(false);

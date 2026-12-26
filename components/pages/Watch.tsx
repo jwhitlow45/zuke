@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BookTile } from "@/lib/books";
 import type { Playable } from "@/lib/player";
-import type { OpenPlaylist, Saved } from "@/lib/saved";
+import type { Saved } from "@/lib/saved";
 import type { Song } from "@/lib/songs";
 import { plural } from "@/lib/format";
 import { languageName } from "@/lib/languages";
@@ -19,22 +19,22 @@ import { LyricsOptions } from "../LyricsOptions";
 import { MissingLyrics, type Changed } from "../PasteLyrics";
 import { putAway } from "../places";
 import { Reader } from "../Reader";
-import { SaveTool } from "../SaveTool";
-import { say } from "../say";
+import { SaveVideo } from "../SaveTool";
 import { Share, useShares } from "../shares";
 import { FullScreenButton } from "../Screen";
-import { clearStage, inCorner, useInCorner, useWhere } from "../Stage";
+import { clearStage, inCorner, useInCorner, useTurn, useWhere } from "../Stage";
 import { useShift } from "../Timing";
 import { ICON } from "../Icon";
 import { Action } from "../Tools";
 import { Card, Notice, PageTitle } from "../ui";
 import { useAction } from "../useAction";
-import { choose, forgetChoice, isChosen, usePlaylist } from "../usePlaylist";
+import { choose } from "../usePlaylist";
 import { isPhone, useLockedSound, useNowPlaying, type Screen } from "../useLockedSound";
 import { useViewing } from "../useViewing";
 import { ViewingStatus } from "../ViewingStatus";
 import { Books } from "./Books";
 import { Shelves } from "./Library";
+import type { InPlaylist } from "./Playing";
 import { SavedShelf } from "./Saved";
 import { SongPlaying } from "./Song";
 
@@ -71,74 +71,16 @@ const WITHHELD = [100, 101, 150];
 /** Seconds before the end at which the next video of a playlist is asked about, so that its transcript is there when it starts. */
 const AHEAD = 60;
 
-type PlaylistVideo = OpenPlaylist["list"]["videos"][number];
-/** `guessed` until the server has said more than what the playlist does. */
-type Playing = Playable & { guessed?: boolean };
+/** The videos whose sound the server has, for a phone that locks. */
+export const haveSound = new Set<string>();
+export const soundOf = (video: string, language: string, from: number) => `/api/youtube/${video}/sound.m3u8?${new URLSearchParams({ language, from: String(from) })}`;
 
-/**
- * The video that plays. In a playlist it goes on to the next one in place: a
- * phone lets a player start by itself only when somebody has started that same
- * player before, so everything around the video stays, and the player too.
- */
-function usePlaying(opened: Playable, list: string | null) {
-  const onPage = useWhere() === "page";
-  const [video, setVideo] = useState<Playing>(opened);
-  /** Those that are over with, which a page somebody goes back to may still ask for. */
-  const passed = useRef(new Set<string>());
-  const [asked, setAsked] = useState(opened);
-  if (asked !== opened) {
-    setAsked(opened);
-    if (opened.id === video.id || !passed.current.has(opened.id) || isChosen(opened.id)) setVideo(opened);
-  }
-  useEffect(() => forgetChoice(), [opened]);
-
-  const videos = usePlaylist(list).found?.list.videos;
-  const at = videos?.findIndex((v) => v.id === video.id) ?? -1;
-  const next = at < 0 ? undefined : videos![at + 1];
-
-  const known = useRef(new Map<string, Playable>());
-  const about = useCallback(async (id: string) => {
-    const before = known.current.get(id);
-    if (before) return before;
-    const { video: found } = await api<{ video: Playable | null }>(`youtube/${id}/about`);
-    if (found) known.current.set(id, found);
-    return found;
-  }, []);
-  const go = useCallback((to: PlaylistVideo) => {
-    passed.current.add(video.id);
-    passed.current.delete(to.id);
-    const found = known.current.get(to.id);
-    say(to.title);
-    if (found) return setVideo(found);
-    // The one before is the best guess at what else is in the same playlist.
-    setVideo({ ...video, id: to.id, title: to.title, channel: to.channel ?? "", seconds: to.seconds ?? 0, saved: false, guessed: true });
-    const settle = (known: Playable | null) => setVideo((now) => (now.id !== to.id ? now : known ?? { ...now, guessed: false }));
-    about(to.id).then(settle, () => settle(null));
-  }, [video, about]);
-
-  const href = `/watch?v=${video.id}${list ? `&list=${list}` : ""}`;
-  const router = useRouter();
-  const latest = useRef({ onPage, opened: opened.id, now: video.id, href });
-  latest.current = { onPage, opened: opened.id, now: video.id, href };
-  // For a reload, and for coming back from another page.
-  useEffect(() => {
-    if (!latest.current.onPage || video.id === latest.current.opened) return;
-    history.replaceState(null, "", latest.current.href);
-    document.title = `${video.title} \u00b7 Zuke`;
-  }, [video.id, video.title]);
-  // It went on while another page was open, and this one was gone back to. Next is getting the page anew then, and would
-  // load all of it from scratch, player and all, if the address changed without its knowledge.
-  useEffect(() => {
-    if (onPage && opened.id !== latest.current.now) router.replace(latest.current.href, { scroll: false });
-  }, [onPage, opened, router]);
-  return { video, next, go, about, href };
-}
-
-/** `list` is the playlist it was opened from. */
-export function Watch({ video: opened, list = null, startAt: openedAt, background }: { video: Playable; list?: string | null; startAt: number; background: boolean }) {
-  const { video, next, go, about, href } = usePlaying(opened, list);
+/** In a playlist, the player stays and `video` changes. */
+export function Watch({ video, startAt, background, inPlaylist }: { video: Playable & { guessed?: boolean }; startAt: number; background: boolean; inPlaylist?: InPlaylist }) {
   const { id: videoId, title, channel, language, music, tracked } = video;
-  const startAt = videoId === opened.id ? openedAt : 0;
+  const item = `youtube:${videoId}`, href = inPlaylist?.href ?? `/watch?v=${videoId}`, next = inPlaylist?.next;
+  const around = useRef(inPlaylist);
+  around.current = inPlaylist;
   const holder = useRef<HTMLDivElement>(null);
   const player = useRef<Player | null>(null);
   /** The video that belongs on the player, and the one it was last told of. */
@@ -171,9 +113,7 @@ export function Watch({ video: opened, list = null, startAt: openedAt, backgroun
     return landing.current ? to : at;
   };
 
-  /** The videos whose sound the server has, for a phone that locks. */
-  const [sounds, setSounds] = useState<string[]>([]);
-  const ready = sounds.includes(videoId);
+  const ready = haveSound.has(videoId);
   const [asked, setAsked] = useState({ video: videoId, times: 0 });
   const times = asked.video === videoId ? asked.times : 0;
   const has = useRef(false);
@@ -199,15 +139,10 @@ export function Watch({ video: opened, list = null, startAt: openedAt, backgroun
     },
     onStop: (then) => { stops.current = then; return () => { stops.current = () => {}; }; },
   }), []);
-  const soundOf = (video: string, from: number) => `/api/youtube/${video}/sound.m3u8?${new URLSearchParams({ language, from: String(from) })}`;
   const sound = useLockedSound(screen, {
-    source: (from) => (has.current ? soundOf(videoId, from) : null),
+    source: (from) => (has.current ? soundOf(videoId, language, from) : null),
     setPlaying: (playing) => setHeard.current(playing), resume: () => start.current(),
-    next: () => {
-      if (!next || !sounds.includes(next.id)) return null;
-      go(next);
-      return soundOf(next.id, 0);
-    },
+    next: () => inPlaylist?.nextSound() ?? null, ended: inPlaylist && (() => inPlaylist.onOver(item)),
   });
   const controls = useMemo(() => {
     const play = () => {
@@ -253,50 +188,48 @@ export function Watch({ video: opened, list = null, startAt: openedAt, backgroun
     if (!background || ready || !playing || times >= ASK_AT_MOST || !isPhone()) return;
     const timer = setTimeout(() => {
       const ask = (times: number) => setAsked({ video: videoId, times });
-      api<{ ready: boolean }>(`youtube/${videoId}/ready?language=${language}`).then((r) => (r.ready ? setSounds((all) => [...all, videoId]) : ask(ASK_AT_MOST)), () => ask(times + 1));
+      api<{ ready: boolean }>(`youtube/${videoId}/ready?language=${language}`).then((r) => { if (r.ready) haveSound.add(videoId); ask(ASK_AT_MOST); }, () => ask(times + 1));
     }, times ? ASK_AGAIN_MS * 2 ** (times - 1) : SETTLED_MS);
     return () => clearTimeout(timer);
   }, [background, ready, playing, times, videoId, language]);
   const open = useWhere() !== "away";
   useNowPlaying(open && ready, { title, artist: channel, picture: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` }, { play: controls.play, pause: controls.pause, to: controls.go, time: controls.time });
 
-  /** The video that is over, or that turned out not to play. */
-  const [over, setOver] = useState<string | null>(null);
+  const ending = playing && next !== undefined && video.seconds > AHEAD && position > video.seconds - AHEAD;
+  useEffect(() => { if (ending) around.current?.onEnding(ready); }, [ending, next?.item, ready]);
   /** The one that started by itself, after another. */
   const byItself = useRef<string | null>(null);
-  /** Whether a word or a menu is open, which the next video should not take away. */
-  const [reading, setReading] = useState(false);
-  useEffect(() => {
-    if (over !== videoId || !next || reading) return;
-    byItself.current = next.id;
-    go(next);
-  }, [over, videoId, next, reading, go]);
-  const ending = playing && next !== undefined && video.seconds > AHEAD && position > video.seconds - AHEAD;
-  /** The video that was got ready, so that a pause near the end does not ask for it all again. */
-  const prepared = useRef<string | null>(null);
-  useEffect(() => {
-    const what = `${next?.id} ${ready}`;
-    if (!ending || !next || prepared.current === what) return;
-    prepared.current = what;
-    about(next.id).then((v) => {
-      if (!v) return;
-      void api(`transcript?video=${v.id}&language=${v.language}`).catch(() => {});
-      if (ready) void api<{ ready: boolean }>(`youtube/${v.id}/ready?language=${language}`).then((r) => { if (r.ready) setSounds((all) => [...all, v.id]); }, () => {});
-    }, () => {});
-  }, [ending, next, about, ready, language]);
 
+  /** Whether it is this one that starts by itself. Asked once, so that it does not start again later. */
+  const startsNow = useCallback(() => {
+    const starts = around.current?.starts;
+    if (!starts?.current || starts.current !== `youtube:${wanted.current}`) return false;
+    starts.current = null;
+    byItself.current = wanted.current;
+    return true;
+  }, []);
+
+  const waits = useTurn() === "waits";
   /** Brings the player to the video that belongs on it. Not while the sound plays alone, which it could cut short. */
   const show = useCallback(() => {
-    if (told.current === wanted.current || !player.current?.loadVideoById || sound.element()) return;
-    const plays = byItself.current === wanted.current || controls.wanted();
+    if (waits || !player.current?.loadVideoById || sound.element()) return;
+    const starts = startsNow();
+    if (told.current === wanted.current) { if (starts) controls.play(); return; }
+    const plays = starts || controls.wanted();
     const what = { videoId: told.current = wanted.current, startSeconds: Math.floor(place()) };
     landing.current = null;
     starting.current = plays;
     if (plays) player.current.loadVideoById(what);
     else player.current.cueVideoById!(what);
-  }, [sound, controls, place]);
+  }, [waits, sound, controls, place, startsNow]);
+  const latestShow = useRef(show);
+  latestShow.current = show;
   // After the viewing has found the place of this one.
-  useEffect(show, [videoId, show]);
+  useEffect(() => {
+    if (!waits) sound.adopt();
+    if (sound.element()) startsNow();
+    show();
+  }, [videoId, waits, sound, show, startsNow]);
 
   useEffect(() => {
     let gone = false;
@@ -312,7 +245,7 @@ export function Watch({ video: opened, list = null, startAt: openedAt, backgroun
           playerVars: { playsinline: 1, rel: 0, cc_load_policy: 0, fs: 0, origin: location.origin, start: Math.floor(place()) || undefined },
           events: {
             // A line tapped while the player was loading, or another video.
-            onReady: () => { if (told.current !== wanted.current) show(); else if (starting.current) controls.seek(place()); },
+            onReady: () => { if (told.current !== wanted.current) latestShow.current(); else if (startsNow() || starting.current) controls.seek(place()); },
             onStateChange: (e: { data: number }) => {
               if ([ENDED, PLAYING, PAUSED].includes(e.data)) starting.current = false;
               if (e.data === PLAYING) {
@@ -323,12 +256,12 @@ export function Watch({ video: opened, list = null, startAt: openedAt, backgroun
               if (sound.element()) return;
               setHeard.current(e.data === PLAYING);
               if (e.data === PAUSED) stops.current();
-              if (e.data === ENDED || e.data === PLAYING) setOver(e.data === ENDED ? told.current : null);
+              if (e.data === ENDED || e.data === PLAYING) around.current?.onOver(e.data === ENDED ? `youtube:${told.current}` : null);
             },
             onError: (e: { data: number }) => {
               const withheld = WITHHELD.includes(e.data);
               fail(withheld ? "The owner of this video does not allow it to play on other sites. Watch it on YouTube and log the link instead." : "YouTube could not play this video.");
-              if (withheld && byItself.current === told.current) setOver(told.current);
+              if (withheld && byItself.current === told.current) around.current?.onOver(`youtube:${told.current}`);
             },
           },
         });
@@ -336,7 +269,7 @@ export function Watch({ video: opened, list = null, startAt: openedAt, backgroun
       (err: Error) => fail(err.message),
     );
     return () => { gone = true; player.current?.destroy(); player.current = null; };
-  }, [place, controls, sound, show]);
+  }, [place, controls, sound, startsNow]);
 
   useEffect(() => {
     setMatching(false);
@@ -365,10 +298,10 @@ export function Watch({ video: opened, list = null, startAt: openedAt, backgroun
         <>
           {problem && <div style={{ marginBottom: 10 }}><Notice tone="error">{problem} <Link href={`/log?url=${encodeURIComponent(`https://youtu.be/${videoId}`)}`}>Log it</Link></Notice></div>}
           <div style={{ display: "flex", alignItems: "center" }}>
-            <Back href={list ? `/watch?list=${list}` : "/watch"} />
+            <Back href={inPlaylist?.back ?? "/watch"} />
             <h1 className="clamp" title={title} style={{ fontSize: 17, overflowWrap: "anywhere", flex: 1 }}>{title}</h1>
-            {next && <Action after={ICON.forward} title={next.title} onClick={() => go(next)} style={{ marginLeft: 12 }}>Next</Action>}
-            <SaveTool key={videoId} item={`youtube:${videoId}`} saved={video.saved} title={title} series={channel} seconds={video.seconds} />
+            {next && <Action after={ICON.forward} title={next.title} onClick={inPlaylist!.onNext} style={{ marginLeft: 12 }}>Next</Action>}
+            <SaveVideo />
             <FullScreenButton />
           </div>
           <div className="under-title">
@@ -382,7 +315,7 @@ export function Watch({ video: opened, list = null, startAt: openedAt, backgroun
       note={transcript?.automatic ? "Automatic" : !transcript?.origin ? undefined : timed ? "Lyrics" : "Lyrics without\u00a0times"} automatic={transcript?.automatic}
       words={textLanguage === "ja" ? `video=${videoId}` : undefined}
       options={(takesLyrics || transcript?.origin) && <LyricsOptions key={videoId} of={of} language={language} transcript={transcript ?? null} onChange={changed} shift={shift} onShift={changeShift} matching={matching} onMatch={setMatching} hint={"Play the video, and tap each line's time as it\u00a0starts."} />}
-      onOptionsClose={() => setMatching(false)} onReading={setReading}
+      onOptionsClose={() => setMatching(false)} onReading={inPlaylist?.onReading} keep={{ item, title, by: channel, seconds: video.seconds, kept: video.kept }}
       language={textLanguage} position={position} playing={playing} controls={controls} cite={cite} heard={heard} corner={{ title, href }}
     />
   );
@@ -416,7 +349,7 @@ export function WatchList({ song, saved, recent, books, words, cards, libraries,
             const opens = page?.startsWith("/watch?") ? page : null;
             if (!opens && (link || !libraries)) throw new Error("Paste a link to a YouTube video or\u00a0playlist.");
             const video = opens && new URLSearchParams(opens.slice("/watch".length)).get("v");
-            if (video) choose(video);
+            if (video) choose(`youtube:${video}`);
             router.push(opens ?? `/watch?q=${encodeURIComponent(text.trim())}`);
           }); }}>
             <div style={{ display: "flex", gap: 8 }}>

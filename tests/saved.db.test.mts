@@ -7,7 +7,8 @@ import { available, finish } from "./helpers.mts";
 
 const { one, pool, query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
-const { isSaved, keptPlaylist, openPlaylist, save, savedOf, unsave } = await import("../lib/saved");
+const { isSaved, save, savedOf, unsave } = await import("../lib/saved");
+const { keptPlaylist, openPlaylist } = await import("../lib/playlists");
 
 describe("what somebody saves", { skip: !available && "no Postgres on localhost:5433" }, () => {
   const path = process.env.PATH;
@@ -37,13 +38,13 @@ describe("what somebody saves", { skip: !available && "no Postgres on localhost:
   const id = (n: number) => String(n).padStart(11, "v"), list = (letter: string) => `PL${letter.repeat(16)}`;
 
   it("keeps videos from YouTube and from a server, the newest first", async () => {
-    await save(me, { item: `youtube:${id(1)}`, title: "動画", series: "Someone", seconds: 61.4 });
-    await save(me, { item: `media:${plex}:42`, title: "S1E1 First", series: "A show", seconds: 1400 });
+    await save(me, { item: `youtube:${id(1)}`, title: "動画", by: "Someone", seconds: 61.4 });
+    await save(me, { item: `media:${plex}:42`, title: "S1E1 First", by: "A show", seconds: 1400 });
     assert.deepEqual((await savedOf(me)).videos, [
-      { item: `media:${plex}:42`, title: "S1E1 First", series: "A show", seconds: 1400 },
-      { item: `youtube:${id(1)}`, title: "動画", series: "Someone", seconds: 61 },
+      { item: `media:${plex}:42`, title: "S1E1 First", by: "A show", seconds: 1400 },
+      { item: `youtube:${id(1)}`, title: "動画", by: "Someone", seconds: 61 },
     ]);
-    assert.deepEqual(await savedOf(other), { playlists: [], videos: [] });
+    assert.deepEqual(await savedOf(other), { mine: [], lists: [], videos: [] });
     assert.equal(await isSaved(me, `youtube:${id(1)}`), true);
     assert.equal(await isSaved(other, `youtube:${id(1)}`), false);
   });
@@ -51,14 +52,14 @@ describe("what somebody saves", { skip: !available && "no Postgres on localhost:
   it("saves a video once, and lets go of it", async () => {
     await save(me, { item: `youtube:${id(1)}`, title: "A new title" });
     const { videos } = await savedOf(me);
-    assert.deepEqual(videos.filter((v) => v.item === `youtube:${id(1)}`), [{ item: `youtube:${id(1)}`, title: "A new title", series: null, seconds: null }]);
+    assert.deepEqual(videos.filter((v) => v.item === `youtube:${id(1)}`), [{ item: `youtube:${id(1)}`, title: "A new title", by: null, seconds: null }]);
     assert.equal(await unsave(other, `youtube:${id(1)}`), false);
     assert.equal(await unsave(me, `youtube:${id(1)}`), true);
     assert.equal(await isSaved(me, `youtube:${id(1)}`), false);
   });
 
   it("refuses what is no video, and what is on somebody else's server", async () => {
-    for (const item of ["", "youtube:short", "https://example.com", `media:${plex}`, "playlist:'; DROP"]) await assert.rejects(save(me, { item, title: "x" }), /cannot be saved|not a playlist/);
+    for (const item of ["", "youtube:short", "https://example.com", `media:${plex}`, "playlist:'; DROP"]) await assert.rejects(save(me, { item, title: "x" }), /cannot be saved/);
     await assert.rejects(save(other, { item: `media:${plex}:42`, title: "x" }), /not on one of your servers/);
   });
 
@@ -72,9 +73,9 @@ describe("what somebody saves", { skip: !available && "no Postgres on localhost:
     await holding("List", [{ id: id(1), title: "One", duration: 100, channel: "Someone else" }, { id: id(2), title: "[Private video]" }, { id: id(3), title: "Three" }, { id: id(1), title: "One", duration: 100 }]);
     await query("INSERT INTO entries (user_id, language, category, title, source, occurred_at, seconds, media_ref) SELECT $1, 'ja', 'watching', 'One', 'player', now(), 40, $2 FROM generate_series(1, 2)", [me, { youtube: id(1) }]);
     const before = await times();
-    const { list: found, watched, saved, since } = await openPlaylist(me, list("a"));
-    assert.deepEqual(found, { id: list("a"), title: "List", channel: "Someone", videos: [{ id: id(1), title: "One", channel: "Someone else", seconds: 100 }, { id: id(3), title: "Three", channel: null, seconds: null }] });
-    assert.deepEqual([Object.keys(watched), watched[id(1)]!.seconds, saved, since], [[id(1)], 80, false, null]);
+    const { watched, kept, since, ...found } = await openPlaylist(me, list("a"));
+    assert.deepEqual(found, { id: list("a"), title: "List", by: "Someone", mine: false, parts: [{ item: `youtube:${id(1)}`, title: "One", by: "Someone else", seconds: 100 }, { item: `youtube:${id(3)}`, title: "Three", by: null, seconds: null }] });
+    assert.deepEqual([Object.keys(watched), watched[`youtube:${id(1)}`]!.seconds, kept, since], [[`youtube:${id(1)}`], 80, false, null]);
     assert.deepEqual((await openPlaylist(other, list("a"))).watched, {});
     assert.equal(await times() - before, 1, "asked YouTube once for both");
     assert.equal(await keptPlaylist(me, list("a")), null);
@@ -83,16 +84,16 @@ describe("what somebody saves", { skip: !available && "no Postgres on localhost:
   it("still opens a saved playlist when YouTube does not answer", async () => {
     await holding("Kept", [{ id: id(5), title: "Five", duration: 50 }]);
     await save(me, { item: `playlist:${list("b")}` });
-    assert.deepEqual((await savedOf(me)).playlists, [{ id: list("b"), title: "Kept", channel: "Someone", count: 1, first: id(5) }]);
-    assert.equal((await openPlaylist(me, list("b"))).saved, true);
+    assert.deepEqual((await savedOf(me)).lists, [{ item: `playlist:${list("b")}`, title: "Kept", by: "Someone", count: 1, first: `youtube:${id(5)}` }]);
+    assert.equal((await openPlaylist(me, list("b"))).kept, true);
     // As after the server was started again, when it remembers no playlist.
     await query("INSERT INTO saved (user_id, item, title, videos, looked_at) SELECT user_id, $2, title, videos, '2026-01-02' FROM saved WHERE user_id = $1 AND item = $3", [me, `playlist:${list("c")}`, `playlist:${list("b")}`]);
     await refusing();
     const old = await openPlaylist(me, list("c"));
-    assert.deepEqual([old.list.title, old.list.videos.length, old.saved, new Date(old.since!).getUTCFullYear()], ["Kept", 1, true, 2026]);
+    assert.deepEqual([old.title, old.parts.length, old.kept, new Date(old.since!).getUTCFullYear()], ["Kept", 1, true, 2026]);
     await assert.rejects(openPlaylist(me, list("d")), /takes this server for a bot/);
     await holding("Grown", [{ id: id(5), title: "Five" }, { id: id(6), title: "Six" }]);
     assert.equal((await openPlaylist(me, list("c"))).since, null);
-    assert.equal((await savedOf(me)).playlists.find((p) => p.id === list("c"))!.count, 2);
+    assert.equal((await savedOf(me)).lists.find((p) => p.item === `playlist:${list("c")}`)!.count, 2);
   });
 });

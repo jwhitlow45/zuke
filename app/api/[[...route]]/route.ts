@@ -23,7 +23,7 @@ import { readNetflixCsv, readSpotify, readTakeout, readZukeCsv, toCsv, unpack } 
 import { hasDictionary, languageName, normalizeLanguage } from "@/lib/languages";
 import { explainError } from "@/lib/net";
 import { lookupLink } from "@/lib/links";
-import { applySubtitles, browse, joinStream, mediaTranscript, picture, resetSubtitles, shiftSubtitles, startStream, streamPart, subtitleChoices } from "@/lib/media";
+import { applySubtitles, browse, joinStream, mediaTranscript, picture, resetSubtitles, shiftSubtitles, startStream, streamPart, subtitleChoices, viewing } from "@/lib/media";
 import { placeOf, type Origin } from "@/lib/places";
 import { openVideo, recordWatching } from "@/lib/player";
 import { isAnkiAction } from "@/lib/sources/ankiServer";
@@ -37,7 +37,8 @@ import { studyBegin, studyDue, studyFile, studyMore, studyOver, studyTurn } from
 import { isTimezone, zonedTime } from "@/lib/time";
 import { furiganaOf } from "@/lib/furigana";
 import { whereSaid } from "@/lib/said";
-import { openPlaylist, save, unsave } from "@/lib/saved";
+import { isKept, save, unsave } from "@/lib/saved";
+import { addTo, createPlaylist, deletePlaylist, findToAdd, lookInside, openPlaylist, orderPlaylist, renamePlaylist, takeFrom, whereIs } from "@/lib/playlists";
 import { sayKnown, vocabulary } from "@/lib/vocabulary";
 import { sharesOf } from "@/lib/wanted";
 import { jump, pasteLyrics, resetLyrics, shiftLyrics, songLyrics, songNow, songPlaying, videoTranscript, type Sung } from "@/lib/songs";
@@ -279,6 +280,10 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       return ok();
     case "saved":
       await save(user.id, body);
+      return ok();
+    case "playlists":
+      if (!id) return json(await createPlaylist(user.id, body));
+      await addTo(user.id, id, body);
       return ok();
     case "shares":
       return json({ shares: await sharesOf(user, body.videos, body.soon) });
@@ -675,11 +680,15 @@ export async function GET(req: NextRequest, { params }: Context) {
         return notFound();
       case "subtitles":
         return json({ files: await fromOutside(subtitleChoices(user, search.get("c") ?? "", search.get("id") ?? "")) });
+      case "playlists":
+        if (route[1] === "with") return json(await whereIs(user.id, search.get("item") ?? ""));
+        if (route[1] === "find") return json(await fromOutside(findToAdd(user, (search.get("q") ?? "").trim().slice(0, 500))));
+        if (route[1] === "inside") return json(await fromOutside(lookInside(user.id, search.get("item") ?? "")));
+        return json(await fromOutside(openPlaylist(user.id, route[1] ?? "")));
       case "library":
         return json({ shelves: await browse(user.id, (search.get("q") ?? "").trim().slice(0, 100)) });
       case "youtube": {
         const [, video = "", what, piece] = route, language = search.get("language") ?? "";
-        if (video === "playlist") return json(await fromOutside(openPlaylist(user.id, what ?? "")));
         if (what === "about") return json(await openVideo(user, video));
         if (what === "ready") return json(await fromOutside(prepareSound(video, language)));
         if (what === "sound.m3u8") return fromOutside(soundPlaylist(video, language, Number(search.get("from"))));
@@ -688,6 +697,7 @@ export async function GET(req: NextRequest, { params }: Context) {
       }
       case "media": {
         const [, connection = "", what, ...rest] = route;
+        if (what === "about") return json({ viewing: await fromOutside(viewing(user, connection, rest[0] ?? "")), kept: await isKept(user.id, `media:${connection}:${rest[0] ?? ""}`) });
         if (what === "image") return picture(user, connection, rest[0] ?? "", rest[1] ?? "", req);
         if (what === "play") return startStream(user, connection, rest[0] ?? "", search);
         if (what === "join") return joinStream(user, connection, search);
@@ -775,6 +785,11 @@ export async function PATCH(req: NextRequest, context: Context) {
       await updateConnection(user, id, body);
       return ok();
     }
+    if (area === "playlists") {
+      if (body.name !== undefined) await renamePlaylist(user.id, id, body.name);
+      if (body.items !== undefined) await orderPlaylist(user.id, id, body.items);
+      return ok();
+    }
     if (area === "rules") return (await changeRule(user.id, id, body.choice, user.languages.map((l) => l.language))) ? ok() : notFound();
     if (area === "books") {
       const language = normalizeLanguage(String(body.language ?? ""));
@@ -800,7 +815,7 @@ export async function PATCH(req: NextRequest, context: Context) {
 }
 
 export async function DELETE(req: NextRequest, context: Context) {
-  return change(req, context, async ([area, id], user) => {
+  return change(req, context, async ([area, id, inside], user) => {
     if (!id) return notFound();
     switch (area) {
       case "entries":
@@ -822,6 +837,10 @@ export async function DELETE(req: NextRequest, context: Context) {
         return (await deleteBook(user.id, id)) ? ok() : notFound();
       case "saved":
         await unsave(user.id, id);
+        return ok();
+      // What is gone already is as somebody wants it.
+      case "playlists":
+        await (inside === undefined ? deletePlaylist(user.id, id) : takeFrom(user.id, id, inside));
         return ok();
       case "users": {
         requireAdmin(user);

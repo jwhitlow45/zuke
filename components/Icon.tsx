@@ -46,6 +46,8 @@ export const ICON = {
   song: "M9 17.5V6l10-2v11.5M9 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 15.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z",
   plus: "M12 5v14M5 12h14",
   minus: "M5 12h14",
+  /** A row that can be pulled to another place. */
+  grip: "M5 9h14M5 15h14",
   /** The same screen with lines of text as the player's subtitles button, so the two read as related. */
   subtitles: "M6 5h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3zM7 12h3M13 12h4M7 15.5h6M15.5 15.5H17",
   /** A marker over a line, for whether a saved word is highlighted. Struck through while it is not. */

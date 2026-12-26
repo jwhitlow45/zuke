@@ -1,0 +1,226 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import type { ListVideo } from "@/lib/blocks";
+import type { Viewing } from "@/lib/media";
+import type { Playable } from "@/lib/player";
+import { api, type ApiError } from "../api";
+import { addressOf } from "../items";
+import { say } from "../say";
+import { carryFull, leaveRooted } from "../Screen";
+import { Turn, useWhere } from "../Stage";
+import { choiceOf, forgetChoice, usePlaylist, videosOf } from "../usePlaylist";
+import type { NextSound } from "../useLockedSound";
+import { leftAt, newSession } from "../useViewing";
+import { audioOf, lastPlace, LibraryWatch, soundOfStream, stopStream, streamOf } from "./Library";
+import { haveSound, soundOf, Watch } from "./Watch";
+
+/** A video with all that its player needs. */
+export type Known = { item: string } & (
+  /** `guessed` until the server has said more than what the playlist does. */
+  | { video: Playable & { guessed?: boolean } }
+  | { connection: string; viewing: Viewing; kept: boolean }
+);
+
+/** What the playlist around a video tells its player, and is told by it. */
+export type InPlaylist = {
+  href: string; back: string;
+  next: ListVideo | undefined;
+  /** Somebody asks for the next one. */
+  onNext: () => void;
+  /** This one is over, or cannot be played. Null once it plays again. */
+  onOver: (item: string | null) => void;
+  /** This one is about to be over. `locks` is whether its sound goes on while the phone is locked, so that the next one has to as well. */
+  onEnding: (locks: boolean) => void;
+  /** Whether a word or a menu is open, which the next video should not take away. */
+  onReading: (reading: boolean) => void;
+  /** The video that starts by itself, until it has. */
+  starts: RefObject<string | null>;
+  /** Goes on to the next one with only its sound. */
+  nextSound: () => NextSound | null;
+  /** The stream whose sound plays already, for the video that it is of. */
+  handed: RefObject<string | null>;
+};
+
+type Sound = { source: string; from: number; stream?: string };
+/** The one after this, as far as it has been got ready. */
+type Ahead = { item: string; soundAsked: boolean; sound: Sound | null };
+
+const YOUTUBE = "youtube:";
+const isYouTube = (item: string) => item.startsWith(YOUTUBE);
+/** Null for YouTube. */
+const serverOf = (item: string) => (isYouTube(item) ? null : item.split(":")[1]!);
+/** A server that failed this often in a row is not asked for the rest of its videos. */
+const ENOUGH = 2;
+
+/** Asks for the sound of a video ahead of its turn, since a locked phone can only go on with what is there. */
+async function soundAhead(v: Known, background: boolean): Promise<Sound | null> {
+  if ("video" in v) {
+    const { id, language } = v.video;
+    if (!background || !(await api<{ ready: boolean }>(`youtube/${id}/ready?language=${language}`)).ready) return null;
+    haveSound.add(id);
+    const from = leftAt(id);
+    return { source: soundOf(id, language, from), from };
+  }
+  const { connection, viewing } = v, stream = newSession();
+  const from = leftAt(`${connection}:${viewing.item.id}`, lastPlace(viewing));
+  await api(streamOf(connection, viewing.item.id, { stream, audio: viewing.audio[audioOf(connection, viewing)]!.id, hevc: true, exact: true })).catch((err: ApiError) => { if (err.status !== 200) throw err; });
+  return { source: soundOfStream(connection, stream, from), from, stream };
+}
+
+/** Has a server stop with a stream that nobody is going to watch. */
+function dropStream(ahead: Ahead | null) {
+  const [, connection, item] = ahead?.item.split(":") ?? [], stream = ahead?.sound?.stream;
+  if (stream) stopStream(connection!, item!, stream);
+}
+
+const wordsOf = (v: Known) => ("video" in v ? `video=${v.video.id}&language=${v.video.language}` : `c=${v.connection}&id=${v.viewing.item.id}&language=${v.viewing.audio[audioOf(v.connection, v.viewing)]!.language}`);
+
+/**
+ * The video of a playlist that plays now. It goes on to the next one in place:
+ * a phone lets a player start by itself only when somebody has started that
+ * same player before. So YouTube's stays for the next video of its own, also
+ * while one from somewhere else has its turn.
+ */
+export function Playing({ opened, list, startAt, background }: { opened: Known; list: string; startAt: number; background: boolean }) {
+  const onPage = useWhere() === "page";
+  const [now, setNow] = useState<Known>(opened);
+  /** Those that are over with, which a page somebody goes back to may still ask for. */
+  const passed = useRef(new Set<string>());
+  const [asked, setAsked] = useState(opened);
+  if (asked !== opened) {
+    setAsked(opened);
+    if (opened.item === now.item || !passed.current.has(opened.item) || choiceOf(opened.item)) setNow(opened);
+  }
+  const starts = useRef<string | null>(null), handed = useRef<string | null>(null);
+  /** Where this one is among all of them, which its name alone does not say when it is in there twice. */
+  const place = useRef(choiceOf(opened.item)?.at ?? -1);
+  // Before the player looks.
+  useLayoutEffect(() => {
+    const choice = choiceOf(opened.item);
+    if (choice?.plays) starts.current = opened.item;
+    if (choice?.at !== undefined) place.current = choice.at;
+    forgetChoice();
+  }, [opened]);
+
+  const { found, again } = usePlaylist(list);
+  const first = useRef(true);
+  // It may have been changed on its own page meanwhile.
+  useEffect(() => { if (first.current) first.current = false; else again(); }, [opened, again]);
+  const videos = found ? videosOf(found.parts) : [];
+  const at = videos[place.current]?.item === now.item ? place.current : videos.findIndex((v) => v.item === now.item);
+  if (at >= 0) place.current = at;
+  const after = (at: number) => videos.slice(at + 1).filter((v) => !v.again);
+  // Once it is taken out while it plays, what came after it is in its place.
+  const [next] = at >= 0 ? after(at) : place.current >= 0 ? after(place.current - 1) : [];
+
+  const known = useRef(new Map<string, Known>());
+  const about = useCallback(async (item: string): Promise<Known | null> => {
+    const before = known.current.get(item);
+    if (before) return before;
+    const [, id = "", inner = ""] = item.split(":");
+    let answer: Known;
+    if (isYouTube(item)) {
+      const { video } = await api<{ video: Playable | null }>(`youtube/${id}/about`);
+      if (!video) return null;
+      answer = { item, video };
+    } else answer = { item, connection: id, ...(await api<{ viewing: Viewing; kept: boolean }>(`media/${id}/about/${encodeURIComponent(inner)}`)) };
+    known.current.set(item, answer);
+    return answer;
+  }, []);
+
+  const [over, setOver] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
+  const ahead = useRef<Ahead | null>(null);
+  /** What it is on the way to, while the server still has to say what that is. */
+  const going = useRef<string | null>(null);
+  const router = useRouter();
+
+  const show = (v: Known) => {
+    going.current = null;
+    known.current.delete(v.item);
+    passed.current.add(now.item);
+    passed.current.delete(v.item);
+    starts.current = v.item;
+    if (!("video" in v && "video" in now)) carryFull();
+    setOver(null);
+    setNow(v);
+  };
+  const go = (to: ListVideo, how: "asked" | "itself", failed: Record<string, number> = {}) => {
+    going.current = to.item;
+    dropStream(ahead.current);
+    ahead.current = null;
+    const found = known.current.get(to.item);
+    if (found) { say(to.title); return show(found); }
+    if (isYouTube(to.item)) {
+      // The one before is the best guess at what else is in the same playlist.
+      const like = "video" in now ? now.video : { language: now.viewing.audio[now.viewing.chosen]!.language, music: false, tracked: true };
+      say(to.title);
+      show({ item: to.item, video: { ...like, id: to.item.slice(YOUTUBE.length), title: to.title, channel: to.by ?? "", seconds: to.seconds ?? 0, kept: false, guessed: true } });
+      const settle = (v: Known | null) => { known.current.delete(to.item); setNow((is) => (is.item !== to.item || !("video" in is) ? is : v ?? { ...is, video: { ...is.video, guessed: false } })); };
+      about(to.item).then(settle, () => settle(null));
+      return;
+    }
+    about(to.item).then((v) => { if (!v || going.current !== to.item) return; say(to.title); show(v); }, () => {
+      if (going.current !== to.item) return;
+      // Its own page says what is wrong.
+      if (how === "asked") return router.push(addressOf(to.item, list)!);
+      const server = serverOf(to.item)!, count = { ...failed, [server]: (failed[server] ?? 0) + 1 };
+      const rest = after(videos.findIndex((v) => v.item === to.item)).find((v) => (count[serverOf(v.item) ?? ""] ?? 0) < ENOUGH);
+      if (rest) go(rest, how, count);
+    });
+  };
+  useEffect(() => { if (over === now.item && next && !reading) go(next, "itself"); }, [over, now.item, next?.item, reading]);
+
+  const prepare = (locks: boolean) => {
+    if (!next) return;
+    if (ahead.current?.item !== next.item) {
+      dropStream(ahead.current);
+      ahead.current = { item: next.item, soundAsked: false, sound: null };
+      about(next.item).then((v) => (v ? api(`transcript?${wordsOf(v)}`) : null)).catch(() => {});
+    }
+    const it = ahead.current;
+    if (!locks || it.soundAsked) return;
+    it.soundAsked = true;
+    about(next.item).then((v) => (v ? soundAhead(v, background) : null)).then((sound) => { it.sound = sound; if (ahead.current !== it) dropStream(it); }, () => {});
+  };
+  const nextSound = (): NextSound | null => {
+    const it = ahead.current;
+    if (!next || !it?.sound || it.item !== next.item || !known.current.has(next.item)) return null;
+    handed.current = it.sound.stream ?? null;
+    ahead.current = null;
+    go(next, "itself");
+    return { ...it.sound, leaves: !("video" in now && isYouTube(next.item)) };
+  };
+  useEffect(() => () => { dropStream(ahead.current); leaveRooted(); }, []);
+
+  const href = addressOf(now.item, list)!, title = "video" in now ? now.video.title : now.viewing.item.title;
+  const latest = useRef({ onPage, opened: opened.item, now: now.item, href });
+  latest.current = { onPage, opened: opened.item, now: now.item, href };
+  // For a reload, and for coming back from another page.
+  useEffect(() => {
+    if (!latest.current.onPage || now.item === latest.current.opened) return;
+    history.replaceState(null, "", latest.current.href);
+    document.title = `${title} \u00b7 Zuke`;
+  }, [now.item, title]);
+  // It went on while another page was open, and this one was gone back to. Next is getting the page anew then, and would
+  // load all of it from scratch, player and all, if the address changed without its knowledge.
+  useEffect(() => {
+    if (onPage && opened.item !== latest.current.now) router.replace(latest.current.href, { scroll: false });
+  }, [onPage, opened, router]);
+
+  const youtube = useRef<Playable | null>(null);
+  if ("video" in now) youtube.current = now.video;
+  const inPlaylist: InPlaylist = {
+    href, back: `/watch?list=${list}`, next, starts, handed, nextSound,
+    onNext: () => { if (next) go(next, "asked"); }, onOver: setOver, onEnding: prepare, onReading: setReading,
+  };
+  const from = now.item === opened.item ? startAt : 0;
+  return (
+    <>
+      {youtube.current && <Turn on={"video" in now}><Watch video={youtube.current} startAt={from} background={background} inPlaylist={inPlaylist} /></Turn>}
+      {"viewing" in now && <Turn on><LibraryWatch key={now.item} connection={now.connection} viewing={now.viewing} kept={now.kept} startAt={from} inPlaylist={inPlaylist} /></Turn>}
+    </>
+  );
+}

@@ -612,7 +612,7 @@ ALTER TABLE word_deliveries ADD COLUMN IF NOT EXISTS with_form BOOLEAN;
 -- Videos and YouTube playlists somebody keeps on the Library page.
 CREATE TABLE IF NOT EXISTS saved (
   user_id       UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  -- youtube:<video>, media:<connection>:<item>, or playlist:<YouTube's id>
+  -- As lib/blocks.ts names them.
   item          TEXT        NOT NULL,
   -- The server a video is on. Without it there is nothing left to open.
   connection_id UUID        REFERENCES connections(id) ON DELETE CASCADE,
@@ -625,6 +625,30 @@ CREATE TABLE IF NOT EXISTS saved (
   looked_at     TIMESTAMPTZ,
   saved_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, item)
+);
+
+-- Playlists made in Zuke, of videos from anywhere.
+CREATE TABLE IF NOT EXISTS playlists (
+  id         UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id    UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name       TEXT        NOT NULL,
+  changed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS playlists_user ON playlists (user_id);
+
+CREATE TABLE IF NOT EXISTS playlist_items (
+  playlist_id   UUID        NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+  -- As lib/blocks.ts names them. One that holds several videos stays one item, so that it can be moved and taken out again as a whole.
+  item          TEXT        NOT NULL,
+  position      INTEGER     NOT NULL,
+  connection_id UUID        REFERENCES connections(id) ON DELETE CASCADE,
+  title         TEXT        NOT NULL,
+  series        TEXT,
+  seconds       INTEGER,
+  -- What was in one that holds several when it was last looked at. Null for a single video.
+  videos        JSONB,
+  looked_at     TIMESTAMPTZ,
+  PRIMARY KEY (playlist_id, item)
 );
 
 -- ------------------------------------------------- voice recordings on cards

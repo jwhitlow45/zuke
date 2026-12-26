@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { Episodes, LibraryWatch } from "@/components/pages/Library";
+import { Playing } from "@/components/pages/Playing";
 import { Playlist } from "@/components/pages/Playlist";
 import { Unanswered } from "@/components/pages/Unanswered";
 import { SongReader } from "@/components/pages/Song";
@@ -14,12 +15,13 @@ import { one, query } from "@/lib/db";
 import { episodes as episodesOf, listLibraries, viewing as viewingOf } from "@/lib/media";
 import { explainError } from "@/lib/net";
 import { openVideo } from "@/lib/player";
-import { isSaved, keptPlaylist, savedOf } from "@/lib/saved";
+import { isPlaylist, keptPlaylist } from "@/lib/playlists";
+import { isKept, keptAs, savedOf } from "@/lib/saved";
 import { currentUser, requireUser } from "@/lib/session";
 import { songById as songOf, songPlaying } from "@/lib/songs";
 import { studyRefs } from "@/lib/study";
 import type { User } from "@/lib/auth";
-import { PLAYLIST_ID, pageForLink, startSeconds } from "@/lib/youtubeIds";
+import { pageForLink, startSeconds } from "@/lib/youtubeIds";
 import { youtubeBackground } from "@/lib/youtubeSound";
 import { readParams } from "@/lib/params";
 
@@ -59,7 +61,7 @@ export async function generateMetadata({ searchParams }: Props) {
     // One that follows what plays goes on to other songs.
     if (s) return now === "1" ? "Lyrics" : (await songById(user.id, s))?.title;
     if (v) return (await videoById(user, v)).video?.title;
-    return list && ((await playlist(user.id, list))?.list.title ?? "Playlist");
+    return list && ((await playlist(user.id, list))?.title ?? "Playlist");
   };
   // What went wrong is said on the page.
   return { title: (await named().catch(() => null)) || "Library" };
@@ -68,23 +70,28 @@ export async function generateMetadata({ searchParams }: Props) {
 export default async function Page({ searchParams }: Props) {
   const search = await readParams(searchParams);
   const { v: id, t, url, c, id: item, show, q, s, now } = search;
-  const list = search.list && PLAYLIST_ID.test(search.list) ? search.list : null;
+  const list = search.list && isPlaylist(search.list) ? search.list : null;
+  const back = list ? `/watch?list=${list}` : "/watch";
   // For phone shortcuts and scripts, which have a link and not an id.
   const linked = typeof url === "string" ? pageForLink(url) : null;
   const user = await requireUser({ returnTo: linked ?? `/watch?${new URLSearchParams(KNOWN.flatMap((key) => (typeof search[key] === "string" ? [[key, search[key]]] : [])))}` });
   if (linked) redirect(linked);
   if (c && (item || show)) {
     try {
-      if (show) return <Pane user={user}><Episodes connection={c} items={await episodes(user.id, c, show)} /></Pane>;
+      if (show) return <Pane user={user}><Episodes connection={c} show={show} items={await episodes(user.id, c, show)} kept={await isKept(user.id, `show:${c}:${show}`)} /></Pane>;
+      const opened = { connection: c, viewing: await viewing(user, c, item!), kept: await isKept(user.id, `media:${c}:${item}`) };
       return (
         <Pane user={user} beneath={<WatchList {...await listed(user)} search="" />}>
-          <OnStage id={`${c}:${item}`}><LibraryWatch connection={c} viewing={await viewing(user, c, item!)} saved={await isSaved(user.id, `media:${c}:${item}`)} startAt={startSeconds(t)} /></OnStage>
+          {list
+            ? <OnStage id={`list:${list}`}><Playing opened={{ item: `media:${c}:${item}`, ...opened }} list={list} startAt={startSeconds(t)} background={youtubeBackground()} /></OnStage>
+            : <OnStage id={`${c}:${item}`}><LibraryWatch {...opened} startAt={startSeconds(t)} /></OnStage>}
         </Pane>
       );
     } catch (err) {
+      const name = show ? `show:${c}:${show}` : `media:${c}:${item}`, kept = await keptAs(user.id, name);
       return (
         <Pane user={user}>
-          <PageTitle back="/watch" aside={item && (await isSaved(user.id, `media:${c}:${item}`)) && <SaveTool item={`media:${c}:${item}`} saved />}>Library</PageTitle>
+          <PageTitle back={back} aside={kept && <SaveTool item={name} {...kept} kept />}>Library</PageTitle>
           <Card><Empty>This could not be opened. {explainError(err)}</Empty></Card>
         </Pane>
       );
@@ -106,10 +113,10 @@ export default async function Page({ searchParams }: Props) {
   const { video, refused } = await videoById(user, id);
   if (!video) {
     // One that is gone for good can still be taken off the Library page.
-    const saved = await isSaved(user.id, `youtube:${id}`);
+    const kept = await keptAs(user.id, `youtube:${id}`);
     return (
       <Pane user={user}>
-        <PageTitle back={list ? `/watch?list=${list}` : "/watch"} aside={saved && <SaveTool item={`youtube:${id}`} saved />}>Library</PageTitle>
+        <PageTitle back={back} aside={kept && <SaveTool item={`youtube:${id}`} {...kept} kept />}>Library</PageTitle>
         <Card>{refused ? <Unanswered key={id} /> : <Empty>YouTube has no details for that video. It may be private or{"\u00a0"}removed.</Empty>}</Card>
       </Pane>
     );
@@ -117,9 +124,9 @@ export default async function Page({ searchParams }: Props) {
   return (
     <Pane user={user} beneath={<WatchList {...await listed(user)} search="" />}>
       {/* One stage for all of a playlist, so that going on with the next video keeps the player. */}
-      <OnStage id={list ? `list:${list}` : video.id}>
-        <Watch video={video} list={list} startAt={startSeconds(t)} background={youtubeBackground()} />
-      </OnStage>
+      {list
+        ? <OnStage id={`list:${list}`}><Playing opened={{ item: `youtube:${id}`, video }} list={list} startAt={startSeconds(t)} background={youtubeBackground()} /></OnStage>
+        : <OnStage id={video.id}><Watch video={video} startAt={startSeconds(t)} background={youtubeBackground()} /></OnStage>}
     </Pane>
   );
 }

@@ -34,6 +34,8 @@ type Metadata = {
   duration?: number;
   viewedAt?: number;
   viewOffset?: number;
+  /** How many videos are in a playlist. */
+  leafCount?: number;
   viewCount?: number;
   lastViewedAt?: number;
   Genre?: Tag[];
@@ -45,6 +47,7 @@ type Metadata = {
 type Container = { MediaContainer: { machineIdentifier?: string; generalDecisionCode?: number; generalDecisionText?: string; Metadata?: Metadata[]; Account?: { id: number; name: string }[]; Directory?: { title: string; type: string }[]; Hub?: { type: string; Metadata?: Metadata[] }[] } };
 
 const PLAYER = "zuke";
+const PLAYABLE = ["episode", "movie", "clip"];
 const headers = (c: Connection) => ({ Accept: "application/json", "X-Plex-Token": c.secret, "X-Plex-Client-Identifier": PLAYER, "X-Plex-Product": "Zuke", "X-Plex-Device-Name": "Zuke", "X-Plex-Platform": "Safari" });
 const address = (c: Connection, path: string) => join(str(c.config, "url"), path);
 const get = (c: Connection, path: string) => requestJson<Container>(address(c, path), { allowPrivate: c.allow_private, headers: headers(c) });
@@ -173,6 +176,12 @@ const library: Library = {
   },
   async episodes(c, showId) {
     return ((await get(c, `/library/metadata/${numeric(showId)}/allLeaves`)).MediaContainer.Metadata ?? []).map(libraryItem);
+  },
+  async playlists(c) {
+    return ((await get(c, "/playlists?playlistType=video")).MediaContainer.Metadata ?? []).map((m) => ({ id: String(m.ratingKey), title: m.title, count: m.leafCount ?? 0 }));
+  },
+  async playlist(c, id) {
+    return ((await get(c, `/playlists/${numeric(id)}/items`)).MediaContainer.Metadata ?? []).filter((m) => PLAYABLE.includes(m.type)).map(libraryItem);
   },
   async video(c, id) {
     const item = (await get(c, `/library/metadata/${numeric(id)}`)).MediaContainer.Metadata?.[0];

@@ -51,7 +51,12 @@ export function BottomSheet({ label, about, modal, grows, onSlide, onClose, chil
   useEffect(() => {
     const el = sheet.current!, from = pressedOrFocused();
     if (from && !el.contains(from) && focusMatters()) opener.current = from;
-    if (dialog.current) { if (!dialog.current.open) dialog.current.showModal(); }
+    if (dialog.current) {
+      if (dialog.current.open) return;
+      dialog.current.showModal();
+      // The browser has given the first button the focus, which Safari draws a ring around even after a tap.
+      if (!byKeys()) focusOn(document.activeElement as HTMLElement | null);
+    }
     // Without anything pressed, it was still open when somebody came back to the page.
     else if (from) focusOn(byKeys() ? el.querySelector<HTMLElement>(":scope > .sheet-close") : el);
   }, [about]);

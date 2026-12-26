@@ -596,12 +596,17 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
 .screen-video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
 /* YouTube puts an inline frame here, which would leave a strip of black under the picture for the line it sits on. */
 .screen-video > iframe { display: block; }
+.screen-video > video { display: block; width: 100%; height: 100%; background: #000; object-fit: contain; }
+/* The players of a playlist with videos from several sites. The one that waits for its turn stays built. */
+.turn { display: contents; }
+.turn[hidden] { display: none; }
 .screen[data-full] {
   --inset-l: env(safe-area-inset-left, 0px); --inset-r: env(safe-area-inset-right, 0px); --inset-t: env(safe-area-inset-top, 0px); --inset-b: env(safe-area-inset-bottom, 0px);
   container-type: size; display: flex; flex-direction: column; justify-content: center; width: 100%; height: 100%; border-radius: 0; color: var(--text);
 }
 .screen[data-full] .screen-video { flex: 1 1 0; min-height: 0; height: 100%; aspect-ratio: auto; object-fit: contain; }
-.screen[data-full="window"]:not([data-turns]) { position: fixed; inset: 0; z-index: 60; width: 100vw; height: 100dvh; }
+.screen[data-full="window"]:not([data-turns]), [data-rooted] .screen[data-full="screen"] { position: fixed; inset: 0; z-index: 60; width: 100vw; height: 100dvh; }
+[data-rooted] { overflow: hidden; }
 /* On its way between the page and the whole screen. What is drawn on the video waits until it is there. */
 .screen[data-moving] { z-index: 60; border-radius: 0; will-change: transform; }
 .screen[data-moving] > :not(.screen-video) { visibility: hidden; }
@@ -921,6 +926,8 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(69px + ma
 .episodes > li + li { border-top: 1px solid var(--line); }
 .episode { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 7px 0; }
 .episode .picture { border-radius: 8px; }
+.picture.small { flex: none; width: 64px; border-radius: 7px; }
+.picture.small > .picture-share { right: 3px; bottom: 3px; padding: 0 4px; font-size: 10px; }
 /* Looks like text beside other text, and is still a full size target. */
 .plain-select { position: relative; min-width: 0; color: var(--accent); font-weight: 600; }
 .plain-select select { appearance: none; field-sizing: content; max-width: 100%; height: 32px; margin: 0; padding: 0 16px 0 0; border: 0; background: none; color: inherit; font: inherit; text-overflow: ellipsis; }
@@ -1390,9 +1397,49 @@ button[aria-expanded="true"] > .row-mark { rotate: 180deg; }
 .mark-button[aria-pressed="true"] { color: color-mix(in srgb, var(--takuan) 80%, var(--text)); }
 .mark-button svg { animation: pop-in .32s var(--spring); }
 .keep-button { flex: none; }
-:is(.save-button, .keep-button)[aria-pressed="true"]:not(.armed) { color: color-mix(in srgb, var(--takuan) 80%, var(--text)); }
-:is(.save-button, .keep-button)[aria-pressed="true"]:not(.armed) path { fill: currentColor; }
-:is(.save-button, .keep-button)[aria-pressed="true"] svg { animation: pop-in .32s var(--spring); }
+:is(.save-button[aria-pressed="true"]:not(.armed), .keep-button[data-kept]) { color: color-mix(in srgb, var(--takuan) 80%, var(--text)); }
+:is(.save-button[aria-pressed="true"]:not(.armed), .keep-button[data-kept]) path { fill: currentColor; }
+:is(.save-button[aria-pressed="true"], .keep-button[data-kept]) svg { animation: pop-in .32s var(--spring); }
+
+/* Where something is kept, and could be. */
+.keep-list > .tap-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; line-height: 1.35; text-align: left; }
+.keep-list > .tap-row > :nth-child(2) { flex: 1; min-width: 0; }
+.keep-list > .tap-row:first-child { padding-right: var(--close-room, 46px); }
+.keep-list > .tap-row:focus-visible { outline-offset: -2px; }
+.keep-mark { display: grid; place-items: center; flex: none; width: 64px; aspect-ratio: 16 / 9; border-radius: 7px; background: var(--sunken); color: var(--muted); }
+.keep-check { display: grid; place-items: center; flex: none; width: 24px; height: 24px; color: var(--accent); }
+.keep-check > svg { animation: pop-in .28s var(--spring); }
+.name-form { display: flex; gap: 8px; padding: 4px 0; }
+.name-form > .field { flex: 1; min-width: 0; }
+.new-playlist > div > div { display: grid; gap: 8px; padding-bottom: 12px; }
+
+/* What a playlist or a show holds, under it. */
+.inside { margin: 4px 0 8px 10px; padding-left: 12px; border-left: 2px solid var(--line); }
+.inside > .episodes { margin: 0; }
+.title-tools { margin: 0; }
+.title-tools .round:is([aria-pressed="true"], [aria-expanded="true"]) { padding: 2px; background: var(--accent-wash) content-box; color: var(--accent); }
+
+/* Something to add to a playlist. */
+.found-groups { display: grid; gap: 14px; margin-top: 12px; }
+.found-groups h3 { font-size: 14px; color: var(--muted); letter-spacing: 0; }
+.row-button.found { grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 6px 0; line-height: 1.35; }
+.row-button.found:disabled { opacity: 1; }
+.found .facts > .clamp { font-size: 15px; }
+.found-several { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; margin-right: -10px; }
+.found-mark { display: grid; place-items: center; width: 20px; color: var(--accent); }
+.found-mark > svg { animation: pop-in .28s var(--spring); }
+.found-mark[data-on="block"] { color: var(--muted); }
+
+/* A list to put in order. */
+.sorted { margin: 8px 0 -8px; }
+.sorted > li { background: var(--surface); }
+.sorted-row { display: flex; align-items: center; gap: 10px; min-height: 54px; margin-right: -10px; padding-block: 5px; }
+.sorted-row .facts > .clamp { font-size: 15px; }
+.handle { display: grid; place-items: center; flex: none; width: 36px; height: 48px; margin: 0 -6px 0 -8px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: grab; touch-action: none; -webkit-touch-callout: none; }
+.sorted[data-sorting] > li:not([data-pulled]) { transition: transform .18s ease-out; }
+.sorted[data-sorting], .sorted[data-sorting] .handle { cursor: grabbing; }
+.sorted > li[data-pulled] { position: relative; z-index: 1; border-color: transparent; border-radius: 12px; box-shadow: 0 0 0 6px var(--surface), 0 6px 22px 4px rgb(0 0 0 / .2); }
+.sorted > li[data-pulled] + li { border-color: transparent; }
 .forms-button[aria-expanded="true"] { background: var(--accent-wash); color: var(--accent); }
 /* Every form of a word, with its endings in color. The type gets smaller with the room there is, as beside a video. */
 .forms { container-type: inline-size; margin: 2px 0 8px; }

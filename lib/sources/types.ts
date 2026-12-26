@@ -102,6 +102,9 @@ export type Library = {
   shelf(connection: Connection): Promise<LibraryItem[]>;
   search(connection: Connection, text: string): Promise<LibraryItem[]>;
   episodes(connection: Connection, showId: string): Promise<LibraryItem[]>;
+  /** The playlists of videos somebody made there. */
+  playlists(connection: Connection): Promise<{ id: string; title: string; count: number }[]>;
+  playlist(connection: Connection, id: string): Promise<LibraryItem[]>;
   video(connection: Connection, id: string): Promise<LibraryVideo>;
   /** Pictures to try, best first. */
   pictures(id: string, kind: LibraryItem["kind"], width: number): string[];

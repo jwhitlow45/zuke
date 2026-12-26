@@ -17,7 +17,7 @@ import { placeIn } from "../places";
 import { Share, useShares } from "../shares";
 import { PlayerControls } from "../PlayerControls";
 import { Reader } from "../Reader";
-import { SaveTool } from "../SaveTool";
+import { SaveTool, SaveVideo } from "../SaveTool";
 import { SubtitleOptions } from "../SubtitleOptions";
 import { ICON } from "../Icon";
 import { Action, Tool } from "../Tools";
@@ -25,9 +25,10 @@ import { Card, Notice } from "../ui";
 import { closeCorner, inCorner, useWhere } from "../Stage";
 import { useShift } from "../Timing";
 import { inSystemWindow, onSystemWindow, toggleSystemWindow } from "../systemWindow";
-import { screenOf, useLockedSound, useNowPlaying } from "../useLockedSound";
+import { elementFor, isApple, isPhone, screenOf, useLockedSound, useNowPlaying } from "../useLockedSound";
 import { KEEP_HIDDEN, newSession, useViewing } from "../useViewing";
 import { ViewingStatus } from "../ViewingStatus";
+import type { InPlaylist } from "./Playing";
 
 /** Videos from Plex, Jellyfin, and Emby: finding one, and playing it. */
 
@@ -151,7 +152,7 @@ function Row({ connection, item, known }: { connection: string; item: LibraryIte
 /** How many episodes ahead have their words counted. */
 const SOON = 3;
 
-export function Episodes({ connection, items }: { connection: string; items: LibraryItem[] }) {
+export function Episodes({ connection, show, items, kept }: { connection: string; show: string; items: LibraryItem[]; kept: boolean }) {
   const seasons = [...new Set(items.map((i) => i.season))];
   const next = items.find((i) => i.position > 0 && !i.watched) ?? items[items.findLastIndex((i) => i.watched) + 1] ?? items[0];
   const [season, setSeason] = useState(next?.season ?? seasons[0]);
@@ -163,7 +164,8 @@ export function Episodes({ connection, items }: { connection: string; items: Lib
     <>
       <div style={{ display: "flex", alignItems: "center", marginBottom: 10 }}>
         <Back href="/watch" />
-        <h1 className="clamp" style={{ fontSize: 22, overflowWrap: "anywhere" }}>{items[0]!.series}</h1>
+        <h1 className="clamp" style={{ fontSize: 22, overflowWrap: "anywhere", flex: 1 }}>{items[0]!.series}</h1>
+        <SaveTool item={`show:${connection}:${show}`} title={items[0]!.series ?? items[0]!.title} by="Series" kept={kept} />
       </div>
       <div className="columns">
         {next && next !== items[0] && <Card title="Up next"><ul className="episodes"><li><Row connection={connection} item={next} known={known(next)} /></li></ul></Card>}
@@ -180,21 +182,41 @@ export function Episodes({ connection, items }: { connection: string; items: Lib
 
 const HEVC = 'video/mp4; codecs="hvc1.1.6.L120.90"';
 const NATIVE = "application/vnd.apple.mpegurl";
-/** Safari plays these streams better by itself: only then do its full screen, picture in picture, and lock screen buttons work. */
-const isApple = () => /apple/i.test(navigator.vendor);
 
 /** Seconds without any movement before a stream that should be playing is given up on. A server needs a while to start one, or to jump. */
 const PATIENCE = { playing: 10, jumping: 30, starting: 60 };
 /** Longer without a word from this page, and a server drops the stream. */
 const ASLEEP = 2 * 60_000;
+/** Seconds before the end at which the next video of a playlist is got ready. */
+const AHEAD = 60;
 
-export function LibraryWatch({ connection, viewing, saved, startAt }: { connection: string; viewing: Viewing; saved: boolean; startAt: number }) {
-  const { item, audio, next } = viewing;
-  const id = `${connection}:${item.id}`;
-  // The audio it was last watched with. Read while drawing, which is safe because the stage only exists in the browser.
-  const [chosen, setChosen] = useState(() => { const kept = audio.findIndex((a) => a.id === placeIn(id)?.audio); return kept >= 0 ? kept : viewing.chosen; });
+/** Safari plays these streams better by itself: only then do its full screen, picture in picture, and lock screen buttons work. `exact` is for that. */
+export const streamOf = (connection: string, item: string, { stream, audio, hevc, exact }: { stream: string; audio: string; hevc: boolean; exact: boolean }) =>
+  `media/${connection}/play/${encodeURIComponent(item)}?${new URLSearchParams({ stream, audio, hevc: hevc ? "1" : "0", exact: exact ? "1" : "0" })}`;
+/** The sound of a stream that was asked for already. */
+export const soundOfStream = (connection: string, stream: string, from: number) => `/api/media/${connection}/join?${new URLSearchParams({ stream, from: String(from) })}`;
+/** Tells the server to stop converting, which it would otherwise keep doing for minutes. */
+export const stopStream = (connection: string, item: string, stream: string) => beacon("watch", { connection, item, stream, session: stream, started: Date.now(), seconds: 0, state: "stopped" });
+/** The audio it was last watched with, on this device or on the server. */
+export function audioOf(connection: string, { item, audio, chosen }: Viewing): number {
+  const kept = audio.findIndex((a) => a.id === placeIn(`${connection}:${item.id}`)?.audio);
+  return kept >= 0 ? kept : chosen;
+}
+/** Where the server has it. */
+export const lastPlace = (viewing: Viewing) => ({ position: viewing.item.position, at: viewing.playedAt ?? 0 });
+
+export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }: { connection: string; viewing: Viewing; kept: boolean; startAt: number; inPlaylist?: InPlaylist }) {
+  const { item, audio } = viewing;
+  const id = `${connection}:${item.id}`, name = `media:${id}`;
+  const href = inPlaylist?.href ?? `/watch?c=${connection}&id=${item.id}`;
+  const around = useRef(inPlaylist);
+  around.current = inPlaylist;
+  // Read while drawing, which is safe because the stage only exists in the browser.
+  const [chosen, setChosen] = useState(() => audioOf(connection, viewing));
   const track = audio[chosen]!, language = track.language;
-  const video = useRef<HTMLVideoElement>(null);
+  const holder = useRef<HTMLDivElement>(null);
+  const [element] = useState(() => elementFor(inPlaylist !== undefined));
+  const video = useRef<HTMLVideoElement>(element);
   const stream = useRef("");
   const loaded = useRef(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -215,8 +237,9 @@ export function LibraryWatch({ connection, viewing, saved, startAt }: { connecti
   const setHeard = useRef<(playing: boolean) => void>(() => {});
   const screen = useMemo(() => screenOf(video), []);
   const sound = useLockedSound(screen, {
-    source: (from) => (loaded.current ? `/api/media/${connection}/join?${new URLSearchParams({ stream: stream.current, from: String(from) })}` : null),
+    source: (from) => (loaded.current ? soundOfStream(connection, stream.current, from) : null),
     setPlaying: (now) => setHeard.current(now), resume: () => start.current(),
+    next: () => inPlaylist?.nextSound() ?? null, ended: inPlaylist && (() => inPlaylist.onOver(name)),
   });
   const controls = useMemo(() => {
     const play = () => {
@@ -244,26 +267,54 @@ export function LibraryWatch({ connection, viewing, saved, startAt }: { connecti
       play,
       pause: () => { carryOn.current = false; sound.pause(); video.current?.pause(); },
       wanted: () => { const el = sound.element() ?? video.current; return carryOn.current || (el ? !el.paused && !el.ended : false); },
-      time: () => sound.time() ?? (loaded.current && video.current ? video.current.currentTime : null),
+      time: () => sound.time() ?? (loaded.current ? video.current.currentTime : null),
     };
   }, [sound]);
   const view = useViewing({
-    id, href: `/watch?c=${connection}&id=${item.id}`, startAt, elsewhere: { position: item.position, at: viewing.playedAt ?? 0 }, tracked: track.counted, audio: track.id, controls, keepsPlace: true,
-    clock: () => (loaded.current && video.current?.readyState ? { position: sound.time() ?? video.current.currentTime, length: Number.isFinite(video.current.duration) ? video.current.duration : (item.seconds ?? 0) } : null),
+    id, href, startAt, elsewhere: lastPlace(viewing), tracked: track.counted, audio: track.id, controls, keepsPlace: true,
+    clock: () => {
+      const alone = sound.time(), { readyState, currentTime, duration } = video.current;
+      if (alone === null && !(loaded.current && readyState)) return null;
+      return { position: alone ?? currentTime, length: Number.isFinite(duration) ? duration : (item.seconds ?? 0) };
+    },
     describe: () => ({ connection, item: item.id, audio: track.id, stream: stream.current, subtitles: transcript === undefined ? undefined : transcript ? transcript.language : "none" }),
   });
   const { playing, setPlaying, seconds, position, move, place, restart } = view;
   jump.current = move;
   setHeard.current = setPlaying;
   // Tapping a line while matching says "this is being spoken now", and moves every line by the difference.
-  match.current = matching ? (line) => { const now = video.current?.currentTime; if (now !== undefined) changeShift(now - transcript!.lines[line]!.start); setMatching(false); } : null;
+  match.current = matching ? (line) => { changeShift(video.current.currentTime - transcript!.lines[line]!.start); setMatching(false); } : null;
+
+  // Put in by hand, because in a playlist it stays for the next video: iOS lets it start by itself after one tap long ago.
+  useLayoutEffect(() => {
+    const el = element, heard = new AbortController();
+    const says = (event: string, playing: boolean, over?: string | null) => el.addEventListener(event, () => { setHeard.current(playing); if (over !== undefined) around.current?.onOver(over); }, { signal: heard.signal });
+    says("playing", true, null);
+    for (const event of ["pause", "waiting", "emptied"]) says(event, false);
+    says("ended", false, name);
+    el.playsInline = true;
+    el.preload = "metadata";
+    el.poster = `/api/media/${connection}/image/video/${item.id}?large`;
+    // As the sound left it when it took over for the last time.
+    el.muted = false;
+    holder.current!.replaceChildren(el);
+    return () => heard.abort();
+  }, [element, connection, item.id, name]);
+  useEffect(() => {
+    sound.adopt();
+    const { starts } = around.current ?? {};
+    if (starts?.current !== name) return;
+    starts.current = null;
+    carryOn.current = !sound.element();
+  }, [sound, name]);
+  const ending = playing && inPlaylist?.next !== undefined && item.seconds !== null && item.seconds > AHEAD && position > item.seconds - AHEAD;
+  useEffect(() => { if (ending) around.current?.onEnding(isPhone()); }, [ending, inPlaylist?.next?.item]);
 
   // iOS writes its own subtitles from the sound when a video's language differs from the phone's, and a stream
   // that names no language gets English ones. The transcript and Zuke's subtitles already show the lines, and
   // Zuke adds no tracks of its own, so any track that turns up is switched off.
   useEffect(() => {
-    const tracks = video.current?.textTracks;
-    if (!tracks) return;
+    const tracks = video.current.textTracks;
     const off = () => { for (const t of Array.from(tracks)) if (t.mode !== "disabled") t.mode = "disabled"; };
     off();
     tracks.addEventListener("addtrack", off);
@@ -273,8 +324,9 @@ export function LibraryWatch({ connection, viewing, saved, startAt }: { connecti
 
   const failures = useRef<number[]>([]);
   useEffect(() => {
-    const el = video.current!;
-    const session = newSession();
+    const el = video.current;
+    const handed = sound.element() && stream.current === "" ? around.current?.handed.current : null;
+    const session = handed ?? newSession();
     stream.current = session;
     loaded.current = false;
     let gone = false;
@@ -282,7 +334,7 @@ export function LibraryWatch({ connection, viewing, saved, startAt }: { connecti
     // A video this browser said it could play and then could not is converted instead.
     const hevc = failures.current.length === 0 && (el.canPlayType(HEVC) !== "" || (window.MediaSource?.isTypeSupported(HEVC) ?? false));
     const native = isApple() || !window.MediaSource;
-    const path = `media/${connection}/play/${item.id}?${new URLSearchParams({ stream: session, audio: track.id, hevc: hevc ? "1" : "0", exact: native ? "1" : "0" })}`;
+    const path = streamOf(connection, item.id, { stream: session, audio: track.id, hevc, exact: native });
     let later: ReturnType<typeof setTimeout> | undefined;
     const again = () => { clearTimeout(later); setRestarts((n) => n + 1); };
     /** Leaves this stream. The next one continues from the same place. */
@@ -310,6 +362,9 @@ export function LibraryWatch({ connection, viewing, saved, startAt }: { connecti
       });
     };
     revive.current = () => { if (gone) { failures.current = []; setProblem(null); again(); } };
+    const stop = () => { revive.current = () => {}; stopStream(connection, item.id, session); };
+    // Its sound went on from the video before while the phone was locked. The picture gets a stream of its own once somebody can see it.
+    if (handed) { gone = true; return stop; }
     const ready = () => {
       if (gone || loaded.current) return;
       // Read now, because a line may have been tapped since the stream was asked for.
@@ -367,7 +422,6 @@ export function LibraryWatch({ connection, viewing, saved, startAt }: { connecti
     return () => {
       gone = true;
       loaded.current = false;
-      revive.current = () => {};
       clearInterval(watch);
       clearTimeout(later);
       window.removeEventListener("online", online);
@@ -376,8 +430,7 @@ export function LibraryWatch({ connection, viewing, saved, startAt }: { connecti
       hls?.destroy();
       el.removeAttribute("src");
       el.load();
-      // Tells the server to stop converting, which it would otherwise keep doing for minutes.
-      beacon("watch", { connection, item: item.id, stream: session, session, started: Date.now(), seconds: 0, state: "stopped" });
+      stop();
     };
   }, [connection, item.id, track.id, restarts, place, setPlaying, sound]);
 
@@ -387,12 +440,12 @@ export function LibraryWatch({ connection, viewing, saved, startAt }: { connecti
   const hiddenAt = useRef(0);
   useEffect(() => {
     if (!open) hiddenAt.current = Date.now();
-    else if (hiddenAt.current && Date.now() - hiddenAt.current > KEEP_HIDDEN) { carryOn.current ||= !video.current!.paused; setRestarts((n) => n + 1); }
+    else if (hiddenAt.current && Date.now() - hiddenAt.current > KEEP_HIDDEN) { carryOn.current ||= !video.current.paused; setRestarts((n) => n + 1); }
   }, [open]);
 
   const [elsewhere, setElsewhere] = useState(false);
   useEffect(() => {
-    const el = video.current!;
+    const el = video.current;
     let closing: ReturnType<typeof setTimeout> | undefined;
     const stop = onSystemWindow(el, (inside) => {
       setElsewhere(inside);
@@ -411,19 +464,18 @@ export function LibraryWatch({ connection, viewing, saved, startAt }: { connecti
     return () => { gone = true; };
   }, [connection, item.id, language]);
 
-  const name = item.series ? `${item.series} ${item.title}` : item.title;
-  const cite = useCallback((line: Line) => ({ title: name, url: `${location.origin}/watch?c=${connection}&id=${item.id}&t=${Math.floor(line.start)}`, image_url: null }), [connection, item.id, name]);
+  const fullTitle = item.series ? `${item.series} ${item.title}` : item.title;
+  const cite = useCallback((line: Line) => ({ title: fullTitle, url: `${location.origin}/watch?c=${connection}&id=${item.id}&t=${Math.floor(line.start)}`, image_url: null }), [connection, item.id, fullTitle]);
   const heard = useMemo(() => ({ connection, item: item.id, audio: track.id }), [connection, item.id, track.id]);
+  const isNext = { after: ICON.forward, style: { marginLeft: 12 } };
+  const next = inPlaylist
+    ? inPlaylist.next && <Action {...isNext} title={inPlaylist.next.title} onClick={inPlaylist.onNext}>Next</Action>
+    : viewing.next && <Action {...isNext} title={viewing.next.title} href={link(connection, viewing.next)}>Next</Action>;
   const resumes = !playing && seconds === 0 && position > 5;
 
   return (
     <Reader
-      video={
-        <video
-          ref={video} className="screen-video" playsInline preload="metadata" poster={`/api/media/${connection}/image/video/${item.id}?large`}
-          onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)} onWaiting={() => setPlaying(false)} onEnded={() => setPlaying(false)} onEmptied={() => setPlaying(false)}
-        />
-      }
+      video={<div className="screen-video" ref={holder} />}
       overlay={
         <PlayerControls
           video={video} controls={controls} playing={playing} position={position} length={item.seconds ?? 0}
@@ -434,10 +486,10 @@ export function LibraryWatch({ connection, viewing, saved, startAt }: { connecti
         <>
           {problem && <div style={{ marginBottom: 10 }}><Notice tone="error">{problem} <button type="button" className="link" onClick={controls.play}>Try{"\u00a0"}again</button></Notice></div>}
           <div style={{ display: "flex", alignItems: "center" }}>
-            <Back href={item.show ? `/watch?c=${connection}&show=${item.show}` : "/watch"} />
-            <h1 className="clamp" title={name} style={{ fontSize: 17, overflowWrap: "anywhere", flex: 1 }}>{item.title}</h1>
-            {next && <Action after={ICON.forward} href={link(connection, next)} title={next.title} style={{ marginLeft: 12 }}>Next</Action>}
-            <SaveTool item={`media:${connection}:${item.id}`} saved={saved} title={item.title} series={item.series} seconds={item.seconds} />
+            <Back href={inPlaylist?.back ?? (item.show ? `/watch?c=${connection}&show=${item.show}` : "/watch")} />
+            <h1 className="clamp" title={fullTitle} style={{ fontSize: 17, overflowWrap: "anywhere", flex: 1 }}>{item.title}</h1>
+            {next}
+            <SaveVideo />
           </div>
           <div className="under-title">
             {audio.length > 1 ? (
@@ -454,7 +506,8 @@ export function LibraryWatch({ connection, viewing, saved, startAt }: { connecti
       words={language === "ja" ? `c=${connection}&id=${item.id}` : undefined}
       options={<SubtitleOptions connection={connection} item={item.id} language={language} transcript={transcript ?? null} shift={shift} matching={matching} onShift={changeShift} onMatch={setMatching} onChange={(t) => { setTranscript(t); setTranscriptError(null); }} />}
       onOptionsClose={() => setMatching(false)}
-      language={language} position={position} playing={playing} controls={controls} cite={cite} heard={heard} corner={{ title: name, href: `/watch?c=${connection}&id=${item.id}`, elsewhere }}
+      language={language} position={position} playing={playing} controls={controls} cite={cite} heard={heard} corner={{ title: fullTitle, href, elsewhere }}
+      onReading={inPlaylist?.onReading} keep={{ item: name, title: item.title, by: item.series, seconds: item.seconds, kept }}
     />
   );
 }

@@ -23,11 +23,18 @@ Saved words opens from the number of words at the top of the Library page. Tap a
 
 ## Playlists and saved videos
 
-Paste the link to a YouTube playlist on the Library page to open it. When one of its videos ends, the next one starts, also while it plays in the corner of another page. A link to a video that names its playlist works the same way. The page of the playlist shows what you have watched, which is when at least 80% of a video is in your log, and which one is next. Videos whose owner does not let them play on other sites are skipped.
+The bookmark on the page of a video, series, or playlist keeps it under Saved on the Library page, or in a playlist of your own. One playlist can mix videos from YouTube, Plex, Jellyfin, and Emby. Tap New playlist on the Library page, or in the list behind the bookmark, to start one.
 
-The bookmark on the page of a playlist, or of a video from YouTube, Plex, Jellyfin, or Emby, keeps it under Saved on the Library page. A saved playlist opens even while YouTube does not answer, as it was when Zuke last looked at it.
+On the page of your playlist:
 
-The playlist has to be public or unlisted. YouTube shows Watch later and liked videos to nobody but you, and makes up its mixes anew for each viewer. Zuke opens the first 1,000 videos of a playlist.
+- **The plus** adds videos by title or link. It also lists what you saved, and the playlists on your servers.
+- **The pencil** is for changing the name and the order, taking something out again, and deleting the playlist. Drag the two lines beside a video to move it.
+
+A series, or a playlist from YouTube, Plex, Jellyfin, or Emby, goes in as a whole and stays one row. Zuke takes on what changes in it on its own site, and it comes out again in one tap. To take only some of its videos, open it with the arrow beside it while adding, and add them one by one. A playlist holds up to 500 rows.
+
+When a video ends, the next one starts, also from one site to another, in full screen, and while it plays in the corner of another page. A video that is in the playlist twice plays once. Videos that cannot be played, because their owner does not let them play on other sites or because your server does not answer, are skipped. The page of the playlist shows what you have watched, which is when at least 80% of a video is in your log, and which one is next.
+
+To open a playlist from YouTube without saving it, paste its link on the Library page. It has to be public or unlisted. YouTube shows Watch later and liked videos to nobody but you, and makes up its mixes anew for each viewer. Zuke opens the first 1,000 videos of a playlist. A saved one opens even while YouTube does not answer, as it was when Zuke last looked at it.
 
 ## Lyrics
 

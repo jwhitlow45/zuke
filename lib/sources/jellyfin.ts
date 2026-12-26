@@ -25,6 +25,9 @@ type Item = {
   SeasonName?: string;
   MediaSources?: { Id: string; DefaultAudioStreamIndex?: number }[];
   RunTimeTicks?: number;
+  MediaType?: string;
+  /** How many videos are in a playlist. */
+  ChildCount?: number;
   UserData?: { LastPlayedDate?: string; PlaybackPositionTicks?: number; Played?: boolean };
 };
 type Session = {
@@ -101,6 +104,7 @@ const deviceOf = (session: string) => `zuke-${session.slice(0, 16)}`;
 const TICKS = 1e7;
 const FIELDS = "MediaStreams,MediaSources,OriginalTitle,ProductionLocations,Genres";
 type Page = { Items: Item[] };
+const PLAYABLE = ["Episode", "Movie", "Video", "MusicVideo"];
 
 const libraryItem = (i: Item): LibraryItem => ({
   id: i.Id, kind: i.Type === "Series" ? "show" : "video", series: i.SeriesName ?? null, season: i.SeasonName ?? null, show: i.SeriesId ?? null,
@@ -127,6 +131,14 @@ const library: Library = {
   },
   async episodes(c, showId) {
     return (await get<Page>(c, `/Shows/${safe(showId)}/Episodes?UserId=${await userId(c)}`)).Items.map(libraryItem);
+  },
+  async playlists(c) {
+    const query = new URLSearchParams({ IncludeItemTypes: "Playlist", Recursive: "true", Fields: "ChildCount", SortBy: "SortName" });
+    // Emby leaves the kind out, and one with music in it turns up empty here.
+    return (await get<Page>(c, `/Users/${await userId(c)}/Items?${query}`)).Items.filter((i) => i.MediaType !== "Audio" && i.ChildCount !== 0).map((i) => ({ id: i.Id, title: i.Name, count: i.ChildCount ?? 0 }));
+  },
+  async playlist(c, id) {
+    return (await get<Page>(c, `/Playlists/${safe(id)}/Items?UserId=${await userId(c)}`)).Items.filter((i) => PLAYABLE.includes(i.Type)).map(libraryItem);
   },
   async video(c, id) {
     const user = await userId(c);

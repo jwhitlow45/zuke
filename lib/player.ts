@@ -3,7 +3,7 @@ import { countViewing, InvalidInput, languageContext, type Counted } from "./ent
 import { languageName, normalizeLanguage } from "./languages";
 import { recordPlayback, type Report } from "./media";
 import { explainError } from "./net";
-import { isSaved } from "./saved";
+import { isKept } from "./saved";
 import { lookupVideo, namedVideo, videoUrl, YoutubeRefused, type Video } from "./youtube";
 
 /**
@@ -55,7 +55,8 @@ export type Playable = {
   music: boolean;
   /** Whether time spent on it counts. */
   tracked: boolean;
-  saved: boolean;
+  /** Whether somebody keeps it, by itself or in a playlist. */
+  kept: boolean;
 };
 
 /** `refused` is when YouTube did not say everything, so that asking again can work. */
@@ -70,7 +71,7 @@ export async function openVideo(user: User, id: string): Promise<{ video: Playab
   const languages = user.languages.map((l) => l.language);
   const language = video.language ?? video.likelyLanguage ?? languages[0]!;
   const { title, channel, seconds, music = false } = video;
-  return { video: { id, title, channel, seconds, language, music, tracked: languages.includes(language), saved: await isSaved(user.id, `youtube:${id}`) }, refused };
+  return { video: { id, title, channel, seconds, language, music, tracked: languages.includes(language), kept: await isKept(user.id, `youtube:${id}`) }, refused };
 }
 
 async function recordYouTube(user: User, { session, started, seconds }: Report, input: Record<string, unknown>): Promise<Counted> {

@@ -104,12 +104,37 @@ const fillsDisplay = () => Boolean(document.fullscreenEnabled || (document as Do
 const fullscreenElement = () => document.fullscreenElement ?? (document as Doc).webkitFullscreenElement ?? null;
 const keyboard = () => (navigator as Navigator & { keyboard?: Keyboard }).keyboard;
 
+/** How a video fills the screen now, and how the next one of a playlist is to do that, in a frame of its own. */
+let filling: Full = null, carried: Full = null;
+export const carryFull = () => { carried = filling; };
+
+/** A browser lets go of the display along with a frame that goes away, so for a playlist the whole page fills it. The styles have the frame fill the page. */
+const ROOTED = "data-rooted";
+const isRooted = () => document.documentElement.hasAttribute(ROOTED);
+const letGo = () => {
+  const doc = document as Doc;
+  void (document.exitFullscreen ? document.exitFullscreen().catch(() => {}) : doc.webkitExitFullscreen?.());
+};
+/** For when no video of the playlist is left to do it. */
+export const leaveRooted = () => { if (isRooted()) letGo(); };
+
 /**
  * `foreign` is for a player from another site. It gets the keys itself, so Escape is only held for closing a word first without one.
  * `followTurns` fills the screen when a phone turns sideways and leaves when it turns upright again.
+ * `inPlaylist` keeps the screen filled from one video to the next.
  */
-export function useFullScreen(frame: RefObject<HTMLElement | null>, foreign: boolean, followTurns: boolean) {
+export function useFullScreen(frame: RefObject<HTMLElement | null>, foreign: boolean, followTurns: boolean, inPlaylist: boolean) {
   const [full, setFull] = useState<Full>(null);
+  useLayoutEffect(() => {
+    if (!followTurns || !carried) return;
+    setFull(carried);
+    carried = null;
+  }, [followTurns]);
+  useLayoutEffect(() => {
+    if (!followTurns) return;
+    filling = full;
+    return () => { filling = null; };
+  }, [full, followTurns]);
   const fullNow = useRef(full);
   fullNow.current = full;
   /** Where the picture last stood still, which is no longer to be found once the page has its new shape. */
@@ -154,8 +179,10 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, foreign: boo
   }, [frame, move]);
   useEffect(() => {
     const changed = () => {
-      const on = fullscreenElement() === frame.current && frame.current !== null;
-      setFull((was) => (on ? "screen" : was === "screen" ? null : was));
+      const filled = fullscreenElement();
+      const on = filled !== null && (filled === frame.current || isRooted());
+      setFull((was) => (filled !== null && filled === frame.current ? "screen" : was === "screen" && !on ? null : was));
+      if (!filled) document.documentElement.toggleAttribute(ROOTED, false);
       if (!on) keyboard()?.unlock?.();
     };
     document.addEventListener("fullscreenchange", changed);
@@ -166,19 +193,20 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, foreign: boo
   const enter = useCallback(async (byTurning = false) => {
     const el = frame.current as (HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void }) | null;
     if (!el) return;
-    const doc = document as Doc;
+    const doc = document as Doc, target = inPlaylist ? (document.documentElement as typeof el) : el;
     try {
-      if (document.fullscreenEnabled) await el.requestFullscreen({ navigationUI: "hide" });
-      else if (doc.webkitFullscreenEnabled && el.webkitRequestFullscreen) await el.webkitRequestFullscreen();
+      if (document.fullscreenEnabled) await target.requestFullscreen({ navigationUI: "hide" });
+      else if (doc.webkitFullscreenEnabled && target.webkitRequestFullscreen) await target.webkitRequestFullscreen();
       else return fill(byTurning);
     } catch {
       return fill(byTurning);
     }
+    if (inPlaylist) { document.documentElement.toggleAttribute(ROOTED, true); setFull("screen"); }
     // A phone held upright turns sideways. One already sideways is left free, so turning it upright leaves again.
     // A computer refuses, which changes nothing.
     if (!byTurning && matchMedia(UPRIGHT).matches) (screen.orientation as Lockable | undefined)?.lock?.("landscape").catch(() => {});
     if (!foreign) keyboard()?.lock?.(["Escape"]).catch(() => {});
-  }, [frame, foreign, fill]);
+  }, [frame, foreign, fill, inPlaylist]);
 
   const exit = useCallback((byTurning = false) => {
     const el = frame.current;
@@ -192,9 +220,7 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, foreign: boo
       return move(pictureIn(el), { ...center(place), width: place.width, turn: 0 }, 360, LANDING, leave);
     }
     setFull(null);
-    if (!fullscreenElement()) return;
-    const doc = document as Doc;
-    void (document.exitFullscreen ? document.exitFullscreen().catch(() => {}) : doc.webkitExitFullscreen?.());
+    if (fullscreenElement()) letGo();
   }, [frame, move, followTurns]);
 
   // Black above and below the video in the home screen app, where the page's own color would show as a strip.
@@ -273,7 +299,9 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, foreign: boo
   }, [frame, followTurns, enter, exit, mark, run, look]);
 
   const toggle = useCallback(() => { if (full) exit(); else void enter(); }, [full, enter, exit]);
-  return { full, toggle, exit };
+  /** For one whose turn in a playlist is over: what fills the screen now is the next one. */
+  const drop = useCallback(() => setFull(null), []);
+  return { full, toggle, exit, drop };
 }
 
 /**
@@ -356,6 +384,8 @@ export type ScreenState = {
   /** A word is open over the video, so the player's own buttons stay out of the way. */
   lookingUp: boolean;
   subtitles: ReturnType<typeof useSubtitlePrefs> & { available: boolean };
+  /** Whether the video is kept somewhere, and the menu that says where. */
+  keeping: { kept: boolean; open: boolean; toggle: () => void } | null;
 };
 
 export const ScreenContext = createContext<ScreenState | null>(null);

@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useLayoutEffect, useRef, useSyncExternalStore, type ReactElement } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
 import { calm } from "./calm";
 import { isDrawer, useDrawer } from "./Drawer";
 import { useVessel, VesselProvider } from "./Lively";
@@ -26,10 +26,12 @@ let player: Player | null = null;
 /** Where the picture was on screen, for it to move from there. */
 let from: DOMRect | null = null;
 let listeners: (() => void)[] = [];
+/** Not the one that waits its turn in a playlist. */
+const frameOnStage = () => [...document.querySelectorAll<HTMLElement>(".stage .screen")].find((el) => !el.closest(".turn[hidden]"));
 const change = (next: Show | null, to: Where) => {
   if (next === show && to === where) return;
-  const picture = to !== where && to !== "away" && where !== "away" && next?.id === show?.id ? document.querySelector(".stage .screen:not([data-full]) > .screen-video") : null;
-  from = picture?.getBoundingClientRect() ?? from;
+  const picture = to !== where && to !== "away" && where !== "away" && next?.id === show?.id ? frameOnStage() : null;
+  from = (picture?.dataset.full === undefined ? picture?.querySelector(":scope > .screen-video") : null)?.getBoundingClientRect() ?? from;
   show = next;
   where = to;
   for (const listen of listeners) listen();
@@ -57,6 +59,9 @@ export const closeCorner = () => {
   change(show, "away");
 };
 
+/** Whether the open video plays, or is about to. */
+export const isWanted = () => player?.wanted() ?? false;
+
 /** Stops the video for the length of another sound. Gives back what starts it again. */
 export function hush(): () => void {
   const was = player;
@@ -70,9 +75,23 @@ export const useWhere = () => useContext(WhereContext);
 /** Whether the page with the video is the one on screen. */
 export const useShown = () => useWhere() === "page";
 
+/**
+ * One of the players of a playlist whose videos are on several sites. The one
+ * whose turn it is not stays on the page, out of sight and as quiet as a video
+ * on a page that was left: iOS only lets a player start by itself that somebody
+ * has started before, and a new one would have to be tapped again.
+ */
+export function Turn({ on, children }: { on: boolean; children: ReactNode }) {
+  const where = useWhere();
+  return <TurnContext value={on ? "on" : "waits"}><WhereContext value={on ? where : "away"}><div className="turn" hidden={!on}>{children}</div></WhereContext></TurnContext>;
+}
+const TurnContext = createContext<"on" | "waits" | null>(null);
+/** Null for a video that is not part of a playlist. */
+export const useTurn = () => useContext(TurnContext);
+
 /** Moves the picture over from where it was, between its page and the corner. */
 function fly(from: DOMRect) {
-  const frame = document.querySelector<HTMLElement>(".stage .screen");
+  const frame = frameOnStage();
   const picture = frame?.querySelector(".screen-video");
   if (!frame || !picture || calm()) return;
   const at = frame.getBoundingClientRect(), to = picture.getBoundingClientRect();
