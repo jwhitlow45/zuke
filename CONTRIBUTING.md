@@ -5,6 +5,7 @@ Bug reports and ideas go in [Issues](https://github.com/jwhitlow45/zuke/issues).
 - [Run it from source](#run-it-from-source)
 - [Work on it](#work-on-it)
 - [Tests](#tests)
+- [Desktop app](#desktop-app)
 - [Where things are](#where-things-are)
 - [Commits](#commits)
 - [Releases](#releases)
@@ -31,6 +32,22 @@ pnpm db:demo       # half a year of made-up data in an account named "demo"
 
 `pnpm test` runs against a temporary database when Postgres is up, and skips those tests when it is not. `pnpm typecheck` checks types. GitHub runs both on every push and pull request, and starts everything once with Docker.
 
+## Desktop app
+
+`desktop/` is a project of its own. It starts the same server and worker as the containers do, with a database, ffmpeg, and yt-dlp that it brings along, and shows the site in a window.
+
+```sh
+rm -rf node_modules && pnpm_config_node_linker=hoisted pnpm install
+pnpm_config_node_linker=hoisted pnpm build
+cd desktop && pnpm install
+pnpm run bundle    # puts the server and the programs in desktop/bundle
+pnpm start         # ZUKE_DATA=/some/folder keeps it apart from a Zuke you use
+pnpm run pack      # installers for the system you are on, in desktop/out/dist
+node scripts/smoke.mts <program>    # makes an account, quits, starts again, and cuts it off
+```
+
+The first two lines lay the packages out in plain folders, since the links that pnpm makes do not survive an installer. A branch named `try/…` has GitHub make the installers and use each on its own system.
+
 ## Where things are
 
 | Where | What |
@@ -48,6 +65,7 @@ pnpm db:demo       # half a year of made-up data in an account named "demo"
 | `lib/names.ts`, `lib/namesInText.ts` | Names in Japanese text: the lists of them, and where in a line they are and how they are read |
 | `components/Vessel.tsx`, `lib/vessels.ts` | The things that fill up |
 | `worker/` | The background process |
+| `desktop/src/main.ts`, `lib/desktopBridge.ts` | The desktop app, and what its window and the site know of each other |
 | `lib/backup.ts` | Backups. A new table has to be named there |
 | `db/schema.sql` | Applied on every start, so every statement must be safe to repeat |
 
@@ -57,7 +75,7 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 ## Releases
 
-Set the version in `package.json`, run `pnpm docker-button`, and push a signed tag such as `v1.2.0`. GitHub builds the images for both kinds of processor, starts them, publishes them on Docker Hub and in GitHub's own registry, and lists the `feat`, `fix`, and `perf` commits since the last one. What Docker Hub says about them is in `docs/docker-hub`.
+Set the version in `package.json`, run `pnpm docker-button`, and push a signed tag such as `v1.2.0`. GitHub builds the images for both kinds of processor, starts them, publishes them on Docker Hub and in GitHub's own registry, makes the installers of the desktop app, and lists the `feat`, `fix`, and `perf` commits since the last one. What Docker Hub says about them is in `docs/docker-hub`.
 
 ### Browser extension
 

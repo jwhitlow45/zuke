@@ -1,6 +1,6 @@
 # Self-hosting
 
-How to reach Zuke from other devices, change its settings, and keep it running. To install it, follow [Quick start](../README.md#quick-start).
+How to reach Zuke from other devices, change its settings, and keep it running. To install it, follow [Quick start](../README.md#on-a-server). The app for Windows, macOS, and Linux has [a guide of its own](desktop.md).
 
 - [Access from other devices](#access-from-other-devices)
 - [Settings](#settings)

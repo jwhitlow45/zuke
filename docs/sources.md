@@ -11,6 +11,10 @@ Everything Zuke can track. You connect services in Settings, under Sources, and 
 | By hand | A timer, one tap for Bunpro, Duolingo, and other study apps, or anything you type |
 | From a script | `POST /api/ingest` with a token from Settings |
 
+## While Zuke is off
+
+Once Zuke runs again, it looks up what you watched meanwhile on Plex, Jellyfin, and Emby, and logs each video at its full length. Audiobookshelf, Anki, jpdb, Mochi, WaniKani, and YouTube playlists keep a record too, and the browser extension holds on to its time until Zuke answers. Spotify remembers the last 50 songs, but not podcasts. YouTube on a TV leaves nothing to look up.
+
 ## Limits
 
 - **Plex and Jellyfin** are checked every few seconds while something plays. Pauses do not count.

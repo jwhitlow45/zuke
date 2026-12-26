@@ -71,6 +71,21 @@ The name means "pickled", as in 日本語漬け (*nihongo-zuke*): steeped in Jap
 
 ## Quick start
 
+Run Zuke as an app on your computer, or on a server that your phone can reach too.
+
+### On your computer
+
+| System | Download |
+| --- | --- |
+| Windows 10 and 11 | [x64](https://github.com/jwhitlow45/zuke/releases/latest/download/Zuke-windows.exe) |
+| macOS 15 and later | [Apple silicon](https://github.com/jwhitlow45/zuke/releases/latest/download/Zuke-macos-arm64.dmg), [Intel](https://github.com/jwhitlow45/zuke/releases/latest/download/Zuke-macos-x64.dmg) |
+| Ubuntu 24.04, Debian 12, and later | [x64](https://github.com/jwhitlow45/zuke/releases/latest/download/Zuke-linux-amd64.deb), [ARM](https://github.com/jwhitlow45/zuke/releases/latest/download/Zuke-linux-arm64.deb) |
+| Other Linux | [x64](https://github.com/jwhitlow45/zuke/releases/latest/download/Zuke-linux-x86_64.AppImage), [ARM](https://github.com/jwhitlow45/zuke/releases/latest/download/Zuke-linux-arm64.AppImage) |
+
+The app is not signed, so Windows and macOS stop it the first time. [Desktop app](docs/desktop.md#first-start) says how to open it.
+
+### On a server
+
 You need Docker with Compose, on an Intel, AMD, or 64-bit ARM machine.
 
 ```sh
@@ -92,6 +107,7 @@ Zuke listens only on the machine it runs on. To open it on your phone, follow [A
 
 | Guide | What is in it |
 | --- | --- |
+| [Desktop app](docs/desktop.md) | Opening it for the first time, what it tracks while the computer is off, updates, and moving to a server |
 | [Self-hosting](docs/self-hosting.md) | Access from a phone or the internet, settings, updates, backups, and lost passwords |
 | [Single sign-on](docs/single-sign-on.md) | Signing in through Authelia, Pocket ID, Authentik, Keycloak, Google, and others |
 | [Sources](docs/sources.md) | Everything Zuke can track, and the limits of each service |

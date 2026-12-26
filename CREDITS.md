@@ -21,6 +21,17 @@ JMdict and JMnedict are the property of the [Electronic Dictionary Research and 
 | [Wikidata](https://www.wikidata.org) | How common each reading of a name is, counted among 214,000 people by `scripts/names.mts` | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [Tanaka Corpus](https://www.edrdg.org/wiki/Tanaka_Corpus.html) of [Tatoeba](https://tatoeba.org) | Which word a sentence means | [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/) |
 
+## Programs in the desktop app
+
+The app comes with these, and their licenses are in its folder `licenses`. Versions are in `desktop/programs.json`.
+
+| What | Used for | License |
+| --- | --- | --- |
+| [Electron](https://www.electronjs.org) and [Chromium](https://www.chromium.org) | The window | [MIT](https://github.com/electron/electron/blob/main/LICENSE), and others for the parts of Chromium |
+| [PostgreSQL](https://www.postgresql.org), built by [theseus-rs](https://github.com/theseus-rs/postgresql-binaries) | The database | [PostgreSQL License](https://www.postgresql.org/about/licence/) |
+| [ffmpeg](https://ffmpeg.org), built by [Jellyfin](https://github.com/jellyfin/jellyfin-ffmpeg) | Audio on cards | [GPL-3.0](https://github.com/jellyfin/jellyfin-ffmpeg/blob/jellyfin/COPYING.GPLv3) |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Links and transcripts from video sites | [Unlicense](https://github.com/yt-dlp/yt-dlp/blob/master/LICENSE), and [others for its parts](https://github.com/yt-dlp/yt-dlp/blob/master/THIRD_PARTY_LICENSES.txt) |
+
 ## Voice recordings
 
 Recordings on cards are from [OJAD](https://www.gavo.t.u-tokyo.ac.jp/ojad/), and from the volunteers of [Lingua Libre](https://lingualibre.org) and [Wikimedia Commons](https://commons.wikimedia.org). [Audio on cards](docs/flashcards.md#audio-on-cards) says what may be done with them.
