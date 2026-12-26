@@ -1,20 +1,9 @@
-import Link from "next/link";
-import { Frame } from "@/components/Frame";
-import { Quiet } from "@/components/Lively";
-import { Pane, Shell } from "@/components/Shell";
-import { Card, PageTitle } from "@/components/ui";
+import { Shell } from "@/components/Shell";
 import { currentUser } from "@/lib/session";
+import Missing from "./(panes)/not-found";
 
 /** With the menu, because on a home screen there is no other way back. */
 export default async function NotFound() {
   const user = await currentUser().catch(() => null);
-  if (!user) return <Frame title="There is no page at this address"><Link className="button" href="/">Go to Zuke</Link></Frame>;
-  return (
-    <Shell user={user}>
-      <Pane user={user}>
-        <PageTitle>Page not found</PageTitle>
-        <Card><Quiet><Link href="/">Go to Today</Link></Quiet></Card>
-      </Pane>
-    </Shell>
-  );
+  return user ? <Shell user={user}><Missing /></Shell> : <Missing />;
 }
