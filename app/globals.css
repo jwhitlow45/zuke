@@ -260,9 +260,10 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .card-head .action { margin-block: -10px; }
 /* What can be set about one item, on ground of its own so it does not read as more of the list. */
 .panel { display: grid; grid-template-columns: minmax(0, 1fr); padding: 2px 12px; border-radius: 12px; background: var(--sunken); }
-.panel > * + * { border-top: 1px solid var(--line); }
+/* Not as "* + *": with that, anything that comes or goes anywhere on the page has everything after it styled again. */
+.panel > :where(:not(:first-child)) { border-top: 1px solid var(--line); }
 .panel > :not(.actions, .panel-line) { margin-block: 10px; }
-.panel > * + p { padding-top: 10px; margin-top: 0; }
+.panel > p:where(:not(:first-child)) { padding-top: 10px; margin-top: 0; }
 /* A name at one end and its value at the other, so everything on the panel shares the same two edges. */
 .panel-line { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 40px; color: inherit; font-size: 14px; text-decoration: none; }
 .panel-line > span:first-child { flex: none; }
@@ -470,7 +471,7 @@ legend { padding: 0; }
 .badge-row > li > [data-badge] { margin-bottom: 3px; }
 .badge-row [data-badge] > span { display: block; }
 .badge-row > li > :not([data-badge], .sr-only) { transition: opacity .12s; animation: appear .25s .3s backwards; }
-.badge-row[data-leaving] > li > :not([data-badge], .sr-only) { opacity: 0; }
+.badge-row[data-returns] > li > :not([data-badge], .sr-only) { opacity: 0; }
 .title-back { position: relative; display: inline-flex; vertical-align: top; align-items: center; gap: 3px; margin-left: -4px; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; transform-origin: 0 50%; }
 .title-back::after { content: ""; position: absolute; inset: -12px -16px; }
 
@@ -512,6 +513,9 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
  * every word would be styled again too.
  */
 @property --shown { syntax: "<length>"; inherits: false; initial-value: 0px; }
+/* The size of the transcript, set on it by script each time a sheet changes it. Not for its words either. */
+@property --kept-width { syntax: "*"; inherits: false; }
+@property --kept-height { syntax: "*"; inherits: false; }
 .watch { --above: 14px; --below: calc(84px + var(--safe-bottom)); --tuck: 22px; display: flex; flex-direction: column; gap: 10px; height: calc(100dvh - var(--above) - max(var(--below), var(--shown))); }
 .watch > section::after { content: ""; flex: none; height: 0; }
 .watch[data-lookup]:not([data-leaving], [data-pulled]) { --shown: calc(var(--sheet) - var(--tuck)); transition: --shown 0s .2s; }
@@ -915,8 +919,8 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(69px + ma
 .kinds button[aria-pressed="true"] { background: var(--raised); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / .16); }
 /* Kana over the kanji. Every row gets the room for it, with kanji or without, so the rows stay evenly apart. */
 rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: none; user-select: none; }
-.line > p[data-read] { line-height: 2.15; }
-.line:has(> p[data-read]) > button { height: calc(var(--size) * 2.15); padding-top: calc(var(--size) * .42); }
+.line[data-read] > p { line-height: 2.15; }
+.line[data-read] > button { height: calc(var(--size) * 2.15); padding-top: calc(var(--size) * .42); }
 .subtitle[data-read] { line-height: 2.05; }
 .subtitle[data-read] .subtitle-rows { padding-top: .78em; }
 .share-ring { overflow: visible; }

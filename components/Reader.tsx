@@ -42,12 +42,12 @@ const TranscriptLine = memo(function TranscriptLine({ line, rubies, number, time
 }) {
   const parts = useParts(line.text, rubies, language, segmenter, marker);
   return (
-    <li data-line={number} data-current={current || undefined} data-looking={looking || undefined} className="line">
+    <li data-line={number} data-current={current || undefined} data-read={rubies ? true : undefined} data-looking={looking || undefined} className="line">
       {repeats
         ? <button type="button" className="repeats" onClick={onGoOn} aria-label="Stop repeating" title="Stop repeating"><Icon d={ICON.again} size={17} weight={2.4} /></button>
         : time === "tap" ? <button type="button" onClick={() => onSeek(line.start, number)} aria-label={`Play from ${clock(line.start)}`}>{clock(line.start)}</button>
         : time && <time>{clock(line.start)}</time>}
-      <p lang={language} data-read={rubies ? true : undefined} {...(veiled ? veil(() => onLift(number)) : null)} onClick={veiled ? veil(() => onLift(number)).onClick : lookup ? (e) => { const word = nearestWord(e); if (word) onPick(number, Number(word.dataset.index)); } : undefined}>
+      <p lang={language} {...(veiled ? veil(() => onLift(number)) : null)} onClick={veiled ? veil(() => onLift(number)).onClick : lookup ? (e) => { const word = nearestWord(e); if (word) onPick(number, Number(word.dataset.index)); } : undefined}>
         {lookup ? <Words parts={parts} rubies={rubies} picked={picked?.index ?? null} matched={matched} veiled={veiled} onPick={(index, from) => onPick(number, index, from)} /> : line.text}
       </p>
     </li>

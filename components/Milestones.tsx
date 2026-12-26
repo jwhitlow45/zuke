@@ -92,7 +92,7 @@ function Row({ ref, pile: { kind, badges, next }, thisYear, leaving, onClick }: 
     </li>
   );
   return (
-    <ol ref={ref} className="badge-row scroll-x" tabIndex={0} aria-label={PILES[kind]} data-leaving={leaving || undefined} onClick={onClick}>
+    <ol ref={ref} className="badge-row scroll-x" tabIndex={0} aria-label={PILES[kind]} data-returns={leaving || undefined} onClick={onClick}>
       {[...badges].sort((a, b) => a.day.localeCompare(b.day)).map((m) => item(idOf(m), m, dayLabel(m.day, { month: "short", day: "numeric", ...(m.day.startsWith(thisYear) ? {} : { year: "numeric" }) })))}
       {next && item(NEXT, next, leftOf(next), next.share)}
     </ol>

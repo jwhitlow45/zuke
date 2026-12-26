@@ -261,12 +261,12 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, foreign: boo
     if (frame.current) watched.observe(frame.current);
     // Behind a video that fills the screen, the transcript keeps the size it had. Long ones take a while to wrap
     // anew, which would hold up the turn both ways and lose the line being read.
-    const page = frame.current?.closest<HTMLElement>(".watch"), lines = page?.querySelector<HTMLElement>(":scope > section");
+    const lines = frame.current?.closest(".watch")?.querySelector<HTMLElement>(":scope > section");
     const sized = new ResizeObserver(() => {
       if (!matchMedia(UPRIGHT).matches) return;
       const { width, height } = lines!.getBoundingClientRect();
-      page!.style.setProperty("--kept-width", `${width}px`);
-      page!.style.setProperty("--kept-height", `${height}px`);
+      lines!.style.setProperty("--kept-width", `${width}px`);
+      lines!.style.setProperty("--kept-height", `${height}px`);
     });
     if (lines) sized.observe(lines);
     return () => { orientation.removeEventListener("change", turned); shape.removeEventListener("change", swung); removeEventListener("orientationchange", swung); watched.disconnect(); sized.disconnect(); };
