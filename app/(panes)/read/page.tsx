@@ -1,12 +1,23 @@
+import { cache } from "react";
 import { Book } from "@/components/pages/Read";
 import { Pane } from "@/components/Shell";
 import { Card, Empty, PageTitle } from "@/components/ui";
-import { openBook, openChapter } from "@/lib/books";
+import { openBook as open, openChapter } from "@/lib/books";
 import { readParams } from "@/lib/params";
-import { requireUser } from "@/lib/session";
+import { currentUser, requireUser } from "@/lib/session";
+
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+/** Asked for once, though both the page and its title need it. */
+const openBook = cache(open);
+
+export async function generateMetadata({ searchParams }: Props) {
+  const [user, { b: id = "" }] = await Promise.all([currentUser(), readParams(searchParams)]);
+  return { title: (user && (await openBook(user.id, id))?.title) ?? "Read" };
+}
 
 /** A link from a saved word names a chapter and a line in it. Otherwise the book goes on where it was left. */
-export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+export default async function Page({ searchParams }: Props) {
   const { b: id = "", ch, p } = await readParams(searchParams);
   const user = await requireUser({ returnTo: `/read?${new URLSearchParams({ b: id, ...(ch && { ch }), ...(p && { p }) })}` });
   const book = await openBook(user.id, id);

@@ -5,7 +5,11 @@ import { reviewCount, reviewGroups } from "@/lib/review";
 import { requireUser } from "@/lib/session";
 import { readParams } from "@/lib/params";
 
-export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+export const generateMetadata = async ({ searchParams }: Props) => ({ title: (await readParams(searchParams)).show === "skipped" ? "Skipped" : "Review" });
+
+export default async function Page({ searchParams }: Props) {
   const user = await requireUser();
   const skipped = (await readParams(searchParams)).show === "skipped";
   const [groups, waiting] = await Promise.all([

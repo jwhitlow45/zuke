@@ -4,10 +4,15 @@ import { Recap } from "@/components/pages/Recap";
 import { Pane } from "@/components/Shell";
 import { PageTitle } from "@/components/ui";
 import { languageFrom, readParams } from "@/lib/params";
-import { recapHref } from "@/lib/periods";
+import { periodName, recapHref } from "@/lib/periods";
 import { recap } from "@/lib/recap";
 import { reviewCount } from "@/lib/review";
 import { requireUser } from "@/lib/session";
+
+export async function generateMetadata({ params }: { params: Promise<{ period?: string[] }> }) {
+  const [period = ""] = (await params).period ?? [];
+  return { title: /^\d{4}(-(0[1-9]|1[0-2]))?$/.test(period) ? periodName(period) : "Months" };
+}
 
 /** A month as /recap/2026-11, a year as /recap/2026, and the newest month as /recap. */
 export default async function Page({ params, searchParams }: { params: Promise<{ period?: string[] }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {

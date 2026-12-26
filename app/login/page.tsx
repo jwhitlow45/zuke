@@ -6,6 +6,8 @@ import { currentUser, safeReturn } from "@/lib/session";
 import { ssoConfig } from "@/lib/sso";
 import { readParams } from "@/lib/params";
 
+export const metadata = { title: "Sign in" };
+
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await readParams(searchParams);
   const next = safeReturn(params.next);

@@ -4,6 +4,8 @@ import { readParams } from "@/lib/params";
 import { requireUser } from "@/lib/session";
 import { listWords, takesWords, wordDecks } from "@/lib/words";
 
+export const metadata = { title: "Saved words" };
+
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser();
   const { c: connection, deck, from } = await readParams(searchParams);

@@ -11,7 +11,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const icons = `/icons/${vessel}`;
   const look = await iconQuery(vessel, await chosenTheme());
   return {
-    title: "Zuke",
+    title: { default: "Zuke", template: "%s \u00b7 Zuke" },
     // The browser extension recognizes a Zuke by this.
     applicationName: "Zuke",
     description: "Immersion tracking for language learners",

@@ -6,6 +6,8 @@ import { requireUser } from "@/lib/session";
 import { placesUsed } from "@/lib/stats";
 import { readParams } from "@/lib/params";
 
+export const metadata = { title: "Log" };
+
 /** Also where the phone's share sheet lands: see the manifest in app/icons. */
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await readParams(searchParams);

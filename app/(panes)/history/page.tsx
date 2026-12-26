@@ -9,6 +9,8 @@ import { requireUser } from "@/lib/session";
 import { placeLabel, placeOf } from "@/lib/places";
 import { readParams } from "@/lib/params";
 
+export const metadata = { title: "History" };
+
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser();
   const params = await readParams(searchParams);

@@ -3,6 +3,8 @@ import { SettingsFrame } from "@/components/SettingsFrame";
 import { Pane } from "@/components/Shell";
 import { requireUser } from "@/lib/session";
 
+export const metadata = { title: "Settings" };
+
 export default async function Page() {
   const user = await requireUser();
   return (

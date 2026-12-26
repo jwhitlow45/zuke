@@ -9,6 +9,8 @@ import { EXTENSION_TOKEN } from "@/lib/extension";
 import { requireUser } from "@/lib/session";
 import { readParams } from "@/lib/params";
 
+export const metadata = { title: "Sources" };
+
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { problem } = await readParams(searchParams);
   const user = await requireUser();

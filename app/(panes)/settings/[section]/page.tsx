@@ -130,6 +130,11 @@ const SECTIONS: Record<string, Section> = {
   },
 };
 
+export async function generateMetadata({ params }: { params: Promise<{ section: string }> }) {
+  const { section } = await params;
+  return { title: Object.hasOwn(SECTIONS, section) ? SECTIONS[section]!.title : "Settings" };
+}
+
 export default async function Page({ params }: { params: Promise<{ section: string }> }) {
   const { section } = await params;
   if (Object.hasOwn(MOVED, section)) redirect(`/settings/${MOVED[section]}`);

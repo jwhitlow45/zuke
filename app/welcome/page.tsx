@@ -3,6 +3,8 @@ import { Welcome } from "@/components/pages/Welcome";
 import { listConnections, listMembers } from "@/lib/connections";
 import { requireUser } from "@/lib/session";
 
+export const metadata = { title: "Welcome" };
+
 export default async function Page() {
   const user = await requireUser({ allowNew: true });
   if (user.onboarded) redirect("/");

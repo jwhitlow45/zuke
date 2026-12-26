@@ -5,6 +5,8 @@ import { readParams } from "@/lib/params";
 import { requireUser } from "@/lib/session";
 import { studyRefs } from "@/lib/study";
 
+export const metadata = { title: "Flashcards" };
+
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser();
   const { c: connection, deck } = await readParams(searchParams);

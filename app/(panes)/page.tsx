@@ -6,6 +6,8 @@ import { requireUser } from "@/lib/session";
 import { dashboard } from "@/lib/stats";
 import { languageFrom, readParams } from "@/lib/params";
 
+export const metadata = { title: "Today" };
+
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser();
   const params = await readParams(searchParams);

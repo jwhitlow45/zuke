@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { Episodes, LibraryWatch } from "@/components/pages/Library";
 import { Unanswered } from "@/components/pages/Unanswered";
@@ -8,10 +9,10 @@ import { OnStage } from "@/components/Stage";
 import { Card, Empty, PageTitle } from "@/components/ui";
 import { listBooks } from "@/lib/books";
 import { one, query } from "@/lib/db";
-import { episodes, listLibraries, viewing } from "@/lib/media";
+import { episodes as episodesOf, listLibraries, viewing as viewingOf } from "@/lib/media";
 import { explainError } from "@/lib/net";
-import { requireUser } from "@/lib/session";
-import { songById, songPlaying } from "@/lib/songs";
+import { currentUser, requireUser } from "@/lib/session";
+import { songById as songOf, songPlaying } from "@/lib/songs";
 import { studyRefs } from "@/lib/study";
 import type { User } from "@/lib/auth";
 import { lookupVideo, namedVideo } from "@/lib/youtube";
@@ -39,7 +40,34 @@ async function listed(user: User) {
   return { song, recent, books, words: words?.n ?? 0, cards: cards.length > 0, libraries: libraries.length };
 }
 
-export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+/** Asked for once, though both the page and its title need them. */
+const episodes = cache(episodesOf), viewing = cache(viewingOf), songById = cache(songOf);
+const videoById = cache(async (id: string) => {
+  try {
+    return { video: await lookupVideo(id), refused: false };
+  } catch (err) {
+    console.warn(`YouTube video ${id}: ${explainError(err)}`);
+    return { video: await namedVideo(id).catch(() => null), refused: true };
+  }
+});
+
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+export async function generateMetadata({ searchParams }: Props) {
+  const [user, { v, c, id, show, s, now }] = await Promise.all([currentUser(), readParams(searchParams)]);
+  const named = async () => {
+    if (!user) return null;
+    if (c && show) return (await episodes(user.id, c, show))[0]?.series;
+    if (c && id) return (await viewing(user, c, id)).item.title;
+    // One that follows what plays goes on to other songs.
+    if (s) return now === "1" ? "Lyrics" : (await songById(user.id, s))?.title;
+    return v && (await videoById(v)).video?.title;
+  };
+  // What went wrong is said on the page.
+  return { title: (await named().catch(() => null)) || "Library" };
+}
+
+export default async function Page({ searchParams }: Props) {
   const search = await readParams(searchParams);
   const { v: id, t, url, c, id: item, show, q, s, now } = search;
   // For phone shortcuts and scripts, which have a link and not an id.
@@ -75,12 +103,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     );
   }
   if (!id) return <Pane user={user}><WatchHome {...await listed(user)} search={(q ?? "").slice(0, 100)} /></Pane>;
-  let refused = false;
-  const video = await lookupVideo(id).catch((err: unknown) => {
-    refused = true;
-    console.warn(`YouTube video ${id}: ${explainError(err)}`);
-    return namedVideo(id).catch(() => null);
-  });
+  const { video, refused } = await videoById(id);
   const languages = user.languages.map((l) => l.language);
   const language = video?.language ?? video?.likelyLanguage ?? languages[0]!;
   if (!video) return <Pane user={user}><PageTitle back="/watch">Library</PageTitle><Card>{refused ? <Unanswered key={id} /> : <Empty>YouTube has no details for that video. It may be private or{"\u00a0"}removed.</Empty>}</Card></Pane>;

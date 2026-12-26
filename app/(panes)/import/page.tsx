@@ -5,6 +5,8 @@ import { PageTitle } from "@/components/ui";
 import { one, query } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 
+export const metadata = { title: "Import" };
+
 export default async function Page() {
   const user = await requireUser();
   const [waiting, failed] = await Promise.all([
