@@ -533,6 +533,9 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
 /* The size of the transcript, set on it by script each time a sheet changes it. Not for its words either. */
 @property --kept-width { syntax: "*"; inherits: false; }
 @property --kept-height { syntax: "*"; inherits: false; }
+/* How the video and the transcript share a wide screen, set by dragging what is between them. */
+@property --split { syntax: "*"; inherits: false; }
+@property --low { syntax: "*"; inherits: false; }
 .watch { --above: 14px; --below: calc(84px + var(--safe-bottom)); --tuck: 22px; display: flex; flex-direction: column; gap: 10px; height: calc(100dvh - var(--above) - max(var(--below), var(--shown))); }
 /* A window zoomed in four times is as low as this. The page scrolls there, because what fits under a video or a title would be next to nothing. */
 @media (max-height: 420px) and (max-width: 499px) {
@@ -573,7 +576,9 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
   .watch[data-big] .about { padding-inline: 14px; }
   .watch[data-big] .about:not(:has([role="alert"])), .watch[data-big] .about > :not(:has([role="alert"])) { display: none; }
 }
-@media (orientation: landscape) { .round.when-upright { display: none; } }
+/* On a phone on its side, full screen is what makes the video bigger. */
+@media (orientation: landscape) and (max-width: 819px), (orientation: landscape) and (max-height: 599px) { .round.sizes-video { display: none; } }
+.divider { display: none; }
 [data-resizing] .watch .screen { view-transition-name: watch-video; }
 [data-resizing] .watch > section { view-transition-name: watch-lines; }
 ::view-transition-group(watch-video), ::view-transition-group(watch-lines) { animation-duration: .34s; animation-timing-function: cubic-bezier(.3, 1.25, .5, 1); }
@@ -659,7 +664,7 @@ html:has(.screen[data-full="window"]:not([data-moving], [data-turns])), html:has
  */
 .stage[data-corner] { position: fixed; inset: auto 0 0 auto; z-index: 9; width: 0; min-height: 0; padding: 0; }
 .stage[data-corner] :is(.watch, .watch-main, .screen-place) { display: contents; }
-.stage[data-corner] :is(.about, .sheet, .watch > section), .screen[data-corner] > .player { display: none; }
+.stage[data-corner] :is(.about, .sheet, .divider, .watch > section), .screen[data-corner] > .player { display: none; }
 .screen[data-corner] {
   position: fixed; inset: auto 8px calc(69px + var(--safe-bottom)); display: grid; grid-template-columns: 144px minmax(0, 1fr); align-items: center;
   border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); box-shadow: 0 6px 24px rgb(0 0 0 / .22);
@@ -1176,6 +1181,38 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
   .over .filters-head { padding-right: 44px; }
   .over .sheet { animation: pop-in .32s var(--spring); }
   .over .sheet-body { padding: 6px 18px 18px; }
+}
+
+/*
+ * On a screen that is tall enough as well, the video and the transcript share it as somebody wants. Beside each other, the
+ * transcript gets as narrow as half of what it usually is, and the video stops where a word looked up would no longer fit
+ * under it, since nothing may cover a video from YouTube.
+ */
+@media (min-width: 820px) and (min-aspect-ratio: 1/1) and (min-height: 600px) {
+  .watch:not([data-song]) { --gap: 16px; column-gap: 0; grid-template-columns: var(--video, max(45%, min(60%, (100dvh - 380px) * 16 / 9))) var(--gap) minmax(0, 1fr); }
+  .watch:not([data-song])[style*="--split"] { --video: clamp(40%, var(--split), min(100% - var(--gap) - 250px, (100dvh - 324px) * 16 / 9)); }
+  .divider { display: grid; place-items: center; cursor: col-resize; touch-action: none; border-radius: 8px; }
+  .divider::before { content: ""; width: 5px; height: 40px; border-radius: 9px; background: var(--line-strong); transition: background .15s, transform .15s; }
+  .divider:is(:hover, :focus-visible)::before, [data-dragging] > .divider::before { background: var(--muted); transform: scale(1.15); }
+  .divider:focus-visible { outline: none; }
+  .divider:focus-visible::before { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .watch[data-dragging] { cursor: col-resize; user-select: none; -webkit-user-select: none; }
+  .watch[data-dragging] :is(.screen, .transcript) { pointer-events: none; }
+  /* Breaking a thousand lines anew for each frame takes Safari over a tenth of a second. */
+  .watch[data-dragging] .transcript > li { content-visibility: auto; contain-intrinsic-block-size: auto 46px; }
+
+  /* A big one goes over the whole width, with the transcript under it, and beside that the title and what is looked up. */
+  .stage:has(.watch[data-big]) { max-width: max(1320px, (100dvh - 278px) * 16 / 9 + 64px); }
+  .watch[data-big] { grid-template: minmax(0, 1fr) var(--gap) clamp(150px, var(--low, max(220px, 28%)), 65%) / minmax(0, 1fr) minmax(300px, 32%); column-gap: 16px; row-gap: 0; }
+  .watch[data-big] > .watch-main { display: contents; }
+  .watch[data-big] .screen-place { grid-area: 1 / 1 / 2 / 3; aspect-ratio: auto; min-height: 0; }
+  .watch[data-big] .screen:not([data-full], [data-moving], [data-turns], [data-corner]) { height: 100%; }
+  .watch[data-big] .screen:not([data-full], [data-moving], [data-turns], [data-corner]) > .screen-video { height: 100%; aspect-ratio: auto; object-fit: contain; }
+  .watch[data-big] > .divider { grid-area: 2 / 1 / 3 / 3; cursor: row-resize; }
+  .watch[data-big] > .divider::before { width: 40px; height: 5px; }
+  .watch[data-big][data-dragging] { cursor: row-resize; }
+  .watch[data-big] > section { grid-area: 3 / 1; min-height: 0; }
+  .watch[data-big] :is(.about, .sheet) { grid-area: 3 / 2; }
 }
 
 /*

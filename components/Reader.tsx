@@ -13,6 +13,7 @@ import { BottomSheet } from "./BottomSheet";
 import { Icon, ICON } from "./Icon";
 import { Filling, Quiet } from "./Lively";
 import { nearestWord, pieces, read, useHeldPlace, useInView, useLookup, useParts, useSheetFrame, Words, type Picked, type PickInLine, type Source } from "./Lookup";
+import { Divider } from "./Divider";
 import { BigVideoIcon, FullScreenIcon, ScreenContext, SubtitlesIcon, onItsSide, typing, useBigVideo, useFullScreen, useSubtitlePrefs, type ScreenState } from "./Screen";
 import { closeCorner, useWhere } from "./Stage";
 import { Tool } from "./Tools";
@@ -427,6 +428,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
           </BottomSheet>
         )}
       </div>
+      {!song && <Divider key={String(bigVideo.big)} under={bigVideo.big} hold={holdPlace} restore={restore} />}
       <Card style={{ padding: "var(--inside, 6px 4px 4px 8px)", borderWidth: "var(--border, 1px)", borderRadius: `var(--round, ${R.card}px)` }}>
         <div className="transcript-head">
           {/* The note goes under the title when the buttons need the room. */}
@@ -437,7 +439,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
           <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", flex: "none" }}>
             {vocabulary.share !== null && <Tool name={`${vocabulary.share}% known`} className="pop-in" aria-expanded={menu === "words"} onClick={() => { if (menu === "options") onOptionsClose?.(); setMenu(menu === "words" ? null : "words"); }}><ShareRing share={vocabulary.share} /></Tool>}
             {(lines || options) && <Tool name={song ? "Lyrics options" : "Transcript options"} aria-expanded={menu === "options"} onClick={() => { if (menu === "options") onOptionsClose?.(); setMenu(menu === "options" ? null : "options"); }}><LettersIcon /></Tool>}
-            {!song && <Tool name="Maximize video" className="when-upright" aria-pressed={bigVideo.big} onClick={bigVideo.toggle}>
+            {!song && <Tool name="Maximize video" className="sizes-video" aria-pressed={bigVideo.big} onClick={bigVideo.toggle}>
               <span key={String(bigVideo.big)} className={bigVideo.pressed ? "pop-in" : undefined} style={{ display: "grid" }}><BigVideoIcon big={bigVideo.big} /></span>
             </Tool>}
           </span>
