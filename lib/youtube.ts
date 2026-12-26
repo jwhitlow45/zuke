@@ -39,6 +39,9 @@ export class YoutubeRefused extends Error {
   constructor(message: string, readonly now = true) { super(message); }
 }
 
+/** YouTube asks a server for this when it gets many requests from it, or from others in the same data center. */
+const PROOF_WANTED = /\bbot\b/i, TAKEN_FOR_A_BOT = "YouTube takes this server for a bot and does not answer it.";
+
 const ORIGINAL_AUDIO = ".4";
 
 /**
@@ -56,7 +59,9 @@ export function readPlayerResponse(html: string): Video | null {
   const details = player.videoDetails;
   if (!details) {
     // Private videos ask for a sign in as well, so only the reason tells the two apart.
-    if (/\bbot\b|try again/i.test(player.playabilityStatus?.reason ?? "")) throw new YoutubeRefused("YouTube did not answer about that video.", false);
+    const reason = player.playabilityStatus?.reason ?? "";
+    if (PROOF_WANTED.test(reason)) throw new YoutubeRefused(TAKEN_FOR_A_BOT, false);
+    if (/try again/i.test(reason)) throw new YoutubeRefused("YouTube did not answer about that video.", false);
     return null;
   }
   const captions = player.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
@@ -156,8 +161,9 @@ export async function lookupVideo(id: string): Promise<Video | null> {
 
 /**
  * What YouTube tells every site that shows one of its videos, which it does not
- * hold back from a server it takes for a bot. Enough to watch the video, but
- * not to log it: there is no length, and the language is a guess.
+ * hold back from a server it takes for a bot. Enough to watch the video, and to
+ * count time that really played, but not to log a link: there is no length, and
+ * the language is a guess.
  */
 export async function namedVideo(id: string): Promise<Video | null> {
   const res = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(videoUrl(id))}`, { signal: AbortSignal.timeout(10_000) });
@@ -230,6 +236,7 @@ export async function ytDlp(args: string[]): Promise<string> {
     const e = err as { code?: string | number; stderr?: string; killed?: boolean };
     if (e.code === "ENOENT") throw new Error("yt-dlp is not installed here. It is included in the Docker image.");
     if (e.killed) throw new Error("That site took too long to answer.");
+    if (e.stderr?.includes("[youtube") && PROOF_WANTED.test(e.stderr)) throw new Error(TAKEN_FOR_A_BOT);
     const line = e.stderr?.split("\n").find((l) => l.startsWith("ERROR:"))?.replace(/^ERROR:\s*(\[[^\]]+\]\s*)?/, "");
     throw new Error(line?.slice(0, 300) || "That link could not be read.");
   }

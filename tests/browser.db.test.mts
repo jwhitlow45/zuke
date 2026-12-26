@@ -4,6 +4,7 @@ import { available, finish } from "./helpers.mts";
 
 const { pool, query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
+const { recordWatching } = await import("../lib/player");
 const { recordBrowsing, withoutSite } = await import("../lib/browser");
 const { deleteEntry } = await import("../lib/entries");
 const { packExtension } = await import("../lib/extension");
@@ -99,6 +100,20 @@ describe("time watched in a browser", { skip: !available && "no Postgres on loca
     }
     const by = (seconds: number, count = 1) => ({ seconds, uncounted: 0, count, ways: [{ way: "browser", seconds, uncounted: 0, count }] });
     assert.deepEqual((await dashboard(other, null, 7)).places, [{ name: "TVer", ...by(420, 2) }, { name: "YouTube", ...by(300) }, { name: "YouTube Music", ...by(60) }]);
+  });
+
+  it("counts a video that plays in Zuke while YouTube turns the server away, and asks less often then", async () => {
+    const real = globalThis.fetch;
+    let pages = 0;
+    globalThis.fetch = async (url) => (String(url).includes("/oembed") ? Response.json({ title: "昼の散歩", author_name: "散歩" }) : (pages++, new Response("", { status: 429 })));
+    try {
+      const watched = (seconds: number) => recordWatching(user, { session: "turnedaway1", started: Date.now() - 300_000, video: "turnedaway1", language: "ja", subtitles: "ja", seconds });
+      for (const seconds of [15, 45, 90]) assert.equal((await watched(seconds)).tracked, true);
+      assert.equal(pages, 1);
+      assert.deepEqual(await query("SELECT series, language, status, seconds FROM entries WHERE title = '昼の散歩' AND user_id = $1", [user.id]), [{ series: "散歩", language: "ja", status: "logged", seconds: 90 }]);
+    } finally {
+      globalThis.fetch = real;
+    }
   });
 
   it("goes by what the page says when YouTube will not answer Zuke", async () => {
