@@ -54,10 +54,10 @@ export function ThemePicker({ vessel, first }: { vessel: string; first: SharedLo
     <div className="settings-stack">
       <Card style={{ padding: "6px 16px" }}>
         <label className="switch-row">
-          <span>Same on all{"\u00a0"}devices</span>
+          <span>Sync across{"\u00a0"}devices</span>
           <input type="checkbox" role="switch" className="switch" checked={chosen.same_theme} onChange={(e) => change({ same_theme: e.target.checked })} />
         </label>
-        <Unfold open={!chosen.same_theme}><p style={{ fontSize: 13, color: C.muted, paddingBottom: 8 }}>Turning it on gives every device this{"\u00a0"}theme.</p></Unfold>
+        <Unfold open={!chosen.same_theme}><p style={{ fontSize: 13, color: C.muted, paddingBottom: 8 }}>Turning sync on applies this theme to all{"\u00a0"}devices.</p></Unfold>
       </Card>
       <Card title="App colors">
         <div style={{ display: "grid", gap: 14 }}>
