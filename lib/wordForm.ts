@@ -1,6 +1,6 @@
 import { escapeHtml, type SavedWord } from "./cards";
 import { breakdown, type Breakdown } from "./conjugationForms";
-import { dictionaryReady, lookupAt } from "./dictionary";
+import { dictionaryReady, lookupAt, Terms, wordsAt } from "./dictionary";
 import { sameWord } from "./known";
 import { hasDictionary } from "./languages";
 
@@ -11,11 +11,12 @@ export type WordForm = { matched: string; language: string; breakdown: Breakdown
 const AFTER = 80, BEFORE = 20;
 
 /** Null for a word that stands there as the dictionary has it, or whose form is not certain. Undefined while its dictionary is missing. */
-export async function formOf({ language, word, reading, matched, sentence }: Pick<SavedWord, "language" | "word" | "reading" | "matched" | "sentence">): Promise<WordForm | null | undefined> {
+export async function formOf({ language, word, reading, matched, sentence }: Pick<SavedWord, "language" | "word" | "reading" | "matched" | "sentence">, terms = new Terms()): Promise<WordForm | null | undefined> {
   if (!matched || matched === word || !hasDictionary(language)) return null;
   if (!(await dictionaryReady(language))) return undefined;
   for (let at = sentence.indexOf(matched); at >= 0; at = sentence.indexOf(matched, at + 1)) {
-    const { results } = await lookupAt(sentence.slice(at, at + AFTER), sentence.slice(Math.max(0, at - BEFORE), at), language);
+    const after = sentence.slice(at, at + AFTER), before = sentence.slice(Math.max(0, at - BEFORE), at);
+    const results = language === "ja" ? await wordsAt(after, before, terms) : (await lookupAt(after, before, language)).results;
     const found = results.find((r) => r.matched === matched && !r.back && sameWord({ word, reading }, r));
     if (!found) continue;
     if (found.conjugation) return { matched, language, breakdown: breakdown(found.conjugation), steps: found.steps };
@@ -23,6 +24,22 @@ export async function formOf({ language, word, reading, matched, sentence }: Pic
     return language !== "ja" && found.steps.length ? { matched, language, breakdown: null, steps: found.steps } : null;
   }
   return null;
+}
+
+/** Few enough that the lookups leave connections to the database for everybody else. */
+const AT_ONCE = 4;
+
+/** The same for many words, by the ids of those that have one. */
+export async function formsOf(words: SavedWord[]): Promise<Map<string, WordForm>> {
+  const forms = new Map<string, WordForm>();
+  for (let at = 0; at < words.length; at += AT_ONCE) {
+    const terms = new Terms();
+    await Promise.all(words.slice(at, at + AT_ONCE).map(async (word) => {
+      const form = await formOf(word, terms);
+      if (form) forms.set(word.id, form);
+    }));
+  }
+  return forms;
 }
 
 const MARK = "zuke-form";

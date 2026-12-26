@@ -41,7 +41,7 @@ import { sayKnown, vocabulary } from "@/lib/vocabulary";
 import { sharesOf } from "@/lib/wanted";
 import { jump, pasteLyrics, resetLyrics, shiftLyrics, songLyrics, songNow, songPlaying, videoTranscript, type Sung } from "@/lib/songs";
 import { AudioPending, audioOf, audioReply, canCut } from "@/lib/clips";
-import { formHtml, formOf } from "@/lib/wordForm";
+import { formHtml, formsOf } from "@/lib/wordForm";
 import { chooseAudio, highlightWord, knownWords, listWords, removeWord, saveWord, sendWordsNow, wantsAudio } from "@/lib/words";
 import { version } from "@/lib/version";
 import { fromPage, settleSound, wordCard } from "@/lib/wordCard";
@@ -728,9 +728,8 @@ export async function GET(req: NextRequest, { params }: Context) {
         return download("zuke-words.csv", "text/csv", toCsv(header, words.map((w) => [w.word, w.reading, w.meaning, w.sentence, w.language, w.title, w.url, w.image_url, w.created_at])));
       }
       case "words.txt": {
-        const words = await listWords(user.id, 100_000), forms = new Map<string, string>();
-        for (const word of words) { const form = await formOf(word); if (form) forms.set(word.id, formHtml(form)); }
-        return download("zuke-anki.txt", "text/plain", ankiFile(words, (w) => forms.get(w.id) ?? ""));
+        const words = await listWords(user.id, 100_000), forms = await formsOf(words);
+        return download("zuke-anki.txt", "text/plain", ankiFile(words, (w) => { const form = forms.get(w.id); return form ? formHtml(form) : ""; }));
       }
       case "export.csv": {
         const rows = await query<Record<string, unknown> & Origin>(
