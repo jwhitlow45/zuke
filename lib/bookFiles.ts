@@ -6,6 +6,7 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { chapterKey, lettersIn, type Pictures } from "./bookText";
 import { one, transaction } from "./db";
+import { TOO_LARGE } from "./effort";
 import { InvalidInput } from "./entries";
 import { readEpub, type Book, type Files } from "./epub";
 import { languageOfScript, usesLatinScript } from "./languages";
@@ -28,7 +29,6 @@ export const LIMITS = {
   texts: 80 * MB, pictures: 3072 * MB,
   files: 10_000, pages: 3000, chapters: 3000, letters: 6_000_000,
 };
-const TOO_LARGE = "That book is too large.";
 const KINDS = "Zuke opens EPUB books, plain text, and manga in a .cbz or .zip file.";
 
 const folder = () => process.env.BOOK_DIR || path.join(/* turbopackIgnore: true */ process.cwd(), "books");
@@ -122,7 +122,7 @@ async function readFileOf(file: string, name: string, into: string): Promise<Boo
       if (size > LIMITS.text) throw new InvalidInput(TOO_LARGE);
       const bytes = read(0, size);
       if (pictureType(bytes) || (bytes.subarray(0, 4000).includes(0) && bytes[0]! < 0xfe)) throw new InvalidInput(KINDS);
-      return { ...readPlain(bytes, title), facts: [] };
+      return { ...(await readPlain(bytes, title)), facts: [] };
     }
     const entries: ZipEntry[] = [];
     for (const entry of readZip({ size, read })) {
@@ -135,7 +135,7 @@ async function readFileOf(file: string, name: string, into: string): Promise<Boo
     // As Aozora Bunko sends them.
     const text = files.names.find((n) => n.toLowerCase().endsWith(".txt") && !isJunk(n));
     if (!text) throw new InvalidInput(KINDS);
-    return { ...readPlain(files.bytes(text), text.slice(text.lastIndexOf("/") + 1).replace(/\.txt$/i, "")), facts };
+    return { ...(await readPlain(files.bytes(text), text.slice(text.lastIndexOf("/") + 1).replace(/\.txt$/i, ""))), facts };
   } finally {
     closeSync(handle);
   }
@@ -177,11 +177,19 @@ async function putInOrder(into: string, pages: number[]) {
   for (const name of names) if (name.startsWith("page-")) await rename(path.join(into, name), path.join(into, name.slice(5)));
 }
 
+let reading: Promise<unknown> = Promise.resolve();
+/** One book after the other, or several large ones would need the memory of all of them at once. */
+function inTurn<T>(read: () => Promise<T>): Promise<T> {
+  const mine = reading.then(read);
+  reading = mine.catch(() => {});
+  return mine;
+}
+
 /** A folder gets its name only once everything is in it, and the database hears about it last. */
 export async function unpackBook(user: { id: string; languages: { language: string }[] }, id: string, name: string): Promise<string> {
   const part = partOf(id), file = path.join(part, UPLOAD);
   try {
-    const { facts, ...book } = await readFileOf(file, name, part), { pages } = book;
+    const { facts, ...book } = await inTurn(() => readFileOf(file, name, part)), { pages } = book;
     const letters = book.chapters.map((c) => c.lines.reduce((sum, l) => sum + lettersIn(l.text), 0)), total = letters.reduce((a, b) => a + b, 0);
     if (book.chapters.length > LIMITS.chapters || total > LIMITS.letters) throw new InvalidInput(TOO_LARGE);
     await rm(file);

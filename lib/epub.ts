@@ -1,4 +1,5 @@
 import { inPieces, lettersIn, type BookLine } from "./bookText";
+import { Effort } from "./effort";
 import { InvalidInput } from "./entries";
 import { languageOfScript, normalizeLanguage } from "./languages";
 import { readMarkup, textIn, tokens, type Marked, type Tag } from "./markup";
@@ -46,14 +47,15 @@ type Entry = { title: string; file: string; id: string };
 const MOST_LISTED = 5000;
 
 /** The table of contents, from the list of EPUB 3 or the one older readers use. */
-function contentsOf(markup: string, folder: string): Entry[] {
+async function contentsOf(markup: string, folder: string, effort: Effort): Promise<Entry[]> {
   const found: Entry[] = [];
   let toc = !/<(?:\w+:)?nav\b/i.test(markup), label: string | null = null, link: string | null = null, kana = false;
   const add = (address: string, title: string) => {
     const name = title.replace(/\s+/g, " ").trim();
     if (name && found.length < MOST_LISTED) found.push({ title: name.slice(0, 200), file: inside(folder, address), id: address.split("#")[1] ?? "" });
   };
-  for (const token of tokens(markup)) {
+  for (const token of tokens(markup, effort)) {
+    if (effort.isDue) await effort.rest();
     if (typeof token === "string") { if (label !== null && !kana) label += token; continue; }
     const { name, closes, attributes } = token;
     if (name === "nav") toc = !closes && (attributes["epub:type"] ?? "toc") === "toc";
@@ -70,42 +72,54 @@ function contentsOf(markup: string, folder: string): Entry[] {
   return found;
 }
 
+/** The opening tags of these names, in order. */
+async function tagsIn(markup: string, names: string[], effort: Effort): Promise<Tag[]> {
+  const found: Tag[] = [];
+  for (const token of tokens(markup, effort)) {
+    if (effort.isDue) await effort.rest();
+    if (typeof token === "string" || token.closes || !names.includes(token.name)) continue;
+    effort.keep();
+    found.push(token);
+  }
+  return found;
+}
+
 export async function readEpub(files: Files, name: string): Promise<Book> {
+  const effort = new Effort();
   const has = new Set(files.names);
   const read = (file: string, language?: string | null) => decodeSubtitles(files.bytes(file), language).replace(/^\uFEFF/, "");
   if (has.has("META-INF/encryption.xml")) {
-    const tags = [...tokens(read("META-INF/encryption.xml"))].filter((t): t is Tag => typeof t !== "string");
-    const ways = tags.filter((t) => t.name === "encryptionmethod" && !t.closes).map((t) => t.attributes.algorithm ?? "");
-    if (ways.some((way) => !FONTS_ONLY.includes(way))) throw new InvalidInput(LOCKED);
+    const ways = await tagsIn(read("META-INF/encryption.xml"), ["encryptionmethod"], effort);
+    if (ways.some((t) => !FONTS_ONLY.includes(t.attributes.algorithm ?? ""))) throw new InvalidInput(LOCKED);
   }
   if (["META-INF/rights.xml", "META-INF/sinf.xml", "META-INF/license.lcpl"].some((f) => has.has(f))) throw new InvalidInput(LOCKED);
 
-  const root = has.has("META-INF/container.xml") && [...tokens(read("META-INF/container.xml"))].find((t): t is Tag => typeof t !== "string" && t.name === "rootfile")?.attributes["full-path"];
+  const root = has.has("META-INF/container.xml") && (await tagsIn(read("META-INF/container.xml"), ["rootfile"], effort))[0]?.attributes["full-path"];
   const packed = root && has.has(root) ? root : files.names.find((n) => n.toLowerCase().endsWith(".opf"));
   if (!packed) throw new InvalidInput(BROKEN);
   const opf = read(packed), folder = folderOf(packed);
-  const tags = [...tokens(opf)].filter((t): t is Tag => typeof t !== "string" && !t.closes);
+  const tags = await tagsIn(opf, ["item", "itemref", "spine", "meta"], effort);
   const items = new Map(tags.filter((t) => t.name === "item" && t.attributes.href).map((t) => [t.attributes.id ?? "", { file: inside(folder, t.attributes.href!), type: t.attributes["media-type"] ?? "", properties: (t.attributes.properties ?? "").split(/\s+/) }]));
   const once = new Set(files.names);
   const spine = tags.filter((t) => t.name === "itemref" && t.attributes.linear !== "no").flatMap((t) => items.get(t.attributes.idref ?? "") ?? []).filter((i) => once.delete(i.file));
 
   const guide = [...items.values()].find((i) => i.properties.includes("nav")) ?? items.get(tags.find((t) => t.name === "spine")?.attributes.toc ?? "") ?? [...items.values()].find((i) => i.type === "application/x-dtbncx+xml");
-  const contents = guide && has.has(guide.file) ? contentsOf(read(guide.file), folderOf(guide.file)) : [];
+  const contents = guide && has.has(guide.file) ? await contentsOf(read(guide.file), folderOf(guide.file), effort) : [];
 
-  const stated = normalizeLanguage(textIn(opf, "language"));
+  const stated = normalizeLanguage(textIn(opf, "language", effort));
   const pages: (Marked & { file: string })[] = [];
   for (const { file, type } of spine) {
     // A page can also be a picture on its own.
-    pages.push(type.startsWith("image/") && !type.includes("svg") ? { file, lines: [{ text: "", src: `/${file}` }], ids: new Map() } : { file, ...readMarkup(read(file, stated)) });
+    pages.push(type.startsWith("image/") && !type.includes("svg") ? { file, lines: [{ text: "", src: `/${file}` }], ids: new Map() } : { file, ...(await readMarkup(read(file, stated), effort)) });
   }
 
   /** Which chapter begins at which line of which page. Without a table of contents, each page is one. */
   const starts = new Map<string, Map<number, string | null>>();
-  const listed = contents.filter((c) => pages.some((p) => p.file === c.file));
+  const shownFiles = new Set(pages.map((p) => p.file)), listed = contents.filter((c) => shownFiles.has(c.file)), listedIn = Map.groupBy(listed, (c) => c.file);
   for (const { file, lines, ids } of pages) {
     const here = new Map<number, string | null>();
     // Where a part and its first chapter begin at once, the chapter comes last and gives the name.
-    for (const c of listed) if (c.file === file) here.set(Math.min(c.id ? (ids.get(c.id) ?? 0) : 0, lines.length), c.title);
+    for (const c of listedIn.get(file) ?? []) here.set(Math.min(c.id ? (ids.get(c.id) ?? 0) : 0, lines.length), c.title);
     if (listed.length < 2 && !here.size) here.set(0, null);
     starts.set(file, here);
   }
@@ -129,11 +143,11 @@ export async function readEpub(files: Files, name: string): Promise<Book> {
 
   const kept = tidyChapters(chapters);
   if (listed.length > 1 && kept[0]) kept[0].title ??= "Opening\u00a0pages";
-  const text = kept.flatMap((c) => c.lines.map((l) => l.text)).join("\n"), letters = lettersIn(text);
-  const shown = [...new Set(kept.flatMap((c) => c.lines).flatMap((l) => l.picture ?? []))];
+  const all = kept.flatMap((c) => c.lines), text = all.map((l) => l.text).join("\n"), letters = all.reduce((sum, l) => sum + lettersIn(l.text), 0);
+  const shown = [...new Set(all.flatMap((l) => l.picture ?? []))];
   if (!letters && !shown.length) throw new InvalidInput(BROKEN);
-  const title = textIn(opf, "title") ?? name;
-  const book = { title, series: null, author: textIn(opf, "creator"), language: languageOfScript(text) ?? stated ?? languageOfScript(title), cover: cover ?? shown[0] ?? null };
+  const title = textIn(opf, "title", effort) ?? name;
+  const book = { title, series: null, author: textIn(opf, "creator", effort), language: languageOfScript(text) ?? stated ?? languageOfScript(title), cover: cover ?? shown[0] ?? null };
   // A comic as an EPUB is one picture after another, with hardly a word between them.
   return shown.length >= 8 && letters < shown.length * 12 ? { ...book, chapters: [{ title: null, lines: [] }], pages: shown } : { ...book, chapters: kept };
 }

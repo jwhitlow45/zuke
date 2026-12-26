@@ -1,4 +1,5 @@
 import { inPieces, lettersIn, type BookLine } from "./bookText";
+import { Effort, TOO_LARGE } from "./effort";
 import { InvalidInput } from "./entries";
 import { tidyChapters, type Book, type Chapter } from "./epub";
 import type { Ruby } from "./furigana";
@@ -55,14 +56,25 @@ const PART = 20_000;
 /** No paragraph is this long, so whatever is gets cut before anything looks for notes and readings in it. */
 const LONGEST_ROW = 40_000, PIECE_OF_ROW = /[^]{1,40000}(?<=[。！？」\s])|[^]{1,40000}/g;
 
+const MOST_ROWS = 1_000_000;
+/** Counted before they are taken apart, since that many at once would fill the memory. */
+function hasTooMany(text: string): boolean {
+  let rows = 0;
+  for (let at = text.indexOf("\n"); at >= 0 && rows <= MOST_ROWS; at = text.indexOf("\n", at + 1)) rows++;
+  return rows > MOST_ROWS;
+}
+
 /** Lines of a file that was wrapped to fit a screen, put back together. */
 function unwrapped(rows: string[]): string[] {
   if (rows.some((r) => r.length > 100)) return rows;
   return rows.join("\n").split(/\n\s*\n/).flatMap((p) => [p.replace(/\s*\n\s*/g, " "), ""]);
 }
 
-export function readPlain(bytes: Buffer, name: string): Book {
+export async function readPlain(bytes: Buffer, name: string): Promise<Book> {
+  const effort = new Effort();
   const whole = decodeSubtitles(bytes, "ja").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").replace(UNSEEN, "");
+  effort.text(whole.length);
+  if (hasTooMany(whole)) throw new InvalidInput(TOO_LARGE);
   let rows = whole.split("\n").flatMap((r) => (r.length > LONGEST_ROW ? (r.match(PIECE_OF_ROW) ?? []) : [r]));
   let title = name, author: string | null = null;
   const rules = rows.slice(0, 60).flatMap((r, i) => (RULE.test(r) ? [i] : []));
@@ -82,7 +94,10 @@ export function readPlain(bytes: Buffer, name: string): Book {
   const chapters: Chapter[] = [];
   let gap = false;
   for (const row of rows) {
+    if (effort.isDue) await effort.rest();
     const { text, rubies } = readRuby(row);
+    effort.step();
+    effort.keep(1 + rubies.length);
     // A note alone, such as one for the end of a page, is no blank line.
     if (!text) { gap ||= !row.trim(); continue; }
     const heading = noted ? NOTED_HEADING.test(row) : LOOKS_LIKE_HEADING.test(text);
@@ -93,7 +108,7 @@ export function readPlain(bytes: Buffer, name: string): Book {
     chapters.at(-1)!.lines.push(...inPieces(line));
     gap = false;
   }
-  if (!lettersIn(whole) || !chapters.length) throw new InvalidInput("There is no text in that file.");
+  if (!chapters.some((c) => c.lines.some((l) => lettersIn(l.text)))) throw new InvalidInput("There is no text in that file.");
   return { title: title.slice(0, 300), series: null, author, language, chapters: tidyChapters(inParts(chapters)), cover: null };
 }
 

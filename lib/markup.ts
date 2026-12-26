@@ -1,4 +1,5 @@
 import { type BookLine } from "./bookText";
+import type { Effort } from "./effort";
 import type { Ruby } from "./furigana";
 import { entity } from "./subtitles";
 
@@ -39,10 +40,12 @@ function tagEnd(markup: string, from: number): number {
 }
 
 /** The tags and the text between them, in order, without a parser's idea of what belongs inside what. */
-export function* tokens(markup: string): Generator<Token> {
+export function* tokens(markup: string, effort: Effort): Generator<Token> {
   let at = 0;
   while (at < markup.length) {
+    effort.step();
     const open = markup.indexOf("<", at);
+    effort.text((open < 0 ? markup.length : open) - at);
     if (open < 0) return yield letters(markup.slice(at));
     if (open > at) yield letters(markup.slice(at, open));
     const special = markup.startsWith("<!--", open) ? "-->" : markup.startsWith("<![CDATA[", open) ? "]]>" : null;
@@ -63,7 +66,9 @@ export function* tokens(markup: string): Generator<Token> {
     if (end < 0) return;
     if (name) {
       const inside = markup.slice(open + name[0].length, end);
-      const attributes = Object.fromEntries([...inside.slice(0, 20_000).matchAll(ATTRIBUTE)].map((m) => [m[1]!.toLowerCase(), letters(m[2] ?? m[3] ?? m[4] ?? "")]));
+      const written = [...inside.slice(0, 20_000).matchAll(ATTRIBUTE)];
+      effort.step(written.length);
+      const attributes = Object.fromEntries(written.map((m) => [m[1]!.toLowerCase(), letters(m[2] ?? m[3] ?? m[4] ?? "")]));
       // Some books name every tag with a prefix, such as opf:item.
       yield { name: name[2]!.toLowerCase().replace(/^.*:/, ""), closes: name[1] === "/", empty: inside.endsWith("/"), attributes };
     }
@@ -72,9 +77,9 @@ export function* tokens(markup: string): Generator<Token> {
 }
 
 /** What the first tag of this name holds, as plain text. */
-export function textIn(markup: string, name: string): string | null {
+export function textIn(markup: string, name: string, effort: Effort): string | null {
   let inside = false, text = "";
-  for (const token of tokens(markup)) {
+  for (const token of tokens(markup, effort)) {
     if (typeof token === "string") { if (inside) text += token; }
     else if (token.name === name) { if (inside) break; inside = !token.closes && !token.empty; }
   }
@@ -91,11 +96,14 @@ const BETWEEN = new RegExp(`(?<=${CJK}) | (?=${CJK})`, "gu");
 /** Postgres cannot store the first, and the rest are nothing to read. */
 const UNSEEN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u00ad\ufeff\u200b]/g;
 
+/** No paragraph is this long. Whatever is gets cut, since a whole book in one takes a gigabyte to tidy up. */
+const LONGEST_LINE = 100_000;
+
 /** `pictures` hold the address as the book has it. `ids` say which line each named spot is on, for a table of contents that leads there. */
 export type Marked = { lines: (Omit<BookLine, "picture"> & { src?: string })[]; ids: Map<string, number> };
 
 /** The lines of one page of a book. */
-export function readMarkup(markup: string): Marked {
+export async function readMarkup(markup: string, effort: Effort): Promise<Marked> {
   const lines: Marked["lines"] = [], ids: Marked["ids"] = new Map();
   // In pieces, since asking a long text for its end after each of them would take ever longer.
   let written: string[] = [], length = 0, spaced = true;
@@ -103,7 +111,7 @@ export function readMarkup(markup: string): Marked {
   /** The ruby being read: where the word under it began, each part of it that has a tag of its own, and the reading so far. */
   let base: { from: number; parts: [from: number, to: number][] } | null = null, reading: string | null = null;
 
-  const add = (more: string) => {
+  const addPiece = (more: string) => {
     let clean = more.replace(UNSEEN, "").replace(/[ \t\r\n\u00a0]+/g, " ");
     if (spaced) clean = clean.trimStart();
     if (!clean) return;
@@ -111,7 +119,7 @@ export function readMarkup(markup: string): Marked {
     length += clean.length;
     spaced = clean.endsWith(" ");
   };
-  const push = (line: Marked["lines"][number]) => { lines.push({ ...line, ...(gap && lines.length > 0 && { gap: true as const }) }); gap = false; };
+  const push = (line: Marked["lines"][number]) => { effort.keep(); lines.push({ ...line, ...(gap && lines.length > 0 && { gap: true as const }) }); gap = false; };
   const endLine = () => {
     // Spaces go now that the letters on both sides are known, and the readings move along.
     const removed: number[] = [];
@@ -131,6 +139,15 @@ export function readMarkup(markup: string): Marked {
     base = reading = null;
     return Boolean(clean);
   };
+  const add = (more: string) => {
+    for (let from = 0, to; from < more.length; from = to) {
+      to = from + LONGEST_LINE;
+      // Never through one of the characters that take two units.
+      if (/[\uDC00-\uDFFF]/.test(more[to] ?? "")) to++;
+      addPiece(more.slice(from, to));
+      if (length >= LONGEST_LINE) endLine();
+    }
+  };
   const endReading = () => {
     if (!base || reading === null) return;
     const kana = reading.replace(UNSEEN, "").replace(/\s+/g, "");
@@ -138,10 +155,13 @@ export function readMarkup(markup: string): Marked {
     // Either the parts of the word have tags of their own, and the readings follow in the same order, or this one belongs to all since the last.
     const [from, to] = base.parts.shift() ?? [base.from, length];
     base.from = length;
-    if (kana && to > from) rubies.push([from, to - from, kana]);
+    if (!kana || to <= from) return;
+    effort.keep();
+    rubies.push([from, to - from, kana]);
   };
 
-  for (const token of tokens(markup)) {
+  for (const token of tokens(markup, effort)) {
+    if (effort.isDue) await effort.rest();
     if (typeof token === "string") {
       if (hidden) continue;
       if (reading !== null) reading += token;
@@ -158,7 +178,7 @@ export function readMarkup(markup: string): Marked {
       if (name === "hr" || (name === "br" && !ended) || (name === "p" && closes && lines.length === paragraph)) gap = true;
       if (HEADING.test(name)) heading = !closes;
     }
-    if (!closes && attributes.id) ids.set(attributes.id, lines.length);
+    if (!closes && attributes.id) { effort.keep(); ids.set(attributes.id, lines.length); }
     if (["ruby", "rb", "rt", "rtc"].includes(name)) endReading();
     if (name === "ruby") base = closes ? null : { from: length, parts: [] };
     else if (name === "rb" && base) {

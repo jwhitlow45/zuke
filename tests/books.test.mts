@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { deflateRawSync } from "node:zlib";
 import { asRanges, inPieces, sentenceAround, spreadsOf, writeRanges, rangesIn, type BookLine } from "../lib/bookText";
+import { Effort } from "../lib/effort";
 import { inside, readEpub, type Files } from "../lib/epub";
 import { readMarkup } from "../lib/markup";
 import { bubbleLines, readMokuro } from "../lib/mokuro";
@@ -60,12 +61,31 @@ describe("an EPUB", () => {
   });
 });
 
-it("reads markup that nobody closed", () => {
-  assert.deepEqual(readMarkup('<p title="a > b">One<p>Two &amp; &eacute;<b>three</p><!-- <p>no</p> --><p>5 < 6 & more<br/>end').lines.map((l) => l.text), ["One", "Two & éthree", "5 < 6 & more", "end"]);
+it("reads markup that nobody closed", async () => {
+  assert.deepEqual((await readMarkup('<p title="a > b">One<p>Two &amp; &eacute;<b>three</p><!-- <p>no</p> --><p>5 < 6 & more<br/>end', new Effort())).lines.map((l) => l.text), ["One", "Two & éthree", "5 < 6 & more", "end"]);
   // Long nonsense takes no longer than it is long.
   const began = performance.now();
-  for (const piece of ["<", "<p", '<a "', "<ruby>", "&", "<!--", "</"]) readMarkup(piece.repeat(200_000));
+  for (const piece of ["<", "<p", '<a "', "<ruby>", "&", "<!--", "</"]) await readMarkup(piece.repeat(200_000), new Effort());
   assert.ok(performance.now() - began < 5000);
+});
+
+describe("a book made to use up the server", () => {
+  const page = (markup: string) => ({ "a.opf": '<package><manifest><item id="p" href="p.html"/></manifest><spine><itemref idref="p"/></spine></package>', "p.html": markup });
+  for (const [what, read] of [
+    ["millions of tags", () => readEpub(files(page("<a>".repeat(4_000_000))), "x")],
+    ["millions of lines", () => readEpub(files(page("<p>a".repeat(1_500_000))), "x")],
+    ["millions of attributes", () => readEpub(files(page(`<a ${"b=c ".repeat(4900)}>`.repeat(800))), "x")],
+    ["endless text", () => readEpub(files(page("あ".repeat(9_000_000) + "<b>" + "あ".repeat(9_000_000))), "x")],
+    ["millions of rows", () => readPlain(Buffer.from("a\n".repeat(2_000_000)), "x")],
+  ] as const) it(`with ${what} is refused`, () => assert.rejects(read(), /too large/));
+
+  it("leaves everybody else their turn", async () => {
+    let turns = 0;
+    const others = setInterval(() => turns++, 1);
+    await readEpub(files(page("<p>あい</p>".repeat(300_000))), "x");
+    clearInterval(others);
+    assert.ok(turns >= 5, `${turns} turns`);
+  });
 });
 
 describe("plain text", () => {
@@ -77,22 +97,22 @@ describe("plain text", () => {
     assert.deepEqual(read("《大事》"), ["《大事》"]);
   });
   const AOZORA = ["銀河鉄道の夜", "宮沢賢治", "", "-".repeat(55), "【テキスト中に現れる記号について】", "《》：ルビ", "-".repeat(55), "", "［＃３字下げ］一、午后《ごご》の授業［＃「一、午后の授業」は中見出し］", "", "「ではみなさんは」", "", "　先生は言いました。", "［＃改ページ］", "［＃３字下げ］二、活版所［＃「二、活版所」は中見出し］", "", "　ジョバンニ", "", "", "底本：「新編　銀河鉄道の夜」新潮文庫", "入力：だれか"].join("\r\n");
-  it("from Aozora Bunko has a title, an author, and chapters, and nothing about the edition", () => {
-    const book = readPlain(Buffer.from(AOZORA), "gingatetsudono_yoru");
+  it("from Aozora Bunko has a title, an author, and chapters, and nothing about the edition", async () => {
+    const book = await readPlain(Buffer.from(AOZORA), "gingatetsudono_yoru");
     assert.deepEqual([book.title, book.author, book.language], ["銀河鉄道の夜", "宮沢賢治", "ja"]);
     assert.deepEqual(book.chapters.map((c) => [c.title, c.lines.map((l) => l.text)]), [["一、午后の授業", ["一、午后の授業", "「ではみなさんは」", "先生は言いました。"]], ["二、活版所", ["二、活版所", "ジョバンニ"]]]);
   });
-  it("can be in Shift_JIS", () => {
+  it("can be in Shift_JIS", async () => {
     // 「銀河」を見た。
     const bytes = Buffer.from("8175 8BE2 89CD 8176 82F0 8CA9 82BD 8142".replaceAll(" ", ""), "hex");
-    assert.equal(readPlain(bytes, "x").chapters[0]!.lines[0]!.text, "「銀河」を見た。");
+    assert.equal((await readPlain(bytes, "x")).chapters[0]!.lines[0]!.text, "「銀河」を見た。");
   });
-  it("without chapters comes in parts, and wrapped lines come together", () => {
+  it("without chapters comes in parts, and wrapped lines come together", async () => {
     const long = Array.from({ length: 900 }, (_, i) => `これは${i}番目の文で、すこし長めに書いてあります。`).join("\n");
-    const { chapters } = readPlain(Buffer.from(long), "x");
+    const { chapters } = await readPlain(Buffer.from(long), "x");
     assert.deepEqual(chapters.map((c) => c.title), ["Part\u00a01", "Part\u00a02"]);
-    assert.deepEqual(readPlain(Buffer.from("It was a\ndark night.\n\nThe end\nof it."), "x").chapters[0]!.lines.map((l) => l.text), ["It was a dark night.", "The end of it."]);
-    assert.throws(() => readPlain(Buffer.from(" \n ... \n"), "x"), /no text/);
+    assert.deepEqual((await readPlain(Buffer.from("It was a\ndark night.\n\nThe end\nof it."), "x")).chapters[0]!.lines.map((l) => l.text), ["It was a dark night.", "The end of it."]);
+    await assert.rejects(readPlain(Buffer.from(" \n ... \n"), "x"), /no text/);
   });
 });
 
