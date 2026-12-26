@@ -18,6 +18,7 @@ out
 *.md
 tests
 anki
+desktop
 Dockerfile
 docker-compose.yml
 .dockerignore

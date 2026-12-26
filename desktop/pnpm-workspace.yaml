@@ -1,0 +1,4 @@
+# A project of its own, so that Electron never reaches the server's packages or its image.
+allowBuilds:
+  esbuild: true
+  electron-winstaller: false

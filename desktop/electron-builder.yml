@@ -1,0 +1,53 @@
+appId: io.github.jwhitlow45.zuke
+productName: Zuke
+copyright: Zuke contributors, AGPL-3.0-only
+directories: { output: out/dist, buildResources: build }
+files: [package.json, out/*.cjs, src/start.html, icons/*.png]
+# The server is an entry of its own in scripts/pack.mts.
+extraResources:
+  - { from: bundle/postgres, to: postgres }
+  - { from: bundle/tools, to: tools }
+  - { from: bundle/licenses, to: licenses }
+afterPack: build/afterPack.mjs
+# For the few words Chromium says itself. The other languages take up 40 MB.
+electronLanguages: [en, en-US]
+# Where the app looks for updates. Nothing is ever published from here.
+publish: { provider: github, owner: jwhitlow45, repo: zuke }
+
+# The names have no version in them, so releases/latest/download always leads to the newest.
+win:
+  target: [{ target: nsis, arch: x64 }]
+  icon: icons/icon.png
+nsis:
+  artifactName: Zuke-windows.${ext}
+  include: build/installer.nsh
+  deleteAppDataOnUninstall: false
+
+mac:
+  target: dmg
+  icon: icons/icon-macos.png
+  category: public.app-category.education
+  minimumSystemVersion: "15.0"
+  # Without a certificate. afterPack signs the app so that it runs at all.
+  identity: null
+  hardenedRuntime: false
+  extendInfo:
+    NSLocalNetworkUsageDescription: Zuke asks your media servers what is playing.
+dmg:
+  artifactName: Zuke-macos-${arch}.${ext}
+
+linux:
+  target: [AppImage, deb]
+  icon: icons/icon.png
+  executableName: zuke
+  category: Education
+  maintainer: Zuke <https://github.com/jwhitlow45/zuke>
+  synopsis: Immersion tracker for language learners
+# Its AppImage starts on systems without the old FUSE library, which the usual one asks for.
+toolsets: { appimage: 1.0.3 }
+appImage:
+  artifactName: Zuke-linux-${arch}.${ext}
+deb:
+  packageName: zuke
+  artifactName: Zuke-linux-${arch}.${ext}
+  depends: [libc6 (>= 2.36), libgtk-3-0, libnotify4, libnss3, libxss1, libxtst6, xdg-utils, libatspi2.0-0, libuuid1, libsecret-1-0]

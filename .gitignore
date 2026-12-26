@@ -5,6 +5,8 @@ out/
 dist/
 /backups/
 /books/
+/desktop/bundle/
+/desktop/downloads/
 next-env.d.ts
 *.tsbuildinfo
 

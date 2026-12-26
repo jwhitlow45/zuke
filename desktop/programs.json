@@ -1,0 +1,35 @@
+{
+  "postgres": {
+    "version": "17.12.0",
+    "from": "https://github.com/theseus-rs/postgresql-binaries/releases/download/17.12.0/",
+    "targets": {
+      "win32-x64": ["postgresql-17.12.0-x86_64-pc-windows-msvc.tar.gz", "11c843939c303aceb70ad79d4c3c27da4b7dec2ffb2d5022ec8edd501517b21b"],
+      "darwin-arm64": ["postgresql-17.12.0-aarch64-apple-darwin.tar.gz", "2f752033b208f9a6a12ef64a9ee23bf19149cff160841980db1e221bf7d24809"],
+      "darwin-x64": ["postgresql-17.12.0-x86_64-apple-darwin.tar.gz", "34ba0eca0f15776b4ab9a07b2decc6fb0b1910a57870ad7d7dacb7399b43c9bd"],
+      "linux-x64": ["postgresql-17.12.0-x86_64-unknown-linux-gnu.tar.gz", "af316b6e42266ec0a153bdc9194e0b1b5f12c9ce4f0b13d9a96dfca77d9aaecc"],
+      "linux-arm64": ["postgresql-17.12.0-aarch64-unknown-linux-gnu.tar.gz", "9b3ca376cbdecb297711f9b09bfe834ae0f7c231042de58b7cb4bb2c0a526301"]
+    }
+  },
+  "ffmpeg": {
+    "version": "8.1.3-2",
+    "from": "https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v8.1.3-2/",
+    "targets": {
+      "win32-x64": ["jellyfin-ffmpeg_8.1.3-2_portable_win64-clang-gpl.zip", "b65dd5011a80b5abec08bd559489cf188217238c8e38b5bf553504c974f5694d"],
+      "darwin-arm64": ["jellyfin-ffmpeg_8.1.3-2_portable_macarm64-gpl.tar.xz", "d898cc819e7c4e9219d6410ddbdaada0838f14bec6ff89e283639915394cb43f"],
+      "darwin-x64": ["jellyfin-ffmpeg_8.1.3-2_portable_mac64-gpl.tar.xz", "d394180f1155f84857544a48a99869f5741ccc50c5a1f73d2797429a2b326448"],
+      "linux-x64": ["jellyfin-ffmpeg_8.1.3-2_portable_linux64-gpl.tar.xz", "1df84d04c4322902dba81c290508cdf3d89524d210b9fe03154bea6c4e3bfbb6"],
+      "linux-arm64": ["jellyfin-ffmpeg_8.1.3-2_portable_linuxarm64-gpl.tar.xz", "6522585818059cc886363fb1dee86ac9b8579fec3b914337fb92974ef9eb9884"]
+    }
+  },
+  "yt-dlp": {
+    "version": "2026.12.12",
+    "from": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/",
+    "targets": {
+      "win32-x64": ["yt-dlp_win.zip", "838224680e56894d2873fad6441c29a6f52641d96f7ecfd03dd3c799be53a9d7"],
+      "darwin-arm64": ["yt-dlp_macos.zip", "29148ce37b511c90c7df1972b0c42746b20eef22dfc307224a1364ca3b5e1991"],
+      "darwin-x64": ["yt-dlp_macos.zip", "29148ce37b511c90c7df1972b0c42746b20eef22dfc307224a1364ca3b5e1991"],
+      "linux-x64": ["yt-dlp_linux", "57fb976d662123be366065e364f0f4a8924007c2988c7b1ca3b309201333cc7a"],
+      "linux-arm64": ["yt-dlp_linux_aarch64", "13bfe554bc33a4c476a57f95484ddc3003a67d57381002ce2193005b84cbb81a"]
+    }
+  }
+}
