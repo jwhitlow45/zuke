@@ -437,7 +437,7 @@ export function LibraryWatch({ connection, viewing, startAt }: { connection: str
             <h1 className="clamp" title={name} style={{ fontSize: 17, overflowWrap: "anywhere", flex: 1 }}>{item.title}</h1>
             {next && <Action after={ICON.forward} href={link(connection, next)} title={next.title} style={{ marginLeft: 12 }}>Next</Action>}
           </div>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, fontSize: 14, color: C.muted }}>
+          <div className="under-title">
             {audio.length > 1 ? (
               <span className="plain-select"><select aria-label="Audio" value={chosen} onChange={(e) => { carryOn.current ||= playing; restart(); setChosen(Number(e.target.value)); }}>
                 {audio.map((a, i) => <option key={a.id} value={i}>{a.label}</option>)}

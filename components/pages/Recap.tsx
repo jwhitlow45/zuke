@@ -29,7 +29,7 @@ function PeriodPicker({ data: { period, periods }, language }: { data: Data; lan
     to ? <Link href={recapHref(to, language)} replace scroll={false} className="round" aria-label={`${name}: ${periodName(to)}`}><Icon d={icon} size={22} /></Link>
       : <button type="button" className="round" disabled aria-label={name}><Icon d={icon} size={22} /></button>;
   return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", margin: "-4px 0 6px" }}>
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", margin: "-4px 0 6px", paddingLeft: "var(--title-edge)" }}>
       <h2 className="pick period">
         <span>{periodName(period)}</span>
         <Icon d={ICON.pick} size={18} />

@@ -137,7 +137,7 @@ export function Tabs({ current, reviewCount }: { current: "history" | "review" |
     { id: "skipped", href: "/review?show=skipped", label: "Skipped" },
     { id: "recap", href: "/recap", label: "Months" },
   ];
-  return <TabStrip label="Entries" tabs={tabs} current={current} style={{ marginBottom: 12 }} />;
+  return <TabStrip label="Entries" tabs={tabs} current={current} style={{ marginBottom: 12, paddingLeft: "calc(var(--title-edge) - 2px)" }} />;
 }
 
 export function History({ entries, languages, places, timezone, filter, totals, options, page, hasMore }: {

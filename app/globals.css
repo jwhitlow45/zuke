@@ -96,6 +96,12 @@ select.field {
 .field[type^="date"] { appearance: none; min-width: 0; max-width: 100%; height: 46px; }
 .field::-webkit-date-and-time-value { text-align: left; }
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; font-weight: 600; line-height: 1.35; }
+/* A title, the line under it, and the back arrow of other pages share one left edge, clear of the round corner of the card below. */
+:root { --title-edge: 8px; }
+.page-title { font-size: 26px; }
+.page-title:first-child { padding-left: var(--title-edge); }
+.page-note { max-width: 636px; padding-inline: var(--title-edge); font-size: 15px; color: var(--muted); }
+.under-title { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-inline: var(--title-edge); font-size: 14px; color: var(--muted); }
 .switch-note { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
 /* Two lines fill the usual height, and would touch the lines between the rows. */
 .switch-row:has(.switch-note) { padding-block: 10px; }
@@ -286,7 +292,7 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 /* How a language is confirmed. Skip is quiet and sits at the end, level with the time above it. */
 .answers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 .saves { display: flex; gap: 16px; }
-@media (max-width: 360px) { .saves { gap: 12px; } .answers { gap: 6px; } .tabs { gap: 12px; } }
+@media (max-width: 360px) { .saves { gap: 12px; } .answers { gap: 6px; } .tabs { gap: 10px; } }
 
 @media (hover: hover) {
   .button:not(:disabled, [aria-pressed="true"]):hover { background: var(--sunken); }
@@ -1066,6 +1072,7 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
   .book { --below: calc(64px + var(--safe-bottom)); margin-inline: -14px; }
   .shell:has(.book) { padding-bottom: 0; }
   .book-head { padding-inline: 14px; }
+  .book-facts { padding-inline: var(--title-edge); }
   .book[data-kind="manga"] { --sheet: min(44dvh, 360px); }
 }
 
@@ -1093,6 +1100,7 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
   .settings { grid-template: "head page" auto "list page" 1fr / 350px minmax(0, 1fr); gap: 16px 20px; align-items: start; }
   .settings-page { grid-area: page; }
   .settings .back { display: none; }
+  .settings .page-title { padding-left: var(--title-edge); }
   /* The second card spans both rows, so the first and third stack beside it. */
   .columns.beside { grid-template-rows: auto 1fr; }
   .columns.beside > :nth-child(2) { grid-area: 1 / 2 / span 2; }

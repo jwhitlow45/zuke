@@ -55,11 +55,11 @@ export function PageTitle({ children, note, aside, back }: { children: ReactNode
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, minHeight: 40 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 2, minWidth: 0 }}>
           {back && <Back href={back} />}
-          <h1 style={{ fontSize: 26 }}>{children}</h1>
+          <h1 className="page-title">{children}</h1>
         </div>
         {aside}
       </div>
-      {note && <p style={{ color: C.muted, fontSize: 15, maxWidth: 620 }}>{note}</p>}
+      {note && <p className="page-note">{note}</p>}
     </header>
   );
 }

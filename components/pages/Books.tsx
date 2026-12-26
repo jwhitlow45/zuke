@@ -74,7 +74,7 @@ export function Books({ books }: { books: BookTile[] }) {
     </>
   );
   if (!books.length) return (
-    <div style={{ display: "grid", gap: 8, padding: "0 4px" }}>
+    <div style={{ display: "grid", gap: 8, padding: "0 var(--title-edge)" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, fontSize: 14, color: C.muted }}><span>EPUB, plain text, or manga with its Mokuro{"\u00a0"}file</span>{adding}</div>
       {error && <Notice tone="error">{error}</Notice>}
     </div>

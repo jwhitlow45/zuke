@@ -219,7 +219,7 @@ export function Watch({ videoId, title, channel, language, music, tracked, start
             <h1 className="clamp" title={title} style={{ fontSize: 17, overflowWrap: "anywhere", flex: 1 }}>{title}</h1>
             <FullScreenButton />
           </div>
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 14, color: C.muted }}>
+          <div className="under-title">
             <span className="one-line">{channel}</span>
             <ViewingStatus viewing={viewing} uncounted={tracked ? null : `${languageName(language)}, not\u00a0counted`} waiting={"Logs after\u00a030s"} />
           </div>
