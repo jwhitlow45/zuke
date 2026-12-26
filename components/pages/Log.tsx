@@ -11,6 +11,7 @@ import { C } from "@/lib/theme";
 import { wallClock } from "@/lib/time";
 import { api } from "../api";
 import { EntryForm, emptyDraft, type Draft } from "../EntryForm";
+import { focusOnPage, lost } from "../focus";
 import { Icon, ICON } from "../Icon";
 import { Tiny } from "../Lively";
 import { forgetForm, formLeft, keepForm } from "../tabs";
@@ -309,6 +310,8 @@ export function Log({ account, languages, places, timezone, recent, shared }: { 
               load(blank);
               setSaved(`Logged ${duration(Number(body.seconds))} of ${String(body.title)}.`);
               window.scrollTo({ top: 0 });
+              // The button went with the form it was in.
+              requestAnimationFrame(() => { if (lost()) focusOnPage(); });
               // Drops the shared link from the address, so a reload cannot look it up again.
               if (shared) router.replace("/log");
               router.refresh();

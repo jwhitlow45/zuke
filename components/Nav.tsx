@@ -7,6 +7,7 @@ import { C } from "@/lib/theme";
 import { vesselInfo } from "@/lib/vessels";
 import { useTabsAhead } from "./ahead";
 import { Mark, opensElsewhere, useMark } from "./Choice";
+import { focusOnPage } from "./focus";
 import { Filling, Logo, useVessel } from "./Lively";
 import { openVideo, placesOf } from "./places";
 import { TAB_ICON } from "./tabIcon";
@@ -109,6 +110,7 @@ export function Nav({ reviewCount: counted, account }: { reviewCount: number; ac
   const waiting = reviewCount > 0 && <span className="count" data-more={more || undefined}>{reviewCount > 99 ? "99+" : reviewCount}<span className="sr-only"> to review</span></span>;
   return (
     <>
+      <button type="button" className="skip" onClick={focusOnPage}>Skip to content</button>
       <nav ref={top} className="topbar" aria-label="Main" data-ready={ready || undefined} style={{ alignItems: "center", gap: 6, marginBottom: 28 }}>
         <Mark mark={mark} />
         <Link href="/" style={{ color: C.text, textDecoration: "none", marginRight: "auto" }}><Logo width={34} /></Link>

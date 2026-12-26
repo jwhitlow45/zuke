@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { calm } from "./calm";
+import { byKeys, focusMatters, focusOn, lost, pressedOrFocused } from "./focus";
 import { useShown } from "./Stage";
 import { ICON } from "./Icon";
 import { Tool } from "./Tools";
@@ -45,8 +46,19 @@ export function BottomSheet({ label, about, modal, grows, onSlide, onClose, chil
   children: ReactNode | ((leave: () => void) => ReactNode);
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => dialog.current?.showModal(), []);
-  const sheet = useRef<HTMLElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const el = sheet.current!, from = pressedOrFocused();
+    if (from && !el.contains(from) && focusMatters()) opener.current = from;
+    if (dialog.current) { if (!dialog.current.open) dialog.current.showModal(); }
+    // Without anything pressed, it was still open when somebody came back to the page.
+    else if (from) focusOn(byKeys() ? el.querySelector<HTMLElement>(":scope > .sheet-close") : el);
+  }, [about]);
+  useEffect(() => () => {
+    const from = opener.current;
+    requestAnimationFrame(() => { if (lost()) focusOn(from); });
+  }, []);
   const body = useRef<HTMLDivElement>(null);
   const done = useRef(onClose);
   done.current = onClose;
@@ -187,11 +199,11 @@ export function BottomSheet({ label, about, modal, grows, onSlide, onClose, chil
   }, [leave, shown]);
 
   const content = (
-    <aside ref={sheet} className="sheet" aria-label={modal ? undefined : label} role={modal ? "presentation" : undefined}>
+    <div ref={sheet} className="sheet" aria-label={modal ? undefined : label} role={modal ? undefined : "dialog"} tabIndex={modal ? undefined : -1}>
       <div className="grabber" aria-hidden onClick={grows && press} />
       <Tool name="Close" icon={ICON.cross} className="sheet-close" onClick={leave} />
       <div ref={body} className="sheet-body">{typeof children === "function" ? children(leave) : children}</div>
-    </aside>
+    </div>
   );
   if (!modal) return content;
   // Only a press beside the sheet lands on the dialog itself.
