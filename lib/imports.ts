@@ -57,6 +57,9 @@ export function unpack(bytes: Buffer, wanted: RegExp, name: string): string[] {
   return found;
 }
 
+/** More than any export has, counting the cells that a row leaves out. Few letters are enough to name thousands of columns and begin thousands of rows. */
+const MOST_CELLS = 5_000_000;
+
 export function parseCsv(input: string): Record<string, string>[] {
   const text = input.replace(/^\uFEFF/, "");
   const rows: string[][] = [];
@@ -65,6 +68,7 @@ export function parseCsv(input: string): Record<string, string>[] {
     row.push(cell.replace(/\r$/, ""));
     // Blank ones go at once. Millions of them, which fit in a small file, would otherwise fill the memory.
     if (row.some((v) => v.trim())) rows.push(row);
+    if (rows.length * (rows[0]?.length ?? 0) > MOST_CELLS) throw new InvalidInput("That is too large.");
     row = [];
     cell = "";
   };
@@ -164,16 +168,26 @@ export function readNetflixCsv(text: string, profile: string | null, since: Date
   return { entries, profiles };
 }
 
+/** More than any history has. Even an empty one takes twenty times the memory of its letters, so a small zip could otherwise fill all of it. */
+const MOST_OBJECTS = 5_000_000;
+
+/** The files of one export. `otherwise` is said about what is not JSON. */
+function readJson(texts: string[], otherwise: string): unknown[] {
+  let objects = 0;
+  for (const text of texts) for (let i = 0; i < text.length; i++) if (text[i] === "{" || text[i] === "[") objects++;
+  if (objects > MOST_OBJECTS) throw new InvalidInput("That is too large.");
+  try {
+    return texts.map((text) => JSON.parse(text) as unknown);
+  } catch {
+    throw new InvalidInput(otherwise);
+  }
+}
+
 type TakeoutItem = { title?: unknown; titleUrl?: unknown; time?: unknown; details?: unknown };
 
 /** Google Takeout's watch-history.json, which covers phones and TVs but says nothing about length or language. */
 export function readTakeout(text: string, since: Date): { url: string; title: string; occurred_at: Date }[] {
-  let items: (TakeoutItem | null)[];
-  try {
-    items = JSON.parse(text);
-  } catch {
-    throw new InvalidInput("That is not JSON. In Google Takeout, set the history format to JSON instead of HTML.");
-  }
+  const [items] = readJson([text], "That is not JSON. In Google Takeout, set the history format to JSON instead of HTML.") as [(TakeoutItem | null)[]];
   if (!Array.isArray(items) || (items.length > 0 && !items.some((i) => i?.time && (i.titleUrl || i.title)))) throw new InvalidInput("This needs watch-history.json from Google Takeout.");
   const out: { url: string; title: string; occurred_at: Date }[] = [];
   for (const item of items) {
@@ -201,12 +215,7 @@ type SpotifyPlay = {
  * and add up to one entry a day, as they do when Zuke listens along.
  */
 export function readSpotify(texts: string[], { since, songs, targets, rules, timezone, dayStartHour }: { since: Date; songs: boolean; targets: string[]; rules: Rule[]; timezone: string; dayStartHour: number }): NewEntry[] {
-  let plays: SpotifyPlay[];
-  try {
-    plays = texts.flatMap((t) => JSON.parse(t) as SpotifyPlay[]).flat();
-  } catch {
-    throw new InvalidInput("That is not JSON. Choose the zip file from Spotify, or the files inside it whose names start with Streaming.");
-  }
+  const plays = readJson(texts, "That is not JSON. Choose the zip file from Spotify, or the files inside it whose names start with Streaming.").flat(2) as SpotifyPlay[];
   if (!plays.some((p) => p && typeof p === "object" && ((p.ts && "ms_played" in p) || (p.endTime && "msPlayed" in p)))) throw new InvalidInput("This needs the streaming history from Spotify's data export.");
 
   const days = new Map<string, NewEntry>();

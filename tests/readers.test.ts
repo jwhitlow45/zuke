@@ -26,6 +26,13 @@ describe("files", () => {
     assert.deepEqual(rows, [{ title: "A", minutes: "5" }, { title: "B", minutes: "6" }]);
     assert.ok(process.memoryUsage().heapUsed - before < 150e6, "none of them is kept");
   });
+  it("turns away a small file that holds far more than any export", () => {
+    const began = performance.now(), empty = `[${"{},".repeat(6_000_000)}{}]`;
+    assert.throws(() => parseCsv(`${"a,".repeat(20_000)}\n${"1\n".repeat(20_000)}`), /too large/);
+    assert.throws(() => readTakeout(empty, new Date(0)), /too large/);
+    assert.throws(() => readSpotify([empty], { since: new Date(0), songs: false, targets: ["ja"], rules: [], timezone: "UTC", dayStartHour: 0 }), /too large/);
+    assert.ok(performance.now() - began < 3000);
+  });
   it("reads Zuke's CSV with only a title and minutes, and names the bad line", () => {
     const [e] = readZukeCsv("date,title,minutes\n2026-03-08,Podcast,30\n", ["ja"], "America/Los_Angeles");
     assert.deepEqual([e!.language, e!.seconds, e!.category, e!.occurred_at.toISOString()], ["ja", 1800, "watching", "2026-03-08T19:00:00.000Z"]);
