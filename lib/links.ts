@@ -124,7 +124,7 @@ export async function filmSeconds(title: string, released: string | undefined): 
 }
 
 const unescapeXml = (s: string) =>
-  s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/&#(x?)([0-9a-f]+);/gi, (_, x, n) => String.fromCodePoint(Math.min(0x10ffff, parseInt(n, x ? 16 : 10) || 32)))
+  s.replace(/<!\[CDATA\[|\]\]>/g, "").replace(/&#(x?)([0-9a-f]+);/gi, (_, x, n) => String.fromCodePoint(Math.min(0x10ffff, parseInt(n, x ? 16 : 10) || 32)))
     .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&").trim();
 
 export function clockSeconds(value: string | undefined): number | null {
@@ -132,15 +132,26 @@ export function clockSeconds(value: string | undefined): number | null {
   return Math.round(value.trim().split(":").reduce((total, part) => total * 60 + Number(part), 0)) || null;
 }
 
+/**
+ * The text of the first element of this name. Its two ends are looked for one after the other here, and everywhere below:
+ * one pattern for both tries each beginning with each end, which takes hours on a page that has many of one and none of the other.
+ */
+function field(block: string, tag: string): string | undefined {
+  const open = new RegExp(`<${tag}(?:\\s[^<>]*)?>`, "i").exec(block);
+  if (!open) return undefined;
+  const rest = block.slice(open.index + open[0].length), end = rest.search(new RegExp(`</${tag}>`, "i"));
+  return end < 0 ? undefined : unescapeXml(rest.slice(0, end));
+}
+
+const MOST_EPISODES = 1000;
+
 /** Reads only the handful of podcast feed fields needed here, so no XML library. */
 export function readFeed(xml: string) {
-  const field = (block: string, tag: string) => {
-    const m = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, "i").exec(block);
-    return m ? unescapeXml(m[1]!) : undefined;
-  };
   const firstItem = xml.search(/<item[\s>]/i);
   const head = firstItem < 0 ? xml : xml.slice(0, firstItem);
-  const items = [...xml.matchAll(/<item[\s>][\s\S]*?<\/item>/gi)].slice(0, 1000).map(([block]) => ({
+  // What follows the last end is not an episode.
+  const blocks = xml.split(/<\/item>/i, MOST_EPISODES + 1).slice(0, -1).flatMap((part) => { const from = part.search(/<item[\s>]/i); return from < 0 ? [] : [part.slice(from)]; });
+  const items = blocks.map((block) => ({
     title: field(block, "title") ?? "Untitled",
     seconds: clockSeconds(field(block, "itunes:duration")),
     guid: field(block, "guid") ?? null,
@@ -200,20 +211,34 @@ async function fromYtDlp(address: string): Promise<Described> {
   };
 }
 
+/** Notes and declarations can come before a feed begins. */
+function isFeed(page: string): boolean {
+  const before = /\s*(?:<\?xml[^>]*>|<!--[\s\S]*?-->)/iy;
+  let from = 0;
+  while (before.test(page)) from = before.lastIndex;
+  const feed = /\s*<rss[\s>]/iy;
+  feed.lastIndex = from;
+  return feed.test(page);
+}
+
+const ABOUT = /(?:property|name)=["'](og:title|og:site_name|video:duration|og:video:duration|music:duration)["']/i;
+
 /** Any other page: whatever it says about itself in its metadata. */
 async function fromPage(address: string): Promise<Described> {
-  const page = await getText(address, { allowPrivate: false, headers: { "User-Agent": "Mozilla/5.0 (compatible; Zuke)", Accept: "text/html,application/rss+xml,*/*" }, maxBytes: 40 * 1024 * 1024 });
-  if (/^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*<rss[\s>]/i.test(page)) return feedInfo(address, page);
-  const meta = (name: string) => {
-    const tag = new RegExp(`<meta[^>]+(?:property|name)=["']${name}["'][^>]*>`, "i").exec(page)?.[0];
-    const content = tag && /content=(?:"([^"]*)"|'([^']*)')/i.exec(tag);
-    return content ? unescapeXml(content[1] ?? content[2] ?? "") : undefined;
-  };
-  const title = meta("og:title") ?? unescapeXml(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(page)?.[1] ?? "");
-  const seconds = clockSeconds(meta("video:duration") ?? meta("og:video:duration") ?? meta("music:duration")) ?? (isoDurationSeconds(/"duration"\s*:\s*"(P[^"]+)"/.exec(page)?.[1]) || null);
+  const text = await getText(address, { allowPrivate: false, headers: { "User-Agent": "Mozilla/5.0 (compatible; Zuke)", Accept: "text/html,application/rss+xml,*/*" }, maxBytes: 40 * 1024 * 1024 });
+  if (isFeed(text)) return feedInfo(address, text);
+  // Up to the last tag that ends, so each one that begins below also finds an end.
+  const page = text.slice(0, text.lastIndexOf(">") + 1), meta = new Map<string, string>();
+  for (const [tag] of page.matchAll(/<meta\s[^>]*>/gi)) {
+    const name = ABOUT.exec(tag)?.[1]!.toLowerCase(), content = name && !meta.has(name) && /content=(?:"([^"]*)"|'([^']*)')/i.exec(tag);
+    if (content) meta.set(name, unescapeXml(content[1] ?? content[2] ?? ""));
+  }
+  const title = meta.get("og:title") ?? field(page, "title") ?? "";
+  const seconds = clockSeconds(meta.get("video:duration") ?? meta.get("og:video:duration") ?? meta.get("music:duration")) ?? (isoDurationSeconds(/"duration"\s*:\s*"(P[^"]+)"/.exec(page)?.[1]) || null);
+  const root = /<html[^>]*>/i.exec(page)?.[0] ?? "";
   return {
-    kind: "single", url: address, source: "link", category: "watching", title: title || new URL(address).hostname, series: meta("og:site_name") ?? null, seconds,
-    language: normalizeLanguage(/<html[^>]+lang=["']([^"']+)/i.exec(page)?.[1]) ?? languageOfScript(title), mediaRef: {},
+    kind: "single", url: address, source: "link", category: "watching", title: title || new URL(address).hostname, series: meta.get("og:site_name") ?? null, seconds,
+    language: normalizeLanguage(/^<html[^>]+lang=["']([^"']+)/i.exec(root)?.[1]) ?? languageOfScript(title), mediaRef: {},
     note: seconds ? undefined : "This site does not say how long it is, so enter the time by hand.",
   };
 }
