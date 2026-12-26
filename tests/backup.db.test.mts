@@ -331,7 +331,7 @@ describe("backups", { skip: !available && "no Postgres on localhost:5433" }, () 
       // In the last of the tables, so the restore waits for it with all others already taken.
       await person.query("UPDATE card_removals SET word = '新しい'");
       const restoring = restoreBackup(id);
-      await new Promise((r) => setTimeout(r, 300));
+      while (!(await query("SELECT 1 FROM pg_locks WHERE relation = 'card_removals'::regclass AND NOT granted")).length) await new Promise((r) => setTimeout(r, 20));
       const stale = worker.query("UPDATE connections SET state = '{\"cursor\": 1}'").catch((err: Error) => err);
       await person.query("COMMIT");
       await restoring;
