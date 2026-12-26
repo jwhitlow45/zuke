@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
+import { deflateSync } from "node:zlib";
 import { matroskaSubtitles } from "../lib/matroska";
 import { rewritePlaylist } from "../lib/media";
 import { jellyfin } from "../lib/sources/jellyfin";
@@ -75,16 +76,17 @@ test("jellyfin and emby convert for safari's own player and copy for the rest", 
 });
 
 /** A small MKV with one Japanese subtitle in each of its clusters, two seconds long and five apart. */
-function mkv({ indexed, indexFirst = false }: { indexed: boolean; indexFirst?: boolean }): Buffer {
+function mkv({ indexed, indexFirst = false, packed }: { indexed: boolean; indexFirst?: boolean; packed?: (text: string) => Buffer }): Buffer {
   const id = (n: number) => { const hex = n.toString(16); return Buffer.from(hex.padStart(hex.length + (hex.length % 2), "0"), "hex"); };
   const num = (n: number, bytes = 4) => { const b = Buffer.alloc(bytes); b.writeUIntBE(n, 0, bytes); return b; };
   const el = (n: number, ...parts: Buffer[]) => { const data = Buffer.concat(parts), size = Buffer.alloc(8); size.writeBigUInt64BE((1n << 56n) | BigInt(data.length)); return Buffer.concat([id(n), size, data]); };
   const info = el(0x1549a966, el(0x2ad7b1, num(1_000_000)));
-  const track = (number: number, type: number, codec: string) => el(0xae, el(0xd7, num(number, 1)), el(0x83, num(type, 1)), el(0x86, Buffer.from(codec)), el(0x22b59c, Buffer.from("jpn")));
+  const packing = packed ? [el(0x6d80, el(0x6240, el(0x5034, el(0x4254, num(0, 1)))))] : [];
+  const track = (number: number, type: number, codec: string) => el(0xae, ...packing, el(0xd7, num(number, 1)), el(0x83, num(type, 1)), el(0x86, Buffer.from(codec)), el(0x22b59c, Buffer.from("jpn")));
   const tracks = el(0x1654ae6b, track(1, 1, "V_MPEG4/ISO/AVC"), track(2, 17, "S_TEXT/UTF8"));
   const clusters = Array.from({ length: 6 }, (_, i) => {
     const before = Buffer.concat([el(0xe7, num(i * 5000)), el(0xa3, Buffer.from([0x81, 0, 0, 0x80]), Buffer.alloc(3000, 7))]);
-    return { relative: before.length, data: el(0x1f43b675, before, el(0xa0, el(0xa1, Buffer.from([0x82, 0, 100, 0]), Buffer.from(`行${i}`)), el(0x9b, num(2000)))) };
+    return { relative: before.length, data: el(0x1f43b675, before, el(0xa0, el(0xa1, Buffer.from([0x82, 0, 100, 0]), packed?.(`行${i}`) ?? Buffer.from(`行${i}`)), el(0x9b, num(2000)))) };
   });
   // Every number has a fixed width, so writing it all once shows where each part ends up.
   const write = (index: number, places: number[]) => {
@@ -109,6 +111,9 @@ test("mkv: subtitles from a whole file, and none from one that is only partly do
   };
   const all = Array.from({ length: 6 }, (_, i) => [`行${i}`, i * 5 + 0.1, i * 5 + 2.1]);
   assert.deepEqual(await lines(mkv({ indexed: true, indexFirst: true })), all);
+  assert.deepEqual(await lines(mkv({ indexed: true, packed: (text) => deflateSync(text) })), all);
+  const huge = deflateSync(Buffer.alloc(40_000_000, "a"));
+  await assert.rejects(lines(mkv({ indexed: true, packed: () => huge })), "no subtitle is 40 MB long");
   for (const file of [mkv({ indexed: true }), mkv({ indexed: false })]) {
     assert.deepEqual(await lines(file), all);
     // A download that keeps room for the whole file leaves zeros where nothing has arrived yet.

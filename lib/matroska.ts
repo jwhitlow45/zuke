@@ -80,7 +80,7 @@ function readTrack(data: Buffer): Track {
     number: number(child(data, ID.trackNumber)), type: number(child(data, ID.trackType)), codec: string(child(data, ID.codec)) ?? "",
     // The format's own rule: no tag at all means English.
     language: string(child(data, ID.languageTag)) ?? string(child(data, ID.language)) ?? "eng", name: string(child(data, ID.name)), forced: number(child(data, ID.forced)) === 1,
-    unpack: algorithm === 0 ? (d) => inflateSync(d) : algorithm === 3 && removed ? (d) => Buffer.concat([removed, d]) : (d) => d,
+    unpack: algorithm === 0 ? (d) => inflateSync(d, { maxOutputLength: MOST_BLOCK }) : algorithm === 3 && removed ? (d) => Buffer.concat([removed, d]) : (d) => d,
   };
 }
 
