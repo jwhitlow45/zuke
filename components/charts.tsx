@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyPress, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { bars } from "@/lib/bars";
 import { CATEGORIES, CATEGORY_LABELS, type Category } from "@/lib/categories";
 import { dayLabel, duration, plural } from "@/lib/format";
@@ -10,7 +10,9 @@ import { WAYS, type PlaceTotals, type Totals as Sum, type Way } from "@/lib/plac
 import { C, CATEGORY_COLOR, muted } from "@/lib/theme";
 import { calm } from "./calm";
 import { Segmented } from "./Choice";
+import { byKeys } from "./focus";
 import { KindIcon } from "./KindIcon";
+import { rove } from "./rove";
 import { Chevron } from "./ui";
 import { SETTLE, useBarSlide } from "./useBarSlide";
 
@@ -162,7 +164,7 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
       {/* Clear of the key below, which would otherwise crowd the toggle. */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 10 }}>
         <h2 style={{ fontSize: 17, whiteSpace: "nowrap" }}>{title}</h2>
-        <span role="status" className="one-line chart-readout" style={{ fontSize: 14 }}>
+        <span className="one-line chart-readout" style={{ fontSize: 14 }}>
           {picked && !table && (hrefFor ? (
             <Link href={hrefFor(picked.key, picked.last)} className="row-link readout"><strong>{duration(totalOf(picked))}</strong> <span style={{ color: C.muted }}>{picked.label}</span><Chevron /></Link>
           ) : <><strong>{duration(totalOf(picked))}</strong> <span style={{ color: C.muted }}>{picked.label}</span></>)}
@@ -174,7 +176,7 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
       </div>
       {table ? (
         // Exactly as tall as the graph it stands in for, so nothing below it moves.
-        <div className="scroll-table" tabIndex={0} aria-label={title} style={{ height: `calc(var(--readout) + ${12 + HEIGHT + LABELS}px)` }}>
+        <div className="scroll-table" role="group" tabIndex={0} aria-label={title} style={{ height: `calc(var(--readout) + ${12 + HEIGHT + LABELS}px)` }}>
           <table style={{ fontVariantNumeric: "tabular-nums", fontSize: 14 }}>
             <thead>
               <tr>
@@ -229,7 +231,7 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
             ))}
             {/* Up and down still scrolls the page. Sideways belongs to the bars. */}
             <div
-              data-plot
+              data-plot onKeyDown={rove}
               // Bars slide in and out at the left edge when the range changes. The rest leaves room for overshoot and focus rings.
               style={{ position: "absolute", inset: 0, clipPath: "inset(-40px -20px -4px -4px)", touchAction: "pan-y" }}
               onPointerDown={(e) => { press.current = { x: e.clientX, was: pinned ? active : null, moved: false }; if (!pinned) follow(e); }}
@@ -256,7 +258,8 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
                   key={spots[i]!.id}
                   data-bar={spots[i]!.id}
                   type="button"
-                  aria-label={`${d.label}: ${duration(totalOf(d))}${totalOf(d.uncounted) ? `, and ${duration(totalOf(d.uncounted))} not counted` : ""}`}
+                  tabIndex={i === (active ?? data.length - 1) ? 0 : -1}
+                  aria-label={[`${d.label}: ${duration(totalOf(d))}`, ...(shown.length > 1 ? shown.filter((c) => d[c] > 0).map((c) => `${CATEGORY_LABELS[c]} ${duration(d[c])}`) : []), ...(totalOf(d.uncounted) ? [`${duration(totalOf(d.uncounted))} not counted`] : [])].join(", ")}
                   onFocus={() => setActive(i)}
                   onClick={(e) => {
                     const p = press.current;
@@ -291,10 +294,9 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
               // Counted from the end, so the most recent bar is always labeled.
               if ((data.length - 1 - i) % labelEvery !== 0 || (i === 0 && data.length > 7)) return null;
               // Centered under its bar, the last one would stick out. It ends where the graph does.
-              const side = i === data.length - 1 && data.length > 7 ? "flex-end" : "center";
               return (
-                <span key={spots[i]!.id} data-bar-label={spots[i]!.id} style={{ position: "absolute", top: 6, left: `${spots[i]!.left}%`, width: `${spots[i]!.width}%`, display: "flex", justifyContent: side, whiteSpace: "nowrap" }}>
-                  <span style={{ width: 0, display: "flex", justifyContent: side }}>{d.short}</span>
+                <span key={spots[i]!.id} data-bar-label={spots[i]!.id} className="bar-label" data-few={data.length <= 7 || undefined} data-last={i === data.length - 1 || undefined} style={{ position: "absolute", top: 6, left: `${spots[i]!.left}%`, width: `${spots[i]!.width}%`, whiteSpace: "nowrap" }}>
+                  <span style={{ width: 0 }}>{d.short}</span>
                 </span>
               );
             })}
@@ -329,17 +331,32 @@ export function YearMap({ year, hrefFor }: { year: { day: string; seconds: numbe
   const width = weeks * STEP - (STEP - CELL);
   const activeDays = year.filter((d) => d.seconds > 0).length;
   const picked = active === null ? null : year[active];
+  const now = active ?? year.length - 1;
+  /** As the days lie there: a week to each side, a day up or down. */
+  const move = (e: KeyPress<HTMLElement>) => {
+    if (e.key === "Enter" && active !== null && hrefFor) return router.push(hrefFor(year[active]!.day));
+    const by = { ArrowRight: 7, ArrowLeft: -7, ArrowDown: 1, ArrowUp: -1, Home: -year.length, End: year.length }[e.key];
+    if (!by || e.metaKey || e.ctrlKey || e.altKey) return;
+    e.preventDefault();
+    const to = Math.min(year.length - 1, Math.max(0, now + by));
+    setActive(to);
+    const el = scroller.current!, at = (Math.floor((to + offset) / 7) / weeks) * el.scrollWidth;
+    if (at < el.scrollLeft + STEP || at > el.scrollLeft + el.clientWidth - 2 * STEP) el.scrollLeft = at - el.clientWidth / 2;
+  };
   const months = year.flatMap((d, i) => (d.day.endsWith("-01") ? [{ label: dayLabel(d.day, { month: "short" }), week: Math.floor((i + offset) / 7) }] : []));
   return (
-    <figure>
-      <div ref={scroller} className="scroll-x" tabIndex={0} aria-label="Past year, day by day" onPointerLeave={(e) => { if (e.pointerType === "mouse") setActive(null); }}>
+    <figure onFocus={() => { if (byKeys() && active === null) setActive(now); }} onBlur={(e) => { if (byKeys() && !e.currentTarget.contains(e.relatedTarget)) setActive(null); }}>
+      <div
+        ref={scroller} className="scroll-x" tabIndex={0} role="slider" aria-label="Past year, day by day" aria-valuemin={0} aria-valuemax={year.length - 1} aria-valuenow={now} aria-valuetext={`${dayLabel(year[now]!.day, { weekday: "short", month: "short", day: "numeric" })}: ${year[now]!.seconds ? duration(year[now]!.seconds) : "nothing"}`}
+        onKeyDown={move} onPointerLeave={(e) => { if (e.pointerType === "mouse") setActive(null); }}
+      >
         {/* Never smaller than a finger can point at. A wide card stretches it to its edges. */}
         <svg viewBox={`0 0 ${width} ${7 * STEP + 18}`} role="img" aria-label={`${plural(activeDays, "day")} with immersion in the past year.`} style={{ display: "block", width: "100%", minWidth: width }}>
           {/* A month that has just begun is wider than its one column, so its name ends where the map does. */}
           {months.map((m) => <text key={m.week} {...(m.week === weeks - 1 ? { x: width, textAnchor: "end" } : { x: m.week * STEP })} y={11} fontSize="12" fill={C.muted}>{m.label}</text>)}
           {year.map((d, i) => (
             <g
-              key={d.day} style={hrefFor ? { cursor: "pointer" } : undefined}
+              key={d.day} aria-hidden style={hrefFor ? { cursor: "pointer" } : undefined}
               onPointerEnter={(e) => { if (e.pointerType === "mouse") setActive(i); }}
               onPointerDown={(e) => { press.current = { type: e.pointerType, was: active === i }; }}
               onClick={() => {
@@ -359,7 +376,7 @@ export function YearMap({ year, hrefFor }: { year: { day: string; seconds: numbe
         </svg>
       </div>
       <figcaption style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "6px 16px", marginTop: 10, fontSize: 13, color: C.muted, minHeight: 20 }}>
-        <span role="status">
+        <span>
           {picked ? (
             hrefFor ? (
               <Link href={hrefFor(picked.day)} className="row-link readout"><strong style={{ color: C.text }}>{picked.seconds ? duration(picked.seconds) : "Nothing"}</strong> on {dayLabel(picked.day, { weekday: "short", month: "short", day: "numeric" })}<Chevron /></Link>
@@ -431,7 +448,7 @@ function Bar({ of, max, color = C.bar }: { of: Sum; max: number; color?: string 
 const NoRows = ({ children }: { children?: string }) => (children ? <li data-key="" style={{ padding: "5px 10px", color: C.muted, fontSize: 15 }}>{children}</li> : null);
 
 const Time = ({ of }: { of: Sum }) => (
-  <span style={{ position: "relative", fontVariantNumeric: "tabular-nums", ...(of.seconds ? { fontWeight: 600 } : { color: C.muted }) }}>{duration(of.seconds || of.uncounted)}{!of.seconds && <span className="sr-only"> not counted</span>}</span>
+  <span style={{ position: "relative", fontVariantNumeric: "tabular-nums", ...(of.seconds ? { fontWeight: 600 } : { color: C.mutedOnBar }) }}>{duration(of.seconds || of.uncounted)}{!of.seconds && <span className="sr-only"> not counted</span>}</span>
 );
 
 /** `keep` and `empty` are for showing one bar of the graph: the rows to leave room for, and what to say when it has none. */
@@ -447,7 +464,7 @@ export function BarList({ items, keep = items.length, empty }: { items: ({ name:
         const row = (
           <>
             <Bar of={i} max={max} />
-            <span className="one-line" style={{ position: "relative", color: i.seconds ? undefined : C.muted }}>{i.name}</span>
+            <span className="one-line" style={{ position: "relative", color: i.seconds ? undefined : C.mutedOnBar }}>{i.name}</span>
             <Time of={i} />
           </>
         );
@@ -495,7 +512,7 @@ export function PlaceList({ places, hrefFor, keep = places.length, empty }: { pl
         const opens = !goes || split;
         return (
           // The smallest places told as one keep a key, though their name counts them.
-          <li key={p.others ? "" : p.name} data-key={p.others ? "others" : p.name} data-open={open === p.name || undefined} style={{ position: "relative" }}>
+          <li key={p.others ? "" : p.name} data-key={p.others ? "others" : p.name} data-open={open === p.name || undefined} style={{ position: "relative" }} onKeyDown={(e) => { if (e.key === "Escape") setOpen(null); }}>
             <button
               type="button" className="place-row" aria-expanded={opens ? open === p.name : undefined} aria-controls={opens ? `${id}-${i}` : undefined}
               onPointerDown={(e) => { pointer.current = e.pointerType; }}
@@ -508,7 +525,7 @@ export function PlaceList({ places, hrefFor, keep = places.length, empty }: { pl
               }}
             >
               <Bar of={p} max={max} color={C.barPlace} />
-              <span className="one-line" style={{ position: "relative", color: p.seconds ? undefined : C.muted }}>{p.name}{only && <span style={{ color: C.muted }}> ({WAYS[only].label})</span>}</span>
+              <span className="one-line" style={{ position: "relative", color: p.seconds ? undefined : C.mutedOnBar }}>{p.name}{only && <span style={{ color: C.mutedOnBar }}> ({WAYS[only].label})</span>}</span>
               <Time of={p} />
             </button>
             {open === p.name && <PlaceCard place={p} id={`${id}-${i}`} hrefFor={p.others ? undefined : hrefFor} />}

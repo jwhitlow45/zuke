@@ -412,6 +412,10 @@ div:has(~ .beneath) > .update, .shell:has(.book) .update { display: none; }
 .time-chart .segmented > button { min-height: 32px; padding: 5px 11px; }
 @container (max-width: 400px) { .time-chart[data-crowded] { --readout: 66px; } }
 @container (max-width: 300px) { .time-chart { --readout: 66px; } }
+.bar-label, .bar-label > span { display: flex; justify-content: center; }
+.bar-label[data-last]:not([data-few]), .bar-label[data-last]:not([data-few]) > span { justify-content: flex-end; }
+/* Every one ends under its bar, or the last two would touch. */
+@container (max-width: 300px) { .bar-label:not([data-few]), .bar-label:not([data-few]) > span { justify-content: flex-end; } }
 .chart-readout { margin-left: auto; }
 /* On a phone the title, a picked day, and the toggle do not fit on one line. The day's date says what the numbers are, so it takes the title's place. */
 @container (max-width: 440px) {

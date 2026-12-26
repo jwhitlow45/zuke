@@ -17,6 +17,7 @@ import { Icon, ICON } from "../Icon";
 import { KindIcon } from "../KindIcon";
 import { Quiet, useVessel } from "../Lively";
 import { Milestones } from "../Milestones";
+import { rove } from "../rove";
 import { Card, Change, Chevron, Stat } from "../ui";
 import { Vessel } from "../Vessel";
 
@@ -30,8 +31,8 @@ function PeriodPicker({ data: { period, periods }, language }: { data: Data; lan
       : <button type="button" className="round" disabled aria-label={name}><Icon d={icon} size={22} /></button>;
   return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", margin: "-4px 0 6px", paddingLeft: "var(--title-edge)" }}>
-      <h2 className="pick period">
-        <span>{periodName(period)}</span>
+      <h2 className="pick period" aria-label={periodName(period)}>
+        <span aria-hidden>{periodName(period)}</span>
         <Icon d={ICON.pick} size={18} />
         <select aria-label="Month or year" value={period} onChange={(e) => router.replace(recapHref(e.target.value, language), { scroll: false })}>
           {periods.filter(isYear).reverse().map((year) => (
@@ -76,17 +77,18 @@ function Shelf({ data, language }: { data: Data; language: string | null }) {
   const hrefOf = (key: string) => (months ? recapHref(key, language) : historyHref({ ...(language && { language }), from: key, to: key }));
   const shown = picked && data.filled.find((f) => f.key === picked.key);
   const time = shown ? totalOf(shown) : 0;
+  const at = data.filled.findIndex((f) => f.key === picked?.key), stop = at < 0 ? Math.max(0, data.filled.findLastIndex((f) => totalOf(f))) : at;
   return (
     <div>
-      <p role="status" className="one-line" style={{ minHeight: 24, fontSize: 15, color: C.muted }}>
+      <p className="one-line" style={{ minHeight: 24, fontSize: 15, color: C.muted }}>
         {!shown ? [data.full > 0 && plural(data.full, one, many), plural(data.active, "active day")].filter(Boolean).join(" · ")
           : time > 0 ? <Link href={hrefOf(shown.key)} className="row-link readout"><strong style={{ color: C.text }}>{duration(time)}</strong> {nameOf(shown.key)}<Chevron /></Link>
           : `Nothing ${nameOf(shown.key)}`}
       </p>
-      <div ref={shelf} className="shelf" data-months={months || undefined} onPointerLeave={(e) => { if (e.pointerType === "mouse") setPicked(null); }}>
+      <div ref={shelf} className="shelf" data-months={months || undefined} onKeyDown={rove} onPointerLeave={(e) => { if (e.pointerType === "mouse") setPicked(null); }}>
         {data.filled.map((f, i) => (
           <button
-            key={f.key} type="button" data-empty={!totalOf(f) || undefined} aria-label={`${months ? periodName(f.key) : dayLabel(f.key, { weekday: "short", month: "short", day: "numeric" })}: ${totalOf(f) ? duration(totalOf(f)) : "nothing"}`}
+            key={f.key} type="button" tabIndex={i === stop ? 0 : -1} data-empty={!totalOf(f) || undefined} aria-label={`${months ? dayLabel(`${f.key}-01`, { month: "short", year: "numeric" }) : dayLabel(f.key, { weekday: "short", month: "short", day: "numeric" })}: ${totalOf(f) ? duration(totalOf(f)) : "nothing"}`}
             // Weeks run from Sunday to Saturday, as in the year on Today.
             style={{ "--i": i, gridColumnStart: i === 0 && !months ? new Date(f.key).getUTCDay() + 1 : undefined } as React.CSSProperties}
             onPointerEnter={(e) => { if (e.pointerType === "mouse") setPicked({ key: f.key, poked: false }); }}
@@ -138,7 +140,7 @@ export function Recap({ data, languages, language }: { data: Data | null; langua
           <div>
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
-                <p style={{ fontSize: 48, fontWeight: 700, letterSpacing: "-0.04em", lineHeight: 1.05, whiteSpace: "nowrap" }}>
+                <p className="big-time">
                   <Link href={historyHref(mine)} className="row-link" style={{ display: "inline" }}>{duration(data.seconds)}</Link>
                   {/* Only when there was more. A slower month is told by its number alone. */}
                   {more > 0 && <Change percent={more} />}
