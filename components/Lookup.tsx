@@ -74,6 +74,14 @@ export function closestOf(words: Iterable<HTMLElement>, tap: { clientX: number; 
 /** The words, cut where the match starts and ends inside one. */
 export const pieces = <T extends Part>(parts: T[], picked: number | null, matched: [number, number] | null) => (picked !== null && matched ? cut(parts, ...matched) : parts);
 
+/** How the kana over a word say it is read, when they say so for all of it. */
+function readAbove(text: string, [from, to]: [number, number], rubies: Ruby[] | undefined): string | null {
+  let read = "", at = from;
+  for (const [start, length, kana] of rubies ?? []) if (start >= at && start + length <= to) { read += text.slice(at, start) + kana; at = start + length; }
+  read += text.slice(at, to);
+  return /\p{Script=Han}/u.test(read) ? null : read;
+}
+
 /** The words of a line, with those that are saved marked. */
 export function useParts(text: string, rubies: Ruby[] | undefined, language: string, segmenter: Intl.Segmenter | null, marker: Marker | null): ReturnType<Marker> {
   const split = useMemo(() => joined(splitWords(text, language, segmenter), rubies), [text, rubies, language, segmenter]);
@@ -102,7 +110,7 @@ export function Words({ parts, rubies, picked, matched, veiled = false, onPick }
 export type Source = { title: string; url: string | null; image_url: string | null };
 
 /** The word that is open, and everything that can be done with it. */
-export function useLookup<L extends { text: string }>({ lines, language, across = false, cite, heardAt, sentenceIn, frame, closeButton = ".sheet-close", onOpen, onClose }: {
+export function useLookup<L extends { text: string }>({ lines, language, across = false, cite, heardAt, sentenceIn, rubies, frame, closeButton = ".sheet-close", onOpen, onClose }: {
   lines: L[] | null | undefined; language: string;
   /** Whether a word can begin on one line and end on the next. */
   across?: boolean;
@@ -111,6 +119,8 @@ export function useLookup<L extends { text: string }>({ lines, language, across 
   heardAt?: (from: number, to: number) => object | undefined;
   /** The sentence around a word, where a line can hold more than one. */
   sentenceIn?: (text: string, from: number, to: number) => string;
+  /** The kana above each line, which a name in the sheet has to be read by as well. */
+  rubies?: (Ruby[] | undefined)[] | null;
   /** Holds what opens, for a word opened with a key to move focus there. */
   frame: RefObject<HTMLElement | null>; closeButton?: string;
   /** `already` when another word was open. */
@@ -253,11 +263,12 @@ export function useLookup<L extends { text: string }>({ lines, language, across 
   /** No answer yet about the word that was tapped. */
   const looking = picked !== null && definition.ready && !definition.results && !definition.error;
   // A new element for each word, so it always starts at the top.
+  const above = picked && matched && definition.name && !definition.results?.length ? readAbove(lines![picked.line]!.text, matched, rubies?.[picked.line]) : null;
   const word = picked && (
     <div key={`${picked.line}/${picked.index}`}>
       {decks.chosen && definition.results?.length ? <DeckPicker apps={decks.apps} chosen={decks.chosen} onChoose={decks.choose} /> : null}
       {error && <Notice tone="error">{error}</Notice>}
-      <Definition {...definition} language={language} known={known} onSave={(r) => void toggleSaved(r, picked)} onMark={(k) => void toggleMark(k)} onAudio={(k) => void toggleAudio(k)} below={Boolean(decks.chosen && definition.results?.length)} />
+      <Definition {...definition} name={definition.name && above ? { ...definition.name, readings: [above], sure: true } : definition.name} language={language} known={known} onSave={(r) => void toggleSaved(r, picked)} onMark={(k) => void toggleMark(k)} onAudio={(k) => void toggleAudio(k)} below={Boolean(decks.chosen && definition.results?.length)} />
     </div>
   );
   const isSaved = useCallback((w: { word: string; reading: string | null }) => known.some((k) => sameWord(k, w)), [known]);

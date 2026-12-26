@@ -68,7 +68,7 @@ export function Book({ book, first, asked, languages }: { book: OpenBook; first:
   // The server draws this too, where there is no address and nothing to save.
   const cite = useCallback((_: BookLine, number: number) => ({ title: book.title, url: `${globalThis.location?.origin ?? ""}/read?b=${book.id}&ch=${chapter.number}&p=${number}`, image_url: null }), [book, chapter]);
   const sentenceIn = useCallback((text: string, from: number, to: number) => (manga ? text : sentenceAround(text, from, to, language).text), [manga, language]);
-  const { canLookUp, picked, pick, close, matched, looking, word, error, marker, segmenter, saveFromList, isSaved, marks } = useLookup({ lines, language, cite, sentenceIn, frame });
+  const { canLookUp, picked, pick, close, matched, looking, word, error, marker, segmenter, saveFromList, isSaved, marks } = useLookup({ lines, language, cite, sentenceIn, rubies, frame });
 
   const chapters = useRef(new Map([[first.number, Promise.resolve(first)]]));
   const load = useCallback((number: number) => {

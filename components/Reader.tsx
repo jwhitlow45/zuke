@@ -219,11 +219,20 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   const full = showing ? filled : null;
   useEffect(() => { if (!showing) exitFull(); }, [showing, exitFull]);
 
+  const vocabulary = useVocabulary(wordsOf, lines);
+  const { hold: holdPlace, restore } = useHeldPlace(list, () => {
+    const box = list.current!, rows = [...box.children] as HTMLElement[];
+    const isSeen = (r?: HTMLElement) => r && r.offsetTop + r.offsetHeight > box.scrollTop && r.offsetTop < box.scrollTop + box.clientHeight;
+    return isSeen(rows[current]) ? rows[current] : rows.find(isSeen);
+  });
+  const resize = (by: number) => { holdPlace.current(); text.change(by); };
+  const furigana = useFurigana(lines, language, holdPlace, vocabulary.known);
+
   const [frame, followSheet] = useSheetFrame(list);
   /** Whether looking something up is what stopped the video, so closing starts it again. */
   const interrupted = useRef(false);
   const { canLookUp, picked, pick, close, isOpen, matched, looking, word, error: saveError, marker, segmenter, saveFromList, isSaved, marks } = useLookup({
-    lines, language, cite, frame, closeButton: full ? ".screen-lookup-close" : ".sheet-close",
+    lines, language, cite, rubies: furigana.rubies, frame, closeButton: full ? ".screen-lookup-close" : ".sheet-close",
     // Only Japanese runs words together with no space between, so only there can one run across lines.
     across: automatic && language === "ja",
     heardAt: heard && ((from, to) => ({ ...heard, ...whenSaid(lines!, from, to, language) })),
@@ -253,14 +262,6 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   }, [current, picked, showing, said]);
   const hold = () => { touched.current = Date.now(); };
 
-  const vocabulary = useVocabulary(wordsOf, lines);
-  const { hold: holdPlace, restore } = useHeldPlace(list, () => {
-    const box = list.current!, rows = [...box.children] as HTMLElement[];
-    const isSeen = (r?: HTMLElement) => r && r.offsetTop + r.offsetHeight > box.scrollTop && r.offsetTop < box.scrollTop + box.clientHeight;
-    return isSeen(rows[current]) ? rows[current] : rows.find(isSeen);
-  });
-  const resize = (by: number) => { holdPlace.current(); text.change(by); };
-  const furigana = useFurigana(lines, language, holdPlace, vocabulary.known);
   useLayoutEffect(restore, [restore, text.size, furigana.rubies]);
 
   // A file chosen a moment ago can arrive while a word is open, which would then be saved with a line it is not from.
