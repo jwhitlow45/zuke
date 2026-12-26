@@ -531,7 +531,7 @@ export function Reload({ className }: { className?: string }) {
         onClick={() => void run(reloadZuke)}
       >
         <span>{busy ? "Reloading" : "Reload Zuke"}</span>
-        <span className="one-line" style={{ color: C.muted, textAlign: "right" }}>Gets the newest version</span>
+        <span style={{ color: C.muted, textAlign: "right", lineHeight: 1.3 }}>Fetches the latest{"\u00a0"}version</span>
         <RowMark d={ICON.reload} />
       </button>
       <RowError>{error}</RowError>
