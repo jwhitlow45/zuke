@@ -1,0 +1,38 @@
+version: 2
+
+# One pull request for each kind of dependency, once a week at most. A version
+# has to be out for a week first, which is when most bad ones have been noticed.
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      packages: { patterns: ["*"] }
+    ignore:
+      # Follows the version of Node in the image.
+      - { dependency-name: "@types/node", update-types: ["version-update:semver-major"] }
+
+  - package-ecosystem: docker
+    directories: [/, /anki]
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      images: { patterns: ["*"] }
+    ignore:
+      # Node has long-term support in even versions only, and Debian names its versions.
+      - { dependency-name: node, update-types: ["version-update:semver-major"] }
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups:
+      actions: { patterns: ["*"] }
+
+  - package-ecosystem: pip
+    directory: /anki
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups:
+      anki: { patterns: ["*"] }

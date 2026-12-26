@@ -1,0 +1,49 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # What the image is made from, so that ffmpeg and Node are the ones Zuke runs with.
+    container: node:24-alpine
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: zuke
+          POSTGRES_PASSWORD: zuke
+        options: --health-cmd "pg_isready -U zuke" --health-interval 2s --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgres://zuke:zuke@postgres:5432/zuke
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: apk add --no-cache ffmpeg && corepack enable && pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      # A test needs a folder it cannot write to, and nothing stops root from that.
+      - run: chown -R node . && su node -c "pnpm test"
+
+  # Starts everything the way the README says, and waits until all of it reports healthy.
+  start:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      APP_SECRET: only-for-this-test-only-for-this-test
+      COMPOSE_PROFILES: anki
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker compose up -d --build --wait
+      - run: curl --fail http://localhost:3939/api/health
+      - if: failure()
+        run: docker compose logs

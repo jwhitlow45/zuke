@@ -1,0 +1,95 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  # Websites change, and yt-dlp with them. The newest release is built again
+  # every week, so that updating Zuke also brings the newest yt-dlp.
+  schedule:
+    - cron: "23 4 * * 1"
+
+permissions:
+  contents: read
+
+concurrency: release
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.find.outputs.tag }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - id: find
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then tag=$GITHUB_REF_NAME; else tag=$(gh release view --json tagName --jq .tagName || true); fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    if: needs.version.outputs.tag
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, on: ubuntu-24.04 }
+          - { arch: arm64, on: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+      COMPOSE_PROFILES: anki
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.tag }}
+          persist-credentials: false
+      - run: echo "ZUKE_VERSION=${TAG#v}-${{ matrix.arch }}" >> "$GITHUB_ENV"
+      - run: docker compose build app anki
+      - run: docker compose up -d --wait
+        env:
+          APP_SECRET: only-for-this-test-only-for-this-test
+      - run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: docker compose push app anki
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.tag }}
+          fetch-depth: 0
+      - run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      # One name for both kinds of processor. 1.2.3 is also 1.2, 1, and the
+      # latest, while a version to try, such as 1.2.3-rc.1, is only itself.
+      - run: |
+          version=${TAG#v} names=$version
+          case $version in *-*) ;; *) names="$version ${version%.*} ${version%%.*} latest" ;; esac
+          for image in zuke zuke-anki; do
+            all=ghcr.io/$GITHUB_REPOSITORY_OWNER/$image
+            docker buildx imagetools create $(printf -- "--tag $all:%s " $names) $all:$version-amd64 $all:$version-arm64
+          done
+      - if: github.ref_type == 'tag'
+        run: |
+          before=$(git describe --tags --abbrev=0 --exclude '*-*' "$TAG^" 2>/dev/null || true)
+          changes() { git log --no-merges --format=%s "${before:+$before..}$TAG" | sed -nE "s/^($1)(\([^)]*\))?: (.*)/- \3/p"; }
+          {
+            new=$(changes feat); [ -z "$new" ] || printf '## New\n\n%s\n\n' "$new"
+            fixed=$(changes 'fix|perf'); [ -z "$fixed" ] || printf '## Fixed\n\n%s\n' "$fixed"
+          } > notes.md
+          cp .env.example env.example
+          case $TAG in *-*) try=--prerelease ;; esac
+          gh release create "$TAG" docker-compose.yml env.example --title "Zuke ${TAG#v}" --notes-file notes.md ${try:-}
