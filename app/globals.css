@@ -1411,6 +1411,20 @@ button[aria-expanded="true"] > .row-mark { rotate: 180deg; }
   .switch::before { background: var(--surface); }
 }
 
+/* Windows can put its own few colors in the place of all of these. What only a background says gets an edge instead, and in the graphs the colors are what they are about. */
+@media (forced-colors: active) {
+  :is(.time-fill > span, .bar-fill > span, .share-bar span, .place-card-bar > span, figure [style*="background"]) { forced-color-adjust: none; }
+  :is([aria-pressed="true"], [aria-current="page"], .line[data-current], [data-active="true"], [data-tapped]):not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -2px; }
+  .segmented, .switch, .field { border: 1px solid; }
+  :is(.segmented, .topbar, .tabbar) > .mark { border: 2px solid Highlight; }
+  .tabs > .mark { forced-color-adjust: none; background: Highlight; }
+  .switch::before { forced-color-adjust: none; background: ButtonText; }
+  .switch:checked::before { background: Highlight; }
+  [data-saved] { text-decoration: underline; }
+  /* Its own background is off, and black on black would be left. */
+  mark { color: Highlight !important; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   /* Except the faded edges, which follow a finger and do not move by themselves. */
   *:not(.scroll-x, .scroll-table), *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
