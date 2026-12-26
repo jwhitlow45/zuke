@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { isBefore } from "./above";
 import { calm } from "./calm";
 import { onPhone } from "./Screen";
 
@@ -34,7 +35,7 @@ export function useDrawer(stage: RefObject<HTMLElement | null>, id: string | und
   const router = useRouter();
   const close = useRef(() => {});
   // Next would show what is fetched ahead of a pull to anybody who comes back within minutes. The refresh makes it forget that.
-  close.current = () => { router.push("/watch"); router.refresh(); };
+  close.current = () => { if (isBefore("/watch")) return router.back(); router.replace("/watch"); router.refresh(); };
   const prepare = useRef(() => {});
   prepare.current = () => router.prefetch("/watch", { kind: "full" });
 

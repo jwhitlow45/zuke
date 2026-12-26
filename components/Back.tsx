@@ -2,15 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useLayoutEffect } from "react";
-import { arrowTo, isBefore } from "./above";
+import { isBefore } from "./above";
 import { opensElsewhere } from "./Choice";
 import { Icon, ICON } from "./Icon";
 
 /** Leads to the page above this one, wherever somebody came from. */
 export function Back({ href }: { href: string }) {
   const router = useRouter();
-  useLayoutEffect(() => arrowTo(href), [href]);
   return (
     <Link
       href={href}
@@ -19,6 +17,7 @@ export function Back({ href }: { href: string }) {
       aria-label="Back"
       className="back"
       onClick={(e) => {
+        // Going back keeps the page above as it was left.
         if (opensElsewhere(e) || !isBefore(href)) return;
         e.preventDefault();
         router.back();

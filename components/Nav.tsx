@@ -5,7 +5,6 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useOptimistic, useRef, useState, useTransition, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { C } from "@/lib/theme";
 import { vesselInfo } from "@/lib/vessels";
-import { leadUp } from "./above";
 import { useTabsAhead } from "./ahead";
 import { Mark, opensElsewhere, useMark } from "./Choice";
 import { Filling, Logo, useVessel } from "./Lively";
@@ -53,7 +52,17 @@ export function Nav({ reviewCount: counted, account }: { reviewCount: number; ac
     window.addEventListener("pagehide", keep);
     return () => { keep(); window.removeEventListener("scroll", move); window.removeEventListener("pagehide", keep); };
   }, [account, section, address]);
-  useLayoutEffect(() => leadUp(pathname, params, router), [pathname, params, router]);
+  // A page that somebody goes back to is there at once, as Next kept it, but what is on it may have changed since.
+  const reopened = useRef(false);
+  useEffect(() => {
+    const note = () => { reopened.current = true; };
+    window.addEventListener("popstate", note);
+    return () => window.removeEventListener("popstate", note);
+  }, []);
+  useLayoutEffect(() => {
+    if (reopened.current) router.refresh();
+    reopened.current = false;
+  }, [pathname, params, router]);
   // A tab goes back to where it was left, and Library to the video that was open. Tapped again from there, it goes to its first page.
   const [video, setVideo] = useState<string | null>(null);
   const [left, setLeft] = useState<Partial<Record<Tab, Left | null>>>({});
@@ -81,9 +90,8 @@ export function Nav({ reviewCount: counted, account }: { reviewCount: number; ac
         returnTo(account, href, back);
         startMoving(() => {
           setMarked(href);
-          // Tabs are beside each other, not one after another, and all of them lead back to Today. One that was left
-          // further down is scrolled there once it is back, in place of to its top.
-          router[section === "/" ? "push" : "replace"](to, { scroll: !back });
+          // One that was left further down is scrolled there once it is back, in place of to its top.
+          router.push(to, { scroll: !back });
         });
         // A video goes on playing, and Library has nothing else to put back.
         if (address !== href || href === "/watch") return;
