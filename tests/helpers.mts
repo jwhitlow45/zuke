@@ -60,3 +60,6 @@ export async function finish(closePool: () => Promise<void>) {
   await root.end();
   for (const folder of [backups, books]) await rm(folder, { recursive: true, force: true });
 }
+
+/** What AnkiConnect says about the settings of decks that are none of a custom study session. */
+export const plainDecks = (actions: unknown[]) => actions.map(() => ({ result: { dyn: false }, error: null }));

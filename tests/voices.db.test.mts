@@ -4,7 +4,7 @@ import type { IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
-import { available, body, finish, serve, standInFor } from "./helpers.mts";
+import { available, body, finish, plainDecks, serve, standInFor } from "./helpers.mts";
 import { ojadPageOf, ojadRow } from "./voiceFixtures.mts";
 
 const { pool, query, ready } = await import("../lib/db");
@@ -116,6 +116,7 @@ describe("voice recordings on cards", { skip: !available && "no Postgres on loca
         hooks.before?.(action, params);
         switch (action) {
           case "deckNamesAndIds": return decks;
+          case "multi": return plainDecks(params.actions);
           case "getDeckStats": return Object.fromEntries(Object.entries(decks).map(([name, id]) => [id, { deck_id: id, total_in_deck: Object.values(notes).filter((n) => n.deck === name).length, new_count: 0, learn_count: 0, review_count: 0 }]));
           case "findNotes": return find(params.query);
           case "notesInfo": return params.notes.map((id: number) => notes[id] ? { noteId: id, modelName: notes[id].model, cards: Array.from({ length: notes[id].cards ?? 1 }, (_, i) => id * 10 + i), fields: Object.fromEntries(Object.entries(notes[id].fields).map(([name, value], order) => [name, { value, order }])) } : {});

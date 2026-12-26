@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { gzipSync } from "node:zlib";
 import { after, before, describe, it } from "node:test";
-import { available, body, finish, serve, standInFor } from "./helpers.mts";
+import { available, body, finish, plainDecks, serve, standInFor } from "./helpers.mts";
 
 const { pool, query, ready, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -133,6 +133,7 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
       if (action === "deckNames") return say([...decks.keys()]);
       if (action === "deckNamesAndIds") return say(Object.fromEntries([...decks].map(([name, d]) => [name, d.id])));
       if (action === "getDeckStats") return say(Object.fromEntries([...decks.values()].map((d) => [d.id, { deck_id: d.id, total_in_deck: 10, new_count: 1, learn_count: 0, review_count: 2 }])));
+      if (action === "multi") return say(plainDecks(params.actions));
       if (action === "createDeck") { if (!decks.has(params.deck)) decks.set(params.deck, { id: state.next++, reviews: [] }); return say(1); }
       if (action === "deleteDecks") { assert.equal(params.cardsToo, true); for (const name of [...decks.keys()]) if (params.decks.some((d: string) => name === d || name.startsWith(`${d}::`))) decks.delete(name); return say(null); }
       if (action === "cardReviews") return say(decks.get(params.deck)!.reviews.filter(([at]) => at > params.startID).map(([at, ms]) => [at, 1, 0, 3, 1, 1, 2500, ms, 1]));
@@ -614,6 +615,7 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
       const names = ["Word", "Reading", "Meaning", "Sentence", "Source", "Picture"];
       if (action === "deckNames") return say(Object.keys(decks));
       if (action === "deckNamesAndIds") return say(decks);
+      if (action === "multi") return say(plainDecks(params.actions));
       if (action === "getDeckStats") return say(Object.fromEntries(Object.values(decks).map((id) => [id, { deck_id: id, total_in_deck: 1, new_count: 0, learn_count: 0, review_count: 0 }])));
       if (action === "modelNames") return say(["Zuke"]);
       if (action === "modelFieldNames") return say(names);

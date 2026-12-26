@@ -9,7 +9,7 @@ import { after, before, describe, it } from "node:test";
 import { promisify } from "node:util";
 
 import type http from "node:http";
-import { available, body, finish, serve } from "./helpers.mts";
+import { available, body, finish, plainDecks, serve } from "./helpers.mts";
 
 const { pool, query, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -430,7 +430,7 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
       const reviews: Record<string, unknown[]> = {
         Japanese: [[day, 1, 0, 3, 1, 1, 2500, 6000, 0]], "Japanese::Core": [[day + 1000, 2, 0, 3, 1, 1, 2500, 4000, 0], [day + 86_400_000, 3, 0, 3, 1, 1, 2500, 5000, 0]], Geography: [[day, 9, 0, 3, 1, 1, 2500, 99_000, 0]],
       };
-      const result = key !== "k" ? null : action === "deckNamesAndIds" ? Object.fromEntries(Object.keys(reviews).map((name, i) => [name, i + 2])) : reviews[params.deck]!.filter((r) => (r as number[])[0]! > params.startID);
+      const result = key !== "k" ? null : action === "deckNamesAndIds" ? Object.fromEntries(Object.keys(reviews).map((name, i) => [name, i + 2])) : action === "multi" ? plainDecks(params.actions) : reviews[params.deck]!.filter((r) => (r as number[])[0]! > params.startID);
       res.end(JSON.stringify(key === "k" ? { result, error: null } : { result: null, error: "valid api key must be provided" }));
     });
     const c = { id: connection.id, user_id: userId, type: "anki", name: "Anki", config: { url, decks: { Japanese: "ja" } }, secret: "k", state: {}, allow_private: true };

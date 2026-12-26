@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { available, body, finish, serve, standInFor } from "./helpers.mts";
+import { available, body, finish, plainDecks, serve, standInFor } from "./helpers.mts";
 
 const { pool, query, ready, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -45,7 +45,7 @@ describe("study apps", { skip: !available && "no Postgres on localhost:5433" }, 
     const url = await serve(async (req, res) => {
       const { action, params } = JSON.parse(await body(req));
       const result = action === "deckNamesAndIds" ? Object.fromEntries(Object.entries(decks).map(([name, d]) => [name, d.id]))
-        : action === "deckNames" ? Object.keys(decks)
+        : action === "multi" ? plainDecks(params.actions)
           : decks[params.deck]!.reviews.filter(([at]) => at > params.startID).map(([at, ms]) => [at, 1, 0, 3, 1, 1, 2500, ms, 1]);
       res.end(JSON.stringify({ result, error: null }));
     });
@@ -64,6 +64,51 @@ describe("study apps", { skip: !available && "no Postgres on localhost:5433" }, 
     assert.deepEqual(await logged(), [["動詞", 5], ["日本語", 100]]);
     const [{ config }] = await query<{ config: { decks: object } }>("SELECT config FROM connections WHERE id = $1", [id]) as [{ config: { decks: object } }];
     assert.deepEqual(config.decks, { 日本語: "ja", 動詞: "ja", 歌: "ja" });
+  });
+
+  it("counts the reviews of a custom study session once, for the decks the cards are from", async () => {
+    type Card = { home: string; in?: string; reviews: [at: number, ms: number][] };
+    const long = Date.now() - 40 * DAY, late = Date.now() - 2 * DAY, SESSION = "Custom Study Session";
+    const cards: Record<number, Card> = { 1: { home: "Core", reviews: [[long, 60_000], [late, 10_000]] }, 2: { home: "Core::Verbs", in: SESSION, reviews: [[late + 1, 5_000]] }, 3: { home: "Other", in: SESSION, reviews: [[late + 2, 7_000]] } };
+    const asked: string[] = [];
+    let fails = true;
+    const url = await serve(async (req, res) => {
+      const { action, params } = JSON.parse(await body(req));
+      asked.push(action);
+      const all = Object.entries(cards), at = (c: Card) => c.in ?? c.home;
+      const results: Record<string, () => unknown> = {
+        deckNamesAndIds: () => ({ Default: 1, Core: 2, "Core::Verbs": 3, Other: 4, [SESSION]: 5 }),
+        // One version of AnkiConnect fails for such a deck, and another gives the deck.
+        multi: () => params.actions.map(({ params: { deck } }: { params: { deck: string } }) => (deck === SESSION && fails ? { result: null, error: "int() argument must be a string" } : { result: { dyn: deck === SESSION ? 1 : 0 }, error: null })),
+        cardReviews: () => all.filter(([, c]) => at(c) === params.deck).flatMap(([id, c]) => c.reviews.filter(([when]) => when > params.startID).map(([when, ms]) => [when, Number(id), 0, 3, 1, 1, 2500, ms, 1])),
+        findCards: () => { const [, deck] = /"deck:([^"]+)" -/.exec(params.query) ?? []; assert.match(params.query, /^deck:filtered/); return all.filter(([, c]) => c.in && (!deck || c.home === deck)).map(([id]) => Number(id)); },
+        getReviewsOfCards: () => Object.fromEntries(params.cards.map((id: number) => [id, cards[id]!.reviews.map(([when, time]) => ({ id: when, time }))])),
+      };
+      res.end(JSON.stringify({ result: results[action]!(), error: null }));
+    });
+    const id = await connect("anki", { url, decks: { Core: "ja", [SESSION]: "ja" } });
+    const logged = async () => (await query<{ series: string; seconds: number; units: number }>("SELECT series, sum(seconds)::int AS seconds, sum(units)::int AS units FROM entries WHERE connection_id = $1 GROUP BY 1 ORDER BY 1", [id])).map((r) => [r.series, r.seconds, r.units]);
+    // As it was logged once: the session for itself, on top of what went back to Core.
+    const before = (deck: string, seconds: number, units: number) => transaction((db) => insertEntry(db, userId, { status: "logged", language: "ja", category: "study", title: "Anki reviews", series: deck, source: "anki", occurred_at: new Date(late), seconds, units, unit_name: "reviews", connection_id: id, external_id: `anki:${id}:${deck}:${new Date(late).toISOString().slice(0, 10)}` }, "set"));
+    await before(SESSION, 12, 2);
+    // Two of its cards were deleted since, and their time stays.
+    await before("Core", 90, 4);
+    await query("UPDATE connections SET state = $2 WHERE id = $1", [id, JSON.stringify({ synced: ["Core", SESSION], ids: { Core: 2, [SESSION]: 5 } })]);
+    await look(anki, id);
+    assert.deepEqual(await logged(), [["Core", 60 + 90, 1 + 4]]);
+
+    await query("DELETE FROM entries WHERE connection_id = $1", [id]);
+    fails = false;
+    await look(anki, id);
+    // Only the last two weeks from here on. The card in the session counts for the deck it is from, and the one from a deck that does not count is left out.
+    assert.deepEqual(await logged(), [["Core", 15, 2]]);
+    // Back in its deck nothing changes, and nothing is asked that is not needed.
+    delete cards[2]!.in;
+    delete cards[3]!.in;
+    asked.length = 0;
+    await look(anki, id);
+    assert.deepEqual(await logged(), [["Core", 15, 2]]);
+    assert.deepEqual(asked, ["deckNamesAndIds", "multi", "findCards", "cardReviews", "cardReviews"]);
   });
 
   it("puts WaniKani answers on the day they were given, not the day Zuke heard of them", async () => {

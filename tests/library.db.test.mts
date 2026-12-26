@@ -3,7 +3,7 @@ import { chmod, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
-import { available, body, finish, serve, standInFor } from "./helpers.mts";
+import { available, body, finish, plainDecks, serve, standInFor } from "./helpers.mts";
 
 const { pool, query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -92,7 +92,7 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
     const url = await serve(async (req, res) => {
       const { action, params } = JSON.parse(await body(req));
       if (action === "addNote") cards.push(params.note.fields.Picture);
-      res.end(JSON.stringify({ error: null, result: { deckNames: ["D"], deckNamesAndIds: { D: 5 }, getDeckStats: {}, modelNames: ["Zuke"], modelFieldNames: ["Word", "Picture"], addNote: 9 }[action as string] ?? null }));
+      res.end(JSON.stringify({ error: null, result: { deckNames: ["D"], deckNamesAndIds: { D: 5 }, getDeckStats: {}, multi: plainDecks(params?.actions ?? []), modelNames: ["Zuke"], modelFieldNames: ["Word", "Picture"], addNote: 9 }[action as string] ?? null }));
     });
     let now = Date.now();
     try {

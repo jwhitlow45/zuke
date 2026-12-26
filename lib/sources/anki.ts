@@ -45,14 +45,28 @@ async function renameDeck(c: Connection, from: string, to: string): Promise<void
 
 type Stats = { deck_id: number; total_in_deck?: number; new_count: number; learn_count: number; review_count: number };
 
+/**
+ * Decks that only hold cards of others for a while, such as the one Anki makes
+ * for custom study. These have no settings of their own, so asking for them
+ * gives the deck itself or fails, by the version of AnkiConnect.
+ */
+async function sessionDecks(c: Connection, names: string[]): Promise<string[]> {
+  const actions = names.map((deck) => ({ action: "getDeckConfig", version: 6, params: { deck }, ...(c.secret ? { key: c.secret } : {}) }));
+  const replies = await call<{ result?: { dyn?: number | boolean } | false | null; error?: string | null }[]>(c, "multi", { actions });
+  // Failing for every deck would say nothing about any of them.
+  const works = replies.some((r) => r?.result && !r.result.dyn);
+  return names.filter((_, i) => { const reply = replies[i]; return reply?.result ? Boolean(reply.result.dyn) : works && Boolean(reply?.error); });
+}
+
 const shelf: DeckShelf = {
   async list(c) {
     const ids = await call<Record<string, number>>(c, "deckNamesAndIds");
     const stats = await call<Record<string, Stats>>(c, "getDeckStats", { decks: Object.keys(ids) });
+    const sessions = await sessionDecks(c, Object.keys(ids));
     return Object.entries(ids).map(([name, id]) => {
       const s = stats[id];
       // The deck every collection starts with has no numbers while it is empty, and Anki brings it back when it is deleted.
-      return { id: name, name, key: String(id), cards: s ? (s.total_in_deck ?? null) : 0, due: s && s.new_count + s.learn_count + s.review_count, builtIn: id === DEFAULT_DECK };
+      return { id: name, name, key: String(id), cards: s ? (s.total_in_deck ?? null) : 0, due: s && s.new_count + s.learn_count + s.review_count, builtIn: id === DEFAULT_DECK, session: sessions.includes(name) };
     });
   },
   create: (c, name) => call(c, "createDeck", { deck: name }),
@@ -62,6 +76,16 @@ const shelf: DeckShelf = {
 
 /** reviewTime, cardID, usn, buttonPressed, newInterval, previousInterval, newFactor, reviewDuration, reviewType */
 type Review = [number, number, number, number, number, number, number, number, number];
+type Answer = { at: number; ms: number };
+
+/** Every answer to the cards of one deck, without the decks inside it. `away` says that some deck holds cards of others, which AnkiConnect leaves out of their own. */
+async function answersIn(c: Connection, deck: string, after: number, away: boolean): Promise<Answer[]> {
+  const here = (await call<Review[]>(c, "cardReviews", { deck, startID: after })).map((r) => ({ at: r[0], ms: r[7] }));
+  const cards = away ? await call<number[]>(c, "findCards", { query: `deck:filtered ${inDeck(deck)} -${inDeck(`${deck}::`).slice(0, -1)}*"` }) : [];
+  if (!cards.length) return here;
+  const elsewhere = Object.values(await call<Record<string, { id: number; time: number }[]>>(c, "getReviewsOfCards", { cards })).flat();
+  return [...here, ...elsewhere.filter((r) => r.id > after).map((r) => ({ at: r.id, ms: r.time }))];
+}
 
 /** How far back to recount. Reviews made on a phone can arrive days late. */
 const RECOUNT_DAYS = 14;
@@ -151,7 +175,8 @@ export const anki: Source = {
   voices: ankiVoices(call, inDeck),
 
   async test(c) {
-    const [decks, noteTypes] = await Promise.all([call<string[]>(c, "deckNames"), call<string[]>(c, "modelNames")]);
+    const [names, noteTypes] = await Promise.all([call<string[]>(c, "deckNames"), call<string[]>(c, "modelNames")]);
+    const sessions = await sessionDecks(c, names), decks = names.filter((name) => !sessions.includes(name));
     const listed = decks.sort().map((name) => ({ id: name, name }));
     return {
       message: `Connected. Found ${plural(decks.length, "deck")}.`, decks: listed,
@@ -166,12 +191,16 @@ export const anki: Source = {
     const ids = await call<Record<string, number>>(c, "deckNamesAndIds");
     const renamed = renamedDecks(c, Object.keys(chosen), ids);
     if (renamed.length) return { renamed };
-    const all = Object.keys(ids);
+    const sessions = await sessionDecks(c, Object.keys(ids)), all = Object.keys(ids).filter((d) => !sessions.includes(d));
     const present = Object.keys(chosen).filter((d) => all.includes(d));
-    const known = readBefore(c, present);
+    const read = readBefore(c, present), known = read.filter((d) => !sessions.includes(d));
+    /** Sessions could count for themselves once, on top of the decks their cards went back to. */
+    const twice = read.filter((d) => sessions.includes(d));
     const changed = [...present.filter((d) => !known.includes(d)), ...known.filter((d) => !chosen[d])];
     // Reviews in a deck count for the nearest chosen one around it, so a change in there moves them in or out.
-    const isWhole = (deck: string) => !known.includes(deck) || changed.some((d) => isInside(d, deck));
+    const isMoved = (deck: string) => !known.includes(deck) || changed.some((d) => isInside(d, deck));
+    const isWhole = (deck: string) => twice.length > 0 || isMoved(deck);
+    const away = sessions.length > 0 && (await call<number[]>(c, "findCards", { query: "deck:filtered" })).length > 0;
     const recent = dayStart(new Date(Date.now() - RECOUNT_DAYS * 86400_000), timezone, dayStartHour).getTime();
     const removed = Date.parse(str(c.state, "removed")) || 0;
     const totals = new Map<string, { deck: string; language: string; first: number; ms: number; reviews: number }>();
@@ -183,13 +212,13 @@ export const anki: Source = {
       // separately and credited to the nearest parent the user chose.
       const parent = present.filter((d) => deck === d || isInside(deck, d)).sort((a, b) => b.length - a.length)[0];
       if (!parent) continue;
-      const others = changed.length ? [...known, ...all].filter((d) => d !== parent && (d === deck || isInside(deck, d))) : [];
-      for (const review of await call<Review[]>(c, "cardReviews", { deck, startID: Math.max(0, (isWhole(parent) ? 0 : recent) - 1) })) {
-        const day = localDay(new Date(review[0]), timezone, dayStartHour);
+      const others = [...twice, ...(changed.length ? [...known, ...all].filter((d) => d !== parent && (d === deck || isInside(deck, d))) : [])];
+      for (const { at, ms } of await answersIn(c, deck, Math.max(0, (isWhole(parent) ? 0 : recent) - 1), away)) {
+        const day = localDay(new Date(at), timezone, dayStartHour);
         const key = `${parent}:${day}`;
-        const total = totals.get(key) ?? { deck: parent, language: chosen[parent]!, first: review[0], ms: 0, reviews: 0 };
-        total.first = Math.min(total.first, review[0]);
-        total.ms += review[7];
+        const total = totals.get(key) ?? { deck: parent, language: chosen[parent]!, first: at, ms: 0, reviews: 0 };
+        total.first = Math.min(total.first, at);
+        total.ms += ms;
         total.reviews += 1;
         totals.set(key, total);
         for (const other of others) elsewhere.add(`${other}:${day}`);
@@ -213,7 +242,7 @@ export const anki: Source = {
         external_id: `anki:${c.id}:${key}`,
       };
       // Anki forgets the reviews of a deleted card. The time was still spent.
-      return { entry, onDuplicate: t.first < removed && !isWhole(t.deck) ? "grow" : "set" };
+      return { entry, onDuplicate: (t.first < removed || twice.length > 0) && !isMoved(t.deck) ? "grow" : "set" };
     });
     return { entries, gone: [...elsewhere].filter((key) => !totals.has(key)).map((key) => `anki:${c.id}:${key}`), state: { ankiweb: await findAnkiServer(c), synced: present, ids: { ...(c.state.ids as Record<string, number> | undefined), ...Object.fromEntries(present.map((d) => [d, ids[d]!])) } } };
   },
