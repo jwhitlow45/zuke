@@ -18,7 +18,13 @@ export function pool(): Pool {
   const url = process.env.DATABASE_URL ?? (process.env.NODE_ENV === "production" ? undefined : "postgres://zuke:zuke@localhost:5433/zuke");
   if (!url) throw new DatabaseUnavailable("DATABASE_URL is not set.");
   if (!cache.zukePool) {
-    cache.zukePool = new Pool({ connectionString: url, max: 8, connectionTimeoutMillis: 5000 });
+    cache.zukePool = new Pool({
+      connectionString: url, max: 8, connectionTimeoutMillis: 5000,
+      // Long enough that whoever looks around finds them open. Making one takes longer than most queries do.
+      idleTimeoutMillis: 10 * 60_000,
+      // Postgres compiles queries it expects to be slow, which takes longer than any of these do.
+      onConnect: (client) => client.query("SET jit = off"),
+    });
     // Without a listener, an idle client dropped by a postgres restart is an
     // unhandled error event, which kills the process.
     cache.zukePool.on("error", (err) => console.error("postgres:", err.message));
