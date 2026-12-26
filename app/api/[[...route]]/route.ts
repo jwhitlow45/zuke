@@ -62,6 +62,8 @@ const download = (name: string, type: string, body: string) =>
   new Response(body, { headers: { "Content-Type": `${type}; charset=utf-8`, "Content-Disposition": `attachment; filename="${name}"`, "Cache-Control": "no-store" } });
 const notFound = () => fail("Not found.", 404);
 const ok = () => json({ ok: true });
+/** The browser also lets go of every file it keeps of Zuke. */
+const emptied = () => NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store", "Clear-Site-Data": '"cache"' } });
 
 const MAX_JSON = 1024 * 1024;
 const MAX_IMPORT = 200 * 1024 * 1024;
@@ -253,9 +255,10 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
     case "logout":
       await auth.signOut(token);
       await clearSessionCookie();
-      return ok();
+      // Pictures of books, cards, and videos are kept for days, and their addresses would go on showing them to whoever uses the browser next.
+      return emptied();
     case "reload":
-      return new Response(JSON.stringify({ ok: true }), { headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "Clear-Site-Data": '"cache"' } });
+      return emptied();
     case "entries": {
       const entry = parseEntry(body, user.languages.map((l) => l.language));
       // The form names itself, so sending it again after a lost answer does not log it twice.

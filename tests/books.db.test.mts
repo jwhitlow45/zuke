@@ -117,6 +117,14 @@ describe("books", { skip: !available && "no Postgres on localhost:5433" }, () =>
     for (const odd of ["9", "-1", "0.5", "x"]) assert.equal((await ask("GET", `books/${id}/chapters/${odd}`, ada)).status, 404, odd);
   });
 
+  it("has the browser let go of its pictures when somebody signs out", async () => {
+    const id = await added("x.epub", zip(EPUB)), session = await auth.startVerifiedSession(adaId, "");
+    assert.match((await ask("GET", `books/${id}/pictures/0`, session)).headers.get("cache-control")!, /^private, max-age=/);
+    const out = await ask("POST", "logout", session, "{}");
+    assert.deepEqual([out.status, out.headers.get("clear-site-data")], [200, '"cache"']);
+    assert.equal((await ask("GET", `books/${id}/pictures/0`, session)).status, 401);
+  });
+
   it("logs time once it is worth it, and counts no line twice", async () => {
     const id = await added("night.txt", "ではみなさんは\n\nそういうふうに\n\n川だと言われたり");
     const read = (await openChapter(adaId, id, 0))!.lines.map((l) => l.text.length);
