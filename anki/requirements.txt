@@ -20,11 +20,11 @@ markupsafe==3.0.4
 orjson==3.13.0
 packaging==26.4
 protobuf==7.37.1
-pyqt6==6.11.0
-pyqt6-qt6==6.11.2
-pyqt6-sip==13.13.0
-pyqt6-webengine==6.11.0
-pyqt6-webengine-qt6==6.11.2
+pyqt6==6.12.1
+pyqt6-qt6==6.12.1
+pyqt6-sip==13.13.2
+pyqt6-webengine==6.140.1
+pyqt6-webengine-qt6==6.140.1
 pysocks==1.7.1
 referencing==0.37.0
 requests==2.34.2
