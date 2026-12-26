@@ -1,4 +1,20 @@
-# Zuke 漬け
+<p align="center">
+  <img src="docs/icon.svg" alt="" width="112" height="112">
+</p>
+
+<h1 align="center">Zuke 漬け</h1>
+
+<p align="center">
+  <a href="https://hub.docker.com/r/jwhitlow45/zuke"><img src="docs/docker-hub/button.png" width="240" alt="Get it on Docker Hub"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/jwhitlow45/zuke/actions/workflows/test.yml"><img src="https://img.shields.io/github/actions/workflow/status/jwhitlow45/zuke/test.yml?branch=main&amp;label=tests&amp;logo=githubactions&amp;logoColor=white" alt="Tests"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="License: AGPL-3.0"></a>
+  <a href="https://hub.docker.com/r/jwhitlow45/zuke"><img src="https://img.shields.io/docker/pulls/jwhitlow45/zuke?logo=docker&amp;logoColor=white&amp;label=pulls" alt="Docker pulls"></a>
+  <a href="https://hub.docker.com/r/jwhitlow45/zuke/tags"><img src="https://img.shields.io/docker/image-size/jwhitlow45/zuke/latest?logo=docker&amp;logoColor=white&amp;label=size" alt="Size of the Docker image"></a>
+  <img src="https://img.shields.io/badge/platforms-amd64%20%7C%20arm64-blue?logo=linux&amp;logoColor=white" alt="Platforms: amd64 and arm64">
+</p>
 
 A self-hosted immersion tracker for language learners. Zuke means "pickled", as in 日本語漬け (*nihongo-zuke*): steeped in Japanese.
 
@@ -293,7 +309,7 @@ pnpm db:demo       # half a year of made-up data in an account named "demo"
 
 `pnpm test` runs against a temporary database when Postgres is up, and skips those tests when it is not. `pnpm typecheck` checks types. GitHub runs both on every push and pull request, and starts everything once with Docker.
 
-A tag such as `v1.2.0` makes a release: GitHub builds the images for both kinds of processor, starts them, publishes them, and lists the `feat`, `fix`, and `perf` commits since the last one.
+To make a release, set the version in `package.json`, run `pnpm docker-button`, and push a signed tag such as `v1.2.0`. GitHub builds the images for both kinds of processor, starts them, publishes them on Docker Hub and in GitHub's own registry, and lists the `feat`, `fix`, and `perf` commits since the last one. What Docker Hub says about them is in `docs/docker-hub`.
 
 | Where | What |
 | --- | --- |

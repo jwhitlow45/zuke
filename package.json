@@ -13,6 +13,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "extension:store": "tsx scripts/pack-for-chrome-store.tsx",
+    "docker-button": "tsx scripts/docker-button.mts",
     "test": "tsx --test tests/*.test.ts tests/*.test.mts",
     "db:up": "docker compose up -d postgres",
     "db:down": "docker compose down",
