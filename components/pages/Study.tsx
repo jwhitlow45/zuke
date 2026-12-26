@@ -199,13 +199,19 @@ export function Study({ connection, deck }: { connection: string; deck: string }
   const router = useRouter();
   const [choosing, setChoosing] = useState(false);
   const begun = useCallback(({ deck: next, way }: Begun) => {
-    setChoosing(false);
     if (way === "empty") router.replace("/cards");
     else if (next === deck) void step({}, null);
     // In place of this deck, so that the way back leads to the list of all.
     else router.replace(`/cards?${new URLSearchParams({ c: connection, deck: next })}`);
   }, [connection, deck, router, step]);
   const again = useBegin(connection, deck, begun);
+  /** What was begun in the sheet. It starts once the sheet is gone, or drawing the next card would hold up the slide. */
+  const chosen = useRef<Begun | null>(null);
+  const chose = () => {
+    setChoosing(false);
+    if (chosen.current) begun(chosen.current);
+    chosen.current = null;
+  };
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -279,9 +285,11 @@ export function Study({ connection, deck }: { connection: string; deck: string }
       )}
       {turn && !card && turn.more === "ways" && <Card title="Custom study" style={{ paddingBottom: 6 }}><MoreStudy connection={connection} deck={deck} onBegin={begun} /></Card>}
       {choosing && turn && (
-        <BottomSheet modal label="Custom study" onClose={() => setChoosing(false)}>
-          <h2 tabIndex={-1} ref={(el) => el?.setAttribute("autofocus", "")} className="sheet-title">{turn.more === "session" ? leaf : "Custom study"}</h2>
-          <MoreStudy connection={connection} deck={deck} onBegin={begun} />
+        <BottomSheet modal label="Custom study" onClose={chose}>
+          {(leave) => <>
+            <h2 tabIndex={-1} ref={(el) => el?.setAttribute("autofocus", "")} className="sheet-title">{turn.more === "session" ? leaf : "Custom study"}</h2>
+            <MoreStudy connection={connection} deck={deck} onBegin={(now) => { chosen.current = now; leave(); }} />
+          </>}
         </BottomSheet>
       )}
       {picked ? (

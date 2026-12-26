@@ -1334,6 +1334,7 @@ button.place-row { cursor: pointer; border-radius: 6px; }
 .conjugated .why { font-size: 13px; color: var(--muted); word-break: keep-all; }
 .conjugated .why > span { color: var(--text); }
 /* How it opens and closes is in fold.ts. The mark that says so turns in the same time. */
+@property --cut { syntax: "<length>"; inherits: false; initial-value: 0px; }
 .unfold { margin-inline: calc(-1 * var(--room, 6px)); }
 /* Clipped rather than hidden, which would let a field in focus scroll it. The room at the sides is for the outlines of what is inside. */
 .unfold, .unfold > div { display: flow-root; overflow: hidden; overflow: clip; }

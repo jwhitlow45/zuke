@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { plural } from "@/lib/format";
 import { BY_DAYS, BY_KIND, WAYS, type Effect, type Portion, type Way, type WayId, type Wish } from "@/lib/more";
 import type { ShownMore } from "@/lib/study";
 import { C } from "@/lib/theme";
 import { api } from "./api";
 import { allowSounds } from "./cardSounds";
+import { resize } from "./fold";
 import { Icon, ICON } from "./Icon";
 import { Filling, Quiet, Soon } from "./Lively";
 import { Action, OpenRow, Pick } from "./Tools";
@@ -93,9 +95,13 @@ export function MoreStudy({ connection, deck, onBegin }: { connection: string; d
   const [failed, setFailed] = useState<string | null>(null);
   const [open, setOpen] = useState<WayId | null>(null);
   const { busy, error, begin } = useBegin(connection, deck, onBegin);
-  useEffect(() => { api<ShownMore>(`study/${connection}/more?deck=${encodeURIComponent(deck)}`).then(setMore, (err: Error) => setFailed(err.message)); }, [connection, deck]);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const show = (change: () => void) => resize(box.current?.closest<HTMLElement>(".sheet"), () => flushSync(change));
+    api<ShownMore>(`study/${connection}/more?deck=${encodeURIComponent(deck)}`).then((got) => show(() => setMore(got)), (err: Error) => show(() => setFailed(err.message)));
+  }, [connection, deck]);
   if (failed) return <Notice tone="error">{failed}</Notice>;
-  if (!more) return <Soon><Filling size={48} label="Counting the cards" /></Soon>;
+  if (!more) return <div ref={box}><Soon><Filling size={48} label="Counting the cards" /></Soon></div>;
   const kinds = more.ways.filter((w) => BY_KIND.includes(w.id));
   const groups = [...more.ways.filter((w) => !kinds.includes(w)).map((w) => [w]), ...(kinds.length ? [kinds] : [])];
   return (
