@@ -7,7 +7,8 @@ FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a63
 FROM base AS build
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git python3-venv
 COPY requirements.txt /
-RUN python3 -m venv /opt/anki && /opt/anki/bin/pip install --no-cache-dir -r /requirements.txt
+# The list is complete except for orjson, which Anki asks for and does without. Its newest version can write past its memory.
+RUN python3 -m venv /opt/anki && /opt/anki/bin/pip install --no-cache-dir --no-deps -r /requirements.txt
 # Checked by commit, because a tag can be moved.
 ARG ANKICONNECT_VERSION=26.11.22.0 ANKICONNECT_COMMIT=d9165b4c563ee01ceb3f7c4daaa034eefaabffc6
 RUN git clone --depth 1 --branch ${ANKICONNECT_VERSION} https://git.sr.ht/~foosoft/anki-connect /src \

@@ -17,7 +17,6 @@ jsonschema==4.26.0
 jsonschema-specifications==2025.9.1
 markdown==3.11.4
 markupsafe==3.0.4
-orjson==3.13.0
 packaging==26.4
 protobuf==7.37.1
 pyqt6==6.11.0
