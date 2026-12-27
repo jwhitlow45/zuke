@@ -31,7 +31,7 @@ Zuke logs the time you spend with a language you are learning. It follows what y
 The name means "pickled", as in 日本語漬け (*nihongo-zuke*): steeped in Japanese.
 
 <!-- GitHub scrolls a <pre> sideways, and wraps or shrinks pictures in anything else. -->
-<pre align="center"><img src="docs/dashboard.png" width="220" alt="The dashboard on a phone, with an onigiri filling up toward the daily goal"> <img src="docs/fill.png" width="220" alt="Choosing what fills up each day, from a pickle jar to a taco"> <img src="docs/transcript.png" width="220" alt="A video above its transcript, with a tapped word explained: 食べさせられました, taken apart into 食べる, causative, passive, and past"> <img src="docs/flashcard.png" width="220" alt="A flashcard with its answer, and buttons for how well it was remembered"> <img src="docs/novel.png" width="220" alt="A novel with furigana, and a tapped word explained below it"> <img src="docs/months.png" width="220" alt="A month at a glance, with an onigiri for every day"> <img src="docs/log.png" width="220" alt="Logging something by hand on a phone"> <img src="docs/history.png" width="220" alt="The history, with what was watched and studied on each day"></pre>
+<pre align="center"><img src="docs/dashboard.png" width="220" alt="The dashboard on a phone, with an onigiri filling up toward the daily goal"> <img src="docs/fill.png" width="220" alt="Choosing what fills up each day, from a pickle jar to a taco"> <img src="docs/library.png" width="220" alt="The Library page, with videos to go on with, flashcards that are due, and saved playlists"> <img src="docs/transcript.png" width="220" alt="A video above its transcript, with a tapped word explained: 食べさせられました, taken apart into 食べる, causative, passive, and past"> <img src="docs/flashcard.png" width="220" alt="A flashcard with its answer, and buttons for how well it was remembered"> <img src="docs/novel.png" width="220" alt="A novel with furigana, and a tapped word explained below it"> <img src="docs/recap.png" width="220" alt="One page of the recap of a month, with 31 hours of Japanese and a bar for each activity"> <img src="docs/months.png" width="220" alt="A month at a glance, with an onigiri for every day"> <img src="docs/log.png" width="220" alt="Logging something by hand on a phone"> <img src="docs/history.png" width="220" alt="The history, with what was watched and studied on each day"></pre>
 
 ## Features
 
@@ -48,6 +48,7 @@ The name means "pickled", as in 日本語漬け (*nihongo-zuke*): steeped in Jap
 - **Transcripts** that follow along beside YouTube videos and your own Plex, Jellyfin, and Emby library, with furigana, lines that stay blurred until you tap them, and a pause or repeat after each line.
 - **Playlists** that mix videos from YouTube, Plex, Jellyfin, and Emby and go on from one to the next, and videos saved for later.
 - **Lyrics** that follow the song playing in Spotify.
+- **A Library page** you put together yourself, from what is new on your server to the videos you know the most words of.
 - **Novels and manga**, as EPUB, plain text, or manga with the text [Mokuro](https://github.com/kha-white/mokuro) found in it. The time and the characters you read log themselves.
 
 ### Look up and save words
