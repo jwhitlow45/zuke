@@ -3,9 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { playsAgain, playsAlone } from "@/lib/cardAudio";
+import { PLAY_LABELS, PLAYS, playOf, type Play } from "@/lib/deckPlay";
 import { KINDS, total } from "@/lib/due";
 import { duration, plural, together } from "@/lib/format";
 import { splitWords } from "@/lib/known";
+import { isInside } from "@/lib/sources/deckLanguages";
 import type { ShownTurn } from "@/lib/study";
 import { api, beacon } from "../api";
 import { Back } from "../Back";
@@ -19,7 +21,8 @@ import { Cheer, Filling, Soon, Tiny } from "../Lively";
 import { coveredBySheet, useLookup, useSheetFrame } from "../Lookup";
 import { MoreStudy, useBegin, type Begun } from "../MoreStudy";
 import { markDeckOpen, putDeckAway } from "../places";
-import { Action, Tool } from "../Tools";
+import { showSaving } from "../SavedMark";
+import { Action, PickTool, Tool } from "../Tools";
 import { Card, Notice } from "../ui";
 
 /** The second tap of a double tap on "Show answer" would land on an answer that nobody has read. */
@@ -42,10 +45,13 @@ function useClock() {
     return () => document.removeEventListener("visibilitychange", change);
   }, []);
   return useMemo(() => ({
-    start() { run.current = { since: performance.now(), sum: 0 }; },
-    read() { return Math.round(run.current.sum + performance.now() - run.current.since); },
+    start(from = 0) { run.current = { since: performance.now(), sum: from }; },
+    read() { return Math.round(run.current.sum + (document.hidden ? 0 : performance.now() - run.current.since)); },
   }), []);
 }
+
+/** What a card had on its clock when it went away without an answer that stays: somebody left the page, or took the answer back. */
+let unfinished: { card: string; stamp: string | null; ms: number } | null = null;
 
 type Move = "again" | "on" | "back";
 const AWAY = {
@@ -62,7 +68,14 @@ export function Study({ connection, deck }: { connection: string; deck: string }
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState({ cards: 0, ms: 0 });
-  const card = turn?.cards[0] ?? null;
+  /** What was just chosen here for decks, by name, which cards on their way do not know of yet. */
+  const [plays, setPlays] = useState<Record<string, Play>>({});
+  const card = useMemo(() => {
+    const top = turn?.cards[0];
+    if (!top) return null;
+    const { own, around } = playOf({ id: top.deck }, plays);
+    return { ...top, play: own ?? around?.when ?? top.play };
+  }, [turn, plays]);
   const answers = card?.answers.length ?? 0;
   /** What the space bar gives, as in Anki. A question with a right answer to pick has none. */
   const usual = card?.asks ? null : card?.usual ?? (answers > 2 ? 3 : 2);
@@ -73,6 +86,9 @@ export function Study({ connection, deck }: { connection: string; deck: string }
 
   const player = useRef<CardPlayer | null>(null);
   const answered = useRef(false);
+  const shown = useRef(card);
+  shown.current = card;
+  useEffect(() => () => { if (shown.current) unfinished = { card: shown.current.id, stamp: shown.current.stamp, ms: clock.read() }; }, [clock]);
   useEffect(() => {
     const mine = player.current = cardPlayer();
     // What was studied is in the log by the time somebody looks at Today.
@@ -110,6 +126,10 @@ export function Study({ connection, deck }: { connection: string; deck: string }
   /** Which way the last answered card went, since Undo brings it back from there. */
   const went = useRef<Move>("on");
   const since = useRef(0);
+  /** The clock of a card runs from the answer before it, as in Anki, and not only from when it has arrived. */
+  const running = useRef(false);
+  /** The answers given here, for taking them back. */
+  const past = useRef<{ card: string; ms: number; counted: number }[]>([]);
   const working = useRef(false);
   const step = useCallback(async (request: object, move: Move | null): Promise<ShownTurn | null> => {
     if (working.current) return null;
@@ -147,12 +167,18 @@ export function Study({ connection, deck }: { connection: string; deck: string }
     const top = box.current;
     if (!turn || !top) return;
     top.scrollTop = 0;
-    clock.start();
+    const next = turn.cards[0], before = unfinished;
+    unfinished = null;
+    if (before && before.card === next?.id && (before.stamp ?? next.stamp) === next.stamp) clock.start(before.ms);
+    else if (!running.current) clock.start();
+    running.current = false;
     if (calm()) return;
     if (moving.current === "back") top.animate([AWAY[went.current], { transform: "none", opacity: 1 }], { duration: 240, easing: "cubic-bezier(.2, .8, .3, 1)" });
     else top.animate([{ transform: "translateY(10px) scale(.965)" }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.3, 1.5, .5, 1)" });
   }, [turn, clock]);
 
+  /** Whether any card so far had audio. Once there is a button for it, it stays. */
+  const [heard, setHeard] = useState(false);
   // Loaded ahead, so that turning a card over or going on shows and plays everything at once.
   useEffect(() => {
     for (const next of turn?.cards ?? []) {
@@ -160,6 +186,7 @@ export function Study({ connection, deck }: { connection: string; deck: string }
         const { pictures, sounds } = filesOn(html, file);
         for (const src of pictures) new Image().src = src;
         player.current?.ready(sounds);
+        if (sounds.length) setHeard(true);
       }
     }
   }, [turn, file]);
@@ -189,15 +216,41 @@ export function Study({ connection, deck }: { connection: string; deck: string }
     if (!card || side === "front" || rating > card.answers.length || performance.now() - since.current < TOO_SOON) return;
     allowSounds();
     const milliseconds = clock.read();
+    clock.start();
+    running.current = true;
     const next = await step({ answer: { card: card.id, stamp: card.stamp, rating, milliseconds } }, rating < known ? "again" : "on");
-    if (!next?.counted) return;
-    if (!next.practice) answered.current = true;
-    setDone((d) => ({ cards: d.cards + 1, ms: d.ms + milliseconds }));
+    if (!next) {
+      running.current = false;
+      return clock.start(milliseconds);
+    }
+    answered.current = true;
+    if (next.counted) past.current.push({ card: card.id, ms: milliseconds, counted: next.taken });
+    setDone((d) => ({ cards: d.cards + (next.counted ? 1 : 0), ms: d.ms + next.taken }));
   }, [card, side, known, clock, step]);
   const undo = useCallback(async () => {
-    if (!turn?.undo) return;
-    if (await step({ undo: true }, "back")) setDone((d) => ({ cards: Math.max(0, d.cards - 1), ms: d.ms }));
+    if (!turn?.undo || working.current) return;
+    const last = past.current.at(-1);
+    // The app forgets how long the answer took, so the card goes on from there.
+    if (last) unfinished = { card: last.card, stamp: null, ms: last.ms };
+    if (!(await step({ undo: true }, "back"))) return void (unfinished = null);
+    past.current.pop();
+    setDone((d) => ({ cards: Math.max(0, d.cards - 1), ms: Math.max(0, d.ms - (last?.counted ?? 0)) }));
   }, [turn, step]);
+  /** For all that is studied here. A session is put together from other decks, so there it is for the deck of this card. */
+  const playWhen = async (when: Play) => {
+    if (!turn || !card) return;
+    allowSounds();
+    const own = turn.more === "session" ? card.deck : turn.name, before = plays, saved = showSaving();
+    setPlays({ ...Object.fromEntries(Object.entries(plays).filter(([d]) => !isInside(d, own))), [own]: when });
+    try {
+      await api(`decks/${connection}/play`, { body: { deck: own, when, inside: true } });
+      saved(true);
+    } catch (err) {
+      saved(false);
+      setPlays(before);
+      setError((err as Error).message);
+    }
+  };
   const replay = useCallback(() => void player.current?.play(again), [again]);
 
   const router = useRouter();
@@ -249,9 +302,14 @@ export function Study({ connection, deck }: { connection: string; deck: string }
         <Back href="/cards" />
         <h1 className="one-line" title={turn?.name.split("::").join(" \u203a ")}>{leaf ?? "Flashcards"}</h1>
         {turn?.undo && <Tool name="Undo last answer" icon={ICON.undo} className="pop-in" disabled={busy} onClick={() => void undo()} />}
-        {card && turn!.more && <Tool name="Custom study" icon={ICON.moreCards} aria-haspopup="dialog" disabled={busy} onClick={() => setChoosing(true)} />}
+        {card && heard && turn!.playable && (
+          <PickTool name="Play audio" icon={ICON.sound} disabled={busy} value={card.play} onChange={(e) => { void playWhen(e.target.value as Play); e.target.blur(); }}>
+            {PLAYS.map((p) => <option key={p} value={p}>{PLAY_LABELS[p]}</option>)}
+          </PickTool>
+        )}
+        {card && turn!.more && <Tool name="Custom study" icon={ICON.practice} aria-haspopup="dialog" disabled={busy} onClick={() => setChoosing(true)} />}
         {/* Fills up as the deck gets done. */}
-        {card && <span style={{ marginRight: -6 }}><Tiny key={done.cards} size={24} share={Math.max(0.02, done.cards / (done.cards + left))} /></span>}
+        {card && <span className="study-share"><Tiny key={done.cards} size={24} share={Math.max(0.02, done.cards / (done.cards + left))} /></span>}
       </header>
       {error && <Notice tone="error">{error}{!turn && <> <button type="button" className="link" onClick={() => void step({}, null)}>Try{"\u00a0"}again</button></>}</Notice>}
       {!turn ? !error && <Soon><Filling label="Getting the cards" /></Soon> : card ? (

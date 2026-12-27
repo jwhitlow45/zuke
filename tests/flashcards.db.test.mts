@@ -8,6 +8,7 @@ const auth = await import("../lib/auth");
 const { createConnection, updateConnection } = await import("../lib/connections");
 const { setDeckPlay } = await import("../lib/deckAudio");
 const { listDecks } = await import("../lib/decks");
+const { keptTimes } = await import("../lib/studyTime");
 const { studyBegin, studyDue, studyFile, studyMore, studyOver, studyRefs, studyTurn } = await import("../lib/study");
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -66,6 +67,18 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
       assert.deepEqual(asked[3], { action: "study", deck: "2", undo: true, key: "a key" });
     });
 
+    it("says how much of the time Anki kept, and leaves the log to Anki", async () => {
+      const answer = { card: "7", stamp: "3/100", rating: 3, milliseconds: 95_000 }, taken = async () => (await studyTurn(me, id, { deck: "2", answer })).taken;
+      says = { study: { ...study, taken: 30_000 } };
+      assert.equal(await taken(), 30_000);
+      // An add-on from before it said so.
+      says = { study };
+      assert.equal(await taken(), 60_000);
+      says = { study: { ...study, counted: false } };
+      assert.equal(await taken(), 0);
+      assert.deepEqual(await keptTimes(id), []);
+    });
+
     it("says when the audio of a card plays, by its deck or the nearest one around it", async () => {
       says = { study };
       const plays = async () => (await studyTurn(me, id, { deck: "2" })).cards.map((c) => c.play);
@@ -83,6 +96,16 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
       // Changing something else about the app keeps it.
       await updateConnection(me, id, { config: { decks: { Core: "ko" } } });
       assert.deepEqual(await plays(), ["before", "usual"]);
+
+      // Whoever studies the deck hears it all the same way after that, and nothing is kept that says nothing new.
+      const kept = async () => (await query<{ play: object }>("SELECT config->'play' AS play FROM connections WHERE id = $1", [id]))[0]!.play;
+      await setDeckPlay(me, id, { deck: "Core::Nouns", when: "usual" });
+      await setDeckPlay(me, id, { deck: "Core", when: "after", inside: true });
+      assert.deepEqual(await kept(), { Core: "after" });
+      await setDeckPlay(me, id, { deck: "Core::Nouns", when: "after", inside: true });
+      assert.deepEqual(await kept(), { Core: "after" });
+      await setDeckPlay(me, id, { deck: "Core", when: "usual", inside: true });
+      assert.deepEqual(await kept(), {});
 
       await assert.rejects(setDeckPlay(me, id, { deck: "Core", when: "never" }), /Choose when/);
       await assert.rejects(setDeckPlay(me, id, { deck: "Gone", when: "after" }), /no longer there/);
@@ -266,6 +289,22 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
       seen.length = 0;
       await go(answering(turn, 1));
       assert.deepEqual(posts(), [{ assignment_id: 101, incorrect_meaning_answers: 1, incorrect_reading_answers: 0 }]);
+    });
+
+    it("keeps the time of each answer, which WaniKani has no place for", async () => {
+      const kept = async () => (await keptTimes(id)).map((t) => [t.item, t.answers, t.ms]);
+      const timing = (turn: Awaited<ReturnType<typeof go>>, rating: number, milliseconds: number) => ({ answer: { ...answering(turn, rating).answer, milliseconds } });
+      const turn = await until("word"), item = String(Number(turn.cards[0]!.id) - 100);
+      await query("UPDATE connections SET state = '{}' WHERE id = $1", [id]);
+      // Meaning wrong once and right after, reading right.
+      const next = await go(timing(turn, 2, 5000)), again = await go(timing(turn, 2, 5000));
+      assert.deepEqual([next.taken, again.counted, again.taken], [5000, false, 0]);
+      const wrong = turn.cards[0]!.answers.length;
+      assert.equal(wrong, 4);
+      assert.deepEqual(await kept(), [[item, 3, 5000]]);
+      const lesson = await go({ deck: "lessons" });
+      await go({ deck: "lessons", ...timing(lesson, 1, 8000) });
+      assert.deepEqual((await kept())[1]!.slice(1), [0, 8000]);
     });
 
     it("counts one answer once, however often it arrives", async () => {

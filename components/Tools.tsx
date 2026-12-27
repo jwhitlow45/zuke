@@ -34,6 +34,11 @@ export function Pick({ label, value, idle, children }: { label: ReactNode; value
   return <label className="panel-line pick" data-idle={idle || undefined}><span>{label}</span><span className="picked" aria-hidden><span className="one-line">{value}</span><Icon d={ICON.pick} size={16} /></span>{children}</label>;
 }
 
+/** The same choice behind an icon, for a line with no room for words. The menu that opens starts with the name. */
+export function PickTool({ name, icon, children, ...rest }: { name: string; icon: string; children: ReactNode } & Omit<ComponentProps<"select">, "className">) {
+  return <label className="round pick" title={name}><Icon d={icon} size={20} /><select aria-label={name} {...rest}><optgroup label={name}>{children}</optgroup></select></label>;
+}
+
 type Going = { icon?: string; after?: string; children: ReactNode } & (Omit<ComponentProps<typeof Link>, "children"> | Omit<ComponentProps<"button">, "children">);
 
 /** An action in words, colored and without a box, so the line reads as one with the icons at its end. With `href` it is a link. */

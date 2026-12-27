@@ -31,6 +31,13 @@ A deck can be studied beyond what is due:
 
 Anki collects the cards in a deck named Custom Study Session, the same one its own custom study uses.
 
+### Study time
+
+The clock of a card runs from the answer before it to its own, as in Anki. It stops while Zuke is out of sight, and goes on when the card is back, also after Undo or another page. One answer counts for 60 seconds at most.
+
+- **Anki** gets the time with each answer, so its statistics and the log in Zuke show the same. A deck with another "Maximum answer seconds" in Anki follows that.
+- **WaniKani and jpdb** have no place for it. Zuke logs the time it measured. Only answers given on their own sites are estimated.
+
 ### When it syncs
 
 Zuke asks each service as rarely as it can:
@@ -64,7 +71,7 @@ A word saved from your own Plex, Jellyfin, or Emby puts the audio of its sentenc
 
 Experimental: `EXPERIMENTAL_YOUTUBE_AUDIO=true` in `.env` does the same for words saved from YouTube. Zuke then downloads those few seconds with yt-dlp, without an account. YouTube's terms do not allow downloading, and it can start to refuse at any time.
 
-For each Anki deck studied in Zuke, you choose when its cards play. Open the deck in Settings, Words and decks, and set "Play audio":
+For each Anki deck studied in Zuke, you choose when its cards play. The speaker at the top of a card sets it for the deck being studied and all decks inside it. Settings, Words and decks sets it for one deck:
 
 - **As in Anki** plays each sound with the side it is on, and follows the options of the deck in Anki.
 - **Before the answer** plays all audio of the card with the question, including what is only on the answer.

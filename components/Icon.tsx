@@ -60,8 +60,8 @@ export const ICON = {
   save: "M7 4h10a1 1 0 0 1 1 1v15l-6-4.4L6 20V5a1 1 0 0 1 1-1z",
   /** A card with lines of writing, for saved words. */
   deck: "M4.5 9.5h15v10h-15zM6.5 6.5h11M8.5 3.5h7",
-  /** More cards than there would be. */
-  moreCards: "M4.5 9.5h15v10h-15zM6.5 6.5h11M8.5 3.5h7M12 12v5M9.5 14.5h5",
+  /** A dumbbell, for studying beyond what is due. */
+  practice: "M4.9 11.4L12.6 19.1M11.4 4.9L19.1 12.6M3.7 15.9L8.1 20.3M15.9 3.7L20.3 8.1M8.7 15.3L15.3 8.7",
   /** Several videos one after another: lines, and something to play. */
   playlist: "M4 6.5h16M4 12h8M4 17.5h8M15.5 11.5v8l5.5-4z",
   /** Leaves it to chance. */

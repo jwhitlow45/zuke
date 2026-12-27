@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import type { ConnectionView } from "@/lib/connections";
 import type { DeckView } from "@/lib/decks";
-import { playsWhen, type Play } from "@/lib/deckPlay";
+import { PLAY_LABELS, PLAYS, playsWhen, type Play } from "@/lib/deckPlay";
 import { branches, leafOf, type Branch } from "@/lib/deckTree";
 import { total } from "@/lib/due";
 import { plural, together } from "@/lib/format";
@@ -115,20 +115,18 @@ function VideoAudio({ on: set, onChange }: { on: boolean; onChange: (on: boolean
   );
 }
 
-const PLAYED: Record<Play, string> = { usual: "As in\u00a0Anki", before: "Before the\u00a0answer", after: "After the\u00a0answer" };
-
 /** When the cards play their audio in Zuke. A deck inside another one follows it, until it is changed itself. */
 function PlayAudio({ play, onChange }: { play: NonNullable<DeckView["play"]>; onChange: (when: Play | null) => Promise<void> }) {
   const { busy, error, run } = useAction();
   const { own, around } = play, same = around && `Same as ${leafOf(around.deck)}`;
   // Without a deck around it that says otherwise, as in Anki is what it is anyway.
-  const choices = (Object.keys(PLAYED) as Play[]).filter((p) => around || p !== "usual");
+  const choices = PLAYS.filter((p) => around || p !== "usual");
   return (
     <div style={{ marginBlock: 0 }}>
-      <Pick label="Play audio" value={own ? PLAYED[own] : same || PLAYED[playsWhen(play)]}>
+      <Pick label="Play audio" value={own ? PLAY_LABELS[own] : same || PLAY_LABELS[playsWhen(play)]}>
         <select disabled={busy} value={own ?? ""} onChange={(e) => { const when = e.target.value; void run(() => onChange((when || null) as Play | null)); }}>
-          <option value="">{same || PLAYED.usual}</option>
-          {choices.map((p) => <option key={p} value={p}>{PLAYED[p]}</option>)}
+          <option value="">{same || PLAY_LABELS.usual}</option>
+          {choices.map((p) => <option key={p} value={p}>{PLAY_LABELS[p]}</option>)}
         </select>
       </Pick>
       {error && <Notice tone="error">{error}</Notice>}
