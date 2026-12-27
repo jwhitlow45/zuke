@@ -12,6 +12,9 @@ const TOGETHER_MS = 1500;
 /** Shorter where nobody says whether it was a tap that stopped the video, because the phone may be locked right after one. */
 const TOGETHER_FRAMED_MS = 600;
 
+/** After this the video that stopped the silence plays, and leaves it alone. */
+const AGAIN_MS = 300;
+
 /** What a video may take to start again after a return. */
 const STARTING_MS = 5_000;
 
@@ -84,14 +87,27 @@ let silence: HTMLAudioElement | null = null;
 let hushed = false, nothing = "";
 /** The address whose sound has been heard. `paused` is no help: it turns false when the sound is asked for. */
 let heard = "";
+function silent() {
+  if (silence) return silence;
+  const el = (silence = new Audio());
+  // On an iPhone it would stand still at its end, even with `loop`.
+  el.addEventListener("timeupdate", () => { if (el.duration - el.currentTime < ENDING_S) el.currentTime = 0; });
+  // iOS stops it whenever a video starts.
+  el.addEventListener("pause", () => setTimeout(() => { if (hushed && el.paused && document.visibilityState === "visible") void el.play().catch(() => {}); }, AGAIN_MS));
+  return el;
+}
 function hush(on: boolean, note?: (what: string) => void) {
   if (on === hushed && !(on && silence?.paused)) return;
   hushed = on;
-  const el = (silence ??= new Audio());
+  const el = silent();
   if (on) {
     el.src = nothing ||= URL.createObjectURL(quiet(10));
-    el.loop = true;
-    void el.play().then(() => note?.("silence"), (err: Error) => { hushed = false; note?.(`silence refused: ${err.name}`); });
+    void el.play().then(() => note?.("silence"), (err: Error) => {
+      // Stopped before it had begun, and `silent` starts it again.
+      if (err.name === "AbortError") return;
+      hushed = false;
+      note?.(`silence refused: ${err.name}`);
+    });
     return;
   }
   el.pause();
@@ -119,7 +135,7 @@ export function unlockOnFirstTap() {
   if (!isApple()) return;
   document.addEventListener("click", () => {
     if (!speaker && isPhone()) (speaker = new Audio()).load();
-    if (!silence && isPhone()) (silence = new Audio()).load();
+    if (!silence && isPhone()) silent().load();
     if (!picture) (picture = document.createElement("video")).load();
   }, { capture: true, once: true });
 }
@@ -263,7 +279,7 @@ export function useLockedSound(screen: Screen, options: Options) {
         meant.current = false;
         if (alone.current || !isPhone()) return;
         player().load();
-        if (!silence) (silence = new Audio()).load();
+        if (!silence) silent().load();
       },
       end: () => {
         const was = alone.current, el = speaker;
