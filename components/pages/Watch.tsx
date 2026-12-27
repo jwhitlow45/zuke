@@ -62,7 +62,7 @@ const loadYouTube = () =>
 
 const UNSTARTED = -1, ENDED = 0, PLAYING = 1, PAUSED = 2, BUFFERING = 3, CUED = 5;
 
-/** How long a video plays before its sound is looked up, so that skipping through several asks YouTube for none of them. */
+/** How long a video is open before its sound is looked up, so that skipping through several asks YouTube for none of them. Finding it can take ten seconds more, and the phone may be locked right after the video starts. */
 const SETTLED_MS = 2_000;
 /** Twice as long after each refusal, since YouTube refuses more the more it is asked. */
 const ASK_AGAIN_MS = 60_000, ASK_AT_MOST = 6;
@@ -73,7 +73,18 @@ const WITHHELD = [100, 101, 150];
 const AHEAD = 60;
 
 /** The videos whose sound the server has, for a phone that locks. */
-export const haveSound = new Set<string>();
+const haveSound = new Set<string>();
+const finding = new Map<string, Promise<boolean>>();
+/** Whether there is a sound for a video, once the server knows. Fails when YouTube did not say. */
+export function findSound(video: string, language: string): Promise<boolean> {
+  if (haveSound.has(video)) return Promise.resolve(true);
+  const asked = finding.get(video);
+  if (asked) return asked;
+  const found = api<{ ready: boolean }>(`youtube/${video}/ready?language=${language}`)
+    .then(({ ready }) => { if (ready) haveSound.add(video); return ready; }).finally(() => finding.delete(video));
+  finding.set(video, found);
+  return found;
+}
 export const soundOf = (video: string, language: string, from: number) => `/api/youtube/${video}/sound.m3u8?${new URLSearchParams({ language, from: String(from) })}`;
 
 /** In a playlist, the player stays and `video` changes. */
@@ -118,7 +129,8 @@ export function Watch({ video, startAt, background, inPlaylist }: { video: Playa
   const [asked, setAsked] = useState({ video: videoId, times: 0 });
   const times = asked.video === videoId ? asked.times : 0;
   const has = useRef(false);
-  has.current = ready;
+  /** Or can still have it. */
+  has.current = ready || (background && times < ASK_AT_MOST);
   const stops = useRef(() => {});
   const setHeard = useRef<(playing: boolean) => void>(() => {});
   const start = useRef(() => {});
@@ -141,7 +153,9 @@ export function Watch({ video, startAt, background, inPlaylist }: { video: Playa
     onStop: (then) => { stops.current = then; return () => { stops.current = () => {}; }; },
   }), []);
   const sound = useLockedSound(screen, {
-    source: (from) => (has.current ? soundOf(videoId, language, from) : null),
+    source: (from) => (haveSound.has(videoId) ? soundOf(videoId, language, from) : null),
+    // YouTube often refuses once and then answers.
+    coming: () => findSound(videoId, language).catch(() => findSound(videoId, language)),
     setPlaying: (playing) => setHeard.current(playing), resume: () => start.current(),
     next: () => inPlaylist?.nextSound() ?? null, ended: inPlaylist && (() => inPlaylist.onOver(item)),
     note: background ? note : undefined,
@@ -188,15 +202,15 @@ export function Watch({ video, startAt, background, inPlaylist }: { video: Playa
   match.current = matching ? (line) => { changeShift((controls.time() ?? 0) - transcript!.lines[line]!.start); setMatching(false); } : null;
 
   useEffect(() => {
-    if (!background || ready || !playing || times >= ASK_AT_MOST || !isPhone()) return;
+    if (!background || ready || (times > 0 && !playing) || times >= ASK_AT_MOST || !isPhone()) return;
     const timer = setTimeout(() => {
       const ask = (times: number) => setAsked({ video: videoId, times });
-      api<{ ready: boolean }>(`youtube/${videoId}/ready?language=${language}`).then((r) => { if (r.ready) haveSound.add(videoId); ask(ASK_AT_MOST); }, () => ask(times + 1));
+      findSound(videoId, language).then(() => ask(ASK_AT_MOST), () => ask(times + 1));
     }, times ? ASK_AGAIN_MS * 2 ** (times - 1) : SETTLED_MS);
     return () => clearTimeout(timer);
   }, [background, ready, playing, times, videoId, language]);
   const open = useWhere() !== "away";
-  useNowPlaying(open && ready, { title, artist: channel, picture: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` }, { play: controls.play, pause: controls.pause, to: controls.go, time: controls.time });
+  useNowPlaying(open && (ready || (has.current && isPhone())), { title, artist: channel, picture: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` }, { play: controls.play, pause: controls.pause, to: controls.go, time: controls.time });
 
   const ending = playing && next !== undefined && video.seconds > AHEAD && position > video.seconds - AHEAD;
   useEffect(() => { if (ending) around.current?.onEnding(ready); }, [ending, next?.item, ready]);

@@ -15,7 +15,7 @@ import type { Place } from "../Tools";
 import type { NextSound } from "../useLockedSound";
 import { newSession } from "../useViewing";
 import { audioOf, LibraryWatch, soundOfStream, stopStream, streamOf } from "./Library";
-import { haveSound, soundOf, Watch } from "./Watch";
+import { findSound, soundOf, Watch } from "./Watch";
 
 /** A video with all that its player needs. */
 export type Known = { item: string } & (
@@ -68,8 +68,7 @@ const ENOUGH = 2;
 async function soundAhead(v: Known, background: boolean): Promise<Sound | null> {
   if ("video" in v) {
     const { id, language } = v.video;
-    if (!background || !(await api<{ ready: boolean }>(`youtube/${id}/ready?language=${language}`)).ready) return null;
-    haveSound.add(id);
+    if (!background || !(await findSound(id, language))) return null;
     return { source: soundOf(id, language, 0) };
   }
   const { connection, viewing } = v, stream = newSession();
