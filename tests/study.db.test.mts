@@ -8,6 +8,7 @@ const { followRename } = await import("../lib/decks");
 const { deleteEntry, insertEntry } = await import("../lib/entries");
 const { anki } = await import("../lib/sources/anki");
 const { wanikani } = await import("../lib/sources/wanikani");
+const { dropTimes, keepTime, keptTimes } = await import("../lib/studyTime");
 type Connection = import("../lib/sources/types").Connection;
 
 describe("study apps", { skip: !available && "no Postgres on localhost:5433" }, () => {
@@ -25,11 +26,12 @@ describe("study apps", { skip: !available && "no Postgres on localhost:5433" }, 
   const look = async (source: typeof anki, id: string): Promise<void> => {
     const [row] = await query<Connection>("SELECT * FROM connections WHERE id = $1", [id]);
     const c = { ...row!, secret: "key", allow_private: true };
-    const { entries = [], gone = [], state = {}, renamed = [] } = await source.poll(c, context);
+    const { entries = [], gone = [], state = {}, renamed = [], timed } = await source.poll(c, { ...context, timed: () => keptTimes(id) });
     for (const { from, to } of renamed) await followRename(c, from, to);
     if (renamed.length) return look(source, id);
     await transaction(async (db) => {
       for (const e of entries) await insertEntry(db, userId, e.entry, e.onDuplicate);
+      if (timed) await dropTimes(db, id, timed);
       await db.query("DELETE FROM entries WHERE user_id = $1 AND external_id = ANY($2::text[])", [userId, gone]);
       await db.query("UPDATE connections SET state = state || $2 WHERE id = $1", [id, JSON.stringify(state)]);
     });
@@ -39,7 +41,7 @@ describe("study apps", { skip: !available && "no Postgres on localhost:5433" }, 
     let decks: Record<string, { id: number; reviews: [at: number, ms: number][] }> = {
       Default: { id: 1, reviews: [] },
       Japanese: { id: 20, reviews: [[Date.now() - 40 * DAY, 60_000], [Date.now() - DAY, 30_000]] },
-      "Japanese::Verbs": { id: 21, reviews: [[Date.now() - 40 * DAY, 5_000]] },
+      "Japanese::Verbs": { id: 21, reviews: [[Date.now() - 40 * DAY, 5_000], [Date.now() - 40 * DAY + 1, 0]] },
       Songs: { id: 22, reviews: [[Date.now() - 3 * DAY, 9_000]] },
       Quiet: { id: 23, reviews: [] },
     };
@@ -47,7 +49,8 @@ describe("study apps", { skip: !available && "no Postgres on localhost:5433" }, 
       const { action, params } = JSON.parse(await body(req));
       const result = action === "deckNamesAndIds" ? Object.fromEntries(Object.entries(decks).map(([name, d]) => [name, d.id]))
         : action === "multi" ? plainDecks(params.actions)
-          : decks[params.deck]!.reviews.filter(([at]) => at > params.startID).map(([at, ms]) => [at, 1, 0, 3, 1, 1, 2500, ms, 1]);
+          // A card put on another day has a line as well, with no button and no time.
+          : decks[params.deck]!.reviews.filter(([at]) => at > params.startID).map(([at, ms]) => [at, 1, 0, ms ? 3 : 0, 1, 1, 2500, ms, ms ? 1 : 4]);
       res.end(JSON.stringify({ result, error: null }));
     });
     // Quiet counts as nothing, and still has a choice of its own to keep.
@@ -55,6 +58,7 @@ describe("study apps", { skip: !available && "no Postgres on localhost:5433" }, 
     const logged = async () => (await query<{ series: string; seconds: number }>("SELECT series, sum(seconds)::int AS seconds FROM entries WHERE connection_id = $1 GROUP BY 1 ORDER BY series COLLATE \"C\"", [id])).map((r) => [r.series, r.seconds]);
     await look(anki, id);
     assert.deepEqual(await logged(), [["Japanese", 90], ["Japanese::Verbs", 5], ["Songs", 9]]);
+    assert.deepEqual(await query("SELECT units::int AS units FROM entries WHERE connection_id = $1 AND series = 'Japanese::Verbs'", [id]), [{ units: 1 }]);
 
     // A day deleted from History stays deleted under the new name.
     await deleteEntry(userId, (await query<{ id: string }>("SELECT id FROM entries WHERE connection_id = $1 AND series = 'Songs'", [id]))[0]!.id);
@@ -84,7 +88,7 @@ describe("study apps", { skip: !available && "no Postgres on localhost:5433" }, 
         multi: () => params.actions.map(({ params: { deck } }: { params: { deck: string } }) => (deck === SESSION && fails ? { result: null, error: "int() argument must be a string" } : { result: { dyn: deck === SESSION ? 1 : 0 }, error: null })),
         cardReviews: () => all.filter(([, c]) => at(c) === params.deck).flatMap(([id, c]) => c.reviews.filter(([when]) => when > params.startID).map(([when, ms]) => [when, Number(id), 0, 3, 1, 1, 2500, ms, 1])),
         findCards: () => { const [, deck] = /"deck:([^"]+)" -/.exec(params.query) ?? []; assert.match(params.query, /^deck:filtered/); return all.filter(([, c]) => c.in && (!deck || c.home === deck)).map(([id]) => Number(id)); },
-        getReviewsOfCards: () => Object.fromEntries(params.cards.map((id: number) => [id, cards[id]!.reviews.map(([when, time]) => ({ id: when, time }))])),
+        getReviewsOfCards: () => Object.fromEntries(params.cards.map((id: number) => [id, [...cards[id]!.reviews.map(([when, time]) => ({ id: when, time, ease: 3 })), { id: late + 9, time: 0, ease: 0 }]])),
       };
       res.end(JSON.stringify({ result: results[action]!(), error: null }));
     });
@@ -131,5 +135,44 @@ describe("study apps", { skip: !available && "no Postgres on localhost:5433" }, 
       await look(wanikani, id);
       assert.deepEqual(await logged(), [{ day: at(2, "23:55:00").slice(0, 16).replace("T", " "), units: 3 }, { day: at(1, "00:05:00").slice(0, 16).replace("T", " "), units: 4 }]);
     } finally { restore(); }
+  });
+
+  it("logs WaniKani answers given in Zuke with the time they took, and estimates the others", async () => {
+    const now = Date.now(), stamp = new Date(now).toISOString();
+    let statistics: [subject: number, total: number][] = [[1, 5], [2, 5]];
+    const restore = await standInFor(() => ({
+      json: { pages: { next_url: null }, data: statistics.map(([subject_id, total]) => ({ data_updated_at: stamp, data: { subject_id, meaning_correct: total, meaning_incorrect: 0, reading_correct: 0, reading_incorrect: 0 } })) },
+    }));
+    try {
+      const id = await connect("wanikani", { secondsPerAnswer: 5 });
+      const logged = async () => (await query<{ seconds: number; units: number; estimated: boolean }>("SELECT sum(seconds)::int AS seconds, sum(units)::int AS units, bool_or(estimated) AS estimated FROM entries WHERE connection_id = $1", [id])).map((r) => [r.seconds, r.units, r.estimated])[0];
+      await look(wanikani, id);
+      await keepTime(id, { item: "1", answers: 2, at: now, ms: 9000 });
+      statistics = [[1, 7], [2, 5]];
+      await look(wanikani, id);
+      assert.deepEqual(await logged(), [9, 2, false]);
+
+      // WaniKani has not said a word of the second one yet. A lesson takes time and is no answer.
+      await keepTime(id, { item: "2", answers: 2, at: now, ms: 4000 });
+      await keepTime(id, { item: "8", answers: 0, at: now, ms: 7000 });
+      await look(wanikani, id);
+      assert.deepEqual(await logged(), [9 + 4 + 7, 2, false]);
+      assert.deepEqual((await keptTimes(id)).map((t) => [t.item, t.ms]), [["2", 0]]);
+      // Then it does, with three answers more that were given on its own site.
+      statistics = [[1, 8], [2, 9]];
+      await look(wanikani, id);
+      assert.deepEqual(await logged(), [20 + 3 * 5, 2 + 5, true]);
+      assert.deepEqual(await keptTimes(id), []);
+    } finally { restore(); }
+  });
+
+  it("keeps an answer that was given while the app was being asked", async () => {
+    const id = await connect("wanikani", {}), answer = (item: string) => ({ item, answers: 1, at: 1, ms: 1000 });
+    await keepTime(id, answer("1"));
+    await keepTime(id, answer("2"));
+    const { length } = await keptTimes(id);
+    await keepTime(id, answer("3"));
+    await dropTimes(pool(), id, { read: length, left: [{ ...answer("2"), ms: 0 }] });
+    assert.deepEqual((await keptTimes(id)).map((t) => [t.item, t.ms]), [["2", 0], ["3", 1000]]);
   });
 });

@@ -44,6 +44,8 @@ export type PollResult = {
   state?: Record<string, unknown>;
   /** A replacement credential, for services that hand out a new one as they go. */
   secret?: string;
+  /** How many of the timed answers are in `entries` now, and what of them waits for the next look. */
+  timed?: { read: number; left: TimedAnswer[] };
 };
 
 /** Which part of the past to read. `cursor` is whatever the last page returned, and null at the start. */
@@ -65,7 +67,14 @@ export type Discovery = {
   noteTypes?: string[];
 };
 
-export type PollContext = { targets: string[]; rules: Rule[]; subtitles?: SubtitleRule[]; timezone: string; dayStartHour: number };
+export type PollContext = {
+  targets: string[]; rules: Rule[]; subtitles?: SubtitleRule[]; timezone: string; dayStartHour: number;
+  /** The answers given in Zuke since the last look, for apps that keep no time. Asked for after the app, so that it knows of all but the newest. */
+  timed?: () => Promise<TimedAnswer[]>;
+};
+
+/** How long an answer in Zuke took. `answers` is how many the app counts for it, which is none for one it does not hear of. */
+export type TimedAnswer = { item: string; answers: number; at: number; ms: number };
 
 /** One thing in a media server's library. */
 export type LibraryItem = {
@@ -257,6 +266,10 @@ export type StudyTurn = {
   more: "ways" | "session" | null;
   /** Looking through cards on the side. The app does not hear of the answers. */
   practice?: boolean;
+  /** How much of the time an answer took the app keeps, in milliseconds. */
+  taken?: number;
+  /** What was answered, for an app that keeps no time. */
+  given?: Pick<TimedAnswer, "item" | "answers">;
 };
 
 /** `version` changes with the content. "same" when it is still the version somebody has. */

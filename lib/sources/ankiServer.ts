@@ -124,8 +124,8 @@ export const ankiStudy: Study = {
   async turn(c, { deck, answer, undo }) {
     const { study } = await askForCards(c, { action: "study", deck, answer, undo });
     if (!study) throw new StudyProblem(NEEDS_UPDATE, true);
-    const { name, cards, counts, later, undo: canUndo, counted, session } = study;
-    return { name, cards: cards.map(({ waits, ...card }) => ({ ...card, answers: ANSWERS.map(([label, grade], i) => ({ label, grade, wait: unmarked(waits[i] ?? "") })) })), due: counts, later, undo: canUndo, counted, more: session ? "session" : "ways" };
+    const { name, cards, counts, later, undo: canUndo, counted, session, taken } = study;
+    return { name, cards: cards.map(({ waits, ...card }) => ({ ...card, answers: ANSWERS.map(([label, grade], i) => ({ label, grade, wait: unmarked(waits[i] ?? "") })) })), due: counts, later, undo: canUndo, counted, taken, more: session ? "session" : "ways" };
   },
 
   async more(c, deck) {

@@ -112,7 +112,7 @@ export async function insertEntry(db: Queryable, userId: string, entry: NewEntry
     ignore: "DO NOTHING",
     set: running("EXCLUDED.seconds"),
     grow: running(`GREATEST(EXCLUDED.seconds, ${known})`, "GREATEST(EXCLUDED.units, entries.units)"),
-    add: `DO UPDATE SET seconds = LEAST(${LIMITS.maxSeconds}, entries.seconds + EXCLUDED.seconds), units = entries.units + EXCLUDED.units`,
+    add: `DO UPDATE SET seconds = LEAST(${LIMITS.maxSeconds}, entries.seconds + EXCLUDED.seconds), units = entries.units + EXCLUDED.units, estimated = entries.estimated OR EXCLUDED.estimated`,
   }[onDuplicate];
   const result = await db.query<{ id: string }>(
     `INSERT INTO entries (user_id, ${COLUMNS.join(", ")})

@@ -18,6 +18,7 @@ import { explainError } from "../lib/net";
 import { findNextRecording } from "../lib/recordings";
 import { SOURCES } from "../lib/sources";
 import { str, type Connection, type PollContext } from "../lib/sources/types";
+import { dropTimes, keptTimes } from "../lib/studyTime";
 import { zonedTime } from "../lib/time";
 import { forgetVocabularies, prepareNextVocabulary } from "../lib/vocabulary";
 import { fetchNextWanted, forgetWanted, wantWatched } from "../lib/wanted";
@@ -54,7 +55,7 @@ async function poll(row: Due) {
   if (!row.last_polled_at) pastTrouble.delete(row.id);
   try {
     const connection = open(row as unknown as Connection & { secret: string | null });
-    const context = await pollContext(connection.user_id, connection.id);
+    const context = { ...(await pollContext(connection.user_id, connection.id)), timed: () => keptTimes(connection.id) };
     const result = await SOURCES[connection.type]!.poll(connection, context);
     if (result.renamed) {
       // Read again under the new names within seconds, since this look is not marked as done.
@@ -75,6 +76,7 @@ async function poll(row: Due) {
       await takeOver(db, connection, (result.entries ?? []).map((e) => e.entry));
       for (const { entry, onDuplicate } of result.entries ?? []) await insertEntry(db, connection.user_id, entry, onDuplicate);
       for (const play of result.played ?? []) if (!(await alreadyHeard(db, connection, play))) await insertEntry(db, connection.user_id, play.entry);
+      if (result.timed) await dropTimes(db, connection.id, result.timed);
       if (result.gone?.length) await db.query("DELETE FROM entries WHERE user_id = $1 AND external_id = ANY($2::text[])", [connection.user_id, result.gone]);
       await db.query(
         `UPDATE connections SET last_polled_at = now(), last_ok_at = now(), last_error = $5, secret = COALESCE($3, secret), name = COALESCE($4, name),

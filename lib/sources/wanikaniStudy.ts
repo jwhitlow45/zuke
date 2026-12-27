@@ -257,17 +257,24 @@ async function turn(c: Connection, kind: Kind, list: Waiting[], counted: boolean
   return { name: NAMES[kind], cards, due: { new: lesson ? list.length : 0, learning: 0, review: lesson ? 0 : list.length }, later: null, undo: false, counted, more: "ways" };
 }
 
+/** WaniKani counts the meaning and the reading by themselves, each until it is right. It has no place for how long that took. */
+function answersFor(s: Subject, rating: number): number {
+  const { incorrect_meaning_answers, incorrect_reading_answers } = mistakes(s, rating);
+  return 1 + incorrect_meaning_answers + (isRead(s) ? 1 + incorrect_reading_answers : 0);
+}
+
 /** What was not known comes again after some others. All of it stays in here. */
 async function sittingTurn(c: Connection, { way, waiting }: Sitting, answer: StudyStep["answer"]): Promise<StudyTurn> {
   const one = answer && waiting.find((w) => String(w.id) === answer.card), subject = one && (await subjectOf(c, one.subject));
   let counted = false;
-  if (one && subject && waiting.includes(one)) {
+  const looked = one && subject && waiting.includes(one);
+  if (looked) {
     waiting.splice(waiting.indexOf(one), 1);
     counted = answer.rating >= ANSWERS[isRead(subject) ? "both" : "meaning"].length;
     if (!counted) waiting.splice(AGAIN_AFTER, 0, one);
   }
   const cards = await draw(c, waiting, false, WAYS[way]);
-  return { name: WAYS[way], cards, due: { new: 0, learning: 0, review: waiting.length }, later: null, undo: false, counted, more: null, practice: true };
+  return { name: WAYS[way], cards, due: { new: 0, learning: 0, review: waiting.length }, later: null, undo: false, counted, more: null, practice: true, ...(looked ? { given: { item: String(one.subject), answers: 0 } } : {}) };
 }
 
 const FILE = /^(picture|sound)-(\d+)$/;
@@ -282,9 +289,12 @@ export const wanikaniStudy: Study = {
     const open = sittings.get(c.id), sitting = open?.deck === deck && open.secret === c.secret ? open : await sit(c, deck);
     if (sitting) return sittingTurn(c, sitting, answer);
     const kind = kindOf(deck), list = await listOf(c, kind, "kept");
+    const one = answer && list.find((w) => String(w.id) === answer.card && w.since === answer.stamp);
     const counted = answer ? await giveAnswer(c, kind, list, answer) : false;
+    // A lesson takes time as well, and is no answer yet.
+    const given = one && (kind === "lessons" ? { item: String(one.subject), answers: 0 } : counted ? { item: String(one.subject), answers: answersFor((await subjectOf(c, one.subject))!, answer.rating) } : undefined);
     // More can have become due since that list was made.
-    return turn(c, kind, list.length ? list : await listOf(c, kind, "fresh"), counted);
+    return { ...(await turn(c, kind, list.length ? list : await listOf(c, kind, "fresh"), counted)), ...(given && { given }) };
   },
 
   async more(c) {

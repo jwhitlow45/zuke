@@ -1,12 +1,14 @@
 import { localDay } from "../time";
 import { wanikaniStudy } from "./wanikaniStudy";
 import { get, nextPage, WANIKANI as BASE, type Pages } from "./wanikaniApi";
+import { studyDays } from "./studyDays";
 import type { LearnedCard, PollResult, Source } from "./types";
 
 /**
  * WaniKani reports how many answers were given, but never how long they took.
  * It also stopped keeping individual reviews. So answers are counted from the
- * change in each subject's running totals, and the time is an estimate.
+ * change in each subject's running totals, and the time is an estimate for
+ * those that were not given in Zuke.
  */
 
 type Stats = {
@@ -26,12 +28,12 @@ export const wanikani: Source = {
     return { message: `Connected as ${user.data.username}, level ${user.data.level}. Reviews are counted from now on.` };
   },
 
-  async poll(c, { timezone, dayStartHour }) {
+  async poll(c, { timezone, dayStartHour, timed }) {
     const totals = { ...(c.state.totals as Record<string, number> | undefined) };
     const since = typeof c.state.since === "string" ? c.state.since : null;
     const startedAt = new Date();
-    /** Answers of each day. WaniKani says when a subject was last answered, which can be before midnight, or days ago when Zuke was off. */
-    const days = new Map<string, { answers: number; first: Date }>();
+    /** WaniKani says when a subject was last answered, which can be before midnight, or days ago when Zuke was off. */
+    const answered: { item: string; answers: number; at: number }[] = [];
     let url: string | null = `${BASE}/review_statistics${since ? `?updated_after=${encodeURIComponent(since)}` : ""}`;
     while (url) {
       const page: Stats = await get<Stats>(c, url);
@@ -42,17 +44,14 @@ export const wanikani: Source = {
         // The first pass only records where things stand. Counting it would log
         // years of reviews as if they happened today.
         if (!since || answers <= 0) continue;
-        const at = new Date(Math.min(Date.parse(data_updated_at ?? "") || Infinity, startedAt.getTime()));
-        const day = localDay(at, timezone, dayStartHour);
-        const known = days.get(day);
-        days.set(day, { answers: (known?.answers ?? 0) + answers, first: known && known.first < at ? known.first : at });
+        answered.push({ item: String(s.subject_id), answers, at: Math.min(Date.parse(data_updated_at ?? "") || Infinity, startedAt.getTime()) });
       }
       url = nextPage(page);
     }
     const state = { totals, since: startedAt.toISOString() };
-    if (days.size === 0) return { state };
-    const perAnswer = Number(c.config.secondsPerAnswer) || DEFAULT_SECONDS_PER_ANSWER;
-    const entries: PollResult["entries"] = [...days].map(([day, { answers, first }]) => ({
+    const here = (await timed?.()) ?? [], perAnswer = Number(c.config.secondsPerAnswer) || DEFAULT_SECONDS_PER_ANSWER;
+    const { days, left } = studyDays(since ? answered : here, here, perAnswer, (at) => localDay(new Date(at), timezone, dayStartHour));
+    const entries: PollResult["entries"] = days.map(({ day, first, seconds, answers, estimated }) => ({
       onDuplicate: "add",
       entry: {
         status: "logged",
@@ -62,16 +61,16 @@ export const wanikani: Source = {
         title: "WaniKani reviews",
         series: "WaniKani",
         source: "wanikani",
-        occurred_at: first,
-        seconds: answers * perAnswer,
-        estimated: true,
+        occurred_at: new Date(first),
+        seconds,
+        estimated,
         units: answers,
         unit_name: "answers",
         connection_id: c.id,
         external_id: `wanikani:${c.id}:${day}`,
       },
     }));
-    return { entries, state };
+    return { entries, state, timed: { read: here.length, left } };
   },
 
   /** Guru and above, which is also when WaniKani moves on to the next words. */

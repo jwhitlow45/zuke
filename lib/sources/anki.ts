@@ -79,13 +79,13 @@ const shelf: DeckShelf = {
 type Review = [number, number, number, number, number, number, number, number, number];
 type Answer = { at: number; ms: number };
 
-/** Every answer to the cards of one deck, without the decks inside it. `away` says that some deck holds cards of others, which AnkiConnect leaves out of their own. */
+/** Every answer to the cards of one deck, without the decks inside it. Anki also notes there when a card was reset or put on another day, with no button and no time. `away` says that some deck holds cards of others, which AnkiConnect leaves out of their own. */
 async function answersIn(c: Connection, deck: string, after: number, away: boolean): Promise<Answer[]> {
-  const here = (await call<Review[]>(c, "cardReviews", { deck, startID: after })).map((r) => ({ at: r[0], ms: r[7] }));
+  const here = (await call<Review[]>(c, "cardReviews", { deck, startID: after })).filter((r) => r[3] > 0).map((r) => ({ at: r[0], ms: r[7] }));
   const cards = away ? await call<number[]>(c, "findCards", { query: `deck:filtered ${inDeck(deck)} -${inDeck(`${deck}::`).slice(0, -1)}*"` }) : [];
   if (!cards.length) return here;
-  const elsewhere = Object.values(await call<Record<string, { id: number; time: number }[]>>(c, "getReviewsOfCards", { cards })).flat();
-  return [...here, ...elsewhere.filter((r) => r.id > after).map((r) => ({ at: r.id, ms: r.time }))];
+  const elsewhere = Object.values(await call<Record<string, { id: number; time: number; ease: number }[]>>(c, "getReviewsOfCards", { cards })).flat();
+  return [...here, ...elsewhere.filter((r) => r.id > after && r.ease > 0).map((r) => ({ at: r.id, ms: r.time }))];
 }
 
 /** How far back to recount. Reviews made on a phone can arrive days late. */

@@ -9,6 +9,7 @@ import { explainError } from "./net";
 import { SOURCES } from "./sources";
 import { CATALOG } from "./sources/catalog";
 import { deckLanguage, deckMap } from "./sources/deckLanguages";
+import { keepTime, LONGEST_ANSWER_MS } from "./studyTime";
 import { StudyProblem, type Connection, type Study, type StudyCard, type StudyDeck, type StudyStep, type StudyTurn } from "./sources/types";
 
 /** Answering the cards of connected flash card apps inside Zuke. The apps keep the cards and the answers. Zuke stores neither. */
@@ -61,7 +62,8 @@ function languageOf(c: Connection, deck: string, languages: string[]): string | 
 }
 
 export type ShownCard = StudyCard & { language: string | null; play: Play };
-export type ShownTurn = Omit<StudyTurn, "cards"> & { cards: ShownCard[] };
+/** `taken` is what the last answer adds to the log, in milliseconds. `playable` is whether Zuke lets people choose when the audio plays. */
+export type ShownTurn = Omit<StudyTurn, "cards" | "given" | "taken"> & { cards: ShownCard[]; taken: number; playable: boolean };
 
 const text = (value: unknown, max = 200) => (typeof value === "string" ? value.slice(0, max) : "");
 const MOST_ANSWERS = 5;
@@ -81,8 +83,10 @@ export async function studyTurn(user: Learner, id: string, input: Record<string,
   const step = readStep(input);
   const { connection, study } = await openStudy(user.id, id);
   const languages = user.languages.map((l) => l.language);
-  const turn = await inWords(study.turn(connection, step)), plays = playMap(connection.config);
-  return { ...turn, cards: turn.cards.map((card) => ({ ...card, language: languageOf(connection, card.deck, languages), play: playsWhen(playOf({ id: card.deck }, plays)) })) };
+  const { given, ...turn } = await inWords(study.turn(connection, step)), plays = playMap(connection.config);
+  const spent = Math.min(LONGEST_ANSWER_MS, step.answer?.milliseconds ?? 0);
+  if (given && spent) await keepTime(connection.id, { ...given, at: Date.now(), ms: spent });
+  return { ...turn, taken: turn.taken ?? (given || turn.counted ? spent : 0), playable: connection.type === "anki", cards: turn.cards.map((card) => ({ ...card, language: languageOf(connection, card.deck, languages), play: playsWhen(playOf({ id: card.deck }, plays)) })) };
 }
 
 /** `app` is what the app is called, whatever name somebody gave the connection. */

@@ -152,6 +152,9 @@ const homeOf = (shelf: Shelf, deck: string) => {
   return known ? nameOf(known.deck.name) : ALL_NAME;
 };
 
+/** jpdb takes an answer, and has no place for how long it took. A word counts once, however often it comes back. */
+const given = (answer: StudyStep["answer"], answers: 0 | 1) => (answer ? { given: { item: answer.card, answers } } : {});
+
 async function drawTurn(c: Connection, shelf: Shelf, deck: string, counted: boolean): Promise<StudyTurn> {
   const name = homeOf(shelf, deck), due = dueIn(shelf, deck);
   return { name, cards: await drawCards(c, shelf, due, name), due: count(shelf, due), later: due.length ? null : comingBack(shelf, wordsIn(shelf, deck)), undo: false, counted, more: "ways" };
@@ -160,7 +163,7 @@ async function drawTurn(c: Connection, shelf: Shelf, deck: string, counted: bool
 async function sittingTurn(c: Connection, shelf: Shelf, sitting: Sitting, answer: StudyStep["answer"]): Promise<StudyTurn> {
   const { home, way, practice, waiting, failed } = sitting, name = homeOf(shelf, home);
   let counted = false;
-  const at = answer ? waiting.indexOf(answer.card) : -1;
+  const at = answer ? waiting.indexOf(answer.card) : -1, looked = practice && at >= 0;
   if (answer && practice && at >= 0) {
     waiting.splice(at, 1);
     if (answer.rating > FAILED) counted = true;
@@ -173,7 +176,7 @@ async function sittingTurn(c: Connection, shelf: Shelf, sitting: Sitting, answer
   }
   const now = Date.now(), again = failed.filter((key) => { const word = shelf.words.get(key); return word && isDue(word, now); }), left = [...again, ...waiting.filter((key) => shelf.words.has(key))];
   const cards = await drawCards(c, shelf, left, name);
-  return { name: `${name}::${WAYS[way]}`, cards, due: count(shelf, left), later: left.length ? null : comingBack(shelf, failed), undo: false, counted, more: null, ...(practice ? { practice } : {}) };
+  return { name: `${name}::${WAYS[way]}`, cards, due: count(shelf, left), later: left.length ? null : comingBack(shelf, failed), undo: false, counted, more: null, ...(practice ? { practice } : {}), ...(counted || looked ? given(answer, practice ? 0 : 1) : {}) };
 }
 
 export const jpdbStudy: Study = {
@@ -192,7 +195,7 @@ export const jpdbStudy: Study = {
     if (sitting) return sittingTurn(c, shelf, sitting, answer);
     const counted = answer ? await giveAnswer(c, shelf, answer) : false;
     // With nothing left, more can have become due since the words were read, on jpdb or in time.
-    return drawTurn(c, dueIn(shelf, deck).length ? shelf : await shelfOf(c, "fresh"), deck, counted);
+    return { ...(await drawTurn(c, dueIn(shelf, deck).length ? shelf : await shelfOf(c, "fresh"), deck, counted)), ...(counted ? given(answer, 1) : {}) };
   },
 
   async more(c, deck) {

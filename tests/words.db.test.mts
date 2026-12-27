@@ -802,7 +802,7 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
       const c = await connect("wanikani", { secondsPerAnswer: 6 });
       assert.match((await wanikani.test(c)).message, /crab, level 7/);
       const first = await wanikani.poll(c, context);
-      assert.equal(first.entries, undefined, "years of old reviews are not logged as today's");
+      assert.deepEqual(first.entries, [], "years of old reviews are not logged as today's");
       answered = 13;
       const second = await wanikani.poll({ ...c, state: first.state! }, context);
       assert.deepEqual([second.entries![0]!.entry.units, second.entries![0]!.entry.seconds], [6, 36]);

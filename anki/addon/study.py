@@ -121,29 +121,29 @@ def choose(col, deck):
 
 
 def answer(col, card_id, was, rating, milliseconds):
-    """Whether the answer counted. It does not when that card was answered already, here or on another device."""
+    """The milliseconds that Anki keeps for the answer. None when that card was answered already, here or on another device."""
     queued = Shown.queued
     if not queued or str(queued.card.id) != card_id:
         # Anki has started again since, or somebody looked at another deck in the meantime.
         queue = col.sched.get_queued_cards(fetch_limit=1)
         queued = queue.cards[0] if queue.cards else None
     if not queued or str(queued.card.id) != card_id:
-        return False
+        return None
     card = load(col, queued)
     if stamp(card) != was or stamp(col.get_card(card.id)) != was:
-        return False
+        return None
     card.start_timer()
     given = col.sched.build_answer(card=card, states=queued.states, rating=RATINGS[rating - 1])
     given.milliseconds_taken = max(0, min(milliseconds, card.time_limit()))
     col.sched.answer_card(given)
-    return True
+    return given.milliseconds_taken
 
 
 def study(col, request):
     """One step: puts an answer in or takes the last one back, if there is one, and gives the next card."""
     choose(col, int(request["deck"]))
     given = request.get("answer")
-    counted = answer(col, str(given["card"]), str(given["stamp"]), int(given["rating"]), int(given["milliseconds"])) if given else False
+    taken = answer(col, str(given["card"]), str(given["stamp"]), int(given["rating"]), int(given["milliseconds"])) if given else None
     if request.get("undo") and can_undo(col):
         col.undo()
-    return {**turn(col), "counted": counted}
+    return {**turn(col), "counted": taken is not None, "taken": taken or 0}

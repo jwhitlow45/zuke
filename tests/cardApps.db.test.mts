@@ -11,6 +11,7 @@ const { insertEntry } = await import("../lib/entries");
 const { SOURCES } = await import("../lib/sources");
 const { AUTOMATIC } = await import("../lib/sources/types");
 const { studyDue, studyOver, studyTurn } = await import("../lib/study");
+const { dropTimes, keepTime, keptTimes } = await import("../lib/studyTime");
 const { deliverWords, listWords, saveWord } = await import("../lib/words");
 type Connection = import("../lib/sources/types").Connection;
 
@@ -34,9 +35,10 @@ describe("flash card apps on the web", { skip: !available && "no Postgres on loc
   /** Looks once and stores the answer, the way the worker does. */
   const look = async (id: string) => {
     const c: Connection = await row(id);
-    const { entries = [], gone = [], state = {} } = await SOURCES[c.type]!.poll(c, context);
+    const { entries = [], gone = [], state = {}, timed } = await SOURCES[c.type]!.poll(c, { ...context, timed: () => keptTimes(id) });
     await transaction(async (db) => {
       for (const e of entries) await insertEntry(db, me.id, e.entry, e.onDuplicate);
+      if (timed) await dropTimes(db, id, timed);
       await db.query("DELETE FROM entries WHERE user_id = $1 AND external_id = ANY($2::text[])", [me.id, gone]);
       await db.query("UPDATE connections SET state = state || $2 WHERE id = $1", [id, JSON.stringify(state)]);
     });
@@ -275,6 +277,39 @@ describe("flash card apps on the web", { skip: !available && "no Postgres on loc
       await studyOver(me.id, id);
       await look(id);
       assert.deepEqual((await logged()).map((e) => e[4]), [3], "and each only once");
+    });
+
+    it("logs words answered in Zuke with the time they took", async () => {
+      const id = await connect("jpdb", { secondsPerAnswer: 10 });
+      const readAgo = (minutes: number) => query("UPDATE connections SET state = state || $2 WHERE id = $1", [id, JSON.stringify({ readAt: new Date(Date.now() - minutes * 60_000).toISOString() })]);
+      const summed = async () => (await logged()).map((e) => e.slice(3));
+      const timing = (turn: Awaited<ReturnType<typeof go>>, rating: number, milliseconds: number) => ({ answer: { ...answering(turn, rating).answer, milliseconds } });
+      await look(id);
+      let turn = await go(id);
+      turn = await go(id, timing(turn, 4, 3200));
+      assert.equal(turn.taken, 3200);
+      // Somebody walked away from this one, and did not know it.
+      turn = await go(id, timing(turn, 2, 300_000));
+      assert.equal(turn.taken, 60_000);
+      await studyOver(me.id, id);
+      await readAgo(20);
+      await look(id);
+      assert.deepEqual(await summed(), [[63, 2, false]]);
+      assert.deepEqual(await keptTimes(id), []);
+
+      // It came back once more, and another was answered on jpdb itself.
+      Object.assign(words[2]!, { due: at(-1) });
+      await studyOver(me.id, id);
+      await readAgo(20);
+      await look(id);
+      await keepTime(id, { item: "2/20", answers: 1, at: Date.now(), ms: 4000 });
+      Object.assign(words[2]!, { states: ["known"], due: at(3000) });
+      Object.assign(words[4]!, { states: ["learning"], due: at(10) });
+      await studyOver(me.id, id);
+      await readAgo(20);
+      await look(id);
+      const [[seconds, , estimated]] = await summed() as [[number, number, boolean]];
+      assert.deepEqual([seconds, estimated], [63 + 4 + 10, true]);
     });
 
     it("knows the words jpdb calls known", async () => {

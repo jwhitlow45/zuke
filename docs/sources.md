@@ -22,8 +22,8 @@ Once Zuke runs again, it looks up what you watched meanwhile on Plex, Jellyfin, 
 - **YouTube on a phone** cannot be watched by anyone but YouTube. Share videos to Zuke, or save them to a playlist it follows. Both count the full length of the video.
 - **YouTube can take a server for a bot**, mostly in a data center or behind a VPN. Videos still play in Zuke and count, but transcripts are missing, and links to log are refused. With a `YOUTUBE_API_KEY` from Google in `.env`, links work again. Transcripts come back once YouTube lets the server in.
 - **Anki** needs the [AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on, and answers only while Anki is open on a computer. Reviews done on a phone arrive after syncing. Zuke can also run [Anki on its own server](flashcards.md#anki-without-a-computer).
-- **WaniKani** reports answers but not time, so time is estimated.
-- **jpdb** reports neither. Zuke compares when each word is due, once an hour, and estimates the time. A word counts once per look, however often it came back before it was right.
+- **WaniKani** reports answers but not time, so time is estimated for answers not given in Zuke.
+- **jpdb** reports neither. Zuke compares when each word is due, once an hour, and estimates the time of words not answered in Zuke. A word counts once per look, however often it came back before it was right.
 - **Mochi** reports both, also for the past. Reviews from before it kept the time count as 8 seconds. New ones show up within an hour, and cards learned for the first time within 12.
 - **Spotify** names the language of a podcast but never of a song, so songs count only if you ask for them and their names settle it. Tracking needs Premium and your own app from the [Spotify developer dashboard](https://developer.spotify.com/dashboard), with the redirect address that Zuke shows you. Importing history needs neither.
 - **Plex, Jellyfin, Emby, Audiobookshelf, and Anki** can also bring in what you did before you connected them.
