@@ -220,6 +220,8 @@ export function useLockedSound(screen: Screen, options: Options) {
   /** Somebody pressed pause, so it was not the phone that stopped the video. */
   const meant = useRef(false);
   const backAt = useRef(0);
+  /** Where the sound of this one ended, when it went on to one with a player of its own. The video still stands where the phone was locked. */
+  const endedAt = useRef<number | null>(null);
 
   const sound = useMemo(() => {
     const note = (what: string) => latest.current.note?.(what);
@@ -241,6 +243,7 @@ export function useLockedSound(screen: Screen, options: Options) {
         if (!alone.current) return;
         const next = latest.current.next?.();
         if (!next) { hush(false); return latest.current.setPlaying(false); }
+        endedAt.current = next.leaves ? alone.current.at : null;
         alone.current = next.leaves ? null : { at: 0 };
         handedOver = next.leaves ? { at: 0 } : null;
         give(el, next.source, 0, () => start(el));
@@ -316,11 +319,12 @@ export function useLockedSound(screen: Screen, options: Options) {
       /** Whether it plays instead of the video, or should because nobody can see that one. */
       takes: () => alone.current !== null || (isPhone() && document.visibilityState === "hidden" && screen.leaves()),
       /** Null until the sound itself has a place to tell, so a jump is not measured from zero. */
-      time: () => alone.current?.at ?? null,
+      time: () => alone.current?.at ?? endedAt.current,
       element: () => (alone.current ? speaker : null),
       begin,
       /** Takes over what the player before this one started. */
       adopt: () => {
+        endedAt.current = null;
         if (!handedOver) return;
         const el = player();
         alone.current = handedOver;
@@ -331,6 +335,7 @@ export function useLockedSound(screen: Screen, options: Options) {
       started: () => {
         if (isAndroid() && meant.current && Date.now() - backAt.current < CHROME_STARTS_MS) { screen.stop(); return false; }
         meant.current = false;
+        endedAt.current = null;
         if (!isPhone() || !screen.leaves()) return true;
         if (!isApple()) void getFeeder().catch(() => {});
         else if (screen.framed && screen.heard()) hush(true, note);
@@ -390,6 +395,7 @@ export function useLockedSound(screen: Screen, options: Options) {
         }
         return;
       }
+      endedAt.current = null;
       const was = sound.end();
       if (!was) return;
       backAt.current = Date.now();
