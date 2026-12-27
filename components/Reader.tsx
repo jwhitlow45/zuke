@@ -392,9 +392,9 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
             {full && (drawOver ? subtitleText : subtitlesUp || explaining) && <div ref={measureSubtitles} className="subtitles">{subtitleText}</div>}
             {where === "corner" && (
               <>
-                {drawOver && <Link href={corner.href} className="corner-picture" aria-hidden tabIndex={-1} />}
+                {drawOver && <Link href={corner.href} prefetch={false} className="corner-picture" aria-hidden tabIndex={-1} />}
                 <div className="corner-row">
-                  <Link href={corner.href} className="corner-title">{corner.title}</Link>
+                  <Link href={corner.href} prefetch={false} className="corner-title">{corner.title}</Link>
                   <Tool name={playing ? "Pause" : "Play"} icon={playing ? ICON.pause : ICON.play} size={22} onClick={() => { if (controls.wanted()) controls.pause(); else controls.play(); }} />
                   <Tool name="Close" icon={ICON.cross} onClick={closeCorner} />
                 </div>

@@ -39,7 +39,7 @@ export function SavedShelf({ saved: { mine, lists, videos } }: { saved: Saved })
   ];
   const tile = (t: Tile) => (
     <li key={t.item}>
-      <Link href={t.href} className="row-link">
+      <Link href={t.href} prefetch={false} className="row-link">
         <span className="picture"><Shot of={t.picture} />{t.count == null ? <Share of={shares.get(t.item)} /> : <Count of={t.count} />}</span>
         <span className="clamp" style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.35, marginTop: 6, overflowWrap: "anywhere" }}>{t.title}</span>
         <span className="one-line" style={{ display: "block", fontSize: 13, color: C.muted }}>{t.line}</span>

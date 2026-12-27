@@ -368,7 +368,7 @@ export function WatchList({ song, saved, recent, books, words, cards, libraries,
             <ul className="tiles">
               {recent.map((r) => (
                 <li key={r.video}>
-                  <Link href={`/watch?v=${r.video}`} className="row-link">
+                  <Link href={`/watch?v=${r.video}`} prefetch={false} className="row-link">
                     <span className="picture"><img src={`https://i.ytimg.com/vi/${r.video}/mqdefault.jpg`} alt="" loading="lazy" width={320} height={180} /><Share of={shares.get(`youtube:${r.video}`)} /></span>
                     <span className="clamp" style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.35, marginTop: 6 }}>{r.title}</span>
                     <span className="one-line" style={{ display: "block", fontSize: 13, color: C.muted }}>{r.series}</span>

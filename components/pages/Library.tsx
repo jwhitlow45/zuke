@@ -50,7 +50,7 @@ const nameOf = (connection: string, item: LibraryItem) => `media:${connection}:$
 
 function Tile({ connection, item, known }: { connection: string; item: LibraryItem; known?: number }) {
   return (
-    <Link href={link(connection, item)} className="row-link">
+    <Link href={link(connection, item)} prefetch={false} className="row-link">
       <Picture connection={connection} item={item} known={known} />
       <span className="clamp" style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.35, marginTop: 6 }}>{item.series ?? item.title}</span>
       <span className="one-line" style={{ display: "block", fontSize: 13, color: C.muted }}>{item.series ? item.title : item.kind === "show" ? "Series" : item.seconds ? duration(item.seconds) : ""}</span>
@@ -139,7 +139,7 @@ export function Shelves({ search, several }: { search: string; several: boolean 
 
 function Row({ connection, item, known }: { connection: string; item: LibraryItem; known?: number }) {
   return (
-    <Link href={link(connection, item)} className="row-link tap-row episode">
+    <Link href={link(connection, item)} prefetch={false} className="row-link tap-row episode">
       <Picture connection={connection} item={item} known={known} />
       {/* The season is named above the list already. */}
       <span className="clamp" style={{ fontWeight: 600, lineHeight: 1.35 }}>{item.title.replace(/^S\d+E0*(\d+) /, "$1. ")}</span>

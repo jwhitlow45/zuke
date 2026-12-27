@@ -46,7 +46,12 @@ async function listed(user: User) {
   return { song, saved, recent, books, words: words?.n ?? 0, cards: cards.length > 0, libraries: libraries.length };
 }
 
-/** Asked for once, though both the page and its title need them. */
+/**
+ * Asked for once, though both the page and its title need them. Links to one of
+ * these have `prefetch={false}`: a page loaded ahead asks YouTube or a media
+ * server about every video in view, and YouTube takes a server that asks about
+ * many at once for a bot.
+ */
 const episodes = cache(episodesOf), viewing = cache(viewingOf), songById = cache(songOf);
 const playlist = cache(keptPlaylist), videoById = cache(openVideo);
 

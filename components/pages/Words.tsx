@@ -91,7 +91,7 @@ function SaidElsewhere({ word: w }: { word: WordView }) {
               {v.lines.map((l) => (
                 <li key={l.at}>
                   {/* A moment early, so the line does not begin before the sound does. */}
-                  <Link href={v.written ? `${v.url}&p=${l.at}` : v.timeless ? v.url : `${v.url}&t=${Math.max(0, Math.floor(l.at) - 1)}s`} className="tap-row said-line" data-written={(v.written && l.page === undefined) || v.timeless}>
+                  <Link href={v.written ? `${v.url}&p=${l.at}` : v.timeless ? v.url : `${v.url}&t=${Math.max(0, Math.floor(l.at) - 1)}s`} prefetch={false} className="tap-row said-line" data-written={(v.written && l.page === undefined) || v.timeless}>
                     {(v.written ? l.page !== undefined : !v.timeless) && <span style={{ fontSize: 13, color: C.muted, fontVariantNumeric: "tabular-nums" }}>{v.written ? `p.\u00a0${l.page! + 1}` : clock(l.at)}</span>}
                     <span lang={w.language} style={{ fontSize: 16 }}>{l.text.slice(0, l.from)}<mark style={{ background: "none", color: C.accent, fontWeight: 600 }}>{l.text.slice(l.from, l.from + l.length)}</mark>{l.text.slice(l.from + l.length)}</span>
                   </Link>

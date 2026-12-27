@@ -45,7 +45,7 @@ type Same = { list: OpenPlaylist; shares: Map<string, number> };
 function Row({ video, at, list, shares }: { video: ListVideo; at: number } & Same) {
   const share = shareOf(video, list.watched), watched = share >= WATCHED;
   return (
-    <Link href={addressOf(video.item, list.id)!} className="row-link tap-row episode" onClick={() => choose(video.item, at)}>
+    <Link href={addressOf(video.item, list.id)!} prefetch={false} className="row-link tap-row episode" onClick={() => choose(video.item, at)}>
       <span className="picture">
         <Shot of={video.item} />
         {share > 0 && !watched && <span className="picture-place" style={{ width: `${Math.max(4, share * 100)}%` }} />}

@@ -154,7 +154,7 @@ export function SongPlaying({ first }: { first: Song | null }) {
     <Unfold open={song !== null} className="song-fold">
       <Card style={{ paddingBlock: 6 }}>
         {song && (
-          <Link href={link(song, true)} className="row-link tap-row song-row">
+          <Link href={link(song, true)} prefetch={false} className="row-link tap-row song-row">
             <Cover song={song} size={44} />
             <span className="facts"><span className="one-line">{song.title}</span><small className="one-line">{song.artist}</small></span>
             <span className="action">Lyrics<Icon d={ICON.forward} size={15} /></span>

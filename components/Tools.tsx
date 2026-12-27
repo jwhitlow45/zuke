@@ -39,7 +39,7 @@ type Going = { icon?: string; after?: string; children: ReactNode } & (Omit<Comp
 /** An action in words, colored and without a box, so the line reads as one with the icons at its end. With `href` it is a link. */
 export function Action({ icon, after, children, ...rest }: Going) {
   const inside = <>{icon && <Icon d={icon} size={16} />}<span>{children}</span>{after && <Icon d={after} size={15} />}</>;
-  return "href" in rest ? <Link className="action" {...rest}>{inside}</Link> : <button type="button" className="action" {...(rest as ComponentProps<"button">)}>{inside}</button>;
+  return "href" in rest ? <Link className="action" prefetch={false} {...rest}>{inside}</Link> : <button type="button" className="action" {...(rest as ComponentProps<"button">)}>{inside}</button>;
 }
 
 /** An action plain enough to need no words. Its name is read out, and shows under a mouse. */
@@ -60,7 +60,7 @@ export function Steps({ previous, next, place }: { previous: Step; next: Step; p
   if (!previous && !next) return null;
   const step = (name: string, icon: string, to: Step) => {
     const what = { className: "round", "aria-label": name, title: to?.title }, drawn = <Icon d={icon} size={20} />;
-    return typeof to?.go === "string" ? <Link href={to.go} {...what}>{drawn}</Link> : <button type="button" aria-disabled={!to || undefined} onClick={to?.go} {...what}>{drawn}</button>;
+    return typeof to?.go === "string" ? <Link href={to.go} prefetch={false} {...what}>{drawn}</Link> : <button type="button" aria-disabled={!to || undefined} onClick={to?.go} {...what}>{drawn}</button>;
   };
   return <span className="around-this">{step("Previous", ICON.previous, previous)}{place && <span role="img" aria-label={`${place.number} of ${place.of}`}>{place.number}/{place.of}</span>}{step("Next", ICON.next, next)}</span>;
 }
