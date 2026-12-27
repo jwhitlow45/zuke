@@ -189,11 +189,11 @@ const ASLEEP = 2 * 60_000;
 /** Seconds before the end at which the next video of a playlist is got ready. */
 const AHEAD = 60;
 
-/** Safari plays these streams better by itself: only then do its full screen, picture in picture, and lock screen buttons work. `exact` is for that. */
+/** Safari plays these streams better by itself: only then do its full screen, picture in picture, and lock screen buttons work. `exact` is for that, and for the sound on a locked phone. */
 export const streamOf = (connection: string, item: string, { stream, audio, hevc, exact }: { stream: string; audio: string; hevc: boolean; exact: boolean }) =>
   `media/${connection}/play/${encodeURIComponent(item)}?${new URLSearchParams({ stream, audio, hevc: hevc ? "1" : "0", exact: exact ? "1" : "0" })}`;
-/** The sound of a stream that was asked for already. */
-export const soundOfStream = (connection: string, stream: string, from: number) => `/api/media/${connection}/join?${new URLSearchParams({ stream, from: String(from) })}`;
+/** The sound of a stream that was asked for already. Apple's players take the piece with its picture, which they may have loaded, and leave that out. */
+export const soundOfStream = (connection: string, stream: string, from: number) => `/api/media/${connection}/join?${new URLSearchParams({ stream, from: String(from), ...(isApple() ? {} : { only: "sound" }) })}`;
 /** Tells the server to stop converting, which it would otherwise keep doing for minutes. */
 export const stopStream = (connection: string, item: string, stream: string) => beacon("watch", { connection, item, stream, session: stream, started: Date.now(), seconds: 0, state: "stopped" });
 /** The audio it was last watched with, on this device or on the server. */
@@ -285,7 +285,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
   // Put in by hand, because in a playlist it stays for the next video: iOS lets it start by itself after one tap long ago.
   useLayoutEffect(() => {
     const el = element, heard = new AbortController();
-    const says = (event: string, playing: boolean, over?: string | null) => el.addEventListener(event, () => { setHeard.current(playing); if (over !== undefined) around.current?.onOver(over); }, { signal: heard.signal });
+    const says = (event: string, playing: boolean, over?: string | null) => el.addEventListener(event, () => { if (event === "playing" && !sound.started()) return; setHeard.current(playing); if (over !== undefined) around.current?.onOver(over); }, { signal: heard.signal });
     says("playing", true, null);
     for (const event of ["pause", "waiting", "emptied"]) says(event, false);
     says("ended", false, name);
@@ -296,7 +296,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     el.muted = false;
     holder.current!.replaceChildren(el);
     return () => heard.abort();
-  }, [element, connection, item.id, name]);
+  }, [element, connection, item.id, name, sound]);
   useEffect(() => {
     sound.adopt();
     const { starts } = around.current ?? {};
@@ -331,7 +331,9 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     // A video this browser said it could play and then could not is converted instead.
     const hevc = failures.current.length === 0 && (el.canPlayType(HEVC) !== "" || (window.MediaSource?.isTypeSupported(HEVC) ?? false));
     const native = isApple() || !window.MediaSource;
-    const path = streamOf(connection, item.id, { stream: session, audio: track.id, hevc, exact: native });
+    // The sound for a locked phone starts in the middle of the stream, and has to know exactly where that is.
+    const exact = native || isPhone();
+    const path = streamOf(connection, item.id, { stream: session, audio: track.id, hevc, exact });
     let later: ReturnType<typeof setTimeout> | undefined;
     const again = () => { clearTimeout(later); setRestarts((n) => n + 1); };
     /** Leaves this stream. The next one continues from the same place. */

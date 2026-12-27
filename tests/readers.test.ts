@@ -11,6 +11,7 @@ import { chooseTrack, readJson3 } from "../lib/transcripts";
 import { isoDurationSeconds, readPlayerResponse, youtubeIds } from "../lib/youtube";
 import { pageForLink, startSeconds } from "../lib/youtubeIds";
 import { markerFor, mayHold, sameWord, videoOf, type KnownWord } from "../lib/known";
+import { soundOnly } from "../lib/soundOnly";
 import { steady } from "../lib/steady";
 
 describe("files", () => {
@@ -331,5 +332,32 @@ describe("frame timing", () => {
     same(segment(Array.from({ length: 100 }, (_, i) => [start + i * 3753 + ((i * 7919) % 1500), start + i * 3000])));
     same(Buffer.from("not a transport stream"));
     same(Buffer.alloc(0));
+  });
+});
+
+describe("video without its picture", () => {
+  const packet = (id: number, starts: boolean, content: number[]) => Buffer.concat([Buffer.from([0x47, (starts ? 0x40 : 0) | (id >> 8), id & 255, 0x10, ...content]), Buffer.alloc(188, 0xff)], 188);
+  const table = (kind: number, rest: number[]) => [0, kind, 0xb0, rest.length + 4, ...rest, 0, 0, 0, 0];
+  const contents = packet(0, true, table(0, [0, 1, 0xc1, 0, 0, 0, 1, 0xf0, 0x00]));
+  /** Says that the picture has the clock. */
+  const list = (...streams: number[][]) => packet(0x1000, true, table(2, [0, 1, 0xc1, 0, 0, 0xe1, 0x00, 0xf0, 0, ...streams.flat()]));
+  const picture = [0x1b, 0xe1, 0x00, 0xf0, 0], sound = [0x0f, 0xe1, 0x01, 0xf0, 6, 0x0a, 4, 0x6a, 0x70, 0x6e, 0];
+  const piece = Buffer.concat([contents, list(picture, sound), packet(0x100, true, [1]), packet(0x101, true, [2]), packet(0x100, false, [3]), packet(0x101, false, [4])]);
+
+  it("keeps the sound, and names nothing else", () => {
+    const out = soundOnly(piece)!;
+    assert.equal(out.length, 4 * 188);
+    assert.ok(out.subarray(0, 188).equals(contents));
+    assert.deepEqual([...out.subarray(188 + 4, 188 + 4 + 28)], [0, 2, 0xb0, 9 + sound.length + 4, 0, 1, 0xc1, 0, 0, 0xff, 0xff, 0xf0, 0, ...sound, ...out.subarray(188 + 4 + 24, 188 + 4 + 28)]);
+    assert.ok(out.subarray(2 * 188).equals(Buffer.concat([packet(0x101, true, [2]), packet(0x101, false, [4])])));
+  });
+  it("writes the checksum of the new list", () => {
+    // From the standard: over a table and its checksum together it comes to nothing.
+    let left = 0xffffffff;
+    for (const byte of soundOnly(piece)!.subarray(188 + 5, 188 + 5 + 27)) for (let bit = 7; bit >= 0; bit--) left = (left << 1) ^ (((left >>> 31) ^ ((byte >> bit) & 1)) * 0x04c11db7);
+    assert.equal(left >>> 0, 0);
+  });
+  it("gives up on what has no sound, or is not such a stream", () => {
+    for (const b of [Buffer.concat([contents, list(picture), packet(0x100, true, [1])]), Buffer.concat([contents, packet(0x100, true, [1])]), Buffer.from("not a transport stream"), Buffer.alloc(0)]) assert.equal(soundOnly(b), null);
   });
 });

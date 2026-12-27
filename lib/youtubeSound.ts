@@ -5,8 +5,8 @@ import { ask, forget } from "./youtubeAnswers";
 import { VIDEO_ID } from "./youtubeIds";
 
 /**
- * The sound of a YouTube video as a stream of its own, so an iPhone can go on
- * playing it while it is locked. iOS stops YouTube's player then.
+ * The sound of a YouTube video as a stream of its own, so a phone can go on
+ * playing it while it is locked. It stops YouTube's player then.
  *
  * Only when whoever runs the server turns it on, because YouTube's terms forbid
  * it, and YouTube can start to refuse at any time. The sound is not stored: each

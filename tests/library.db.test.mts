@@ -330,6 +330,8 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
     const reply = await media.joinStream(user, plexId, new URLSearchParams({ stream: "shared-by-two", from: "62.704" }));
     assert.deepEqual((await reply.text()).split("\n").slice(0, 4), ["#EXTM3U", "#EXT-X-START:TIME-OFFSET=62.70,PRECISE=YES", "#EXTINF:4,", `/api/media/${plexId}/hls/video/:/transcode/universal/session/a/base/00000.ts`]);
     assert.deepEqual(asked.slice(before), ["GET /video/:/transcode/universal/session/a/base/index.m3u8"]);
+    const only = await media.joinStream(user, plexId, new URLSearchParams({ stream: "shared-by-two", from: "0", only: "sound" }));
+    assert.deepEqual((await only.text()).split("\n").slice(2, 4), ["#EXTINF:4,", `/api/media/${plexId}/hls/video/:/transcode/universal/session/a/base/00000.ts?only=sound`]);
     assert.equal((await media.joinStream(user, plexId, new URLSearchParams({ stream: "never-started", from: "1" }))).status, 404);
     await assert.rejects(media.joinStream(stranger, plexId, new URLSearchParams({ stream: "shared-by-two", from: "1" })), /not connected/);
   });
@@ -342,6 +344,9 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
     const piece = (name: string) => media.streamPart(user, plexId, `/video/:/transcode/universal/session/a/base/${name}.ts`, new Request("http://zuke/api/media/x", { headers: { Range: "bytes=0-3" } }));
     const short = await piece("00001");
     assert.deepEqual([short.status, await short.text()], [200, "a short piece"]);
+    // One that cannot be taken apart is better than none, and the server is asked as always.
+    assert.equal(await (await media.streamPart(user, plexId, "/video/:/transcode/universal/session/a/base/00001.ts", new Request("http://zuke/api/media/x?only=sound"))).text(), "a short piece");
+    assert.ok(asked.at(-1)!.endsWith("/00001.ts"));
     const huge = Buffer.from(await (await piece("00002")).arrayBuffer());
     assert.deepEqual([huge.length, huge[0], huge.at(-4), huge.subarray(-3).toString()], [110 * 1024 * 1024 + 3, 1, 2, "end"]);
     assert.equal((await piece("00003")).status, 404);

@@ -54,7 +54,7 @@ These go in `.env`. Run `docker compose up -d` after changing one.
 | `ANKI_SYNC_URL` | | A sync server of your own for that Anki, in place of AnkiWeb |
 | `DICTIONARY` | `on` | `off` downloads no [dictionaries](watching-and-reading.md#dictionaries) |
 | `EXPERIMENTAL_YOUTUBE_AUDIO` | `false` | [Audio from YouTube on cards](flashcards.md#audio-on-cards) |
-| `EXPERIMENTAL_YOUTUBE_BACKGROUND` | `false` | [YouTube's sound on a locked iPhone](watching-and-reading.md#sound-on-a-locked-iphone) |
+| `EXPERIMENTAL_YOUTUBE_BACKGROUND` | `false` | [YouTube's sound on a locked phone](watching-and-reading.md#sound-on-a-locked-phone) |
 
 ## Updates
 

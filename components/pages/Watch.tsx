@@ -292,7 +292,7 @@ export function Watch({ video, startAt, background, inPlaylist }: { video: Playa
                 // Never two at once. The sound goes on by itself while the phone is locked.
                 if (sound.element()) return void player.current?.pauseVideo?.();
                 unmute();
-                sound.started();
+                if (!sound.started()) return;
               }
               if (sound.element()) return;
               setHeard.current(e.data === PLAYING);

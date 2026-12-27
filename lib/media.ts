@@ -10,6 +10,7 @@ import { explainError, openStream, requestBytes } from "./net";
 import { SOURCES } from "./sources";
 import * as jimaku from "./sources/jimaku";
 import { join, str, type Connection, type Library, type LibraryItem, type LibraryVideo, type Playback } from "./sources/types";
+import { soundOnly } from "./soundOnly";
 import { steady } from "./steady";
 import { decodeSubtitles, readSubtitles } from "./subtitles";
 import { saveTranscript, type Line, type Transcript } from "./transcripts";
@@ -120,7 +121,7 @@ export async function picture(user: User, id: string, kind: string, itemId: stri
 const LARGEST_PIECE = 96 * 1024 * 1024;
 
 /** A piece of video, held back until it is complete because its frame rate shows only in many frames together. */
-async function videoPiece(opened: Opened, path: string, req: Request, extra: Record<string, string>): Promise<Response> {
+async function videoPiece(opened: Opened, path: string, req: Request, extra: Record<string, string>, onlySound = false): Promise<Response> {
   // Always all of it, which a server may answer to a request for a part.
   const reply = await passThrough(opened, path, new Request(req.url, { signal: req.signal }), extra);
   if (reply.status !== 200 || !reply.body) return reply;
@@ -140,8 +141,9 @@ async function videoPiece(opened: Opened, path: string, req: Request, extra: Rec
       cancel: (reason) => reader.cancel(reason),
     }), { headers: reply.headers });
   }
-  const piece = Buffer.concat(chunks);
-  steady(piece);
+  let piece = Buffer.concat(chunks);
+  if (onlySound) piece = soundOnly(piece) ?? piece;
+  else steady(piece);
   reply.headers.set("content-length", String(piece.length));
   return new Response(piece, { headers: reply.headers });
 }
@@ -192,6 +194,9 @@ export async function startStream(user: User, id: string, itemId: string, search
 /** The playlist each stream began with. Asking the server for it again would begin the stream again too. */
 const started = new Map<string, string>();
 
+/** At the end of the address of a piece that is wanted without its picture. */
+const ONLY_SOUND = "only=sound";
+
 /**
  * The same stream for a second player, which goes on from a given second. Named in the playlist, because a player
  * that is told later reads the first piece before it moves, and the server would start over from there.
@@ -203,7 +208,8 @@ export async function joinStream(user: User, id: string, search: URLSearchParams
   if (!first || !(from >= 0)) return new Response(null, { status: 404 });
   const prefix = `/api/media/${id}/hls`;
   const inner = first.includes("#EXTINF") ? undefined : first.split("\n").find((line) => line.startsWith(prefix))?.slice(prefix.length);
-  const text = inner ? await (await playlist(opened, inner)).text() : first;
+  const whole = inner ? await (await playlist(opened, inner)).text() : first;
+  const text = search.get("only") === "sound" ? whole.replace(/^[^#\n]+\.ts(\?[^\n]*)?$/gm, (piece, query) => `${piece}${query ? "&" : "?"}${ONLY_SOUND}`) : whole;
   return new Response(text.replace("#EXTM3U", `#EXTM3U\n#EXT-X-START:TIME-OFFSET=${from.toFixed(2)},PRECISE=YES`), { headers: { "Content-Type": PLAYLIST, "Cache-Control": "no-store" } });
 }
 
@@ -211,9 +217,11 @@ export async function streamPart(user: User, id: string, path: string, req: Requ
   const opened = await openLibrary(user.id, id);
   const plain = path.replaceAll(/%3a/gi, ":");
   if (!opened.library.streamable.test(plain)) return new Response(null, { status: 404 });
-  const search = new URL(req.url).search;
+  const asked = new URL(req.url).search, onlySound = asked.endsWith(ONLY_SOUND);
+  const search = onlySound ? asked.slice(0, -ONLY_SOUND.length - 1) : asked;
   if (isPlaylist(plain)) return playlist(opened, plain + search);
-  return (plain.endsWith(".ts") ? videoPiece : passThrough)(opened, plain + search, req, { "Cache-Control": "private, max-age=600" });
+  const kept = { "Cache-Control": "private, max-age=600" };
+  return plain.endsWith(".ts") ? videoPiece(opened, plain + search, req, kept, onlySound) : passThrough(opened, plain + search, req, kept);
 }
 
 // ------------------------------------------------------------------- transcripts

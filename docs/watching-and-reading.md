@@ -6,7 +6,7 @@ Videos, songs, and books open on the Library page, with words you can tap.
 - [Playlists and saved videos](#playlists-and-saved-videos)
 - [Lyrics](#lyrics)
 - [Books and manga](#books-and-manga)
-- [Sound on a locked iPhone](#sound-on-a-locked-iphone)
+- [Sound on a locked phone](#sound-on-a-locked-phone)
 - [Dictionaries](#dictionaries)
 
 ## Transcripts
@@ -56,11 +56,11 @@ For Japanese, Zuke lists the words of each chapter in the background, which take
 
 A book can be up to 1 GB. The text is in the database, and the pictures are in a Docker volume of their own. For another disk, set `BOOK_FOLDER` in `.env` to a folder that belongs to user 1001, the way it works for [backups](self-hosting.md#backups). A proxy in front of Zuke may have a lower limit for uploads.
 
-## Sound on a locked iPhone
+## Sound on a locked phone
 
-Videos from Plex, Jellyfin, and Emby go on as sound when an iPhone is locked or shows another app, with the usual buttons on the lock screen. The picture comes back when you do.
+Videos from Plex, Jellyfin, and Emby go on as sound when an iPhone or Android phone is locked or shows another app, with the usual buttons on the lock screen. The picture comes back when you do. The time counts as usual.
 
-Experimental: `EXPERIMENTAL_YOUTUBE_BACKGROUND=true` in `.env` does the same for YouTube. iOS stops YouTube's own player, so Zuke then plays the sound itself. The server finds it with yt-dlp and passes it on, without an account or storing it. That takes about ten seconds from when you open a video. If you leave Zuke sooner, the sound starts as soon as it is found. YouTube's terms do not allow this, and it can start to refuse at any time.
+Experimental: `EXPERIMENTAL_YOUTUBE_BACKGROUND=true` in `.env` does the same for YouTube. Phones stop YouTube's own player, so Zuke then plays the sound itself. The server finds it with yt-dlp and passes it on, without an account or storing it. That takes about ten seconds from when you open a video. If you leave Zuke sooner, the sound starts as soon as it is found. YouTube's terms do not allow this, and it can start to refuse at any time.
 
 ## Dictionaries
 
