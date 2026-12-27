@@ -119,33 +119,53 @@ export async function picture(user: User, id: string, kind: string, itemId: stri
 
 /** Far more than ten seconds of any video. */
 const LARGEST_PIECE = 96 * 1024 * 1024;
+/** What all pieces on their way may take up in memory together. A server can send any number of large ones, and a player can leave them waiting. */
+const MOST_HELD = 384 * 1024 * 1024;
+let held = 0;
+const PART = 1024 * 1024;
 
-/** A piece of video, held back until it is complete because its frame rate shows only in many frames together. */
+/** A piece of video, held back until it is complete because its frame rate shows only in many frames together. One too large for that passes as it is. */
 async function videoPiece(opened: Opened, path: string, req: Request, extra: Record<string, string>, onlySound = false): Promise<Response> {
   // Always all of it, which a server may answer to a request for a part.
   const reply = await passThrough(opened, path, new Request(req.url, { signal: req.signal }), extra);
   if (reply.status !== 200 || !reply.body) return reply;
   const reader = reply.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (let next = await reader.read(); !next.done; next = await reader.read()) {
-    chunks.push(next.value);
-    size += next.value.length;
-    if (size <= LARGEST_PIECE) continue;
-    return new Response(new ReadableStream({
-      async pull(out) {
-        const { done, value } = chunks.length ? { done: false, value: chunks.shift()! } : await reader.read();
-        if (done) out.close();
-        else out.enqueue(value);
-      },
-      cancel: (reason) => reader.cancel(reason),
-    }), { headers: reply.headers });
+  let chunks: Uint8Array[] = [], size = 0, complete = false;
+  const letGo = () => { held -= size; size = 0; };
+  try {
+    while (size <= LARGEST_PIECE && held <= MOST_HELD) {
+      const { done, value } = await reader.read();
+      if (done) { complete = true; break; }
+      chunks.push(value);
+      size += value.length;
+      held += value.length;
+    }
+  } catch (err) {
+    letGo();
+    throw err;
   }
-  let piece = Buffer.concat(chunks);
-  if (onlySound) piece = soundOnly(piece) ?? piece;
-  else steady(piece);
-  reply.headers.set("content-length", String(piece.length));
-  return new Response(piece, { headers: reply.headers });
+  if (complete) {
+    let piece = Buffer.concat(chunks);
+    if (onlySound) piece = soundOnly(piece) ?? piece;
+    else steady(piece);
+    // A part at a time, so that the end of it is only gone once the player took it.
+    chunks = Array.from({ length: Math.ceil(piece.length / PART) }, (_, i) => piece.subarray(i * PART, (i + 1) * PART));
+    reply.headers.set("content-length", String(piece.length));
+  }
+  return new Response(new ReadableStream({
+    async pull(out) {
+      const kept = chunks.shift();
+      if (!chunks.length) letGo();
+      if (kept) return out.enqueue(kept);
+      const { done, value } = complete ? { done: true, value: undefined } : await reader.read();
+      if (done) out.close();
+      else out.enqueue(value);
+    },
+    cancel(reason) {
+      letGo();
+      return reader.cancel(reason);
+    },
+  }), { headers: reply.headers });
 }
 
 const PLAYLIST = "application/vnd.apple.mpegurl";
