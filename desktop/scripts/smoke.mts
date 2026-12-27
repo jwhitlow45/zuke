@@ -10,7 +10,7 @@
  * Windows starts the new version as if somebody had clicked it.
  */
 import assert from "node:assert/strict";
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createReadStream, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -116,7 +116,8 @@ async function tryEverything() {
   assert.deepEqual(await pages(), []);
   passed("it starts again without its window");
 
-  if (windows) execFileSync("taskkill", ["/F", "/T", "/PID", String(app.pid)], { stdio: "ignore" });
+  // Not `execFileSync`: it fails when one of the app's processes ends by itself before its turn. The next line waits for the app.
+  if (windows) spawnSync("taskkill", ["/F", "/T", "/PID", String(app.pid)], { stdio: "ignore" });
   else app.kill("SIGKILL");
   await over(app);
   app = start();
