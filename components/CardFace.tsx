@@ -43,6 +43,8 @@ zuke-card[data-side="back"] #qa { -webkit-user-select: text; user-select: text; 
 zuke-word { cursor: pointer; border-radius: 4px; }
 @media (hover: hover) { zuke-word:not([data-active]):hover { background: var(--accent-wash); } }
 zuke-word[data-active] { background: var(--takuan) !important; color: #16130a !important; }
+zuke-word[data-goes-on] { border-start-end-radius: 0; border-end-end-radius: 0; }
+zuke-word[data-went-on] { border-start-start-radius: 0; border-end-start-radius: 0; }
 zuke-word[data-active][data-looking] { background: color-mix(in srgb, var(--takuan) 34%, transparent) !important; color: inherit !important; }
 `;
 

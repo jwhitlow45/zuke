@@ -63,8 +63,9 @@ export function markWords(body: HTMLElement, language: string, segmenter: Intl.S
 
 /** Marks a part of a line, and nothing else. One end can be in the middle of what was taken for a word, which is then cut in two. */
 export function showMatch(body: HTMLElement, line: number | null, range: [number, number] | null, looking: boolean): void {
-  for (const el of body.querySelectorAll("zuke-word[data-active]")) { el.removeAttribute("data-active"); el.removeAttribute("data-looking"); }
+  for (const el of body.querySelectorAll("zuke-word[data-active]")) for (const name of ["active", "looking", "goes-on", "went-on"]) el.removeAttribute(`data-${name}`);
   if (line === null || !range) return;
+  let before: HTMLElement | null = null;
   for (const word of body.querySelectorAll<HTMLElement>(`zuke-word[data-line="${line}"]`)) {
     let el = word;
     const at = Number(el.dataset.from), text = el.textContent ?? "";
@@ -75,5 +76,8 @@ export function showMatch(body: HTMLElement, line: number | null, range: [number
     if (from > 0) { const rest = part(from, to); el.textContent = text.slice(0, from); el.after(rest); el = rest; } else if (to < text.length) el.textContent = text.slice(0, to);
     el.dataset.active = "";
     if (looking) el.dataset.looking = "";
+    // A word is in several pieces where the card has tags inside it, and looks like one all the same.
+    if (before) { before.dataset.goesOn = ""; el.dataset.wentOn = ""; }
+    before = el;
   }
 }
