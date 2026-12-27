@@ -106,6 +106,11 @@ select.field {
 .page-title:first-child { padding-left: var(--title-edge); }
 .page-note { max-width: 636px; padding-inline: var(--title-edge); font-size: 15px; color: var(--muted); }
 .under-title { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-inline: var(--title-edge); font-size: 14px; color: var(--muted); }
+.under-title > [role="status"] { max-width: 70%; }
+/* In the middle, and out of it only as far as the words at the end need. */
+.under-title:has(> .around-this) { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(auto, 1fr); }
+.under-title > .plain-select { justify-self: start; max-width: 100%; }
+.around-this ~ [role="status"] { justify-self: end; max-width: none; text-align: right; }
 .switch-note { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
 /* Two lines fill the usual height, and would touch the lines between the rows. */
 .switch-row:has(.switch-note) { padding-block: 10px; }
@@ -1398,10 +1403,11 @@ button[aria-expanded="true"] > .row-mark { rotate: 180deg; }
 .mark-button[aria-pressed="true"] { color: color-mix(in srgb, var(--takuan) 80%, var(--text)); }
 .mark-button svg { animation: pop-in .32s var(--spring); }
 .keep-button { flex: none; }
-/* Closer together than the other icons beside a title, as a pair, which leaves the title more room. */
-.around-this { display: flex; flex: none; margin-left: 4px; }
-.around-this .round { width: 36px; }
+/* Taller to a finger than the line of small text they are on. */
+.around-this { display: flex; align-items: center; gap: 4px; margin-block: -12px; }
+.around-this:has([role="img"]) { gap: 0; font-variant-numeric: tabular-nums; }
 .around-this path { fill: currentColor; }
+@media (max-width: 359px) { .under-title:has(> .around-this) { column-gap: 4px; } .around-this .round { width: 32px; } }
 :is(.save-button[aria-pressed="true"]:not(.armed), .keep-button[data-kept]) { color: color-mix(in srgb, var(--takuan) 80%, var(--text)); }
 :is(.save-button[aria-pressed="true"]:not(.armed), .keep-button[data-kept]) path { fill: currentColor; }
 :is(.save-button[aria-pressed="true"], .keep-button[data-kept]) svg { animation: pop-in .32s var(--spring); }

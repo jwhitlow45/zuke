@@ -19,5 +19,5 @@ export function ViewingStatus({ viewing, uncounted, waiting, title }: {
     ?? (trouble === "signed-out" ? <><a href={`/login?next=${encodeURIComponent(location.pathname + location.search)}`}>Sign in</a> to{"\u00a0"}save</>
     : trouble ? "Not saved\u00a0yet"
     : untracked ?? (logged ? `${duration(seconds)} logged` : waiting));
-  return <span role="status" title={title} style={{ flex: "none", maxWidth: "70%", ...(logged ? { color: C.good, fontWeight: 600 } : null) }}>{text}</span>;
+  return <span role="status" title={title} style={{ flex: "none", whiteSpace: untracked ? undefined : "nowrap", ...(logged ? { color: C.good, fontWeight: 600 } : null) }}>{text}</span>;
 }

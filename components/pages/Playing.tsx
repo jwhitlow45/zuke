@@ -11,6 +11,7 @@ import { say } from "../say";
 import { carryFull, leaveRooted } from "../Screen";
 import { Turn, useWhere } from "../Stage";
 import { choiceOf, forgetChoice, usePlaylist, videosOf } from "../usePlaylist";
+import type { Place } from "../Tools";
 import type { NextSound } from "../useLockedSound";
 import { newSession } from "../useViewing";
 import { audioOf, LibraryWatch, soundOfStream, stopStream, streamOf } from "./Library";
@@ -28,6 +29,8 @@ export type InPlaylist = {
   href: string; back: string;
   previous: ListVideo | undefined;
   next: ListVideo | undefined;
+  /** Which one of how many this is. Missing while the playlist loads, and once this one was taken out of it. */
+  place: Place | undefined;
   /** The playlist went on to this one. One that somebody picks or goes back to goes on where it was left. */
   fromStart: boolean;
   /** Somebody asks for another one. */
@@ -125,6 +128,7 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
   // Once it is taken out while it plays, what came after it is in its place.
   const [next] = at >= 0 ? after(at) : place.current >= 0 ? after(place.current - 1) : [];
   const previous = videos.slice(0, Math.max(0, place.current)).findLast((v) => !v.again);
+  const each = videos.filter((v) => !v.again), number = each.findIndex((v) => v.item === now.item) + 1;
 
   const known = useRef(new Map<string, Known>());
   const about = useCallback(async (item: string): Promise<Known | null> => {
@@ -225,7 +229,7 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
   const youtube = useRef<Playable | null>(null);
   if ("video" in now) youtube.current = now.video;
   const inPlaylist: InPlaylist = {
-    href, back: `/watch?list=${list}`, previous, next, fromStart: onward === now.item, starts, handed, nextSound,
+    href, back: `/watch?list=${list}`, previous, next, place: number ? { number, of: each.length } : undefined, fromStart: onward === now.item, starts, handed, nextSound,
     onPrevious: () => { if (previous) go(previous, "back"); }, onNext: () => { if (next) go(next, "onward"); }, onOver: setOver, onEnding: prepare, onReading: setReading,
   };
   const from = now.item === opened.item ? startAt : 0;

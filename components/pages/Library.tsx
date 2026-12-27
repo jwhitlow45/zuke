@@ -466,7 +466,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
   const heard = useMemo(() => ({ connection, item: item.id, audio: track.id }), [connection, item.id, track.id]);
   const episode = (to: LibraryItem | null) => to && { title: to.title, go: link(connection, to) };
   const steps = inPlaylist
-    ? <Steps previous={inPlaylist.previous && { title: inPlaylist.previous.title, go: inPlaylist.onPrevious }} next={inPlaylist.next && { title: inPlaylist.next.title, go: inPlaylist.onNext }} />
+    ? <Steps place={inPlaylist.place} previous={inPlaylist.previous && { title: inPlaylist.previous.title, go: inPlaylist.onPrevious }} next={inPlaylist.next && { title: inPlaylist.next.title, go: inPlaylist.onNext }} />
     : <Steps previous={episode(viewing.previous)} next={episode(viewing.next)} />;
   const resumes = !playing && seconds === 0 && position > 5;
 
@@ -485,7 +485,6 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
           <div style={{ display: "flex", alignItems: "center" }}>
             <Back href={inPlaylist?.back ?? (item.show ? `/watch?c=${connection}&show=${item.show}` : "/watch")} />
             <h1 className="clamp" title={fullTitle} style={{ fontSize: 17, overflowWrap: "anywhere", flex: 1 }}>{item.title}</h1>
-            {steps}
             <SaveVideo />
           </div>
           <div className="under-title">
@@ -494,6 +493,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
                 {audio.map((a, i) => <option key={a.id} value={i}>{a.label}</option>)}
               </select></span>
             ) : <span className="one-line">{item.series ?? (item.seconds ? duration(item.seconds) : "")}</span>}
+            {steps}
             <ViewingStatus viewing={view} title={track.reason} uncounted={track.counted ? null : "Not counted"} waiting={resumes ? `Continues at\u00a0${clock(position)}` : "Logs after\u00a030s"} />
           </div>
         </>

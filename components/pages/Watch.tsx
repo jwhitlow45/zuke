@@ -300,12 +300,12 @@ export function Watch({ video, startAt, background, inPlaylist }: { video: Playa
           <div style={{ display: "flex", alignItems: "center" }}>
             <Back href={inPlaylist?.back ?? "/watch"} />
             <h1 className="clamp" title={title} style={{ fontSize: 17, overflowWrap: "anywhere", flex: 1 }}>{title}</h1>
-            {inPlaylist && <Steps previous={inPlaylist.previous && { title: inPlaylist.previous.title, go: inPlaylist.onPrevious }} next={next && { title: next.title, go: inPlaylist.onNext }} />}
             <SaveVideo />
             <FullScreenButton />
           </div>
           <div className="under-title">
             <span className="one-line">{channel}</span>
+            {inPlaylist && <Steps place={inPlaylist.place} previous={inPlaylist.previous && { title: inPlaylist.previous.title, go: inPlaylist.onPrevious }} next={next && { title: next.title, go: inPlaylist.onNext }} />}
             <ViewingStatus viewing={viewing} uncounted={tracked ? null : `${languageName(language)}, not\u00a0counted`} waiting={"Logs after\u00a030s"} />
           </div>
         </>
