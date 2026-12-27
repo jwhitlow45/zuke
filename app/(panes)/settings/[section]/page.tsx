@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { Backups } from "@/components/pages/Backups";
 import { Decks } from "@/components/pages/Decks";
-import { Counting, NoPassword, Password, People, Rules, SignOut, SingleSignOn, Time, TodayRange, Tokens, TwoFactor, type Member, type Rule, type SubtitleChoice, type Token } from "@/components/pages/Settings";
+import { Counting, NoPassword, Password, People, Rules, SignOut, SingleSignOn, Time, Today, Tokens, TwoFactor, type Member, type Rule, type SubtitleChoice, type Token } from "@/components/pages/Settings";
 import { DesktopApp } from "@/components/Desktop";
 import { SettingsFrame } from "@/components/SettingsFrame";
 import { Pane } from "@/components/Shell";
@@ -29,13 +29,14 @@ import { version } from "@/package.json";
 type Section = { title: string; note?: ReactNode; show: (user: User) => ReactNode | Promise<ReactNode> };
 
 /** Settings that had a page of their own, which a phone may still have open. */
-const MOVED: Record<string, string> = { highlights: "decks", today: "time" };
+const MOVED: Record<string, string> = { highlights: "decks" };
 
 const SECTIONS: Record<string, Section> = {
   time: {
     title: "Time and days",
-    show: (user) => <div className="settings-stack"><Time user={user} timezones={Intl.supportedValuesOf("timeZone")} /><TodayRange user={user} /></div>,
+    show: (user) => <Time user={user} timezones={Intl.supportedValuesOf("timeZone")} />,
   },
+  today: { title: "Today and recap", show: (user) => <Today user={user} /> },
   theme: { title: "Theme", show: (user) => <ThemePicker vessel={user.vessel} first={lookOf(user)} /> },
   security: {
     title: "Signing in",

@@ -18,6 +18,8 @@ export type User = {
   day_start_hour: number;
   /** What Today shows when its address names no range. */
   today_range: Range;
+  /** Whether months can be watched as a recap. */
+  recaps: boolean;
   mfa: boolean;
   /** False for an account made by single sign-on, which signs in only through its provider. */
   password: boolean;
@@ -309,7 +311,7 @@ export async function submitCode(pendingToken: string, code: string, userAgent: 
 
 export const signOut = (token: string) => query("DELETE FROM sessions WHERE token_hash = $1", [hashToken(token)]);
 
-const USER_COLUMNS = `u.id, u.username, u.is_admin, u.timezone, u.day_start_hour, u.today_range, u.totp_enabled_at IS NOT NULL AS mfa, u.password_hash IS NOT NULL AS password, u.vessel, u.same_theme, u.onboarded_at IS NOT NULL AS onboarded,
+const USER_COLUMNS = `u.id, u.username, u.is_admin, u.timezone, u.day_start_hour, u.today_range, u.recaps, u.totp_enabled_at IS NOT NULL AS mfa, u.password_hash IS NOT NULL AS password, u.vessel, u.same_theme, u.onboarded_at IS NOT NULL AS onboarded,
   COALESCE((SELECT json_agg(json_build_object('language', l.language, 'goal_minutes', l.goal_minutes) ORDER BY l.position)
             FROM user_languages l WHERE l.user_id = u.id), '[]') AS languages`;
 

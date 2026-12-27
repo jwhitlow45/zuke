@@ -188,16 +188,23 @@ export function Time({ user, timezones }: { user: User; timezones: string[] }) {
 /** The name of a control that is several buttons, which a label cannot be around. */
 const Named = ({ name, children }: { name: string; children: ReactNode }) => <div style={{ display: "grid", gap: 6 }}><span aria-hidden style={{ fontSize: 14, fontWeight: 600 }}>{name}</span>{children}</div>;
 
-export function TodayRange({ user }: { user: User }) {
+export function Today({ user }: { user: User }) {
   const [range, setRange] = useState(user.today_range);
-  const { save, error } = useSaver((body: { today_range: Range }) => api("settings", { body }));
+  const [recaps, setRecaps] = useState(user.recaps);
+  const { save, error } = useSaver((body: { today_range?: Range; recaps?: boolean }) => api("settings", { body }));
   return (
-    <Card>
-      <div style={stack}>
+    <div className="settings-stack">
+      <Card>
         <Named name="Today opens with"><Segmented fill label="Range Today opens with" value={range} onChange={(r) => { setRange(r); save({ today_range: r }); }} options={RANGES.map((r) => ({ value: r, label: RANGE_LABELS[r] }))} /></Named>
-        {error && <Notice tone="error">{error}</Notice>}
-      </div>
-    </Card>
+      </Card>
+      <Card style={{ padding: "6px 16px" }}>
+        <label className="switch-row">
+          <span>Monthly recap<span className="switch-note">On Today when a month is over, and any{"\u00a0"}time in{"\u00a0"}Months</span></span>
+          <input type="checkbox" role="switch" className="switch" checked={recaps} onChange={(e) => { setRecaps(e.target.checked); save({ recaps: e.target.checked }); }} />
+        </label>
+      </Card>
+      {error && <Notice tone="error">{error}</Notice>}
+    </div>
   );
 }
 

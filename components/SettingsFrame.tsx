@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { User } from "@/lib/auth";
 import { listBackups } from "@/lib/backup";
+import { RANGE_LABELS } from "@/lib/categories";
 import { one } from "@/lib/db";
 import { inDesktopWindow } from "@/lib/desktop";
 import { dayLabel, plural } from "@/lib/format";
@@ -67,22 +68,29 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
       </div>
       <div className="settings-page">{children}</div>
       <nav className="settings-list" aria-label="More settings">
+        <Group title="Display">
+          {row("/settings/theme", "Theme", [themeName(user.theme), user.appearance !== "auto" && APPEARANCE_LABELS[user.appearance].toLowerCase(), user.graph_colors !== DEFAULT_GRAPH && `${graphName(user.graph_colors)} graphs`].filter(Boolean).join(", "))}
+          {row("/settings/today", "Today and recap", `${RANGE_LABELS[user.today_range]}${user.recaps ? "" : ", no recap"}`)}
+        </Group>
         <Group title="Tracking">
           {row("/settings/counting", "What counts", s.uncounted ? `${s.uncounted} left out` : "Everything")}
           {row("/settings/choices", "Language choices", s.choices ? `${s.choices} remembered` : "None yet")}
-          {row("/settings/decks", "Words and decks", s.decks ?? "No decks yet")}
-          {row("/settings/shortcuts", "Shortcuts and tokens", s.shortcuts ? plural(s.shortcuts, "token") : "None yet")}
           {row("/settings/time", "Time and days", user.timezone.split("/").at(-1)!.replaceAll("_", " "))}
         </Group>
-        <Group title="Zuke">
-          {row("/settings/theme", "Theme", [themeName(user.theme), user.appearance !== "auto" && APPEARANCE_LABELS[user.appearance].toLowerCase(), user.graph_colors !== DEFAULT_GRAPH && `${graphName(user.graph_colors)} graphs`].filter(Boolean).join(", "))}
+        <Group title="Other apps">
+          {row("/settings/decks", "Words and decks", s.decks ?? "No decks yet")}
+          {row("/settings/shortcuts", "Shortcuts and tokens", s.shortcuts ? plural(s.shortcuts, "token") : "None yet")}
+        </Group>
+        <Group title="Account">
           {row("/settings/security", "Signing in", !user.password ? "Single sign-on" : user.mfa ? "Password and code" : "Password only")}
+          <li><SignOut username={user.username} className="setting" /></li>
+        </Group>
+        <Group title="Zuke">
           {user.is_admin && row("/settings/people", "People", String(s.people))}
           {user.is_admin && row("/settings/backups", "Backups", s.backups_failing ? <span style={{ color: C.danger }}>Not working</span> : newest ? dayLabel(localDay(newest.made, user.timezone, 0)) : "None yet")}
           {(await inDesktopWindow()) && row("/settings/app", "Desktop app")}
           {row("/settings/about", "About", `Version\u00a0${version}`)}
           <li><Reload className="setting" /></li>
-          <li><SignOut username={user.username} className="setting" /></li>
         </Group>
       </nav>
     </div>

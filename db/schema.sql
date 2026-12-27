@@ -32,6 +32,8 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS count_english_subtitles BOOLEAN NOT N
 ALTER TABLE users ADD COLUMN IF NOT EXISTS ask_subtitles BOOLEAN NOT NULL DEFAULT true;
 -- How many days Today shows when its address names none.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS today_range INT NOT NULL DEFAULT 7 CHECK (today_range IN (7, 30, 90, 365));
+-- Whether a month that is over can be watched as a recap.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS recaps BOOLEAN NOT NULL DEFAULT true;
 -- Colors of the app. Theme names are in lib/themes.ts, and appearance is light, dark, or as the device is set.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS theme TEXT NOT NULL DEFAULT 'eggplant';
 -- Colors of the graphs, also from lib/themes.ts.
