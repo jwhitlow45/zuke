@@ -147,6 +147,16 @@ test("missing transcripts are fetched one at a time, and YouTube's slowly", { sk
   const [gone] = await query<{ days: number }>("SELECT extract(day FROM retry_at - now())::int AS days FROM wanted_transcripts WHERE media_key = 'youtube:ggggggggggg:ja'");
   assert.ok(gone!.days >= 29);
 
+  // What is no video is let go without asking, and nobody has to wait for it.
+  await query("INSERT INTO wanted_transcripts (media_key, user_id) VALUES ('youtube:https://yt.test/x:ja', $1)", [ada]);
+  await ytDlp("echo 'ERROR: HTTP Error 429: Too Many Requests' >&2; exit 1");
+  const next = now + 24 * HOUR;
+  assert.equal(await fetchNextWanted(next), true);
+  assert.deepEqual((await left()).map(([id]) => id), ["8", "fffffffffff", "ggggggggggg"]);
+  await query("INSERT INTO wanted_transcripts (media_key, user_id) VALUES ('youtube:hhhhhhhhhhh:ja', $1)", [ada]);
+  assert.equal(await fetchNextWanted(next), true, "YouTube was not asked yet, so the next one is not held back");
+  await query("DELETE FROM wanted_transcripts WHERE media_key = 'youtube:hhhhhhhhhhh:ja'");
+
   await query("DELETE FROM connections");
   await forgetWanted();
   assert.deepEqual(await wanted(), ["youtube:fffffffffff:ja", "youtube:ggggggggggg:ja"]);

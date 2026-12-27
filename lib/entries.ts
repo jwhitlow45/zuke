@@ -6,6 +6,7 @@ import type { User } from "./auth";
 import { normalizeLanguage } from "./languages";
 import { placeNamed, siteAt, SPOTIFY_MUSIC } from "./places";
 import { localDay } from "./time";
+import { VIDEO_ID } from "./youtubeIds";
 
 /** Immersion entries: what they are, how they are validated, and how they are stored. */
 
@@ -388,6 +389,8 @@ export function parseEntry(input: Record<string, unknown>, targets: string[], ke
   const media: Record<string, string> = {};
   if (input.media_ref && typeof input.media_ref === "object") {
     for (const [key, value] of Object.entries(input.media_ref).slice(0, 8)) {
+      // The worker asks YouTube about whatever stands here, and lets everybody wait once YouTube turns it away.
+      if (key === "youtube" && !VIDEO_ID.test(String(value))) continue;
       if (typeof value === "string" && value.length <= 200) media[key.slice(0, 40)] = value;
     }
   }

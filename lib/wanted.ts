@@ -6,6 +6,7 @@ import { LIBRARY_TYPES, mediaTranscript, transcriptKey } from "./media";
 import { explainError } from "./net";
 import { youtubeTranscript } from "./transcripts";
 import { shares } from "./vocabulary";
+import { VIDEO_ID } from "./youtubeIds";
 
 /**
  * Transcripts of videos nobody has open. Without them a word could only be
@@ -68,6 +69,8 @@ export async function fetchNextWanted(now = Date.now()): Promise<boolean> {
   );
   if (!next) return false;
   const video = readKey(next.media_key), fromYoutube = "youtube" in video;
+  // Not asked about: the answer would look as if YouTube turned Zuke away.
+  if ("youtube" in video && !VIDEO_ID.test(video.youtube!)) { await done(next.media_key); return true; }
   if (fromYoutube) pace.next = now + YOUTUBE_GAP_MS;
   if ("song" in video) { await done(next.media_key); return true; }
   try {

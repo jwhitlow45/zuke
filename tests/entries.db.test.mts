@@ -62,6 +62,12 @@ describe("an entry that is edited", () => {
   });
 });
 
+it("an entry says which video it is from only by a real id", () => {
+  const of = (youtube: string) => parseEntry({ title: "葬送のフリーレン", category: "watching", language: "ja", seconds: 60, media_ref: { youtube, plex: "8" } }, ["ja"]).media_ref;
+  assert.deepEqual(of("aaaaaaaaaaa"), { youtube: "aaaaaaaaaaa", plex: "8" });
+  for (const no of ["", "aaaaaaaaaa", "https://youtu.be/aaaaaaaaaaa", "aaaaaaaaaaa:ja"]) assert.deepEqual(of(no), { plex: "8" });
+});
+
 describe("a connection that is removed and added again", { skip: !available && "no Postgres on localhost:5433" }, () => {
   let userId = "";
   before(async () => { userId = await auth.createAccount({ username: "Again", password: "a long password", invite: await auth.createInvite((await query<{ id: string }>("SELECT id FROM users LIMIT 1"))[0]!.id, null), languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" }); });
