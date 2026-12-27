@@ -95,6 +95,8 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
   const subtitleName = (name: string) => (name === "none" ? "No subtitles" : name === "unknown" ? "Not known" : `${languageName(name)} subtitles`);
   // Everything here leads to the entries behind it, for the language picked above and the days the numbers cover.
   const today = data.days.at(-1)?.day ?? "";
+  // Months opens on the last month with anything in it, which on the 1st is not this one yet.
+  const newest = data.year.findLast((d) => d.seconds > 0);
   const mine: HistoryFilter = language ? { language } : {};
   const inRange: HistoryFilter = { ...mine, from: data.since ?? data.days[0]?.day, to: today };
   const days = (from: string, to = from) => historyHref({ ...mine, from, to });
@@ -125,8 +127,12 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
             <div style={{ display: "grid", gridTemplateColumns: "minmax(104px, min(39%, 168px)) minmax(0, 1fr)", gap: 18, alignItems: "center" }}>
               <LivelyVessel id={vessel} today={data.today} goalSeconds={data.goalSeconds} day={data.days.at(-1)?.day ?? ""} />
               <div style={{ minWidth: 0 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, fontSize: 14, color: C.muted }}>
+                  <p>Today</p>
+                  {/* Taller to tap than the line it is on. */}
+                  {newest && <Action after={ICON.forward} href={recapHref(null, language)} style={{ margin: "-20px -4px -20px 0" }}>{shortName(newest.day.slice(0, 7))}</Action>}
+                </div>
                 <Link href={days(today)} className="row-link">
-                  <p style={{ fontSize: 14, color: C.muted }}>Today</p>
                   <p className="big-time">{duration(total).replace("\u00a0", " ")}</p>
                 </Link>
                 {data.goalSeconds > 0 && <p style={{ color: left > 0 ? C.muted : C.good, fontSize: 15, marginTop: 4 }}>{left > 0 ? `${duration(left)} to ${vesselInfo(vessel).toward}` : vesselInfo(vessel).done}</p>}

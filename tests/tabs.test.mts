@@ -5,7 +5,7 @@ import { addressOf, isFresh, tabOf } from "../components/tabs.ts";
 const at = (address: string) => { const u = new URL(address, "http://zuke"); return [u.pathname, u.searchParams] as const; };
 
 test("every page belongs to its tab", () => {
-  const tabs = { "/": "/", "/watch?v=a": "/watch", "/watch?s=a&now=1": "/watch", "/words": "/watch", "/words?from=decks": "/settings", "/read?b=a": "/watch", "/cards": "/watch", "/cards?c=a&deck=1": "/watch", "/log": "/log", "/history?q=a": "/history", "/review?show=skipped": "/history", "/recap": "/history", "/recap/2026-11?language=ja": "/history", "/settings/theme": "/settings", "/sources": "/settings", "/import": "/settings" };
+  const tabs = { "/": "/", "/watch?v=a": "/watch", "/watch?s=a&now=1": "/watch", "/words": "/watch", "/words?from=decks": "/settings", "/read?b=a": "/watch", "/cards": "/watch", "/cards?c=a&deck=1": "/watch", "/log": "/log", "/history?q=a": "/history", "/review?show=skipped": "/history", "/recap": "/", "/recap/2026-11?language=ja": "/", "/settings/theme": "/settings", "/sources": "/settings", "/import": "/settings" };
   for (const [address, tab] of Object.entries(tabs)) assert.equal(tabOf(...at(address)), tab, address);
   assert.equal(tabOf(...at("/invite")), undefined);
   // The days in History are in its address as "from" too.
