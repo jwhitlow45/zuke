@@ -1403,8 +1403,8 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
  * under it, since nothing may cover a video from YouTube.
  */
 @media (min-width: 820px) and (min-aspect-ratio: 1/1) and (min-height: 600px) {
-  .watch:not([data-song]) { --gap: 16px; column-gap: 0; grid-template-columns: var(--video, max(45%, min(60%, (100dvh - 380px) * 16 / 9))) var(--gap) minmax(0, 1fr); }
-  .watch:not([data-song])[style*="--split"] { --video: clamp(40%, var(--split), min(100% - var(--gap) - 250px, (100dvh - 324px) * 16 / 9)); }
+  .watch:not([data-song], .study, .book) { --gap: 16px; column-gap: 0; grid-template-columns: var(--video, max(45%, min(60%, (100dvh - 380px) * 16 / 9))) var(--gap) minmax(0, 1fr); }
+  .watch:not([data-song], .study, .book)[style*="--split"] { --video: clamp(40%, var(--split), min(100% - var(--gap) - 250px, (100dvh - 324px) * 16 / 9)); }
   .divider { display: grid; place-items: center; cursor: col-resize; touch-action: none; border-radius: 8px; }
   .divider::before { content: ""; width: 5px; height: 40px; border-radius: 9px; background: var(--line-strong); transition: background .15s, transform .15s; }
   .divider:is(:hover, :focus-visible)::before, [data-dragging] > .divider::before { background: var(--muted); transform: scale(1.15); }
