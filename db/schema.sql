@@ -314,6 +314,14 @@ ALTER TABLE transcripts ADD COLUMN IF NOT EXISTS picked BOOLEAN NOT NULL DEFAULT
 -- Seconds to add to every line, set by hand.
 ALTER TABLE transcripts ADD COLUMN IF NOT EXISTS shift REAL NOT NULL DEFAULT 0;
 
+-- What YouTube said about videos and playlists, so that it is asked less often.
+CREATE TABLE IF NOT EXISTS youtube_answers (
+  key      TEXT PRIMARY KEY,
+  answer   JSONB NOT NULL,
+  asked_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  until    TIMESTAMPTZ NOT NULL
+);
+
 -- Songs and music videos nobody has shared the words of, so that opening one again does not ask again for weeks.
 CREATE TABLE IF NOT EXISTS missing_lyrics (
   media_key TEXT PRIMARY KEY,

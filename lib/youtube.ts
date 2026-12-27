@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 import { atOnce } from "./atOnce";
 import type { Observed } from "./entries";
 import { languageOfScript, normalizeLanguage } from "./languages";
+import { ask, known } from "./youtubeAnswers";
 import { VIDEO_ID, youtubeIds } from "./youtubeIds";
 
 export { youtubeIds };
@@ -122,25 +123,25 @@ async function viaPage(id: string, patience: number): Promise<Video | null> {
   return readPlayerResponse(await res.text());
 }
 
-// A TV reports the same video every few seconds, so remember recent answers.
-const recent = new Map<string, { video: Video | null; until: number }>();
-/** A private video can be opened up, and a live stream gets a length once it ends. */
-const CHANGES_MS = 10 * 60_000;
+const MINUTE_MS = 60_000, DAY_MS = 24 * 60 * MINUTE_MS;
+
+/**
+ * How long an answer about a video stays true. A private one can be opened up,
+ * a live stream gets a length once it ends, and YouTube takes hours to listen
+ * to a new video and learn its language.
+ */
+const goodFor = (video: Video | null) => (!video?.seconds ? 10 * MINUTE_MS : video.language ? 30 * DAY_MS : DAY_MS);
 
 /** Now and then YouTube fails to answer, and does when asked again. It usually takes under a second, so the first tries do not wait long. */
 const TRIES = [[0, 5_000], [400, 8_000], [1_500, 15_000]] as const;
 
-/** Null when the video is private or was removed. Throws when YouTube did not say. */
-export async function lookupVideo(id: string): Promise<Video | null> {
-  if (!VIDEO_ID.test(id)) return null;
-  const known = recent.get(id);
-  if (known && known.until > Date.now()) return known.video;
-  let video: Video | null = null;
+async function askAbout(id: string): Promise<Video | null> {
   let problem: unknown = null;
   for (const [pause, patience] of TRIES) {
     await new Promise((r) => setTimeout(r, pause));
     try {
-      video = await viaPage(id, patience);
+      const video = await viaPage(id, patience);
+      if (video) return video;
       problem = null;
       break;
     } catch (err) {
@@ -148,15 +149,35 @@ export async function lookupVideo(id: string): Promise<Video | null> {
       if (err instanceof YoutubeRefused && !err.now) break;
     }
   }
-  if (!video) {
-    const answer = await viaApi(id);
-    if (answer === undefined && problem) throw problem;
-    video = answer ?? null;
-  }
-  recent.delete(id);
-  if (recent.size > 500) recent.delete(recent.keys().next().value!);
-  recent.set(id, { video, until: video?.seconds ? Infinity : Date.now() + CHANGES_MS });
+  const answer = await viaApi(id);
+  if (answer === undefined && problem) throw problem;
+  return answer ?? null;
+}
+
+/** Null when the video is private or was removed. Throws when YouTube did not say. */
+export async function lookupVideo(id: string): Promise<Video | null> {
+  if (!VIDEO_ID.test(id)) return null;
+  const video = await ask(`video:${id}`, async () => {
+    const answer = await askAbout(id);
+    return { answer, until: Date.now() + goodFor(answer) };
+  });
+  turnedAway.delete(id);
   return video;
+}
+
+/** Videos YouTube would not talk about, and until when to leave it at that. */
+const turnedAway = new Map<string, { refusal: YoutubeRefused; until: number }>();
+const TURNED_AWAY_MS = 5 * MINUTE_MS;
+
+/** The same for a player, which reports every few seconds. Asking that often keeps a server turned away. */
+export async function lookupPlaying(id: string): Promise<Video | null> {
+  for (const [key, { until }] of turnedAway) if (until < Date.now()) turnedAway.delete(key);
+  const known = turnedAway.get(id);
+  if (known) throw known.refusal;
+  return lookupVideo(id).catch((err: unknown) => {
+    if (err instanceof YoutubeRefused) turnedAway.set(id, { refusal: err, until: Date.now() + TURNED_AWAY_MS });
+    throw err;
+  });
 }
 
 /**
@@ -165,12 +186,12 @@ export async function lookupVideo(id: string): Promise<Video | null> {
  * count time that really played, but not to log a link: there is no length, and
  * the language is a guess.
  */
-export async function namedVideo(id: string): Promise<Video | null> {
+export const namedVideo = (id: string): Promise<Video | null> => ask(`named:${id}`, async () => {
   const res = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(videoUrl(id))}`, { signal: AbortSignal.timeout(10_000) });
-  if (!res.ok) return null;
-  const { title, author_name: channel } = (await res.json()) as { title?: string; author_name?: string };
-  return title ? { id, title, channel: channel ?? "", seconds: 0, language: null, likelyLanguage: languageOfScript(title) ?? languageOfScript(channel ?? "") } : null;
-}
+  const { title, author_name: channel } = (res.ok ? await res.json() : {}) as { title?: string; author_name?: string };
+  const answer = title ? { id, title, channel: channel ?? "", seconds: 0, language: null, likelyLanguage: languageOfScript(title) ?? languageOfScript(channel ?? "") } : null;
+  return { answer, until: Date.now() + (answer ? DAY_MS : 10 * MINUTE_MS) };
+});
 
 export const videoUrl = (id: string) => `https://www.youtube.com/watch?v=${id}`;
 
@@ -190,16 +211,24 @@ export function videoItem(video: Video, subtitleLanguage: string | null = null):
 
 export type Playlist = { id: string; title: string; channel: string | null; videos: { id: string; title: string; channel: string | null; seconds: number | null }[] };
 
-/** Lists a public or unlisted playlist, or its first `most` videos. yt-dlp needs no API key and is in the Docker image. */
-export async function lookupPlaylist(id: string, most?: number): Promise<Playlist> {
-  const out = await ytDlp(["--flat-playlist", "-J", ...(most ? ["--playlist-end", String(most)] : []), "--", `https://www.youtube.com/playlist?list=${id}`]);
-  const list = JSON.parse(out) as { title?: string; channel?: string; entries?: { id: string; title?: string; channel?: string; duration?: number }[] };
-  return {
-    id,
-    title: list.title ?? "Playlist",
-    channel: list.channel ?? null,
-    videos: (list.entries ?? []).filter((e) => VIDEO_ID.test(e.id)).map((e) => ({ id: e.id, title: e.title ?? "Untitled", channel: e.channel ?? null, seconds: e.duration ?? null })),
-  };
+/** How long a page can show what was in a playlist. The poll of one that is followed is also an answer, and comes sooner. */
+export const LIST_MS = 15 * MINUTE_MS;
+
+/** Lists a public or unlisted playlist, or its first `most` videos, as it was at most `maxAge` milliseconds ago. yt-dlp needs no API key and is in the Docker image. */
+export async function lookupPlaylist(id: string, { most, maxAge = 5 * MINUTE_MS }: { most?: number; maxAge?: number } = {}): Promise<Playlist> {
+  const whole = most ? await known<Playlist>(`playlist:${id}`, maxAge) : null;
+  if (whole) return whole.answer;
+  return ask(`playlist:${id}${most ? `:${most}` : ""}`, async () => {
+    const out = await ytDlp(["--flat-playlist", "-J", ...(most ? ["--playlist-end", String(most)] : []), "--", `https://www.youtube.com/playlist?list=${id}`]);
+    const list = JSON.parse(out) as { title?: string; channel?: string; entries?: { id: string; title?: string; channel?: string; duration?: number }[] };
+    const answer = {
+      id,
+      title: list.title ?? "Playlist",
+      channel: list.channel ?? null,
+      videos: (list.entries ?? []).filter((e) => VIDEO_ID.test(e.id)).map((e) => ({ id: e.id, title: e.title ?? "Untitled", channel: e.channel ?? null, seconds: e.duration ?? null })),
+    };
+    return { answer, until: Date.now() + LIST_MS };
+  }, maxAge);
 }
 
 export type SoundFormat = { format_id: string; url: string; protocol?: string; container?: string; acodec?: string; abr?: number | null; language?: string | null; language_preference?: number | null; available_at?: number; http_headers?: Record<string, string> };

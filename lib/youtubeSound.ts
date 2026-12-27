@@ -1,6 +1,7 @@
 import { normalizeLanguage } from "./languages";
 import { requestBytes } from "./net";
 import { forgetVideoInfo, videoInfo, type SoundFormat } from "./youtube";
+import { ask, forget } from "./youtubeAnswers";
 import { VIDEO_ID } from "./youtubeIds";
 
 /**
@@ -8,8 +9,8 @@ import { VIDEO_ID } from "./youtubeIds";
  * playing it while it is locked. iOS stops YouTube's player then.
  *
  * Only when whoever runs the server turns it on, because YouTube's terms forbid
- * it, and YouTube can start to refuse at any time. Nothing is stored: each piece
- * passes through as the phone asks for it.
+ * it, and YouTube can start to refuse at any time. The sound is not stored: each
+ * piece passes through as the phone asks for it.
  */
 
 export const youtubeBackground = () => process.env.EXPERIMENTAL_YOUTUBE_BACKGROUND?.trim().toLowerCase() === "true";
@@ -17,7 +18,8 @@ export const youtubeBackground = () => process.env.EXPERIMENTAL_YOUTUBE_BACKGROU
 type Piece = { offset: number; size: number; seconds: number };
 /** `head` is how many bytes come before the first piece. They describe the sound, and every player needs them first. */
 export type Index = { head: number; pieces: Piece[] };
-type Sound = Index & { url: string; headers: Record<string, string>; until: number; steady: () => number };
+type Found = Index & { url: string; headers: Record<string, string>; until: number };
+type Sound = Found & { steady: () => number };
 
 /**
  * Reads where each piece of the file is, from the index near its start (the
@@ -114,7 +116,7 @@ export async function askedTwice<T>(ask: () => Promise<T>, pause = 4_000): Promi
   }
 }
 
-async function find(videoId: string, language: string): Promise<Sound | null> {
+async function find(videoId: string, language: string): Promise<Found | null> {
   await turn();
   try {
     const format = chooseSound((await askedTwice(() => videoInfo(videoId))).formats ?? [], language);
@@ -128,7 +130,7 @@ async function find(videoId: string, language: string): Promise<Sound | null> {
     pace.refusals = 0;
     const index = readIndex(reply.bytes);
     const expires = Number(new URL(format.url).searchParams.get("expire")) * 1000;
-    return index && { ...index, url: format.url, headers, until: (expires || Date.now() + HOUR_MS) - SPARE_MS, steady: steadily(STEP_MS, AT_ONCE) };
+    return index && { ...index, url: format.url, headers, until: (expires || Date.now() + HOUR_MS) - SPARE_MS };
   } catch (err) {
     refused();
     throw err;
@@ -136,14 +138,22 @@ async function find(videoId: string, language: string): Promise<Sound | null> {
 }
 
 const sounds = new Map<string, { sound: Promise<Sound | null>; until: number }>();
-const keyOf = (videoId: string, language: string) => `${videoId}:${language}`;
+const keyOf = (videoId: string, language: string) => `sound:${videoId}:${language}`;
 
-/** Null for a video without such a sound, such as a live one. */
+/**
+ * Null for a video without such a sound, such as a live one. Finding one takes
+ * longer than iOS lets a page go on in silence, so a sound that a page counts on
+ * has to be at hand after a restart as well.
+ */
 async function soundOf(videoId: string, language: string): Promise<Sound | null> {
   if (!VIDEO_ID.test(videoId)) return null;
   const key = keyOf(videoId, language), known = sounds.get(key);
   if (known && known.until > Date.now()) return known.sound;
-  const asked = { sound: find(videoId, language), until: Infinity };
+  const found = ask(key, async () => {
+    const answer = await find(videoId, language);
+    return { answer, until: answer?.until ?? Date.now() + HOUR_MS };
+  });
+  const asked = { sound: found.then((s) => s && { ...s, steady: steadily(STEP_MS, AT_ONCE) }), until: Infinity };
   sounds.delete(key);
   if (sounds.size >= 200) sounds.delete(sounds.keys().next().value!);
   sounds.set(key, asked);
@@ -183,7 +193,7 @@ export async function soundPiece(videoId: string, language: string, which: strin
     if (reply.status === 206 && reply.bytes.length === part.size) return new Response(new Uint8Array(reply.bytes), { headers: { "Content-Type": "audio/mp4", "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff" } });
     if (last) { refused(); break; }
     const key = keyOf(videoId, language), known = sounds.get(key);
-    if (known && (await known.sound.catch(() => null)) === sound) { sounds.delete(key); forgetVideoInfo(videoId); }
+    if (known && (await known.sound.catch(() => null)) === sound) { sounds.delete(key); forgetVideoInfo(videoId); await forget(key); }
   }
   throw new Error("YouTube did not send the sound.");
 }

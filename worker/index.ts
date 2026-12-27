@@ -23,6 +23,7 @@ import { forgetVocabularies, prepareNextVocabulary } from "../lib/vocabulary";
 import { fetchNextWanted, forgetWanted, wantWatched } from "../lib/wanted";
 import { deliverWords, sendWordsNow } from "../lib/words";
 import { lookupVideo, videoItem, youtubeIds, YoutubeRefused } from "../lib/youtube";
+import { forgetOld } from "../lib/youtubeAnswers";
 
 /**
  * The background half of Zuke: polls every connection, works through imports,
@@ -265,6 +266,7 @@ async function cleanUp() {
   // Somebody may have shared the words by now.
   await query("DELETE FROM missing_lyrics WHERE asked_at < now() - interval '30 days'");
   await forgetClips();
+  await forgetOld();
   await clearUploads();
 }
 

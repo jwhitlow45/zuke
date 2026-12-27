@@ -2,6 +2,7 @@ import { one, query } from "./db";
 import { InvalidInput } from "./entries";
 import { normalizeLanguage } from "./languages";
 import { videoInfo, type CaptionFiles } from "./youtube";
+import { keep, known } from "./youtubeAnswers";
 
 /** Timed subtitles for a video, fetched once and kept. */
 
@@ -63,21 +64,27 @@ export async function saveTranscript(key: string, language: string, { lines, ori
   return { language, automatic: false, lines, origin, picked, shift: 0 };
 }
 
+/** Not longer, since YouTube takes a while to write one for a new video, and now and then leaves out those it has. */
+const NONE_MS = 3600_000;
+
 export async function youtubeTranscript(videoId: string, language: string): Promise<Transcript | null> {
   if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) throw new InvalidInput("That is not a YouTube video.");
   const key = `youtube:${videoId}:${language}`;
   const saved = await one<Transcript>("SELECT language, automatic, lines, origin, picked, shift FROM transcripts WHERE media_key = $1", [key]);
   if (saved) return saved;
 
+  const none = `no-transcript:${videoId}:${language}`;
+  if (await known(none)) return null;
+  const nothing = async () => { await keep(none, true, Date.now() + NONE_MS); return null; };
   const info = await videoInfo(videoId);
   const track = chooseTrack(info.subtitles ?? {}, info.automatic_captions ?? {}, language);
-  if (!track) return null;
+  if (!track) return nothing();
   const res = await fetch(track.url, { signal: AbortSignal.timeout(20_000) });
   // When it wants fewer requests it can also answer as if all were well, with nothing in the answer.
   const data = res.ok ? ((await res.json().catch(() => null)) as Json3 | null) : null;
   if (!data) throw new InvalidInput("YouTube did not send the transcript. Try again in a few minutes.");
   const lines = readJson3(data);
-  if (lines.length === 0) return null;
+  if (lines.length === 0) return nothing();
   await query("INSERT INTO transcripts (media_key, language, automatic, lines) VALUES ($1, $2, $3, $4) ON CONFLICT (media_key) DO NOTHING", [key, language, track.automatic, JSON.stringify(lines)]);
   return { language, automatic: track.automatic, lines };
 }

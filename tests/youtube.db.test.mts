@@ -1,15 +1,19 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { available, body, finish, serve } from "./helpers.mts";
 
-const { pool, ready } = await import("../lib/db");
+const { pool, query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { youtubePlaylist } = await import("../lib/sources/youtubePlaylist");
 const { TvListener } = await import("../lib/sources/youtubeTv");
-const { lookupVideo } = await import("../lib/youtube");
+const { lookupPlaying, lookupVideo, namedVideo } = await import("../lib/youtube");
+const { forgetOld } = await import("../lib/youtubeAnswers");
+const { youtubeList } = await import("../lib/blocks");
+const { youtubeTranscript } = await import("../lib/transcripts");
+const { prepareSound, soundPlaylist } = await import("../lib/youtubeSound");
 type Connection = import("../lib/sources/types").Connection;
 
 describe("YouTube on a TV", () => {
@@ -34,7 +38,7 @@ describe("YouTube on a TV", () => {
   }
 });
 
-const page = (id: string, seconds: number) => `<script>var ytInitialPlayerResponse = ${JSON.stringify({ videoDetails: { videoId: id, title: `動画 ${id}です`, author: "Ch", lengthSeconds: String(seconds) }, captions: { playerCaptionsTracklistRenderer: { captionTracks: [{ languageCode: "ja", kind: "asr" }] } } })};</script>`;
+const page = (id: string, seconds: number, title = `動画 ${id}です`, heard = ["ja"]) => `<script>var ytInitialPlayerResponse = ${JSON.stringify({ videoDetails: { videoId: id, title, author: "Ch", lengthSeconds: String(seconds) }, captions: { playerCaptionsTracklistRenderer: { captionTracks: heard.map((languageCode) => ({ languageCode, kind: "asr" })) } } })};</script>`;
 const refusing = (status: string, reason: string) => `<script>var ytInitialPlayerResponse = ${JSON.stringify({ playabilityStatus: { status, reason } })};</script>`;
 
 describe("a YouTube playlist", { skip: !available && "no Postgres on localhost:5433" }, () => {
@@ -59,7 +63,15 @@ describe("a YouTube playlist", { skip: !available && "no Postgres on localhost:5
     await finish(() => pool().end());
   });
 
-  const holding = (ids: string[]) => writeFile(join(folder, "yt-dlp"), `#!/bin/sh\necho '${JSON.stringify({ title: "List", entries: ids.map((id) => ({ id })) })}'\n`, { mode: 0o755 });
+  const saying = (answer: unknown) => writeFile(join(folder, "yt-dlp"), `#!/bin/sh\necho x >> ${folder}/programs\necho '${JSON.stringify(answer)}'\n`, { mode: 0o755 });
+  const holding = (ids: string[]) => saying({ title: "List", entries: ids.map((id) => ({ id })) });
+  /** How often yt-dlp ran during this. */
+  const programs = async (work: () => Promise<unknown>) => {
+    const count = async () => (await readFile(join(folder, "programs"), "utf8").catch(() => "")).length / 2;
+    const before = await count();
+    await work();
+    return (await count()) - before;
+  };
   const following = (list: string): Connection => ({ id: `c-${list}`, user_id: userId, type: "youtube-playlist", name: "List", config: { url: `https://www.youtube.com/playlist?list=PL${list.repeat(16)}` }, secret: "", state: {}, allow_private: false });
   const look = async (c: Connection) => {
     const { entries = [], state } = await youtubePlaylist.poll(c, context);
@@ -127,5 +139,82 @@ describe("a YouTube playlist", { skip: !available && "no Postgres on localhost:5
     asked = 0;
     for (let i = 0; i < 3; i++) assert.equal(await lookupVideo(video(1, "f")), null);
     assert.equal(asked, 1);
+  });
+
+  it("keeps what YouTube said about a video for as long as it stays true", async () => {
+    const days = async (n: number) => Number((await query<{ days: number }>("SELECT extract(epoch FROM until - now()) / 86400 AS days FROM youtube_answers WHERE key = $1", [`video:${video(n, "h")}`]))[0]?.days).toFixed(2);
+    answer = (id) => new Response(page(id, id === video(3, "h") ? 0 : 600, "A title", id === video(2, "h") ? [] : ["ja"]));
+    asked = 0;
+    for (let i = 0; i < 3; i++) for (const n of [1, 2, 3]) assert.equal((await lookupVideo(video(n, "h")))?.title, "A title");
+    assert.equal(asked, 3);
+    assert.deepEqual([await days(1), await days(2), await days(3)], ["30.00", "1.00", "0.01"]);
+
+    await query("UPDATE youtube_answers SET until = now() WHERE key = $1", [`video:${video(1, "h")}`]);
+    await forgetOld();
+    answer = (id) => new Response(page(id, 600, "Another title"));
+    assert.deepEqual([(await lookupVideo(video(1, "h")))?.title, (await lookupVideo(video(2, "h")))?.title], ["Another title", "A title"]);
+    // Two pages at once are one question.
+    asked = 0;
+    await Promise.all([lookupVideo(video(4, "h")), lookupVideo(video(4, "h"))]);
+    assert.equal(asked, 1);
+  });
+
+  it("still answers with a title the database refuses", async () => {
+    const { warn } = console;
+    console.warn = () => {};
+    answer = (id) => new Response(page(id, 600, "cut \ud83d"));
+    assert.equal((await lookupVideo(video(1, "i")))?.seconds, 600);
+    console.warn = warn;
+  });
+
+  it("leaves YouTube alone for a while when it refuses to talk about a video that plays, but not when somebody opens it", async () => {
+    answer = () => new Response("", { status: 429 });
+    asked = 0;
+    for (let i = 0; i < 3; i++) await assert.rejects(lookupPlaying(video(1, "j")), /YouTube/);
+    assert.equal(asked, 1);
+    await assert.rejects(lookupVideo(video(1, "j")), /YouTube/);
+    assert.equal(asked, 2);
+    answer = () => Response.json({ title: "Named", author_name: "Ch" });
+    for (let i = 0; i < 3; i++) assert.equal((await namedVideo(video(1, "j")))?.title, "Named");
+    assert.equal(asked, 3);
+    answer = (id) => new Response(page(id, 600));
+    await lookupVideo(video(1, "j"));
+    assert.equal((await lookupPlaying(video(1, "j")))?.seconds, 600);
+  });
+
+  it("shows a playlist from what following it found, and follows it with a new look each time", async () => {
+    const c = following("m"), id = `PL${"m".repeat(16)}`;
+    const shown = async () => (await youtubeList(id)).videos.map((v) => v.id);
+    await holding([video(1, "m")]);
+    assert.equal(await programs(() => look(c)), 1);
+    assert.equal(await programs(async () => { for (let i = 0; i < 3; i++) assert.deepEqual(await shown(), [video(1, "m")]); }), 0);
+    await holding([video(1, "m"), video(2, "m")]);
+    answer = (v) => new Response(page(v, 600));
+    assert.equal(await programs(async () => assert.deepEqual(await look(c), [video(2, "m")])), 1);
+    assert.deepEqual(await shown(), [video(1, "m"), video(2, "m")]);
+    await query("UPDATE youtube_answers SET asked_at = asked_at - interval '16 minutes' WHERE key LIKE 'playlist:%'");
+    await holding([video(3, "m")]);
+    assert.equal(await programs(async () => { for (let i = 0; i < 3; i++) assert.deepEqual(await shown(), [video(3, "m")]); }), 1);
+  });
+
+  it("does not look for a transcript again right after there was none", async () => {
+    await saying({ subtitles: {} });
+    const look = () => youtubeTranscript(video(1, "n"), "ja");
+    assert.equal(await programs(async () => { for (let i = 0; i < 3; i++) assert.equal(await look(), null); }), 1);
+    assert.equal((await query("SELECT 1 FROM youtube_answers WHERE key = $1 AND until < now() + interval '61 minutes'", [`no-transcript:${video(1, "n")}:ja`])).length, 1);
+  });
+
+  it("has the sound of a video at hand after a restart", async () => {
+    process.env.EXPERIMENTAL_YOUTUBE_BACKGROUND = "true";
+    try {
+      const sound = { head: 10, pieces: [{ offset: 10, size: 5, seconds: 10 }, { offset: 15, size: 5, seconds: 4 }], url: "https://sound.test/", headers: {}, until: Date.now() + 3600_000 };
+      await query("INSERT INTO youtube_answers (key, answer, until) VALUES ($1, $2, now() + interval '1 hour')", [`sound:${video(1, "o")}:ja`, JSON.stringify(sound)]);
+      assert.equal(await programs(async () => {
+        assert.deepEqual(await prepareSound(video(1, "o"), "ja"), { ready: true });
+        assert.match(await (await soundPlaylist(video(1, "o"), "ja", 12)).text(), /TIME-OFFSET=12\.00[\s\S]*#EXTINF:10\.000,[\s\S]*#EXTINF:4\.000,/);
+      }), 0);
+    } finally {
+      delete process.env.EXPERIMENTAL_YOUTUBE_BACKGROUND;
+    }
   });
 });

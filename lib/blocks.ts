@@ -1,7 +1,7 @@
 import { InvalidInput } from "./entries";
 import { openLibrary } from "./media";
 import type { LibraryItem } from "./sources/types";
-import { lookupPlaylist, type Playlist } from "./youtube";
+import { LIST_MS, lookupPlaylist, type Playlist } from "./youtube";
 import { PLAYLIST_ID } from "./youtubeIds";
 
 /**
@@ -59,12 +59,10 @@ export function eachOnce<T>(videos: T[], name: (video: T) => string): T[] {
   return videos.filter((v) => !seen.has(name(v)) && seen.add(name(v)));
 }
 
-export function youtubeList(id: string): Promise<Playlist> {
+export async function youtubeList(id: string): Promise<Playlist> {
   if (!PLAYLIST_ID.test(id)) throw new InvalidInput("That is not a playlist.");
-  return once(id, async () => {
-    const found = await lookupPlaylist(id, MOST);
-    return { ...found, videos: eachOnce(found.videos.filter((v) => !GONE.has(v.title)), (v) => v.id) };
-  });
+  const found = await lookupPlaylist(id, { most: MOST, maxAge: LIST_MS });
+  return { ...found, videos: eachOnce(found.videos.filter((v) => !GONE.has(v.title)), (v) => v.id) };
 }
 
 /** What is in one now. Fails when its platform does not say. */

@@ -25,7 +25,7 @@ export const youtubePlaylist: Source = {
   async poll(c, context) {
     const id = youtubeIds(str(c.config, "url"))?.playlist;
     if (!id) throw new Error("The playlist link is not valid.");
-    const list = await lookupPlaylist(id);
+    const list = await lookupPlaylist(id, { maxAge: 0 });
     // Missing for connections from before it was kept, which have only ever followed one playlist as far as Zuke knows.
     const sameList = c.state.playlist === undefined || c.state.playlist === id;
     const seen = Array.isArray(c.state.seen) && sameList ? new Set(c.state.seen as string[]) : null;

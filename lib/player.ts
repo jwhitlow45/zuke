@@ -4,7 +4,7 @@ import { languageName, normalizeLanguage } from "./languages";
 import { recordPlayback, type Report } from "./media";
 import { explainError } from "./net";
 import { isKept } from "./saved";
-import { lookupVideo, namedVideo, videoUrl, YoutubeRefused, type Video } from "./youtube";
+import { lookupPlaying, lookupVideo, namedVideo, videoUrl, YoutubeRefused, type Video } from "./youtube";
 
 /**
  * Time watched inside Zuke's own player.
@@ -29,22 +29,11 @@ export function readReport(input: Record<string, unknown>): Report {
   return { session, started, seconds: Math.min(Math.max(0, Number(input.seconds) || 0), elapsed + 5) };
 }
 
-/** Videos YouTube would not talk about, and when to ask again. A page reports every few seconds, and asking that often keeps a server turned away. */
-const turnedAway = new Map<string, { video: Video | null; until: number }>();
-const TURNED_AWAY_MS = 5 * 60_000;
-
 /** What is known about a video that plays in Zuke. Its name is enough to count the time by. */
-async function playing(id: string): Promise<Video | null> {
-  for (const [key, { until }] of turnedAway) if (until < Date.now()) turnedAway.delete(key);
-  const known = turnedAway.get(id);
-  if (known) return known.video;
-  return lookupVideo(id).catch(async (err: unknown) => {
-    if (!(err instanceof YoutubeRefused)) throw err;
-    const video = await namedVideo(id);
-    turnedAway.set(id, { video, until: Date.now() + TURNED_AWAY_MS });
-    return video;
-  });
-}
+const playing = (id: string): Promise<Video | null> => lookupPlaying(id).catch((err: unknown) => {
+  if (!(err instanceof YoutubeRefused)) throw err;
+  return namedVideo(id);
+});
 
 /** What a page needs to play a video from YouTube. */
 export type Playable = {

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Playing } from "../live";
 import { normalizeLanguage } from "../languages";
-import { lookupVideo, videoItem } from "../youtube";
+import { lookupPlaying, videoItem } from "../youtube";
 import { str, type Connection, type Source } from "./types";
 
 /**
@@ -64,7 +64,7 @@ export class TvListener {
   async snapshot(): Promise<Playing[]> {
     const id = this.videoId;
     if (!id || this.state === STOPPED) return [];
-    const video = await lookupVideo(id);
+    const video = await lookupPlaying(id);
     if (!video) return [];
     return [{ key: `${id}/${this.subtitles ?? ""}`, playing: this.state === PLAYING, item: videoItem(video, this.subtitles) }];
   }
