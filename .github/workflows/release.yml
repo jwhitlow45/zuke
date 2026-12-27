@@ -75,7 +75,8 @@ jobs:
 
   publish:
     needs: [version, build, desktop]
-    if: ${{ !failure() && !cancelled() && needs.version.outputs.tag }}
+    # GitHub cancels a job when it has no Mac free for 15 minutes, and neither function counts that. Without an installer nothing goes out, and "Re-run failed jobs" finishes the release.
+    if: ${{ !failure() && !cancelled() && needs.desktop.result != 'cancelled' && needs.version.outputs.tag }}
     runs-on: ubuntu-24.04
     # Holds the token for Docker Hub, and lets only main and tags of versions have it.
     environment: dockerhub
