@@ -173,6 +173,7 @@ describe("a YouTube playlist", { skip: !available && "no Postgres on localhost:5
     for (let i = 0; i < 3; i++) await assert.rejects(lookupPlaying(video(1, "j")), /YouTube/);
     assert.equal(asked, 1);
     await assert.rejects(lookupVideo(video(1, "j")), /YouTube/);
+    await assert.rejects(lookupPlaying(video(1, "j")), /YouTube/);
     assert.equal(asked, 2);
     answer = () => Response.json({ title: "Named", author_name: "Ch" });
     for (let i = 0; i < 3; i++) assert.equal((await namedVideo(video(1, "j")))?.title, "Named");

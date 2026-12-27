@@ -157,27 +157,29 @@ async function askAbout(id: string): Promise<Video | null> {
 /** Null when the video is private or was removed. Throws when YouTube did not say. */
 export async function lookupVideo(id: string): Promise<Video | null> {
   if (!VIDEO_ID.test(id)) return null;
-  const video = await ask(`video:${id}`, async () => {
-    const answer = await askAbout(id);
-    return { answer, until: Date.now() + goodFor(answer) };
-  });
-  turnedAway.delete(id);
-  return video;
+  try {
+    const video = await ask(`video:${id}`, async () => {
+      const answer = await askAbout(id);
+      return { answer, until: Date.now() + goodFor(answer) };
+    });
+    turnedAway.delete(id);
+    return video;
+  } catch (err) {
+    if (err instanceof YoutubeRefused) turnedAway.set(id, { refusal: err, until: Date.now() + TURNED_AWAY_MS });
+    throw err;
+  }
 }
 
 /** Videos YouTube would not talk about, and until when to leave it at that. */
 const turnedAway = new Map<string, { refusal: YoutubeRefused; until: number }>();
 const TURNED_AWAY_MS = 5 * MINUTE_MS;
 
-/** The same for a player, which reports every few seconds. Asking that often keeps a server turned away. */
+/** The same without asking again right after a refusal, for a player that reports every few seconds, and for what can go without. Asking that often keeps a server turned away. */
 export async function lookupPlaying(id: string): Promise<Video | null> {
   for (const [key, { until }] of turnedAway) if (until < Date.now()) turnedAway.delete(key);
   const known = turnedAway.get(id);
   if (known) throw known.refusal;
-  return lookupVideo(id).catch((err: unknown) => {
-    if (err instanceof YoutubeRefused) turnedAway.set(id, { refusal: err, until: Date.now() + TURNED_AWAY_MS });
-    throw err;
-  });
+  return lookupVideo(id);
 }
 
 /**

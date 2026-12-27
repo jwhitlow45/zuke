@@ -9,7 +9,7 @@ import { SPOTIFY_MUSIC } from "./places";
 import { jumpTo, playingNow, songLanguage, songOf, SpotifyTrouble, trackById, type Song, type Track } from "./sources/spotify";
 import type { Connection } from "./sources/types";
 import { saveTranscript, youtubeTranscript, type Transcript } from "./transcripts";
-import { lookupVideo } from "./youtube";
+import { lookupPlaying } from "./youtube";
 import { VIDEO_ID } from "./youtubeIds";
 
 /**
@@ -171,7 +171,7 @@ export async function videoTranscript(videoId: string, language: string, others:
 }
 
 async function videoLyrics(videoId: string, language: string): Promise<Transcript | null> {
-  const video = await lookupVideo(videoId);
+  const video = await lookupPlaying(videoId);
   if (!video?.music || !video.seconds) return null;
   const key = lyricsKey({ video: videoId }, language);
   return sought([key], () => findVideoLyrics(video, language), () => key);
