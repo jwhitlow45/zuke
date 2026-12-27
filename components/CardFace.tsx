@@ -2,9 +2,11 @@
 
 import { useEffect, useLayoutEffect, useRef, type MouseEvent } from "react";
 import { answerSounds, type CardSound } from "@/lib/cardAudio";
+import type { CardPitch } from "@/lib/cardPitch";
 import type { ShownCard } from "@/lib/study";
 import { calm } from "./calm";
 import { applyCss, blend, readCard, type FileUrl } from "./cardHtml";
+import { drawPitch } from "./cardPitch";
 import { markWords, showMatch } from "./cardText";
 import { ICON } from "./Icon";
 import { closestOf } from "./Lookup";
@@ -33,6 +35,11 @@ zuke-card[data-side="back"] #qa { -webkit-user-select: text; user-select: text; 
 .zuke-play:active { scale: .9; }
 .zuke-play:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .zuke-play svg { width: 22px; height: 22px; }
+.zuke-pitch { font-size: clamp(20px, .5em, 30px); font-weight: 500; line-height: 1.7; }
+.zuke-of { margin-inline-end: .6em; }
+/* Drawn as backgrounds, which go on in the next row when a long word is broken in two. */
+.zuke-high { padding-top: .2em; background: linear-gradient(var(--accent), var(--accent)) top / 100% max(1.5px, .06em) no-repeat; -webkit-box-decoration-break: slice; box-decoration-break: slice; }
+.zuke-high[data-falls] { background: linear-gradient(var(--accent), var(--accent)) top / 100% max(1.5px, .06em) no-repeat, linear-gradient(var(--accent), var(--accent)) top right / max(1.5px, .06em) .44em no-repeat; }
 zuke-word { cursor: pointer; border-radius: 4px; }
 @media (hover: hover) { zuke-word:not([data-active]):hover { background: var(--accent-wash); } }
 zuke-word[data-active] { background: var(--takuan) !important; color: #16130a !important; }
@@ -75,11 +82,15 @@ const soundOf = (el: Element, file: FileUrl): CardSound => {
   return { url: name ? file(name) : null, say: el.getAttribute("say"), lang: el.getAttribute("lang") ?? "", front: el.hasAttribute("front") };
 };
 
+const letters = (of: Node) => (of.textContent ?? "").replace(/\s+/g, "");
+
 export type Drawn = { lines: { text: string }[] };
 
 /** One side of a card as its deck designed it, closed off so that its styles reach nothing else, and the page's do not reach it. */
-export function CardFace({ card, side, file, segmenter, match, onDrawn, onPlay, onShow, onWord }: {
+export function CardFace({ card, side, pitch, file, segmenter, match, onDrawn, onPlay, onShow, onWord }: {
   card: ShownCard; side: "front" | "back"; file: FileUrl; segmenter: Intl.Segmenter | null;
+  /** The accent of its word, once that is known. It would give an answer away on the front. */
+  pitch: CardPitch | null;
   /** The word that was looked up. */
   match: { line: number; range: [number, number]; looking: boolean } | null;
   /** `lines` is empty where words cannot be looked up: on the front, which would give the answer away, and without a dictionary. */
@@ -90,6 +101,7 @@ export function CardFace({ card, side, file, segmenter, match, onDrawn, onPlay, 
   const recolored = useRecolored();
   const told = useRef({ onDrawn, onPlay });
   told.current = { onDrawn, onPlay };
+  const accent = side === "back" ? pitch : null, before = useRef<ShownCard | null>(null);
 
   useLayoutEffect(() => {
     const el = host.current!, root = el.shadowRoot ?? el.attachShadow({ mode: "open" });
@@ -117,17 +129,20 @@ export function CardFace({ card, side, file, segmenter, match, onDrawn, onPlay, 
     const ahead = side === "front" && card.play === "before" ? answerSounds({ front: filesOn(card.front, file).sounds, back: filesOn(card.back, file).sounds }) : [];
     if (ahead.length) { const line = document.createElement("div"); line.append(playButton(() => told.current.onPlay(ahead))); qa.append(line); }
     blend(body, surface, around.color);
+    if (accent) drawPitch(qa, accent, letters(qa).startsWith(letters(readCard(card.front, file).content)));
     const lines = side === "back" && card.language ? markWords(qa, card.language, segmenter) : [];
     // What was on the front stays where it is, and only the answer under it comes in.
     const answer = side === "back" ? qa.querySelector("hr#answer") : null;
-    if (side === "back" && !calm()) for (let next = answer?.nextElementSibling; next; next = next.nextElementSibling) next.animate({ opacity: [0, 1], translate: ["0 8px", "0 0"] }, { duration: 220, easing: "ease-out" });
+    if (side === "back" && before.current !== card && !calm()) for (let next = answer?.nextElementSibling; next; next = next.nextElementSibling) next.animate({ opacity: [0, 1], translate: ["0 8px", "0 0"] }, { duration: 220, easing: "ease-out" });
+    // An accent that comes late has the answer drawn again, which is no reason for it to come in a second time.
+    before.current = side === "back" ? card : null;
     told.current.onDrawn({ lines });
-  }, [card, side, file, segmenter, recolored]);
+  }, [card, side, accent, file, segmenter, recolored]);
 
   useEffect(() => {
     const body = host.current!.shadowRoot!.querySelector<HTMLElement>("zuke-card");
     if (body) showMatch(body, match?.line ?? null, match?.range ?? null, match?.looking ?? false);
-  }, [match, card, side, recolored]);
+  }, [match, card, side, accent, recolored]);
 
   const tap = (e: MouseEvent) => {
     const path = e.nativeEvent.composedPath().filter((t): t is HTMLElement => t instanceof HTMLElement);

@@ -1,16 +1,20 @@
+import { pitchesOf, type CardPitch } from "./cardPitch";
 import { open } from "./connections";
 import { canDecrypt } from "./crypto";
 import { one, query } from "./db";
+import { pitchIn, pitchMap, type PitchCards } from "./deckPitch";
 import { playMap, playOf, playsWhen, type Play } from "./deckPlay";
+import { dictionaryReady } from "./dictionary";
 import { InvalidInput } from "./entries";
 import { inParts } from "./inParts";
+import { ENOUGH, type WordFields } from "./learned";
 import { isWay, type More, type Wish } from "./more";
 import { explainError } from "./net";
 import { SOURCES } from "./sources";
 import { CATALOG } from "./sources/catalog";
 import { deckLanguage, deckMap } from "./sources/deckLanguages";
 import { keepTime, LONGEST_ANSWER_MS } from "./studyTime";
-import { StudyProblem, type Connection, type Study, type StudyCard, type StudyDeck, type StudyStep, type StudyTurn } from "./sources/types";
+import { StudyProblem, type Connection, type LearnedCard, type Study, type StudyCard, type StudyDeck, type StudyStep, type StudyTurn } from "./sources/types";
 
 /** Answering the cards of connected flash card apps inside Zuke. The apps keep the cards and the answers. Zuke stores neither. */
 
@@ -61,7 +65,8 @@ function languageOf(c: Connection, deck: string, languages: string[]): string | 
   return CATALOG.find((s) => s.type === c.type)?.language ?? deckLanguage({ id: deck }, deckMap(c.config)).language ?? languages[0] ?? null;
 }
 
-export type ShownCard = StudyCard & { language: string | null; play: Play };
+/** `pitch` says whether to ask for the accent of its word: always, or only for a card Zuke made. */
+export type ShownCard = StudyCard & { language: string | null; play: Play; pitch: PitchCards };
 /** `taken` is what the last answer adds to the log, in milliseconds. `playable` is whether Zuke lets people choose when the audio plays. */
 export type ShownTurn = Omit<StudyTurn, "cards" | "given" | "taken"> & { cards: ShownCard[]; taken: number; playable: boolean };
 
@@ -83,10 +88,35 @@ export async function studyTurn(user: Learner, id: string, input: Record<string,
   const step = readStep(input);
   const { connection, study } = await openStudy(user.id, id);
   const languages = user.languages.map((l) => l.language);
-  const { given, ...turn } = await inWords(study.turn(connection, step)), plays = playMap(connection.config);
+  const { given, ...turn } = await inWords(study.turn(connection, step)), plays = playMap(connection.config), pitches = pitchMap(connection.config);
   const spent = Math.min(LONGEST_ANSWER_MS, step.answer?.milliseconds ?? 0);
   if (given && spent) await keepTime(connection.id, { ...given, at: Date.now(), ms: spent });
-  return { ...turn, taken: turn.taken ?? (given || turn.counted ? spent : 0), playable: connection.type === "anki", cards: turn.cards.map((card) => ({ ...card, language: languageOf(connection, card.deck, languages), play: playsWhen(playOf({ id: card.deck }, plays)) })) };
+  return { ...turn, taken: turn.taken ?? (given || turn.counted ? spent : 0), playable: connection.type === "anki", cards: turn.cards.map((card) => {
+    const language = languageOf(connection, card.deck, languages);
+    return { ...card, language, play: playsWhen(playOf({ id: card.deck }, plays)), pitch: study.notes && language === "ja" ? pitchIn({ id: card.deck }, pitches) : "none" };
+  }) };
+}
+
+const MOST_AT_ONCE = 10;
+/** Which field has the word, by connection and kind of card. The worker finds it for decks that count, and the others are looked at here. */
+const wordFields = new Map<string, number>();
+
+/** The accent of the word on each of these cards, asked for beside the cards, so that no answer waits for it. None for a card that shows one already. Of `made`, only cards that Zuke made. */
+export async function studyPitch(userId: string, id: string, all: string[], made: string[]): Promise<Record<string, CardPitch>> {
+  const { connection, study } = await openStudy(userId, id), cards = [...new Set([...all, ...made])].filter((card) => /^\d{1,15}$/.test(card)).slice(0, MOST_AT_ONCE);
+  if (!study.notes || !cards.length || !(await dictionaryReady("ja"))) return {};
+  const notes = [...(await inWords(study.notes.read(connection, cards)))].filter(([card, note]) => !note.pitched && (note.made || all.includes(card)));
+  const learned = (connection.state.wordFields ?? {}) as WordFields, known: WordFields = {}, alike: LearnedCard[] = [];
+  const nameOf = (kind: string) => JSON.stringify([connection.id, kind]);
+  for (const kind of new Set(notes.map(([, note]) => note.kind))) {
+    // The worker looks for dictionary forms only, and finds none on cards with verbs in their polite form.
+    const field = wordFields.get(nameOf(kind)) ?? (learned[kind]! >= 0 ? learned[kind] : undefined);
+    if (field !== undefined) known[`ja/${kind}`] = field;
+    else alike.push(...(await inWords(study.notes.alike(connection, kind))));
+  }
+  const found = await pitchesOf([...alike.map((note, i) => ({ ...note, card: `alike ${i}` })), ...notes.map(([card, note]) => ({ ...note, card }))], known);
+  for (const kind of new Set(alike.map((note) => note.kind))) if (alike.filter((note) => note.kind === kind).length >= ENOUGH) wordFields.set(nameOf(kind), known[`ja/${kind}`]!);
+  return Object.fromEntries([...found].filter(([card]) => !card.startsWith("alike")));
 }
 
 /** `app` is what the app is called, whatever name somebody gave the connection. */

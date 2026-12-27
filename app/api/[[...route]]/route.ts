@@ -8,7 +8,7 @@ import { addText, openPicture, receiveBook, removeFiles, unpackBook } from "@/li
 import { booksOf, deleteBook, openChapter, placeIn, printedIn, recordReading, setBookLanguage } from "@/lib/books";
 import { recordBrowsing } from "@/lib/browser";
 import { removeVoices, setVoices, voiceStateFor } from "@/lib/cardRecordings";
-import { setDeckAudio, setDeckPlay } from "@/lib/deckAudio";
+import { setDeckAudio, setDeckPitch, setDeckPlay } from "@/lib/deckAudio";
 import { ankiFile } from "@/lib/cards";
 import { isRange } from "@/lib/categories";
 import { beginSignIn, createConnection, deleteConnection, finishSignIn, forgetTranscripts, listConnections, testConnection, updateConnection } from "@/lib/connections";
@@ -38,7 +38,7 @@ import { finishSso, linkIdentity, readFlow, signInWithIdentity, SsoFailed, ssoCo
 import { isLook } from "@/lib/themes";
 import { isVessel } from "@/lib/vessels";
 import { PLAYED, seriesUsed, setCounting } from "@/lib/stats";
-import { studyBegin, studyDue, studyFile, studyMore, studyOver, studyTurn } from "@/lib/study";
+import { studyBegin, studyDue, studyFile, studyMore, studyOver, studyPitch, studyTurn } from "@/lib/study";
 import { isTimezone, zonedTime } from "@/lib/time";
 import { furiganaOf } from "@/lib/furigana";
 import { whereSaid } from "@/lib/said";
@@ -323,7 +323,7 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       return json({ id: saved, audio: canCut(body.heard_at) }, 201);
     }
     case "decks": {
-      const work = { create: createDeck, rename: renameDeck, remove: removeDeck, audio: setDeckAudio, play: setDeckPlay, voices: setVoices, "remove-voices": removeVoices }[action ?? ""];
+      const work = { create: createDeck, rename: renameDeck, remove: removeDeck, audio: setDeckAudio, play: setDeckPlay, pitch: setDeckPitch, voices: setVoices, "remove-voices": removeVoices }[action ?? ""];
       if (!id || !work) return notFound();
       await fromOutside(work(user, id, body));
       return ok();
@@ -658,6 +658,7 @@ export async function GET(req: NextRequest, { params }: Context) {
         if (!route[1]) return notFound();
         if (!route[2]) return json(await studyDue(user.id, route[1]));
         if (route[2] === "more") return json(await studyMore(user.id, route[1], search.get("deck") ?? ""));
+        if (route[2] === "pitch") return json(await studyPitch(user.id, route[1], ...(["all", "made"].map((key) => (search.get(key) ?? "").split(",")) as [string[], string[]])));
         return (route[2] === "file" && (await studyFile(user.id, route[1], search.get("name") ?? "", req))) || notFound();
       case "series":
         return json(await seriesUsed(user.id));

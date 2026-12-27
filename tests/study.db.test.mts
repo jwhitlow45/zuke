@@ -54,7 +54,7 @@ describe("study apps", { skip: !available && "no Postgres on localhost:5433" }, 
       res.end(JSON.stringify({ result, error: null }));
     });
     // Quiet counts as nothing, and still has a choice of its own to keep.
-    const id = await connect("anki", { url, decks: { Japanese: "ja", "Japanese::Verbs": "ja", Songs: "ja" }, play: { Japanese: "before", Quiet: "after" } });
+    const id = await connect("anki", { url, decks: { Japanese: "ja", "Japanese::Verbs": "ja", Songs: "ja" }, play: { Japanese: "before", Quiet: "after" }, pitch: { Quiet: "all" } });
     const logged = async () => (await query<{ series: string; seconds: number }>("SELECT series, sum(seconds)::int AS seconds FROM entries WHERE connection_id = $1 GROUP BY 1 ORDER BY series COLLATE \"C\"", [id])).map((r) => [r.series, r.seconds]);
     await look(anki, id);
     assert.deepEqual(await logged(), [["Japanese", 90], ["Japanese::Verbs", 5], ["Songs", 9]]);
@@ -68,8 +68,8 @@ describe("study apps", { skip: !available && "no Postgres on localhost:5433" }, 
     decks["日本語"]!.reviews.push([Date.now() - 1000, 10_000]);
     await look(anki, id);
     assert.deepEqual(await logged(), [["動詞", 5], ["日本語", 100]]);
-    const [{ config }] = await query<{ config: { decks: object; play: object } }>("SELECT config FROM connections WHERE id = $1", [id]) as [{ config: { decks: object; play: object } }];
-    assert.deepEqual([config.decks, config.play], [{ 日本語: "ja", 動詞: "ja", 歌: "ja" }, { 日本語: "before", 静か: "after" }]);
+    const [{ config }] = await query<{ config: Record<string, object> }>("SELECT config FROM connections WHERE id = $1", [id]) as [{ config: Record<string, object> }];
+    assert.deepEqual([config.decks, config.play, config.pitch], [{ 日本語: "ja", 動詞: "ja", 歌: "ja" }, { 日本語: "before", 静か: "after" }, { 静か: "all" }]);
   });
 
   it("counts the reviews of a custom study session once, for the decks the cards are from", async () => {

@@ -5,6 +5,7 @@ Zuke sends the words you save to Anki, jpdb, or Mochi, and shows the cards of An
 - [Studying inside Zuke](#studying-inside-zuke)
 - [Anki without a computer](#anki-without-a-computer)
 - [Audio on cards](#audio-on-cards)
+- [Pitch accent](#pitch-accent)
 
 ## Studying inside Zuke
 
@@ -89,3 +90,11 @@ No recording is better than a wrong one. A card whose word can be read in more t
 In Anki, only the text of one field changes: an empty field for the audio of the word, or the end of a field that is shown with the answer and never with the question. Fields, note types, and cards that have a recording already stay as they are. Anki has to be open. Turned off, a deck keeps its recordings, and the trash can beside their number takes exactly those off again.
 
 The recordings are cut to the word and made equally loud. Those from Commons are free to share, most of them under a license that asks for credit. So each file names whoever made it, the license, its page on Commons, and that it was changed, in the tags of the MP3. That goes along when you share a deck. Keep it there.
+
+## Pitch accent
+
+The answer of a Japanese card in Anki can show the Tokyo pitch accent of its word: a line over the kana that are high, with a hook where the pitch falls. It is drawn over the reading of the card, or on a line under the word when the card has no reading that stands by itself.
+
+Cards made by Zuke show it from the start. For all other cards it is off until you turn it on, deck by deck, under "Pitch accent" in Settings, Words and decks. A deck that holds both kinds has a third choice, only Zuke's cards. Decks inside follow the deck around them until you change them.
+
+Zuke draws it while you study here and writes nothing to Anki. The accents are the same as in the dictionary. A card has none when its deck shows an accent already, and when it is not certain which word or which accent is right. Of the 1,501 words in Kaishi 1.5k, 1,237 have one, and 1,224 of those are the same as in the deck itself.

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import type { ConnectionView } from "@/lib/connections";
 import type { DeckView } from "@/lib/decks";
+import { isZukes, PITCH_LABELS, PITCHES, type PitchCards } from "@/lib/deckPitch";
 import { PLAY_LABELS, PLAYS, playsWhen, type Play } from "@/lib/deckPlay";
 import { branches, leafOf, type Branch } from "@/lib/deckTree";
 import { total } from "@/lib/due";
@@ -134,6 +135,24 @@ function PlayAudio({ play, onChange }: { play: NonNullable<DeckView["play"]>; on
   );
 }
 
+/** Which cards show how the voice moves through their word. A deck with cards of both kinds has more than on and off. */
+function PitchAccent({ deck, cards, onChange }: { deck: DeckView; cards: PitchCards; onChange: (cards: PitchCards) => Promise<void> }) {
+  const { busy, error, run } = useAction();
+  const [turned, setTurned] = useState<boolean | null>(null);
+  const own = isZukes(deck.name), on = own ? "zuke" : "all", off = own ? "none" : "zuke";
+  const turn = async (to: boolean) => { setTurned(to); await run(() => onChange(to ? on : off)); setTurned(null); };
+  return (
+    <div style={{ marginBlock: 0 }}>
+      {!own && (deck.saved || deck.words > 0) ? (
+        <Pick label="Pitch accent" value={PITCH_LABELS[cards]}>
+          <select disabled={busy} value={cards} onChange={(e) => { const to = e.target.value as PitchCards; void run(() => onChange(to)); }}>{PITCHES.map((p) => <option key={p} value={p}>{PITCH_LABELS[p]}</option>)}</select>
+        </Pick>
+      ) : <label className="panel-line"><span style={{ flex: "0 1 auto" }}>Pitch accent</span><input type="checkbox" role="switch" className="switch" checked={turned ?? (cards === "all" || cards === on)} disabled={turned !== null} onChange={(e) => void turn(e.target.checked)} /></label>}
+      {error && <Notice tone="error">{error}</Notice>}
+    </div>
+  );
+}
+
 function Row({ connection: c, deck, branch, inside, languages, voices, onChange, onVoices }: {
   connection: ConnectionView; deck: DeckView; branch: Branch; inside: number; languages: string[]; voices: VoiceView | null; onChange: Change; onVoices: (action: string, body: object) => Promise<void>;
 }) {
@@ -201,6 +220,7 @@ function Row({ connection: c, deck, branch, inside, languages, voices, onChange,
             )}
             {deck.words > 0 && <Link className="panel-line" href={wordsIn(c, deck)}><span>Saved words</span><span className="picked">{deck.words.toLocaleString("en")}<Icon d={ICON.forward} size={16} weight={2.4} /></span></Link>}
             {deck.play && <PlayAudio play={deck.play} onChange={(when) => onChange(`decks/${c.id}/play`, { deck: deck.id, when })} />}
+            {deck.pitch && <PitchAccent deck={deck} cards={deck.pitch} onChange={(cards) => onChange(`decks/${c.id}/pitch`, { deck: deck.id, cards })} />}
             {deck.audio !== null && <VideoAudio on={deck.audio} onChange={(on) => onChange(`decks/${c.id}/audio`, { deck: deck.id, on })} />}
             {voices && <Voices deck={deck} voices={voices} onChange={(action, body) => onVoices(action, { deck: deck.id, ...body })} />}
             {!deck.builtIn && (

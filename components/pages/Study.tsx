@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { playsAgain, playsAlone } from "@/lib/cardAudio";
+import type { CardPitch } from "@/lib/cardPitch";
 import { PLAY_LABELS, PLAYS, playOf, type Play } from "@/lib/deckPlay";
 import { KINDS, total } from "@/lib/due";
 import { duration, plural, together } from "@/lib/format";
@@ -190,6 +191,19 @@ export function Study({ connection, deck }: { connection: string; deck: string }
       }
     }
   }, [turn, file]);
+  /** The accents of words on cards, by card. */
+  const [pitches, setPitches] = useState<Record<string, CardPitch>>({});
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    const open = (turn?.cards ?? []).filter((c) => c.pitch !== "none" && !asked.current.has(c.id)), ids = (of: string) => open.filter((c) => c.pitch === of).map((c) => c.id).join();
+    if (!open.length) return;
+    for (const { id } of open) asked.current.add(id);
+    api<Record<string, CardPitch>>(`study/${connection}/pitch?${new URLSearchParams({ all: ids("all"), made: ids("zuke") })}`).then(
+      (found) => setPitches((had) => ({ ...had, ...found })),
+      // A card is complete without. It is asked for again when it comes back.
+      () => { for (const { id } of open) asked.current.delete(id); },
+    );
+  }, [turn, connection]);
   const sounds = useMemo(() => (card ? { front: filesOn(card.front, file).sounds, back: filesOn(card.back, file).sounds } : { front: [], back: [] }), [card, file]);
   useEffect(() => {
     const now = card && playsAlone(side, card, sounds);
@@ -316,7 +330,7 @@ export function Study({ connection, deck }: { connection: string; deck: string }
         <>
           <div className="study-pile" data-more={left > 1 || undefined}>
             <section ref={box} className="study-card" tabIndex={-1} aria-label={side === "front" ? "Question" : "Answer"} data-side={side}>
-              <CardFace card={card} side={side} file={file} segmenter={segmenter} match={match} onDrawn={setDrawn} onPlay={(s) => { allowSounds(); void player.current?.play(s); }} onShow={show} onWord={(line, index) => { if (canLookUp && card.language) pick(line, index); }} />
+              <CardFace card={card} side={side} pitch={pitches[card.id] ?? null} file={file} segmenter={segmenter} match={match} onDrawn={setDrawn} onPlay={(s) => { allowSounds(); void player.current?.play(s); }} onShow={show} onWord={(line, index) => { if (canLookUp && card.language) pick(line, index); }} />
             </section>
           </div>
           <div className="study-bar">

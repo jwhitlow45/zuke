@@ -9,9 +9,9 @@ import type { CardText, Connection, Deck, Voices } from "./types";
  * place for sound is left as it is.
  */
 
-type Note = { noteId?: number; modelName: string; fields: Record<string, { value: string; order: number }>; cards?: number[] };
+export type Note = { noteId?: number; modelName: string; fields: Record<string, { value: string; order: number }>; cards?: number[] };
 export type Templates = Record<string, { Front: string; Back: string }>;
-type Call = <T>(c: Connection, action: string, params?: Record<string, unknown>) => Promise<T>;
+export type Call = <T>(c: Connection, action: string, params?: Record<string, unknown>) => Promise<T>;
 
 const OURS = /\[sound:zuke-said-[0-9a-f]+\.mp3\]/;
 /** With the space that was put before it. */
@@ -21,7 +21,7 @@ const SENTENCE_FILE = /\[sound:zuke-[0-9a-f]{8}-[0-9a-f-]{27}\.mp3\]/g;
 const SENTENCE_FIELD = /sentence|context|example/i;
 
 /** The value of each field in order, and which has which name. */
-const inOrder = (note: Note) => Object.entries(note.fields).sort((a, b) => a[1].order - b[1].order).map(([name, { value }]) => ({ name, value }));
+export const inOrder = (note: Note) => Object.entries(note.fields).sort((a, b) => a[1].order - b[1].order).map(([name, { value }]) => ({ name, value }));
 
 function readNote(note: Note): CardText {
   const fields = inOrder(note);
@@ -38,7 +38,7 @@ const FIELD = /\{\{([^{}]*)\}\}/g;
 const mentioned = (template: string) => new Set([...template.matchAll(FIELD)].map((m) => m[1]!.replace(/^[#^/]/, "").split(":").at(-1)!.trim()));
 
 /** The fields an answer shows as they are, once `filled` is no longer empty. */
-function shown(back: string, values: Map<string, string>, filled: string): Set<string> {
+export function shown(back: string, values: Map<string, string>, filled: string): Set<string> {
   // Text inside of a tag or a script is not text on the card.
   const text = withoutTags(cut(cut(cut(back, /<!--/, /-->/), /<script\b/, /<\/script>/), /<style\b/, /<\/style>/));
   const isFilled = (name: string) => name === filled || Boolean(withoutTags((values.get(name) ?? "").replaceAll("<img", "img")).replace(/&nbsp;/g, "").trim());

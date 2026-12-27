@@ -291,6 +291,22 @@ export type Study = {
   begin(connection: Connection, deck: string, wish: Wish): Promise<string>;
   /** A picture, sound, or font of the cards, by the name they give it. */
   file(connection: Connection, name: string, had: string | null): Promise<StudyFile>;
+  /** For apps whose cards Zuke can add something to while it shows them. */
+  notes?: StudyNotes;
+};
+
+/** What is on a card that is being studied, apart from how its deck shows it. */
+export type StudyNote = LearnedCard & {
+  /** Zuke made it. */
+  made: boolean;
+  /** The card shows a pitch accent already. */
+  pitched: boolean;
+};
+export type StudyNotes = {
+  /** By the id of the card. One that is gone is left out. */
+  read(connection: Connection, cards: string[]): Promise<Map<string, StudyNote>>;
+  /** Some others of the same kind, which say in which field the word is. */
+  alike(connection: Connection, kind: string): Promise<LearnedCard[]>;
 };
 
 /** For apps that say what is due but take no answers from others. `open` is the address where the cards are answered. */

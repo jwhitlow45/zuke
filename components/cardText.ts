@@ -9,11 +9,12 @@ const NOT_READ = "rt, rp, a, summary, button, audio, video, svg";
 const INLINE = /^(inline|ruby|contents|none)/;
 
 type Piece = { node: Text; from: number };
+export type Line = { text: string; block: Element; pieces: Piece[] };
 
-/** Wraps every word and gives back the lines they are in. A line ends where a block or a line break does, whatever tags are in it. */
-export function markWords(body: HTMLElement, language: string, segmenter: Intl.Segmenter | null): { text: string }[] {
-  const lines: { text: string; pieces: Piece[] }[] = [];
-  let open: { block: Element; line: (typeof lines)[number] } | null = null;
+/** The lines of text on a card. One ends where a block or a line break does, whatever tags are in it. */
+export function linesOf(body: HTMLElement): Line[] {
+  const lines: Line[] = [];
+  let open: Line | null = null;
   const blockOf = (node: Node): Element => {
     let el = node.parentElement!;
     while (el !== body && INLINE.test(getComputedStyle(el).display)) el = el.parentElement!;
@@ -24,12 +25,17 @@ export function markWords(body: HTMLElement, language: string, segmenter: Intl.S
     if (node instanceof Element) { if (node.localName === "br") open = null; continue; }
     const text = node as Text, block = blockOf(text);
     if (text.parentElement!.closest(NOT_READ)) continue;
-    if (!open || open.block !== block) { const line = { text: "", pieces: [] as Piece[] }; lines.push(line); open = { block, line }; }
-    open.line.pieces.push({ node: text, from: open.line.text.length });
+    if (!open || open.block !== block) lines.push(open = { text: "", block, pieces: [] });
+    open.pieces.push({ node: text, from: open.text.length });
     // One space for each, so that places in the line stay what they are.
-    open.line.text += text.data.replace(/\s/g, " ");
+    open.text += text.data.replace(/\s/g, " ");
   }
-  const spoken = lines.filter((l) => l.text.trim());
+  return lines.filter((l) => l.text.trim());
+}
+
+/** Wraps every word and gives back the lines they are in. */
+export function markWords(body: HTMLElement, language: string, segmenter: Intl.Segmenter | null): { text: string }[] {
+  const spoken = linesOf(body);
   spoken.forEach((line, number) => {
     const words = splitWords(line.text, language, segmenter).filter((p) => p.isWord);
     for (const { node, from } of line.pieces) {

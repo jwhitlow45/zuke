@@ -1,3 +1,4 @@
+import { pitchMap } from "../deckPitch";
 import { playMap } from "../deckPlay";
 import type { NewEntry } from "../entries";
 import { plural } from "../format";
@@ -6,6 +7,7 @@ import { dayStart, localDay } from "../time";
 import { cardFields, escapeHtml, played, saysOnly, sentenceHtml, swapAudio, type CardField, type SavedWord } from "../cards";
 import { formHtml, hasForm, withoutForm } from "../wordForm";
 import { ankiStudy, findAnkiServer } from "./ankiServer";
+import { ankiNotes } from "./ankiNotes";
 import { ankiVoices, placeForText, type Templates } from "./ankiVoices";
 import { deckMap, isInside } from "./deckLanguages";
 import { AUTOMATIC, join, str, WordRefused, type Connection, type DeckShelf, type LearnedCard, type PollResult, type Source } from "./types";
@@ -172,7 +174,7 @@ async function notesFor(c: Connection, noteType: string, word: string): Promise<
 export const anki: Source = {
   intervalSeconds: 300,
   decks: shelf,
-  study: ankiStudy,
+  study: { ...ankiStudy, notes: ankiNotes(call, (noteType) => `"note:${exactly(noteType)}"`, NOTE_TYPE) },
   voices: ankiVoices(call, inDeck),
 
   async test(c) {
@@ -187,10 +189,10 @@ export const anki: Source = {
   },
 
   async poll(c, { timezone, dayStartHour }) {
-    const chosen = deckMap(c.config), withPlay = Object.keys(playMap(c.config));
-    if (Object.keys(chosen).length + withPlay.length === 0) return { state: { synced: [], ids: {}, ankiweb: await findAnkiServer(c) } };
+    const chosen = deckMap(c.config), shown = [...Object.keys(playMap(c.config)), ...Object.keys(pitchMap(c.config))];
+    if (Object.keys(chosen).length + shown.length === 0) return { state: { synced: [], ids: {}, ankiweb: await findAnkiServer(c) } };
     const ids = await call<Record<string, number>>(c, "deckNamesAndIds");
-    const renamed = renamedDecks(c, [...new Set([...Object.keys(chosen), ...withPlay])], ids);
+    const renamed = renamedDecks(c, [...new Set([...Object.keys(chosen), ...shown])], ids);
     if (renamed.length) return { renamed };
     const sessions = await sessionDecks(c, Object.keys(ids)), all = Object.keys(ids).filter((d) => !sessions.includes(d));
     const present = Object.keys(chosen).filter((d) => all.includes(d));
@@ -245,7 +247,7 @@ export const anki: Source = {
       // Anki forgets the reviews of a deleted card. The time was still spent.
       return { entry, onDuplicate: (t.first < removed || twice.length > 0) && !isMoved(t.deck) ? "grow" : "set" };
     });
-    return { entries, gone: [...elsewhere].filter((key) => !totals.has(key)).map((key) => `anki:${c.id}:${key}`), state: { ankiweb: await findAnkiServer(c), synced: present, ids: { ...(c.state.ids as Record<string, number> | undefined), ...Object.fromEntries([...present, ...withPlay.filter((d) => d in ids)].map((d) => [d, ids[d]!])) } } };
+    return { entries, gone: [...elsewhere].filter((key) => !totals.has(key)).map((key) => `anki:${c.id}:${key}`), state: { ankiweb: await findAnkiServer(c), synced: present, ids: { ...(c.state.ids as Record<string, number> | undefined), ...Object.fromEntries([...present, ...shown.filter((d) => d in ids)].map((d) => [d, ids[d]!])) } } };
   },
 
   async learned(c, languages, had) {

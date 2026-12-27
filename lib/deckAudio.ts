@@ -1,5 +1,6 @@
 import { loadConnection } from "./connections";
 import { query, transaction } from "./db";
+import { isPitch, pitchIn, pitchMap } from "./deckPitch";
 import { isPlay, playMap, playOf, playsWhen } from "./deckPlay";
 import { InvalidInput } from "./entries";
 import { SOURCES } from "./sources";
@@ -8,12 +9,12 @@ import { isInside } from "./sources/deckLanguages";
 import type { Connection, Deck } from "./sources/types";
 import { isWanted } from "./voiceCounts";
 
-/** Which decks get cards that play the sentence out of its video. All of them, until somebody turns one off. */
+/** What is chosen for single decks: which of them get cards that play the sentence out of its video, and how Zuke shows the cards that are in them. */
 
 type Actor = { id: string; is_admin: boolean };
 type Choices = Record<string, boolean>;
 
-/** The apps whose cards can play something Zuke gives them. */
+/** The apps whose cards can play something Zuke gives them. They all do, until somebody turns a deck off. */
 export const WITH_AUDIO = Object.entries(SOURCES).filter(([, s]) => s.changeAudio).map(([type]) => type);
 
 const keyed = (d: Pick<Deck, "id" | "name" | "key">) => ({ name: d.name, key: d.key ?? d.id });
@@ -65,5 +66,20 @@ export async function setDeckPlay(actor: Actor, id: string, input: { deck?: unkn
   await query(
     "UPDATE connections SET config = config || jsonb_build_object('play', (COALESCE(config->'play', '{}') - $2::text[]) || $3::jsonb) WHERE id = $1",
     [connection.id, dropped, JSON.stringify(follows ? {} : { [deck]: when })],
+  );
+}
+
+/** Which cards of a deck show the pitch accent of their word in Zuke, together with everything inside it. */
+export async function setDeckPitch(actor: Actor, id: string, input: { deck?: unknown; cards?: unknown }): Promise<void> {
+  const connection = await loadConnection(actor, id), { deck, cards } = input;
+  if (connection.type !== "anki") throw new InvalidInput("The cards of this app show no pitch accent in\u00a0Zuke.");
+  if (!isPitch(cards)) throw new InvalidInput("Choose which cards show the pitch accent.");
+  if (typeof deck !== "string" || !(await SOURCES.anki!.decks!.list(connection)).some((d) => d.id === deck)) throw new InvalidInput("That deck is no longer there.");
+  const pitches = pitchMap(connection.config), dropped = [deck, ...Object.keys(pitches).filter((d) => isInside(d, deck))];
+  // Nothing to keep where it would be the same anyway.
+  const follows = pitchIn({ id: deck }, Object.fromEntries(Object.entries(pitches).filter(([d]) => !dropped.includes(d)))) === cards;
+  await query(
+    "UPDATE connections SET config = config || jsonb_build_object('pitch', (COALESCE(config->'pitch', '{}') - $2::text[]) || $3::jsonb) WHERE id = $1",
+    [connection.id, dropped, JSON.stringify(follows ? {} : { [deck]: cards })],
   );
 }
