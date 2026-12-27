@@ -23,17 +23,24 @@ const RUNS = /[\p{Script=Han}々〆ヶ]+|[^\p{Script=Han}々〆ヶ]+/gu;
 export function spread(surface: string, reading: string, at = 0): Ruby[] {
   const kana = toHiragana(reading);
   if (!KANJI.test(surface) || !kana) return [];
-  const runs = surface.match(RUNS)!;
-  const pattern = runs.map((r) => (KANJI.test(r) ? "(.+?)" : toHiragana(r).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))).join("");
-  const found = new RegExp(`^${pattern}$`).exec(kana);
-  // Read as a whole, such as 五月雨.
-  if (!found) return [[at, surface.length, kana]];
-  let group = 0, i = at;
-  return runs.flatMap((r) => {
-    const from = i;
-    i += r.length;
-    return KANJI.test(r) ? [[from, r.length, found[++group]!] as Ruby] : [];
-  });
+  const found: Ruby[] = [];
+  let i = 0, said = 0, kanji = "";
+  for (const run of surface.match(RUNS)!) {
+    if (KANJI.test(run)) kanji = run;
+    else {
+      // The first place is always right: what comes after can only take more. An expression made of the runs would try every way to divide a long reading.
+      const own = toHiragana(run), last = i + run.length === surface.length;
+      const next = !kanji ? said : last ? kana.length - own.length : kana.indexOf(own, said + 1);
+      // Read as a whole, such as 五月雨.
+      if (next < said + (kanji ? 1 : 0) || !kana.startsWith(own, next)) return [[at, surface.length, kana]];
+      if (kanji) found.push([at + i - kanji.length, kanji.length, kana.slice(said, next)]);
+      said = next + own.length;
+      kanji = "";
+    }
+    i += run.length;
+  }
+  if (kanji ? said === kana.length : said < kana.length) return [[at, surface.length, kana]];
+  return kanji ? [...found, [at + i - kanji.length, kanji.length, kana.slice(said)]] : found;
 }
 
 // ------------------------------------------------------------------- numbers

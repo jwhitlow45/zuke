@@ -11,7 +11,7 @@ const OURS_ALL = /\n{0,2}!\[\]\(@media\/(zuke[0-9a-f]{12}\.mp3)\)/g;
 function placeFor(template: Template): string | null {
   const sides = (template.content ?? "").split(SIDES), last = sides.pop()!;
   if (!sides.length) return null;
-  const has = (side: string, name: string) => new RegExp(`<<\\s*(?:[^>]*[\\s:#^/])?${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*>>`).test(side);
+  const has = (side: string, name: string) => new RegExp(`<<\\s*(?:[^<>]*[\\s:#^/])?${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*>>`).test(side);
   const free = byPos(template).filter((f) => f.name && (!f.type || f.type === "text") && has(last, f.name) && !sides.some((s) => has(s, f.name!)));
   return (free.find((f) => /reading|kana|pinyin|pronunciation/i.test(f.name!)) ?? free.find((f) => /meaning|definition|translation|english|back|answer/i.test(f.name!)) ?? free.find((f) => !/sentence|example|context|source|image|picture/i.test(f.name!)))?.id ?? null;
 }

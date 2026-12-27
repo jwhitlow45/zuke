@@ -15,13 +15,15 @@ export type Card = {
 export type Template = { content?: string; fields?: Record<string, { id: string; name?: string; type?: string | null; pos?: string }> };
 
 export const OURS = /!\[\]\(@media\/(zuke[0-9a-f]{12}\.mp3)\)/;
-const SOUND = /@media\/[^)\s]+\.(mp3|m4a|aac|wav|ogg|oga|opus|flac|webm)\b|<audio\b/i;
+const SOUND = /@media\/[^)\s/]+\.(mp3|m4a|aac|wav|ogg|oga|opus|flac|webm)\b|<audio\b/i;
 /** The sentence on a card that Zuke made for a saved word. */
 const SENTENCE_FILE = /@media\/[0-9a-f]{16}\.mp3/g;
 
-export const SIDES = /\n\s*---+\s*\n/;
+export const SIDES = /\n[^\S\n]*---+[^\S\n]*\n/;
+/** Looks no further than the last bracket that closes, or each link that does not would be followed to the end of the text. */
+const links = (text: string, link: RegExp, instead: string) => { const end = text.lastIndexOf(")") + 1; return text.slice(0, end).replace(link, instead) + text.slice(end); };
 /** What Markdown says, one line for each of its own. */
-const plain = (text: string) => text.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s*(#+|>|[-*+]|\d+\.)\s+/gm, "").replace(/\\([\\`*_{}[\]<>#|])/g, "$1").replace(/[*_`]+/g, "");
+const plain = (text: string) => links(links(text, /!\[[^\][]*\]\([^)]*\)/g, ""), /\[([^\][]*)\]\([^)]*\)/g, "$1").replace(/^[^\S\n]*(#+|>|[-*+]|\d+\.)\s+/gm, "").replace(/\\([\\`*_{}[\]<>#|])/g, "$1").replace(/[*_`]+/g, "");
 
 export const byPos = (t: Template) => Object.values(t.fields ?? {}).sort((a, b) => ((a.pos ?? "") < (b.pos ?? "") ? -1 : 1));
 export const valueOf = (card: Card, id: string) => { const value = card.fields?.[id]?.value; return typeof value === "string" ? value : ""; };

@@ -1,5 +1,6 @@
 import { escapeHtml, type SavedWord } from "./cards";
 import { breakdown, type Breakdown } from "./conjugationForms";
+import { cut } from "./cut";
 import { dictionaryReady, lookupAt, Terms, wordsAt } from "./dictionary";
 import { sameWord } from "./known";
 import { hasDictionary } from "./languages";
@@ -44,10 +45,10 @@ export async function formsOf(words: SavedWord[]): Promise<Map<string, WordForm>
 
 const MARK = "zuke-form";
 /** With no <div> inside, so that the next end of one is its own. */
-const FORM_HTML = new RegExp(`<div class="?${MARK}\\b[\\s\\S]*?</div>`, "g");
+const FORM_HTML = new RegExp(`<div class="?${MARK}\\b`);
 export const hasForm = (html: string) => html.includes(MARK);
 /** What was on the card without it. The words in it are no words of the card. */
-export const withoutForm = (html: string) => html.replace(FORM_HTML, "");
+export const withoutForm = (html: string) => cut(html, FORM_HTML, /<\/div>/);
 
 /** Styled in place, since the note type can be somebody's own. Bold has a color in Zuke's, and the background is to show on light and dark cards. */
 export function formHtml(form: WordForm): string {

@@ -1,4 +1,5 @@
 import { open } from "./connections";
+import { cut, withoutTags } from "./cut";
 import { query, transaction } from "./db";
 import { dictionaryReady, lookupAt } from "./dictionary";
 import { toHiragana } from "./japanese";
@@ -9,15 +10,17 @@ import type { Connection, LearnedCard } from "./sources/types";
 
 const LANGUAGES = ["ja"];
 
+const UNREAD = [[/<rt\b[^<>]*>/, /<\/rt>/], [/<rp\b[^<>]*>/, /<\/rp>/], [/<style\b[^<>]*>/, /<\/style>/], [/<script\b[^<>]*>/, /<\/script>/]] as const;
+
 /** What a field says, without the markup, the furigana in brackets, and notes in parentheses. It can hold a few words, such as 読みます / 読む. */
 export function plainWords(field: string): string[] {
-  return field
-    .replace(/\[sound:[^\]]*\]/g, "").replace(/<(rt|rp|style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, "").replace(/<br\s*\/?>|<\/div>/gi, "\n").replace(/<[^>]*>/g, "")
-    .replace(/&nbsp;|\u3000/g, " ").replace(/&[a-z]+;|&#\d+;/gi, "").normalize("NFKC")
-    .replace(/\[[^\]]*\]|\([^)]*\)|【[^】]*】/g, "").trim()
+  let html = cut(field, /\[sound:/, /\]/);
+  for (const [open, close] of UNREAD) html = cut(html, open, close);
+  const text = withoutTags(html.replace(/<br\s*\/?>|<\/div>/gi, "\n")).replace(/&nbsp;|\u3000/g, " ").replace(/&[a-z]+;|&#\d+;/gi, "").normalize("NFKC");
+  return cut(cut(cut(text, /\[/, /\]/), /\(/, /\)/), /【/, /】/).trim()
     // Anki writes the furigana of a word in the middle of text as " 食[た]べ 物[もの]".
     .replace(/(?<=[\p{Script=Han}\p{Script=Hiragana}]) (?=[\p{Script=Han}])/gu, "")
-    .split(/[\n、,/・;]/).map((word) => word.replace(/^[\s~〜～-]+|[\s~〜～。-]+$/g, "")).filter(Boolean);
+    .split(/[\n、,/・;]/).map((word) => word.replace(/^[\s~〜～-]+/, "").replace(/(?<![\s~〜～。-])[\s~〜～。-]+$/, "")).filter(Boolean);
 }
 
 export const HAN = /\p{Script=Han}/u;

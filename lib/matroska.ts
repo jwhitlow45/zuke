@@ -70,7 +70,7 @@ function* children(buf: Buffer): Generator<{ id: number; data: Buffer; at: numbe
 }
 const child = (buf: Buffer, id: number) => [...children(buf)].find((c) => c.id === id)?.data;
 const number = (data: Buffer | undefined, otherwise = 0) => (data ? data.reduce((n, byte) => n * 256 + byte, 0) : otherwise);
-const string = (data: Buffer | undefined) => data?.toString("utf8").replace(/\0+$/, "") || null;
+const string = (data: Buffer | undefined) => data?.toString("utf8").split("\0", 1)[0] || null;
 
 function readTrack(data: Buffer): Track {
   const compression = [...children(child(data, ID.encodings) ?? Buffer.alloc(0))].map((e) => child(e.data, ID.compression)).find(Boolean);

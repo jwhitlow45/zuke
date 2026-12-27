@@ -204,8 +204,8 @@ function divide({ line, tokens }: Line, number: number, { from, to, titled, spea
   return [...(best.get(to)?.values() ?? [])].sort((a, b) => a.cost - b.cost)[0]?.pieces ?? [];
 }
 
-/** 翔（かける）, and 竈門 炭治郎（かまど たんじろう）. */
-const SPELLED_OUT = /([\p{Script=Han}々〆ノヶケ]+)(?:[ 　]([\p{Script=Han}々〆ノヶケ]+))?[（(《]([\p{Script=Hiragana}\p{Script=Katakana}ー]+)(?:[ 　・]([\p{Script=Hiragana}\p{Script=Katakana}ー]+))?[）)》]/gu;
+/** 翔（かける）, and 竈門 炭治郎（かまど たんじろう）. Only from the first kanji of a row on, or a long row would be tried from each of them. */
+const SPELLED_OUT = /(?<![\p{Script=Han}々〆ノヶケ])([\p{Script=Han}々〆ノヶケ]+)(?:[ 　]([\p{Script=Han}々〆ノヶケ]+))?[（(《]([\p{Script=Hiragana}\p{Script=Katakana}ー]+)(?:[ 　・]([\p{Script=Hiragana}\p{Script=Katakana}ー]+))?[）)》]/gu;
 
 /** Every reading that the text gives itself to one of its spellings. */
 function spelledOut(text: Line[], printed: Printed[], spellings: ReadonlySet<string>): Map<string, string[]> {

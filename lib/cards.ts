@@ -1,3 +1,5 @@
+import { withoutTags } from "./cut";
+
 /** What goes on a flashcard. */
 
 export type SavedWord = {
@@ -59,9 +61,9 @@ export function readAloud(w: Pick<SavedWord, "language" | "word" | "matched" | "
 export const played = (w: Pick<SavedWord, "language" | "word" | "matched" | "sentence">, file: string | null): string =>
   file === null ? readAloud(w) : `${w.sentence && !spoken(w.sentence) ? readAloud(w) : ""}[sound:${file}]`;
 
-const VOICE = /\[anki:tts lang=[^\]]*\]([\s\S]*?)\[\/anki:tts\]/g;
+const VOICE = /\[anki:tts lang=[^\][]*\]((?:(?!\[anki:tts)[\s\S])*?)\[\/anki:tts\]/g;
 /** The words between tags, however Anki's editor wrote them since. */
-export const saysOnly = (html: string) => html.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&").normalize("NFC").replace(/\s+/g, " ").trim();
+export const saysOnly = (html: string) => withoutTags(html).replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&").normalize("NFC").replace(/\s+/g, " ").trim();
 
 /**
  * What to write into which field of an Anki note, so that it plays the sentence

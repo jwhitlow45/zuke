@@ -1,3 +1,4 @@
+import { cut, withoutTags } from "../cut";
 import { withoutForm } from "../wordForm";
 import type { CardText, Connection, Deck, Voices } from "./types";
 
@@ -31,19 +32,33 @@ function readNote(note: Note): CardText {
   };
 }
 
+const FIELD = /\{\{([^{}]*)\}\}/g;
+
 /** Every field a template mentions, also in a condition: filling one that decides whether there is a question would make a new card. */
-const mentioned = (template: string) => new Set([...template.matchAll(/\{\{([^}]*)\}\}/g)].map((m) => m[1]!.replace(/^[#^/]/, "").split(":").at(-1)!.trim()));
+const mentioned = (template: string) => new Set([...template.matchAll(FIELD)].map((m) => m[1]!.replace(/^[#^/]/, "").split(":").at(-1)!.trim()));
 
 /** The fields an answer shows as they are, once `filled` is no longer empty. */
 function shown(back: string, values: Map<string, string>, filled: string): Set<string> {
   // Text inside of a tag or a script is not text on the card.
-  let left = back.replace(/<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1>/gi, "").replace(/<[^>]*>/g, ""), before;
-  do {
-    before = left;
-    left = left.replace(/\{\{([#^])\s*([^}]+?)\s*\}\}((?:(?!\{\{[#^])[\s\S])*?)\{\{\/\s*\2\s*\}\}/g, (_, sign: string, name: string, inside: string) =>
-      (sign === "#") === (name === filled || Boolean(values.get(name)?.replace(/<(?!img)[^>]*>|&nbsp;/g, "").trim())) ? inside : "");
-  } while (left !== before);
-  return new Set([...left.matchAll(/\{\{\s*(?:furigana:)?([^:}#^/][^:}]*?)\s*\}\}/g)].map((m) => m[1]!));
+  const text = withoutTags(cut(cut(cut(back, /<!--/, /-->/), /<script\b/, /<\/script>/), /<style\b/, /<\/style>/));
+  const isFilled = (name: string) => name === filled || Boolean(withoutTags((values.get(name) ?? "").replaceAll("<img", "img")).replace(/&nbsp;/g, "").trim());
+  // The conditions around a field, from the outside in, and how many of them do not hold.
+  const around: { name: string; holds: boolean }[] = [], found = new Set<string>();
+  let hidden = 0;
+  for (const [, inside] of text.matchAll(FIELD)) {
+    const field = inside!.trim(), sign = field[0]!, name = field.slice(1).trim();
+    if (sign === "#" || sign === "^") {
+      const holds = (sign === "#") === isFilled(name);
+      around.push({ name, holds });
+      if (!holds) hidden++;
+    } else if (sign === "/") {
+      if (around.at(-1)?.name === name && !around.pop()!.holds) hidden--;
+    } else if (!hidden && field) {
+      const shown = field.replace(/^furigana:/, "").trim();
+      if (!shown.includes(":")) found.add(shown);
+    }
+  }
+  return found;
 }
 
 const plain = (name: string) => name.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]/g, " ").trim();

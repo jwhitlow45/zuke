@@ -3,6 +3,7 @@ import { keepRecording, youtubeAudio } from "./clips";
 import { FORMS } from "./conjugationForms";
 import { one, query } from "./db";
 import { dictionaryReady, lookupAt, type LookupResult } from "./dictionary";
+import { LIMITS } from "./entries";
 import { sameWord } from "./known";
 import { hasDictionary, languageOfScript } from "./languages";
 import { siteAt } from "./places";
@@ -100,7 +101,7 @@ async function findMoment(wordId: string, seen: unknown): Promise<void> {
 /** A word as the extension sends it. On most sites the name of the page is all it knows about what was watched or read. */
 export function fromPage(input: Record<string, unknown>): Record<string, unknown> {
   const site = siteAt(typeof input.url === "string" ? input.url : null);
-  const page = typeof input.page === "string" ? input.page.trim() : "";
+  const page = typeof input.page === "string" ? input.page.trim().slice(0, LIMITS.title) : "";
   return { ...input, title: input.title ?? (page && (site ? withoutSite(page, site) : page)) };
 }
 

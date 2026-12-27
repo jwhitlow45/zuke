@@ -24,7 +24,7 @@ export function readJson3(data: Json3): Line[] {
   for (const event of data.events ?? []) {
     // Append events only carry the line break of a rolling caption.
     if (!event.segs || event.aAppend) continue;
-    const text = event.segs.map((s) => s.utf8 ?? "").join("").replace(/\s*\n\s*/g, " ").trim();
+    const text = event.segs.map((s) => s.utf8 ?? "").join("").split("\n").map((row) => row.trim()).filter(Boolean).join(" ");
     if (!text) continue;
     const start = (event.tStartMs ?? 0) / 1000;
     lines.push({ start, end: start + (event.dDurationMs ?? 0) / 1000, text });

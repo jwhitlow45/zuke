@@ -1,3 +1,4 @@
+import { cut, withoutTags } from "./cut";
 import { query } from "./db";
 import type { DictionaryData } from "./dictionary";
 import { classMatches, deinflect, toHiragana } from "./japanese";
@@ -74,9 +75,14 @@ export function oneSound(entries: JapaneseEntry[], term: string): boolean {
 
 /** Kana that a card gives as a reading: 食[た]べる, <ruby>, and 今日 (きょう). Plain text loses all of these. */
 function readingsShown(field: string): string[] {
-  const read = field.replace(/<rp\b[^>]*>.*?<\/rp>/gis, "").replace(/<ruby\b[^>]*>(.*?)<\/ruby>/gis, (_, inside: string) => [...inside.matchAll(/<rt\b[^>]*>(.*?)<\/rt>/gis)].map((m) => m[1]).join(""))
-    .replace(/\[sound:[^\]]*\]/g, "").replace(/<br\s*\/?>|<\/div>|<\/p>/gi, "\n").replace(/<[^>]*>/g, "").replace(/&nbsp;|\u3000/g, " ");
-  const over = read.replace(/ ?([\p{Script=Han}々ヶ]+)\[([ぁ-ゖァ-ヺー]+)[^\]]*\]/gu, "$2");
+  const ruby = cut(cut(field, /<rp\b[^<>]*>/, /<\/rp>/), /<ruby\b[^<>]*>/, /<\/ruby>/, (inside) => {
+    const said: string[] = [];
+    cut(inside, /<rt\b[^<>]*>/, /<\/rt>/, (kana) => { said.push(kana); return ""; });
+    return said.join("");
+  });
+  const read = withoutTags(cut(ruby, /\[sound:/, /\]/).replace(/<br\s*\/?>|<\/div>|<\/p>/gi, "\n")).replace(/&nbsp;|\u3000/g, " ");
+  // Looked for from the first kanji and up to the last kana of a row only, or a long row would be tried from each of its letters.
+  const over = read.replace(/ ?(?<![\p{Script=Han}々ヶ])[\p{Script=Han}々ヶ]+\[([ぁ-ゖァ-ヺー]+)(?![ぁ-ゖァ-ヺー])[^\][]*\]/gu, "$1");
   return [...plainWords(over), ...[...read.matchAll(/[(（【[]([ぁ-ゖァ-ヺー]+)[)）】\]]/g)].map((m) => m[1]!)].filter((w) => KANA_ONLY.test(w));
 }
 
@@ -100,7 +106,7 @@ const politeClass = (text: string, term: string) => deinflect(text).filter((c) =
 const allows = (e: JapaneseEntry, text: string, root: Root) =>
   root.suru ? posOf(e).includes("vs") : !root.polite || politeClass(text, root.term).some((c) => classMatches(c, posOf(e)));
 
-const inWords = (text: string) => ` ${text.toLowerCase().replace(/<[^>]*>|&nbsp;/g, " ").replace(/[^\p{L}\p{N}']+/gu, " ")} `;
+const inWords = (text: string) => ` ${withoutTags(text.toLowerCase(), " ").replace(/&nbsp;/g, " ").replace(/[^\p{L}\p{N}']+/gu, " ")} `;
 /** The meaning on a card tells からい from つらい, both 辛い. */
 const means = (e: JapaneseEntry, card: string) => e.data.senses.some((s) => s.glosses.some((g) => {
   const gloss = inWords(g.replace(/\([^)]*\)/g, " ")).trim(), short = gloss.replace(/^to /, "");
@@ -177,9 +183,8 @@ const SAID_TWO_WAYS: Record<string, Set<string>> = Object.fromEntries(Object.ent
   nl: "voorkomen regent appel overweg kantelen bedelen verspringen ondergaan doorlopen overdrijven overkomen beamen",
 }).map(([language, words]) => [language, new Set(words.split(" "))]));
 
-const NO_MARKS = /\s*\([^)]*\)|^-|-$/g;
 /** A reading as it is compared: xíng for "xíng (xing²)". */
-export const plainReading = (reading: string | null) => (reading ?? "").replace(NO_MARKS, "").normalize("NFC").replace(/\s+/g, "").toLowerCase();
+export const plainReading = (reading: string | null) => cut((reading ?? "").replace(/^-|-$/g, ""), /\(/, /\)/).normalize("NFC").replace(/\s+/g, "").toLowerCase();
 
 export type OtherWord = { key: string; word: string; reading: string | null; note: string | null };
 
@@ -217,7 +222,7 @@ function sayOther(card: LearnedCard, text: string, language: string, like: Map<s
   const word = own.has(written) || own.size === 0 ? written : own.size === 1 ? [...own][0]! : null;
   if (!word || SAID_TWO_WAYS[language]?.has(word)) return [];
   const ways = waysToRead(all.filter((w) => w.note !== null || w.word === word));
-  const on = plainReading(card.fields.join(" ").replace(/<[^>]*>|&nbsp;/g, " "));
+  const on = plainReading(withoutTags(card.fields.join(" "), " ").replace(/&nbsp;/g, " "));
   const shown = ways.filter((w) => on.includes(w));
   const reading = ways.length < 2 ? ways[0] : shown.length === 1 ? shown[0] : undefined;
   if (reading === undefined && ways.length) return [];

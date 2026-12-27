@@ -26,7 +26,7 @@ const CARD_SITES: Record<string, { name: string; url: string }> = {
 function reachable(address: string | null | undefined): string | null {
   if (!address || !URL.canParse(address)) return null;
   const url = new URL(address);
-  return url.hostname.includes(".") ? url.href.replace(/\/+$/, "") : null;
+  return url.hostname.includes(".") ? url.href.replace(/(?<!\/)\/+$/, "") : null;
 }
 
 function atSource({ source, library, media_ref, connection: c }: OpenFrom): Opening["site"] {

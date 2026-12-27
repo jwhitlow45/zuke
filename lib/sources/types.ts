@@ -321,4 +321,4 @@ export const str = (config: Record<string, unknown>, key: string): string => {
 };
 
 /** Joins a base address that may or may not end in a slash or carry a path prefix. */
-export const join = (base: string, path: string) => base.replace(/\/+$/, "") + path;
+export const join = (base: string, path: string) => base.replace(/(?<!\/)\/+$/, "") + path;

@@ -1,3 +1,4 @@
+import { withoutTags } from "./cut";
 import { languageName, normalizeLanguage } from "./languages";
 
 /**
@@ -59,9 +60,9 @@ type Page = {
 export type CommonsReply = { error?: { info?: string }; warnings?: Record<string, unknown>; continue?: unknown; query?: { pages?: Page[] } };
 
 const LARGEST = 3 * 1024 * 1024;
-const text = (html: string) => html.replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/\s+/g, " ").trim();
+const text = (html: string) => withoutTags(html).replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/\s+/g, " ").trim();
 /** One line of the form that Lingua Libre fills in on the page of a file. */
-const said = (page: string, name: string) => new RegExp(`^\\s*\\|\\s*${name}\\s*=[ \\t]*(.*)$`, "m").exec(page)?.[1]?.trim() ?? "";
+const said = (page: string, name: string) => new RegExp(`^[ \\t]*\\|[ \\t]*${name}[ \\t]*=[ \\t]*(.{0,300})$`, "m").exec(page)?.[1]?.trim() ?? "";
 
 /** Reads one file, or null for one that is not certainly a word of this language, or does not say under which license it is. */
 function readFile({ title, imageinfo, revisions }: Page, language: string): CommonsFile | null {
