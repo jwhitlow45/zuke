@@ -76,12 +76,6 @@ export function Books({ books }: { books: BookTile[] }) {
       <input ref={input} type="file" multiple hidden onChange={(e) => { const chosen = [...(e.target.files ?? [])]; e.target.value = ""; if (chosen.length) add(chosen); }} />
     </>
   );
-  if (!books.length) return (
-    <div style={{ display: "grid", gap: 8, padding: "0 var(--title-edge)" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, fontSize: 14, color: C.muted }}><span>EPUB, plain text, or manga with its Mokuro{"\u00a0"}file</span>{adding}</div>
-      {error && <Notice tone="error">{error}</Notice>}
-    </div>
-  );
   const tile = (b: BookTile) => (
     <li key={b.id}>
       <Link href={`/read?b=${b.id}`} className="row-link">
@@ -97,7 +91,8 @@ export function Books({ books }: { books: BookTile[] }) {
   return (
     <Card title="Books" aside={adding}>
       {error && <div style={{ marginBottom: 10 }}><Notice tone="error">{error}</Notice></div>}
-      <ul className="tiles scroll-x row covers">{books.slice(0, AT_FIRST).map(tile)}</ul>
+      {books.length === 0 && <p style={{ marginTop: -4, fontSize: 14, color: C.muted }}>EPUB, plain text, or manga with its Mokuro{"\u00a0"}file</p>}
+      {books.length > 0 && <ul className="tiles scroll-x row covers">{books.slice(0, AT_FIRST).map(tile)}</ul>}
       {books.length > AT_FIRST && <More label={`${books.length - AT_FIRST}\u00a0more`} style={{ marginTop: 6 }}><ul className="tiles covers" style={{ paddingTop: 6 }}>{books.slice(AT_FIRST).map(tile)}</ul></More>}
     </Card>
   );

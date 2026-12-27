@@ -403,7 +403,7 @@ export function WatchList({ song, saved, recent, books, words, cards, libraries,
         {!search && <SongPlaying first={song} />}
         {libraries > 0 && <Shelves search={search} several={libraries > 1} />}
         {!search && <SavedShelf saved={saved} />}
-        {!search && books.length > 0 && <Books books={books} />}
+        {!search && <Books books={books} />}
         {!search && recent.length > 0 && (
           <Card title={libraries ? "From YouTube" : "Watched recently"}>
             <ul className="tiles">
@@ -419,7 +419,6 @@ export function WatchList({ song, saved, recent, books, words, cards, libraries,
             </ul>
           </Card>
         )}
-        {!search && !books.length && <Books books={books} />}
       </div>
     </>
   );
