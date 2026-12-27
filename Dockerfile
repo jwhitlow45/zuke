@@ -31,17 +31,18 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 # yt-dlp reads playlists, transcripts, and links from sites without an API of their
 # own. Sites change often, so rebuild now and then to pick up a newer version.
 # ffmpeg, which it brings along anyway, cuts the audio for flashcards.
-RUN apk add --no-cache yt-dlp ffmpeg
+# The upgrade brings the fixes Alpine made since the image above was built.
+RUN apk upgrade --no-cache && apk add --no-cache yt-dlp ffmpeg
 
 RUN addgroup -g 1001 -S nodejs && adduser -S -u 1001 -G nodejs zuke
 
-COPY --from=build --chown=zuke:nodejs /app/.next/standalone ./
-COPY --from=build --chown=zuke:nodejs /app/.next/static ./.next/static
 # Owned by root, so the running app cannot rewrite its own code or schema.
+COPY --from=build /app/.next/standalone ./
+COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/db ./db
 COPY --from=build /app/extension ./extension
 COPY --from=build /app/dist ./dist
-RUN mkdir -p .next/cache && chown zuke:nodejs .next .next/cache
+RUN install -d -o zuke -g nodejs .next/cache
 # A new volume takes over the owner and mode of the folder it is mounted on.
 ENV BACKUP_DIR=/backups BOOK_DIR=/books
 RUN install -d -o zuke -g nodejs -m 700 /backups /books

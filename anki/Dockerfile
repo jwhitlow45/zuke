@@ -15,7 +15,7 @@ RUN git clone --depth 1 --branch ${ANKICONNECT_VERSION} https://git.sr.ht/~fooso
     && test "$(git -C /src rev-parse HEAD)" = ${ANKICONNECT_COMMIT}
 
 FROM base
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
       ca-certificates python3 tzdata \
       libasound2t64 libdbus-1-3 libegl1 libfontconfig1 libgl1 libglib2.0-0t64 libgssapi-krb5-2 liblcms2-2 libminizip1t64 \
       libnspr4 libnss3 libopus0 libsnappy1v5 libwebp7 libwebpdemux2 libwebpmux3 libxcomposite1 libxdamage1 libxfixes3 \
