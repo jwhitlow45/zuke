@@ -4,6 +4,7 @@ import { decrypt, encrypt, hashPassword, verifyPassword } from "../lib/crypto";
 import { decideLanguage, pickRule, type AudioTrack, type Rule } from "../lib/decide";
 import { guessOriginalLanguage, languageNamedIn, normalizeLanguage } from "../lib/languages";
 import { isPrivateAddress, request } from "../lib/net";
+import { isOwnAddress } from "../lib/ownAddress";
 import { base32Encode, matchTotp, totpAt } from "../lib/totp";
 
 const track = (language: string | null, selected = true, title: string | null = null): AudioTrack => ({ language, selected, title });
@@ -96,4 +97,12 @@ describe("security primitives", () => {
     await assert.rejects(request("http://localhost:1/", { allowPrivate: false }), /private network/);
     await assert.rejects(request("http://2130706433:1/", { allowPrivate: false }), /private network/);
   });
+});
+
+it("the first account is made only where no website can pretend to be Zuke", () => {
+  for (const own of ["http://127.0.0.1:3939", "http://10.0.0.20:3939", "http://[::1]:3939", "http://localhost:3939", "http://nas:3939", "http://nas.local:3939", "http://zuke.fritz.box", "https://zuke.tail1234.ts.net", "http://zuke.home.arpa."])
+    assert.equal(isOwnAddress(own, ""), true, own);
+  for (const other of ["http://evil.example", "http://evil.example:3939", "http://local.evil.example", "http://evillocal.com", "http://1.2.3.4.evil.example", "null", ""]) assert.equal(isOwnAddress(other, ""), false, other);
+  assert.equal(isOwnAddress("https://zuke.example.com", "https://zuke.example.com"), true);
+  assert.equal(isOwnAddress("https://zuke.example.com.evil.example", "https://zuke.example.com"), false);
 });

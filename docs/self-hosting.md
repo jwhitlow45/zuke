@@ -38,7 +38,7 @@ These go in `.env`. Run `docker compose up -d` after changing one.
 | --- | --- | --- |
 | `APP_SECRET` | | Required. Encrypts saved connections and two-factor codes. Backups do not include it, and nothing can read those without it. |
 | `POSTGRES_PASSWORD` | `zuke` | The password of the database, read only at the first start |
-| `APP_URL` | | The address you open Zuke at. Needed when it starts with `https://`, and for single sign-on. |
+| `APP_URL` | | The address you open Zuke at. Needed when it starts with `https://`, for single sign-on, and to create the first account at a domain of your own. |
 | `APP_BIND` | `127.0.0.1` | The address to listen on. `0.0.0.0` is every network the machine is in. |
 | `APP_PORT` | `3939` | The port to listen on |
 | `REQUIRE_MFA` | `false` | Has every account set up two-factor codes |

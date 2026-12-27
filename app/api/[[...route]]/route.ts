@@ -23,6 +23,7 @@ import { readNetflixCsv, readSpotify, readTakeout, readZukeCsv, toCsv, unpack } 
 import { hasDictionary, languageName, normalizeLanguage } from "@/lib/languages";
 import { explainError } from "@/lib/net";
 import { lookupLink } from "@/lib/links";
+import { isOwnAddress } from "@/lib/ownAddress";
 import { applySubtitles, browse, joinStream, mediaTranscript, picture, resetSubtitles, shiftSubtitles, startStream, streamPart, subtitleChoices, viewing } from "@/lib/media";
 import { placeOf, type Origin } from "@/lib/places";
 import { openVideo, recordWatching } from "@/lib/player";
@@ -149,6 +150,8 @@ async function publicPost(path: string, req: NextRequest): Promise<Response | nu
       return ok();
     }
     case "signup": {
+      const origin = req.headers.get("origin")!;
+      if (!isOwnAddress(origin) && !(await auth.hasUsers())) throw new InvalidInput(`The first account can only be created at an address Zuke knows. Set APP_URL in .env to ${new URL(origin).origin}, run docker compose up -d, and try again.`);
       const id = await auth.createAccount(await readBody(req));
       await setSessionCookie(await auth.startVerifiedSession(id, client.userAgent));
       return ok();
