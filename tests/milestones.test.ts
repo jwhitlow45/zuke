@@ -17,6 +17,7 @@ test("a month knows its days, its name, and the one before", () => {
   assert.deepEqual([periodName("2026-11"), shortName("2026-11"), periodName("2026"), shortName("2026")].map((n) => n.replace(/\u00a0/g, " ")), ["November 2026", "November", "2026", "2026"]);
   assert.deepEqual(periodsOf(["2025-12-31", "2026-01-01", "2026-01-02", "2026-03-01"]), ["2025", "2025-12", "2026", "2026-01", "2026-03"]);
   assert.deepEqual([recapHref(null, null), recapHref("2026-11", null), recapHref("2026", "ja")], ["/recap", "/recap/2026-11", "/recap/2026?language=ja"]);
+  assert.deepEqual([recapHref("2026-11", null, true), recapHref("2026-11", "ja", true)], ["/recap/2026-11?play", "/recap/2026-11?language=ja&play"]);
 });
 
 test("hours are reached on the day that completes them, in each language on its own", () => {

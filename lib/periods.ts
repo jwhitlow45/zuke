@@ -23,5 +23,8 @@ export const periodName = (period: string) => (isYear(period) ? period : dayLabe
 /** "November", where the year goes without saying. */
 export const shortName = (period: string) => (isYear(period) ? period : dayLabel(`${period}-01`, { month: "long" }));
 
-/** Without a period it opens on the newest month. */
-export const recapHref = (period: string | null, language: string | null) => `/recap${period ? `/${period}` : ""}${language ? `?language=${encodeURIComponent(language)}` : ""}`;
+/** Without a period it opens on the newest month. `play` starts its recap. */
+export function recapHref(period: string | null, language: string | null, play = false) {
+  const asked = [language && `language=${encodeURIComponent(language)}`, play && "play"].filter(Boolean).join("&");
+  return `/recap${period ? `/${period}` : ""}${asked && `?${asked}`}`;
+}

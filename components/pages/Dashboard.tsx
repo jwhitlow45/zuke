@@ -17,7 +17,7 @@ import { BarList, PlaceList, ShareBar, TimeChart, YearMap, type PickedBar } from
 import { Segmented } from "../Choice";
 import { ICON } from "../Icon";
 import { KindIcon } from "../KindIcon";
-import { Cheer, LivelyVessel } from "../Lively";
+import { Cheer, LivelyVessel, Tiny } from "../Lively";
 import { isOutdated, isUp } from "../NewVersion";
 import { Action } from "../Tools";
 import { Card, Chevron, Empty, Stat } from "../ui";
@@ -26,7 +26,7 @@ import { Unfold } from "../Unfold";
 const NOTHING: Slice = { places: [], titles: [], subtitles: [] };
 
 /** The one line on Today about more than today: a number just reached, or the month that has just ended. It leads to the page of that month. */
-function NewsLine({ news, today, language }: { news: News | null; today: string; language: string | null }) {
+function NewsLine({ news, today, language, plays }: { news: News | null; today: string; language: string | null; /** Whether a month that has ended is told rather than shown. */ plays: boolean }) {
   const reached = news && "milestone" in news ? milestoneName(news.milestone) : null;
   return (
     <div style={{ position: "relative", marginBottom: 12 }}>
@@ -35,8 +35,8 @@ function NewsLine({ news, today, language }: { news: News | null; today: string;
         {/* Drawn closer than the area to tap it is tall. */}
         <div style={{ marginBottom: -8 }}>
           {news && (
-            <Action after={ICON.forward} href={recapHref("ended" in news ? news.ended : today.slice(0, 7), language)}>
-              {"ended" in news ? together(`${shortName(news.ended)} in review`) : <span style={{ display: "flex", alignItems: "center", gap: 6 }}><span className="hop" style={{ flex: "none" }}><Badge kind={news.milestone.kind} count={news.milestone.count} size={28} bare /></span>{reached}</span>}
+            <Action after={ICON.forward} href={"ended" in news ? recapHref(news.ended, language, plays) : recapHref(today.slice(0, 7), language)}>
+              {"ended" in news ? <span style={{ display: "flex", alignItems: "center" }}>{plays && <Tiny />}{together(plays ? `${shortName(news.ended)} recap` : `${shortName(news.ended)} in review`)}</span> : <span style={{ display: "flex", alignItems: "center", gap: 6 }}><span className="hop" style={{ flex: "none" }}><Badge kind={news.milestone.kind} count={news.milestone.count} size={28} bare /></span>{reached}</span>}
             </Action>
           )}
         </div>
@@ -46,7 +46,7 @@ function NewsLine({ news, today, language }: { news: News | null; today: string;
   );
 }
 
-export function Dashboard({ data, languages, language, range, usual, isNew, vessel }: { data: Data; vessel: string; languages: string[]; language: string | null; range: Range; usual: Range; isNew: boolean }) {
+export function Dashboard({ data, languages, language, range, usual, isNew, vessel, recaps }: { data: Data; vessel: string; recaps: boolean; languages: string[]; language: string | null; range: Range; usual: Range; isNew: boolean }) {
   const router = useRouter();
   const [loading, startTransition] = useTransition();
   // Hovering a bar of the graph, or tapping one, narrows the cards under it to that bar's days.
@@ -177,7 +177,7 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
                 <Stat label="Streak" value={plural(data.streak, "day")} note={`Longest: ${plural(data.longestStreak, "day")}`} />
                 <Stat label="All time" value={duration(data.allTimeSeconds)} href={historyHref(mine)} />
               </dl>
-              <NewsLine news={data.news} today={today} language={language} />
+              <NewsLine news={data.news} today={today} language={language} plays={recaps} />
               <TimeChart title={range <= 30 ? "Time per day" : "Time per week"} days={data.days} goalSeconds={data.goalSeconds} hrefFor={days} onPick={setBar} />
             </Card>
           )}

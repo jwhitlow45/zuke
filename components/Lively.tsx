@@ -93,7 +93,7 @@ const SPARKS = Array.from({ length: 12 }, (_, i) => {
   return { x: Math.round(Math.cos(angle) * far), y: Math.round(Math.sin(angle) * far * 0.9), color: ["var(--stat-1)", "var(--stat-2)", "var(--stat-3)", "var(--stat-5)", "var(--stat-4)"][i % 5]!, size: 6 + (i % 3) * 2 };
 });
 
-function Burst() {
+export function Burst() {
   return (
     <span aria-hidden className="burst">
       {SPARKS.map((s, i) => <i key={i} style={{ "--x": `${s.x}px`, "--y": `${s.y}px`, width: s.size, height: s.size, background: s.color } as React.CSSProperties} />)}

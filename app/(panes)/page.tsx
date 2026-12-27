@@ -18,7 +18,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const [data, any] = await Promise.all([dashboard(user, language, range), one("SELECT 1 FROM entries WHERE user_id = $1 LIMIT 1", [user.id])]);
   return (
     <Pane user={user}>
-      <Dashboard data={data} languages={languages} language={language} range={range} usual={user.today_range} isNew={!any} vessel={user.vessel} />
+      <Dashboard data={data} languages={languages} language={language} range={range} usual={user.today_range} isNew={!any} vessel={user.vessel} recaps={user.recaps} />
     </Pane>
   );
 }

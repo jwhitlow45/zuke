@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CATEGORIES, CATEGORY_LABELS } from "@/lib/categories";
 import { dayLabel, duration, minutesBetween, minutesText, plural, together } from "@/lib/format";
@@ -18,11 +18,13 @@ import { KindIcon } from "../KindIcon";
 import { Quiet, useVessel } from "../Lively";
 import { Milestones } from "../Milestones";
 import { rove } from "../rove";
+import { Action } from "../Tools";
 import { Card, Change, Chevron, Stat } from "../ui";
 import { Vessel } from "../Vessel";
+import { RecapStory } from "./RecapStory";
 
 /** The month or year this page is about. Its name opens the list of all of them, and the arrows go one along. */
-function PeriodPicker({ data: { period, periods }, language }: { data: Data; language: string | null }) {
+function PeriodPicker({ data: { period, periods }, language, onPlay }: { data: Data; language: string | null; onPlay?: () => void }) {
   const router = useRouter();
   const alike = periods.filter((p) => isYear(p) === isYear(period));
   const at = alike.indexOf(period);
@@ -44,7 +46,7 @@ function PeriodPicker({ data: { period, periods }, language }: { data: Data; lan
           ))}
         </select>
       </h2>
-      <span style={{ display: "flex", marginRight: -9 }}>{arrow(alike[at - 1], "Earlier", ICON.back)}{arrow(alike[at + 1], "Later", ICON.forward)}</span>
+      <span style={{ display: "flex", alignItems: "center", marginRight: -9 }}>{onPlay && <Action icon={ICON.play} onClick={onPlay} style={{ marginRight: 6 }}>Recap</Action>}{arrow(alike[at - 1], "Earlier", ICON.back)}{arrow(alike[at + 1], "Later", ICON.forward)}</span>
     </div>
   );
 }
@@ -117,8 +119,11 @@ const SHOWN = 8;
 /** "9 PM" */
 const hourName = (hour: number) => `${hour % 12 || 12}\u00a0${hour < 12 ? "AM" : "PM"}`;
 
-export function Recap({ data, languages, language }: { data: Data | null; languages: string[]; language: string | null }) {
+export function Recap({ data, languages, language, plays }: { data: Data | null; languages: string[]; language: string | null; /** Whether it can be watched too. */ plays: boolean }) {
   const router = useRouter();
+  // In the address, so that the way back closes it, and Today can lead right into it.
+  const playing = useSearchParams().has("play");
+  const opened = useRef(false);
   const choice = languages.length > 1 && (
     <Segmented
       fill label="Language" value={language} onChange={(l) => router.replace(recapHref(data?.period ?? null, l), { scroll: false })} style={{ marginBottom: 10 }}
@@ -127,6 +132,12 @@ export function Recap({ data, languages, language }: { data: Data | null; langua
   );
   if (!data) return <>{choice}<Card><Quiet>Nothing logged yet.</Quiet></Card></>;
   const { period, before, binge, best } = data;
+  const play = () => { opened.current = true; window.history.pushState(null, "", recapHref(period, language, true)); };
+  const close = () => {
+    if (opened.current) window.history.back();
+    else router.replace(recapHref(period, language), { scroll: false });
+    opened.current = false;
+  };
   const mine: HistoryFilter = { ...(language && { language }), from: data.from, to: data.to };
   const more = before && data.seconds > before.seconds ? Math.round(((data.seconds - before.seconds) / before.seconds) * 100) : 0;
   const kinds = CATEGORIES.filter((c) => data.kinds[c] > 0);
@@ -134,7 +145,8 @@ export function Recap({ data, languages, language }: { data: Data | null; langua
   return (
     <>
       {choice}
-      <PeriodPicker data={data} language={language} />
+      <PeriodPicker data={data} language={language} onPlay={plays ? play : undefined} />
+      {plays && playing && <RecapStory data={data} language={language ?? (languages.length === 1 ? languages[0]! : null)} onClose={close} />}
       <Card key={`${period} ${language}`}>
         <div className="recap">
           <div>

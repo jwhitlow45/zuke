@@ -23,7 +23,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   return (
     <Pane user={user}>
       <PageTitle back="/">Months</PageTitle>
-      <Recap data={data} languages={user.languages.map((l) => l.language)} language={language} />
+      <Recap data={data} languages={user.languages.map((l) => l.language)} language={language} plays={user.recaps} />
     </Pane>
   );
 }
