@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import type { Range } from "./categories";
-import { decrypt, encrypt, hashPassword, hashToken, newToken, verifyPassword } from "./crypto";
+import { decrypt, encrypt, hashPassword, hashShortCode, hashToken, newToken, verifyPassword } from "./crypto";
 import { one, query, transaction, type Queryable } from "./db";
 import { InvalidInput } from "./entries";
 import { normalizeLanguage } from "./languages";
@@ -74,7 +74,7 @@ async function countAttempt(subjects: [subject: string, limit: number][]): Promi
 }
 
 /** For a new password. Whoever forgot the old one has usually used up their attempts already. */
-export const forgetAttempts = (db: Queryable, userId: string) =>
+const forgetAttempts = (db: Queryable, userId: string) =>
   db.query("DELETE FROM login_failures f USING users u WHERE u.id = $1 AND (f.subject = 'user:' || lower(u.username) OR starts_with(f.subject, 'user:' || lower(u.username) || '@'))", [userId]);
 
 // ------------------------------------------------------------------ accounts
@@ -214,23 +214,40 @@ export async function resetPassword(token: string, password: string): Promise<vo
     );
     const userId = row.rows[0]?.user_id;
     if (!userId) throw new InvalidInput(USED_LINK);
-    // One that went astray before must not undo this.
-    await db.query("DELETE FROM invites WHERE user_id = $1", [userId]);
-    await db.query("UPDATE users SET password_hash = $2 WHERE id = $1", [userId, hash]);
-    await db.query("DELETE FROM sessions WHERE user_id = $1", [userId]);
-    await forgetAttempts(db, userId);
+    await setPassword(db, userId, hash);
   });
+}
+
+/** Ends every session but the one to keep. Needs a transaction, so that nobody signs in with the old password in between. */
+export async function setPassword(db: Queryable, userId: string, hash: string, keepToken = ""): Promise<void> {
+  await db.query("UPDATE users SET password_hash = $2 WHERE id = $1", [userId, hash]);
+  // A link that went astray before must not undo this.
+  await db.query("DELETE FROM invites WHERE user_id = $1", [userId]);
+  await endOtherSessions(db, userId, keepToken);
+  await forgetAttempts(db, userId);
 }
 
 // ------------------------------------------------------------------- sign in
 
-async function startSession(userId: string, verified: boolean, userAgent: string): Promise<string> {
+const TOO_LATE = "That took too long. Sign in again.";
+type Credentials = { password_hash: string | null; mfa: boolean };
+
+/**
+ * `holds` says whether what let somebody in is still so. Checking a password
+ * takes a moment, and one that changes meanwhile ends only the sessions there
+ * already are. The account stays locked until the new one is there too.
+ */
+async function startSession(userId: string, verified: boolean, userAgent: string, holds: (now: Credentials, db: Queryable) => unknown = () => true): Promise<string> {
   const token = newToken();
-  await query(
-    `INSERT INTO sessions (token_hash, user_id, verified, user_agent, expires_at)
-     VALUES ($1, $2, $3, $4, now() + $5::interval)`,
-    [hashToken(token), userId, verified, userAgent.slice(0, 300), verified ? `${SESSION_DAYS} days` : `${PENDING_MINUTES} minutes`],
-  );
+  await transaction(async (db) => {
+    const { rows } = await db.query<Credentials>("SELECT password_hash, totp_enabled_at IS NOT NULL AS mfa FROM users WHERE id = $1 FOR SHARE", [userId]);
+    if (!rows[0] || !(await holds(rows[0], db))) throw new InvalidInput(TOO_LATE);
+    await db.query(
+      `INSERT INTO sessions (token_hash, user_id, verified, user_agent, expires_at)
+       VALUES ($1, $2, $3, $4, now() + $5::interval)`,
+      [hashToken(token), userId, verified, userAgent.slice(0, 300), verified ? `${SESSION_DAYS} days` : `${PENDING_MINUTES} minutes`],
+    );
+  });
   return token;
 }
 
@@ -240,13 +257,14 @@ let decoy: Promise<string> | undefined;
 
 export async function signIn(username: string, password: string, client: { ip: string | null; userAgent: string }) {
   if (!passwordLogin()) throw new InvalidInput("Signing in with a password is turned off here.");
-  const name = username.trim().slice(0, 40);
+  // No username has an @. Typed with one, it would count against somebody at another address.
+  const name = username.trim().slice(0, 40).replaceAll("@", " ");
   // Behind a proxy the limit is per address, so a stranger guessing passwords
   // does not lock the real owner out. A looser limit still covers the account.
   const subjects: [string, number][] = client.ip ? [[`user:${name}@${client.ip}`, 8], [`user:${name}`, 100], [`ip:${client.ip}`, 40]] : [[`user:${name}`, 8]];
   const takeBack = await countAttempt(subjects);
 
-  const user = await one<{ id: string; password_hash: string | null; mfa: boolean }>(
+  const user = await one<{ id: string } & Credentials>(
     "SELECT id, password_hash, totp_enabled_at IS NOT NULL AS mfa FROM users WHERE lower(username) = lower($1)",
     [username.trim()],
   );
@@ -256,7 +274,8 @@ export async function signIn(username: string, password: string, client: { ip: s
   // An account without a password is never let in here, whatever the decoy says.
   if (!user?.password_hash || !ok) throw new InvalidInput("Wrong username or password.");
   await takeBack();
-  return { token: await startSession(user.id, !user.mfa, client.userAgent), needsCode: user.mfa };
+  const token = await startSession(user.id, !user.mfa, client.userAgent, (now) => now.password_hash === user.password_hash && now.mfa === user.mfa);
+  return { token, needsCode: user.mfa };
 }
 
 export const startVerifiedSession = (userId: string, userAgent: string) => startSession(userId, true, userAgent);
@@ -271,8 +290,9 @@ async function checkSecondFactor(userId: string, code: string): Promise<boolean>
     const used = await query("UPDATE users SET totp_last_step = $2 WHERE id = $1 AND totp_last_step < $2 RETURNING id", [userId, step]);
     if (!used.length) return false;
   } else {
+    // Codes from before version 1.3.1 are kept under a plain hash.
     const normalized = code.toLowerCase().replace(/[^a-z0-9]/g, "");
-    const used = await query("DELETE FROM recovery_codes WHERE user_id = $1 AND code_hash = $2 RETURNING user_id", [userId, hashToken(normalized)]);
+    const used = await query("DELETE FROM recovery_codes WHERE user_id = $1 AND code_hash = ANY($2) RETURNING user_id", [userId, [hashShortCode(normalized), hashToken(normalized)]]);
     if (!used.length) return false;
   }
   await takeBack();
@@ -282,10 +302,9 @@ async function checkSecondFactor(userId: string, code: string): Promise<boolean>
 export async function submitCode(pendingToken: string, code: string, userAgent: string): Promise<string> {
   if (!passwordLogin()) throw new InvalidInput("Signing in with a password is turned off here.");
   const session = await one<{ user_id: string }>("SELECT user_id FROM sessions WHERE token_hash = $1 AND NOT verified AND expires_at > now()", [hashToken(pendingToken)]);
-  if (!session) throw new InvalidInput("That took too long. Sign in again.");
+  if (!session) throw new InvalidInput(TOO_LATE);
   if (!(await checkSecondFactor(session.user_id, code))) throw new InvalidInput("That code did not work.");
-  await query("DELETE FROM sessions WHERE token_hash = $1", [hashToken(pendingToken)]);
-  return startSession(session.user_id, true, userAgent);
+  return startSession(session.user_id, true, userAgent, async (_, db) => (await db.query("DELETE FROM sessions WHERE token_hash = $1 AND NOT verified", [hashToken(pendingToken)])).rowCount);
 }
 
 export const signOut = (token: string) => query("DELETE FROM sessions WHERE token_hash = $1", [hashToken(token)]);
@@ -347,12 +366,12 @@ export async function confirmPassword(userId: string, password: unknown): Promis
   await takeBack();
 }
 
-const endOtherSessions = (userId: string, keepToken: string) => query("DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2", [userId, hashToken(keepToken)]);
+const endOtherSessions = (db: Queryable, userId: string, keepToken: string) => db.query("DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2", [userId, hashToken(keepToken)]);
 
 export async function changePassword(userId: string, current: unknown, next: unknown, sessionToken: string): Promise<void> {
   await confirmPassword(userId, current);
-  await query("UPDATE users SET password_hash = $2 WHERE id = $1", [userId, await hashPassword(parsePassword(next))]);
-  await endOtherSessions(userId, sessionToken);
+  const hash = await hashPassword(parsePassword(next));
+  await transaction((db) => setPassword(db, userId, hash, sessionToken));
 }
 
 export async function beginMfa(user: User): Promise<{ secret: string; url: string }> {
@@ -375,9 +394,9 @@ export async function finishMfa(user: User, code: string, sessionToken: string):
   await transaction(async (db) => {
     await db.query("UPDATE users SET totp_enabled_at = now() WHERE id = $1", [user.id]);
     await db.query("DELETE FROM recovery_codes WHERE user_id = $1", [user.id]);
-    for (const c of codes) await db.query("INSERT INTO recovery_codes (user_id, code_hash) VALUES ($1, $2)", [user.id, hashToken(c)]);
+    for (const c of codes) await db.query("INSERT INTO recovery_codes (user_id, code_hash) VALUES ($1, $2)", [user.id, hashShortCode(c)]);
+    await endOtherSessions(db, user.id, sessionToken);
   });
-  await endOtherSessions(user.id, sessionToken);
   return codes.map((c) => c.replace(/(.{4})(?=.)/g, "$1-"));
 }
 

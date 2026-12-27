@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { createInvite, disableMfa, forgetAttempts } from "../lib/auth";
+import { createInvite, disableMfa, setPassword } from "../lib/auth";
 import { hashPassword } from "../lib/crypto";
-import { one, pool, query } from "../lib/db";
+import { one, pool, query, transaction } from "../lib/db";
 
 /** For whoever runs the server, when somebody is locked out and the site cannot help. */
 
@@ -29,14 +29,13 @@ async function main() {
   }
   if (command === "disable-mfa") {
     await disableMfa(user.id);
+    await query("DELETE FROM sessions WHERE user_id = $1", [user.id]);
     console.log(`Two-factor codes are off for ${username}.`);
   } else {
-    const password = randomBytes(12).toString("base64url");
-    await query("UPDATE users SET password_hash = $2 WHERE id = $1", [user.id, await hashPassword(password)]);
-    await forgetAttempts(pool(), user.id);
+    const password = randomBytes(12).toString("base64url"), hash = await hashPassword(password);
+    await transaction((db) => setPassword(db, user.id, hash));
     console.log(`New password for ${username}: ${password}`);
   }
-  await query("DELETE FROM sessions WHERE user_id = $1", [user.id]);
 }
 
 void main()

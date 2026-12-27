@@ -13,7 +13,7 @@ import { available, body, finish, plainDecks, serve } from "./helpers.mts";
 
 const { pool, query, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
-const { encrypt } = await import("../lib/crypto");
+const { encrypt, hashPassword, hashToken } = await import("../lib/crypto");
 const { alreadyHeard, observe } = await import("../lib/live");
 const { deleteEntry, insertEntry, judge, languageContext, mediaAlreadyLogged } = await import("../lib/entries");
 const { updateConnection } = await import("../lib/connections");
@@ -335,6 +335,58 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     await auth.submitCode(second.token, recovery[0]!, "");
     const third = await auth.signIn("test", "a long password", client);
     await assert.rejects(auth.submitCode(third.token, recovery[0]!, ""), /did not work/);
+  });
+  it("lets nobody in with what stopped being right while it was checked", async (t) => {
+    const id = await auth.createAccount({ username: "racing", password: "a long password", invite: await auth.createInvite(userId, null) });
+    const signIn = (password: string) => auth.signIn("racing", password, { ip: null, userAgent: "" });
+    const session = await auth.startVerifiedSession(id, ""), next = await hashPassword("another password");
+    const { secret } = await auth.beginMfa((await auth.userForSession(session))!);
+    // Happens once the password is found to be right, and before anything else does.
+    let meanwhile: () => Promise<unknown> = async () => {};
+    const scrypt = crypto.scrypt as (...args: unknown[]) => void;
+    const checked = t.mock.method(crypto, "scrypt", (...args: unknown[]) => {
+      const done = args.pop() as (...found: unknown[]) => void;
+      scrypt(...args, (...found: unknown[]) => void meanwhile().then(() => done(...found)));
+    });
+    syncBuiltinESMExports();
+    t.after(() => { checked.mock.restore(); syncBuiltinESMExports(); });
+    const sessions = async () => (await query("SELECT 1 FROM sessions WHERE user_id = $1", [id])).length;
+
+    meanwhile = () => transaction((db) => auth.setPassword(db, id, next, session));
+    await assert.rejects(signIn("a long password"), /took too long/);
+    assert.equal(await sessions(), 1);
+
+    let recovery: string[] = [];
+    meanwhile = async () => { recovery = await auth.finishMfa((await auth.userForSession(session))!, totpAt(secret, currentStep()), session); };
+    await assert.rejects(signIn("another password"), /took too long/);
+    assert.equal(await sessions(), 1);
+
+    meanwhile = async () => {};
+    const { token } = await signIn("another password");
+    const both = await Promise.allSettled([0, 1].map((n) => auth.submitCode(token, recovery[n]!, "")));
+    assert.deepEqual(both.map((r) => r.status).sort(), ["fulfilled", "rejected"], "one password is good for one session");
+  });
+  it("forgets links for a new password once there is one", async () => {
+    const id = await auth.createAccount({ username: "relinked", password: "a long password", invite: await auth.createInvite(userId, null) });
+    const link = await auth.createInvite(userId, id), session = await auth.startVerifiedSession(id, "");
+    await auth.changePassword(id, "a long password", "another password", session);
+    await assert.rejects(auth.resetPassword(link, "a stranger's password"), /expired or was already used/);
+    assert.ok(await auth.userForSession(session));
+  });
+  it("does not let a stranger use up somebody's guesses at their own address", async () => {
+    await auth.createAccount({ username: "alice", password: "a long password", invite: await auth.createInvite(userId, null) });
+    for (let i = 0; i < 8; i++) await assert.rejects(auth.signIn("alice@203.0.113.7", "wrong password", { ip: "198.51.100.9", userAgent: "" }), /Wrong username/);
+    assert.ok((await auth.signIn("alice", "a long password", { ip: "203.0.113.7", userAgent: "" })).token);
+  });
+  it("takes recovery codes from before they were kept with the secret", async () => {
+    const id = await auth.createAccount({ username: "longstanding", password: "a long password", invite: await auth.createInvite(userId, null) });
+    const session = await auth.startVerifiedSession(id, ""), { secret } = await auth.beginMfa((await auth.userForSession(session))!);
+    const [code] = await auth.finishMfa((await auth.userForSession(session))!, totpAt(secret, currentStep()), session);
+    const plain = hashToken(code!.replaceAll("-", ""));
+    assert.equal((await query("SELECT 1 FROM recovery_codes WHERE code_hash = $1", [plain])).length, 0);
+    await query("INSERT INTO recovery_codes (user_id, code_hash) VALUES ($1, $2)", [id, hashToken("abcdefghjkmn")]);
+    const { token } = await auth.signIn("longstanding", "a long password", { ip: null, userAgent: "" });
+    assert.ok(await auth.userForSession(await auth.submitCode(token, "abcd-efgh-jkmn", "")));
   });
   it("survives losing the database in the middle of something", async () => {
     await assert.rejects(transaction(async (db) => {

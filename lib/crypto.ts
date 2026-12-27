@@ -1,5 +1,5 @@
 import {
-  createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes, scrypt, timingSafeEqual,
+  createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, scrypt, timingSafeEqual,
 } from "node:crypto";
 
 /** Passwords, tokens, and encryption of stored credentials. Standard library only. */
@@ -55,6 +55,9 @@ export const newToken = (prefix = "") => prefix + randomBytes(32).toString("base
 
 /** For random tokens only. They carry 256 bits, so a fast hash is safe. Passwords use scrypt below. */
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
+
+/** For codes short enough to write down. Somebody with a copy of the database could try all of them, but not without APP_SECRET. */
+export const hashShortCode = (code: string) => createHmac("sha256", Buffer.from(hkdfSync("sha256", appSecret(), "", "zuke short codes", 32))).update(code).digest("hex");
 
 const COST = { N: 2 ** 16, r: 8, p: 1, maxmem: 128 * 1024 * 1024 };
 
