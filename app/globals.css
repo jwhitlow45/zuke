@@ -297,6 +297,9 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .pick:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
 .pick:has(select:disabled) { opacity: .5; }
 .round.pick { position: relative; cursor: pointer; }
+.round.pick:has(select:focus-visible) { outline-offset: -2px; border-radius: 999px; }
+/* iOS at times takes a tap for the keyboard here, and leaves the ring behind when its menu has closed. */
+@media not all and (any-hover: hover) { .pick:has(select:focus-visible) { outline: none; } }
 /* Decks inside another stand further in, on a line drawn from the one around them. Their settings do not, which leaves those room on a phone. */
 .decks { --branch: color-mix(in srgb, var(--muted) 45%, var(--surface)); }
 .decks > li { --step: 24px; --at: calc(var(--level) * var(--step)); position: relative; }
@@ -1273,6 +1276,8 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 .study > section { flex: none; }
 /* Drawn a little together, so that the card has more of the screen. */
 .study-head { display: flex; align-items: center; gap: 2px; min-height: 40px; margin-block: -6px -7px; }
+/* The edge of the page is right above. */
+.study-head :focus-visible { outline-offset: -2px; }
 .study-head > h1 { flex: 1; min-width: 0; font-size: 17px; }
 /* As far from the icon before it as the icons are from each other, whose buttons are wider than they look. */
 .study-share { margin: 0 -6px 0 10px; }
