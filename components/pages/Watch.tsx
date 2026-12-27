@@ -40,7 +40,7 @@ import { SavedShelf } from "./Saved";
 import { SongPlaying } from "./Song";
 
 /** The part of YouTube's player API used here. The player exists before the rest of its methods do. */
-type Player = { destroy(): void } & Partial<{ getCurrentTime(): number; getDuration(): number; getPlayerState(): number; seekTo(seconds: number, allowAhead: boolean): void; playVideo(): void; pauseVideo(): void; isMuted(): boolean; getPlaybackRate(): number; loadVideoById(video: { videoId: string; startSeconds: number }): void; cueVideoById(video: { videoId: string; startSeconds: number }): void }>;
+type Player = { destroy(): void } & Partial<{ getCurrentTime(): number; getDuration(): number; getPlayerState(): number; seekTo(seconds: number, allowAhead: boolean): void; playVideo(): void; pauseVideo(): void; isMuted(): boolean; mute(): void; unMute(): void; getPlaybackRate(): number; loadVideoById(video: { videoId: string; startSeconds: number }): void; cueVideoById(video: { videoId: string; startSeconds: number }): void }>;
 type YouTubeApi = { Player: new (element: HTMLElement, options: object) => Player };
 declare global {
   interface Window {
@@ -48,6 +48,11 @@ declare global {
     onYouTubeIframeAPIReady?: () => void;
   }
 }
+
+/** Set while the player is muted by Zuke. Kept in the browser as well, because YouTube can remember being muted after iOS has closed the page. */
+const SILENCED_KEY = "zuke-youtube-silenced";
+/** The player says that it is still muted for a moment after it was told not to be. */
+const UNMUTING_MS = 3_000;
 
 let loading: Promise<YouTubeApi> | undefined;
 const loadYouTube = () =>
@@ -125,6 +130,15 @@ export function Watch({ video, startAt, background, inPlaylist }: { video: Playa
     return landing.current ? to : at;
   };
 
+  const silenced = useRef(false), unmutedAt = useRef(0);
+  const unmute = () => {
+    if (!player.current?.unMute || !(silenced.current || localStorage.getItem(SILENCED_KEY))) return;
+    silenced.current = false;
+    localStorage.removeItem(SILENCED_KEY);
+    unmutedAt.current = Date.now();
+    player.current.unMute();
+  };
+
   const ready = haveSound.has(videoId);
   const [asked, setAsked] = useState({ video: videoId, times: 0 });
   const times = asked.video === videoId ? asked.times : 0;
@@ -137,13 +151,21 @@ export function Watch({ video, startAt, background, inPlaylist }: { video: Playa
   const screen = useMemo<Screen>(() => ({
     framed: true,
     leaves: () => has.current,
-    heard: () => !player.current?.isMuted?.() && ![UNSTARTED, CUED, ENDED].includes(state()),
+    heard: () => (Date.now() - unmutedAt.current < UNMUTING_MS || !player.current?.isMuted?.()) && ![UNSTARTED, CUED, ENDED].includes(state()),
     time: now,
     rate: () => player.current?.getPlaybackRate?.() ?? 1,
     over: () => state() === ENDED,
     stopped: () => state() !== PLAYING && state() !== BUFFERING,
-    stop: () => player.current?.pauseVideo?.(),
+    stop: () => {
+      player.current?.pauseVideo?.();
+      // The lock screen prefers a stopped video to a sound, and passes over muted ones. See `screenOf`.
+      silenced.current = true;
+      localStorage.setItem(SILENCED_KEY, "1");
+      player.current?.mute?.();
+      setTimeout(() => note(`YouTube ${player.current?.isMuted?.() ? "muted" : "not muted"}`), 1_000);
+    },
     go: (to) => {
+      unmute();
       landing.current = { to, until: Date.now() + 5_000 };
       // The sound went on to another video while the phone was locked.
       if (told.current !== wanted.current) player.current?.cueVideoById?.({ videoId: told.current = wanted.current, startSeconds: to });
@@ -262,13 +284,14 @@ export function Watch({ video, startAt, background, inPlaylist }: { video: Playa
           playerVars: { playsinline: 1, rel: 0, cc_load_policy: 0, fs: 0, origin: location.origin, start: Math.floor(place()) || undefined },
           events: {
             // A line tapped while the player was loading, or another video.
-            onReady: () => { if (told.current !== wanted.current) latestShow.current(); else if (startsNow() || starting.current) controls.seek(place()); },
+            onReady: () => { unmute(); if (told.current !== wanted.current) latestShow.current(); else if (startsNow() || starting.current) controls.seek(place()); },
             onStateChange: (e: { data: number }) => {
               note(`YouTube ${e.data}`);
               if ([ENDED, PLAYING, PAUSED].includes(e.data)) starting.current = false;
               if (e.data === PLAYING) {
                 // Never two at once. The sound goes on by itself while the phone is locked.
                 if (sound.element()) return void player.current?.pauseVideo?.();
+                unmute();
                 sound.started();
               }
               if (sound.element()) return;
