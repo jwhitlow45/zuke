@@ -138,6 +138,7 @@ const libraryItem = (m: Metadata): LibraryItem => ({
 });
 
 const NEWEST = 40;
+const MOST_BEGUN = 60;
 const showItem = (episode: Metadata): LibraryItem => ({ id: String(episode.grandparentRatingKey), kind: "show", title: episode.grandparentTitle ?? episode.title, series: null, season: null, show: null, seconds: null, position: 0, watched: false });
 
 const observed = (item: Metadata, show: Metadata | undefined) => ({
@@ -172,8 +173,10 @@ const library: Library = {
   pictures: (id, kind, width) => (kind === "show" ? ["art", "thumb"] : ["thumb", "art"]).map((what) => `/photo/:/transcode?${new URLSearchParams({ url: `/library/metadata/${numeric(id)}/${what}/1`, width: String(width), height: String((width * 9) / 16), minSize: "1" })}`),
 
   async shelf(c) {
-    const items = (await get(c, "/library/onDeck")).MediaContainer.Metadata ?? [];
-    return items.slice(0, 20).map(libraryItem);
+    const items = ((await get(c, "/library/onDeck")).MediaContainer.Metadata ?? []).slice(0, MOST_BEGUN);
+    // This list leaves out the audio tracks.
+    const whole = await loadAll(c, items.flatMap((m) => [m.ratingKey, m.grandparentRatingKey].filter((k) => k !== undefined).map(String)));
+    return items.map((m) => ({ item: libraryItem(m), observed: observed(whole.get(String(m.ratingKey)) ?? m, whole.get(String(m.grandparentRatingKey))) }));
   },
   async search(c, text) {
     return (await search(c, text)).filter((h) => ["show", "movie", "episode"].includes(h.type)).flatMap((h) => h.Metadata ?? []).map(libraryItem);

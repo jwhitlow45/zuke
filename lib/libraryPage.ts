@@ -96,7 +96,7 @@ export async function libraryPage(user: User): Promise<LibraryPage> {
   const servers = both(libraries.map((l) => l.name)), languages = both(user.languages.map((l) => languageName(l.language)));
   const lists = [...saved.mine.map((p) => ({ id: p.id, name: p.name, count: p.count })), ...saved.lists.flatMap((l) => (/^playlist:[^:]+$/.test(l.item) ? [{ id: l.item.slice("playlist:".length), name: l.title, count: l.count ?? 0 }] : []))];
   const sections = ([
-    libraries.length > 0 && { id: "continue", name: "Continue watching", about: `Begun on ${servers}` },
+    libraries.length > 0 && { id: "continue", name: "Continue watching", about: `Begun on ${servers}${languages && ` in ${languages}`}` },
     cards.length > 0 && { id: "flashcards", name: "Flashcards", about: "Decks with cards due" },
     { id: "saved", name: "Saved", about: "Videos, series, and playlists" },
     libraries.length > 0 && { id: "new", name: libraries.length > 1 ? "New" : `New on ${servers}`, about: `Added last${languages && ` in ${languages}`}` },

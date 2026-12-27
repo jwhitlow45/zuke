@@ -107,8 +107,10 @@ export type LibraryVideo = {
 
 export type Playback = { session: string; state: "playing" | "paused" | "stopped"; position: number; seconds: number };
 
-/** Something new in a library: a video, or a show with several new episodes, which `count` says the number of. `observed` tells what language it is in. */
-export type Newest = { item: LibraryItem; count: number; observed: Observed };
+/** Something somebody is in the middle of. `observed` tells what language it is in. */
+export type Begun = { item: LibraryItem; observed: Observed };
+/** Something new in a library: a video, or a show with several new episodes, which `count` says the number of. */
+export type Newest = Begun & { count: number };
 
 /** Many episodes tend to be added at once. They are told as one show, in the place of its latest. */
 export function asShows<T>(videos: T[], showOf: (video: T) => string | null | undefined): T[][] {
@@ -122,8 +124,8 @@ export function asShows<T>(videos: T[], showOf: (video: T) => string | null | un
 
 /** A media server whose videos can be played inside Zuke. Paths are on that server, which only Zuke itself talks to. */
 export type Library = {
-  /** What the person is in the middle of. */
-  shelf(connection: Connection): Promise<LibraryItem[]>;
+  /** What the person is in the middle of, in every language. */
+  shelf(connection: Connection): Promise<Begun[]>;
   search(connection: Connection, text: string): Promise<LibraryItem[]>;
   /** What was added last and nobody has watched, in every language. */
   newest(connection: Connection): Promise<Newest[]>;

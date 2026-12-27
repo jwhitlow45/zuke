@@ -9,7 +9,7 @@ import { languageNamedIn, normalizeLanguage } from "./languages";
 import { explainError, openStream, requestBytes } from "./net";
 import { SOURCES } from "./sources";
 import * as jimaku from "./sources/jimaku";
-import { join, str, type Connection, type Library, type LibraryItem, type LibraryVideo, type Newest, type Playback } from "./sources/types";
+import { join, str, type Begun, type Connection, type Library, type LibraryItem, type LibraryVideo, type Newest, type Playback } from "./sources/types";
 import { soundOnly } from "./soundOnly";
 import { steady } from "./steady";
 import { decodeSubtitles, readSubtitles } from "./subtitles";
@@ -39,14 +39,28 @@ export async function openLibrary(userId: string, id: string): Promise<Opened> {
 
 export type Shelf = { id: string; name: string; items: LibraryItem[]; error: string | null };
 
-/** One slow or broken server must not hide the others, so each answers for itself. */
+type Learning = Pick<Awaited<ReturnType<typeof languageContext>>, "targets" | "rules">;
+
+/** What each audio track of a video would count as, or the video itself where the server names no tracks. */
+const verdicts = ({ tracks, originalLanguage, series, title, library }: Begun["observed"], { targets, rules }: Learning) => (tracks.length ? tracks : [null]).map((_, chosen) =>
+  decideLanguage({ tracks: tracks.map((t, i) => ({ ...t, selected: i === chosen })), originalLanguage, targets, rule: pickRule(rules, series ?? title, library) }));
+
+const MOST_BEGUN = 20;
+
+/** What was begun on a server and can go on in a language somebody learns. One whose language is not known stays, since that may be the one. */
+async function begun(connection: Connection, library: Library, userId: string): Promise<LibraryItem[]> {
+  const [found, learning] = await Promise.all([library.shelf(connection), languageContext(userId, connection.id)]);
+  return found.filter(({ observed }) => verdicts(observed, learning).some((v) => v.status !== "skipped")).slice(0, MOST_BEGUN).map((b) => b.item);
+}
+
+/** Without a text, what was begun there. One slow or broken server must not hide the others, so each answers for itself. */
 export async function browse(userId: string, text: string): Promise<Shelf[]> {
   const libraries = await listLibraries(userId);
   return Promise.all(
     libraries.map(async ({ id, name }) => {
       try {
         const { connection, library } = await openLibrary(userId, id);
-        return { id, name, items: await (text ? library.search(connection, text) : library.shelf(connection)), error: null };
+        return { id, name, items: await (text ? library.search(connection, text) : begun(connection, library, userId)), error: null };
       } catch (err) {
         return { id, name, items: [], error: explainError(err) };
       }
@@ -63,11 +77,8 @@ export async function newest(userId: string): Promise<NewShelf[]> {
   return Promise.all((await listLibraries(userId)).map(async ({ id, name }) => {
     try {
       const { connection, library } = await openLibrary(userId, id);
-      const [found, { targets, rules }] = await Promise.all([library.newest(connection), languageContext(userId, id)]);
-      const fits = ({ observed: { tracks, originalLanguage, series, title, library: part } }: Newest) => (tracks.length ? tracks : [null]).some((_, chosen) => {
-        const { status, language } = decideLanguage({ tracks: tracks.map((t, i) => ({ ...t, selected: i === chosen })), originalLanguage, targets, rule: pickRule(rules, series ?? title, part) });
-        return status !== "skipped" && language !== null && targets.includes(language);
-      });
+      const [found, learning] = await Promise.all([library.newest(connection), languageContext(userId, id)]);
+      const fits = ({ observed }: Newest) => verdicts(observed, learning).some(({ status, language }) => status !== "skipped" && language !== null && learning.targets.includes(language));
       return { id, name, items: found.filter(fits).slice(0, MOST_NEW).map((n) => ({ ...n.item, fresh: n.count })), error: null };
     } catch (err) {
       return { id, name, items: [], error: explainError(err) };

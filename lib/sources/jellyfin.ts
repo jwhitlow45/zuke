@@ -113,6 +113,7 @@ const libraryItem = (i: Item): LibraryItem => ({
 });
 
 const NEWEST = 40;
+const MOST_BEGUN = 30;
 const showItem = (episode: Item): LibraryItem => ({ id: episode.SeriesId!, kind: "show", title: episode.SeriesName ?? episode.Name, series: null, season: null, show: null, seconds: null, position: 0, watched: false });
 
 const library: Library = {
@@ -123,10 +124,14 @@ const library: Library = {
   async shelf(c) {
     const user = await userId(c);
     const [resume, next] = await Promise.all([
-      get<Page>(c, `/Users/${user}/Items/Resume?Limit=12&MediaTypes=Video&Recursive=true`),
-      get<Page>(c, `/Shows/NextUp?UserId=${user}&Limit=12`).catch(() => ({ Items: [] })),
+      get<Page>(c, `/Users/${user}/Items/Resume?Limit=${MOST_BEGUN}&MediaTypes=Video&Recursive=true&Fields=${FIELDS}`),
+      get<Page>(c, `/Shows/NextUp?UserId=${user}&Limit=${MOST_BEGUN}&Fields=${FIELDS}`).catch(() => ({ Items: [] })),
     ]);
-    return [...new Map([...resume.Items, ...next.Items].map((i) => [i.Id, i])).values()].map(libraryItem);
+    const items = [...new Map([...resume.Items, ...next.Items].map((i) => [i.Id, i])).values()];
+    return Promise.all(items.map(async (item) => {
+      const { show, library } = await describe(c, user, item);
+      return { item: libraryItem(item), observed: observed(c, item, show, library, null) };
+    }));
   },
   async search(c, text) {
     const query = new URLSearchParams({ SearchTerm: text, IncludeItemTypes: "Series,Movie,Episode", Recursive: "true", Limit: "15" });
