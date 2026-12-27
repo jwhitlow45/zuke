@@ -34,6 +34,7 @@ import { useViewing } from "../useViewing";
 import { ViewingStatus } from "../ViewingStatus";
 import { Books } from "./Books";
 import { Shelves } from "./Library";
+import { note, noteLeaving } from "../leaving";
 import type { InPlaylist } from "./Playing";
 import { SavedShelf } from "./Saved";
 import { SongPlaying } from "./Song";
@@ -143,7 +144,9 @@ export function Watch({ video, startAt, background, inPlaylist }: { video: Playa
     source: (from) => (has.current ? soundOf(videoId, language, from) : null),
     setPlaying: (playing) => setHeard.current(playing), resume: () => start.current(),
     next: () => inPlaylist?.nextSound() ?? null, ended: inPlaylist && (() => inPlaylist.onOver(item)),
+    note: background ? note : undefined,
   });
+  useEffect(() => (background && isPhone() ? noteLeaving(() => wanted.current) : undefined), [background]);
   const controls = useMemo(() => {
     const play = () => {
       if (sound.takes()) return sound.play();
@@ -247,6 +250,7 @@ export function Watch({ video, startAt, background, inPlaylist }: { video: Playa
             // A line tapped while the player was loading, or another video.
             onReady: () => { if (told.current !== wanted.current) latestShow.current(); else if (startsNow() || starting.current) controls.seek(place()); },
             onStateChange: (e: { data: number }) => {
+              note(`YouTube ${e.data}`);
               if ([ENDED, PLAYING, PAUSED].includes(e.data)) starting.current = false;
               if (e.data === PLAYING) {
                 // Never two at once. The sound goes on by itself while the phone is locked.

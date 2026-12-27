@@ -12,6 +12,9 @@ const TOGETHER_MS = 1500;
 /** Shorter where nobody says whether it was a tap that stopped the video, because the phone may be locked right after one. */
 const TOGETHER_FRAMED_MS = 600;
 
+/** iOS can refuse a sound in the middle of leaving, and gives a page without one about ten seconds. So it is asked again until the sound has started. */
+const ASK_AGAIN_MS = 1_500, ASK_AT_MOST = 5;
+
 /** What plays while the phone is open, and stops when it locks. */
 export type Screen = {
   /** Whether the sound can go on without it. */
@@ -92,6 +95,8 @@ type Options = {
   next?: () => NextSound | null;
   /** Back on the page after the sound had ended with nothing to go on to. */
   ended?: () => void;
+  /** Hears each thing that happens to the sound, in a few words. */
+  note?: (what: string) => void;
 };
 
 /**
@@ -110,13 +115,16 @@ export function useLockedSound(screen: Screen, options: Options) {
   const meant = useRef(false);
 
   const sound = useMemo(() => {
+    const note = (what: string) => latest.current.note?.(what);
     const player = () => {
       const el = (speaker ??= new Audio());
       if (listening.current) return el;
       const { signal } = (listening.current = new AbortController());
       const says = (playing: boolean) => () => { if (alone.current) latest.current.setPlaying(playing); };
       el.addEventListener("playing", says(true), { signal });
+      el.addEventListener("playing", () => { heard = el.src; }, { signal });
       for (const event of ["pause", "waiting", "error"]) el.addEventListener(event, says(false), { signal });
+      for (const event of ["loadedmetadata", "playing", "pause", "waiting", "stalled", "error"]) el.addEventListener(event, () => { if (alone.current) note(`sound ${event}`); }, { signal });
       el.addEventListener("ended", () => {
         if (!alone.current) return;
         const next = latest.current.next?.();
@@ -125,15 +133,29 @@ export function useLockedSound(screen: Screen, options: Options) {
         alone.current = next.leaves ? null : { at: 0 };
         handedOver = next.leaves ? { at: 0 } : null;
         el.src = next.source;
-        void el.play().catch(() => latest.current.setPlaying(false));
+        start(el);
       }, { signal });
       // The stream names the second to start at, but Safari starts at the beginning of the piece that has it.
       el.addEventListener("loadedmetadata", () => { if (alone.current && Math.abs(el.currentTime - alone.current.at) > 0.3) el.currentTime = alone.current.at; }, { signal });
       el.addEventListener("timeupdate", () => { if (alone.current && el.readyState) alone.current.at = el.currentTime; }, { signal });
       return el;
     };
+    /** The address whose sound has been heard. `paused` is no help: it turns false when the sound is asked for. */
+    let heard = "";
+    const start = (el: HTMLAudioElement, times = 1) => {
+      const { src } = el;
+      if (times === 1) heard = "";
+      void el.play().catch((err: Error) => note(`sound refused: ${err.name}`));
+      setTimeout(() => {
+        if (el.src !== src || heard === src || meant.current) return;
+        if (times < ASK_AT_MOST) start(el, times + 1);
+        else latest.current.setPlaying(false);
+      }, ASK_AGAIN_MS);
+    };
     const begin = () => {
-      const source = screen.heard() && screen.leaves() ? latest.current.source(screen.time()) : null;
+      const audible = screen.heard();
+      const source = audible && screen.leaves() ? latest.current.source(screen.time()) : null;
+      note(source ? "sound asked for" : `no sound: ${audible ? "not ready" : "muted or over"}`);
       if (!source) return;
       alone.current = { at: screen.time() };
       // Told to stop as well, or iOS starts it by itself on return, even after a pause on the lock screen.
@@ -141,7 +163,7 @@ export function useLockedSound(screen: Screen, options: Options) {
       const el = player();
       el.src = source;
       el.defaultPlaybackRate = el.playbackRate = screen.rate();
-      void el.play().catch(() => latest.current.setPlaying(false));
+      start(el);
     };
     return {
       /** Whether it plays instead of the video, or should because nobody can see that one. */
@@ -191,6 +213,7 @@ export function useLockedSound(screen: Screen, options: Options) {
       if (hidden()) {
         const cut = screen.stopped() ? Date.now() - stopped < (screen.framed ? TOGETHER_FRAMED_MS : TOGETHER_MS) : screen.framed;
         if (!alone.current && !meant.current && cut) sound.begin();
+        else if (!alone.current) latest.current.note?.(meant.current ? "silent: paused by hand" : `silent: stopped ${Date.now() - stopped} ms before`);
         return;
       }
       const was = sound.end();

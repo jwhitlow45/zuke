@@ -48,8 +48,8 @@ import { chooseAudio, highlightWord, knownWords, listWords, removeWord, saveWord
 import { version } from "@/lib/version";
 import { fromPage, settleSound, wordCard } from "@/lib/wordCard";
 import { lookupPlaylist, videoUrl } from "@/lib/youtube";
-import { PLAYLIST_ID } from "@/lib/youtubeIds";
-import { prepareSound, soundPiece, soundPlaylist } from "@/lib/youtubeSound";
+import { PLAYLIST_ID, VIDEO_ID } from "@/lib/youtubeIds";
+import { prepareSound, soundPiece, soundPlaylist, youtubeBackground } from "@/lib/youtubeSound";
 
 /** Every API route. Each handler validates through lib/, so pages and scripts meet the same rules. */
 
@@ -274,6 +274,10 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       return json({ updated: await resolve(user.id, body) });
     case "watch":
       return json(await fromOutside(recordWatching(user, body)));
+    case "youtube":
+      if (action !== "left" || !VIDEO_ID.test(id ?? "") || !youtubeBackground()) return notFound();
+      console.log(`YouTube video ${id} left a phone's screen, in milliseconds: ${String(body.steps ?? "").replace(/[^\w ,.:-]/g, "").slice(0, 3000)}`);
+      return ok();
     case "song":
       if (id !== "jump") return notFound();
       await fromOutside(jump(user.id, body.to));
