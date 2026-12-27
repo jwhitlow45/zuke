@@ -45,7 +45,11 @@ const config: NextConfig = {
       {
         // Nothing in here is a page. Files of flashcards come from whoever made the deck, and pictures from the media server. Opened by itself, a drawing could run scripts as a page of Zuke.
         source: "/api/:path*",
-        headers: [{ key: "Content-Security-Policy", value: "default-src 'none'; style-src 'unsafe-inline'; sandbox" }],
+        headers: [
+          { key: "Content-Security-Policy", value: "default-src 'none'; style-src 'unsafe-inline'; sandbox" },
+          // Browsers keep pictures for a month. Signing out empties that only over https, so what is kept counts for the session it was sent to.
+          { key: "Vary", value: "Cookie" },
+        ],
       },
     ];
   },
