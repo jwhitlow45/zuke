@@ -2,12 +2,26 @@
 
 Videos, songs, and books open on the Library page, with words you can tap.
 
+- [The Library page](#the-library-page)
 - [Transcripts](#transcripts)
 - [Playlists and saved videos](#playlists-and-saved-videos)
 - [Lyrics](#lyrics)
 - [Books and manga](#books-and-manga)
 - [Sound on a locked phone](#sound-on-a-locked-phone)
 - [Dictionaries](#dictionaries)
+
+## The Library page
+
+It starts with what you were watching on your servers, flashcards that are due, what you saved, what was added to your servers last, books, and the last videos from YouTube. The pencil at the top changes that: take sections off with the minus, add others with the plus, and drag the two lines beside one to move it. **Reset** goes back to the sections it starts with. Each person on your server has a page of their own.
+
+These can be added:
+
+- **Easiest for you**: Japanese videos you saved or began, the ones with the most words you know first.
+- **New words**: the words you saved last.
+- **Songs**: what you heard last on Spotify, with its lyrics.
+- **Watch again**: videos you finished more than a month ago.
+- **Surprise me**: one of the videos you saved or put in a playlist, at random.
+- **A playlist** of your own, from where you are in it.
 
 ## Transcripts
 

@@ -9,7 +9,7 @@ import { languageNamedIn, normalizeLanguage } from "./languages";
 import { explainError, openStream, requestBytes } from "./net";
 import { SOURCES } from "./sources";
 import * as jimaku from "./sources/jimaku";
-import { join, str, type Connection, type Library, type LibraryItem, type LibraryVideo, type Playback } from "./sources/types";
+import { join, str, type Connection, type Library, type LibraryItem, type LibraryVideo, type Newest, type Playback } from "./sources/types";
 import { soundOnly } from "./soundOnly";
 import { steady } from "./steady";
 import { decodeSubtitles, readSubtitles } from "./subtitles";
@@ -52,6 +52,27 @@ export async function browse(userId: string, text: string): Promise<Shelf[]> {
       }
     }),
   );
+}
+
+/** One of `Shelf` with `fresh` episodes, for a show several were added of. */
+export type NewShelf = Omit<Shelf, "items"> & { items: (LibraryItem & { fresh: number })[] };
+const MOST_NEW = 12;
+
+/** What was added last to each server and can be watched in a language somebody learns. */
+export async function newest(userId: string): Promise<NewShelf[]> {
+  return Promise.all((await listLibraries(userId)).map(async ({ id, name }) => {
+    try {
+      const { connection, library } = await openLibrary(userId, id);
+      const [found, { targets, rules }] = await Promise.all([library.newest(connection), languageContext(userId, id)]);
+      const fits = ({ observed: { tracks, originalLanguage, series, title, library: part } }: Newest) => (tracks.length ? tracks : [null]).some((_, chosen) => {
+        const { status, language } = decideLanguage({ tracks: tracks.map((t, i) => ({ ...t, selected: i === chosen })), originalLanguage, targets, rule: pickRule(rules, series ?? title, part) });
+        return status !== "skipped" && language !== null && targets.includes(language);
+      });
+      return { id, name, items: found.filter(fits).slice(0, MOST_NEW).map((n) => ({ ...n.item, fresh: n.count })), error: null };
+    } catch (err) {
+      return { id, name, items: [], error: explainError(err) };
+    }
+  }));
 }
 
 export async function episodes(userId: string, id: string, showId: string): Promise<LibraryItem[]> {

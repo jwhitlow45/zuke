@@ -46,14 +46,14 @@ function Picture({ connection, item, known }: { connection: string; item: Librar
 }
 
 /** As `useShares` names it. */
-const nameOf = (connection: string, item: LibraryItem) => `media:${connection}:${item.id}`;
+export const nameOf = (connection: string, item: LibraryItem) => `media:${connection}:${item.id}`;
 
-function Tile({ connection, item, known }: { connection: string; item: LibraryItem; known?: number }) {
+export function Tile({ connection, item, known, line }: { connection: string; item: LibraryItem; known?: number; /** Under the title, in place of what it usually says there. */ line?: string }) {
   return (
     <Link href={link(connection, item)} prefetch={false} className="row-link">
       <Picture connection={connection} item={item} known={known} />
       <span className="clamp" style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.35, marginTop: 6 }}>{item.series ?? item.title}</span>
-      <span className="one-line" style={{ display: "block", fontSize: 13, color: C.muted }}>{item.series ? item.title : item.kind === "show" ? "Series" : item.seconds ? duration(item.seconds) : ""}</span>
+      <span className="one-line" style={{ display: "block", fontSize: 13, color: C.muted }}>{line ?? (item.series ? item.title : item.kind === "show" ? "Series" : item.seconds ? duration(item.seconds) : "")}</span>
     </Link>
   );
 }
@@ -81,17 +81,20 @@ function useRoom(): (number | undefined)[] {
   return kept.width === innerWidth ? kept.cards : kept.cards.map(() => undefined);
 }
 
-/** The shelves before anything is on them. */
-function Coming() {
-  return useRoom().map((height, i) => (
-    <Card key={i} title="Continue watching" style={{ height }}>
+/** A row of tiles that is not here yet. As tall as one without a height of its own. */
+export function Coming({ title, height, drawing = true }: { title: string; height?: number; drawing?: boolean }) {
+  return (
+    <Card title={title} style={{ height }}>
       <div className="coming">
         <ul className="tiles row even"><li /></ul>
-        {i === 0 && <Soon><Filling size={56} /></Soon>}
+        {drawing && <Soon><Filling size={56} /></Soon>}
       </div>
     </Card>
-  ));
+  );
 }
+
+/** The shelves before anything is on them. */
+const ShelvesComing = () => useRoom().map((height, i) => <Coming key={i} title="Continue watching" height={height} drawing={i === 0} />);
 
 /** What is on the person's servers: what they are in the middle of, or what matches a search. */
 export function Shelves({ search, several }: { search: string; several: boolean }) {
@@ -117,7 +120,7 @@ export function Shelves({ search, several }: { search: string; several: boolean 
   const videos = (shelves ?? []).flatMap((s) => s.items.filter((i) => i.kind === "video").map((i) => nameOf(s.id, i)));
   const shares = useShares(videos, search ? [] : videos);
   if (error) return <Notice tone="error">{error}</Notice>;
-  if (!shelves) return search ? <Soon><Filling label="Searching" size={56} /></Soon> : <Coming />;
+  if (!shelves) return search ? <Soon><Filling label="Searching" size={56} /></Soon> : <ShelvesComing />;
   const working = shelves.filter((s) => !s.error);
   const found = working.filter((s) => s.items.length > 0);
   // Servers on one machine tend to be down together, for one reason.

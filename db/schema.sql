@@ -34,6 +34,8 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS ask_subtitles BOOLEAN NOT NULL DEFAUL
 ALTER TABLE users ADD COLUMN IF NOT EXISTS today_range INT NOT NULL DEFAULT 7 CHECK (today_range IN (7, 30, 90, 365));
 -- Whether a month that is over can be watched as a recap.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS recaps BOOLEAN NOT NULL DEFAULT true;
+-- What is on their Library page, in order, as lib/sections.ts names it. Null for what the page starts with.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS library_sections JSONB;
 -- Colors of the app. Theme names are in lib/themes.ts, and appearance is light, dark, or as the device is set.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS theme TEXT NOT NULL DEFAULT 'eggplant';
 -- Colors of the graphs, also from lib/themes.ts.

@@ -1,17 +1,15 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { duration } from "@/lib/format";
 import type { Saved } from "@/lib/saved";
-import { C } from "@/lib/theme";
 import { api } from "../api";
 import { ICON } from "../Icon";
 import { addressOf } from "../items";
-import { Count, Shot } from "../Pictures";
+import { VideoTile } from "../Pictures";
 import { NameForm } from "../SaveTool";
-import { Share, useShares } from "../shares";
+import { useShares } from "../shares";
 import { Action } from "../Tools";
 import { Card, Notice } from "../ui";
 import { More, Unfold } from "../Unfold";
@@ -37,15 +35,7 @@ export function SavedShelf({ saved: { mine, lists, videos } }: { saved: Saved })
     ...lists.map((l) => ({ item: l.item, href: addressOf(l.item)!, picture: l.first, title: l.title, line: l.by, count: l.count })),
     ...videos.map((v) => ({ item: v.item, href: addressOf(v.item)!, picture: v.item, title: v.title, line: v.by ?? (v.seconds ? duration(v.seconds) : null) })),
   ];
-  const tile = (t: Tile) => (
-    <li key={t.item}>
-      <Link href={t.href} prefetch={false} className="row-link">
-        <span className="picture"><Shot of={t.picture} />{t.count == null ? <Share of={shares.get(t.item)} /> : <Count of={t.count} />}</span>
-        <span className="clamp" style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.35, marginTop: 6, overflowWrap: "anywhere" }}>{t.title}</span>
-        <span className="one-line" style={{ display: "block", fontSize: 13, color: C.muted }}>{t.line}</span>
-      </Link>
-    </li>
-  );
+  const tile = (t: Tile) => <li key={t.item}><VideoTile href={t.href} picture={t.picture} title={t.title} line={t.line} count={t.count} known={shares.get(t.item)} /></li>;
   const create = () => run(async () => {
     if (!name.trim()) return field.current?.focus();
     const { id } = await api<{ id: string }>("playlists", { body: { name } });

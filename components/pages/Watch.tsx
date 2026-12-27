@@ -1,43 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { BookTile } from "@/lib/books";
 import type { Playable } from "@/lib/player";
-import type { Saved } from "@/lib/saved";
-import type { Song } from "@/lib/songs";
-import { plural } from "@/lib/format";
 import { languageName } from "@/lib/languages";
 import { isTimed } from "@/lib/subtitles";
-import { C } from "@/lib/theme";
 import type { Line, Transcript } from "@/lib/transcripts";
-import { findLink, pageForLink } from "@/lib/youtubeIds";
 import { api } from "../api";
 import { Back } from "../Back";
 import { LyricsOptions } from "../LyricsOptions";
 import { MissingLyrics, type Changed } from "../PasteLyrics";
-import { putAway } from "../places";
 import { Reader } from "../Reader";
 import { SaveVideo } from "../SaveTool";
-import { Share, useShares } from "../shares";
 import { FullScreenButton } from "../Screen";
-import { clearStage, inCorner, useInCorner, useTurn, useWhere } from "../Stage";
+import { useTurn, useWhere } from "../Stage";
 import { useShift } from "../Timing";
-import { ICON } from "../Icon";
-import { Action, Steps } from "../Tools";
-import { Card, Notice, PageTitle } from "../ui";
-import { useAction } from "../useAction";
-import { choose } from "../usePlaylist";
+import { Steps } from "../Tools";
+import { Notice } from "../ui";
 import { isPhone, useLockedSound, useNowPlaying, type Screen } from "../useLockedSound";
 import { useViewing } from "../useViewing";
 import { ViewingStatus } from "../ViewingStatus";
-import { Books } from "./Books";
-import { Shelves } from "./Library";
 import { note, noteLeaving } from "../leaving";
 import type { InPlaylist } from "./Playing";
-import { SavedShelf } from "./Saved";
-import { SongPlaying } from "./Song";
 
 /** The part of YouTube's player API used here. The player exists before the rest of its methods do. */
 type Player = { destroy(): void } & Partial<{ getCurrentTime(): number; getDuration(): number; getPlayerState(): number; seekTo(seconds: number, allowAhead: boolean): void; playVideo(): void; pauseVideo(): void; isMuted(): boolean; mute(): void; unMute(): void; getPlaybackRate(): number; loadVideoById(video: { videoId: string; startSeconds: number }): void; cueVideoById(video: { videoId: string; startSeconds: number }): void }>;
@@ -359,67 +343,5 @@ export function Watch({ video, startAt, background, inPlaylist }: { video: Playa
       onOptionsClose={() => setMatching(false)} onReading={inPlaylist?.onReading} keep={{ item, title, by: channel, seconds: video.seconds, kept: video.kept }}
       language={textLanguage} position={position} playing={playing} controls={controls} cite={cite} heard={heard} corner={{ title, href }}
     />
-  );
-}
-
-type Listed = { song: Song | null; saved: Saved; recent: { video: string; title: string; series: string | null }[]; books: BookTile[]; words: number; /** Whether there is an app with flashcards to study here. */ cards: boolean; libraries: number; search: string };
-
-/** The Library page itself. Being here puts an open video away, unless it went on in the corner. */
-export function WatchHome(listed: Listed) {
-  const cornered = useInCorner();
-  // Asked again rather than taken from the last drawing, which was before the video left its own page.
-  useEffect(() => { if (!inCorner()) { clearStage(); putAway(); } }, [cornered]);
-  return <WatchList {...listed} />;
-}
-
-/** What is on the Library page, which also shows from under a video as it is pulled down. */
-export function WatchList({ song, saved, recent, books, words, cards, libraries, search }: Listed) {
-  const router = useRouter();
-  const [text, setText] = useState(search);
-  useEffect(() => setText(search), [search]);
-  const { error, run } = useAction();
-  const shares = useShares(recent.map((r) => `youtube:${r.video}`));
-  return (
-    <>
-      <PageTitle note={search || words > 0 ? undefined : "Videos and books opened here are logged automatically. Tap a word to look it\u00a0up."} back={search ? "/watch" : undefined} aside={(words > 0 || cards) && <span className="library-links">{cards && <Action icon={ICON.deck} href="/cards">Flashcards</Action>}{words > 0 && <Action icon={ICON.words} href="/words">{plural(words, "word")}</Action>}</span>}>Library</PageTitle>
-      <div className="columns">
-        <Card>
-          <form style={{ display: "grid", gap: 10 }} onSubmit={(e) => { e.preventDefault(); void run(async () => {
-            const link = findLink(text), page = link && pageForLink(link);
-            // Anything else leads to the Log page.
-            const opens = page?.startsWith("/watch?") ? page : null;
-            if (!opens && (link || !libraries)) throw new Error("Paste a link to a YouTube video or\u00a0playlist.");
-            const video = opens && new URLSearchParams(opens.slice("/watch".length)).get("v");
-            if (video) choose(`youtube:${video}`);
-            router.push(opens ?? `/watch?q=${encodeURIComponent(text.trim())}`);
-          }); }}>
-            <div style={{ display: "flex", gap: 8 }}>
-              <input className="field" type={libraries ? "search" : "text"} inputMode={libraries ? undefined : "url"} autoCapitalize={libraries ? undefined : "none"} aria-label={libraries ? "Title or YouTube link" : "YouTube link"} placeholder={libraries ? "A title, or a YouTube link" : "Paste a YouTube link"} value={text} onChange={(e) => setText(e.target.value)} required />
-              <button className="button primary">{libraries ? "Find" : "Watch"}</button>
-            </div>
-            {error && <Notice tone="error">{error}</Notice>}
-          </form>
-        </Card>
-        {!search && <SongPlaying first={song} />}
-        {libraries > 0 && <Shelves search={search} several={libraries > 1} />}
-        {!search && <SavedShelf saved={saved} />}
-        {!search && <Books books={books} />}
-        {!search && recent.length > 0 && (
-          <Card title={libraries ? "From YouTube" : "Watched recently"}>
-            <ul className="tiles">
-              {recent.map((r) => (
-                <li key={r.video}>
-                  <Link href={`/watch?v=${r.video}`} prefetch={false} className="row-link">
-                    <span className="picture"><img src={`https://i.ytimg.com/vi/${r.video}/mqdefault.jpg`} alt="" loading="lazy" width={320} height={180} /><Share of={shares.get(`youtube:${r.video}`)} /></span>
-                    <span className="clamp" style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.35, marginTop: 6 }}>{r.title}</span>
-                    <span className="one-line" style={{ display: "block", fontSize: 13, color: C.muted }}>{r.series}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        )}
-      </div>
-    </>
   );
 }

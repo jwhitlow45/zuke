@@ -9,9 +9,9 @@ import { Unfold } from "./Unfold";
 /** What the items of every list are built from, so that a row looks and works the same on each page. */
 
 /** An item that opens in place. `head` is what it always shows, and `behind` is drawn under the whole of it. */
-export function OpenRow({ open, onToggle, head, behind, columns, style, children }: { open: boolean; onToggle: () => void; head: ReactNode; behind?: ReactNode; columns?: string; style?: CSSProperties; children: ReactNode }) {
+export function OpenRow({ id, open, onToggle, head, behind, columns, style, children }: { id?: string; open: boolean; onToggle: () => void; head: ReactNode; behind?: ReactNode; columns?: string; style?: CSSProperties; children: ReactNode }) {
   return (
-    <li style={style}>
+    <li id={id} style={style}>
       {behind}
       <button type="button" className="tap-row row-button" aria-expanded={open} onClick={onToggle} style={columns ? { gridTemplateColumns: columns, gap: 10, alignItems: "center" } : undefined}>{head}</button>
       <Unfold open={open} className="row-fold">{children}</Unfold>

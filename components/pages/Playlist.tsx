@@ -21,24 +21,12 @@ import { Share, useShares } from "../shares";
 import { RemoveTool, Tool } from "../Tools";
 import { Card, Notice, RowMark } from "../ui";
 import { More, Unfold } from "../Unfold";
-import { choose, usePlaylist, videosOf } from "../usePlaylist";
+import { choose, shareOf, upNext, usePlaylist, videosOf, WATCHED } from "../usePlaylist";
 
 /** A playlist from YouTube or made in Zuke, and what of it was watched. */
 
 const AT_FIRST = 50;
-/** Few people sit through the credits. */
-const WATCHED = 0.8;
-
 const dayOf = (at: number) => new Date(at).toLocaleDateString("en", { month: "short", day: "numeric" }).replace(" ", "\u00a0");
-/** How much of a video was watched, up to 1. */
-const shareOf = (v: ListVideo, watched: OpenPlaylist["watched"]) => { const seconds = watched[v.item]?.seconds ?? 0; return v.seconds ? Math.min(1, seconds / v.seconds) : seconds ? 1 : 0; };
-
-/** The one to go on with: what was watched last when it is not over, and otherwise the one after it. */
-function upNext(videos: ListVideo[], watched: OpenPlaylist["watched"]): ListVideo | undefined {
-  const last = videos.reduce((best, v, i) => ((watched[v.item]?.at ?? 0) > (watched[videos[best]?.item ?? ""]?.at ?? 0) ? i : best), -1);
-  return last < 0 ? undefined : shareOf(videos[last]!, watched) < WATCHED ? videos[last] : videos[last + 1];
-}
-
 type Same = { list: OpenPlaylist; shares: Map<string, number> };
 
 /** `at` is its place among all videos of the playlist. */

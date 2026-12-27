@@ -41,7 +41,7 @@ The name means "pickled", as in 日本語漬け (*nihongo-zuke*): steeped in Jap
 - **Language detection** that handles wrong audio tags. Anime is often tagged English when the audio is Japanese. Zuke notices, asks once, and remembers the answer for the show or the whole library. Real dubs are skipped.
 - **Subtitles recorded**, so the stats show how much you watched with English subtitles, with subtitles in the language, or with none.
 - **Everything else** from a link, a history file from YouTube, Netflix, or Spotify, a timer, or a script.
-- **Goals and stats** for each language: streaks, graphs, a look back on each month and year, and a pickle jar, an onigiri, or another container that fills up toward the day's goal.
+- **Goals and stats** for each language: streaks, graphs, a recap of each month and year, and a pickle jar, an onigiri, or another container that fills up toward the day's goal.
 
 ### Watch, listen, and read
 

@@ -1,13 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useEffect, type CSSProperties } from "react";
 import { branches, leafOf } from "@/lib/deckTree";
 import { KINDS, total } from "@/lib/due";
 import { together } from "@/lib/format";
-import type { StudyDue, StudyRef } from "@/lib/study";
+import type { StudyRef } from "@/lib/study";
 import { C } from "@/lib/theme";
-import { api } from "../api";
 import { allowSounds } from "../cardSounds";
 import { DeckLines } from "../DeckLines";
 import { Icon, ICON } from "../Icon";
@@ -15,33 +14,14 @@ import { Filling, Quiet, Tiny } from "../Lively";
 import { putDeckAway } from "../places";
 import { Action } from "../Tools";
 import { Card, Chevron, Facts, Notice, PageTitle } from "../ui";
-
-/** While an app gets what was done on other devices, what is due can still change. */
-const LOOK_AGAIN_MS = 2000;
-/** Coming back to the page after this long, it is looked up again. */
-const OLD_MS = 60_000;
+import { useDue } from "../useDue";
 
 const SETUP = "https://github.com/jwhitlow45/zuke/blob/main/docs/flashcards.md#anki-without-a-computer";
 
-/** One app, which says by itself what is due. Some take a while to, and those that are quicker need not wait. */
+/** One app, which says by itself what is due. */
 function App({ app }: { app: StudyRef }) {
-  const [now, setNow] = useState<StudyDue | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  const load = useCallback(() => api<StudyDue>(`study/${app.id}`).then((r) => { setNow(r); setFailed(null); }, (err: Error) => setFailed(err.message)), [app.id]);
-  useEffect(() => void load(), [load]);
-  useEffect(() => {
-    if (!now?.syncing) return;
-    const again = setTimeout(() => void load(), LOOK_AGAIN_MS);
-    return () => clearTimeout(again);
-  }, [now, load]);
-  useEffect(() => {
-    let hidden = 0;
-    const change = () => { if (document.hidden) hidden = Date.now(); else if (Date.now() - hidden > OLD_MS) void load(); };
-    document.addEventListener("visibilitychange", change);
-    return () => document.removeEventListener("visibilitychange", change);
-  }, [load]);
-
-  const decks = now?.decks ?? [], error = failed ?? now?.error, tree = branches(decks.map((d) => d.name));
+  const { now, error } = useDue(app.id);
+  const decks = now?.decks ?? [], tree = branches(decks.map((d) => d.name));
   const sum = decks.filter((d) => !decks.some((o) => d.name.startsWith(`${o.name}::`))).reduce((n, d) => n + total(d), 0);
   const columns = `30px minmax(0, 1fr)${now?.open ? "" : " auto"}`;
   const quiet = { display: "inline-flex", alignItems: "center", gap: 4, fontSize: 14, color: C.muted };

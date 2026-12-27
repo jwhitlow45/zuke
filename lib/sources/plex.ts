@@ -5,7 +5,7 @@ import { filmSeconds } from "../links";
 import { matroskaSubtitles, type RemoteFile } from "../matroska";
 import { Missing, openStream, requestBytes, requestJson } from "../net";
 import { decodeSubtitles, readSubtitles } from "../subtitles";
-import { join, str, type Connection, type Library, type LibraryItem, type Source } from "./types";
+import { asShows, join, str, type Connection, type Library, type LibraryItem, type Source } from "./types";
 
 /**
  * Plex, by asking the server what is playing.
@@ -37,6 +37,7 @@ type Metadata = {
   /** How many videos are in a playlist. */
   leafCount?: number;
   viewCount?: number;
+  addedAt?: number;
   lastViewedAt?: number;
   Genre?: Tag[];
   Country?: Tag[];
@@ -44,7 +45,7 @@ type Metadata = {
   User?: { id?: string; title?: string };
   Player?: { state?: string; machineIdentifier?: string };
 };
-type Container = { MediaContainer: { machineIdentifier?: string; generalDecisionCode?: number; generalDecisionText?: string; Metadata?: Metadata[]; Account?: { id: number; name: string }[]; Directory?: { title: string; type: string }[]; Hub?: { type: string; Metadata?: Metadata[] }[] } };
+type Container = { MediaContainer: { machineIdentifier?: string; generalDecisionCode?: number; generalDecisionText?: string; Metadata?: Metadata[]; Account?: { id: number; name: string }[]; Directory?: { key?: string; title: string; type: string }[]; Hub?: { type: string; Metadata?: Metadata[] }[] } };
 
 const PLAYER = "zuke";
 const PLAYABLE = ["episode", "movie", "clip"];
@@ -136,6 +137,9 @@ const libraryItem = (m: Metadata): LibraryItem => ({
   seconds: m.duration ? m.duration / 1000 : null, position: (m.viewOffset ?? 0) / 1000, watched: (m.viewCount ?? 0) > 0,
 });
 
+const NEWEST = 40;
+const showItem = (episode: Metadata): LibraryItem => ({ id: String(episode.grandparentRatingKey), kind: "show", title: episode.grandparentTitle ?? episode.title, series: null, season: null, show: null, seconds: null, position: 0, watched: false });
+
 const observed = (item: Metadata, show: Metadata | undefined) => ({
   category: "watching" as const, title: episodeTitle(item), series: item.grandparentTitle ?? null, library: item.librarySectionTitle ?? null, url: null,
   tracks: streams(item).filter((x) => x.streamType === 2).map((x) => trackOf(x, x.selected === true)),
@@ -173,6 +177,20 @@ const library: Library = {
   },
   async search(c, text) {
     return (await search(c, text)).filter((h) => ["show", "movie", "episode"].includes(h.type)).flatMap((h) => h.Metadata ?? []).map(libraryItem);
+  },
+  async newest(c) {
+    const parts = ((await get(c, "/library/sections")).MediaContainer.Directory ?? []).filter((d) => d.type === "movie" || d.type === "show");
+    const added = (await Promise.all(parts.map(async (part) => {
+      const query = new URLSearchParams({ type: part.type === "show" ? "4" : "1", sort: "addedAt:desc", "X-Plex-Container-Start": "0", "X-Plex-Container-Size": "80" });
+      return (await get(c, `/library/sections/${numeric(String(part.key))}/all?${query}`)).MediaContainer.Metadata ?? [];
+    }))).flat().filter((m) => !m.viewCount).sort((a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0));
+    const groups = asShows(added, (m) => m.grandparentRatingKey).slice(0, NEWEST);
+    // These lists leave out the audio tracks.
+    const whole = await loadAll(c, groups.flatMap(([m]) => [String(m!.ratingKey), m!.grandparentRatingKey && String(m!.grandparentRatingKey)].filter((k) => k !== undefined)));
+    return groups.map((group) => {
+      const m = group[0]!, about = whole.get(String(m.ratingKey)) ?? m, show = whole.get(String(m.grandparentRatingKey));
+      return { item: group.length > 1 ? showItem(m) : libraryItem(m), count: group.length, observed: { ...observed(about, show), library: about.librarySectionTitle ?? null } };
+    });
   },
   async episodes(c, showId) {
     return ((await get(c, `/library/metadata/${numeric(showId)}/allLeaves`)).MediaContainer.Metadata ?? []).map(libraryItem);

@@ -1065,6 +1065,17 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(69px + ma
 /* Each tile has room for a title of two lines, so the row is as tall before its titles are known as after. */
 .tiles.row.even > li { min-height: calc(150px * 9 / 16 + 6px + 2 * 1.35 * 14px + 13px * 1.5); }
 /* The same card before anything is on it. */
+/* Words and songs, which have no picture, as wide as they need. */
+.tiles.row.bits { gap: 8px; }
+.tiles.row.bits > li { flex: 0 0 auto; max-width: 190px; }
+.bit { display: grid; align-content: center; gap: 1px; height: 100%; min-height: 56px; padding: 7px 12px; border-radius: 12px; background: var(--sunken); color: inherit; font-size: 15px; line-height: 1.35; text-decoration: none; transition: transform .22s var(--spring); }
+.bit:active { transform: scale(.96); }
+.bit > span { display: flex; align-items: baseline; gap: 7px; white-space: nowrap; }
+.bit strong { font-size: 16px; }
+.bit small { color: var(--muted); font-size: 13px; }
+/* Another one, as if it was rolled. */
+.tumbles { animation: tumbles .5s ease-out; transform-origin: 50% 100%; }
+@keyframes tumbles { from { transform: translateX(26px) rotate(2.5deg) scale(.97); opacity: 0; } 55% { transform: translateX(-3px) rotate(-.6deg); opacity: 1; } }
 .coming { display: grid; align-items: center; }
 .coming > * { grid-area: 1 / 1; }
 .coming > .filling { padding: 0; }
@@ -1602,6 +1613,17 @@ button[aria-expanded="true"] > .row-mark { rotate: 180deg; }
 .sorted[data-sorting], .sorted[data-sorting] .handle { cursor: grabbing; }
 .sorted > li[data-pulled] { position: relative; z-index: 1; border-color: transparent; border-radius: 12px; box-shadow: 0 0 0 6px var(--surface), 0 6px 22px 4px rgb(0 0 0 / .2); }
 .sorted > li[data-pulled] + li { border-color: transparent; }
+/* The Library page being put together. What takes a section off or puts it on is at the start of each row, so that all names line up in every card. */
+.put { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin: 0 -4px 0 -11px; padding: 0; border: 0; background: none; -webkit-tap-highlight-color: transparent; }
+.put > span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--surface); transition: transform .22s var(--spring); animation: put-in .36s var(--spring); }
+.put[data-is="on"] > span { background: var(--danger); }
+.put:active > span { transform: scale(.82); }
+@keyframes put-in { from { transform: scale(.5) rotate(-90deg); } }
+.sections-edit .handle { height: 44px; margin: 0 -10px 0 0; }
+.sections-edit .sorted-row { margin-right: 0; min-height: 52px; }
+/* On its way from one card to another, over both. */
+.sections-edit [data-moving] { position: relative; z-index: 1; border-radius: 10px; background: var(--surface); }
+.sections-edit > section:has([data-moving]) { position: relative; z-index: 1; }
 .forms-button[aria-expanded="true"] { background: var(--accent-wash); color: var(--accent); }
 /* Every form of a word, with its endings in color. The type gets smaller with the room there is, as beside a video. */
 .forms { container-type: inline-size; margin: 2px 0 8px; }

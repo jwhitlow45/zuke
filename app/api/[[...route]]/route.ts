@@ -23,10 +23,11 @@ import { duration } from "@/lib/format";
 import { isDay } from "@/lib/historyFilter";
 import { readNetflixCsv, readSpotify, readTakeout, readZukeCsv, toCsv, unpack } from "@/lib/imports";
 import { hasDictionary, languageName, normalizeLanguage } from "@/lib/languages";
+import { easiest, setSections } from "@/lib/libraryPage";
 import { explainError } from "@/lib/net";
 import { lookupLink } from "@/lib/links";
 import { isOwnAddress } from "@/lib/ownAddress";
-import { applySubtitles, browse, joinStream, mediaTranscript, picture, resetSubtitles, shiftSubtitles, startStream, streamPart, subtitleChoices, viewing } from "@/lib/media";
+import { applySubtitles, browse, joinStream, mediaTranscript, newest, picture, resetSubtitles, shiftSubtitles, startStream, streamPart, subtitleChoices, viewing } from "@/lib/media";
 import { placeOf, type Origin } from "@/lib/places";
 import { openVideo, recordWatching } from "@/lib/player";
 import { isAnkiAction } from "@/lib/sources/ankiServer";
@@ -347,6 +348,7 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       if (typeof body.show_uncounted === "boolean") await query("UPDATE users SET show_uncounted = $2 WHERE id = $1", [user.id, body.show_uncounted]);
       if (typeof body.count_english_subtitles === "boolean") await query("UPDATE users SET count_english_subtitles = $2 WHERE id = $1", [user.id, body.count_english_subtitles]);
       if (typeof body.ask_subtitles === "boolean") await query("UPDATE users SET ask_subtitles = $2 WHERE id = $1", [user.id, body.ask_subtitles]);
+      if (body.library !== undefined) await setSections(user.id, body.library);
       if (typeof body.recaps === "boolean") await query("UPDATE users SET recaps = $2 WHERE id = $1", [user.id, body.recaps]);
       if (typeof body.highlight_everywhere === "boolean") await query("UPDATE users SET highlight_everywhere = $2 WHERE id = $1", [user.id, body.highlight_everywhere]);
       if (body.today_range !== undefined) {
@@ -697,6 +699,8 @@ export async function GET(req: NextRequest, { params }: Context) {
         if (route[1] === "inside") return json(await fromOutside(lookInside(user.id, search.get("item") ?? "")));
         return json(await fromOutside(openPlaylist(user.id, route[1] ?? "")));
       case "library":
+        if (route[1] === "new") return json({ shelves: await newest(user.id) });
+        if (route[1] === "easy") return json({ videos: await easiest(user) });
         return json({ shelves: await browse(user.id, (search.get("q") ?? "").trim().slice(0, 100)) });
       case "youtube": {
         const [, video = "", what, piece] = route, language = search.get("language") ?? "";

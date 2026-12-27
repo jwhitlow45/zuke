@@ -3,7 +3,7 @@ import type { Playing } from "../live";
 import { guessOriginalLanguage, languageNamedIn, normalizeLanguage } from "../languages";
 import { requestBytes, requestJson } from "../net";
 import { decodeSubtitles, readSubtitles } from "../subtitles";
-import { join, str, type Connection, type Library, type LibraryItem, type Source } from "./types";
+import { asShows, join, str, type Connection, type Library, type LibraryItem, type Source } from "./types";
 
 /** Jellyfin and Emby. Emby is the older relative and answers the same questions. */
 
@@ -112,6 +112,9 @@ const libraryItem = (i: Item): LibraryItem => ({
   seconds: i.RunTimeTicks ? i.RunTimeTicks / TICKS : null, position: (i.UserData?.PlaybackPositionTicks ?? 0) / TICKS, watched: i.UserData?.Played ?? false,
 });
 
+const NEWEST = 40;
+const showItem = (episode: Item): LibraryItem => ({ id: episode.SeriesId!, kind: "show", title: episode.SeriesName ?? episode.Name, series: null, season: null, show: null, seconds: null, position: 0, watched: false });
+
 const library: Library = {
   headers,
   streamable: /^\/(emby\/)?videos\/[\w-]+\/(main\.m3u8|(hls\w*\/)?[\w-]+\/[\w-]+(\.\w+)+|hls\w*\/[\w-]+(\.\w+)+)$/i,
@@ -128,6 +131,11 @@ const library: Library = {
   async search(c, text) {
     const query = new URLSearchParams({ SearchTerm: text, IncludeItemTypes: "Series,Movie,Episode", Recursive: "true", Limit: "15" });
     return (await get<Page>(c, `/Users/${await userId(c)}/Items?${query}`)).Items.map(libraryItem).sort((a, b) => Number(b.kind === "show") - Number(a.kind === "show"));
+  },
+  async newest(c) {
+    const query = new URLSearchParams({ IncludeItemTypes: "Movie,Episode", Recursive: "true", Filters: "IsUnplayed", SortBy: "DateCreated", SortOrder: "Descending", Limit: "120", Fields: "MediaStreams,OriginalTitle,ProductionLocations,Genres" });
+    const added = (await get<Page>(c, `/Users/${await userId(c)}/Items?${query}`)).Items;
+    return asShows(added, (i) => i.SeriesId).slice(0, NEWEST).map((group) => ({ item: group.length > 1 ? showItem(group[0]!) : libraryItem(group[0]!), count: group.length, observed: observed(c, group[0]!, undefined, null, null) }));
   },
   async episodes(c, showId) {
     return (await get<Page>(c, `/Shows/${safe(showId)}/Episodes?UserId=${await userId(c)}`)).Items.map(libraryItem);

@@ -34,3 +34,15 @@ let chosen: { item: string; at?: number; plays: boolean } | null = null;
 export const choose = (item: string, at?: number) => { chosen = { item, at, plays: isWanted() }; };
 export const choiceOf = (item: string) => (chosen?.item === item ? chosen : null);
 export const forgetChoice = () => { chosen = null; };
+
+/** Few people sit through the credits. */
+export const WATCHED = 0.8;
+
+/** How much of a video was watched, up to 1. */
+export const shareOf = (v: ListVideo, watched: OpenPlaylist["watched"]) => { const seconds = watched[v.item]?.seconds ?? 0; return v.seconds ? Math.min(1, seconds / v.seconds) : seconds ? 1 : 0; };
+
+/** The one to go on with: what was watched last when it is not over, and otherwise the one after it. */
+export function upNext(videos: ListVideo[], watched: OpenPlaylist["watched"]): ListVideo | undefined {
+  const last = videos.reduce((best, v, i) => ((watched[v.item]?.at ?? 0) > (watched[videos[best]?.item ?? ""]?.at ?? 0) ? i : best), -1);
+  return last < 0 ? undefined : shareOf(videos[last]!, watched) < WATCHED ? videos[last] : videos[last + 1];
+}

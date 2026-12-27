@@ -111,6 +111,8 @@ function Row({ word: w, showLanguage, phone, deckName }: { word: WordView; showL
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [removing, setRemoving] = useState(false);
+  // Opened from the Library page, which leads to one of them.
+  useEffect(() => { if (location.hash === `#${w.id}`) setOpen(true); }, [w.id]);
   const { busy, error, run } = useAction();
   /** Shown at once. The list itself follows, since the same word saved from another sentence changes with it. */
   const [marked, setMarked] = useState(w.highlighted);
@@ -143,6 +145,7 @@ function Row({ word: w, showLanguage, phone, deckName }: { word: WordView; showL
   const places = w.sent.filter((s) => !s.error).map((s, _, all) => (all.length === 1 && s.deck ? deckName(s.deck) : s.name));
   return (
     <OpenRow
+      id={w.id}
       open={open} onToggle={() => { setOpen(!open); setRemoving(false); setChanged(false); }}
       head={<>
         <span style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
