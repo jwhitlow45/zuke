@@ -12,6 +12,9 @@ const TOGETHER_MS = 1500;
 /** Shorter where nobody says whether it was a tap that stopped the video, because the phone may be locked right after one. */
 const TOGETHER_FRAMED_MS = 600;
 
+/** Long enough for iOS to notice, and for the sound to have come out of the phone. */
+const LISTEN_MS = 400;
+
 /** After this the video that stopped the silence plays, and leaves it alone. */
 const AGAIN_MS = 300;
 
@@ -36,6 +39,12 @@ export type Screen = {
   stopped: () => boolean;
   /** Makes room for the sound. */
   stop: () => void;
+  /**
+   * Whether the lock screen is about this one, which has stopped, or about the
+   * sound. It prefers a video to a sound, even a stopped one, and would say
+   * that nothing plays. It passes over muted ones.
+   */
+  front: (on: boolean) => void;
   /** Takes over from the sound at this second. */
   go: (to: number) => void;
   /** Calls back whenever it stops, whoever stopped it. */
@@ -52,12 +61,8 @@ export const screenOf = (video: RefObject<HTMLVideoElement | null>): Screen => (
   rate: () => video.current?.playbackRate ?? 1,
   over: () => video.current?.ended ?? true,
   stopped: () => video.current?.paused ?? true,
-  stop: () => {
-    if (!video.current) return;
-    video.current.pause();
-    // The lock screen prefers a video to a sound, even a stopped one, and would say that nothing plays. It passes over muted ones.
-    video.current.muted = true;
-  },
+  stop: () => video.current?.pause(),
+  front: (on) => { if (video.current) video.current.muted = !on; },
   go: (to) => {
     if (!video.current) return;
     video.current.muted = false;
@@ -101,6 +106,7 @@ function hush(on: boolean, note?: (what: string) => void) {
   hushed = on;
   const el = silent();
   if (on) {
+    el.muted = false;
     el.src = nothing ||= URL.createObjectURL(quiet(10));
     void el.play().then(() => note?.("silence"), (err: Error) => {
       // Stopped before it had begun, and `silent` starts it again.
@@ -111,7 +117,8 @@ function hush(on: boolean, note?: (what: string) => void) {
     return;
   }
   el.pause();
-  // The lock screen would offer to play it.
+  // The lock screen would be about it, stopped at zero, instead of about the sound. Without a source it still is on iOS 27.2.
+  el.muted = true;
   el.removeAttribute("src");
   el.load();
 }
@@ -134,9 +141,10 @@ let handedOver: { at: number } | null = null;
 export function unlockOnFirstTap() {
   if (!isApple()) return;
   document.addEventListener("click", () => {
-    if (!speaker && isPhone()) (speaker = new Audio()).load();
-    if (!silence && isPhone()) silent().load();
     if (!picture) (picture = document.createElement("video")).load();
+    if (!silence && isPhone()) silent().load();
+    // Last, because the lock screen is about the one that was touched last.
+    if (!speaker && isPhone()) (speaker = new Audio()).load();
   }, { capture: true, once: true });
 }
 
@@ -182,7 +190,11 @@ export function useLockedSound(screen: Screen, options: Options) {
       const { signal } = (listening.current = new AbortController());
       const says = (playing: boolean) => () => { if (alone.current) latest.current.setPlaying(playing); };
       el.addEventListener("playing", says(true), { signal });
-      el.addEventListener("playing", () => { heard = el.src; hush(false); }, { signal });
+      el.addEventListener("playing", () => {
+        if (alone.current && heard !== el.src) listenAgain();
+        heard = el.src;
+        hush(false);
+      }, { signal });
       el.addEventListener("pause", () => { if (alone.current && !el.ended) hush(false); }, { signal });
       for (const event of ["pause", "waiting", "error"]) el.addEventListener(event, says(false), { signal });
       for (const event of ["loadedmetadata", "playing", "pause", "waiting", "stalled", "error"]) el.addEventListener(event, () => { if (alone.current) note(`sound ${event}`); }, { signal });
@@ -204,6 +216,15 @@ export function useLockedSound(screen: Screen, options: Options) {
         if (!el.paused && el.duration - el.currentTime < ENDING_S) hush(true);
       }, { signal });
       return el;
+    };
+    /**
+     * iOS draws its moving waveform from what is heard when it is told that
+     * something plays, which was the silence. So it is told that nothing plays,
+     * and then again that something does.
+     */
+    const listenAgain = () => {
+      screen.front(true);
+      setTimeout(() => { if (alone.current) screen.front(false); }, LISTEN_MS);
     };
     const start = (el: HTMLAudioElement, times = 1) => {
       const { src } = el;
@@ -247,6 +268,7 @@ export function useLockedSound(screen: Screen, options: Options) {
       alone.current = { at: screen.time() };
       // Told to stop as well, or iOS starts it by itself on return, even after a pause on the lock screen.
       screen.stop();
+      screen.front(false);
       player();
       if (comes) return void wait();
       put(source!);
@@ -278,8 +300,8 @@ export function useLockedSound(screen: Screen, options: Options) {
       unlock: () => {
         meant.current = false;
         if (alone.current || !isPhone()) return;
-        player().load();
         if (!silence) silent().load();
+        player().load();
       },
       end: () => {
         const was = alone.current, el = speaker;

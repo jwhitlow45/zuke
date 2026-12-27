@@ -156,9 +156,9 @@ export function Watch({ video, startAt, background, inPlaylist }: { video: Playa
     rate: () => player.current?.getPlaybackRate?.() ?? 1,
     over: () => state() === ENDED,
     stopped: () => state() !== PLAYING && state() !== BUFFERING,
-    stop: () => {
-      player.current?.pauseVideo?.();
-      // The lock screen prefers a stopped video to a sound, and passes over muted ones. See `screenOf`.
+    stop: () => player.current?.pauseVideo?.(),
+    front: (on) => {
+      if (on) return unmute();
       silenced.current = true;
       localStorage.setItem(SILENCED_KEY, "1");
       player.current?.mute?.();
