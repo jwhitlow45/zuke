@@ -7,12 +7,14 @@ import { one } from "@/lib/db";
 import { inDesktopWindow } from "@/lib/desktop";
 import { dayLabel, plural } from "@/lib/format";
 import { WITH_DECKS } from "@/lib/sources/catalog";
+import { newerRelease } from "@/lib/releases";
 import { C } from "@/lib/theme";
 import { version } from "@/package.json";
 import { localDay } from "@/lib/time";
 import { APPEARANCE_LABELS, DEFAULT_GRAPH, graphName, themeName } from "@/lib/themes";
 import { Reload, SignOut } from "./pages/Settings";
 import { ICON, Icon } from "./Icon";
+import { NewRelease } from "./NewRelease";
 import { SaveFile } from "./SaveFile";
 import { Chevron, PageTitle } from "./ui";
 
@@ -51,7 +53,7 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
             EXISTS (SELECT 1 FROM backup_trouble) AS backups_failing`,
     [user.id, WITH_DECKS],
   ))!;
-  const newest = user.is_admin ? (await listBackups())[0] : undefined;
+  const newest = user.is_admin ? (await listBackups())[0] : undefined, release = await newerRelease(user);
   const row = (href: string, label: string, value?: ReactNode) => <Row href={href} label={label} value={value} current={href === current} />;
   const main = (href: string, icon: string, label: string, extra?: ReactNode) => (
     <Link href={href} className="button main-tile" aria-current={href === current ? "page" : undefined}><Icon d={icon} size={22} weight={2} /><span>{label}</span>{extra}</Link>
@@ -60,6 +62,7 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
     <div className="settings" data-index={current === "/settings" || undefined}>
       <div className="settings-head">
         <PageTitle beside={current !== "/settings"}>Settings</PageTitle>
+        {release && <NewRelease newest={release} />}
         <nav aria-label="Main settings" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
           {main("/sources", ICON.plug, "Sources", s.broken && <span className="count">!<span className="sr-only"> {s.broken} has a problem</span></span>)}
           {main("/import", ICON.import, "Import")}

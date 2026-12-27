@@ -93,6 +93,7 @@ services:
     environment:
       <<: *app-environment
       DICTIONARY: ${DICTIONARY:-on}
+      UPDATE_CHECK: ${UPDATE_CHECK:-on}
     tmpfs:
       - /tmp:mode=1777,size=64m
 

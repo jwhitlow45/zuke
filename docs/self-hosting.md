@@ -53,6 +53,7 @@ These go in `.env`. Run `docker compose up -d` after changing one.
 | `TZ` | `UTC` | The time zone in which the days of that Anki end, such as `Europe/Paris` |
 | `ANKI_SYNC_URL` | | A sync server of your own for that Anki, in place of AnkiWeb |
 | `DICTIONARY` | `on` | `off` downloads no [dictionaries](watching-and-reading.md#dictionaries) |
+| `UPDATE_CHECK` | `on` | `off` no longer looks for a [newer version](#updates) |
 | `EXPERIMENTAL_YOUTUBE_AUDIO` | `false` | [Audio from YouTube on cards](flashcards.md#audio-on-cards) |
 | `EXPERIMENTAL_YOUTUBE_BACKGROUND` | `false` | [YouTube's sound on a locked phone](watching-and-reading.md#sound-on-a-locked-phone) |
 
@@ -63,7 +64,7 @@ docker compose pull
 docker compose up -d
 ```
 
-[Releases](https://github.com/jwhitlow45/zuke/releases) lists what changed. The database updates itself at the next start. `ZUKE_VERSION=1.4.1` in `.env` stays on that version until you change it. A release that needs a newer `docker-compose.yml` says so in its notes.
+[Releases](https://github.com/jwhitlow45/zuke/releases) lists what changed. Zuke asks GitHub once a day for the newest version, and admins see in Settings when it is newer than theirs. `UPDATE_CHECK=off` in `.env` turns that off. The database updates itself at the next start. `ZUKE_VERSION=1.4.1` in `.env` stays on that version until you change it. A release that needs a newer `docker-compose.yml` says so in its notes.
 
 Links and transcripts from many sites rely on [yt-dlp](https://github.com/yt-dlp/yt-dlp), which is inside the image. When they stop working, an update usually fixes it, even without a new version of Zuke: the newest release is built again every week with the yt-dlp of that week.
 

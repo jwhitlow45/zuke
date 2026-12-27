@@ -16,6 +16,7 @@ import { readNextLearned } from "../lib/learned";
 import { NAMES, loadNames, namesOutdated } from "../lib/names";
 import { explainError } from "../lib/net";
 import { findNextRecording } from "../lib/recordings";
+import { lookForRelease } from "../lib/releases";
 import { SOURCES } from "../lib/sources";
 import { str, type Connection, type PollContext } from "../lib/sources/types";
 import { dropTimes, keptTimes } from "../lib/studyTime";
@@ -341,6 +342,7 @@ async function main() {
   void every(3, "importing", importNext);
   void every(2, "youtube audio", fetchClip);
   void every(3600, "clean up", cleanUp);
+  void every(3600, "looking for a newer Zuke", lookForRelease);
   void every(20, "dictionary", ensureDictionaries);
   void every(600, "looking for missing transcripts", wantWatched);
   void every(15, "transcripts of watched videos", () => fetchNextWanted());

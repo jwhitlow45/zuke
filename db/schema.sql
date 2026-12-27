@@ -45,6 +45,8 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS appearance TEXT NOT NULL DEFAULT 'aut
 ALTER TABLE users ADD COLUMN IF NOT EXISTS same_theme BOOLEAN NOT NULL DEFAULT true;
 -- Highlight a saved word everywhere, or only in the videos and books it was saved from.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS highlight_everywhere BOOLEAN NOT NULL DEFAULT true;
+-- The newest version of Zuke an admin has put the notice about away for.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS release_dismissed TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS users_username_idx ON users (lower(username));
 
 CREATE TABLE IF NOT EXISTS user_languages (
@@ -513,6 +515,13 @@ CREATE TABLE IF NOT EXISTS youtube_clips (
 CREATE TABLE IF NOT EXISTS backup_trouble (
   id      INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
   message TEXT NOT NULL
+);
+
+-- The newest version of Zuke there is, asked for once a day. Holds one row.
+CREATE TABLE IF NOT EXISTS newest_release (
+  id         INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  version    TEXT,
+  checked_at TIMESTAMPTZ NOT NULL
 );
 
 -- Which words a transcript has, worked out once for each. `made_from` is the transcript's fetched_at, so another

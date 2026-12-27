@@ -32,6 +32,7 @@ import { placeOf, type Origin } from "@/lib/places";
 import { openVideo, recordWatching } from "@/lib/player";
 import { isAnkiAction } from "@/lib/sources/ankiServer";
 import { changeRule, changeSubtitleRule, resolve } from "@/lib/review";
+import { dismissRelease } from "@/lib/releases";
 import { clearSessionCookie, clientInfo, currentUser, lookNow, rememberLook, rememberVessel, safeReturn, sessionToken, setSessionCookie, setSsoCookie, takeSsoCookie } from "@/lib/session";
 import { finishSso, linkIdentity, readFlow, signInWithIdentity, SsoFailed, ssoConfig, startSso, unlinkIdentity } from "@/lib/sso";
 import { isLook } from "@/lib/themes";
@@ -349,6 +350,7 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       if (typeof body.count_english_subtitles === "boolean") await query("UPDATE users SET count_english_subtitles = $2 WHERE id = $1", [user.id, body.count_english_subtitles]);
       if (typeof body.ask_subtitles === "boolean") await query("UPDATE users SET ask_subtitles = $2 WHERE id = $1", [user.id, body.ask_subtitles]);
       if (body.library !== undefined) await setSections(user.id, body.library);
+      if (body.dismissed_release !== undefined) await dismissRelease(user, body.dismissed_release);
       if (typeof body.recaps === "boolean") await query("UPDATE users SET recaps = $2 WHERE id = $1", [user.id, body.recaps]);
       if (typeof body.highlight_everywhere === "boolean") await query("UPDATE users SET highlight_everywhere = $2 WHERE id = $1", [user.id, body.highlight_everywhere]);
       if (body.today_range !== undefined) {

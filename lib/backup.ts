@@ -32,7 +32,7 @@ export const KEPT = [
 ] as const;
 /** What comes back by itself, is over soon, or would let somebody in again who was shut out since. A test makes sure every table is in one of the two. */
 export const LEFT_OUT = [
-  "sessions", "invites", "login_failures", "backup_trouble", "youtube_clips", "youtube_answers", "recordings",
+  "sessions", "invites", "login_failures", "backup_trouble", "newest_release", "youtube_clips", "youtube_answers", "recordings",
   "vocabularies", "vocabulary_words", "learned_cards", "wanted_transcripts", "missing_lyrics", "dictionary_entries", "dictionary_terms", "dictionary_names", "dictionary_versions", "wiktionary_words", "wiktionary_forms",
 ] as const;
 
