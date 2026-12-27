@@ -2,3 +2,9 @@
 allowBuilds:
   esbuild: true
   electron-winstaller: false
+# Older ones that electron-builder still names have known holes.
+overrides:
+  tar@7: ^8.0.2
+  semver@7: ^7.8.6
+  minimatch@9: ^11.0.8
+  minimatch@10: ^11.0.8
