@@ -67,8 +67,18 @@ test("asks YouTube once more after a refusal, and no more than that", async () =
 
 test("hands out a few pieces at once and then one at a time", () => {
   let now = 1_000_000;
-  const wait = steadily(2_000, 3, () => now);
+  const { wait } = steadily(2_000, 3, () => now);
   assert.deepEqual([wait(), wait(), wait(), wait(), wait()], [0, 0, 0, 2_000, 4_000]);
   now += 60_000;
+  assert.deepEqual([wait(), wait(), wait(), wait()], [0, 0, 0, 2_000]);
+});
+
+test("does not let somebody who starts to listen wait for what was asked for before", () => {
+  let now = 1_000_000;
+  const { wait, begin } = steadily(2_000, 5, () => now);
+  begin();
+  assert.deepEqual(Array.from({ length: 9 }, wait), [0, 0, 0, 0, 0, 2_000, 4_000, 6_000, 8_000]);
+  now += 1_000;
+  begin();
   assert.deepEqual([wait(), wait(), wait(), wait()], [0, 0, 0, 2_000]);
 });

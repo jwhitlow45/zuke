@@ -19,7 +19,7 @@ type Piece = { offset: number; size: number; seconds: number };
 /** `head` is how many bytes come before the first piece. They describe the sound, and every player needs them first. */
 export type Index = { head: number; pieces: Piece[] };
 type Found = Index & { url: string; headers: Record<string, string>; until: number };
-type Sound = Found & { steady: () => number };
+type Sound = Found & { steady: ReturnType<typeof steadily> };
 
 /**
  * Reads where each piece of the file is, from the index near its start (the
@@ -78,14 +78,22 @@ export function playlistOf({ pieces }: Index, address: string, language: string,
  */
 export function steadily(stepMs: number, atOnce: number, now = Date.now) {
   let taken = 0;
-  return () => {
-    taken = Math.max(taken, now() - atOnce * stepMs) + stepMs;
-    return Math.max(0, taken - now());
+  return {
+    wait: () => {
+      taken = Math.max(taken, now() - atOnce * stepMs) + stepMs;
+      return Math.max(0, taken - now());
+    },
+    /**
+     * Somebody starts to listen, and has nothing to play yet. What was asked for
+     * before still has its place in the line, though a phone that came back and
+     * left again no longer wants it.
+     */
+    begin: () => { taken = Math.min(taken, now() - FIRST * stepMs); },
   };
 }
 
 /** Pieces are ten seconds long, so this stays well ahead of the listener. */
-const STEP_MS = 2_000, AT_ONCE = 5;
+const STEP_MS = 2_000, AT_ONCE = 5, FIRST = 3;
 
 const HOUR_MS = 3600_000;
 /** YouTube says when an address of its files ends. This much earlier, so that nobody is left without the next piece. */
@@ -175,6 +183,7 @@ export const prepareSound = async (videoId: string, language: string) => ({ read
 export async function soundPlaylist(videoId: string, language: string, from: number): Promise<Response> {
   const sound = youtubeBackground() ? await soundOf(videoId, language) : null;
   if (!sound || !(from >= 0)) return nothing();
+  sound.steady.begin();
   return new Response(playlistOf(sound, `/api/youtube/${videoId}/sound`, language, from), { headers: { "Content-Type": "application/vnd.apple.mpegurl", "Cache-Control": "no-store" } });
 }
 
@@ -186,7 +195,7 @@ export async function soundPiece(videoId: string, language: string, which: strin
     const sound = await soundOf(videoId, language);
     const part = which === "start" ? sound && { offset: 0, size: sound.head } : /^\d{1,5}$/.test(which) ? sound?.pieces[Number(which)] : null;
     if (!sound || !part) return nothing();
-    if (which !== "start" && !last) await sleep(sound.steady());
+    if (which !== "start" && !last) await sleep(sound.steady.wait());
     // Skipped past or unlocked while it waited.
     if (signal.aborted) return nothing();
     const reply = await requestBytes(sound.url, { allowPrivate: false, headers: { ...sound.headers, Range: `bytes=${part.offset}-${part.offset + part.size - 1}` }, maxBytes: part.size });
