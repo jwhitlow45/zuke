@@ -15,21 +15,24 @@ import { calm } from "../calm";
 import { KindIcon } from "../KindIcon";
 import { Burst, useVessel } from "../Lively";
 import { Story, type Slide } from "../Story";
-import { Vessel } from "../Vessel";
+import { tallness, Vessel } from "../Vessel";
 
 /** The month page again, told one thing at a time by what the person fills. Whatever a month has nothing to say about is left out. */
 
 const totalOf = (f: Omit<Filled, "key" | "goalSeconds">) => CATEGORIES.reduce((sum, c) => sum + f[c], 0);
-const later = (i: number, step = 90) => ({ animationDelay: `${i * step}ms` });
+const later = (i: number, step = 90, after = 0) => ({ animationDelay: `${after + i * step}ms` });
+
+/** What the person fills has rolled in and stands by then, and everything on that slide begins. */
+const STANDS_MS = 700;
 
 /** Counts up to a time. Whoever wants no movement sees it at once. */
 function Rising({ seconds }: { seconds: number }) {
   const [shown, setShown] = useState(0);
   useEffect(() => {
     if (calm()) return setShown(seconds);
-    const began = performance.now();
+    const began = performance.now() + STANDS_MS;
     let frame = requestAnimationFrame(function step(now) {
-      const done = Math.min(1, (now - began) / 1100);
+      const done = Math.max(0, Math.min(1, (now - began) / 1100));
       setShown(seconds * (1 - (1 - done) ** 3));
       if (done < 1) frame = requestAnimationFrame(step);
     });
@@ -41,11 +44,12 @@ function Rising({ seconds }: { seconds: number }) {
 
 type Look = { of: Omit<Filled, "key" | "goalSeconds">; goalSeconds: number };
 /** What the person fills, as somebody who takes part. `does` names what it is up to. */
-function Mascot({ size, of, goalSeconds, does, children }: Look & { size: number; does: "lands" | "fills" | "cheers" | "climbs" | "sleeps" | "watches" | "eats" | "dances"; children?: ReactNode }) {
+function Mascot({ size, of, goalSeconds, does, style, children }: Look & { size: number; style?: CSSProperties; does: "lands" | "fills" | "cheers" | "climbs" | "sleeps" | "watches" | "eats" | "dances"; children?: ReactNode }) {
+  const vessel = useVessel();
   return (
-    <span aria-hidden className="story-mascot" data-does={does} style={{ width: `calc(var(--u) * ${size})` }}>
+    <span aria-hidden className="story-mascot" data-does={does} style={{ width: `calc(var(--u) * ${size})`, "--high": `calc(var(--u) * ${size * tallness(vessel)})`, ...style } as CSSProperties}>
       {children}
-      <span className="story-body"><Vessel id={useVessel()} today={of} goalSeconds={goalSeconds} label="" lively={1} /></span>
+      <span className="story-body"><Vessel id={vessel} today={of} goalSeconds={goalSeconds} label="" lively={1} /></span>
       {(does === "cheers" || does === "climbs") && <Burst />}
     </span>
   );
@@ -75,7 +79,7 @@ const Small = ({ children }: { children: ReactNode }) => <p className="story-sma
 function Sky({ hour, children }: { hour: number; children: ReactNode }) {
   const night = isNight(hour), turn = ((((hour + 0.5 - (night ? 18 : 6)) % 24) + 24) % 24) * 15;
   return (
-    <div className="story-sky" aria-hidden>
+    <div className="story-sky" aria-hidden style={{ "--lean": `${((turn - 90) / 90) * 9}deg` } as CSSProperties}>
       <svg viewBox="0 0 240 132">
         {night && <path className="story-shooting" d="M0 0L-26 -9" transform="translate(196 24)" stroke={C.text} strokeWidth={2.5} strokeLinecap="round" />}
         {night && [[40, 34, 5], [84, 14, 3.5], [150, 24, 4], [204, 44, 5], [118, 46, 3]].map(([x, y, r], i) => <circle key={i} className="twinkle" cx={x} cy={y} r={r! / 2} fill={C.text} style={later(i, 260)} />)}
@@ -105,6 +109,8 @@ export function RecapStory({ data, language, onClose }: { data: Recap; /** The o
   /** Filled to a share of itself, in the colors of the whole month. */
   const whole = (share: number) => ({ of: data.kinds, goalSeconds: data.seconds / share });
 
+  const barLater = (i: number) => later(i, 130, STANDS_MS);
+
   const slides: (Slide | false)[] = [
     {
       key: "start", color: "var(--stat-1)", show: <>
@@ -118,13 +124,13 @@ export function RecapStory({ data, language, onClose }: { data: Recap; /** The o
     },
     {
       key: "time", color: "var(--stat-4)", show: <>
-        <Mascot size={26} {...whole(1)} does="fills" />
+        <Mascot size={26} {...whole(1)} does="fills" style={{ "--stands": `${STANDS_MS}ms` } as CSSProperties} />
         <div><Big><Rising seconds={data.seconds} /></Big><Small>of {language ? languageName(language) : "immersion"}</Small></div>
         <ul className="story-kinds">
           {kinds.map((c, i) => (
-            <li key={c} className="arrive" style={{ ...later(i, 130), animationFillMode: "backwards" }}>
-              <span className="story-kind" style={later(i, 130)}><KindIcon kind={c} size={26} /></span><span className="sr-only">{CATEGORY_LABELS[c]}</span>
-              <span className="story-bar"><span className="grow-across" style={{ width: `${Math.max(4, (data.kinds[c] / most) * 100)}%`, background: CATEGORY_COLOR[c], ...later(i, 130) }} /></span>
+            <li key={c} className="arrive" style={{ ...barLater(i), animationFillMode: "backwards" }}>
+              <span className="story-kind" style={barLater(i)}><KindIcon kind={c} size={26} /></span><span className="sr-only">{CATEGORY_LABELS[c]}</span>
+              <span className="story-bar"><span className="grow-across" style={{ width: `${Math.max(4, (data.kinds[c] / most) * 100)}%`, background: CATEGORY_COLOR[c], ...barLater(i) }} /></span>
               <span>{duration(data.kinds[c])}</span>
             </li>
           ))}
@@ -202,7 +208,7 @@ export function RecapStory({ data, language, onClose }: { data: Recap; /** The o
       key: "badges", color: "var(--takuan)", show: <>
         <Small>{earned.length === 1 ? "New badge" : "New badges"}</Small>
         <ul className="story-badges" data-few={earned.length < 3 || undefined}>
-          {earned.map((m, i) => <li key={`${m.kind}${m.count}${m.language}`}><span className="story-coin" style={later(i, 220)}><Badge kind={m.kind} count={m.count} size={96} /></span>{milestoneName(m)}</li>)}
+          {earned.map((m, i) => <li key={`${m.kind}${m.count}${m.language}`}><span className="story-coin" style={{ "--i": i } as CSSProperties}><span><Badge kind={m.kind} count={m.count} size={96} /></span></span><span className="story-earned">{milestoneName(m)}</span></li>)}
         </ul>
       </>,
     },

@@ -138,6 +138,10 @@ export const DRAWINGS: Record<VesselId, Drawing> = {
   },
 };
 
+const viewOf = (id: string) => DRAWINGS[vesselInfo(id).id].view ?? [0, 208];
+/** How tall one is drawn, for each unit of its width. */
+export const tallness = (id: string) => viewOf(id)[1] / 160;
+
 /**
  * Today as something being filled. Each kind of immersion is a layer, and the
  * top is the daily goal, so "is it full yet" is the whole question.
@@ -150,7 +154,7 @@ export function Vessel({ id, today, goalSeconds, label, lively }: { id: string; 
   const total = CATEGORIES.reduce((sum, c) => sum + today[c], 0);
   // With no goal set, an hour fills it, so there is still something to see.
   const share = Math.min(1, total / (goalSeconds || 3600));
-  const [viewTop, viewHeight] = drawing.view ?? [0, 208];
+  const [viewTop, viewHeight] = viewOf(id);
   const GAP = 2;
   let y = drawing.bottom;
   const layers = CATEGORIES.filter((c) => today[c] > 0).map((c) => {

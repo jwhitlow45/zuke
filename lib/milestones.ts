@@ -15,7 +15,7 @@ export type Milestone = { kind: MilestoneKind; count: number; /** For hours only
 export type Ahead = Omit<Milestone, "day"> & { left: number; share: number };
 
 export const milestoneName = ({ kind, count, language }: Omit<Milestone, "day">) =>
-  kind === "hours" ? `${together(plural(count, "hour"))} ${together(`of ${languageName(language)}`)}` : kind === "days" ? together(`${plural(count, "day")} in a row`) : together(`${plural(count, "word")} saved`);
+  kind === "hours" ? `${together(plural(count, "hour"))} ${together(`of ${languageName(language)}`)}` : kind === "days" ? `${together(plural(count, "day"))} ${together("in a row")}` : `${together(plural(count, "word"))} saved`;
 
 /** Past the last one it goes on in even steps, so there is always a next one. */
 const STEPS: Record<MilestoneKind, { first: number[]; then: number }> = {

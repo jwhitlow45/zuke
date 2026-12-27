@@ -488,7 +488,8 @@ legend { padding: 0; }
 .story-side:focus-visible { outline-offset: -6px; border-radius: 18px; }
 .story-close { position: absolute; top: calc(20px + env(safe-area-inset-top, 0px)); right: 8px; }
 /* Taps go through it to the sides. */
-.story-stage { --u: min(1cqw, .56cqh); position: absolute; inset: calc(60px + env(safe-area-inset-top, 0px)) 0 calc(24px + var(--safe-bottom)); pointer-events: none; }
+/* Everything is drawn in shares of the screen, but text stops shrinking on a low one. `--room` is how wide whatever holds text stays then. */
+.story-stage { --u: min(1cqw, .56cqh); --room: min(100cqw - 40px, 290px); position: absolute; inset: calc(60px + env(safe-area-inset-top, 0px)) 0 calc(24px + var(--safe-bottom)); pointer-events: none; }
 .story-page { display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; justify-items: center; gap: calc(var(--u) * 6); height: 100%; padding-inline: 20px; text-align: center; animation: arrive .3s ease-out; }
 .story-big { font-size: calc(var(--u) * 14); font-weight: 750; line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; text-wrap: balance; }
 .story-big[data-small] { font-size: calc(var(--u) * 10); }
@@ -503,9 +504,10 @@ legend { padding: 0; }
 .story-mascot::before, .story-mascot::after { content: ""; position: absolute; bottom: -2%; left: 12%; width: 16%; aspect-ratio: 1; border-radius: 50%; background: color-mix(in oklab, var(--text) 22%, transparent); opacity: 0; --way: -1; }
 .story-mascot::after { right: 12%; left: auto; --way: 1; }
 @keyframes story-dust { from { transform: scale(.3); opacity: 1; } to { transform: translate(calc(var(--way) * 190%), -40%) scale(1.1); opacity: 0; } }
-[data-does="lands"] > .story-body, [data-does="cheers"] > .story-body, [data-does="fills"] > .story-body, [data-does="watches"] > .story-body { animation: story-drop .95s backwards, story-hop 3.6s 2.4s infinite; }
+/* Each slide has its own way in. Only the first one comes down from the top. */
+[data-does="lands"] > .story-body { animation: story-drop .95s backwards, story-hop 3.6s 2.4s infinite; }
 [data-does="lands"]::before, [data-does="lands"]::after, [data-does="cheers"]::before, [data-does="cheers"]::after { animation: story-dust .55s .4s ease-out; }
-[data-does="lands"] .pour, [data-does="cheers"] .pour, [data-does="fills"] .pour { animation-delay: .45s; }
+[data-does="lands"] .pour, [data-does="cheers"] .pour { animation-delay: .45s; }
 @keyframes story-drop {
   0% { transform: translateY(-85cqh) scale(.88, 1.14); animation-timing-function: cubic-bezier(.6, .1, .9, .7); }
   42% { transform: scale(.92, 1.1); animation-timing-function: ease-out; }
@@ -515,17 +517,40 @@ legend { padding: 0; }
   92% { transform: scale(.98, 1.02); }
 }
 @keyframes story-hop { 0%, 24%, 100% { transform: none; } 5% { transform: scale(1.1, .88); } 12% { transform: translateY(-13%) scale(.94, 1.08) rotate(-5deg); } 18% { transform: scale(1.08, .91); } 21% { transform: scale(.98, 1.02); } }
-/* Shakes, more and more, and then cannot hold it in. */
-[data-does="cheers"] > .story-body { animation: story-drop .95s backwards, story-shake .7s 1.05s, story-cheer 2.6s 1.75s infinite; }
+/* Rolls in empty, rocks until it stands, and fills up as the time next to it is counted. */
+[data-does="fills"] { animation: story-roll 1.15s backwards; }
+[data-does="fills"] > .story-body { animation: story-hop 3.6s 3s infinite; }
+[data-does="fills"] .pour { animation-delay: var(--stands); }
+@keyframes story-roll {
+  0% { translate: -76cqw 0; rotate: -400deg; animation-timing-function: cubic-bezier(.3, .5, .55, 1); }
+  62% { translate: 0 0; rotate: 15deg; animation-timing-function: ease-in-out; }
+  78% { rotate: -9deg; animation-timing-function: ease-in-out; }
+  90% { rotate: 4deg; animation-timing-function: ease-in-out; }
+}
+/* Leans after the sun as it goes up. */
+[data-does="watches"] > .story-body { rotate: var(--lean); animation: story-follow 1.5s cubic-bezier(.3, 1.1, .5, 1) backwards, story-hop 3.6s 2.4s infinite; }
+@keyframes story-follow { from { rotate: -15deg; } }
+/* Springs up from flat on the ground. Then it shakes, more and more, and cannot hold it in. */
+[data-does="cheers"] > .story-body { animation: story-spring .95s backwards, story-shake .7s 1.05s, story-cheer 2.6s 1.75s infinite; }
+@keyframes story-spring {
+  0% { transform: scale(1.3, .03); animation-timing-function: ease-out; }
+  30% { transform: translateY(-13%) scale(.86, 1.16); animation-timing-function: ease-in-out; }
+  42% { transform: translateY(-15%) scale(.95, 1.06); animation-timing-function: ease-in; }
+  58% { transform: scale(1.16, .82); animation-timing-function: ease-out; }
+  74% { transform: translateY(-5%) scale(.96, 1.05); animation-timing-function: ease-in; }
+  88% { transform: scale(1.05, .95); }
+}
 [data-does="cheers"] > .burst i { animation-delay: 1.9s; }
 @keyframes story-shake { 12% { transform: rotate(1.5deg); } 24% { transform: rotate(-2deg); } 36% { transform: rotate(2.5deg) scale(1.02, .98); } 48% { transform: rotate(-3deg) scale(1.04, .96); } 60% { transform: rotate(3.5deg) scale(1.06, .94); } 72% { transform: rotate(-4deg) scale(1.08, .91); } 86%, to { transform: scale(1.14, .84); } }
-@keyframes story-cheer { from { transform: scale(1.14, .84); } 9% { transform: translateY(-24%) scale(.9, 1.12) rotate(6deg); } 18% { transform: scale(1.14, .85); } 27% { transform: translateY(-18%) scale(.92, 1.1) rotate(-6deg); } 36% { transform: scale(1.1, .9); } 42% { transform: scale(.98, 1.02); } 47%, 92% { transform: none; } to { transform: scale(1.14, .84); } }
+/* Room to jump, below what stands over it. The taller it is, the higher it jumps. */
+.story-page > [data-does="cheers"] { margin-top: calc(var(--high) * .36 - var(--u) * 5); }
+@keyframes story-cheer { from { transform: scale(1.14, .84); } 9% { transform: translateY(-19%) scale(.9, 1.12) rotate(6deg); } 18% { transform: scale(1.14, .85); } 27% { transform: translateY(-18%) scale(.92, 1.1) rotate(-6deg); } 36% { transform: scale(1.1, .9); } 42% { transform: scale(.98, 1.02); } 47%, 92% { transform: none; } to { transform: scale(1.14, .84); } }
 .story-thrown { position: absolute; bottom: 42%; left: 50%; width: 19%; height: 78%; margin-left: -9.5%; transform-origin: 50% 100%; rotate: var(--at); animation: story-throw .75s calc(.5s + var(--i) * 70ms) cubic-bezier(.2, 1.35, .4, 1) backwards; }
 .story-thrown > span { display: block; rotate: calc(-1 * var(--at)); animation: story-float 1.5s calc(1.3s + var(--i) * -400ms) ease-in-out infinite alternate; }
 .story-thrown svg { display: block; width: 100%; height: auto; }
 @keyframes story-throw { from { transform: scale(.2); opacity: 0; } 30% { opacity: 1; } }
 @keyframes story-float { from { transform: translateY(7%) rotate(-5deg); } to { transform: translateY(-9%) rotate(5deg); } }
-.story-kinds { display: grid; gap: calc(var(--u) * 3); width: calc(var(--u) * 82); font-size: max(15px, calc(var(--u) * 4.2)); font-weight: 600; font-variant-numeric: tabular-nums; }
+.story-kinds { display: grid; gap: calc(var(--u) * 3); width: max(var(--u) * 82, var(--room)); font-size: max(15px, calc(var(--u) * 4.2)); font-weight: 600; font-variant-numeric: tabular-nums; }
 .story-kinds > li { display: grid; grid-template-columns: 26px 1fr 4.6em; align-items: center; gap: 10px; text-align: right; }
 .story-kind { display: grid; animation: hop .5s ease-out; }
 .story-bar > span { display: block; height: calc(var(--u) * 6); border: 2.5px solid var(--text); border-radius: 8px; }
@@ -537,9 +562,9 @@ legend { padding: 0; }
 @keyframes story-fall { 0% { transform: translateY(-60cqh) scale(.85, 1.2); opacity: 0; animation-timing-function: cubic-bezier(.6, .1, .9, .7); } 12% { opacity: 1; } 52% { transform: scale(.9, 1.12); } 64% { transform: scale(1.24, .7); } 80% { transform: translateY(-16%) scale(.94, 1.08); } 92% { transform: scale(1.06, .94); } }
 @keyframes story-wave { 0%, 16%, 100% { transform: none; } 3% { transform: scale(1.12, .84); } 8% { transform: translateY(-26%) scale(.92, 1.1); } 13% { transform: scale(1.08, .9); } }
 .story-nothing { place-self: center; width: 7px; height: 7px; border-radius: 50%; background: color-mix(in oklab, var(--text) 25%, transparent); }
-.story-podium { display: flex; align-items: start; justify-content: center; gap: calc(var(--u) * 2); width: calc(var(--u) * 90); margin-top: calc(var(--u) * 34); font-size: max(13px, calc(var(--u) * 3.7)); line-height: 1.3; }
+.story-podium { --step: max(var(--u) * 29, (var(--room) - var(--u) * 4) / 3); display: flex; align-items: start; justify-content: center; gap: calc(var(--u) * 2); width: max(var(--u) * 90, var(--room)); margin-top: calc(var(--u) * 36); font-size: max(13px, calc(var(--u) * 3.7)); line-height: 1.3; }
 /* The names begin on one line, under steps that end on one. */
-.story-podium > li { flex: 1; position: relative; max-width: calc(var(--u) * 29); min-width: 0; display: grid; grid-template-rows: calc(var(--u) * 46) auto; align-items: end; gap: 10px; }
+.story-podium > li { flex: 1; position: relative; max-width: var(--step); min-width: 0; display: grid; grid-template-rows: calc(var(--u) * 46) auto; align-items: end; gap: 10px; }
 .story-podium .story-mascot { position: absolute; bottom: calc(100% - var(--u) * .4); left: 50%; margin-left: calc(var(--u) * -11); }
 .story-named { align-self: start; animation: arrive .35s calc(var(--late) + .25s) ease-out backwards; }
 .story-podium .clamp-3 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-weight: 700; overflow-wrap: anywhere; }
@@ -551,7 +576,7 @@ legend { padding: 0; }
 [data-does="climbs"] { animation: story-across 1.5s 1s backwards; }
 [data-does="climbs"] > .story-body { animation: story-climb 1.75s 1s backwards, story-cheer 2.6s 3.1s infinite; }
 [data-does="climbs"] > .burst i { animation-delay: 2.45s; }
-@keyframes story-across { 0% { translate: calc(var(--u) * -80) 0; } 41% { translate: calc(var(--u) * -31) 0; } 53% { translate: calc(var(--u) * -31) 0; } to { translate: 0 0; } }
+@keyframes story-across { 0% { translate: min(var(--u) * -80, -50cqw - var(--u) * 12) 0; } 41%, 53% { translate: calc(var(--step) * -1 - var(--u) * 2) 0; } to { translate: 0 0; } }
 @keyframes story-climb {
   0% { transform: translateY(calc(var(--u) * 13)); animation-timing-function: ease-out; }
   17% { transform: translateY(calc(var(--u) * -9)) scale(.92, 1.1) rotate(-6deg); animation-timing-function: ease-in; }
@@ -590,17 +615,32 @@ legend { padding: 0; }
 .story-card > i { display: block; width: calc(var(--u) * 9); height: calc(var(--u) * 1.6); border-radius: 9px; background: var(--line-strong); }
 .story-card > i + i { width: 62%; }
 @keyframes story-eaten { 0% { transform: translateY(-46cqh); opacity: 0; animation-timing-function: cubic-bezier(.4, 0, .7, .4); } 6% { opacity: 1; } 24% { rotate: calc(var(--i) * 12deg); transform: translateY(0); } 34% { rotate: 0deg; transform: translateY(105%) scale(.7); opacity: 1; } 35%, 100% { rotate: 0deg; transform: translateY(105%) scale(.7); opacity: 0; } }
-.story-new { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; width: calc(var(--u) * 88); font-size: max(15px, calc(var(--u) * 4.6)); font-weight: 700; }
+.story-new { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; width: max(var(--u) * 88, var(--room)); font-size: max(15px, calc(var(--u) * 4.6)); font-weight: 700; }
 .story-new > li { padding: 9px 14px; border: 3px solid var(--text); border-radius: 14px; background: color-mix(in oklab, var(--edge) 30%, var(--surface)); rotate: var(--lean); overflow-wrap: anywhere; animation: story-stamp .42s ease-out backwards; }
 /* Put down like a stamp. */
 @keyframes story-stamp { 0% { transform: scale(2) rotate(12deg); opacity: 0; } 45% { transform: scale(.9); opacity: 1; } 70% { transform: scale(1.06); } }
-.story-badges { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(var(--u) * 5) 8px; width: calc(var(--u) * 90); font-size: max(13px, calc(var(--u) * 3.6)); font-weight: 600; line-height: 1.3; }
-.story-badges[data-few] { grid-template-columns: repeat(auto-fit, calc(var(--u) * 36)); justify-content: center; }
+.story-badges { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(var(--u) * 5) 8px; width: max(var(--u) * 90, var(--room)); font-size: max(13px, calc(var(--u) * 3.6)); font-weight: 600; line-height: 1.3; }
+.story-badges[data-few] { grid-template-columns: repeat(auto-fit, max(var(--u) * 36, 110px)); justify-content: center; }
 .story-badges > li { display: grid; justify-items: center; align-content: start; gap: 6px; }
-.story-coin { animation: story-coin 1s cubic-bezier(.2, .9, .3, 1) backwards; }
-@keyframes story-coin { from { transform: perspective(400px) translateY(50cqh) rotateY(900deg) scale(.5); opacity: 0; } 25% { opacity: 1; } 78% { transform: perspective(400px) translateY(-6%) rotateY(0deg) scale(1.08); } }
+/* Tossed up like a coin. It turns at an even pace and slowly enough to be seen turning, and is flat, so its number is never the wrong way round. */
+.story-coin { display: block; animation: story-toss .95s backwards; }
+.story-coin > span { display: block; animation: story-turn .29s 2; }
+.story-coin, .story-coin > span { animation-delay: calc(var(--i) * 190ms); }
+@keyframes story-toss {
+  0% { transform: translateY(46cqh); opacity: 0; animation-timing-function: cubic-bezier(.15, .6, .4, 1); }
+  15% { opacity: 1; }
+  61% { transform: translateY(-22%); animation-timing-function: cubic-bezier(.6, 0, .85, .5); }
+  80% { transform: scale(1.12, .88); animation-timing-function: ease-out; }
+  91% { transform: scale(.97, 1.03); }
+}
+@keyframes story-turn { from { transform: none; animation-timing-function: cubic-bezier(.47, 0, .75, .72); } 50% { transform: scaleX(.02); animation-timing-function: cubic-bezier(.39, .57, .57, 1); } to { transform: none; } }
 .story-badges .badge { width: calc(var(--u) * 26); height: auto; }
-[data-does="dances"] > .story-body { animation: story-drop .95s backwards, story-dance 1.5s 1.05s infinite; }
+/* Always two lines, so three names fit next to each other on the narrowest phone. */
+.story-earned { width: min-content; }
+/* Comes dancing in from the side, one step for each lean, and goes on where it stops. */
+[data-does="dances"] { animation: story-enter 1.5s backwards; }
+[data-does="dances"] > .story-body { animation: story-dance 1.5s infinite; }
+@keyframes story-enter { from { translate: 76cqw 0; animation-timing-function: ease-out; } 25% { translate: 48cqw 0; animation-timing-function: ease-in-out; } 50% { translate: 25cqw 0; animation-timing-function: ease-in-out; } 75% { translate: 9cqw 0; animation-timing-function: ease-in-out; } }
 @keyframes story-dance { 0%, 50%, 100% { transform: scale(1.09, .9); } 22% { transform: translate(-7%, -12%) scale(.94, 1.08) rotate(-9deg); } 72% { transform: translate(7%, -12%) scale(.94, 1.08) rotate(9deg); } }
 .story-rain { position: absolute; inset: 0; }
 /* Comes down behind the words. */
@@ -609,7 +649,7 @@ legend { padding: 0; }
 .story-rain > [data-shape="dot"] { width: 10px; height: 10px; border-radius: 50%; }
 .story-rain > [data-shape="vessel"] { width: 26px; height: auto; }
 @keyframes story-rain { from { transform: none; opacity: 1; } 85% { opacity: 1; } to { transform: translate(var(--drift), calc(100cqh + 80px)) rotate(var(--spin)); opacity: 0; } }
-.story-sum { position: relative; display: grid; width: calc(var(--u) * 78); padding: 4px 16px; border: 3px solid var(--text); border-radius: 18px; background: var(--surface); font-size: 15px; text-align: left; }
+.story-sum { position: relative; display: grid; width: max(var(--u) * 78, var(--room)); padding: 4px 16px; border: 3px solid var(--text); border-radius: 18px; background: var(--surface); font-size: 15px; text-align: left; }
 .story-sum > div { display: flex; justify-content: space-between; gap: 16px; padding-block: 9px; }
 .story-sum > div + div { border-top: 1px solid var(--line); }
 .story-sum dt { flex: none; color: var(--muted); }
@@ -1699,6 +1739,8 @@ button[aria-expanded="true"] > .row-mark { rotate: 180deg; }
 @media (prefers-reduced-motion: reduce) {
   /* Except the faded edges, which follow a finger and do not move by themselves. */
   *:not(.scroll-x, .scroll-table), *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  /* Without its flight, confetti is a dot in the middle of what it was thrown over. */
+  .burst { display: none; }
 }
 
 /*
