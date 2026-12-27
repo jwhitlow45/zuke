@@ -19,15 +19,17 @@ for (const [net, bits] of [
   ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12],
   ["192.0.0.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["224.0.0.0", 4], ["240.0.0.0", 4],
 ] as const) blocked.addSubnet(net, bits, "ipv4");
-for (const [net, bits] of [
-  ["::", 128], ["::1", 128], ["64:ff9b::", 96], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8],
-] as const) blocked.addSubnet(net, bits, "ipv6");
+// The internet has only this part of IPv6. In it, Teredo and 6to4 carry an IPv4 address inside, which can be a private one.
+const internet = new BlockList();
+internet.addSubnet("2000::", 3, "ipv6");
+blocked.addSubnet("2001::", 32, "ipv6");
+blocked.addSubnet("2002::", 16, "ipv6");
 
 export function isPrivateAddress(address: string): boolean {
   const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address)?.[1];
   if (mapped) return blocked.check(mapped, "ipv4");
-  if (/^::ffff:/i.test(address)) return true;
-  return blocked.check(address, isIP(address) === 6 ? "ipv6" : "ipv4");
+  if (isIP(address) !== 6) return blocked.check(address, "ipv4");
+  return !internet.check(address, "ipv6") || blocked.check(address, "ipv6");
 }
 
 const PRIVATE_MESSAGE = "That address is on a private network. Only connections added by an admin may use one.";

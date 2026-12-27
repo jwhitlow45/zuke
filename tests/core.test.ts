@@ -89,7 +89,8 @@ describe("security primitives", () => {
   it("blocks private addresses, including through a host name", async () => {
     for (const ip of ["127.0.0.1", "10.1.2.3", "192.168.1.5", "169.254.169.254", "100.100.1.1", "::1", "fd00::1", "::ffff:10.0.0.1"])
       assert.equal(isPrivateAddress(ip), true, ip);
-    for (const ip of ["1.1.1.1", "2606:4700::1111"]) assert.equal(isPrivateAddress(ip), false, ip);
+    for (const ip of ["::7f00:1", "2002:7f00:1::", "2001:0:7f00:1::", "64:ff9b::7f00:1", "64:ff9b:1::7f00:1", "fec0::1", "fe80::1", "ff02::1"]) assert.equal(isPrivateAddress(ip), true, ip);
+    for (const ip of ["1.1.1.1", "2606:4700::1111", "2001:4860:4860::8888", "2a00:1450:4001:80b::200e", "2400:cb00::1", "::ffff:1.1.1.1"]) assert.equal(isPrivateAddress(ip), false, ip);
     await assert.rejects(request("http://127.0.0.1:1/", { allowPrivate: false }), /private network/);
     await assert.rejects(request("http://[::1]:1/", { allowPrivate: false }), /private network/);
     await assert.rejects(request("http://localhost:1/", { allowPrivate: false }), /private network/);
