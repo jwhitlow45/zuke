@@ -29,8 +29,8 @@ Open <http://localhost:3939>. Whoever creates the first account is the admin, so
 Every tag is for `linux/amd64` and `linux/arm64`.
 
 - `latest`: the newest release. The compose file uses it.
-- `1` and `1.3`: the newest release of that line.
-- `1.3.1`: one release. Set `ZUKE_VERSION=1.3.1` in `.env` to stay on it.
+- `1` and `1.4`: the newest release of that line.
+- `1.4.0`: one release. Set `ZUKE_VERSION=1.4.0` in `.env` to stay on it.
 
 The newest release is built again every week under the same tags, since [yt-dlp](https://github.com/yt-dlp/yt-dlp) inside the image goes out of date when websites change.
 
