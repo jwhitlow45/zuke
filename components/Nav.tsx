@@ -29,8 +29,9 @@ const LINKS: { href: Tab; label: string; icon: ReactNode }[] = [
   { href: "/settings", label: "Settings", icon: icon("M4 8h9M17 8h3M4 16h3M11 16h9M15 6v4M9 14v4") },
 ];
 
-/** On a phone Today is in the middle, because the app is about what logs itself. A wide screen reads from left to right, so there it comes first. */
-const IN_BAR = (["/watch", "/log", "/", "/history", "/settings"] satisfies Tab[]).map((href) => LINKS.find((l) => l.href === href)!);
+/** On a phone Library is in the middle, because it has the most in it, between the two that are looked at most. A wide screen reads from left to right, so there Today comes first. */
+const PRIMARY: Tab = "/watch";
+const IN_BAR = (["/log", "/", PRIMARY, "/history", "/settings"] satisfies Tab[]).map((href) => LINKS.find((l) => l.href === href)!);
 
 /** Stays in place while the pages under it change, so its mark can slide from one tab to the next. */
 export function Nav({ reviewCount: counted, account }: { reviewCount: number; account: string }) {
@@ -122,9 +123,9 @@ export function Nav({ reviewCount: counted, account }: { reviewCount: number; ac
         ))}
       </nav>
       <nav className="tabbar" aria-label="Main" data-moving={moving || undefined}>
-        {marked && <span className="mark" aria-hidden style={{ "--tab": IN_BAR.findIndex((l) => l.href === marked) } as CSSProperties} />}
+        {marked && <span className="mark" aria-hidden data-primary={marked === PRIMARY || undefined} style={{ "--tab": IN_BAR.findIndex((l) => l.href === marked) } as CSSProperties} />}
         {IN_BAR.map((l) => (
-          <Link key={l.href} {...tab(l.href)}>
+          <Link key={l.href} {...tab(l.href)} data-primary={l.href === PRIMARY || undefined}>
             <span className="tab-icon">
               {l.icon ?? today}
               {l.href === "/history" && waiting}
