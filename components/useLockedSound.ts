@@ -14,7 +14,7 @@ const needsTap = () => isApple() || isAndroid();
 /** iOS stops the video and says the page is hidden within moments of each other, in no fixed order. */
 const TOGETHER_MS = 1500;
 /** Shorter where nobody says whether it was a tap that stopped the video, because the phone may be locked right after one. */
-const TOGETHER_FRAMED_MS = 600;
+const TOGETHER_FRAMED_MS = 850;
 
 /** Long enough for iOS to notice, and for the sound to have come out of the phone. */
 const LISTEN_MS = 400;
