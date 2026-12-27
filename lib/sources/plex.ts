@@ -190,9 +190,9 @@ const library: Library = {
       item.grandparentRatingKey ? get(c, `/library/metadata/${numeric(String(item.grandparentRatingKey))}`).then((r) => r.MediaContainer.Metadata?.[0], () => undefined) : undefined,
       item.parentRatingKey ? get(c, `/library/metadata/${numeric(String(item.parentRatingKey))}/children`).then((r) => r.MediaContainer.Metadata ?? [], () => []) : [],
     ]);
-    const next = siblings[siblings.findIndex((m) => String(m.ratingKey) === id) + 1];
+    const at = siblings.findIndex((m) => String(m.ratingKey) === id), previous = siblings[at - 1], next = at >= 0 && siblings[at + 1];
     return {
-      item: libraryItem(item), observed: observed(item, show), about: { names: [item.grandparentTitle ?? item.title, (show ?? item).originalTitle].filter((n) => n !== undefined), season: item.parentIndex ?? null, episode: item.type === "episode" ? (item.index ?? null) : null }, playedAt: item.lastViewedAt ? item.lastViewedAt * 1000 : null, next: next && siblings.some((m) => String(m.ratingKey) === id) ? libraryItem(next) : null,
+      item: libraryItem(item), observed: observed(item, show), about: { names: [item.grandparentTitle ?? item.title, (show ?? item).originalTitle].filter((n) => n !== undefined), season: item.parentIndex ?? null, episode: item.type === "episode" ? (item.index ?? null) : null }, playedAt: item.lastViewedAt ? item.lastViewedAt * 1000 : null, previous: previous ? libraryItem(previous) : null, next: next ? libraryItem(next) : null,
       audio: streams(item).filter((x) => x.streamType === 2).map((x) => ({ id: String(x.id), label: x.title || x.displayTitle || "Audio" })),
     };
   },

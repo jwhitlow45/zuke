@@ -11,6 +11,8 @@ import { holdPlayer, showInCorner, useTurn, useWhere } from "./Stage";
 const REPORT_EVERY = 15;
 /** Shorter viewings are not logged. The server decides this too. */
 export const LOGS_AFTER = 30;
+/** One that starts over and is skipped before this keeps the place it was left at. In seconds. */
+const STARTED_OVER = 10;
 /** How long a server keeps converting a video that waits out of sight. */
 export const KEEP_HIDDEN = 10 * 60_000;
 
@@ -19,7 +21,7 @@ export const newSession = () => Array.from(crypto.getRandomValues(new Uint8Array
 
 type Elsewhere = { position: number; at: number };
 /** Where a video was left. The more recent of the two places wins, with a minute of slack, because the server hears about the same viewing a little later and a little less exactly. */
-export function leftAt(id: string, elsewhere?: Elsewhere | null): number {
+function leftAt(id: string, elsewhere?: Elsewhere | null): number {
   const left = placeIn(id);
   return left && !(elsewhere && elsewhere.at > left.at + 60_000) ? left.position : (elsewhere?.position ?? 0);
 }
@@ -38,6 +40,8 @@ type Options = {
   href: string;
   /** Asked for by the link, in seconds. Zero means wherever it was left. */
   startAt: number;
+  /** From the beginning, wherever it was left. */
+  fromStart?: boolean;
   /** Where another app left it. */
   elsewhere?: Elsewhere | null;
   tracked: boolean;
@@ -71,16 +75,20 @@ export function useViewing(options: Options) {
   const [untracked, setUntracked] = useState<string | null>(null);
   const [trouble, setTrouble] = useState<"signed-out" | "unsaved" | null>(null);
 
+  /** Whether where it is now takes the place of where it was left. */
+  const counts = useRef(true);
   const keep = useCallback(() => {
+    if (!counts.current && placeIn(id)) return;
     const { session, started, position, played, at } = viewing.current;
     if (session) keepPlace(id, { href: latest.current.href, audio: latest.current.audio, session, started, position, played, at });
   }, [id]);
 
   useEffect(() => {
     const left = placeIn(id);
-    const { startAt, elsewhere, audio } = latest.current;
+    const { startAt, fromStart, elsewhere, audio } = latest.current;
     const again = left && isSameViewing(left) && left.audio === audio;
-    const position = startAt || leftAt(id, elsewhere);
+    const position = startAt || (fromStart ? 0 : leftAt(id, elsewhere));
+    counts.current = !fromStart;
     viewing.current = { session: again ? left.session : newSession(), started: again ? left.started : Date.now(), position, played: again ? left.played : 0, at: Date.now(), saved: 0, sent: position };
     setPosition(position);
     setSeconds(Math.floor(viewing.current.played));
@@ -101,7 +109,7 @@ export function useViewing(options: Options) {
     if (!seconds && !keepsPlace) return;
     const now = clock();
     // A page that stood still says nothing about the place, which may be further along on another device by now.
-    const moved = now && Math.abs(now.position - v.sent) > 1;
+    const moved = now && counts.current && Math.abs(now.position - v.sent) > 1;
     const body = { ...describe(), session: v.session, started: v.started, seconds, position: moved ? now.position : 0, length: now?.length ?? 0, state };
     if (moved) v.sent = now.position;
     quiet.current = 0;
@@ -205,6 +213,7 @@ export function useViewing(options: Options) {
       const at = now.length && now.position > now.length - 5 ? 0 : now.position;
       // A stream opened again lands a little beside where it was, which is not somebody moving it.
       if (live.current || Math.abs(at - v.position) > 1) { v.position = at; v.at = Date.now(); }
+      if (now.position >= STARTED_OVER) counts.current = true;
       setPosition(now.position);
       if (live.current && ++ticks % 8 === 0) keep();
     }, 250);

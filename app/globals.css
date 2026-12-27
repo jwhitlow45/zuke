@@ -1398,6 +1398,10 @@ button[aria-expanded="true"] > .row-mark { rotate: 180deg; }
 .mark-button[aria-pressed="true"] { color: color-mix(in srgb, var(--takuan) 80%, var(--text)); }
 .mark-button svg { animation: pop-in .32s var(--spring); }
 .keep-button { flex: none; }
+/* Closer together than the other icons beside a title, as a pair, which leaves the title more room. */
+.around-this { display: flex; flex: none; margin-left: 4px; }
+.around-this .round { width: 36px; }
+.around-this path { fill: currentColor; }
 :is(.save-button[aria-pressed="true"]:not(.armed), .keep-button[data-kept]) { color: color-mix(in srgb, var(--takuan) 80%, var(--text)); }
 :is(.save-button[aria-pressed="true"]:not(.armed), .keep-button[data-kept]) path { fill: currentColor; }
 :is(.save-button[aria-pressed="true"], .keep-button[data-kept]) svg { animation: pop-in .32s var(--spring); }

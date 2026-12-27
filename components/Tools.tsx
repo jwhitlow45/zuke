@@ -52,6 +52,18 @@ export function Tool({ name, icon, size = 20, weight, className, children, ...re
   return <button type="button" className={className ? `round ${className}` : "round"} aria-label={name} title={name} {...rest}>{icon ? <Icon key={icon} d={icon} size={size} weight={weight} /> : children}</button>;
 }
 
+type Step = { title: string; /** An address, or what to do. */ go: string | (() => void) } | null | undefined;
+
+/** To the videos around this one. With nothing on one side its arrow stays, faint, so the other does not move from under a finger. */
+export function Steps({ previous, next }: { previous: Step; next: Step }) {
+  if (!previous && !next) return null;
+  const step = (name: string, icon: string, to: Step) => {
+    const what = { className: "round", "aria-label": name, title: to?.title }, drawn = <Icon d={icon} size={20} />;
+    return typeof to?.go === "string" ? <Link href={to.go} {...what}>{drawn}</Link> : <button type="button" aria-disabled={!to || undefined} onClick={to?.go} {...what}>{drawn}</button>;
+  };
+  return <span className="around-this">{step("Previous", ICON.previous, previous)}{step("Next", ICON.next, next)}</span>;
+}
+
 /** A quick double tap is one tap to whoever makes it, not a yes to a question they have not seen. */
 const TOO_SOON = 350;
 

@@ -21,6 +21,9 @@ export const ICON = {
   /** In through the same door. */
   signIn: "M15 4h3.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H15M9 8l4 4-4 4M13 12H4",
   forward: "M9 5l7 7-7 7",
+  /** To the video before and after this one. The bar tells them from the arrow that leaves the page. */
+  previous: "M18.5 5.5v13L9 12zM5 5.5v13",
+  next: "M5.5 5.5v13L15 12zM19 5.5v13",
   /** Opens what is under it. */
   more: "M6 9l6 6 6-6",
   /** Picks one of several, where a single chevron would say that something opens underneath. */

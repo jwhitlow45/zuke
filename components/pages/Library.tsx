@@ -19,8 +19,7 @@ import { PlayerControls } from "../PlayerControls";
 import { Reader } from "../Reader";
 import { SaveTool, SaveVideo } from "../SaveTool";
 import { SubtitleOptions } from "../SubtitleOptions";
-import { ICON } from "../Icon";
-import { Action, Tool } from "../Tools";
+import { Steps } from "../Tools";
 import { Card, Notice } from "../ui";
 import { closeCorner, inCorner, useWhere } from "../Stage";
 import { useShift } from "../Timing";
@@ -202,8 +201,6 @@ export function audioOf(connection: string, { item, audio, chosen }: Viewing): n
   const kept = audio.findIndex((a) => a.id === placeIn(`${connection}:${item.id}`)?.audio);
   return kept >= 0 ? kept : chosen;
 }
-/** Where the server has it. */
-export const lastPlace = (viewing: Viewing) => ({ position: viewing.item.position, at: viewing.playedAt ?? 0 });
 
 export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }: { connection: string; viewing: Viewing; kept: boolean; startAt: number; inPlaylist?: InPlaylist }) {
   const { item, audio } = viewing;
@@ -271,7 +268,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     };
   }, [sound]);
   const view = useViewing({
-    id, href, startAt, elsewhere: lastPlace(viewing), tracked: track.counted, audio: track.id, controls, keepsPlace: true,
+    id, href, startAt, fromStart: inPlaylist?.fromStart, elsewhere: { position: item.position, at: viewing.playedAt ?? 0 }, tracked: track.counted, audio: track.id, controls, keepsPlace: true,
     clock: () => {
       const alone = sound.time(), { readyState, currentTime, duration } = video.current;
       if (alone === null && !(loaded.current && readyState)) return null;
@@ -467,10 +464,10 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
   const fullTitle = item.series ? `${item.series} ${item.title}` : item.title;
   const cite = useCallback((line: Line) => ({ title: fullTitle, url: `${location.origin}/watch?c=${connection}&id=${item.id}&t=${Math.floor(line.start)}`, image_url: null }), [connection, item.id, fullTitle]);
   const heard = useMemo(() => ({ connection, item: item.id, audio: track.id }), [connection, item.id, track.id]);
-  const isNext = { after: ICON.forward, style: { marginLeft: 12 } };
-  const next = inPlaylist
-    ? inPlaylist.next && <Action {...isNext} title={inPlaylist.next.title} onClick={inPlaylist.onNext}>Next</Action>
-    : viewing.next && <Action {...isNext} title={viewing.next.title} href={link(connection, viewing.next)}>Next</Action>;
+  const episode = (to: LibraryItem | null) => to && { title: to.title, go: link(connection, to) };
+  const steps = inPlaylist
+    ? <Steps previous={inPlaylist.previous && { title: inPlaylist.previous.title, go: inPlaylist.onPrevious }} next={inPlaylist.next && { title: inPlaylist.next.title, go: inPlaylist.onNext }} />
+    : <Steps previous={episode(viewing.previous)} next={episode(viewing.next)} />;
   const resumes = !playing && seconds === 0 && position > 5;
 
   return (
@@ -488,7 +485,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
           <div style={{ display: "flex", alignItems: "center" }}>
             <Back href={inPlaylist?.back ?? (item.show ? `/watch?c=${connection}&show=${item.show}` : "/watch")} />
             <h1 className="clamp" title={fullTitle} style={{ fontSize: 17, overflowWrap: "anywhere", flex: 1 }}>{item.title}</h1>
-            {next}
+            {steps}
             <SaveVideo />
           </div>
           <div className="under-title">

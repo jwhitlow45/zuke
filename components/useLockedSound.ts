@@ -79,8 +79,8 @@ export function unlockOnFirstTap() {
   }, { capture: true, once: true });
 }
 
-/** What comes after a sound: its address, the second it starts at, and whether it has a player of its own. */
-export type NextSound = { source: string; from: number; leaves: boolean };
+/** What comes after a sound: its address, and whether it has a player of its own. It starts at its beginning. */
+export type NextSound = { source: string; leaves: boolean };
 
 type Options = {
   /** The address of the stream from this second on, or null while there is none. */
@@ -122,8 +122,8 @@ export function useLockedSound(screen: Screen, options: Options) {
         const next = latest.current.next?.();
         if (!next) return latest.current.setPlaying(false);
         // In this event, the last moment at which a locked iPhone lets another sound start.
-        alone.current = next.leaves ? null : { at: next.from };
-        handedOver = next.leaves ? { at: next.from } : null;
+        alone.current = next.leaves ? null : { at: 0 };
+        handedOver = next.leaves ? { at: 0 } : null;
         el.src = next.source;
         void el.play().catch(() => latest.current.setPlaying(false));
       }, { signal });

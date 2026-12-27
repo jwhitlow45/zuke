@@ -91,6 +91,8 @@ export type LibraryVideo = {
   about: { names: string[]; season: number | null; episode: number | null };
   /** When the server last saw it played. */
   playedAt: number | null;
+  /** The episodes around it. */
+  previous: LibraryItem | null;
   next: LibraryItem | null;
 };
 

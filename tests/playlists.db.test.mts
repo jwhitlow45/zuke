@@ -3,11 +3,13 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
+import type { User } from "../lib/auth";
 import { available, finish, serve } from "./helpers.mts";
 
 const { one, pool, query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { encrypt } = await import("../lib/crypto");
+const { viewing } = await import("../lib/media");
 const { isKept, savedOf, save } = await import("../lib/saved");
 const { addTo, createPlaylist, deletePlaylist, findToAdd, keptPlaylist, lookInside, openPlaylist, orderPlaylist, renamePlaylist, takeFrom, whereIs } = await import("../lib/playlists");
 
@@ -31,6 +33,9 @@ describe("playlists made in Zuke", { skip: !available && "no Postgres on localho
       const say = (Metadata: object[]) => res.setHeader("Content-Type", "application/json").end(JSON.stringify({ MediaContainer: { Metadata } }));
       if (req.url === "/playlists?playlistType=video") return say([{ ratingKey: "70", title: "Rainy days", leafCount: 2 }]);
       if (req.url === "/playlists/70/items") return say([...holds.list.map(episode), { ratingKey: "3", type: "track", title: "A song" }]);
+      if (req.url === "/library/metadata/60/children") return say([1, 2, 3].map(episode));
+      const asked = /^\/library\/metadata\/([123])$/.exec(req.url ?? "")?.[1];
+      if (asked) return say([{ ...episode(Number(asked)), parentRatingKey: "60" }]);
       if (req.url === "/library/metadata/50/allLeaves") return say(holds.show.map(episode));
       if (req.url?.startsWith("/hubs/search")) return res.setHeader("Content-Type", "application/json").end(JSON.stringify({ MediaContainer: { Hub: [{ type: "show", Metadata: [{ ratingKey: "50", type: "show", title: "A show" }] }, { type: "episode", Metadata: [episode(1)] }] } }));
       res.writeHead(404).end();
@@ -40,6 +45,11 @@ describe("playlists made in Zuke", { skip: !available && "no Postgres on localho
       if (req.url === "/Users") return say([{ Id: "u1", Name: "Ken" }]);
       if (req.url?.startsWith("/Users/u1/Items?") && req.url.includes("IncludeItemTypes=Playlist")) return say({ Items: [{ Id: "p1", Name: "Films", Type: "Playlist", ChildCount: 1, MediaType: "Video" }, { Id: "p2", Name: "Songs", Type: "Playlist", ChildCount: 9, MediaType: "Audio" }] });
       if (req.url === "/Playlists/p1/Items?UserId=u1") return say({ Items: [{ Id: "m1", Name: "A film", Type: "Movie", RunTimeTicks: 6e10 }, { Id: "a1", Name: "A song", Type: "Audio" }] });
+      const asked = /^\/Users\/u1\/Items\/(e[123])$/.exec(req.url ?? "")?.[1];
+      const around = (id: string) => ({ Id: id, Name: `Part ${id[1]}`, Type: "Episode", SeriesId: "s1", SeriesName: "A show", ParentIndexNumber: 1, IndexNumber: Number(id[1]) });
+      if (asked) return say(around(asked));
+      const beside = /^\/Shows\/s1\/Episodes\?.*AdjacentTo=e([123])$/.exec(req.url ?? "")?.[1];
+      if (beside) return say({ Items: ["e1", "e2", "e3"].filter((id) => Math.abs(Number(id[1]) - Number(beside)) < 2).map(around) });
       if (req.url?.startsWith("/Users/u1/Items?")) return say({ Items: [] });
       res.writeHead(404).end();
     });
@@ -128,6 +138,16 @@ describe("playlists made in Zuke", { skip: !available && "no Postgres on localho
     assert.deepEqual(groups[0]!.found, [{ item: `playlist:PL${"m".repeat(16)}`, title: "From a link", by: "Someone", seconds: null, count: 1, first: video(5) }]);
     await assert.rejects(findToAdd({ id: me }, "https://example.com/"), /YouTube video or/);
     assert.deepEqual((await lookInside(me, `show:${plex}:50`)).videos.map((v) => v.item), [episodeOf(1), episodeOf(2)]);
+  });
+
+  it("knows the episodes around one", async () => {
+    const user = (await one<User>("SELECT * FROM users WHERE id = $1", [me]))!;
+    const around = async (connection: string, item: string) => { const { previous, next } = await viewing(user, connection, item); return [previous?.id ?? null, next?.id ?? null]; };
+    for (const [server, name] of [[plex, (n: number) => String(n)], [jellyfin, (n: number) => `e${n}`]] as const) {
+      assert.deepEqual(await around(server, name(1)), [null, name(2)]);
+      assert.deepEqual(await around(server, name(2)), [name(1), name(3)]);
+      assert.deepEqual(await around(server, name(3)), [name(2), null]);
+    }
   });
 
   it("keeps out everybody else", async () => {

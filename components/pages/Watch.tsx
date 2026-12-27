@@ -25,7 +25,7 @@ import { FullScreenButton } from "../Screen";
 import { clearStage, inCorner, useInCorner, useTurn, useWhere } from "../Stage";
 import { useShift } from "../Timing";
 import { ICON } from "../Icon";
-import { Action } from "../Tools";
+import { Action, Steps } from "../Tools";
 import { Card, Notice, PageTitle } from "../ui";
 import { useAction } from "../useAction";
 import { choose } from "../usePlaylist";
@@ -170,7 +170,7 @@ export function Watch({ video, startAt, background, inPlaylist }: { video: Playa
     };
   }, [sound, screen]);
   const viewing = useViewing({
-    id: videoId, href, startAt, tracked, controls,
+    id: videoId, href, startAt, fromStart: inPlaylist?.fromStart, tracked, controls,
     clock: () => {
       const alone = sound.time();
       // Until it has played, the player says zero wherever it is about to start.
@@ -300,7 +300,7 @@ export function Watch({ video, startAt, background, inPlaylist }: { video: Playa
           <div style={{ display: "flex", alignItems: "center" }}>
             <Back href={inPlaylist?.back ?? "/watch"} />
             <h1 className="clamp" title={title} style={{ fontSize: 17, overflowWrap: "anywhere", flex: 1 }}>{title}</h1>
-            {next && <Action after={ICON.forward} title={next.title} onClick={inPlaylist!.onNext} style={{ marginLeft: 12 }}>Next</Action>}
+            {inPlaylist && <Steps previous={inPlaylist.previous && { title: inPlaylist.previous.title, go: inPlaylist.onPrevious }} next={next && { title: next.title, go: inPlaylist.onNext }} />}
             <SaveVideo />
             <FullScreenButton />
           </div>
