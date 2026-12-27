@@ -12,6 +12,9 @@ const TOGETHER_MS = 1500;
 /** Shorter where nobody says whether it was a tap that stopped the video, because the phone may be locked right after one. */
 const TOGETHER_FRAMED_MS = 600;
 
+/** What a video may take to start again after a return. */
+const STARTING_MS = 5_000;
+
 /** iOS can refuse a sound in the middle of leaving, and gives a page without one about ten seconds. So it is asked again until the sound has started. */
 const ASK_AGAIN_MS = 1_500, ASK_AT_MOST = 5;
 
@@ -72,16 +75,17 @@ let speaker: HTMLAudioElement | null = null;
 /** The same for videos from somebody's own servers, for a playlist to go on to one by itself. */
 let picture: HTMLVideoElement | null = null;
 /**
- * Plays nothing, from the moment the video loses the screen until there is
- * something to hear. iOS puts a hidden page without sound to sleep within
- * seconds, and does not have to let it start one.
+ * Plays nothing, until there is something to hear. iOS puts a hidden page
+ * without sound to sleep within seconds. From iOS 27.3 on, Safari also lets a
+ * hidden page start a sound only if another one of the same page is playing,
+ * and a video in a frame does not count. So it already plays next to that.
  */
 let silence: HTMLAudioElement | null = null;
 let hushed = false, nothing = "";
 /** The address whose sound has been heard. `paused` is no help: it turns false when the sound is asked for. */
 let heard = "";
 function hush(on: boolean, note?: (what: string) => void) {
-  if (on === hushed) return;
+  if (on === hushed && !(on && silence?.paused)) return;
   hushed = on;
   const el = (silence ??= new Audio());
   if (on) {
@@ -163,7 +167,7 @@ export function useLockedSound(screen: Screen, options: Options) {
       const says = (playing: boolean) => () => { if (alone.current) latest.current.setPlaying(playing); };
       el.addEventListener("playing", says(true), { signal });
       el.addEventListener("playing", () => { heard = el.src; hush(false); }, { signal });
-      el.addEventListener("pause", () => { if (!el.ended) hush(false); }, { signal });
+      el.addEventListener("pause", () => { if (alone.current && !el.ended) hush(false); }, { signal });
       for (const event of ["pause", "waiting", "error"]) el.addEventListener(event, says(false), { signal });
       for (const event of ["loadedmetadata", "playing", "pause", "waiting", "stalled", "error"]) el.addEventListener(event, () => { if (alone.current) note(`sound ${event}`); }, { signal });
       el.addEventListener("ended", () => {
@@ -247,7 +251,10 @@ export function useLockedSound(screen: Screen, options: Options) {
         latest.current.setPlaying(!el.paused);
       },
       /** Playing again, by its own button. */
-      started: () => { meant.current = false; },
+      started: () => {
+        meant.current = false;
+        if (screen.framed && isPhone() && screen.leaves() && screen.heard()) hush(true, note);
+      },
       play: () => { meant.current = false; if (!alone.current) begin(); else if (waiting) hush(true); else if (!speaker!.src) void wait(); else void speaker!.play().catch(() => {}); },
       pause: () => { meant.current = true; hush(false); if (alone.current) speaker!.pause(); },
       seek: (to: number) => { if (!alone.current) return; alone.current.at = to; if (!waiting) speaker!.currentTime = to; },
@@ -264,7 +271,8 @@ export function useLockedSound(screen: Screen, options: Options) {
         const playing = waiting ? !meant.current : !el.paused && !el.ended, over = el.ended;
         alone.current = null;
         waiting = false;
-        hush(false);
+        // Goes on next to a video in a frame, also while that one is still starting, for whoever leaves again at once.
+        hush(playing && Boolean(screen.framed));
         el.pause();
         el.removeAttribute("src");
         el.load();
@@ -275,22 +283,34 @@ export function useLockedSound(screen: Screen, options: Options) {
 
   useEffect(() => {
     if (!isPhone()) return;
-    let stopped = 0;
+    let stopped = 0, timer: ReturnType<typeof setTimeout> | undefined;
     const hidden = () => document.visibilityState === "hidden";
+    const hushUnlessPlaying = (after: number) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => { if (!hidden() && !alone.current && screen.stopped()) hush(false); }, after);
+    };
     const pause = () => {
-      if (meant.current || screen.over()) return;
-      stopped = Date.now();
-      if (hidden() && !alone.current) sound.begin();
+      if (meant.current) return;
+      if (!screen.over()) {
+        stopped = Date.now();
+        if (hidden() && !alone.current) return sound.begin();
+      }
+      // Not at once, because iOS can stop the video just before it says that the page is hidden.
+      hushUnlessPlaying(TOGETHER_MS);
     };
     const change = () => {
       if (hidden()) {
         const cut = screen.stopped() ? Date.now() - stopped < (screen.framed ? TOGETHER_FRAMED_MS : TOGETHER_MS) : screen.framed;
         if (!alone.current && !meant.current && cut) sound.begin();
-        else if (!alone.current) latest.current.note?.(meant.current ? "silent: paused by hand" : `silent: stopped ${Date.now() - stopped} ms before`);
+        else if (!alone.current) {
+          hush(false);
+          latest.current.note?.(meant.current ? "silent: paused by hand" : `silent: stopped ${Date.now() - stopped} ms before`);
+        }
         return;
       }
       const was = sound.end();
       if (!was) return;
+      hushUnlessPlaying(STARTING_MS);
       if (was.over && latest.current.ended) return latest.current.ended();
       screen.go(was.at);
       if (was.playing) latest.current.resume();
@@ -298,7 +318,7 @@ export function useLockedSound(screen: Screen, options: Options) {
     };
     const deaf = screen.onStop(pause);
     document.addEventListener("visibilitychange", change);
-    return () => { deaf(); document.removeEventListener("visibilitychange", change); sound.end(); listening.current?.abort(); listening.current = null; };
+    return () => { deaf(); document.removeEventListener("visibilitychange", change); sound.end(); clearTimeout(timer); if (!handedOver) hush(false); listening.current?.abort(); listening.current = null; };
   }, [screen, sound]);
   return sound;
 }

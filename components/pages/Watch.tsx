@@ -296,7 +296,7 @@ export function Watch({ video, startAt, background, inPlaylist }: { video: Playa
               }
               if (sound.element()) return;
               setHeard.current(e.data === PLAYING);
-              if (e.data === PAUSED) stops.current();
+              if (e.data === PAUSED || e.data === ENDED) stops.current();
               if (e.data === ENDED || e.data === PLAYING) around.current?.onOver(e.data === ENDED ? `youtube:${told.current}` : null);
             },
             onError: (e: { data: number }) => {
