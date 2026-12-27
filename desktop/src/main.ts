@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseEnv } from "node:util";
+import { proofOf } from "../../lib/crypto.ts";
 import { WINDOW_COOKIE, type DesktopState } from "../../lib/desktopBridge.ts";
 import { HIDDEN, openAtLogin, openedAtLogin, opensAtLogin } from "./login.ts";
 import { freePort, startPostgres, type Database } from "./postgres.ts";
@@ -78,6 +79,29 @@ let environment: Record<string, string> = {};
 let database: Database | null = null;
 let programs: Program[] = [];
 
+/**
+ * Whether Zuke's own server answers there. Every user of the computer can take
+ * a port that is free, also in the moment before the server has it, and would
+ * get the cookie of whoever is signed in. So it has to know what only this
+ * user can read.
+ */
+async function isZuke(address: string): Promise<boolean> {
+  const question = randomBytes(16).toString("hex");
+  const reply = await fetch(`${address}/api/health?prove=${question}`, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
+  if (!reply?.ok) return false;
+  const { proof } = (await reply.json().catch(() => ({}))) as { proof?: unknown };
+  return proof === proofOf(question, environment.APP_SECRET);
+}
+
+/** The window sends nothing to the port of a server that ended, until that one has it again. */
+async function holdBack(): Promise<void> {
+  if (!origin) return;
+  const { webRequest } = session.defaultSession;
+  webRequest.onBeforeRequest({ urls: [`${origin}/*`] }, (_request, answer) => answer({ cancel: true }));
+  while (origin && !(await isZuke(origin))) await new Promise((resolve) => setTimeout(resolve, 250));
+  webRequest.onBeforeRequest(null);
+}
+
 async function start(): Promise<void> {
   const { appSecret, password } = keys();
   database = await startPostgres(path.join(parts, "postgres"), home, password);
@@ -98,10 +122,10 @@ async function start(): Promise<void> {
     PORT: String(port), HOSTNAME: host, BACKUP_DIR: inHome("backups"), BOOK_DIR: inHome("books"),
   };
   const server = path.join(parts, "server");
-  programs = [["server", "server.js"], ["worker", path.join("dist", "index.cjs")]].map(([name, file]) => new Program(name!, path.join(server, file!), server, environment, log).start());
+  programs = [["server", "server.js"], ["worker", path.join("dist", "index.cjs")]].map(([name, file]) => new Program(name!, path.join(server, file!), server, environment, log, name === "server" ? () => void holdBack() : undefined).start());
   const address = `http://127.0.0.1:${port}`;
   for (const until = Date.now() + START_WITHIN; ; ) {
-    if (await fetch(`${address}/api/health`, { signal: AbortSignal.timeout(5000) }).then((r) => r.ok, () => false)) break;
+    if (await isZuke(address)) break;
     if (Date.now() > until) throw new Error("The server did not answer.");
     await new Promise((resolve) => setTimeout(resolve, 150));
   }
@@ -142,7 +166,7 @@ async function lookAfter(): Promise<void> {
   for (let silent = 0; ; ) {
     await new Promise((resolve) => setTimeout(resolve, LOOK_EVERY));
     if (!origin || leaving) { silent = 0; continue; }
-    const up = await fetch(`${origin}/api/health`, { signal: AbortSignal.timeout(10_000) }).then((r) => r.ok, () => false);
+    const up = await isZuke(origin);
     silent = up ? 0 : silent + 1;
     if (silent < GIVE_UP_AFTER || leaving) continue;
     silent = 0;

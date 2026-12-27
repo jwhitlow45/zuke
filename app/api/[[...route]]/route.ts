@@ -14,6 +14,8 @@ import { isRange } from "@/lib/categories";
 import { beginSignIn, createConnection, deleteConnection, finishSignIn, forgetTranscripts, listConnections, testConnection, updateConnection } from "@/lib/connections";
 import { DatabaseUnavailable, one, query, ready, transaction } from "@/lib/db";
 import { createDeck, listDecks, removeDeck, renameDeck, wordDeckChoices } from "@/lib/decks";
+import { proofOf } from "@/lib/crypto";
+import { isDesktop } from "@/lib/desktop";
 import { dictionaryReady, lookupAt } from "@/lib/dictionary";
 import { deleteEntry, insertEntry, InvalidInput, languageContext, parseEntry, withoutExported, withoutHeard, withoutSeen, type NewEntry } from "@/lib/entries";
 import { EXTENSION_TOKEN, firefoxId, packExtension, type Recipient } from "@/lib/extension";
@@ -628,7 +630,8 @@ export async function GET(req: NextRequest, { params }: Context) {
     if (route.join("/") === "health") {
       // Asks each time, because Postgres can also go away after the start.
       await query("SELECT 1");
-      return json({ ok: true, version: await version() });
+      const question = isDesktop() && req.nextUrl.searchParams.get("prove");
+      return json({ ok: true, version: await version(), ...(question && { proof: proofOf(question.slice(0, 100)) }) });
     }
     // Nobody is signed in yet on the way to the provider, nor on the way back.
     if (route[0] === "sso" && (route.join("/") === "sso/login" || route.join("/") === "sso/callback")) return ssoStep(route[1] as "login" | "callback", req);

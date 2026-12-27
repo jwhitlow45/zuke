@@ -6,7 +6,7 @@ export class Program {
   private child: UtilityProcess | null = null;
   private over = false;
 
-  constructor(private readonly name: string, private readonly file: string, private readonly cwd: string, private readonly env: Record<string, string>, private readonly log: (message: string) => void) {}
+  constructor(private readonly name: string, private readonly file: string, private readonly cwd: string, private readonly env: Record<string, string>, private readonly log: (message: string) => void, private readonly ended = () => {}) {}
 
   start(): this {
     const child = (this.child = utilityProcess.fork(this.file, [], { cwd: this.cwd, env: this.env, stdio: "pipe", serviceName: `Zuke ${this.name}` }));
@@ -14,6 +14,7 @@ export class Program {
     child.once("exit", (code) => {
       this.child = null;
       if (this.over) return;
+      this.ended();
       this.log(`${this.name} ended with ${code} and starts again`);
       setTimeout(() => { if (!this.over) this.start(); }, 2000);
     });

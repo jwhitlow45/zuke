@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createReadStream, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
@@ -137,6 +137,28 @@ async function tryEverything() {
   await signIn(await ready(4));
   await until("the site", async () => (await pages())[0]?.url.startsWith(origin));
   passed("it says when it cannot start, and tries again");
+
+  // On Linux it can only be found by a name that servers of other projects have too, so not on somebody's own computer.
+  if (mac || (!windows && process.env.CI)) {
+    const { port } = new URL(origin), told: string[] = [];
+    const [find, ...how] = mac ? ["lsof", "-t", `-iTCP:${port}`, "-sTCP:LISTEN"] : ["pgrep", "-f", "^next-server"];
+    process.kill(Number(execFileSync(find!, how, { encoding: "utf8" })), "SIGKILL");
+    const stranger = await until("the free port", () => new Promise<Server | null>((resolve) => {
+      const server = createServer((req, res) => { if (req.headers.cookie) told.push(req.url!); res.setHeader("content-type", "application/json").end('{"ok":true}'); });
+      server.once("error", () => resolve(null)).listen(Number(port), "127.0.0.1", () => resolve(server));
+    }), 2);
+    try {
+      await until("its answer", async () => (await ask(`${origin}/api/health`)).text === '{"ok":true}', 2);
+      for (let i = 0; i < 12; i++, await sleep(250)) assert.equal(await inWindow('fetch("/api/health").then(() => "sent", () => "held back")'), "held back");
+      assert.deepEqual(told, [], "the window sent its cookies to another program");
+    } finally {
+      stranger.closeAllConnections();
+      await new Promise((resolve) => stranger.close(resolve));
+    }
+    await until("the server again", async () => (await inWindow('fetch("/api/health").then((r) => r.status)')) === 200);
+    await signIn(origin);
+    passed("another program on its port gets nothing");
+  }
 
   await over(start("--quit"));
   await over(app);

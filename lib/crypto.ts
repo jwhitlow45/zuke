@@ -56,6 +56,9 @@ export const newToken = (prefix = "") => prefix + randomBytes(32).toString("base
 /** For random tokens only. They carry 256 bits, so a fast hash is safe. Passwords use scrypt below. */
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
+/** What only a server with the same APP_SECRET can answer, for the desktop app to tell its own from another program on the same port. */
+export const proofOf = (question: string, secret = appSecret()) => createHmac("sha256", Buffer.from(hkdfSync("sha256", secret, "", "zuke desktop server", 32))).update(question).digest("hex");
+
 /** For codes short enough to write down. Somebody with a copy of the database could try all of them, but not without APP_SECRET. */
 export const hashShortCode = (code: string) => createHmac("sha256", Buffer.from(hkdfSync("sha256", appSecret(), "", "zuke short codes", 32))).update(code).digest("hex");
 

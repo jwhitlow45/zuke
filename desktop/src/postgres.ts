@@ -1,7 +1,6 @@
 import { execFile, spawn } from "node:child_process";
-import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readlinkSync, symlinkSync } from "node:fs";
-import { appendFile, mkdir, readFile, rename, rm, stat, truncate, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { appendFile, mkdir, mkdtemp, readFile, rename, rm, rmdir, stat, symlink, truncate, unlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -54,17 +53,29 @@ export function freePort(wanted = 0, host = "127.0.0.1"): Promise<number | null>
 /**
  * PostgreSQL cannot open a path with letters that the language of Windows does
  * not have, such as a user name in Japanese on an English one. It gets there
- * through a link without any.
+ * through links without any.
+ *
+ * They are in a folder that every user of the computer can write to. Whoever
+ * makes a folder in there is the only one who can change what it leads to, so
+ * each start makes a new one, under a name that nobody else can have taken.
  */
-function readable(folder: string): string {
-  if (!windows || /^[\x20-\x7e]*$/.test(folder)) return folder;
-  const links = path.join(process.env.ProgramData ?? "C:\\ProgramData", "Zuke");
-  const link = path.join(links, createHash("sha256").update(folder).digest("hex").slice(0, 16));
-  mkdirSync(links, { recursive: true });
-  if (!lstatSync(link, { throwIfNoEntry: false })) symlinkSync(folder, link, "junction");
-  // Every user of the computer can make a link here.
-  if (path.resolve(readlinkSync(link)) !== path.resolve(folder)) throw new Error(`${link} leads somewhere else.`);
-  return link;
+async function readable(programs: string, home: string): Promise<{ programs: string; home: string; forgetOld?: () => Promise<void> }> {
+  if (!windows || /^[\x20-\x7e]*$/.test(programs + home)) return { programs, home };
+  const note = path.join(home, "postgres.links"), before = await readFile(note, "utf8").catch(() => "");
+  const links = await mkdtemp(path.join(process.env.ProgramData ?? "C:\\ProgramData", "Zuke-"));
+  await writeFile(note, links);
+  const made = { programs: path.join(links, "programs"), home: path.join(links, "home") };
+  await symlink(programs, made.programs, "junction");
+  await symlink(home, made.home, "junction");
+  return {
+    ...made,
+    async forgetOld() {
+      if (!before) return;
+      // Each link by itself. Deleting a folder with all that is in it could go through them.
+      for (const name of ["programs", "home"]) await unlink(path.join(before, name)).catch(() => {});
+      await rmdir(before).catch(() => {});
+    },
+  };
 }
 
 /** A virus scanner can hold on to files for a moment after they were written. */
@@ -83,8 +94,8 @@ export type Database = { url: string; stop: () => Promise<void> };
 
 /** `programs` is the folder PostgreSQL is in, `home` the one where Zuke keeps everything. */
 export async function startPostgres(programs: string, home: string, password: string): Promise<Database> {
-  const at = (name: string) => path.join(readable(programs), "bin", windows ? `${name}.exe` : name);
-  const from = readable(home);
+  const { programs: installed, home: from, forgetOld } = await readable(programs, home);
+  const at = (name: string) => path.join(installed, "bin", windows ? `${name}.exe` : name);
   const name = "postgres", folder = path.join(home, name), log = path.join(home, "postgres.log");
   const control = (...args: string[]) => run(at("pg_ctl"), [args[0]!, "-D", path.join(from, name), "-w", ...args.slice(1)]);
 
@@ -112,6 +123,7 @@ export async function startPostgres(programs: string, home: string, password: st
     if (command.includes(folder)) await control("stop", "-m", "fast", "-t", "60").catch(() => {});
     else await rm(note, { force: true });
   }
+  await forgetOld?.();
 
   if (((await stat(log).catch(() => null))?.size ?? 0) > 5_000_000) await truncate(log);
   for (let left = 2; ; left--) {
