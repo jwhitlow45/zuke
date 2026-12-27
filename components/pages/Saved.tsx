@@ -52,7 +52,8 @@ export function SavedShelf({ saved: { mine, lists, videos } }: { saved: Saved })
     router.push(`/watch?list=${id}`);
   });
   return (
-    <Card title="Saved" aside={<Action icon={ICON.plus} aria-expanded={naming} onClick={() => setNaming(!naming)}>New playlist</Action>}>
+    // With nothing under it, the heading's own room below would put it above the middle of the card.
+    <Card title="Saved" style={all.length ? undefined : { paddingBottom: 6 }} aside={<Action icon={ICON.plus} aria-expanded={naming} onClick={() => setNaming(!naming)}>New playlist</Action>}>
       <Unfold open={naming} className="new-playlist">
         <NameForm ref={field} name={name} onName={setName} busy={busy} onSubmit={(e) => { e.preventDefault(); void create(); }} />
         {error && <Notice tone="error">{error}</Notice>}
