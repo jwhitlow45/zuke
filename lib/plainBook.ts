@@ -2,7 +2,7 @@ import { inPieces, lettersIn, type BookLine } from "./bookText";
 import { Effort, TOO_LARGE } from "./effort";
 import { InvalidInput } from "./entries";
 import { tidyChapters, type Book, type Chapter } from "./epub";
-import type { Ruby } from "./furigana";
+import type { Ruby } from "./ruby";
 import { languageOfScript, usesLatinScript } from "./languages";
 import { decodeSubtitles } from "./subtitles";
 

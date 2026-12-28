@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { saysOnly } from "../lib/cards";
 import { plainReading } from "../lib/cardWords";
-import { spread } from "../lib/furigana";
+import { spread } from "../lib/ruby";
 import { plainWords } from "../lib/learned";
 import { placeFor } from "../lib/sources/ankiVoices";
 import { readCard } from "../lib/sources/mochiCards";

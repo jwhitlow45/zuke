@@ -1,5 +1,5 @@
 import { query } from "./db";
-import type { Ruby } from "./furigana";
+import type { Ruby } from "./ruby";
 import { toHiragana } from "./japanese";
 import type { Token } from "./japaneseWords";
 import { TITLES } from "./names";

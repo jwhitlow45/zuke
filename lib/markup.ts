@@ -1,6 +1,6 @@
 import { type BookLine } from "./bookText";
 import type { Effort } from "./effort";
-import type { Ruby } from "./furigana";
+import type { Ruby } from "./ruby";
 import { entity } from "./subtitles";
 
 /**

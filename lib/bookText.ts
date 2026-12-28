@@ -1,4 +1,4 @@
-import type { Ruby } from "./furigana";
+import type { Ruby } from "./ruby";
 
 /** How the text of a book is kept. No server code: the page uses it too. */
 

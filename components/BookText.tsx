@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type Ref, type RefObject } from "react";
 import { lettersIn, type BookLine, type Pictures } from "@/lib/bookText";
-import type { Ruby } from "@/lib/furigana";
+import type { Ruby } from "@/lib/ruby";
 import type { Marker } from "@/lib/known";
 import { BookPicture } from "./BookPicture";
 import { nearestWord, read, useParts, Words, type Picked, type PickInLine } from "./Lookup";

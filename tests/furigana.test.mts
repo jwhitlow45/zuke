@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { spread } from "../lib/furigana";
+import { spread } from "../lib/ruby";
 
 test("kana goes over the kanji of a word only", () => {
   assert.deepEqual(spread("食べ物", "タベモノ"), [[0, 1, "た"], [2, 1, "もの"]]);

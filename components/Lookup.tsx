@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import type { Lookup, LookupResult, Name } from "@/lib/dictionary";
-import type { Ruby } from "@/lib/furigana";
+import type { Ruby } from "@/lib/ruby";
 import { markerFor, sameWord, splitWords, videoOf, writtenInKana, type KnownWord, type Marker, type Part } from "@/lib/known";
 import { hasDictionary } from "@/lib/languages";
 import { cut, matchedRange } from "@/lib/matched";

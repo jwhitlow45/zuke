@@ -22,7 +22,7 @@ import { LettersIcon, TranscriptOptions, useAfterLine, useFurigana, useTextSize,
 import { ShareRing, useVocabulary, VideoWords } from "./VideoWords";
 import { KEYS, useWordKeys } from "./wordKeys";
 import { Card } from "./ui";
-import type { Ruby } from "@/lib/furigana";
+import type { Ruby } from "@/lib/ruby";
 
 /**
  * A video with its transcript: follows along, and looks up any word tapped.
