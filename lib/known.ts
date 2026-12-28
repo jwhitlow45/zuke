@@ -56,7 +56,8 @@ export function splitWords(text: string, language: string, segmenter: Intl.Segme
   if (!segmenter) return [{ text, index: 0, isWord: true }];
   // English words inside another script are not worth looking up.
   const skip = usesLatinScript(language) ? /^\p{N}+$/u : /^[\p{Script=Latin}\p{N}]+$/u;
-  return [...segmenter.segment(text)].map((s) => ({ text: s.segment, index: s.index, isWord: Boolean(s.isWordLike) && !skip.test(s.segment) }));
+  // Not going by `isWordLike`: Firefox says no for a Japanese word with nothing else around it, such as a line that is only ちょっと.
+  return [...segmenter.segment(text)].map((s) => ({ text: s.segment, index: s.index, isWord: /[\p{L}\p{N}]/u.test(s.segment) && !skip.test(s.segment) }));
 }
 
 /** Splits a line further where a saved word begins or ends, and says which pieces belong to one. */

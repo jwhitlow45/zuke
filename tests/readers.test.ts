@@ -10,7 +10,7 @@ import { isTimezone, dayStart, localDay, readDate, wallClock, zonedTime } from "
 import { chooseTrack, readJson3 } from "../lib/transcripts";
 import { isoDurationSeconds, readPlayerResponse, youtubeIds } from "../lib/youtube";
 import { pageForLink, startSeconds } from "../lib/youtubeIds";
-import { japaneseAt, markerFor, markerIn, mayHold, sameWord, videoOf, type KnownWord } from "../lib/known";
+import { japaneseAt, markerFor, markerIn, mayHold, sameWord, splitWords, videoOf, type KnownWord } from "../lib/known";
 import { soundOnly } from "../lib/soundOnly";
 import { steady } from "../lib/steady";
 
@@ -257,6 +257,17 @@ describe("Japanese", () => {
     ] as const) assert.ok(reaches(word, base, [pos]), `${word} should reach ${base}`);
   });
   it("rejects endings the word class cannot have", () => assert.ok(!reaches("書いる", "書う", ["v5u"])));
+});
+
+describe("words that can be tapped", () => {
+  it("are all those with letters, also where the browser says a line is no word at all", () => {
+    // Firefox does for a Japanese line that is one word.
+    const firefox = { segment: (line: string) => [...new Intl.Segmenter("ja", { granularity: "word" }).segment(line)].map((s, _, all) => ({ ...s, isWordLike: all.length > 1 && s.isWordLike })) } as unknown as Intl.Segmenter;
+    const tappable = (line: string, language = "ja") => splitWords(line, language, firefox).filter((p) => p.isWord).map((p) => p.text);
+    assert.deepEqual(["ちょっと", "東京", "コーヒー"].map((line) => tappable(line)), [["ちょっと"], ["東京"], ["コーヒー"]]);
+    assert.deepEqual(["！？", "♪", " ", "OK", "12"].flatMap((line) => tappable(line)), []);
+    assert.deepEqual(tappable("Bonjour", "fr"), ["Bonjour"]);
+  });
 });
 
 describe("saved words in a transcript", () => {
