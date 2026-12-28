@@ -21,3 +21,4 @@ export function branches(names: string[]): Branch[] {
 }
 
 export const leafOf = (name: string) => name.split("::").at(-1)!;
+export const deckLabel = (name: string) => name.split("::").join(" \u203a ");

@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DeckChoice } from "@/lib/decks";
+import { deckLabel } from "@/lib/deckTree";
 import type { LookupResult, Name } from "@/lib/dictionary";
 import { sameWord, type KnownWord } from "@/lib/known";
 import { hasDictionary } from "@/lib/languages";
@@ -148,7 +149,6 @@ export function useKnownWords(language: string, video: string | null) {
 
 /** Says which app and deck, in a select's value. */
 const deckKey = (connection: string, deck: string) => `${connection}\n${deck}`;
-const deckLabel = (name: string) => name.split("::").join(" \u203a ");
 
 /**
  * Where a saved word of this language can go, when there is more than one deck

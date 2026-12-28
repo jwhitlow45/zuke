@@ -9,8 +9,8 @@ import { formHtml, hasForm, withoutForm } from "../wordForm";
 import { ankiStudy, findAnkiServer } from "./ankiServer";
 import { ankiNotes } from "./ankiNotes";
 import { ankiVoices, placeForText, type Templates } from "./ankiVoices";
-import { deckMap, isInside } from "./deckLanguages";
-import { AUTOMATIC, join, str, WordRefused, type Connection, type DeckShelf, type LearnedCard, type PollResult, type Source } from "./types";
+import { decidedDecks, deckMap, isDecided, isInside } from "./deckLanguages";
+import { AUTOMATIC, join, str, WordRefused, type Connection, type DeckShelf, type LearnedCard, type PollResult, type Source, type UndecidedDeck } from "./types";
 
 /**
  * Anki, through the AnkiConnect add-on.
@@ -46,6 +46,10 @@ async function renameDeck(c: Connection, from: string, to: string): Promise<void
   if (reply.error) throw new Error(`Anki: ${reply.error.message}`);
 }
 
+/** The same question about many decks at once. */
+const ofEach = <T>(c: Connection, action: string, decks: string[]) =>
+  call<({ result?: T | null; error?: string | null } | null)[]>(c, "multi", { actions: decks.map((deck) => ({ action, version: 6, params: { deck }, ...(c.secret ? { key: c.secret } : {}) })) });
+
 type Stats = { deck_id: number; total_in_deck?: number; new_count: number; learn_count: number; review_count: number };
 
 /**
@@ -54,8 +58,7 @@ type Stats = { deck_id: number; total_in_deck?: number; new_count: number; learn
  * gives the deck itself or fails, by the version of AnkiConnect.
  */
 async function sessionDecks(c: Connection, names: string[]): Promise<string[]> {
-  const actions = names.map((deck) => ({ action: "getDeckConfig", version: 6, params: { deck }, ...(c.secret ? { key: c.secret } : {}) }));
-  const replies = await call<{ result?: { dyn?: number | boolean } | false | null; error?: string | null }[]>(c, "multi", { actions });
+  const replies = await ofEach<{ dyn?: number | boolean } | false>(c, "getDeckConfig", names);
   // Failing for every deck would say nothing about any of them.
   const works = replies.some((r) => r?.result && !r.result.dyn);
   return names.filter((_, i) => { const reply = replies[i]; return reply?.result ? Boolean(reply.result.dyn) : works && Boolean(reply?.error); });
@@ -89,6 +92,9 @@ async function answersIn(c: Connection, deck: string, after: number, away: boole
   const elsewhere = Object.values(await call<Record<string, { id: number; time: number; ease: number }[]>>(c, "getReviewsOfCards", { cards })).flat();
   return [...here, ...elsewhere.filter((r) => r.id > after && r.ease > 0).map((r) => ({ at: r.id, ms: r.time }))];
 }
+
+/** Whether any of these decks holds cards of others right now. */
+const someAway = async (c: Connection, sessions: string[]) => sessions.length > 0 && (await call<number[]>(c, "findCards", { query: "deck:filtered" })).length > 0;
 
 /** How far back to recount. Reviews made on a phone can arrive days late. */
 const RECOUNT_DAYS = 14;
@@ -170,6 +176,23 @@ function amongDecksOf(c: Connection, language: string, rest: boolean): string {
 const REMEMBERED_DAYS = 3;
 const NOTES_AT_ONCE = 250;
 
+/** What is on these notes. Those that were deleted come back empty. */
+async function readNotes(c: Connection, ids: string[]): Promise<LearnedCard[]> {
+  const read: LearnedCard[] = [];
+  for (let i = 0; i < ids.length; i += NOTES_AT_ONCE) {
+    const notes = await call<{ noteId?: number; modelName: string; fields: Record<string, { value: string; order: number }> }[]>(c, "notesInfo", { notes: ids.slice(i, i + NOTES_AT_ONCE).map(Number) });
+    for (const n of notes) if (n.noteId) read.push({ card: String(n.noteId), kind: n.modelName, fields: Object.values(n.fields).sort((a, b) => a.order - b.order).map((f) => withoutForm(f.value)) });
+  }
+  return read;
+}
+
+/** Enough to tell which language a deck is in. Taken from all over it, since the first cards of a deck are often about something else, such as its letters. */
+const SAMPLE = 40;
+async function sampleOf(c: Connection, deck: string, reviewed: boolean): Promise<LearnedCard[]> {
+  const notes = [...new Set(await call<number[]>(c, "findNotes", { query: `${inDeck(deck)} -${inDeck(`${deck}::`).slice(0, -1)}*"${reviewed ? " -is:new" : ""}` }))].map(String);
+  return readNotes(c, notes.filter((_, i) => i % Math.ceil(notes.length / SAMPLE) === 0));
+}
+
 /** Notes Zuke made for a word. Its tag keeps apart the ones somebody made on their own. */
 async function notesFor(c: Connection, noteType: string, word: string): Promise<number[]> {
   // A note type that was deleted took its notes along.
@@ -210,7 +233,7 @@ export const anki: Source = {
     // Reviews in a deck count for the nearest chosen one around it, so a change in there moves them in or out.
     const isMoved = (deck: string) => !known.includes(deck) || changed.some((d) => isInside(d, deck));
     const isWhole = (deck: string) => twice.length > 0 || isMoved(deck);
-    const away = sessions.length > 0 && (await call<number[]>(c, "findCards", { query: "deck:filtered" })).length > 0;
+    const away = await someAway(c, sessions);
     const recent = dayStart(new Date(Date.now() - RECOUNT_DAYS * 86400_000), timezone, dayStartHour).getTime();
     const removed = Date.parse(str(c.state, "removed")) || 0;
     const totals = new Map<string, { deck: string; language: string; first: number; ms: number; reviews: number }>();
@@ -264,12 +287,26 @@ export const anki: Source = {
     const others = Object.keys(decks).filter((d) => !wanted.includes(d) && wanted.some((w) => isInside(d, w)));
     const query = `(${wanted.map(inDeck).join(" OR ")}) ${others.map((d) => `-${inDeck(d)}`).join(" ")} prop:ivl>=${REMEMBERED_DAYS}`;
     const cards = [...new Set(await call<number[]>(c, "findNotes", { query }))].map(String);
-    const missing = cards.filter((id) => !had.has(id)), added: LearnedCard[] = [];
-    for (let i = 0; i < missing.length; i += NOTES_AT_ONCE) {
-      const notes = await call<{ noteId?: number; modelName: string; fields: Record<string, { value: string; order: number }> }[]>(c, "notesInfo", { notes: missing.slice(i, i + NOTES_AT_ONCE).map(Number) });
-      for (const n of notes) if (n.noteId) added.push({ card: String(n.noteId), kind: n.modelName, fields: Object.values(n.fields).sort((a, b) => a.order - b.order).map((f) => withoutForm(f.value)) });
+    return { cards, added: await readNotes(c, cards.filter((id) => !had.has(id))) };
+  },
+
+  async undecided(c, known) {
+    const ids = await call<Record<string, number>>(c, "deckNamesAndIds"), decided = decidedDecks(c.config);
+    const open = Object.keys(ids).filter((id) => !isDecided({ id }, decided));
+    if (!open.length) return [];
+    const [latest, stats] = await Promise.all([ofEach<number>(c, "getLatestReviewID", open), call<Record<string, Stats>>(c, "getDeckStats", { decks: open })]);
+    const decks = open.map((deck, i) => ({ deck, key: String(ids[deck]), cards: stats[ids[deck]!]?.total_in_deck ?? 0, latest: Number(latest[i]?.result) || 0 })).filter((d) => d.cards + d.latest > 0);
+    const seen = (d: { cards: number; latest: number }) => `${d.latest} ${d.cards}`, changed = decks.filter((d) => known.get(d.deck) !== seen(d));
+    const sessions = changed.length ? await sessionDecks(c, Object.keys(ids)) : [], away = await someAway(c, sessions), found: UndecidedDeck[] = [];
+    for (const d of decks) {
+      const deck = { deck: d.deck, key: d.key, seen: seen(d) };
+      if (!changed.includes(d)) { found.push(deck); continue; }
+      // Its cards belong to other decks, and so does what was answered in it.
+      if (sessions.includes(d.deck)) { found.push({ ...deck, read: { cards: 0, reviews: 0, seconds: 0, sample: [] } }); continue; }
+      const answers = d.latest ? await answersIn(c, d.deck, 0, away) : [];
+      found.push({ ...deck, read: { cards: d.cards, reviews: answers.length, seconds: Math.round(answers.reduce((ms, a) => ms + a.ms, 0) / 1000), sample: await sampleOf(c, d.deck, answers.length > 0) } });
     }
-    return { cards, added };
+    return found;
   },
 
   async send(c, word, deck, { making, readOtherwise, audio }) {

@@ -7,6 +7,7 @@ import { accentsIn, accentMap, type AccentCards } from "./deckAccents";
 import { choiceOf, type Choice } from "./deckChoices";
 import { kanaMap, type Kana } from "./deckKana";
 import { playMap, type Play } from "./deckPlay";
+import type { Undecided } from "./deckQuestions";
 import { InvalidInput } from "./entries";
 import { hasDictionary, normalizeLanguage } from "./languages";
 import { SOURCES } from "./sources";
@@ -184,6 +185,7 @@ const remember = (c: Connection, change: (name: string) => string | null, also?:
     for (const key of ["decks", "play", "pitch", "kana"]) if (config[key]) config[key] = Object.fromEntries(Object.entries(config[key]).flatMap(([deck, choice]) => { const name = change(deck); return name === null ? [] : [[name, choice]]; }));
     if (config.wordDeck) config.wordDeck = change(str(config, "wordDeck")) ?? "";
     if (Array.isArray(state.synced)) state.synced = (state.synced as string[]).map(change).filter((name) => name !== null);
+    if (Array.isArray(state.undecided)) state.undecided = (state.undecided as Undecided[]).map((d) => ({ ...d, deck: change(d.deck) })).filter((d) => d.deck !== null);
     await db.query("UPDATE connections SET config = $2, state = $3 WHERE id = $1", [c.id, JSON.stringify(config), JSON.stringify(state)]);
     await also?.(db);
   });

@@ -29,3 +29,11 @@ export function deckLanguage(deck: Pick<Deck, "id" | "around">, languages: Recor
   const follows = deckAncestors(deck).find((id) => languages[id]) ?? null;
   return { language: follows && languages[follows]!, follows };
 }
+
+/** Chosen in place of a language for a deck that is not to count, so that nobody asks about it. What counts goes by languages alone, so inside a deck that has one it follows that. */
+export const UNCOUNTED = "none";
+
+/** Decks somebody chose a language for, or that they are not to count. */
+export const decidedDecks = (config: Record<string, unknown>): string[] => [...Object.keys(deckMap(config)), ...Object.entries(config.decks ?? {}).filter(([, choice]) => choice === UNCOUNTED).map(([deck]) => deck)];
+/** A choice is for everything inside the deck too. */
+export const isDecided = (deck: Pick<Deck, "id" | "around">, decided: string[]) => decided.includes(deck.id) || deckAncestors(deck).some((a) => decided.includes(a));

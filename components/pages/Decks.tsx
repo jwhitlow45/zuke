@@ -15,6 +15,7 @@ import { total } from "@/lib/due";
 import { plural, together } from "@/lib/format";
 import { languageName } from "@/lib/languages";
 import { BY_DECK, NESTED } from "@/lib/sources/catalog";
+import { UNCOUNTED } from "@/lib/sources/deckLanguages";
 import { AUTOMATIC } from "@/lib/sources/types";
 import type { StudyDue } from "@/lib/study";
 import { C } from "@/lib/theme";
@@ -177,7 +178,7 @@ function Row({ connection: c, deck, branch, inside, languages, voices, onChange,
   const count = (language: string) => {
     setRecounted(true);
     const { [deck.id]: _, ...others } = (c.config.decks as Record<string, string> | undefined) ?? {};
-    return run(() => onChange(`connections/${c.id}`, { config: { decks: language ? { ...others, [deck.id]: language } : others } }, "PATCH"));
+    return run(() => onChange(`connections/${c.id}`, { config: { decks: language || !same ? { ...others, [deck.id]: language || UNCOUNTED } : others } }, "PATCH"));
   };
   const head = (
     <>

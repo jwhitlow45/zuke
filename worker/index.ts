@@ -6,6 +6,7 @@ import { audioOf, fetchNextClip, forgetClips } from "../lib/clips";
 import { appSecret, encrypt } from "../lib/crypto";
 import { forgetTranscripts, open, pollContext } from "../lib/connections";
 import { pool, query, ready, transaction } from "../lib/db";
+import { findNextUndecided } from "../lib/deckQuestions";
 import { followRename } from "../lib/decks";
 import { dictionaryOutdated, dictionaryReady, loadDictionary } from "../lib/dictionary";
 import { updateNextDictionary } from "../lib/dictionaryUpdates";
@@ -348,6 +349,7 @@ async function main() {
   void every(15, "transcripts of watched videos", () => fetchNextWanted());
   void every(10, "words in transcripts and books", async () => { while (!stopping && (await prepareNextVocabulary())); });
   void every(60, "learned words", readNextLearned);
+  void every(10, "looking for decks without a language", findNextUndecided);
   void every(5, "decks with voice recordings", lookAtNextDecks);
   void every(3, "voice recordings on cards", restful(workOnCards));
   void every(2, "looking for voice recordings", restful(findNextRecording));

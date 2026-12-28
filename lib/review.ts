@@ -1,15 +1,19 @@
 import { one, query, transaction } from "./db";
+import { answerDeck, deckQuestions } from "./deckQuestions";
 import { InvalidInput, type EntryStatus } from "./entries";
 import { languageName, normalizeLanguage } from "./languages";
 
-/** The inbox of things whose language or subtitles were uncertain, grouped so one answer settles a whole show. */
+/** The inbox of things whose language or subtitles were uncertain, grouped so one answer settles a whole show. Decks without a language wait there too, and are kept in lib/deckQuestions.ts. */
 
 /** Videos that count already, but whose subtitles nobody knows. */
 const ASKS_SUBTITLES = "status = 'logged' AND asks_subtitles AND (SELECT ask_subtitles FROM users WHERE id = entries.user_id)";
 const WAITING = `(status = 'review' OR (${ASKS_SUBTITLES}))`;
 
 /** What waits for an answer. */
-export const reviewCount = async (userId: string) => (await one<{ n: number }>(`SELECT count(*)::int AS n FROM entries WHERE user_id = $1 AND ${WAITING}`, [userId]))!.n;
+export async function reviewCount(userId: string): Promise<number> {
+  const [entries, decks] = await Promise.all([one<{ n: number }>(`SELECT count(*)::int AS n FROM entries WHERE user_id = $1 AND ${WAITING}`, [userId]), deckQuestions(userId)]);
+  return entries!.n + decks.length;
+}
 
 export type ReviewGroup = {
   /** "logged" asks for the subtitles, since the language is known. */
@@ -91,6 +95,10 @@ async function resolveSubtitles(userId: string, input: Record<string, unknown>):
  * skipped ones, and the next one is asked about again.
  */
 export async function resolve(userId: string, input: Record<string, unknown>): Promise<number> {
+  if (input.deck !== undefined) {
+    if (await answerDeck(userId, input)) return 1;
+    throw new InvalidInput(ANSWERED);
+  }
   if (input.status === "logged") return resolveSubtitles(userId, input);
   const from = input.status === "skipped" ? "skipped" : "review";
   const { name, source, connectionId, library, remember } = await readAnswer(userId, input);

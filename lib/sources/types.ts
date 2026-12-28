@@ -347,6 +347,8 @@ export type Source = {
   addForm?(connection: Connection, word: SavedWord, card: string, form: WordForm): Promise<void>;
   /** The cards somebody remembers by now, with what is on those that are not among `had`. `languages` leaves out the decks of others. */
   learned?(connection: Connection, languages: string[], had: Set<string>): Promise<{ cards: string[]; added: LearnedCard[] }>;
+  /** Decks with cards whose language nobody has chosen. `known` has what `seen` was for those that were read before, and only the others are read. */
+  undecided?(connection: Connection, known: Map<string, string>): Promise<UndecidedDeck[]>;
   /** Called once a connection is removed or paused, for sources that hold something open. */
   stop?(connectionId: string): void;
   /** Connections currently held open. */
@@ -355,6 +357,9 @@ export type Source = {
 
 /** `kind` is shared by cards that are filled in the same way, so which field has the word is found once for all of them. */
 export type LearnedCard = { card: string; kind: string; fields: string[] };
+
+/** `key` stays when it is given another name. `seen` changes with its cards and reviews, and `sample` is some of its cards. */
+export type UndecidedDeck = { deck: string; key: string; seen: string; read?: { cards: number; reviews: number; seconds: number; sample: LearnedCard[] } };
 
 /** The deck choice that lets Zuke make and pick decks itself. */
 export const AUTOMATIC = "zuke:automatic";

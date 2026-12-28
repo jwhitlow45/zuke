@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { memo, useEffect, useRef, useState, useTransition } from "react";
 import { CATEGORY_LABELS, type Category } from "@/lib/categories";
 import { dayLabel, duration, minutesText, plural } from "@/lib/format";
+import type { DeckQuestion } from "@/lib/deckQuestions";
+import { deckLabel } from "@/lib/deckTree";
 import { languageName } from "@/lib/languages";
 import type { HistoryOptions, HistoryTotals } from "@/lib/history";
 import { filterParts, historyHref, searchOnly, subtitleOrder, wayName, without, type HistoryFilter } from "@/lib/historyFilter";
@@ -302,15 +304,52 @@ export type Group = {
   tagged_language: string | null; reason: string | null; count: number; seconds: number;
 };
 
-export function Review({ groups, languages, skipped }: { groups: Group[]; languages: string[]; skipped: boolean }) {
-  return groups.length === 0 ? (
+export function Review({ groups, decks = [], languages, skipped }: { groups: Group[]; decks?: DeckQuestion[]; languages: string[]; skipped: boolean }) {
+  return groups.length + decks.length === 0 ? (
     <Card><Quiet full={!skipped}>{skipped ? "Nothing has been skipped in the past two weeks." : "Nothing to review."}</Quiet></Card>
   ) : (
     <div className="columns">
+      {decks.map((d) => <DeckCard key={`${d.connection_id} ${d.deck}`} deck={d} languages={languages} />)}
       {groups.map((g) => <ReviewCard key={[g.status, g.source, g.name, g.library, g.language, g.tagged_language, g.connection_id].join("|")} group={g} languages={languages} skipped={skipped} />)}
     </div>
   );
 }
+
+const reasonFor = ({ language, by }: DeckQuestion) =>
+  !language ? "Its language is not\u00a0known." : by === "cards" ? `The cards are in\u00a0${languageName(language)}.` : `The name says\u00a0${languageName(language)}.`;
+
+/** The language of a deck in a flash card app. */
+function DeckCard({ deck: d, languages }: { deck: DeckQuestion; languages: string[] }) {
+  const router = useRouter();
+  const { busy, error, run } = useAction();
+  const answer = (choice: { action: "count"; language: string } | { action: "skip" }) => run(async () => { await api("review", { body: { connection_id: d.connection_id, deck: d.deck, ...choice } }); router.refresh(); });
+  // None stands out where it would be no more than a coin toss.
+  const guess = languages.find((l) => l === d.language), ordered = guess ? [guess, ...languages.filter((l) => l !== guess)] : languages;
+  return (
+    <Card>
+      <Head name={deckLabel(d.deck)} seconds={d.seconds} />
+      <p style={{ color: C.muted, fontSize: 14 }}>{d.decks > 1 ? `${d.decks}\u00a0${placeLabel(d)}\u00a0decks` : `${placeLabel(d)}\u00a0deck`} · {d.reviews ? plural(d.reviews, "review") : plural(d.cards, "card")}</p>
+      <p style={{ marginTop: 6, fontSize: 15 }}>{reasonFor(d)}</p>
+      <CountAs languages={ordered} guess={guess} busy={busy} onPick={(language) => answer({ action: "count", language })} onSkip={() => answer({ action: "skip" })} />
+      {error && <div style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></div>}
+    </Card>
+  );
+}
+
+const Head = ({ name, seconds }: { name: string; seconds: number }) => (
+  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
+    <h2 style={{ fontSize: 17, overflowWrap: "anywhere" }}>{name}</h2>
+    {seconds > 0 && <strong style={{ fontVariantNumeric: "tabular-nums" }}>{duration(seconds)}</strong>}
+  </div>
+);
+
+const CountAs = ({ languages, guess, busy, onPick, onSkip }: { languages: string[]; guess?: string; busy: boolean; onPick: (language: string) => void; onSkip?: () => void }) => (
+  <div role="group" aria-label="Count as" className="answers">
+    <span aria-hidden style={{ color: C.muted, fontSize: 14, whiteSpace: "nowrap" }}>Count as</span>
+    {languages.map((l) => <button type="button" key={l} className={l === guess ? "button small primary" : "button small"} disabled={busy} aria-label={`Count as ${languageName(l)}`} onClick={() => onPick(l)}>{languageName(l)}</button>)}
+    {onSkip && <Action disabled={busy} style={{ marginLeft: "auto" }} onClick={onSkip}>Skip</Action>}
+  </div>
+);
 
 function ReviewCard({ group: g, languages, skipped }: { group: Group; languages: string[]; skipped: boolean }) {
   const router = useRouter();
@@ -328,10 +367,7 @@ function ReviewCard({ group: g, languages, skipped }: { group: Group; languages:
   const ordered = [guess, ...languages.filter((l) => l !== guess)];
   return (
     <Card>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
-        <h2 style={{ fontSize: 17, overflowWrap: "anywhere" }}>{g.name}</h2>
-        <strong style={{ fontVariantNumeric: "tabular-nums" }}>{duration(g.seconds)}</strong>
-      </div>
+      <Head name={g.name} seconds={g.seconds} />
       <p style={{ color: C.muted, fontSize: 14 }}>{[placeLabel(g), !NAMED_BY_LIBRARY.includes(g.source) && g.library, plural(g.count, "session")].filter(Boolean).join(" · ")}</p>
       {asksSubtitles ? (
         <>
@@ -344,11 +380,7 @@ function ReviewCard({ group: g, languages, skipped }: { group: Group; languages:
       ) : (
         <>
           {g.reason && <p style={{ marginTop: 6, fontSize: 15 }}>{g.reason}</p>}
-          <div role="group" aria-label="Count as" className="answers">
-            <span aria-hidden style={{ color: C.muted, fontSize: 14, whiteSpace: "nowrap" }}>Count as</span>
-            {ordered.map((l, i) => <button type="button" key={l} className={i === 0 ? "button small primary" : "button small"} disabled={busy} aria-label={`Count as ${languageName(l)}`} onClick={() => answer({ action: "count", language: l })}>{languageName(l)}</button>)}
-            {!skipped && <Action disabled={busy} style={{ marginLeft: "auto" }} onClick={() => answer({ action: "skip" })}>Skip</Action>}
-          </div>
+          <CountAs languages={ordered} guess={guess} busy={busy} onPick={(language) => answer({ action: "count", language })} onSkip={skipped ? undefined : () => answer({ action: "skip" })} />
         </>
       )}
       <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "4px 0 -10px" }}>

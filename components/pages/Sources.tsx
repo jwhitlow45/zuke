@@ -8,6 +8,7 @@ import { plural } from "@/lib/format";
 import { LANGUAGE_CODES, languageName } from "@/lib/languages";
 import type { AnkiServer } from "@/lib/sources/ankiServer";
 import { catalogFor, type CatalogEntry } from "@/lib/sources/catalog";
+import { UNCOUNTED } from "@/lib/sources/deckLanguages";
 import { automaticDeck, type Discovery } from "@/lib/sources/types";
 import { C } from "@/lib/theme";
 import { AnkiAccount, AnkiWeb } from "../AnkiWeb";
@@ -161,8 +162,8 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone, addre
                 {/* Parent and child decks are joined by "::", and a line may break after it. */}
                 <span style={{ overflowWrap: "anywhere" }}>{d.name.replaceAll("::", "::\u200b")}</span>
                 <LanguageSelect
-                  mine={languages} extra={[{ value: "", label: "Not counted" }]} value={decks[d.id] ?? ""}
-                  onChange={(e) => { const { [d.id]: _, ...others } = decks; setDecks(e.target.value ? { ...others, [d.id]: e.target.value } : others); }}
+                  mine={languages} extra={[{ value: "", label: "Not counted" }]} value={decks[d.id] === UNCOUNTED ? "" : (decks[d.id] ?? "")}
+                  onChange={(e) => setDecks({ ...decks, [d.id]: e.target.value || UNCOUNTED })}
                 />
               </label>
             ))}
