@@ -853,7 +853,7 @@ legend { padding: 0; }
 .looks > .vessel:has(:checked) { color: var(--text); }
 .looks > .vessel:has(:checked) > svg { color: var(--accent); }
 .looks > .vessel:has(:disabled) { opacity: .4; cursor: default; }
-.with-icon { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.with-icon { display: flex; align-items: center; justify-content: center; gap: 7px; }
 .with-icon > svg { width: 20px; height: 20px; }
 .look-row { justify-content: flex-start; gap: 9px; }
 .look-row > svg { flex: none; color: var(--muted); }
