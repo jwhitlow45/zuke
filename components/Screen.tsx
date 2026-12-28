@@ -101,6 +101,22 @@ export const onPhone = () => typeof screen !== "undefined" && Math.min(screen.wi
 const heldUpright = () => screen.orientation.type.startsWith("portrait");
 const fillsDisplay = () => Boolean(document.fullscreenEnabled || (document as Doc).webkitFullscreenEnabled);
 
+/** How long a player's buttons, and the mouse in full screen, stay after the last move. */
+export const HIDE_AFTER = 3000;
+
+/** Calls back when a mouse moves over it. Browsers also report a move when something changes under a mouse that rests, which would keep it awake forever. */
+export function onMouseMoved(frame: Element, moved: () => void): () => void {
+  let at = "";
+  const move = (event: Event) => {
+    const e = event as PointerEvent, to = `${e.screenX} ${e.screenY}`;
+    if (e.pointerType !== "mouse" || to === at) return;
+    at = to;
+    moved();
+  };
+  frame.addEventListener("pointermove", move);
+  return () => frame.removeEventListener("pointermove", move);
+}
+
 const fullscreenElement = () => document.fullscreenElement ?? (document as Doc).webkitFullscreenElement ?? null;
 const keyboard = () => (navigator as Navigator & { keyboard?: Keyboard }).keyboard;
 
@@ -222,6 +238,21 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, foreign: boo
     setFull(null);
     if (fullscreenElement()) letGo();
   }, [frame, move, followTurns]);
+
+  // Zuke's own player hides the mouse along with its buttons. Beside another site's, it would stay where the button for full screen was pressed.
+  useEffect(() => {
+    const el = frame.current;
+    if (!full || !foreign || !el) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const awake = () => {
+      el.toggleAttribute("data-still", false);
+      clearTimeout(timer);
+      timer = setTimeout(() => el.toggleAttribute("data-still", true), HIDE_AFTER);
+    };
+    awake();
+    const stop = onMouseMoved(el, awake);
+    return () => { stop(); clearTimeout(timer); el.toggleAttribute("data-still", false); };
+  }, [full, foreign, frame]);
 
   // Black above and below the video in the home screen app, where the page's own color would show as a strip.
   useEffect(() => {

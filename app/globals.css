@@ -981,7 +981,7 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 
 /* The player's own buttons. They fade away while it plays, and stay while it is paused. */
 .player { position: absolute; inset: 0; z-index: 1; color: #fff; }
-.player[data-resting] { cursor: none; }
+.screen:is([data-still], :has(> .player[data-resting])), .screen:is([data-still], :has(> .player[data-resting])) * { cursor: none; }
 .player-surface { position: absolute; inset: 0; }
 .player-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to top, rgb(0 0 0 / .62), rgb(0 0 0 / 0) 40%), rgb(0 0 0 / .14); opacity: 0; transition: opacity .2s; }
 .player[data-shown] .player-shade { opacity: 1; }

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { clock } from "@/lib/format";
 import type { Controls } from "./Reader";
-import { FullScreenIcon, SubtitlesIcon, typing, useScreen } from "./Screen";
+import { FullScreenIcon, HIDE_AFTER, onMouseMoved, SubtitlesIcon, typing, useScreen } from "./Screen";
 import { useShown } from "./Stage";
 import { hasSystemWindow, toggleSystemWindow } from "./systemWindow";
 import { Tool } from "./Tools";
@@ -12,9 +12,6 @@ import { Tool } from "./Tools";
  * Buttons over a library video. The browser's own would bring their own full
  * screen, which leaves the subtitles and the dictionary behind.
  */
-
-/** How long the buttons stay up after the last touch while the video plays. */
-const HIDE_AFTER = 3000;
 
 type AppleVideo = HTMLVideoElement & { webkitShowPlaybackTargetPicker?: () => void };
 
@@ -43,7 +40,7 @@ export function PlayerControls({ video, controls, playing, position, length, onS
   /** Moves without starting or stopping it. */
   onSeek: (to: number) => void;
 }) {
-  const screen = useScreen();
+  const screen = useScreen(), full = Boolean(screen?.full);
   const [total, setTotal] = useState(length);
   const [loaded, setLoaded] = useState(0);
   const [paused, setPaused] = useState(true);
@@ -56,17 +53,26 @@ export function PlayerControls({ video, controls, playing, position, length, onS
   const dragging = useRef(false);
   const [awake, setAwake] = useState(false);
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  /** A pointer resting on the bar, or keyboard focus among the buttons, keeps them up. */
-  const holding = useRef(false);
+  /** Keyboard focus among the buttons keeps them up. Not in full screen, where nothing may stay over the picture. */
   const focused = useRef(false);
+  const filled = useRef(full);
+  filled.current = full;
   const pointed = useRef(0);
 
   const poke = useCallback(() => {
     setAwake(true);
     clearTimeout(hideTimer.current);
-    if (!holding.current && !focused.current) hideTimer.current = setTimeout(() => setAwake(false), HIDE_AFTER);
+    if (filled.current || !focused.current) hideTimer.current = setTimeout(() => {
+      setAwake(false);
+      // The space bar would press a button that nobody sees anymore, such as the one that leaves full screen.
+      const at = document.activeElement;
+      if (filled.current && at instanceof HTMLElement && at.closest(".player")) at.blur();
+    }, HIDE_AFTER);
   }, []);
   useEffect(() => () => clearTimeout(hideTimer.current), []);
+  useEffect(() => { if (full && focused.current) poke(); }, [full, poke]);
+  // All over the picture, so also on the subtitles. The button for full screen is under the mouse once that is on, so resting there may not keep the buttons up.
+  useEffect(() => (video.current ? onMouseMoved(video.current.closest(".screen")!, poke) : undefined), [video, poke]);
 
   useEffect(() => {
     setMouse(matchMedia("(hover: hover) and (pointer: fine)").matches);
@@ -143,7 +149,6 @@ export function PlayerControls({ video, controls, playing, position, length, onS
   // Also while it loads: a jump can take a server half a minute, and somebody may want to stop it or jump elsewhere.
   const pressable = visible && !away && (!mouse || paused);
   const subtitles = screen?.subtitles;
-  const full = Boolean(screen?.full);
   const percent = (seconds: number) => `${total ? Math.min(100, (seconds / total) * 100) : 0}%`;
 
   return (
@@ -157,7 +162,6 @@ export function PlayerControls({ video, controls, playing, position, length, onS
       <div className="player-shade" />
       <div
         className="player-surface"
-        onPointerMove={(e) => { if (e.pointerType === "mouse") poke(); }}
         onClick={() => {
           // A mouse plays and pauses, as on any computer. A finger shows the buttons first, as on any phone.
           if (mouse) { toggle(); poke(); }
@@ -175,7 +179,7 @@ export function PlayerControls({ video, controls, playing, position, length, onS
           {!mouse && pressable && <button type="button" className="player-skip" aria-label="Ahead 10 seconds" onClick={() => skip(10)}>{icon(AHEAD)}<span>10</span></button>}
         </div>
       )}
-      <div className="player-bar" onPointerEnter={() => { holding.current = true; clearTimeout(hideTimer.current); }} onPointerLeave={() => { holding.current = false; poke(); }}>
+      <div className="player-bar">
         <input
           type="range" className="player-seek" min={0} max={total || 1} step="any" value={Math.min(now, total || 1)} aria-label="Position" aria-valuetext={`${clock(now)} of ${clock(total)}`}
           style={{ "--played": percent(now), "--loaded": percent(Math.max(loaded, now)) } as React.CSSProperties}
