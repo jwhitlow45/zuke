@@ -85,7 +85,8 @@ describe("security primitives", () => {
     assert.equal(await verifyPassword("correct horse", stored), true);
     assert.equal(await verifyPassword("wrong horse", stored), false);
     assert.equal(decrypt(encrypt("plex-token")), "plex-token");
-    assert.throws(() => decrypt(encrypt("a").slice(0, -2) + "zz"));
+    const sealed = encrypt("a");
+    assert.throws(() => decrypt(sealed.slice(0, -2) + (sealed.at(-2) === "z" ? "A" : "z") + sealed.at(-1)));
   });
   it("blocks private addresses, including through a host name", async () => {
     for (const ip of ["127.0.0.1", "10.1.2.3", "192.168.1.5", "169.254.169.254", "100.100.1.1", "::1", "fd00::1", "::ffff:10.0.0.1"])
