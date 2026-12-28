@@ -133,7 +133,7 @@ export function Newest({ name, tells }: { name: string; tells: boolean }) {
         <div className="columns">
           {found.map((s) => (
             <Card key={s.id} title={name} aside={shelves!.length > 1 && <span style={{ fontSize: 13, color: C.muted }}>{s.name}</span>}>
-              <ul className="tiles scroll-x row even">{s.items.map((i) => <li key={i.id}><Tile connection={s.id} item={i} known={shares.get(nameOf(s.id, i))} line={i.fresh > 1 ? plural(i.fresh, "new episode") : undefined} /></li>)}</ul>
+              <ul className="tiles scroll-x row">{s.items.map((i) => <li key={i.id}><Tile connection={s.id} item={i} known={shares.get(nameOf(s.id, i))} line={i.fresh > 1 ? plural(i.fresh, "new episode") : undefined} /></li>)}</ul>
             </Card>
           ))}
           {down.map((s) => <Notice key={s.id} tone="error">{s.name}: {s.error}</Notice>)}

@@ -1109,9 +1109,6 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(69px + ma
 .tiles.row > li { flex: 0 0 150px; min-width: 0; }
 .tiles.covers { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
 .tiles.row.covers > li { flex-basis: 100px; }
-/* Each tile has room for a title of two lines, so the row is as tall before its titles are known as after. */
-.tiles.row.even > li { min-height: calc(150px * 9 / 16 + 6px + 2 * 1.35 * 14px + 13px * 1.5); }
-/* The same card before anything is on it. */
 /* Words and songs, which have no picture, as wide as they need. */
 .tiles.row.bits { gap: 8px; }
 .tiles.row.bits > li { flex: 0 0 auto; max-width: 190px; }
@@ -1123,7 +1120,9 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(69px + ma
 /* Another one, as if it was rolled. */
 .tumbles { animation: tumbles .5s ease-out; transform-origin: 50% 100%; }
 @keyframes tumbles { from { transform: translateX(26px) rotate(2.5deg) scale(.97); opacity: 0; } 55% { transform: translateX(-3px) rotate(-.6deg); opacity: 1; } }
+/* The same card before anything is on it, with room for a picture, a title of one line as most have, and the line under it. */
 .coming { display: grid; align-items: center; }
+.coming > .tiles > li { min-height: calc(150px * 9 / 16 + 6px + 1.35 * 14px + 13px * 1.5); }
 .coming > * { grid-area: 1 / 1; }
 .coming > .filling { padding: 0; }
 /* The play mark is for servers without a picture. A picture covers it. */

@@ -86,7 +86,7 @@ export function Coming({ title, height, drawing = true }: { title: string; heigh
   return (
     <Card title={title} style={{ height }}>
       <div className="coming">
-        <ul className="tiles row even"><li /></ul>
+        <ul className="tiles row"><li /></ul>
         {drawing && <Soon><Filling size={56} /></Soon>}
       </div>
     </Card>
@@ -129,7 +129,7 @@ export function Shelves({ search, several }: { search: string; several: boolean 
     <>
       {found.map((s) => (
         <Card key={s.id} title={search ? (several ? s.name : undefined) : "Continue watching"} aside={!search && several && <span style={{ fontSize: 13, color: C.muted }}>{s.name}</span>}>
-          <ul ref={(el) => { if (!el) return; list.current.set(s.id, el); return () => { list.current.delete(s.id); }; }} className={search ? "tiles" : "tiles scroll-x row even"}>
+          <ul ref={(el) => { if (!el) return; list.current.set(s.id, el); return () => { list.current.delete(s.id); }; }} className={search ? "tiles" : "tiles scroll-x row"}>
             {s.items.map((i) => <li key={i.id}><Tile connection={s.id} item={i} known={shares.get(nameOf(s.id, i))} /></li>)}
           </ul>
         </Card>
