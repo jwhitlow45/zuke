@@ -18,7 +18,7 @@ import { BigVideoIcon, FullScreenIcon, ScreenContext, SubtitlesIcon, onItsSide, 
 import { SaveSheet, useKeeping, type Keep } from "./SaveTool";
 import { closeCorner, useTurn, useWhere } from "./Stage";
 import { Tool } from "./Tools";
-import { LettersIcon, TranscriptOptions, useAfterLine, useFurigana, useTextSize, useVeil } from "./TranscriptOptions";
+import { LettersIcon, TranscriptOptions, useAfterLine, useFurigana, useTextSize, useVeil, useWordPauses } from "./TranscriptOptions";
 import { ShareRing, useVocabulary, VideoWords } from "./VideoWords";
 import { KEYS, useWordKeys } from "./wordKeys";
 import { Card } from "./ui";
@@ -237,6 +237,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   const furigana = useFurigana(lines, language, holdPlace, vocabulary.known);
 
   const [frame, followSheet] = useSheetFrame(list);
+  const pauses = useWordPauses();
   /** Whether looking something up is what stopped the video, so closing starts it again. */
   const interrupted = useRef(false);
   const { canLookUp, picked, pick, close, isOpen, matched, looking, word, error: saveError, marker, segmenter, saveFromList, isSaved, marks } = useLookup({
@@ -245,6 +246,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
     across: automatic && language === "ja",
     heardAt: heard && ((from, to) => ({ ...heard, ...whenSaid(lines!, from, to, language) })),
     onOpen: (already) => {
+      if (!pauses.on) return;
       // Asked of the player, because a video that still loads after a jump, or after another word was closed, is not playing yet.
       if (!already) interrupted.current = controls.wanted();
       controls.pause();
@@ -360,13 +362,13 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   const reading = Boolean(picked || menu);
   useEffect(() => { onReading?.(reading); return () => onReading?.(false); }, [onReading, reading]);
 
-  // Pressing play on the video itself means the same as closing.
+  // Pressing play on the video itself means the same as closing. A video that only had to load goes on by itself.
   const stopped = useRef(true);
   useEffect(() => {
     if (song) return;
-    if (!playing) stopped.current = true;
+    if (!playing) stopped.current = pauses.on || !controls.wanted();
     else if (stopped.current) { stopped.current = false; if (isOpen.current) close(); interrupted.current = false; }
-  }, [song, playing, close]);
+  }, [song, playing, close, pauses.on, controls]);
 
   const subtitleText = explaining
     ? <p className="subtitle"><OnBackground>{lines === undefined ? "Still getting the subtitles" : lines && !timed ? "These lyrics have no\u00a0times" : `No ${languageName(language)} subtitles for this video yet`}</OnBackground></p>
@@ -440,7 +442,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
             {lines ? (
               <TranscriptOptions
                 text={{ larger: text.largest ? undefined : () => resize(1), smaller: text.smallest ? undefined : () => resize(-1) }}
-                marks={marks} furigana={language === "ja" ? furigana : null} veil={veiled} after={song || !timed ? undefined : after}
+                marks={marks} furigana={language === "ja" ? furigana : null} veil={veiled} pauses={song || !canLookUp ? undefined : pauses} after={song || !timed ? undefined : after}
               >
                 {options}
               </TranscriptOptions>

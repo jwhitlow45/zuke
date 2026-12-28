@@ -77,6 +77,15 @@ export function useVeil(lines: Line[] | null | undefined) {
   };
 }
 
+const PAUSES_KEY = "zuke-word-pauses";
+
+/** Whether the video stops while a word is open. */
+export function useWordPauses() {
+  const [on, setOn] = useState(true);
+  useEffect(() => setOn(localStorage.getItem(PAUSES_KEY) !== "off"), []);
+  return { on, toggle: () => { localStorage.setItem(PAUSES_KEY, on ? "off" : "on"); setOn(!on); } };
+}
+
 /**
  * Stops after each line, or says it again and again. Not kept for the next
  * video, which would seem broken to whoever forgot. `line` is the one it is
@@ -131,14 +140,16 @@ export function TextSize({ label, thing, smaller, larger }: { label: string; thi
   );
 }
 
-export function TranscriptOptions({ text, marks, furigana, veil, after, children }: {
+export function TranscriptOptions({ text, marks, furigana, veil, pauses, after, children }: {
   text: { larger?: () => void; smaller?: () => void };
   /** Left out when there are no saved words in this language to highlight. */
   marks: { mode: Marking; choose: (mode: Marking) => void } | null;
   /** Left out for other languages than Japanese. */
   furigana: { mode: Furigana; options: { value: Furigana; label: string }[]; choose: (mode: Furigana) => void } | null;
-  /** These two are left out for a book, which nobody listens to. */
+  /** These three are left out for a book, which nobody listens to. */
   veil?: { on: boolean; toggle: () => void };
+  /** Left out for a song too, which goes on in any case. */
+  pauses?: { on: boolean; toggle: () => void };
   after?: { mode: AfterLine; setMode: (mode: AfterLine) => void };
   children?: ReactNode;
 }) {
@@ -161,6 +172,7 @@ export function TranscriptOptions({ text, marks, furigana, veil, after, children
         </div>
       )}
       {veil && <label className="switch-row">Blur lines until{"\u00a0"}tapped<input type="checkbox" role="switch" className="switch" checked={veil.on} onChange={veil.toggle} /></label>}
+      {pauses && <label className="switch-row">Pause while a word is{"\u00a0"}open<input type="checkbox" role="switch" className="switch" checked={pauses.on} onChange={pauses.toggle} /></label>}
       {after && <div className="switch-row" style={{ flexWrap: "wrap", rowGap: 4, paddingBottom: 6 }}>
         After each{"\u00a0"}line
         <Segmented label="After each line" value={after.mode} onChange={after.setMode} options={[{ value: "continue", label: "Continue" }, { value: "pause", label: "Pause" }, { value: "repeat", label: "Repeat" }]} />
