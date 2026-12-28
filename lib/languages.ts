@@ -21,8 +21,16 @@ export const hasDictionary = (language: string) => language === "ja" || hasWikti
 /** Written as one unbroken run, so the end of a word has to be found by looking it up. */
 export const writtenWithoutSpaces = (language: string) => ["ja", "zh", "yue", "th"].includes(language);
 
-const NOT_LATIN = new Set(["ja", "ko", "zh", "yue", "ru", "uk", "bg", "sr", "mn", "ar", "fa", "ur", "he", "el", "hi", "bn", "ta", "te", "th", "ka", "hy"]);
-export const usesLatinScript = (language: string) => !NOT_LATIN.has(language);
+const CYRILLIC = /\p{Script=Cyrillic}/u, ARABIC = /\p{Script=Arabic}/u, CHINESE = /\p{Script=Han}/u;
+/** The letters of each language that is not written in Latin ones. Several share theirs. */
+export const LETTERS: Record<string, RegExp> = {
+  ja: /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u, zh: CHINESE, yue: CHINESE, ko: /\p{Script=Hangul}/u, th: /\p{Script=Thai}/u,
+  ru: CYRILLIC, uk: CYRILLIC, bg: CYRILLIC, sr: CYRILLIC, mn: CYRILLIC, ar: ARABIC, fa: ARABIC, ur: ARABIC, he: /\p{Script=Hebrew}/u,
+  // Single ones are in the formulas of every other language.
+  el: /\p{Script=Greek}{3}/u,
+  hi: /\p{Script=Devanagari}/u, bn: /\p{Script=Bengali}/u, ta: /\p{Script=Tamil}/u, te: /\p{Script=Telugu}/u, ka: /\p{Script=Georgian}/u, hy: /\p{Script=Armenian}/u,
+};
+export const usesLatinScript = (language: string) => !Object.hasOwn(LETTERS, language);
 
 const english = new Intl.DisplayNames(["en"], { type: "language", fallback: "none" });
 

@@ -106,9 +106,9 @@ const politeClass = (text: string, term: string) => deinflect(text).filter((c) =
 const allows = (e: JapaneseEntry, text: string, root: Root) =>
   root.suru ? posOf(e).includes("vs") : !root.polite || politeClass(text, root.term).some((c) => classMatches(c, posOf(e)));
 
-const inWords = (text: string) => ` ${withoutTags(text.toLowerCase(), " ").replace(/&nbsp;/g, " ").replace(/[^\p{L}\p{N}']+/gu, " ")} `;
+export const inWords = (text: string) => ` ${withoutTags(text.toLowerCase(), " ").replace(/&nbsp;/g, " ").replace(/[^\p{L}\p{N}']+/gu, " ")} `;
 /** The meaning on a card tells からい from つらい, both 辛い. */
-const means = (e: JapaneseEntry, card: string) => e.data.senses.some((s) => s.glosses.some((g) => {
+export const means = (e: { data: Pick<DictionaryData, "senses"> }, card: string) => e.data.senses.some((s) => s.glosses.some((g) => {
   const gloss = inWords(g.replace(/\([^)]*\)/g, " ")).trim(), short = gloss.replace(/^to /, "");
   return gloss !== "" && (card.includes(` ${gloss} `) || (short.length > 2 && card.includes(` ${short} `)));
 }));
@@ -205,10 +205,10 @@ export const waysToRead = (like: OtherWord[], language: string) =>
 
 /** More than this is a sentence, or a translation. */
 const WORDS_MOST = 4, LETTERS_MOST = 40;
-const canBeOther = (text: string) => text.length <= LETTERS_MOST && text.split(" ").length <= WORDS_MOST && /\p{L}/u.test(text);
+export const canBeOther = (text: string) => text.length <= LETTERS_MOST && text.split(" ").length <= WORDS_MOST && /\p{L}/u.test(text);
 
 /** A card can have an article, or a capital that the word itself does not. */
-function spellings(text: string, language: string): string[] {
+export function spellings(text: string, language: string): string[] {
   const bare = text.replace(ARTICLES[language] ?? /^$/, "").trim();
   return [...new Set([text, bare].filter(Boolean))];
 }
