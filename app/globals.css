@@ -1305,6 +1305,8 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 .study-left > [data-kind="review"] { color: var(--good); }
 .study-left > [data-on] { font-weight: 600; text-decoration: underline 2px; text-underline-offset: 2px; }
 .study-pile { position: relative; flex: 1 1 0; min-height: 0; margin-bottom: 5px; }
+/* A card on its way out would make the page wider, and everything on it would shift. */
+.shell:has(.study-pile) { overflow-x: clip; }
 /* The next card shows from under this one. */
 .study-pile[data-more]::before { content: ""; position: absolute; inset: 20px 9px -6px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
 /* Behind the card, which a finger pulls to the right to take the last answer back. */
