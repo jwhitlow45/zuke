@@ -77,14 +77,19 @@ export function useVeil(lines: Line[] | null | undefined) {
   };
 }
 
-const PAUSES_KEY = "zuke-word-pauses";
+type Switch = { on: boolean; toggle: () => void };
+
+/** On until somebody turns it off, and kept on the device. */
+function useSwitch(key: string): Switch {
+  const [on, setOn] = useState(true);
+  useEffect(() => setOn(localStorage.getItem(key) !== "off"), [key]);
+  return { on, toggle: () => { localStorage.setItem(key, on ? "off" : "on"); setOn(!on); } };
+}
 
 /** Whether the video stops while a word is open. */
-export function useWordPauses() {
-  const [on, setOn] = useState(true);
-  useEffect(() => setOn(localStorage.getItem(PAUSES_KEY) !== "off"), []);
-  return { on, toggle: () => { localStorage.setItem(PAUSES_KEY, on ? "off" : "on"); setOn(!on); } };
-}
+export const useWordPauses = () => useSwitch("zuke-word-pauses");
+/** Whether a word opens at its line on a computer, rather than under the video. */
+export const usePopup = () => useSwitch("zuke-word-popup");
 
 /**
  * Stops after each line, or says it again and again. Not kept for the next
@@ -140,16 +145,18 @@ export function TextSize({ label, thing, smaller, larger }: { label: string; thi
   );
 }
 
-export function TranscriptOptions({ text, marks, furigana, veil, pauses, after, children }: {
+export function TranscriptOptions({ text, marks, furigana, popup, veil, pauses, after, children }: {
   text: { larger?: () => void; smaller?: () => void };
   /** Left out when there are no saved words in this language to highlight. */
   marks: { mode: Marking; choose: (mode: Marking) => void } | null;
   /** Left out for other languages than Japanese. */
   furigana: { mode: Furigana; options: { value: Furigana; label: string }[]; choose: (mode: Furigana) => void } | null;
+  /** Left out where a word has one place to open. */
+  popup?: Switch;
   /** These three are left out for a book, which nobody listens to. */
-  veil?: { on: boolean; toggle: () => void };
+  veil?: Switch;
   /** Left out for a song too, which goes on in any case. */
-  pauses?: { on: boolean; toggle: () => void };
+  pauses?: Switch;
   after?: { mode: AfterLine; setMode: (mode: AfterLine) => void };
   children?: ReactNode;
 }) {
@@ -171,6 +178,7 @@ export function TranscriptOptions({ text, marks, furigana, veil, pauses, after, 
           <Segmented label="Furigana" value={furigana.mode} onChange={furigana.choose} options={furigana.options} />
         </div>
       )}
+      {popup && <label className="switch-row">Open words in a{"\u00a0"}pop-up<input type="checkbox" role="switch" className="switch" checked={popup.on} onChange={popup.toggle} /></label>}
       {veil && <label className="switch-row">Blur lines until{"\u00a0"}tapped<input type="checkbox" role="switch" className="switch" checked={veil.on} onChange={veil.toggle} /></label>}
       {pauses && <label className="switch-row">Pause while a word is{"\u00a0"}open<input type="checkbox" role="switch" className="switch" checked={pauses.on} onChange={pauses.toggle} /></label>}
       {after && <div className="switch-row" style={{ flexWrap: "wrap", rowGap: 4, paddingBottom: 6 }}>

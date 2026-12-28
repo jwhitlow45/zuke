@@ -871,7 +871,7 @@ html:has(.screen[data-full="window"]:not([data-moving], [data-turns])), html:has
  */
 .stage[data-corner] { position: fixed; inset: auto 0 0 auto; z-index: 9; width: 0; min-height: 0; padding: 0; }
 .stage[data-corner] :is(.watch, .watch-main, .screen-place) { display: contents; }
-.stage[data-corner] :is(.about, .sheet, .divider, .watch > section), .screen[data-corner] > .player { display: none; }
+.stage[data-corner] :is(.about, .sheet, .divider, .word-popup, .watch > section), .screen[data-corner] > .player { display: none; }
 .screen[data-corner] {
   position: fixed; inset: auto 8px calc(69px + var(--bar-bottom)); display: grid; grid-template-columns: 144px minmax(0, 1fr); align-items: center;
   border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); box-shadow: 0 6px 24px rgb(0 0 0 / .22);
@@ -1090,6 +1090,11 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(69px + ma
   .sheet { --close-room: 0px; }
   .sheet .sheet-close:not(:focus-visible) { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
+/* A word on a computer, at its line in the transcript. WordPopup.tsx puts it there. */
+.word-popup { --close-room: 42px; position: absolute; z-index: 5; display: grid; grid-template-rows: minmax(0, 1fr); border: 1px solid var(--line-strong); border-radius: 16px; background: var(--surface); box-shadow: 0 10px 34px rgb(0 0 0 / .3); animation: pop-in .22s var(--spring); }
+.word-popup[hidden] { display: none; }
+.word-popup > .sheet-body { padding: 7px 14px 12px; }
+.word-popup > .word-popup-close { position: absolute; top: 7px; right: 8px; z-index: 2; }
 /* A question over the page: from the bottom on a phone, in the middle where there is room. */
 .over { width: min(400px, calc(100vw - 32px)); max-width: none; margin: auto; padding: 0; border: 0; background: none; color: var(--text); font-size: 16px; font-weight: 400; overflow: visible; }
 .over::backdrop { background: rgb(0 0 0 / .45); animation: appear .18s ease-out; }
@@ -1453,6 +1458,7 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
   .watch[data-big][data-dragging] { cursor: row-resize; }
   .watch[data-big] > section { grid-area: 3 / 1; min-height: 0; }
   .watch[data-big] :is(.about, .sheet) { grid-area: 3 / 2; }
+  .watch:not(.study, .book) { position: relative; }
 }
 
 /*
@@ -1521,7 +1527,7 @@ button.place-row { cursor: pointer; border-radius: 6px; }
 .sway { animation: sway 1.8s ease-in-out 5 alternate; transform-origin: 50% 100%; }
 .pop-in { animation: pop-in .32s var(--spring); }
 .arrive { animation: arrive .35s ease-out; }
-.sheet .button[aria-pressed="true"], .count[data-more] { animation: pop .42s ease-out; }
+.sheet .button[aria-pressed="true"], .word-popup .button[aria-pressed="true"], .count[data-more] { animation: pop .42s ease-out; }
 .nav-link[data-on] .tab-icon { animation: hop .45s ease-out; }
 /* Bobs until the page it leads to arrives, so a tap never seems to go unheard. */
 .tabbar[data-moving] > [data-on] svg { animation: bob .34s ease-in-out .45s infinite alternate; }

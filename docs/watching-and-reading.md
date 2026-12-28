@@ -29,7 +29,7 @@ YouTube videos use their own captions. Library videos use the subtitle files and
 
 The button with two letters holds the options: text size, furigana over the kanji, highlighted words, lines that stay blurred until you tap them, whether the video pauses while a word is open, and what happens after each line. There the video can go on, pause, or repeat the line until you tap the arrow beside it. A name that is read in more than one way, such as 翔, has no furigana. Tapping it lists the readings, the most common first.
 
-On a computer, drag the bar between the video and the transcript to give one of them more room. A double click puts it back. The button with two arrows makes the video as wide as the page, with the transcript under it, and there the bar moves up and down. Each device remembers its own layout.
+On a computer, drag the bar between the video and the transcript to give one of them more room. A double click puts it back. The button with two arrows makes the video as wide as the page, with the transcript under it, and there the bar moves up and down. Each device remembers its own layout. A word opens at its line there, and with **Open words in a pop-up** turned off, under the video.
 
 For Japanese, the ring shows how many of the words said you know, in percent. Tap it for the ones you do not, the most frequent first, and mark or save them there. Zuke knows a word from Anki or Mochi once its card has 3 days between reviews, from WaniKani at Guru, from jpdb once it is known there, and from you when you tick it. Furigana can be left off the words you know.
 

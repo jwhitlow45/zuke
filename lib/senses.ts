@@ -4,7 +4,7 @@ import type { Sense } from "./dictionary";
 
 const POS: Record<string, string> = {
   // JMdict, for Japanese.
-  n: "noun", pn: "pronoun", "adj-i": "い adjective", "adj-na": "な adjective", "adj-no": "の adjective", adv: "adverb", prt: "particle", conj: "conjunction", int: "interjection", exp: "expression", vs: "する verb", ctr: "counter", aux: "auxiliary", "aux-v": "auxiliary verb", pref: "prefix", suf: "suffix", num: "number", vt: "transitive", vi: "intransitive", vk: "irregular verb", cop: "copula",
+  n: "noun", pn: "pronoun", "adj-i": "い\u00a0adjective", "adj-na": "な\u00a0adjective", "adj-no": "の\u00a0adjective", adv: "adverb", prt: "particle", conj: "conjunction", int: "interjection", exp: "expression", vs: "す\u2060る\u00a0verb", ctr: "counter", aux: "auxiliary", "aux-v": "auxiliary verb", pref: "prefix", suf: "suffix", num: "number", vt: "transitive", vi: "intransitive", vk: "irregular verb", cop: "copula",
   // Wiktionary, for the rest.
   v: "verb", vr: "reflexive", vdt: "takes two objects", adj: "adjective", name: "name", pron: "pronoun", det: "determiner", artic: "article", prep: "preposition", postp: "postposition", intj: "interjection", counter: "counter",
   phrase: "phrase", idio: "idiom", prov: "proverb", char: "character", masc: "masculine", fem: "feminine", neut: "neuter", common: "common gender", pl: "plural", animate: "animate", inanim: "inanimate", impf: "imperfective", pf: "perfective", contr: "contraction", abbv: "abbreviation",

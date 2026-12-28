@@ -18,9 +18,11 @@ import { BigVideoIcon, FullScreenIcon, ScreenContext, SubtitlesIcon, onItsSide, 
 import { SaveSheet, useKeeping, type Keep } from "./SaveTool";
 import { closeCorner, useTurn, useWhere } from "./Stage";
 import { Tool } from "./Tools";
-import { LettersIcon, TranscriptOptions, useAfterLine, useFurigana, useTextSize, useVeil, useWordPauses } from "./TranscriptOptions";
+import { LettersIcon, TranscriptOptions, useAfterLine, useFurigana, usePopup, useTextSize, useVeil, useWordPauses } from "./TranscriptOptions";
+import { useMedia } from "./useMedia";
 import { ShareRing, useVocabulary, VideoWords } from "./VideoWords";
 import { KEYS, useWordKeys } from "./wordKeys";
+import { HAS_ROOM, WordPopup } from "./WordPopup";
 import { Card } from "./ui";
 import type { Ruby } from "@/lib/ruby";
 
@@ -237,11 +239,11 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   const furigana = useFurigana(lines, language, holdPlace, vocabulary.known);
 
   const [frame, followSheet] = useSheetFrame(list);
-  const pauses = useWordPauses();
+  const pauses = useWordPauses(), popup = usePopup(), hasRoom = useMedia(HAS_ROOM), popsUp = popup.on && hasRoom;
   /** Whether looking something up is what stopped the video, so closing starts it again. */
   const interrupted = useRef(false);
   const { canLookUp, picked, pick, close, isOpen, matched, looking, word, error: saveError, marker, segmenter, saveFromList, isSaved, marks } = useLookup({
-    lines, language, cite, rubies: furigana.rubies, words: vocabulary.words, address: wordsOf, frame, closeButton: full ? ".screen-lookup-close" : ".sheet-close",
+    lines, language, cite, rubies: furigana.rubies, words: vocabulary.words, address: wordsOf, frame, closeButton: full ? ".screen-lookup-close" : popsUp ? ".word-popup-close" : ".sheet-close",
     // Only Japanese runs words together with no space between, so only there can one run across lines.
     across: automatic && language === "ja",
     heardAt: heard && ((from, to) => ({ ...heard, ...whenSaid(lines!, from, to, language) })),
@@ -360,6 +362,8 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   useInView(list, picked ?? menu, (box) => box.querySelector<HTMLElement>(`[data-line="${picked?.line ?? current}"]`));
 
   const reading = Boolean(picked || menu);
+  /** A word takes the place of a menu, unless it opens at its line. */
+  const covered = picked && (full || !popsUp);
   useEffect(() => { onReading?.(reading); return () => onReading?.(false); }, [onReading, reading]);
 
   // Pressing play on the video itself means the same as closing. A video that only had to load goes on by itself.
@@ -419,12 +423,12 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
           </div>
         </div>}
         <div className="about">{about}</div>
-        {picked && !full && (
+        {picked && !full && !popsUp && (
           <BottomSheet label="Dictionary" about={`${picked.line}/${picked.index}`} grows={{ top: belowVideo }} onSlide={followSheet} onClose={close}>
             {word}
           </BottomSheet>
         )}
-        {!picked && menu === "words" && vocabulary.words && (
+        {!covered && menu === "words" && vocabulary.words && (
           <BottomSheet label="Words" about="words" grows={{ top: belowVideo, anywhere: true, kept: wordsTall }} onSlide={followSheet} onClose={() => { wordsTall.current = false; setMenu(null); }}>
             <VideoWords
               vocabulary={vocabulary} language={language} isSaved={isSaved} error={saveError} place={wordsPlace}
@@ -432,17 +436,17 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
             />
           </BottomSheet>
         )}
-        {!picked && menu === "keep" && (
+        {!covered && menu === "keep" && (
           <BottomSheet label="Save" about="keep" grows={{ top: belowVideo, anywhere: true }} onSlide={followSheet} onClose={() => setMenu(null)}>
             {(leave) => <SaveSheet keep={keep!} keeping={keeping} leave={leave} />}
           </BottomSheet>
         )}
-        {!picked && menu === "options" && (
+        {!covered && menu === "options" && (
           <BottomSheet label={song ? "Lyrics options" : "Transcript options"} about="options" grows={{ top: belowVideo }} onSlide={followSheet} onClose={() => { setMenu(null); onOptionsClose?.(); }}>
             {lines ? (
               <TranscriptOptions
                 text={{ larger: text.largest ? undefined : () => resize(1), smaller: text.smallest ? undefined : () => resize(-1) }}
-                marks={marks} furigana={language === "ja" ? furigana : null} veil={veiled} pauses={song || !canLookUp ? undefined : pauses} after={song || !timed ? undefined : after}
+                marks={marks} furigana={language === "ja" ? furigana : null} popup={hasRoom && canLookUp ? popup : undefined} veil={veiled} pauses={song || !canLookUp ? undefined : pauses} after={song || !timed ? undefined : after}
               >
                 {options}
               </TranscriptOptions>
@@ -475,6 +479,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
           </ul>
         )}
       </Card>
+      {picked && !full && popsUp && <WordPopup key={`${picked.line}/${picked.index}`} line={picked.line} list={list} onClose={close}>{word}</WordPopup>}
     </div>
     </ScreenContext.Provider>
   );

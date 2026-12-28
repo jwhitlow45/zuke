@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { chapterName, lettersIn, sentenceAround, type BookLine } from "@/lib/bookText";
 import type { OpenBook, OpenChapter } from "@/lib/books";
 import type { Ruby } from "@/lib/ruby";
@@ -20,13 +20,13 @@ import { putAway } from "../places";
 import { Action, Tool } from "../Tools";
 import { LettersIcon, TranscriptOptions, useFurigana, useTextSize } from "../TranscriptOptions";
 import { Card, Notice } from "../ui";
+import { useMedia } from "../useMedia";
 import { placeToGoOn, useReading, type BookPlace, type OnScreen } from "../useReading";
 import { ShareRing, useVocabulary, VideoWords } from "../VideoWords";
 import { ViewingStatus } from "../ViewingStatus";
 
 /** As in the styles: beside the text there is room for the contents, or for what was looked up. */
 const BESIDE = "(min-width: 820px) and (min-aspect-ratio: 1/1)";
-const watchShape = (changed: () => void) => { const shape = matchMedia(BESIDE); shape.addEventListener("change", changed); return () => shape.removeEventListener("change", changed); };
 
 /** The readings the book itself has, and ours where it has none. */
 function withOwn(line: BookLine, ours: Ruby[] | undefined): Ruby[] | undefined {
@@ -134,7 +134,7 @@ export function Book({ book, first, asked, languages }: { book: OpenBook; first:
   const resize = (by: number) => { hold.current(); text.change(by); };
   const toggle = (which: NonNullable<typeof menu>) => { close(); setBubble(null); setMenu(menu === which ? null : which); };
 
-  const beside = useSyncExternalStore(watchShape, () => matchMedia(BESIDE).matches, () => false);
+  const beside = useMedia(BESIDE);
   const contents = (
     <BookContents
       book={book} chapter={chapter.number} page={manga ? (pages[0] ?? start.place) : null} rightToLeft={rightToLeft} language={language} languages={languages} onLanguage={setLanguage}
