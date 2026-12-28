@@ -972,6 +972,8 @@ html:has(.screen[data-full="window"]:not([data-turns])) body { height: 100dvh; o
 /* Beside the notch, where YouTube's player leaves the page's own color to show. */
 html:has(.screen[data-full="window"]:not([data-moving], [data-turns])), html:has(.screen[data-full="window"]:not([data-moving], [data-turns])) body { background: #000; }
 .screen-place { aspect-ratio: 16 / 9; }
+/* With subtitles under the picture it is taller, which a box with a shape of its own does not follow in Safari. */
+.screen-place:has(> .screen:not([data-full], [data-over]) > .subtitles) { aspect-ratio: auto; }
 
 /* Not inherited, or every step of a finger would style all of the page beneath again. */
 @property --uncovered { syntax: "<number>"; inherits: false; initial-value: 0; }
@@ -1055,6 +1057,7 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 .player-middle > * { pointer-events: auto; }
 /* In the middle of the screen, and higher only by what two lines of raised subtitles would take from the buttons. */
 @container (orientation: landscape) {
+  .screen[data-full]:has(> .player .player-menu) > .subtitles { bottom: calc(136px + var(--inset-b)); }
   .screen[data-full] .player-middle { bottom: max(0px, 2 * (86px + var(--inset-b) + var(--subtitles-height, 0px) + 40px) - 100cqh); transition: bottom .2s ease; }
 }
 .player-big, .player-skip { display: grid; place-items: center; align-content: center; padding: 0; border: 0; border-radius: 999px; background: rgb(0 0 0 / .45); color: #fff; }
@@ -1071,6 +1074,17 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 .screen[data-full] .round { width: 44px; height: 44px; }
 .screen[data-full] .player-row { height: 48px; }
 .player-speed { width: auto; min-width: 48px; padding: 0 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
+/* The choices of a button, over the bar that shows how far the video is. Subtitles are what some of them change, so those move up to stay in sight. */
+.player-pick { display: contents; }
+.player-menu { position: absolute; right: calc(8px + var(--inset-r)); bottom: calc(100% - 4px); display: flex; padding: 4px; border-radius: 14px; background: rgb(28 26 32 / .96); color: #fff; box-shadow: 0 6px 20px rgb(0 0 0 / .4); transform-origin: 80% 100%; animation: pop-in .24s var(--spring); }
+.player-menu > button { display: grid; place-items: center; min-width: 42px; height: 38px; padding: 0 5px; border: 0; border-radius: 10px; background: none; color: inherit; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.player-menu > button[aria-checked="true"] { background: var(--accent); color: var(--on-accent); }
+.player:has(.player-menu) .player-middle { visibility: hidden; }
+/* Nothing may cover another site's player: beside it the choices go above the button, and on the page below it. */
+.screen-side .player-menu { position: static; flex: 0 1 auto; flex-direction: column; min-height: 0; pointer-events: auto; }
+.screen-side .player-menu > button { flex: 0 1 38px; min-height: 26px; height: auto; }
+.about .player-pick { position: relative; display: block; flex: none; }
+.about .player-menu { inset: calc(100% + 4px) -38px auto auto; z-index: 6; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); transform-origin: 70% 0; }
 .player-time { padding: 0 8px; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; text-shadow: 0 1px 2px rgb(0 0 0 / .6); }
 /* Gold where it has played, pale where it has loaded. */
 .player-seek { display: block; width: calc(100% - 16px); height: 24px; margin: 0 8px; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; }
@@ -1094,12 +1108,25 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 /* Held upright, the picture is a strip across the middle, too small to cover. They go under it. */
 @container (orientation: portrait) {
   .screen[data-over] > .subtitles, .screen:has(> .player[data-lift]) > .subtitles { top: calc(50% + 100cqw * 9 / 32 + 10px); bottom: auto; transition: none; }
+  /* Three large lines reach down to where a menu opens on a small phone. */
+  .screen[data-full] > .player:has(.player-menu) { z-index: 4; }
 }
+/*
+ * On the page the video is smaller, so they are as large for it as in full screen but never too small to read, and stand
+ * right over its buttons. The play button moves up when two lines of them would cover it.
+ */
+.screen:not([data-full]) > .subtitles { container-type: inline-size; inset: auto 3% 8px; }
+.screen:not([data-full]):has(> .player[data-lift]) > .subtitles { bottom: 72px; }
+.screen:not([data-full]):has(> .player .player-menu) > .subtitles { bottom: min(124px, 100% - var(--subtitles-height, 0px) - 5px); }
+.screen:not([data-full]) > .player { container-type: size; }
+.screen:not([data-full]) .player-middle { bottom: max(0px, 2 * (72px + var(--subtitles-height, 0px) + 38px) - 100cqh); transition: bottom .2s ease; }
 /* auto-phrase keeps a word and its particles on one line, where the browser knows how. */
-.subtitle { position: relative; isolation: isolate; max-width: 100%; padding: .15em 0; color: #fff; font-size: clamp(15px, var(--subtitle), 64px); line-height: 1.5; text-align: center; word-break: auto-phrase; line-break: strict; white-space: pre-line; -webkit-user-select: none; user-select: none; }
+.subtitle { position: relative; isolation: isolate; max-width: 100%; padding: .15em 0; color: #fff; font-size: clamp(var(--least), var(--subtitle), 64px); line-height: 1.5; text-align: center; word-break: auto-phrase; line-break: strict; white-space: pre-line; -webkit-user-select: none; user-select: none; }
+.screen:not([data-full]) .subtitle { padding: 0; font-size: clamp(var(--least), var(--subtitle-on-page), 40px); line-height: 1.4; }
 /* Round enough to look soft, and little enough for the overlap to hide the corners between two rows of one width. */
 .subtitle-rows { padding: .3em .45em; border-radius: .22em; -webkit-box-decoration-break: clone; box-decoration-break: clone; pointer-events: auto; }
 .subtitle-back { position: absolute; inset: .15em 0; z-index: -1; opacity: .64; }
+.screen:not([data-full]) .subtitle-back { inset: 0; }
 .subtitle-back > .subtitle-rows { background: #000; color: #000; pointer-events: none; }
 .subtitle-back .whole { white-space: nowrap; }
 .subtitle [data-saved] { padding: .3em 0; background: linear-gradient(transparent 62%, rgb(232 162 0 / .62) 62%, rgb(232 162 0 / .62) 80%, transparent 80%); }
@@ -1128,7 +1155,7 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
  * go beside it. A phone held sideways is wider than the video, so there the
  * video still has the full height.
  */
-.screen[data-side][data-full] { --row: calc(1.5 * clamp(15px, var(--subtitle), 64px) + 6px + var(--inset-b)); display: grid; grid-template: "left video side lookup" minmax(0, 1fr) "under under under under" auto / minmax(0, 1fr) auto minmax(56px, 1fr) auto; }
+.screen[data-side][data-full] { --row: calc(1.5 * clamp(var(--least), var(--subtitle), 64px) + 6px + var(--inset-b)); display: grid; grid-template: "left video side lookup" minmax(0, 1fr) "under under under under" auto / minmax(0, 1fr) auto minmax(56px, 1fr) auto; }
 .screen[data-side][data-full] .screen-video { grid-area: video; place-self: center; width: 100%; height: auto; aspect-ratio: 16 / 9; }
 .screen-side { grid-area: side; display: flex; flex-direction: column; align-items: center; padding: 10px 0; animation: appear .2s ease-out .16s backwards; pointer-events: none; }
 .screen-side .round { color: #fff; pointer-events: auto; }
@@ -1140,13 +1167,16 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
  * opening one does not rewrap the line it came from. Always equally tall, so the
  * video keeps its size as they come and go.
  */
-.screen[data-side]:not([data-over]) .subtitles { grid-area: under; position: static; box-sizing: border-box; min-height: calc(3 * clamp(15px, var(--subtitle), 64px) + 6px + var(--inset-b)); padding: 2px calc(12px + var(--inset-r)) calc(4px + var(--inset-b)) calc(12px + var(--inset-l)); align-items: center; }
+.screen[data-side][data-full]:not([data-over]) .subtitles { grid-area: under; position: static; box-sizing: border-box; min-height: calc(3 * clamp(var(--least), var(--subtitle), 64px) + 6px + var(--inset-b)); padding: 2px calc(12px + var(--inset-r)) calc(4px + var(--inset-b)) calc(12px + var(--inset-l)); align-items: center; }
 .screen[data-side]:not([data-over]) .subtitle-back { display: none; }
+/* On the page, with room for two rows whatever is said, for what comes after the video to stay where it is. */
+.screen[data-side]:not([data-full]) > .subtitles { position: static; align-items: center; padding: 3px 3% 5px; }
+.screen[data-side]:not([data-full]) > .subtitles::before { content: ""; height: calc(2 * 1.4 * clamp(var(--least), var(--subtitle-on-page), 40px)); }
 /* As large as fits beside the buttons, above the subtitles, and beside a word. */
 @container (orientation: landscape) {
   /* One line, for the video to be as large as it can. A long one gets smaller to fit, and the few that would get too small take two. */
-  .screen[data-side]:not([data-over]) .subtitles { min-height: 0; height: var(--row); padding-top: 0; align-items: safe center; }
-  .screen[data-side]:not([data-over]) .subtitle { font-size: clamp(15px, min(var(--subtitle), (100cqw - 28px - var(--inset-l) - var(--inset-r)) / (var(--letters, 1) + 1)), 64px); padding-block: 0; line-height: 1.25; }
+  .screen[data-side][data-full]:not([data-over]) .subtitles { min-height: 0; height: var(--row); padding-top: 0; align-items: safe center; }
+  .screen[data-side][data-full]:not([data-over]) .subtitle { font-size: clamp(min(15px, var(--least)), min(var(--subtitle), (100cqw - 28px - var(--inset-l) - var(--inset-r)) / (var(--letters, 1) + 1)), 64px); padding-block: 0; line-height: 1.25; }
   .screen[data-side][data-full] .screen-video { --wide: 56px; --tall: 0px; width: min(100cqw - var(--wide), (100cqh - var(--tall)) * 16 / 9); }
   .screen[data-side]:not([data-over]):has(> .subtitles) .screen-video { --tall: var(--row); }
   .screen[data-side]:not([data-over]):has(> .screen-lookup) .screen-video { --wide: calc(56px + clamp(260px, 33cqw, 400px)); }
@@ -1161,6 +1191,7 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
  */
 @media (orientation: portrait) {
   .screen[data-side][data-full="screen"] { grid-template: "side" minmax(0, 1fr) "video" auto "under" auto "lookup" minmax(0, 1fr) / minmax(0, 1fr); }
+  .screen[data-side][data-full="screen"] .screen-side .player-menu { flex-direction: row; }
   .screen[data-side][data-full="screen"] .screen-side { flex-direction: row-reverse; align-items: flex-start; padding: calc(8px + var(--inset-t)) 8px; }
   .screen[data-full="screen"]:not([data-over]) .screen-lookup { width: auto; padding: 10px 12px calc(12px + var(--inset-b)); border: 0; border-radius: 16px 16px 0 0; animation-name: panel-up; }
 }
@@ -1185,7 +1216,7 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
   .watch:has(.screen:is([data-turns], [data-full="window"])) > section { flex: none; box-sizing: border-box; width: var(--kept-width); height: var(--kept-height); }
   .watch[data-big]:has(.screen:is([data-turns], [data-full="window"])) > section { --inside: 6px 19px 4px 23px; --border: 0; --round: 0px; }
   .screen[data-turns]:not([data-full]) {
-    --inset-b: env(safe-area-inset-bottom, 0px); --row: calc(1.5 * clamp(15px, var(--subtitle), 64px) + 6px + var(--inset-b));
+    --inset-b: env(safe-area-inset-bottom, 0px); --row: calc(1.5 * clamp(var(--least), var(--subtitle), 64px) + 6px + var(--inset-b));
     container-type: size; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); border-radius: 0;
   }
   .screen[data-turns]:not([data-full]) .screen-video { --wide: 56px; --tall: 0px; grid-area: 1 / 1; width: 100%; height: 100%; aspect-ratio: auto; object-fit: contain; }
@@ -1193,6 +1224,8 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
   .screen[data-side][data-turns]:not([data-full]) { grid-template-columns: minmax(0, 1fr) auto minmax(56px, 1fr); }
   .screen[data-side][data-turns]:not([data-full]) .screen-video { grid-area: 1 / 2; place-self: center; width: min(100cqw - var(--wide), (100cqh - var(--tall)) * 16 / 9); height: auto; aspect-ratio: 16 / 9; }
   .screen[data-side][data-lines][data-turns]:not([data-full]) .screen-video { --tall: var(--row); }
+  .screen[data-turns]:not([data-full]) > .subtitles { display: none; }
+  .screen-place:has(> .screen[data-turns]:not([data-full], [data-over]) > .subtitles) { aspect-ratio: 16 / 9; }
   .screen[data-full="window"][data-turns] > .subtitles { animation: appear .2s ease-out; }
   .screen[data-side][data-lines][data-turns]:not([data-full])::after { content: ""; grid-area: 2 / 1 / auto / -1; height: var(--row); }
 }
@@ -1611,8 +1644,8 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
   .watch[data-big] { grid-template: minmax(0, 1fr) var(--gap) clamp(150px, var(--low, max(220px, 28%)), 65%) / minmax(0, 1fr) minmax(300px, 32%); column-gap: 16px; row-gap: 0; }
   .watch[data-big] > .watch-main { display: contents; }
   .watch[data-big] .screen-place { grid-area: 1 / 1 / 2 / 3; aspect-ratio: auto; min-height: 0; }
-  .watch[data-big] .screen:not([data-full], [data-moving], [data-turns], [data-corner]) { height: 100%; }
-  .watch[data-big] .screen:not([data-full], [data-moving], [data-turns], [data-corner]) > .screen-video { height: 100%; aspect-ratio: auto; object-fit: contain; }
+  .watch[data-big] .screen:not([data-full], [data-moving], [data-turns], [data-corner]) { container-type: size; display: flex; flex-direction: column; height: 100%; }
+  .watch[data-big] .screen:not([data-full], [data-moving], [data-turns], [data-corner]) > .screen-video { flex: 1 1 0; min-height: 0; aspect-ratio: auto; object-fit: contain; }
   .watch[data-big] > .divider { grid-area: 2 / 1 / 3 / 3; cursor: row-resize; }
   .watch[data-big] > .divider::before { width: 40px; height: 5px; }
   .watch[data-big][data-dragging] { cursor: row-resize; }

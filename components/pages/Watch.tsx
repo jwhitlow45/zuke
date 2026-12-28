@@ -12,6 +12,7 @@ import { LyricsOptions } from "../LyricsOptions";
 import { MissingLyrics, type Changed } from "../PasteLyrics";
 import { Reader } from "../Reader";
 import { SaveVideo } from "../SaveTool";
+import { SubtitlesMenu } from "../PlayerMenu";
 import { FullScreenButton } from "../Screen";
 import { useTurn, useWhere } from "../Stage";
 import { useShift } from "../Timing";
@@ -326,6 +327,7 @@ export function Watch({ video, startAt, background, inPlaylist }: { video: Playa
             <Back href={inPlaylist?.back ?? "/watch"} />
             <h1 className="clamp" title={title} style={{ fontSize: 17, overflowWrap: "anywhere", flex: 1 }}>{title}</h1>
             <SaveVideo />
+            <SubtitlesMenu />
             <FullScreenButton />
           </div>
           <div className="under-title">

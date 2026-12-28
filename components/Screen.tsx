@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { flushSync } from "react-dom";
+import { keptSize, SUBTITLE_SIZES } from "@/lib/subtitleSize";
 import { LAND, onSide, straighten, type Still } from "@/lib/turning";
 import { calm } from "./calm";
 import { Tool } from "./Tools";
@@ -346,23 +347,25 @@ function toTop(frame: HTMLElement) {
   setTimeout(() => { removeEventListener("resize", up); up(); }, 700);
 }
 
-const SIZES = [4.4, 5.6, 7.2];
-const SIZE_NAMES = ["small", "medium", "large"];
 const SIZE_KEY = "zuke-subtitle-size";
 const SUBTITLES_KEY = "zuke-subtitles";
+const PAGE_KEY = "zuke-subtitles-page";
 
 /** Kept on the device, like the transcript's text size, because a phone and a television want different ones. */
 export function useSubtitlePrefs() {
   const [on, setOn] = useState(true);
-  const [step, setStep] = useState(1);
+  /** The same outside full screen, where the transcript shows every line already, so there it starts off. */
+  const [onPage, setOnPage] = useState(false);
+  const [size, setSize] = useState(() => keptSize(null));
   useEffect(() => {
     setOn(localStorage.getItem(SUBTITLES_KEY) !== "off");
-    const kept = Number(localStorage.getItem(SIZE_KEY) ?? NaN);
-    if (Number.isInteger(kept) && SIZES[kept] !== undefined) setStep(kept);
+    setOnPage(localStorage.getItem(PAGE_KEY) === "on");
+    setSize(keptSize(localStorage.getItem(SIZE_KEY)));
   }, []);
-  const toggle = useCallback(() => setOn((was) => { localStorage.setItem(SUBTITLES_KEY, was ? "off" : "on"); return !was; }), []);
-  const cycleSize = useCallback(() => setStep((s) => { const next = (s + 1) % SIZES.length; localStorage.setItem(SIZE_KEY, String(next)); return next; }), []);
-  return { on, toggle, size: SIZES[step]!, sizeName: SIZE_NAMES[step]!, cycleSize };
+  const turn = useCallback((to: boolean) => { localStorage.setItem(SUBTITLES_KEY, to ? "on" : "off"); setOn(to); }, []);
+  const turnPage = useCallback((to: boolean) => { localStorage.setItem(PAGE_KEY, to ? "on" : "off"); setOnPage(to); }, []);
+  const resize = useCallback((to: number) => { localStorage.setItem(SIZE_KEY, String(SUBTITLE_SIZES[to]!.share)); setSize(to); }, []);
+  return { on, turn, onPage, turnPage, size, resize };
 }
 
 const BIG_KEY = "zuke-video-big";
@@ -414,7 +417,8 @@ export type ScreenState = {
   toggle: () => void;
   /** A word is open over the video, so the player's own buttons stay out of the way. */
   lookingUp: boolean;
-  subtitles: ReturnType<typeof useSubtitlePrefs> & { available: boolean };
+  /** For how the video is shown now, in full screen or on its page. `choose` turns them on in a size, and off with null. */
+  subtitles: { on: boolean; size: number; available: boolean; toggle: () => void; choose: (size: number | null) => void };
   /** Whether the video is kept somewhere, and the menu that says where. */
   keeping: { kept: boolean; open: boolean; toggle: () => void } | null;
 };

@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { clock } from "@/lib/format";
 import type { Controls } from "./Reader";
-import { FullScreenIcon, HIDE_AFTER, onMouseMoved, SubtitlesIcon, typing, useScreen } from "./Screen";
+import { PlayerMenu, SubtitlesMenu } from "./PlayerMenu";
+import { FullScreenIcon, HIDE_AFTER, onMouseMoved, typing, useScreen } from "./Screen";
 import { useShown } from "./Stage";
 import { hasSystemWindow, toggleSystemWindow } from "./systemWindow";
 import { Tool } from "./Tools";
@@ -27,8 +28,9 @@ const PIP = "M21 11V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M14 14h7v6
 const SOUND = "M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7";
 const SILENT = "M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6";
 
-/** Slower first, since learners slow down far more often than they speed up. */
-const SPEEDS = [1, 0.75, 0.5, 1.25, 1.5];
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5];
+/** How long the buttons stay after the last move while a menu of one is open, for its choices to be read. */
+const HIDE_MENU_AFTER = 8000;
 const speedName = (rate: number) => `${rate}×`;
 
 export function PlayerControls({ video, controls, playing, position, length, onSeek }: {
@@ -53,6 +55,8 @@ export function PlayerControls({ video, controls, playing, position, length, onS
   const dragging = useRef(false);
   const [awake, setAwake] = useState(false);
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** Whether a menu of one of the buttons is open. */
+  const menu = useRef(false);
   /** Keyboard focus among the buttons keeps them up. Not in full screen, where nothing may stay over the picture. */
   const focused = useRef(false);
   const filled = useRef(full);
@@ -67,8 +71,9 @@ export function PlayerControls({ video, controls, playing, position, length, onS
       // The space bar would press a button that nobody sees anymore, such as the one that leaves full screen.
       const at = document.activeElement;
       if (filled.current && at instanceof HTMLElement && at.closest(".player")) at.blur();
-    }, HIDE_AFTER);
+    }, menu.current ? HIDE_MENU_AFTER : HIDE_AFTER);
   }, []);
+  const onMenu = useCallback((open: boolean) => { menu.current = open; poke(); }, [poke]);
   useEffect(() => () => clearTimeout(hideTimer.current), []);
   useEffect(() => { if (full && focused.current) poke(); }, [full, poke]);
   // All over the picture, so also on the subtitles. The button for full screen is under the mouse once that is on, so resting there may not keep the buttons up.
@@ -102,12 +107,10 @@ export function PlayerControls({ video, controls, playing, position, length, onS
   const skip = useCallback((by: number) => { onSeek(Math.min(Math.max(0, position + by), total || Infinity)); poke(); }, [onSeek, position, total, poke]);
   // The default rate too, or loading another part of the video would go back to normal speed.
   const setSpeed = useCallback((to: number) => { const el = video.current; if (el) { el.defaultPlaybackRate = to; el.playbackRate = to; } }, [video]);
-  const nextSpeed = () => setSpeed(SPEEDS[(SPEEDS.indexOf(rate) + 1) % SPEEDS.length]!);
-  /** For keys, which go one step slower or faster rather than around. */
+  /** For keys, which go one step slower or faster. */
   const stepSpeed = useCallback((by: number) => {
-    const sorted = [...SPEEDS].sort((a, b) => a - b);
-    const at = sorted.indexOf(video.current?.playbackRate ?? 1);
-    const to = sorted[Math.min(Math.max(0, (at < 0 ? sorted.indexOf(1) : at) + by), sorted.length - 1)];
+    const at = SPEEDS.indexOf(video.current?.playbackRate ?? 1);
+    const to = SPEEDS[Math.min(Math.max(0, (at < 0 ? SPEEDS.indexOf(1) : at) + by), SPEEDS.length - 1)];
     if (to !== undefined) setSpeed(to);
   }, [video, setSpeed]);
 
@@ -148,7 +151,6 @@ export function PlayerControls({ video, controls, playing, position, length, onS
   const away = Boolean(screen?.lookingUp);
   // Also while it loads: a jump can take a server half a minute, and somebody may want to stop it or jump elsewhere.
   const pressable = visible && !away && (!mouse || paused);
-  const subtitles = screen?.subtitles;
   const percent = (seconds: number) => `${total ? Math.min(100, (seconds / total) * 100) : 0}%`;
 
   return (
@@ -191,15 +193,8 @@ export function PlayerControls({ video, controls, playing, position, length, onS
           {mouse && <Tool name={paused ? "Play" : "Pause"} onClick={toggle}>{icon(paused ? PLAY : PAUSE, paused)}</Tool>}
           <span className="player-time">{clock(now)}<span style={{ opacity: 0.7 }}> / {clock(total)}</span></span>
           <span style={{ flex: 1 }} />
-          <Tool name="Playback speed" className="player-speed" aria-label={`Speed: ${speedName(rate)}`} onClick={() => { nextSpeed(); poke(); }}>{speedName(rate)}</Tool>
-          {full && subtitles && (
-            <Tool name="Subtitles" aria-pressed={subtitles.on && subtitles.available} onClick={() => { subtitles.toggle(); poke(); }}>
-              <SubtitlesIcon on={subtitles.on && subtitles.available} />
-            </Tool>
-          )}
-          {full && subtitles?.on && subtitles.available && (
-            <Tool name="Subtitle size" aria-label={`Subtitle size: ${subtitles.sizeName}`} onClick={() => { subtitles.cycleSize(); poke(); }} style={{ fontSize: 15 }}>Aa</Tool>
-          )}
+          <PlayerMenu name="Playback speed" says={`Speed: ${speedName(rate)}`} className="player-speed" value={rate} options={SPEEDS.map((value) => ({ value, name: speedName(value), face: speedName(value) }))} shown={visible} onOpen={onMenu} onChoose={(to) => { setSpeed(to); poke(); }}>{speedName(rate)}</PlayerMenu>
+          <SubtitlesMenu shown={visible} onOpen={onMenu} onChoose={poke} />
           {airplay && <Tool name="AirPlay" onClick={() => (video.current as AppleVideo | null)?.webkitShowPlaybackTargetPicker?.()}>{icon(AIRPLAY)}</Tool>}
           {pip && (
             <Tool name="Picture in picture" onClick={() => { if (video.current) toggleSystemWindow(video.current); }}>{icon(PIP)}</Tool>

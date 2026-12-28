@@ -5,6 +5,7 @@ import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, 
 import { clock } from "@/lib/format";
 import type { Marker } from "@/lib/known";
 import { languageName } from "@/lib/languages";
+import { SUBTITLE_SIZES } from "@/lib/subtitleSize";
 import { isTimed, lineAt } from "@/lib/subtitles";
 import { C, R } from "@/lib/theme";
 import type { Line } from "@/lib/transcripts";
@@ -14,7 +15,8 @@ import { Icon, ICON } from "./Icon";
 import { Filling, Quiet } from "./Lively";
 import { nearestWord, pieces, read, useHeldPlace, useInView, useLookup, useParts, useSheetFrame, Words, type Picked, type PickInLine, type Source } from "./Lookup";
 import { Divider } from "./Divider";
-import { BigVideoIcon, FullScreenIcon, ScreenContext, SubtitlesIcon, onItsSide, typing, useBigVideo, useFullScreen, useSubtitlePrefs, type ScreenState } from "./Screen";
+import { SubtitlesMenu } from "./PlayerMenu";
+import { BigVideoIcon, FullScreenIcon, ScreenContext, onItsSide, typing, useBigVideo, useFullScreen, useSubtitlePrefs, type ScreenState } from "./Screen";
 import { SaveSheet, useKeeping, type Keep } from "./SaveTool";
 import { closeCorner, useTurn, useWhere } from "./Stage";
 import { Tool } from "./Tools";
@@ -109,7 +111,7 @@ function OnBackground({ children, copy = children }: { children: ReactNode; copy
   );
 }
 
-/** The line being spoken, over the video or under it, full screen. */
+/** The line being spoken, over the video or under it. */
 const Subtitle = memo(function Subtitle({ line, rubies, number, veiled, onLift, picked, matched, looking, segmenter, marker, lookup, language, onPick, turned, ref }: {
   line: Line; rubies: Ruby[] | undefined; number: number; veiled: boolean; onLift: (line: number) => void; picked: number | null; matched: [number, number] | null; looking: boolean; segmenter: Intl.Segmenter | null; marker: Marker | null; lookup: boolean; language: string;
   onPick: PickInLine; turned: () => boolean; ref: React.RefObject<HTMLParagraphElement | null>;
@@ -295,12 +297,13 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   // Said for a moment where the subtitles go, since a button that does nothing explains nothing on a phone.
   const [explaining, setExplaining] = useState(false);
   useEffect(() => { if (!explaining) return; const timer = setTimeout(() => setExplaining(false), 3500); return () => clearTimeout(timer); }, [explaining]);
-  const toggleSubtitles = useCallback(() => { if (available) subtitles.toggle(); else setExplaining(true); }, [available, subtitles.toggle]);
+  const on = full ? subtitles.on : subtitles.onPage, setOn = full ? subtitles.turn : subtitles.turnPage;
+  const toggleSubtitles = useCallback(() => { if (available) setOn(!on); else if (full) setExplaining(true); }, [available, full, on, setOn]);
   // Between lines there is nothing to see get bigger, so the new size says its name for a moment.
   const [sizing, setSizing] = useState(0);
   useEffect(() => { if (!sizing) return; const timer = setTimeout(() => setSizing(0), 1500); return () => clearTimeout(timer); }, [sizing]);
-  const cycleSize = useCallback(() => { subtitles.cycleSize(); setSizing(Date.now()); }, [subtitles.cycleSize]);
-  const subtitlesUp = Boolean(full && subtitles.on && available);
+  const chooseSubtitles = (size: number | null) => { setOn(size !== null); if (size === null) return; subtitles.resize(size); setSizing(Date.now()); };
+  const subtitlesUp = !song && showing && on && available;
   /** Tells the styles how tall they are, for the play button to stay clear of them. */
   const measureSubtitles = useCallback((el: HTMLDivElement | null) => {
     if (!el) return;
@@ -344,7 +347,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
       const k = e.key.toLowerCase();
       if (k === "escape" && full) { e.preventDefault(); if (picked) close(); else exitFull(); }
       else if (k === "f" && !song) { e.preventDefault(); toggleFull(); }
-      else if (k === "c" && full) { e.preventDefault(); toggleSubtitles(); }
+      else if (k === "c" && !song) { e.preventDefault(); toggleSubtitles(); }
     };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
@@ -352,7 +355,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
 
   const keeping = useKeeping(keep);
   const screenState: ScreenState = {
-    full, toggle: toggleFull, lookingUp, subtitles: { ...subtitles, toggle: toggleSubtitles, cycleSize, available },
+    full, toggle: toggleFull, lookingUp, subtitles: { on: on && available, size: subtitles.size, available, toggle: toggleSubtitles, choose: chooseSubtitles },
     keeping: keep ? { kept: keeping.kept, open: menu === "keep", toggle: () => { if (menu === "options") onOptionsClose?.(); if (menu === "keep") return setMenu(null); if (picked) close(); void keeping.look().then(() => setMenu("keep")); } } : null,
   };
 
@@ -361,6 +364,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
 
   useInView(list, picked ?? menu, (box) => box.querySelector<HTMLElement>(`[data-line="${picked?.line ?? current}"]`));
 
+  const { share, least } = SUBTITLE_SIZES[subtitles.size]!;
   const reading = Boolean(picked || menu);
   /** A word takes the place of a menu, unless it opens at its line. */
   const covered = picked && (full || !popsUp);
@@ -379,7 +383,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
     : subtitleLine
       ? <Subtitle ref={subtitle} line={subtitleLine} rubies={furigana.rubies?.[shownLine]} number={shownLine} veiled={veiled.covers(shownLine)} onLift={veiled.lift} picked={picked?.line === shownLine ? picked.index : null} matched={matched} looking={looking} segmenter={segmenter} marker={marker} lookup={canLookUp} language={language} onPick={pick} turned={turned} />
       : sizing && subtitlesUp
-        ? <p className="subtitle"><OnBackground>{subtitles.sizeName[0]!.toUpperCase() + subtitles.sizeName.slice(1)}</OnBackground></p>
+        ? <p className="subtitle"><OnBackground>{SUBTITLE_SIZES[subtitles.size]!.name}</OnBackground></p>
         : null;
 
   return (
@@ -390,12 +394,12 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
         {video && <div className="screen-place">
           <div
             ref={screenFrame} className="screen" data-full={full ?? undefined} data-over={drawOver || undefined} data-side={!overlay || undefined} data-lines={(subtitles.on && available) || undefined} data-low={(playing || lookingUp) || undefined} data-corner={where === "corner" || undefined} data-elsewhere={corner.elsewhere || undefined}
-            style={{ "--subtitle": `${subtitles.size}cqmin`, ...(spot ? { "--x": `${spot.x}px`, "--above": `${spot.above}px`, "--under": `${spot.under}px` } : null) } as React.CSSProperties}
+            style={{ "--least": `${least}px`, "--subtitle": `${share}cqmin`, "--subtitle-on-page": `min(${(share * 9) / 16}cqi, ${share}cqb)`, ...(spot ? { "--x": `${spot.x}px`, "--above": `${spot.above}px`, "--under": `${spot.under}px` } : null) } as React.CSSProperties}
           >
             {video}
             {overlay}
             {lookingUp && <div className="screen-dismiss" onClick={close} />}
-            {full && (drawOver ? subtitleText : subtitlesUp || explaining) && <div ref={measureSubtitles} className="subtitles">{subtitleText}</div>}
+            {(full || subtitlesUp) && (drawOver ? subtitleText : subtitlesUp || explaining) && <div ref={measureSubtitles} className="subtitles">{subtitleText}</div>}
             {where === "corner" && (
               <>
                 {drawOver && <Link href={corner.href} prefetch={false} className="corner-picture" aria-hidden tabIndex={-1} />}
@@ -410,8 +414,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
               <div className="screen-side">
                 <Tool name="Leave full screen" onClick={() => exitFull()}><FullScreenIcon full /></Tool>
                 <span style={{ flex: 1 }} />
-                {subtitles.on && available && <Tool name="Subtitle size" aria-label={`Subtitle size: ${subtitles.sizeName}`} onClick={cycleSize} style={{ fontSize: 15 }}>Aa</Tool>}
-                <Tool name="Subtitles" aria-pressed={subtitles.on && available} onClick={toggleSubtitles}><SubtitlesIcon on={subtitles.on && available} /></Tool>
+                <SubtitlesMenu />
               </div>
             )}
             {lookingUp && (
