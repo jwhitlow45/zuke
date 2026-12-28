@@ -1096,7 +1096,7 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
       [1375610, true, ["成る"], ["なる"], [sense(["v5r", "vi"], "to become", ["uk"])]], [1212670, true, ["慣れる"], ["なれる"], [sense(["v1", "vi"], "to get used to")]],
       [1432680, true, ["痛い"], ["いたい"], [sense(["adj-i"], "painful")]], [1577980, true, ["居る"], ["いる"], [sense(["v1", "vi"], "to be", ["uk"])]],
       [2820690, true, [], ["いい"], [sense(["adj-i"], "good")]], [2028980, true, [], ["ね"], [sense(["prt"], "right?")]], [1008530, true, [], ["とか"], [sense(["prt"], "among other things")]],
-      [2244400, false, ["何なら"], ["なんなら"], [sense(["adv"], "if you like")]], [1577100, true, ["何"], ["なに", "なん"], [sense(["pn"], "what")]], [1157170, true, ["為る"], ["する"], [sense(["vs-i"], "to do", ["uk"])]], [2179800, false, ["凄い"], ["すっごい", "すんごい"], [sense(["adj-i"], "incredible", ["uk"])]],
+      [2244400, false, ["何なら"], ["なんなら"], [sense(["adv"], "if you like")]], [2119750, false, ["何だ"], ["なんだ"], [sense(["int"], "what!", ["uk"])]], [1555930, true, ["涙"], ["なみだ", "なんだ"], [sense(["n"], "tear")]], [2140410, true, [], ["なのだ", "なんだ"], [sense(["aux"], "it is assuredly that")]], [1577100, true, ["何"], ["なに", "なん"], [sense(["pn"], "what")]], [1157170, true, ["為る"], ["する"], [sense(["vs-i"], "to do", ["uk"])]], [2179800, false, ["凄い"], ["すっごい", "すんごい"], [sense(["adj-i"], "incredible", ["uk"])]],
     ];
     await query("DELETE FROM dictionary_terms");
     await query("DELETE FROM dictionary_entries");
@@ -1126,6 +1126,8 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
       // Ouch, and an "er" after いて, where captions leave out the comma.
       "|いてえ！": "painful, いたい, いてえ, 0", "バンドが|いてえその曲が": "to be, いる, いて, 0",
       "何でも|いいです": "good, いい, いい, 0", "動物|とかね、いる": "among other things, とか, とか, 0", "動物とか|ね、いる": "right?, ね, ね, 0",
+      // What somebody says at first, and neither tears nor what explains.
+      "|なんだ": "what!, なんだ, なんだ, 0", "え、|なんだいつもの店か": "what!, なんだ, なんだ, 0", "なん|だ": "what!, なんだ, なんだ, 2", "これは|なんだ": "what, なん, なん, 0", "|なんだった": "what, なん, なん, 0", "そう|なんだ": "it is assuredly that, なのだ, なんだ, 0",
       // Not 成る as なんな, nor する as すん.
       "|なんなら旅行も外していいよ": "if you like, なんなら, なんなら, 0", "なん|なら旅行も": "if you like, なんなら, なんなら, 2", "|すんごいたくさん": "incredible, すんごい, すんごい, 0",
     };

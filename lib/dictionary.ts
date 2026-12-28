@@ -366,6 +366,9 @@ function fits(analysis: Analysis, from: number, matched: string, senses: Sense[]
   // Not into the middle of a word: the もし of 病気もして is も and して.
   if (!analysis.units.some((u) => u.end === end)) return false;
   if (SAYINGS.has(matched)) return true;
+  // なんだ that opens what is said is 何だ: "oh, that" or "what the". After something else, as in これはなんだ, it asks what that is.
+  const before = analysis.tokens[analysis.tokens.indexOf(spanned[0]!) - 1];
+  if (matched === "なんだ" && spanned[0]?.surface === "なん" && (!before || before.pos === "記号")) return senses.some((s) => s.pos.includes("int"));
   // Nor past the か of かな, which ends the sentence: the どう, か, な of どうかな is not どうか, please.
   if (spanned.length > 1 && spanned.at(-1)!.surface === "か" && analysis.tokens.find((t) => t.start === end)?.detail === "終助詞") return false;
   // Particles that make one together: the よね and かな that end a sentence, the には of 日本には.
