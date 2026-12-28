@@ -75,6 +75,10 @@ function repaired(tokens: Token[]): Token[] {
     if (sulks(t) && prev?.surface === "んで" && prev.detail === "接続助詞") {
       return [{ ...t, start: t.start + 1, surface: "ね", pos: "助詞", detail: "終助詞", base: "ね", reading: "ネ", form: "*", type: "*" }];
     }
+    // すんごい and すんごく are すごい said with force, which IPAdic reads as the すん of するの.
+    const forceful = (t: Token | undefined, next: Token | undefined) => t?.surface === "すん" && t.base === "する" && (next?.surface === "ごい" || next?.surface === "ごく");
+    if (forceful(t, next)) return [{ ...t, end: next!.end, surface: `すん${next!.surface}`, pos: "形容詞", detail: "自立", base: "すんごい", reading: next!.surface === "ごい" ? "スンゴイ" : "スンゴク", form: next!.surface === "ごい" ? "基本形" : "連用テ接続", type: "形容詞・アウオ段" }];
+    if (forceful(prev, t)) return [];
     // 夢みたい is "like a dream", not wanting to dream.
     const dreams = (t: Token) => t.surface === "夢み" && t.base === "夢みる";
     if (dreams(t) && next?.base === "たい") return [{ ...t, end: t.end - 1, surface: "夢", pos: "名詞", detail: "一般", base: "夢", reading: "ユメ", form: "*", type: "*" }];
