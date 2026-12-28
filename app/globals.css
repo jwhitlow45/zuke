@@ -5,7 +5,11 @@
 :root { --safe-bottom: env(safe-area-inset-bottom, 0px); }
 @media (orientation: portrait) { :root { --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--kept-bottom, 0px)); } }
 /* What the menu at the bottom of a phone leaves under its names. The iPhone's own space is enough. */
-:root { --bar-bottom: max(6px, var(--safe-bottom)); }
+:root { --bar-bottom: max(6px, var(--safe-bottom)); --bar-top: calc(67px + var(--bar-bottom)); }
+/* How far up the bar of each kind reaches, for all that ends or stands above it. */
+:root:has(.tabbar[data-kind="floating"]) { --bar-top: calc(70px + max(8px, var(--bar-bottom) - 4px)); }
+:root:has(.tabbar[data-kind="icons"]) { --bar-top: calc(51px + var(--bar-bottom)); }
+:root:has(.tabbar[data-kind="named"]) { --bar-top: calc(53px + var(--bar-bottom)); }
 
 * { box-sizing: border-box; }
 
@@ -233,16 +237,16 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .topbar > .mark { position: absolute; left: 0; inset-block: 0; height: calc(1lh + 12px); margin-block: auto; pointer-events: none; }
 .topbar[data-ready] > .mark { transition: translate .4s var(--settle), width .4s var(--settle); }
 /* As wide as a tab and as tall as its icon, so it needs no measuring and is there with the first paint. */
-.tabbar > .mark { position: absolute; top: 16px; left: 4px; width: calc((100% - 8px) / 5); pointer-events: none; translate: calc(var(--tab) * 100%); transition: translate .4s var(--settle); }
+.tabbar > .mark { position: absolute; top: 16px; left: var(--ends); width: calc((100% - 2 * var(--ends)) / 5); pointer-events: none; translate: calc(var(--tab) * 100%); transition: translate .4s var(--settle); }
 .tabbar > .mark::before { content: ""; display: block; width: 56px; height: 28px; margin: 0 auto; transition: scale .3s var(--settle), translate .3s var(--settle); }
 .tab-icon { position: relative; isolation: isolate; display: grid; place-items: center; width: 56px; height: 28px; border-radius: 999px; }
 .count { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--badge); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
-/* The middle of the bar is round and larger, and stays marked while another tab is open. Open, its circle fills, and the mark that slid there hides behind it. */
-.tabbar > [data-primary] .tab-icon { width: 40px; height: 40px; background: var(--accent-wash); }
-.tabbar > [data-primary]:not([data-on]) .tab-icon { color: var(--accent); }
-.tabbar > [data-primary] .tab-icon::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 50%; background: var(--accent); scale: 0; transition: scale .35s var(--settle); }
-.tabbar > [data-primary][data-on] .tab-icon::before { scale: 1; }
-.tabbar > [data-primary] svg { width: 25px; height: 25px; }
+/* The page Zuke opens with is round and larger, and stays marked while another tab is open. Open, its circle fills, and the mark that slid there hides behind it. */
+.tab[data-primary] .tab-icon { width: 40px; height: 40px; background: var(--accent-wash); }
+.tab[data-primary]:not([data-on]) .tab-icon { color: var(--accent); }
+.tab[data-primary] .tab-icon::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 50%; background: var(--accent); scale: 0; transition: scale .35s var(--settle); }
+.tab[data-primary][data-on] .tab-icon::before { scale: 1; }
+.tab[data-primary] svg { width: 25px; height: 25px; }
 .tabbar > .mark[data-primary]::before { scale: .5 1; translate: 0 -4px; }
 /* Ringed, so it stays apart from the shape behind the icon. */
 .tab-icon .count { position: absolute; top: -5px; left: 32px; box-shadow: 0 0 0 2px var(--surface); }
@@ -351,34 +355,71 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 @supports (-webkit-touch-callout: none) { .top-edge { display: block; } }
 
 /* Phones first. The bottom bar becomes a top bar once there is room for one. */
-.shell { max-width: 1080px; margin: 0 auto; padding: 14px 14px calc(84px + var(--bar-bottom)); }
+.shell { max-width: 1080px; margin: 0 auto; padding: 14px 14px calc(var(--bar-top) + 17px); }
 /* What is as high as the window leaves the room below it by itself. */
 .shell:has(> .beneath, .study-pile, .book) { padding-bottom: 0; }
 .stage { padding-top: 0; }
 .topbar { display: none; }
 .tabbar {
+  --ends: 4px;
   position: fixed;
   inset: auto 0 0;
   z-index: 10;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  padding: 6px 4px var(--bar-bottom);
+  padding: 6px var(--ends) var(--bar-bottom);
   background: var(--surface);
   border-top: 1px solid var(--line);
 }
-.tabbar a { display: grid; justify-items: center; gap: 2px; padding: 10px 0 2px; font-size: 12px; min-height: 48px; }
-.tabbar > [data-primary] { gap: 0; padding-top: 0; }
+.tab { display: grid; justify-items: center; gap: 2px; padding: 10px 0 2px; font-size: 12px; min-height: 48px; }
+.tab[data-primary] { gap: 0; padding-top: 0; }
+/* In Settings, where its tabs are pulled to their places. What is marked is what Zuke opens with. */
+.tabbar[data-kind].sample { position: relative; inset: auto; z-index: 0; min-height: 71px; margin: 0 0 12px; padding-block: 5px; align-items: center; border: 1px solid var(--line); border-radius: 18px; background: var(--sunken); box-shadow: none; }
+.tabbar[data-kind="floating"].sample { border-radius: 36px; }
+.sample > li { min-width: 0; border-radius: 16px; }
+.sample .tab { place-items: start center; align-content: start; width: 100%; height: auto; margin: 0; border-radius: 16px; font-weight: 600; line-height: 1.5; }
+.sample .tab:not([data-primary]) { padding-top: 10px; }
+.tabbar:is([data-kind="icons"], [data-kind="named"]).sample .tab { place-items: center; align-content: center; padding: 0; }
+.sample .tab[data-on] { color: var(--text); }
+.sample .tab[data-on] .tab-icon { color: var(--on-accent); }
+.sample .tab[data-on]:not([data-primary]) .tab-icon { background: var(--accent); }
+.tabbar[data-kind="named"].sample .tab[data-on] .tab-icon { background: none; }
+.tabbar[data-kind="named"].sample > li { flex: 1 1 0; transition: flex-grow .4s var(--settle); }
+.tabbar[data-kind="named"].sample > li:has([data-on]) { flex-grow: 2.3; }
+.sample > li[data-pulled] { position: relative; z-index: 1; background: var(--surface); box-shadow: 0 0 0 1px var(--line-strong), 0 6px 22px 4px rgb(0 0 0 / .2); }
+@media (max-width: 359px) { .sample .tab { font-size: 11px; } }
+/* The page goes on under this one, and shows a little through it. */
+.tabbar[data-kind="floating"] { --ends: 8px; inset: auto 12px max(8px, var(--bar-bottom) - 4px); padding-block: 4px; border: 1px solid var(--line-strong); border-radius: 34px; background: color-mix(in oklab, var(--surface) 92%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); box-shadow: 0 6px 24px rgb(0 0 0 / .22); }
+.tabbar[data-kind="floating"] > .mark { top: 14px; }
+.tabbar[data-kind="icons"] { padding-top: 4px; }
+.tabbar[data-kind="icons"] .tab { align-content: center; gap: 0; min-height: 46px; padding: 0; }
+.tabbar[data-kind="icons"] > .mark { top: 13px; }
+.tabbar[data-kind="icons"] > .mark[data-primary]::before { translate: 0 0; }
+.tabbar[data-kind="named"] { --ends: 8px; display: flex; padding-top: 6px; }
+.tabbar[data-kind="named"] .tab { flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 0; min-width: 0; min-height: 46px; padding: 0; border-radius: 999px; font-size: 14px; transition: flex-grow .4s var(--settle); }
+.tabbar[data-kind="named"] .tab[data-on] { flex-grow: 2.3; }
+.tabbar[data-kind="named"] .tab-icon { width: 44px; height: 40px; }
+.tabbar[data-kind="named"] .tab[data-on] .tab-icon { width: 34px; }
+.tabbar[data-kind="named"] .tab-icon .count { left: 24px; top: 0; }
+.tabbar[data-kind="named"] .tab[data-on] .count { left: 15px; }
+/* A shape of its own, since one as wide as the name cannot slide to a place that is still growing. */
+.tabbar[data-kind="named"] .tab { position: relative; isolation: isolate; }
+.tabbar[data-kind="named"] .tab::before { content: ""; position: absolute; inset: 3px 0; z-index: -1; border-radius: 999px; background: var(--accent); opacity: 0; scale: .7 1; transition: opacity .2s, scale .4s var(--settle); }
+.tabbar[data-kind="named"] .tab[data-on]::before { opacity: 1; scale: 1; }
+.tabbar[data-kind="named"] .tab[data-on] > .tab-name { padding-right: 8px; color: var(--on-accent); animation: name-in .25s .08s backwards; }
+@keyframes name-in { from { opacity: 0; } }
+:is(.tabbar[data-kind="icons"] .tab, .tabbar[data-kind="named"] .tab:not([data-on])) > .tab-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* The Tab key scrolls no further than it has to, which leaves things behind this bar. */
-@media (max-width: 819px) { :is(a, button, summary, [type="checkbox"], [type="radio"]):focus-visible:not(.sheet *, .transcript *) { scroll-margin-bottom: calc(84px + var(--bar-bottom)); } }
+@media (max-width: 819px) { :is(a, button, summary, [type="checkbox"], [type="radio"]):focus-visible:not(.sheet *, .transcript *) { scroll-margin-bottom: calc(var(--bar-top) + 17px); } }
 /* For a page that takes its time. What was there steps aside for the drawing. One that is quick covers nothing. */
-.on-the-way { position: fixed; inset: 0 0 calc(62px + var(--bar-bottom)); z-index: 8; display: grid; place-items: center; pointer-events: none; opacity: 0; animation: come .2s .3s forwards; }
+.on-the-way { position: fixed; inset: 0 0 calc(var(--bar-top) - 5px); z-index: 8; display: grid; place-items: center; pointer-events: none; opacity: 0; animation: come .2s .3s forwards; }
 .on-the-way ~ main { animation: step-aside .2s .3s forwards; }
 .on-the-way:has(~ .beneath) { display: none; }
 @keyframes come { to { opacity: 1; } }
 @keyframes step-aside { to { opacity: 0; } }
 /* Offers the new version, over the end of a page, which can be scrolled out from under it. */
 .update {
-  position: fixed; z-index: 8; left: 50%; bottom: calc(70px + var(--bar-bottom)); translate: -50%;
+  position: fixed; z-index: 8; left: 50%; bottom: calc(var(--bar-top) + 3px); translate: -50%;
   display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 28px); min-height: 44px; padding: 8px 18px 8px 14px;
   border: 1px solid var(--line-strong); border-radius: 22px; background: var(--surface); color: var(--text); box-shadow: 0 6px 24px rgb(0 0 0 / .22); font-size: 15px; text-align: left;
   animation: update-in .4s var(--spring);
@@ -702,6 +743,11 @@ legend { padding: 0; }
 .vessel:has(:checked) { border-color: var(--accent); background: var(--accent-wash); }
 .vessel:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+/* The name of a control that a label cannot be around. */
+.named > span:last-child:not(.on-wide) { float: right; color: var(--muted); font-size: 13px; font-weight: 400; line-height: 21px; }
+.named { margin-bottom: 6px; font-size: 14px; font-weight: 600; letter-spacing: 0; line-height: 1.5; }
+.on-wide { display: none; }
+
 /* A theme to choose, shown as a small page in its own colors. */
 .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
 .theme { position: relative; display: grid; gap: 6px; padding: 5px 5px 7px; border: 2px solid transparent; border-radius: 16px; font-size: 14px; font-weight: 600; text-align: center; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -715,6 +761,23 @@ legend { padding: 0; }
 .theme-card > i:nth-child(n + 3) { margin-right: 8%; }
 .theme-bars { flex: 1; align-self: end; display: flex; align-items: end; gap: 8%; }
 .theme-bars > span { flex: 1; display: flex; flex-direction: column-reverse; gap: 1px; overflow: hidden; border-radius: 3px 3px 0 0; }
+
+/* A kind of bottom bar to choose, shown at the end of a small page. */
+.bars { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-inline: -7px; }
+.bars > .theme { font-size: 13px; line-height: 1.25; align-content: start; }
+.bar-look { --round: 12px; height: 66px; background: var(--ground); }
+.bar-look > i { display: block; width: 42%; height: 5px; margin: 9px 0 -3px 10px; border-radius: 3px; background: var(--line-strong); }
+.bar-look > i:nth-child(2) { width: 74%; }
+.bar-look > i:nth-child(3) { width: 60%; }
+.bar-look > span { position: absolute; inset: auto 0 0; display: flex; align-items: center; justify-content: space-around; height: 24px; padding: 0 5px; border-top: 1px solid var(--line-strong); background: var(--surface); }
+.bar-look b { width: 7px; height: 7px; border-radius: 3px; background: var(--muted); }
+.bar-look b:nth-child(3) { width: 15px; height: 15px; border-radius: 8px; background: var(--accent); }
+.bar-look[data-kind="even"] b:nth-child(3) { width: 17px; height: 9px; }
+.bar-look[data-kind="floating"] > span { inset: auto 6px 5px; height: 21px; border: 1px solid var(--line-strong); border-radius: 11px; }
+.bar-look[data-kind="icons"] > span { height: 18px; }
+.bar-look[data-kind="icons"] b:nth-child(3) { width: 12px; height: 12px; }
+.bar-look[data-kind="named"] > span { height: 20px; }
+.bar-look[data-kind="named"] b:nth-child(3) { width: 30px; height: 12px; }
 
 /* Everything the setup questions show, with its buttons always in reach of a thumb. */
 .welcome { max-width: 620px; min-height: 100dvh; margin: 0 auto; padding: 16px 16px 0; display: flex; flex-direction: column; }
@@ -739,11 +802,11 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
 /* How the video and the transcript share a wide screen, set by dragging what is between them. */
 @property --split { syntax: "*"; inherits: false; }
 @property --low { syntax: "*"; inherits: false; }
-.watch { --above: 14px; --below: calc(84px + var(--bar-bottom)); --tuck: 22px; display: flex; flex-direction: column; gap: 10px; height: calc(100dvh - var(--above) - max(var(--below), var(--shown))); }
+.watch { --above: 14px; --below: calc(var(--bar-top) + 17px); --tuck: 22px; display: flex; flex-direction: column; gap: 10px; height: calc(100dvh - var(--above) - max(var(--below), var(--shown))); }
 /* A window zoomed in four times is as low as this. The page scrolls there, because what fits under a video or a title would be next to nothing. */
 @media (max-height: 420px) and (max-width: 499px) {
   .watch { height: 440px; }
-  .shell:has(.watch) { padding-bottom: calc(84px + var(--bar-bottom)); }
+  .shell:has(.watch) { padding-bottom: calc(var(--bar-top) + 17px); }
 }
 .watch > section::after { content: ""; flex: none; height: 0; }
 .watch[data-lookup]:not([data-leaving], [data-pulled]) { --shown: calc(var(--sheet) - var(--tuck)); transition: --shown 0s .2s; }
@@ -770,7 +833,7 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
  * video still shows, since without it the black box explains nothing.
  */
 @media (orientation: portrait) {
-  .watch[data-big] { --below: calc(64px + var(--bar-bottom)); gap: 0; }
+  .watch[data-big] { --below: calc(var(--bar-top) - 3px); gap: 0; }
   .stage:has(.watch[data-big]) { padding-inline: 0; padding-bottom: 0; }
   .watch[data-big] .screen { border-radius: 0; }
   /* The lines stay where they were, though their card now meets both edges. */
@@ -835,7 +898,7 @@ html:has(.screen[data-full="window"]:not([data-moving], [data-turns])), html:has
 .stage[data-phone]:not([data-corner]) { height: 100dvh; max-width: none; padding: 0; overflow-y: scroll; overscroll-behavior: none; scrollbar-width: none; }
 .stage[data-phone]:not([data-corner]) > .above { display: block; height: 1000px; }
 .above > i { display: block; height: 120px; scroll-snap-align: start; }
-.stage[data-phone]:not([data-corner]) > .drawer { display: block; position: relative; min-height: 100dvh; padding: 14px 14px calc(84px + var(--bar-bottom)); background: var(--ground); scroll-snap-align: start; }
+.stage[data-phone]:not([data-corner]) > .drawer { display: block; position: relative; min-height: 100dvh; padding: 14px 14px calc(var(--bar-top) + 17px); background: var(--ground); scroll-snap-align: start; }
 .stage[data-phone]:is([data-leaving], :has(.screen[data-full], .screen[data-moving], .watch[data-lookup])) { overflow-y: hidden; }
 .stage[data-phone] .player-seek { touch-action: none; }
 @media (orientation: portrait) {
@@ -873,7 +936,7 @@ html:has(.screen[data-full="window"]:not([data-moving], [data-turns])), html:has
 .stage[data-corner] :is(.watch, .watch-main, .screen-place) { display: contents; }
 .stage[data-corner] :is(.about, .sheet, .divider, .word-popup, .watch > section), .screen[data-corner] > .player { display: none; }
 .screen[data-corner] {
-  position: fixed; inset: auto 8px calc(69px + var(--bar-bottom)); display: grid; grid-template-columns: 144px minmax(0, 1fr); align-items: center;
+  position: fixed; inset: auto 8px calc(var(--bar-top) + 2px); display: grid; grid-template-columns: 144px minmax(0, 1fr); align-items: center;
   border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); box-shadow: 0 6px 24px rgb(0 0 0 / .22);
 }
 .screen[data-corner] > .screen-video, .corner-picture { grid-area: 1 / 1; align-self: stretch; }
@@ -887,10 +950,10 @@ html:has(.screen[data-full="window"]:not([data-moving], [data-turns])), html:has
 .screen[data-flying] { z-index: 9; overflow: visible; border-color: transparent; background: none; box-shadow: none; }
 .screen[data-flying] > :not(.screen-video) { visibility: hidden; }
 /* Room to scroll the end of the page out from under it. */
-html:has(.screen[data-corner]:not([data-elsewhere])) .shell:not(.stage) { padding-bottom: calc(168px + var(--bar-bottom)); }
-html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bottom: calc(330px + var(--bar-bottom)); }
-html:has(.screen[data-corner]:not([data-elsewhere])) .update { bottom: calc(162px + var(--bar-bottom)); }
-html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(69px + max(200px, (100vw - 18px) * 9 / 16) + 58px + var(--bar-bottom)); }
+html:has(.screen[data-corner]:not([data-elsewhere])) .shell:not(.stage) { padding-bottom: calc(var(--bar-top) + 101px); }
+html:has(.screen[data-corner]:not([data-over])) .shell:not(.stage) { padding-bottom: calc(var(--bar-top) + 263px); }
+html:has(.screen[data-corner]:not([data-elsewhere])) .update { bottom: calc(var(--bar-top) + 95px); }
+html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar-top) + max(200px, (100vw - 18px) * 9 / 16) + 60px); }
 
 /* The player's own buttons. They fade away while it plays, and stay while it is paused. */
 .player { position: absolute; inset: 0; z-index: 1; color: #fff; }
@@ -1345,7 +1408,7 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 .library-links { display: flex; flex: none; gap: 16px; }
 
 @media (max-width: 819px), (max-aspect-ratio: 999/1000) {
-  .book { --below: calc(64px + var(--bar-bottom)); margin-inline: -14px; }
+  .book { --below: calc(var(--bar-top) - 3px); margin-inline: -14px; }
   .book-head { padding-inline: 14px; }
   .book-facts { padding-inline: var(--title-edge); }
   .book[data-kind="manga"] { --sheet: min(44dvh, 360px); }
@@ -1362,7 +1425,9 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
   .song-fold { --above: 16px; }
   .story { inset: 0; width: min(420px, 100vw - 48px); height: min(780px, 100dvh - 48px); margin: auto; border-radius: 28px; }
   .topbar { display: flex; }
-  .tabbar { display: none; }
+  nav.tabbar[data-kind] { display: none; }
+  .on-wide { display: inline; }
+  .tabbar[data-kind].sample { max-width: 400px; }
   .on-the-way { bottom: 0; }
   .update, html:has(.screen[data-corner]) .update { bottom: 20px; left: 32px; translate: none; }
   .columns.two, .columns.lead, .recap { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -1481,7 +1546,7 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 .button:not(:disabled):active, .round:not(:disabled):active, .action:not(:disabled):active, .token:active, .preset:active, .segmented > button:active { transform: scale(.94); }
 .shortcut:active { transform: scale(.97); }
 .tile:active, .vessel:active, .theme:active { transform: scale(.97); }
-.tabbar a:active .tab-icon { transform: scale(.86); }
+.tab:active .tab-icon { transform: scale(.86); }
 
 @keyframes wobble { 20% { transform: scale(1.09, .9); } 45% { transform: translateY(-5px) scale(.93, 1.08); } 65% { transform: scale(1.04, .96); } 82% { transform: scale(.985, 1.015); } }
 @keyframes hop { 0% { transform: scale(.7); } 35% { transform: translateY(-6px) scale(.94, 1.1); } 60% { transform: scale(1.08, .92); } 80% { transform: scale(.98, 1.03); } }
@@ -1686,8 +1751,8 @@ button[aria-expanded="true"] > .row-mark { rotate: 180deg; }
 .sorted-row { display: flex; align-items: center; gap: 10px; min-height: 54px; margin-right: -10px; padding-block: 5px; }
 .sorted-row .facts > .clamp { font-size: 15px; }
 .handle { display: grid; place-items: center; flex: none; width: 36px; height: 48px; margin: 0 -6px 0 -8px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: grab; touch-action: none; -webkit-touch-callout: none; }
-.sorted[data-sorting] > li:not([data-pulled]) { transition: transform .18s ease-out; }
-.sorted[data-sorting], .sorted[data-sorting] .handle { cursor: grabbing; }
+:is(.sorted, .sample)[data-sorting] > li:not([data-pulled]) { transition: transform .18s ease-out; }
+:is(.sorted, .sample)[data-sorting], :is(.sorted, .sample)[data-sorting] .handle { cursor: grabbing; }
 .sorted > li[data-pulled] { position: relative; z-index: 1; border-color: transparent; border-radius: 12px; box-shadow: 0 0 0 6px var(--surface), 0 6px 22px 4px rgb(0 0 0 / .2); }
 .sorted > li[data-pulled] + li { border-color: transparent; }
 /* The Library page being put together. What takes a section off or puts it on is at the start of each row, so that all names line up in every card. */
@@ -1763,8 +1828,8 @@ button[aria-expanded="true"] > .row-mark { rotate: 180deg; }
   :is(.time-fill > span, .bar-fill > span, .share-bar span, .place-card-bar > span, figure [style*="background"]) { forced-color-adjust: none; }
   :is([aria-pressed="true"], [aria-current="page"], .line[data-current], [data-active="true"], [data-tapped]):not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -2px; }
   .segmented, .switch, .field { border: 1px solid; }
-  :is(.segmented, .topbar, .tabbar) > .mark { border: 2px solid Highlight; }
-  .tabbar > [data-primary] .tab-icon, .tabbar > [data-primary] .tab-icon::before { background: none; }
+  :is(.segmented, .topbar, .tabbar) > .mark, .tabbar[data-kind="named"] .tab[data-on]::before { border: 2px solid Highlight; }
+  .tab[data-primary] .tab-icon, .tab[data-primary] .tab-icon::before { background: none; }
   .tabs > .mark { forced-color-adjust: none; background: Highlight; }
   .switch::before { forced-color-adjust: none; background: ButtonText; }
   .switch:checked::before { background: Highlight; }

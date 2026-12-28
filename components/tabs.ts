@@ -7,20 +7,20 @@
  * deck in places.ts.
  */
 
-export const TABS = ["/", "/watch", "/log", "/history", "/settings"] as const;
+export const TABS = ["/today", "/watch", "/log", "/history", "/settings"] as const;
 export type Tab = (typeof TABS)[number];
 export const KEPT = ["/log", "/history", "/settings"] as const satisfies readonly Tab[];
 const isKept = (tab: Tab | undefined): tab is (typeof KEPT)[number] => (KEPT as readonly (Tab | undefined)[]).includes(tab);
 
 /** Pages without a tab of their own, and the tab that stays selected on them. */
-const PART_OF: Record<string, Tab> = { "/sources": "/settings", "/import": "/settings", "/review": "/history", "/recap": "/", "/words": "/watch", "/read": "/watch", "/cards": "/watch" };
+const PART_OF: Record<string, Tab> = { "/sources": "/settings", "/import": "/settings", "/review": "/history", "/recap": "/today", "/words": "/watch", "/read": "/watch", "/cards": "/watch" };
 
 const under = (path: string, page: string) => path === page || path.startsWith(`${page}/`);
 
 /** The tab a page belongs to. Saved words opened from the decks in Settings stay part of Settings. */
 export function tabOf(path: string, params: URLSearchParams): Tab | undefined {
   if (under(path, "/words") && params.get("from") === "decks") return "/settings";
-  return Object.entries(PART_OF).find(([page]) => under(path, page))?.[1] ?? TABS.find((tab) => (tab === "/" ? path === "/" : under(path, tab)));
+  return Object.entries(PART_OF).find(([page]) => under(path, page))?.[1] ?? TABS.find((tab) => under(path, tab));
 }
 
 /** Pages with choices in their address. Elsewhere it holds news, such as a sign-in that failed or a link shared from another app, which should not happen twice. */

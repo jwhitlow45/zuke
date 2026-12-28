@@ -22,7 +22,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   if (wanted && (more.length > 0 || data?.period !== wanted)) redirect(recapHref(null, language));
   return (
     <Pane user={user}>
-      <PageTitle back="/">Months</PageTitle>
+      <PageTitle back="/today">Months</PageTitle>
       <Recap data={data} languages={user.languages.map((l) => l.language)} language={language} plays={user.recaps} />
     </Pane>
   );

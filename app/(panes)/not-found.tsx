@@ -11,7 +11,7 @@ export default async function NotFound() {
   return (
     <Pane user={user}>
       <PageTitle>Page not found</PageTitle>
-      <Card><Quiet><Link href="/">Go to Today</Link></Quiet></Card>
+      <Card><Quiet><Link href="/today">Go to Today</Link></Quiet></Card>
     </Pane>
   );
 }

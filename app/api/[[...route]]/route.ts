@@ -10,6 +10,7 @@ import { recordBrowsing } from "@/lib/browser";
 import { removeVoices, setVoices, voiceStateFor } from "@/lib/cardRecordings";
 import { setDeckAudio, setDeckAccents, setDeckKana, setDeckPlay } from "@/lib/deckAudio";
 import { ankiFile } from "@/lib/cards";
+import { readBar } from "@/lib/bar";
 import { isRange } from "@/lib/categories";
 import { beginSignIn, createConnection, deleteConnection, finishSignIn, forgetTranscripts, listConnections, testConnection, updateConnection } from "@/lib/connections";
 import { DatabaseUnavailable, one, query, ready, transaction } from "@/lib/db";
@@ -351,6 +352,11 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       if (typeof body.count_english_subtitles === "boolean") await query("UPDATE users SET count_english_subtitles = $2 WHERE id = $1", [user.id, body.count_english_subtitles]);
       if (typeof body.ask_subtitles === "boolean") await query("UPDATE users SET ask_subtitles = $2 WHERE id = $1", [user.id, body.ask_subtitles]);
       if (body.library !== undefined) await setSections(user.id, body.library);
+      if (body.bar !== undefined) {
+        const bar = readBar(body.bar);
+        if (!bar) throw new InvalidInput("Choose from what is in Settings.");
+        await query("UPDATE users SET bar = COALESCE(bar, '{}') || $2::jsonb WHERE id = $1", [user.id, JSON.stringify(bar)]);
+      }
       if (body.dismissed_release !== undefined) await dismissRelease(user, body.dismissed_release);
       if (typeof body.recaps === "boolean") await query("UPDATE users SET recaps = $2 WHERE id = $1", [user.id, body.recaps]);
       if (typeof body.highlight_everywhere === "boolean") await query("UPDATE users SET highlight_everywhere = $2 WHERE id = $1", [user.id, body.highlight_everywhere]);

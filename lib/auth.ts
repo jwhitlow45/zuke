@@ -1,4 +1,5 @@
 import { randomInt } from "node:crypto";
+import type { ChosenBar } from "./bar";
 import type { Range } from "./categories";
 import { decrypt, encrypt, hashPassword, hashShortCode, hashToken, newToken, verifyPassword } from "./crypto";
 import { one, query, transaction, type Queryable } from "./db";
@@ -24,6 +25,8 @@ export type User = {
   /** False for an account made by single sign-on, which signs in only through its provider. */
   password: boolean;
   vessel: string;
+  /** What they chose of what Zuke opens with and the bar of a phone. `barOf` has the rest. */
+  bar: ChosenBar | null;
   /** Whether all devices have the same theme. */
   same_theme: boolean;
   onboarded: boolean;
@@ -311,7 +314,7 @@ export async function submitCode(pendingToken: string, code: string, userAgent: 
 
 export const signOut = (token: string) => query("DELETE FROM sessions WHERE token_hash = $1", [hashToken(token)]);
 
-const USER_COLUMNS = `u.id, u.username, u.is_admin, u.timezone, u.day_start_hour, u.today_range, u.recaps, u.totp_enabled_at IS NOT NULL AS mfa, u.password_hash IS NOT NULL AS password, u.vessel, u.same_theme, u.onboarded_at IS NOT NULL AS onboarded,
+const USER_COLUMNS = `u.id, u.username, u.is_admin, u.timezone, u.day_start_hour, u.today_range, u.recaps, u.totp_enabled_at IS NOT NULL AS mfa, u.password_hash IS NOT NULL AS password, u.vessel, u.bar, u.same_theme, u.onboarded_at IS NOT NULL AS onboarded,
   COALESCE((SELECT json_agg(json_build_object('language', l.language, 'goal_minutes', l.goal_minutes) ORDER BY l.position)
             FROM user_languages l WHERE l.user_id = u.id), '[]') AS languages`;
 

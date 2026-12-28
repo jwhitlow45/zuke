@@ -8,7 +8,7 @@ export default function ErrorPage() {
     <Frame title="This page did not load" note="Zuke may still be starting. If not, the server's logs say why.">
       <div style={{ display: "flex", gap: 8 }}>
         <button type="button" className="button primary" onClick={() => location.reload()}>Try again</button>
-        <a className="button" href="/">Go to Today</a>
+        <a className="button" href="/today">Go to Today</a>
       </div>
     </Frame>
   );

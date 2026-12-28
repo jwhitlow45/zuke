@@ -218,7 +218,7 @@ export function Log({ account, languages, places, timezone, recent, shared }: { 
       <PageTitle aside={<Timer key={timers} onStop={stopTimer} onDiscard={discardTimer} />}>Log</PageTitle>
       {saved && (
         <div style={{ marginBottom: 12 }}>
-          <Notice tone="good"><Tiny />{saved} <Link href="/">See{"\u00a0"}today</Link></Notice>
+          <Notice tone="good"><Tiny />{saved} <Link href="/today">See{"\u00a0"}today</Link></Notice>
         </div>
       )}
       <div className="columns two beside" style={{ alignItems: "start" }}>

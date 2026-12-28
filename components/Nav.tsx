@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useOptimistic, useRef, useState, useTransition, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { PAGE_OF, TAB_NAMES, type BarKind, type TabId } from "@/lib/bar";
 import { C } from "@/lib/theme";
 import { vesselInfo } from "@/lib/vessels";
 import { useTabsAhead } from "./ahead";
+import { useBar, useSwaps } from "./TabBar";
 import { Mark, opensElsewhere, useMark } from "./Choice";
 import { focusOnPage } from "./focus";
 import { Filling, Logo, useVessel } from "./Lively";
@@ -20,18 +22,19 @@ const icon = (path: string) => (
   </svg>
 );
 
-const LINKS: { href: Tab; label: string; icon: ReactNode }[] = [
-  // Without an icon here, because it is whatever the person fills.
-  { href: "/", label: "Today", icon: null },
-  { href: "/watch", label: "Library", icon: icon("M4 4.5h4v15H4zM8 7.5h4v12H8zM13.6 6.4l3.8-1 3.6 13.4-3.8 1z") },
-  { href: "/log", label: "Log", icon: icon("M12 5v14M5 12h14") },
-  { href: "/history", label: "History", icon: icon("M5 6h14M5 12h14M5 18h9") },
-  { href: "/settings", label: "Settings", icon: icon("M4 8h9M17 8h3M4 16h3M11 16h9M15 6v4M9 14v4") },
-];
+const ICONS = {
+  library: icon("M4 4.5h4v15H4zM8 7.5h4v12H8zM13.6 6.4l3.8-1 3.6 13.4-3.8 1z"),
+  log: icon("M12 5v14M5 12h14"),
+  history: icon("M5 6h14M5 12h14M5 18h9"),
+  settings: icon("M4 8h9M17 8h3M4 16h3M11 16h9M15 6v4M9 14v4"),
+};
+/** That of Today is whatever the person fills. */
+export const useTabIcons = (): Record<TabId, ReactNode> => ({ ...ICONS, today: icon(TAB_ICON[vesselInfo(useVessel()).id]) });
 
-/** On a phone Library is in the middle, because it has the most in it, between the two that are looked at most. A wide screen reads from left to right, so there Today comes first. */
-const PRIMARY: Tab = "/watch";
-const IN_BAR = (["/log", "/", PRIMARY, "/history", "/settings"] satisfies Tab[]).map((href) => LINKS.find((l) => l.href === href)!);
+/** A wide screen reads from left to right, so there Today comes first whatever the bar of a phone looks like. */
+const IN_MENU: TabId[] = ["today", "library", "log", "history", "settings"];
+/** Those in which the page Zuke opens with is larger and round. */
+export const hasRound = (kind: BarKind) => kind === "round" || kind === "floating" || kind === "icons";
 
 /** Stays in place while the pages under it change, so its mark can slide from one tab to the next. */
 export function Nav({ reviewCount: counted, account }: { reviewCount: number; account: string }) {
@@ -39,7 +42,7 @@ export function Nav({ reviewCount: counted, account }: { reviewCount: number; ac
   useTabsAhead();
   const params = useSearchParams(), pathname = usePathname(), router = useRouter();
   const section = tabOf(pathname, params), address = addressOf(pathname, params);
-  const today = icon(TAB_ICON[vesselInfo(useVessel()).id]);
+  const { bar } = useBar(), icons = useTabIcons();
   // Before the effects of a video opening on this page, which look up where it was left.
   useLayoutEffect(() => placesOf(account), [account]);
   // How far down the page is, read as it moves: once it is left, what is there belongs to the next one.
@@ -106,7 +109,9 @@ export function Nav({ reviewCount: counted, account }: { reviewCount: number; ac
   const [more, setMore] = useState(false);
   const lastCount = useRef(0);
   useEffect(() => { setMore(reviewCount > lastCount.current); lastCount.current = reviewCount; }, [reviewCount]);
-  const top = useRef<HTMLElement>(null);
+  const top = useRef<HTMLElement>(null), bottom = useRef<HTMLElement>(null);
+  useSwaps(bottom, bar.order);
+  const primary = hasRound(bar.kind) ? PAGE_OF[bar.start] : null;
   const { mark, ready } = useMark(top, marked);
   const waiting = reviewCount > 0 && <span className="count" data-more={more || undefined}>{reviewCount > 99 ? "99+" : reviewCount}<span className="sr-only"> to review</span></span>;
   return (
@@ -114,23 +119,23 @@ export function Nav({ reviewCount: counted, account }: { reviewCount: number; ac
       <button type="button" className="skip" onClick={focusOnPage}>Skip to content</button>
       <nav ref={top} className="topbar" aria-label="Main" data-ready={ready || undefined} style={{ alignItems: "center", gap: 6, marginBottom: 28 }}>
         <Mark mark={mark} />
-        <Link href="/" style={{ color: C.text, textDecoration: "none", marginRight: "auto" }}><Logo width={34} /></Link>
-        {LINKS.map((l) => (
-          <Link key={l.href} {...tab(l.href)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 12px" }}>
-            {l.label}
-            {l.href === "/history" && waiting}
+        <Link href={PAGE_OF[bar.start]} style={{ color: C.text, textDecoration: "none", marginRight: "auto" }}><Logo width={34} /></Link>
+        {IN_MENU.map((id) => (
+          <Link key={id} {...tab(PAGE_OF[id])} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 12px" }}>
+            {TAB_NAMES[id]}
+            {id === "history" && waiting}
           </Link>
         ))}
       </nav>
-      <nav className="tabbar" aria-label="Main" data-moving={moving || undefined}>
-        {marked && <span className="mark" aria-hidden data-primary={marked === PRIMARY || undefined} style={{ "--tab": IN_BAR.findIndex((l) => l.href === marked) } as CSSProperties} />}
-        {IN_BAR.map((l) => (
-          <Link key={l.href} {...tab(l.href)} data-primary={l.href === PRIMARY || undefined}>
+      <nav ref={bottom} className="tabbar" aria-label="Main" data-kind={bar.kind} data-moving={moving || undefined}>
+        {marked && bar.kind !== "named" && <span className="mark" aria-hidden data-primary={marked === primary || undefined} style={{ "--tab": bar.order.findIndex((id) => PAGE_OF[id] === marked) } as CSSProperties} />}
+        {bar.order.map((id) => (
+          <Link key={id} {...tab(PAGE_OF[id])} className="nav-link tab" data-tab={id} data-primary={PAGE_OF[id] === primary || undefined}>
             <span className="tab-icon">
-              {l.icon ?? today}
-              {l.href === "/history" && waiting}
+              {icons[id]}
+              {id === "history" && waiting}
             </span>
-            {l.label}
+            <span className="tab-name">{TAB_NAMES[id]}</span>
           </Link>
         ))}
       </nav>

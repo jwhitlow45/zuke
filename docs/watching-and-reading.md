@@ -23,6 +23,8 @@ These can be added:
 - **Surprise me**: one of the videos you saved or put in a playlist, at random.
 - **A playlist** of your own, from where you are in it.
 
+Zuke opens with the Library page. **Settings > Start page and bar** can make that Today or Log, and also sets the order and the look of the bar at the bottom of a phone.
+
 ## Transcripts
 
 YouTube videos use their own captions. Library videos use the subtitle files and tracks on your server, except picture subtitles such as PGS. Shows without Japanese subtitles can get them from [Jimaku](https://jimaku.cc), which needs a free account and its API key under Sources, or from a file you add. Zuke fits their timing to your copy by comparing them with any other subtitles it has. You can also shift them by hand.

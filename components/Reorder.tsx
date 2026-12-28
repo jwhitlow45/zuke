@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ComponentProps, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { calm } from "./calm";
 import { Icon, ICON } from "./Icon";
@@ -14,10 +14,17 @@ const LANDS_MS = 170;
 /**
  * A list somebody puts in order, by pulling a row at its handle or with the
  * arrow keys on it. While one is pulled, only styles change: the rows are given
- * their new order once it is let go.
+ * their new order once it is let go. `across` is for a list from left to right.
+ * What it draws for an item goes on the handle itself, which is all of it.
  */
-export function Reorder<T>({ items, idOf, nameOf, onOrder, className, children }: { items: T[]; idOf: (item: T) => string; nameOf: (item: T) => string; onOrder: (items: T[]) => void; className?: string; children: (item: T, handle: ReactNode) => ReactNode }) {
-  const list = useRef<HTMLUListElement>(null);
+export function Reorder<T>({ items, idOf, nameOf, onOrder, className, kind, box, across, children }: {
+  items: T[]; idOf: (item: T) => string; nameOf: (item: T) => string; onOrder: (items: T[]) => void; className?: string; kind?: string;
+  box?: RefObject<HTMLUListElement | null>;
+  across?: (item: T) => ComponentProps<"button">;
+  children?: (item: T, handle: ReactNode) => ReactNode;
+}) {
+  const own = useRef<HTMLUListElement>(null), list = box ?? own;
+  const move = (by: number) => (across ? `translateX(${by}px)` : `translateY(${by}px)`);
   const pulling = useRef(false);
   const latest = useRef({ items, onOrder });
   latest.current = { items, onOrder };
@@ -28,28 +35,29 @@ export function Reorder<T>({ items, idOf, nameOf, onOrder, className, children }
     pulling.current = true;
     const handle = e.currentTarget, ul = list.current!, rows = [...ul.children] as HTMLElement[], row = rows[from]!;
     handle.setPointerCapture(e.pointerId);
-    const spots = rows.map((r) => ({ top: r.offsetTop, height: r.offsetHeight, end: r.offsetTop + r.offsetHeight }));
-    const own = spots[from]!, began = e.clientY + scrollY;
-    let y = e.clientY, to = from, frame = 0;
+    const spots = rows.map((r) => { const [top, height] = across ? [r.offsetLeft, r.offsetWidth] : [r.offsetTop, r.offsetHeight]; return { top, height, end: top + height }; });
+    const at = (p: { clientX: number; clientY: number }) => (across ? p.clientX : p.clientY), scrolled = () => (across ? 0 : scrollY);
+    const own = spots[from]!, began = at(e) + scrolled();
+    let y = at(e), to = from, frame = 0;
     ul.toggleAttribute("data-sorting", true);
     row.toggleAttribute("data-pulled", true);
     const place = () => {
-      const by = Math.min(Math.max(y + scrollY - began, spots[0]!.top - own.top), spots.at(-1)!.end - own.end);
-      row.style.transform = `translateY(${by}px)`;
+      const by = Math.min(Math.max(y + scrolled() - began, spots[0]!.top - own.top), spots.at(-1)!.end - own.end);
+      row.style.transform = move(by);
       const middle = (i: number) => spots[i]!.top + spots[i]!.height / 2;
-      let at = from;
-      while (at > 0 && own.top + by < middle(at - 1)) at--;
-      while (at < rows.length - 1 && own.end + by > middle(at + 1)) at++;
-      if (at === to) return;
-      to = at;
-      rows.forEach((r, i) => { if (i !== from) r.style.transform = i > from && i <= to ? `translateY(${-own.height}px)` : i < from && i >= to ? `translateY(${own.height}px)` : ""; });
+      let place = from;
+      while (place > 0 && own.top + by < middle(place - 1)) place--;
+      while (place < rows.length - 1 && own.end + by > middle(place + 1)) place++;
+      if (place === to) return;
+      to = place;
+      rows.forEach((r, i) => { if (i !== from) r.style.transform = i > from && i <= to ? move(-own.height) : i < from && i >= to ? move(own.height) : ""; });
     };
     const scroll = () => {
       const near = y < EDGE.top ? (y - EDGE.top) / EDGE.top : y > innerHeight - EDGE.bottom ? (y - innerHeight + EDGE.bottom) / EDGE.bottom : 0;
       if (near) { scrollBy({ top: Math.max(-1, Math.min(1, near)) * FASTEST, behavior: "instant" }); place(); }
       frame = requestAnimationFrame(scroll);
     };
-    frame = requestAnimationFrame(scroll);
+    if (!across) frame = requestAnimationFrame(scroll);
     const listening = new AbortController(), { signal } = listening;
     const end = (lands: boolean) => {
       listening.abort();
@@ -65,9 +73,9 @@ export function Reorder<T>({ items, idOf, nameOf, onOrder, className, children }
       };
       if (!lands) for (const r of rows) if (r !== row) r.style.transform = "";
       if (calm()) return done();
-      row.animate({ transform: `translateY(${spot}px)` }, { duration: LANDS_MS, easing: "ease-out", fill: "forwards" }).finished.then((a) => { done(); a.cancel(); }, done);
+      row.animate({ transform: move(spot) }, { duration: LANDS_MS, easing: "ease-out", fill: "forwards" }).finished.then((a) => { done(); a.cancel(); }, done);
     };
-    handle.addEventListener("pointermove", (m: globalThis.PointerEvent) => { y = m.clientY; place(); }, { signal });
+    handle.addEventListener("pointermove", (m: globalThis.PointerEvent) => { y = at(m); place(); }, { signal });
     handle.addEventListener("pointerup", () => end(true), { signal });
     handle.addEventListener("pointercancel", () => end(false), { signal });
   };
@@ -78,9 +86,9 @@ export function Reorder<T>({ items, idOf, nameOf, onOrder, className, children }
     if (refocus.current === null) return;
     list.current?.querySelector<HTMLElement>(`:scope > li:nth-child(${items.findIndex((i) => idOf(i) === refocus.current) + 1}) .handle`)?.focus();
     refocus.current = null;
-  }, [items, idOf]);
+  }, [items, idOf, list]);
   const press = (e: KeyboardEvent, item: T, from: number) => {
-    const to = from + ({ ArrowUp: -1, ArrowDown: 1 }[e.key] ?? 0);
+    const to = from + ({ [across ? "ArrowLeft" : "ArrowUp"]: -1, [across ? "ArrowRight" : "ArrowDown"]: 1 }[e.key] ?? 0);
     if (to === from) return;
     e.preventDefault();
     if (to < 0 || to >= items.length) return;
@@ -90,12 +98,12 @@ export function Reorder<T>({ items, idOf, nameOf, onOrder, className, children }
   };
 
   return (
-    <ul ref={list} className={className} style={{ position: "relative" }}>
-      {items.map((item, i) => (
-        <li key={idOf(item)}>
-          {children(item, <button type="button" className="handle" aria-label={`Move ${nameOf(item)}`} title="Move" onPointerDown={(e) => pull(e, i)} onKeyDown={(e) => press(e, item, i)}><Icon d={ICON.grip} size={20} /></button>)}
-        </li>
-      ))}
+    <ul ref={list} className={className} data-kind={kind} style={{ position: "relative" }}>
+      {items.map((item, i) => {
+        const { className: more, children: drawn = <Icon d={ICON.grip} size={20} />, ...rest } = across?.(item) ?? {};
+        const handle = <button type="button" className={more ? `handle ${more}` : "handle"} aria-label={`Move ${nameOf(item)}`} title="Move" onPointerDown={(e) => pull(e, i)} onKeyDown={(e) => press(e, item, i)} {...rest}>{drawn}</button>;
+        return <li key={idOf(item)} data-tab={across && idOf(item)}>{children ? children(item, handle) : handle}</li>;
+      })}
     </ul>
   );
 }

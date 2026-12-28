@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Backups } from "@/components/pages/Backups";
 import { Decks } from "@/components/pages/Decks";
 import { Counting, NoPassword, Password, People, Rules, SignOut, SingleSignOn, Time, Today, Tokens, TwoFactor, type Member, type Rule, type SubtitleChoice, type Token } from "@/components/pages/Settings";
+import { StartAndBar } from "@/components/pages/StartAndBar";
 import { DesktopApp } from "@/components/Desktop";
 import { SettingsFrame } from "@/components/SettingsFrame";
 import { Pane } from "@/components/Shell";
@@ -36,6 +37,7 @@ const SECTIONS: Record<string, Section> = {
     title: "Time and days",
     show: (user) => <Time user={user} timezones={Intl.supportedValuesOf("timeZone")} />,
   },
+  start: { title: "Start page and bar", show: () => <StartAndBar /> },
   today: { title: "Today and recap", show: (user) => <Today user={user} /> },
   theme: { title: "Theme", show: (user) => <ThemePicker vessel={user.vessel} first={lookOf(user)} /> },
   security: {

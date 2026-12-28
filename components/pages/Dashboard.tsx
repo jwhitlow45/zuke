@@ -82,7 +82,7 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
     if (l && languages.length > 1) params.set("language", l);
     // The range chosen in Settings needs no address of its own.
     if (r !== usual) params.set("range", String(r));
-    startTransition(() => router.push(`/?${params}`, { scroll: false }));
+    startTransition(() => router.push(`/today?${params}`, { scroll: false }));
   };
 
   const total = CATEGORIES.reduce((s, c) => s + data.today[c], 0);

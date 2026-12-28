@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { User } from "@/lib/auth";
 import { listBackups } from "@/lib/backup";
+import { BAR_KINDS, barOf, TAB_NAMES } from "@/lib/bar";
 import { RANGE_LABELS } from "@/lib/categories";
 import { one } from "@/lib/db";
 import { inDesktopWindow } from "@/lib/desktop";
@@ -54,6 +55,7 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
     [user.id, WITH_DECKS],
   ))!;
   const newest = user.is_admin ? (await listBackups())[0] : undefined, release = await newerRelease(user);
+  const bar = barOf(user.bar);
   const row = (href: string, label: string, value?: ReactNode) => <Row href={href} label={label} value={value} current={href === current} />;
   const main = (href: string, icon: string, label: string, extra?: ReactNode) => (
     <Link href={href} className="button main-tile" aria-current={href === current ? "page" : undefined}><Icon d={icon} size={22} weight={2} /><span>{label}</span>{extra}</Link>
@@ -73,6 +75,7 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
       <nav className="settings-list" aria-label="More settings">
         <Group title="Display">
           {row("/settings/theme", "Theme", [themeName(user.theme), user.appearance !== "auto" && APPEARANCE_LABELS[user.appearance].toLowerCase(), user.graph_colors !== DEFAULT_GRAPH && `${graphName(user.graph_colors)} graphs`].filter(Boolean).join(", "))}
+          {row("/settings/start", "Start page and bar", `${TAB_NAMES[bar.start]}, ${BAR_KINDS[bar.kind].toLowerCase()}`)}
           {row("/settings/today", "Today and recap", `${RANGE_LABELS[user.today_range]}${user.recaps ? "" : ", no recap"}`)}
         </Group>
         <Group title="Tracking">
