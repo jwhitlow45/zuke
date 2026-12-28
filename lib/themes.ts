@@ -170,6 +170,8 @@ function graphColors(id: GraphId, mode: Mode, surface: string): Record<string, s
   return id === DEFAULT_GRAPH ? colors : { ...colors, ...shades(mode) };
 }
 
+const PALE = "contrast(.6) brightness(1.3)", DIM = "contrast(.6) brightness(.6)";
+
 /** The same in every theme: red still means trouble, a word is marked in yellow, and flashcards have the colors of Anki, where new ones are blue. */
 const SHARED: Record<Mode, Record<string, string>> = {
   light: {
@@ -177,16 +179,22 @@ const SHARED: Record<Mode, Record<string, string>> = {
     takuan: "#e8a200", "way-import": "#477314", "way-playlist": "#793942", "way-hand": "#95919c",
     /* The shadow of a list over the page. */
     lift: "0 10px 28px rgb(0 0 0 / .16)",
+    /* What the page goes through to be seen behind a clear bar. It comes out pale or dark enough for the tabs, whatever picture is there. */
+    glass: PALE, "glass-accent": DIM,
   },
   dark: {
     danger: "#ff8b9c", good: "#7ccb74", fresh: "#8db0ff", hard: "#f5b25c", badge: "#c22f4b", marker: "#7a5a12",
     takuan: "#cf8f0a", "way-import": "#477314", "way-playlist": "#905474", "way-hand": "#ccc8d3",
     /* A dark card hides a light shadow, so the list lifts with a darker one. */
     lift: "0 12px 32px rgb(0 0 0 / .55)",
+    glass: DIM, "glass-accent": PALE,
   },
 };
 
-export const themeColors = (id: ThemeId, mode: Mode, graph: GraphId = DEFAULT_GRAPH): Record<string, string> => ({ ...THEMES[id][mode], ...SHARED[mode], ...graphColors(graph, mode, THEMES[id][mode].surface) });
+/** A shade of the accent color for the open page on a bar that has that color. Away from what is drawn on it, or it would read worse there. A theme in black and white has no way to go but closer. */
+const accentMark = ({ accent, "on-accent": on }: Colors, mode: Mode) => mix("var(--accent)", 78, (mode === "light") === (contrast(accent, on) < 10) ? "black" : "white");
+
+export const themeColors = (id: ThemeId, mode: Mode, graph: GraphId = DEFAULT_GRAPH): Record<string, string> => ({ ...THEMES[id][mode], "accent-mark": accentMark(THEMES[id][mode], mode), ...SHARED[mode], ...graphColors(graph, mode, THEMES[id][mode].surface) });
 
 /** What is drawn over a video that fills the screen. Dark whatever the page is, because it is all on black. */
 const OVER_VIDEO = ["surface", "raised", "sunken", "line", "line-strong", "text", "muted", "accent", "on-accent", "accent-wash", "marker", "danger", "good", "takuan"];

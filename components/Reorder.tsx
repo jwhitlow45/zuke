@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, type ComponentProps, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useRef, type ComponentProps, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { calm } from "./calm";
 import { Icon, ICON } from "./Icon";
@@ -17,8 +17,8 @@ const LANDS_MS = 170;
  * their new order once it is let go. `across` is for a list from left to right.
  * What it draws for an item goes on the handle itself, which is all of it.
  */
-export function Reorder<T>({ items, idOf, nameOf, onOrder, className, look, box, across, children }: {
-  items: T[]; idOf: (item: T) => string; nameOf: (item: T) => string; onOrder: (items: T[]) => void; className?: string; look?: Record<`data-${string}`, string>;
+export function Reorder<T>({ items, idOf, nameOf, onOrder, className, look, lookStyle, box, across, children }: {
+  items: T[]; idOf: (item: T) => string; nameOf: (item: T) => string; onOrder: (items: T[]) => void; className?: string; look?: Record<`data-${string}`, string | boolean | undefined>; lookStyle?: CSSProperties;
   box?: RefObject<HTMLUListElement | null>;
   across?: (item: T) => ComponentProps<"button">;
   children?: (item: T, handle: ReactNode) => ReactNode;
@@ -98,7 +98,7 @@ export function Reorder<T>({ items, idOf, nameOf, onOrder, className, look, box,
   };
 
   return (
-    <ul ref={list} className={className} {...look} style={{ position: "relative" }}>
+    <ul ref={list} className={className} {...look} style={{ position: "relative", ...lookStyle }}>
       {items.map((item, i) => {
         const { className: more, children: drawn = <Icon d={ICON.grip} size={20} />, ...rest } = across?.(item) ?? {};
         const handle = <button type="button" className={more ? `handle ${more}` : "handle"} aria-label={`Move ${nameOf(item)}`} title="Move" onPointerDown={(e) => pull(e, i)} onKeyDown={(e) => press(e, item, i)} {...rest}>{drawn}</button>;

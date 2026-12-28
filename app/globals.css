@@ -106,7 +106,7 @@ select.field {
 .field[type^="date"] { appearance: none; min-width: 0; max-width: 100%; height: 46px; }
 .field::-webkit-date-and-time-value { text-align: left; }
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; font-weight: 600; line-height: 1.35; }
-.switch-row:has(> .switch:disabled) { opacity: .5; }
+.switch-row:is([inert], :has(> .switch:disabled)) { opacity: .5; }
 /* A title, the line under it, and the back arrow of other pages share one left edge, clear of the round corner of the card below. */
 :root { --title-edge: 8px; }
 .page-title { font-size: 26px; }
@@ -233,25 +233,25 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .topbar .nav-link { position: relative; border-radius: 999px; }
 /* No bolder than the others, since a wider word would push its neighbors along. */
 .topbar .nav-link[data-on] { font-weight: 600; }
-.topbar .nav-link[data-on], .nav-link[data-on] .tab-icon { color: var(--on-accent); }
-.topbar > .mark, .tabbar > .mark::before, .topbar:not([data-ready]) .nav-link[data-on] { border-radius: 999px; background: var(--accent); }
+.topbar .nav-link[data-on] { color: var(--on-accent); }
+.topbar > .mark, .topbar:not([data-ready]) .nav-link[data-on] { border-radius: 999px; background: var(--accent); }
 .topbar > .mark { position: absolute; left: 0; inset-block: 0; height: calc(1lh + 12px); margin-block: auto; pointer-events: none; }
 .topbar[data-ready] > .mark { transition: translate .4s var(--settle), width .4s var(--settle); }
 /* As wide as a tab and as tall as its icon, so it needs no measuring and is there with the first paint. */
-.tabbar > .mark { position: absolute; top: 16px; left: var(--ends); width: calc((100% - 2 * var(--ends)) / 5); pointer-events: none; translate: calc(var(--tab) * 100%); transition: translate .4s var(--settle); }
-.tabbar > .mark::before { content: ""; display: block; width: 56px; height: 28px; margin: 0 auto; transition: scale .3s var(--settle), translate .3s var(--settle); }
+.tabbar > .mark { position: absolute; top: 16px; left: var(--ends); width: calc((100% - 2 * var(--ends)) / var(--tabs)); pointer-events: none; translate: calc(var(--tab) * 100%); transition: translate .4s var(--settle); }
+.tabbar > .mark::before { content: ""; display: block; width: 56px; height: 28px; margin: 0 auto; border-radius: 999px; background: var(--mark); transition: scale .3s var(--settle), translate .3s var(--settle); }
 .tab-icon { position: relative; isolation: isolate; display: grid; place-items: center; width: 56px; height: 28px; border-radius: 999px; }
 .count { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--badge); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
 /* The page Zuke opens with stays marked while another tab is open. */
-.tab[data-lit]:not([data-on]) .tab-icon { color: var(--accent); background: var(--accent-wash); }
+.tab[data-lit]:not([data-on]) .tab-icon { color: var(--tint-ink); background: var(--tint); }
 /* It can be round and larger too. Open, its circle fills, and the mark that slid there hides behind it. */
 .tab[data-round] .tab-icon { width: 40px; height: 40px; }
-.tab[data-round] .tab-icon::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 50%; background: var(--accent); scale: 0; transition: scale .35s var(--settle); }
+.tab[data-round] .tab-icon::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 50%; background: var(--mark); scale: 0; transition: scale .35s var(--settle); }
 .tab[data-round][data-on] .tab-icon::before { scale: 1; }
 .tab[data-round] svg { width: 25px; height: 25px; }
 .tabbar > .mark[data-round]::before { scale: .5 1; translate: 0 -4px; }
 /* Ringed, so it stays apart from the shape behind the icon. */
-.tab-icon .count { position: absolute; top: -5px; left: 32px; box-shadow: 0 0 0 2px var(--surface); }
+.tab-icon .count { position: absolute; top: -5px; left: 32px; box-shadow: 0 0 0 2px var(--ring, var(--base)); }
 
 .row-link { display: block; border-radius: 10px; color: inherit; text-decoration: none; }
 /* A row that opens something. What lights up reaches past the text on both sides, so it does not look cramped. */
@@ -362,23 +362,50 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .shell:has(> .beneath, .study-pile, .book) { padding-bottom: 0; }
 .stage { padding-top: 0; }
 .topbar { display: none; }
+/* `--base` with `--ink` on it, and for the open page `--mark` with `--on-mark` on that and its name in `--open`. `--tint` is for what Zuke opens with. */
 .tabbar {
+  --base: var(--surface); --ink: var(--muted); --open: var(--text); --mark: var(--accent); --on-mark: var(--on-accent); --tint: var(--accent-wash); --tint-ink: var(--accent);
   --ends: 4px;
   position: fixed;
   inset: auto 0 0;
   z-index: 10;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--tabs), minmax(0, 1fr));
   padding: 6px var(--ends) var(--bar-bottom);
-  background: var(--surface);
+  background: var(--base);
   border-top: 1px solid var(--line);
 }
+.tabbar[data-mark="tinted"] { --mark: var(--accent-wash); --on-mark: var(--accent); --tint: transparent; }
+.tabbar[data-mark="line"] { --on-mark: var(--accent); }
+.tabbar[data-colored] { --base: var(--accent); --ink: color-mix(in oklab, var(--on-accent) 88%, var(--accent)); --open: var(--on-accent); --mark: var(--on-accent); --on-mark: var(--accent); --tint: var(--accent-mark); --tint-ink: var(--on-accent); }
+.tabbar[data-colored]:not([data-mark="filled"]) { --on-mark: var(--on-accent); }
+.tabbar[data-colored][data-mark="tinted"] { --mark: var(--accent-mark); --tint: transparent; }
+.tabbar .nav-link { color: var(--ink); }
+.tabbar .nav-link[data-on] { color: var(--open); }
+.tabbar .nav-link[data-on] .tab-icon { color: var(--on-mark); }
+/* The page shows through `--solid` of the color. The more of it does, the closer the tabs come to the color of text. */
+.tabbar[data-clear] { --ring: transparent; --glass-here: var(--glass); --ink: color-mix(in oklab, var(--text) var(--near), var(--muted)); background: color-mix(in oklab, var(--base) var(--solid), transparent); }
+.tabbar[data-clear][data-colored] { --glass-here: var(--glass-accent); --ink: var(--on-accent); }
+.tabbar[data-clear]:not([data-colored])[data-mark="line"] { --on-mark: color-mix(in oklab, var(--text) var(--near), var(--accent)); }
+.tabbar[data-clear]:not([data-colored])[data-mark="tinted"] { --tint-ink: color-mix(in oklab, var(--text) var(--near), var(--accent)); }
+nav.tabbar[data-clear] { -webkit-backdrop-filter: blur(7px) saturate(1.5) var(--glass-here); backdrop-filter: blur(7px) saturate(1.5) var(--glass-here); }
+/* Keeps thin lines and small letters apart from a picture behind them. */
+nav.tabbar[data-clear] .tab { text-shadow: 0 0 5px var(--base), 0 0 5px var(--base); }
+nav.tabbar[data-clear] .count { text-shadow: none; }
+@media (prefers-reduced-transparency: reduce) { nav.tabbar[data-clear] { background: var(--base); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+/* Out of the way while somebody reads on. What ends above it gets its room too. */
+nav.tabbar { transition: translate .34s var(--fold-easing); }
+:root[data-bar-away] nav.tabbar:not(:has(:focus-visible)) { translate: 0 calc(100% + 24px); }
 .tab { display: grid; justify-items: center; gap: 2px; padding: 10px 0 2px; font-size: 12px; min-height: 48px; }
 .tab[data-round] { gap: 0; padding-top: 0; }
 .tab-face { display: contents; }
-/* The page goes on under this one, and shows a little through it. */
-.tabbar[data-kind="floating"] { --ends: 8px; inset: auto 12px max(8px, var(--bar-bottom) - 4px); padding-block: 4px; border: 1px solid var(--line-strong); border-radius: 34px; background: color-mix(in oklab, var(--surface) 92%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); box-shadow: 0 6px 24px rgb(0 0 0 / .22); }
+/* The page goes on around this one. */
+.tabbar[data-kind="floating"] { --ends: 8px; inset: auto 12px max(8px, var(--bar-bottom) - 4px); padding-block: 4px; border: 1px solid var(--line-strong); border-radius: 34px; box-shadow: 0 6px 24px rgb(0 0 0 / .22); }
 .tabbar[data-kind="floating"] > .mark { top: 14px; }
+/* As narrow as its icons. */
+.tabbar:not([data-place="wide"]) { grid-template-columns: repeat(var(--tabs), min(54px, (100vw - 42px) / var(--tabs))); width: max-content; margin-inline: auto; }
+nav.tabbar[data-place="left"] { right: auto; }
+nav.tabbar[data-place="right"] { left: auto; }
 /* Without names under the icons it is lower. */
 .tabbar:not([data-labels="all"], [data-kind="floating"]) { padding-top: 5px; }
 .tabbar:not([data-labels="all"]) .tab { align-content: center; gap: 0; min-height: 46px; padding: 0; }
@@ -392,8 +419,8 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
  * those after the open one are moved over. So everything that moves only moves,
  * which goes on smoothly while the next page is being drawn.
  */
-nav.tabbar[data-labels="one"] { --ends: 8px; --wide: 2.3; grid-template-columns: repeat(5, calc(100% / (4 + var(--wide)))); overflow: clip; }
-nav.tabbar[data-labels="one"] > .mark { width: calc((100% - 2 * var(--ends)) * var(--wide) / (4 + var(--wide))); translate: calc(var(--tab) * 100% / var(--wide)); }
+nav.tabbar[data-labels="one"] { --ends: 8px; --wide: 2.3; --all: calc(var(--tabs) - 1 + var(--wide)); grid-template-columns: repeat(var(--tabs), calc(100% / var(--all))); overflow: clip; }
+nav.tabbar[data-labels="one"] > .mark { width: calc((100% - 2 * var(--ends)) * var(--wide) / var(--all)); translate: calc(var(--tab) * 100% / var(--wide)); }
 nav.tabbar[data-labels="one"] > .mark::before { width: 100%; height: 40px; margin-top: -6px; scale: none; }
 nav.tabbar[data-labels="one"] .tab { position: relative; container-type: inline-size; border-radius: 999px; font-size: 14px; transition: translate .4s var(--settle); }
 nav.tabbar[data-labels="one"] .tab[data-on] ~ .tab { translate: calc((var(--wide) - 1) * 100%); }
@@ -409,24 +436,35 @@ nav.tabbar[data-labels="one"] .tab[data-on]:focus-visible::after { outline: 2px 
 nav.tabbar[data-labels="one"] .tab-face { position: absolute; top: 3px; left: calc(50% - 20px); width: max-content; pointer-events: none; transition: translate .4s var(--settle); }
 nav.tabbar[data-labels="one"] .tab[data-on] .tab-face { translate: calc((var(--wide) - 1) * 50cqi + 20px - 50%); }
 nav.tabbar[data-labels="one"] .tab-name { opacity: 0; transition: opacity .12s; }
-nav.tabbar[data-labels="one"] .tab[data-on] .tab-name { opacity: 1; color: var(--on-accent); transition: opacity .22s .1s; }
+nav.tabbar[data-labels="one"] .tab[data-on] .tab-name { opacity: 1; color: var(--on-mark); transition: opacity .22s .1s; }
+/* A line at the top edge, over the icon. */
+nav.tabbar[data-mark="line"][data-kind][data-labels] > .mark { top: 0; }
+nav.tabbar[data-mark="line"][data-kind][data-labels] > .mark::before { width: 30px; height: 3px; margin: 0 auto; border-radius: 0 0 3px 3px; scale: none; translate: 0 0; }
+nav.tabbar[data-mark="line"][data-kind][data-labels="one"] > .mark::before { width: 64px; }
+nav.tabbar[data-mark="line"][data-labels="one"] .tab[data-on] .tab-name { color: var(--open); }
+.tabbar[data-mark="line"] .tab[data-round] .tab-icon::before { display: none; }
+.tabbar[data-mark="line"] .tab[data-lit] .tab-icon { background: var(--tint); }
 @media (max-width: 359px) { nav.tabbar[data-labels="one"] .tab { font-size: 13px; } }
 /* In Settings, where its tabs are pulled to their places. Settings is the open page there too. It is as high in every kind, so that nothing below it moves. */
-.tabbar[data-kind].sample { position: relative; inset: auto; z-index: 0; min-height: 71px; margin: 0 0 12px; padding-block: 5px; align-items: center; border: 1px solid var(--line); border-radius: 18px; background: var(--sunken); box-shadow: none; }
+.tabbar[data-kind].sample { position: relative; inset: auto; z-index: 0; min-height: 71px; margin: 0 0 12px; padding-block: 5px; align-items: center; border: 1px solid var(--line); border-radius: 18px; box-shadow: none; }
+.sample:not([data-colored]) { --base: var(--sunken); }
 .tabbar[data-kind="floating"].sample { border-radius: 36px; }
-.sample > li { min-width: 0; border-radius: 16px; }
+.tabbar[data-kind].sample[data-place="middle"] { margin-inline: auto; }
+.tabbar[data-kind].sample[data-place="right"] { margin-left: auto; }
+.tabbar.sample:not([data-place="wide"]) { grid-template-columns: repeat(var(--tabs), min(54px, (100vw - 82px) / var(--tabs))); }
+.sample > li { position: relative; align-self: stretch; display: grid; align-items: center; min-width: 0; border-radius: 16px; }
 .sample .tab { place-items: start center; align-content: start; width: 100%; height: auto; margin: 0; border-radius: 16px; font-weight: 600; line-height: 1.5; }
 .sample[data-labels="all"] .tab:not([data-round]) { padding-top: 10px; }
 .sample:not([data-labels="all"]) .tab { place-items: center; align-content: center; }
-.sample .tab[data-on] { color: var(--text); }
-.sample .tab[data-on] .tab-icon { color: var(--on-accent); }
-.sample .tab[data-on]:not([data-round]) .tab-icon { background: var(--accent); }
+.sample:not([data-mark="line"]) .tab[data-on]:not([data-round]) .tab-icon { background: var(--mark); }
+.sample[data-mark="line"] > li:has([data-on])::before { content: ""; position: absolute; top: -5px; left: calc(50% - 15px); width: 30px; height: 3px; border-radius: 0 0 3px 3px; background: var(--mark); }
 .sample[data-labels="one"] { display: flex; }
 .sample[data-labels="one"] > li { flex: 1 1 0; }
 .sample[data-labels="one"] > li:has([data-on]) { flex-grow: 2.3; }
 .sample[data-labels="one"] .tab { font-size: 14px; }
-.sample[data-labels="one"] .tab[data-on] .tab-face { justify-content: center; width: 100%; border-radius: 999px; background: var(--accent); color: var(--on-accent); }
-.sample > li[data-pulled] { position: relative; z-index: 1; background: var(--surface); box-shadow: 0 0 0 1px var(--line-strong), 0 6px 22px 4px rgb(0 0 0 / .2); }
+.sample[data-labels="one"] .tab[data-on] .tab-face { justify-content: center; width: 100%; border-radius: 999px; color: var(--on-mark); }
+.sample[data-labels="one"]:not([data-mark="line"]) .tab[data-on] .tab-face { background: var(--mark); }
+.sample > li[data-pulled] { z-index: 1; background: var(--base); box-shadow: 0 0 0 1px var(--line-strong), 0 6px 22px 4px rgb(0 0 0 / .2); }
 @media (max-width: 359px) {
   .sample .tab { font-size: 11px; }
   .sample .tab:not([data-round]) .tab-icon { width: 46px; }
@@ -435,6 +473,9 @@ nav.tabbar[data-labels="one"] .tab[data-on] .tab-name { opacity: 1; color: var(-
   .sample[data-labels="one"] .tab[data-on] .tab-face { height: 40px; }
   .sample[data-labels="one"] > li:has([data-on]) { flex-grow: 2.9; }
 }
+/* Of what is as high as the window. The page itself keeps the room, or its end would jump. */
+:root[data-bar-gone] :is(.watch, .book) { --below: calc(var(--safe-bottom) + 12px); }
+:root[data-bar-gone] .watch[data-big] { --below: var(--safe-bottom); }
 /* The Tab key scrolls no further than it has to, which leaves things behind this bar. */
 @media (max-width: 819px) { :is(a, button, summary, [type="checkbox"], [type="radio"]):focus-visible:not(.sheet *, .transcript *) { scroll-margin-bottom: calc(var(--bar-top) + 17px); } }
 /* For a page that takes its time. What was there steps aside for the drawing. One that is quick covers nothing. */
@@ -799,9 +840,34 @@ legend { padding: 0; }
 .bar-look b { width: 7px; height: 7px; border-radius: 3px; background: var(--muted); }
 .bar-look b:nth-child(3) { width: 17px; height: 9px; border-radius: 8px; background: var(--accent); }
 .bar-look[data-round] b:nth-child(3) { width: 15px; height: 15px; }
+.bar-look[data-colored] > span { background: var(--accent); }
+.bar-look[data-colored] b, .bar-look[data-colored] b:nth-child(3) { background: var(--on-accent); }
+.bar-look[data-colored] b:not(:nth-child(3)) { opacity: .7; }
 .bar-look[data-kind="named"] > span { height: 20px; }
 .bar-look[data-kind="named"] b:nth-child(3) { width: 30px; height: 12px; }
 .bar-look[data-kind="floating"] > span { inset: auto 6px 5px; height: 21px; border: 1px solid var(--line-strong); border-radius: 11px; }
+
+/* Its options, each a picture to tap, since a list of ten switches is a lot to read. */
+.looks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 8px -7px 4px; }
+.looks > .vessel { padding: 7px 0 6px; border: 0; color: var(--muted); font-size: 12px; line-height: 1.35; }
+.looks > .vessel:has(:checked) { color: var(--text); }
+.looks > .vessel:has(:checked) > svg { color: var(--accent); }
+.looks > .vessel:has(:disabled) { opacity: .4; cursor: default; }
+.with-icon { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.with-icon > svg { width: 20px; height: 20px; }
+.look-row { justify-content: flex-start; gap: 9px; }
+.look-row > svg { flex: none; color: var(--muted); }
+.look-row > :last-child { margin-left: auto; }
+.look-row > input[type="range"] { flex: 0 1 172px; min-width: 0; }
+.look-row .segmented > button { padding-inline: 9px; }
+.look-row .segmented svg { display: block; }
+@media (max-width: 359px) {
+  .looks { gap: 2px; }
+  .looks > .vessel { font-size: 10.5px; }
+  .look-row .segmented > button { padding-inline: 6px; }
+  .look-row .segmented svg { width: 24px; }
+  .segmented > button:has(.with-icon) { padding-inline: 6px; }
+}
 
 /* Everything the setup questions show, with its buttons always in reach of a thumb. */
 .welcome { max-width: 620px; min-height: 100dvh; margin: 0 auto; padding: 16px 16px 0; display: flex; flex-direction: column; }

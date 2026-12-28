@@ -46,7 +46,7 @@ test("text can be read in every theme, in light and in dark", () => {
     for (const on of ["ground", "surface", "sunken", "accent-wash", "bar", "bar-place"]) enough("text", on, 7);
     for (const on of ["ground", "surface"]) for (const text of ["muted", "accent", "danger", "good", "fresh", "hard"]) enough(text, on, 4.5);
     for (const on of ["sunken", "accent-wash"]) for (const text of ["muted", "accent"]) enough(text, on, 4.5);
-    enough("on-accent", "accent", 4.5);
+    for (const on of ["accent", "accent-mark"]) enough("on-accent", on, 4.5);
     enough("text", "marker", 4.5);
     // The other sets reuse colors of the graph for these.
     if (graph === DEFAULT_GRAPH) for (const way of ["way-import", "way-playlist", "way-hand"]) enough(way, "surface", 3);

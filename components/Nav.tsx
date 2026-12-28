@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useOptimistic, useRef, useState, useTransition, type CSSProperties, type MouseEvent, type ReactNode } from "react";
-import { isOn, PAGE_OF, TAB_NAMES, type Bar, type TabId } from "@/lib/bar";
+import { isOn, PAGE_OF, placeOf, TAB_NAMES, type Bar, type TabId } from "@/lib/bar";
 import { C } from "@/lib/theme";
 import { vesselInfo } from "@/lib/vessels";
 import { useTabsAhead } from "./ahead";
@@ -14,6 +14,7 @@ import { Filling, Logo, useVessel } from "./Lively";
 import { openVideo, placesOf } from "./places";
 import { TAB_ICON } from "./tabIcon";
 import { addressOf, KEPT, keepTab, land, leftAt, returnTo, startOver, tabOf, type Left, type Tab } from "./tabs";
+import { useAway } from "./useAway";
 import { useWaiting } from "./waiting";
 
 const icon = (path: string) => (
@@ -34,7 +35,12 @@ export const useTabIcons = (): Record<TabId, ReactNode> => ({ ...ICONS, today: i
 /** A wide screen reads from left to right, so there Today comes first whatever the bar of a phone looks like. */
 const IN_MENU: TabId[] = ["today", "library", "log", "history", "settings"];
 /** What the styles need to know about a bar, and about one tab in it. */
-export const barLook = (bar: Bar) => ({ "data-kind": bar.kind, "data-labels": bar.kind === "named" ? "one" : isOn(bar, "labels") ? "all" : "none" });
+export const barLook = (bar: Bar) => ({
+  "data-kind": bar.kind, "data-labels": bar.kind === "named" ? "one" : isOn(bar, "labels") ? "all" : "none",
+  "data-mark": bar.mark, "data-place": placeOf(bar), "data-colored": bar.colored || undefined, "data-clear": bar.clear > 0 || undefined,
+});
+/** Never all clear, and a colored one less so, because its tabs have to be read on whatever is under it. */
+export const barStyle = (bar: Bar) => ({ "--tabs": bar.order.length, "--solid": `${100 - bar.clear * (bar.colored ? 0.45 : 0.75)}%`, "--near": `${bar.clear}%` }) as CSSProperties;
 export const tabLook = (bar: Bar, id: TabId) => ({ "data-round": (id === bar.start && isOn(bar, "round")) || undefined, "data-lit": (id === bar.start && isOn(bar, "highlight")) || undefined });
 
 /** The wrapper moves an icon and its name together, where the name stands beside it. */
@@ -117,6 +123,7 @@ export function Nav({ reviewCount: counted, account }: { reviewCount: number; ac
   useEffect(() => { setMore(reviewCount > lastCount.current); lastCount.current = reviewCount; }, [reviewCount]);
   const top = useRef<HTMLElement>(null), bottom = useRef<HTMLElement>(null);
   useSwaps(bottom, bar.order);
+  useAway(bar.hides, address);
   const { mark, ready } = useMark(top, marked);
   const waiting = reviewCount > 0 && <span className="count" data-more={more || undefined}>{reviewCount > 99 ? "99+" : reviewCount}<span className="sr-only"> to review</span></span>;
   return (
@@ -132,7 +139,7 @@ export function Nav({ reviewCount: counted, account }: { reviewCount: number; ac
           </Link>
         ))}
       </nav>
-      <nav ref={bottom} className="tabbar" aria-label="Main" {...barLook(bar)} data-moving={moving || undefined}>
+      <nav ref={bottom} className="tabbar" aria-label="Main" {...barLook(bar)} data-moving={moving || undefined} style={barStyle(bar)}>
         {marked && <span className="mark" aria-hidden data-round={(marked === PAGE_OF[bar.start] && isOn(bar, "round")) || undefined} style={{ "--tab": bar.order.findIndex((id) => PAGE_OF[id] === marked) } as CSSProperties} />}
         {bar.order.map((id) => (
           <Link key={id} {...tab(PAGE_OF[id])} className="nav-link tab" data-tab={id} {...tabLook(bar, id)}>

@@ -62,6 +62,16 @@ export const ICON = {
   deck: "M4.5 9.5h15v10h-15zM6.5 6.5h11M8.5 3.5h7",
   /** A dumbbell, for studying beyond what is due. */
   practice: "M4.9 11.4L12.6 19.1M11.4 4.9L19.1 12.6M3.7 15.9L8.1 20.3M15.9 3.7L20.3 8.1M8.7 15.3L15.3 8.7",
+  /** For the bottom bar: a tab with its name under it, a round one between others, a sparkle, a drop of color, and a bar that goes down. */
+  named: "M12 4.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM6.5 19h11",
+  rounded: "M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM2.5 12h.01M21.5 12h.01",
+  sparkle: "M12 3.5l2.1 6.4 6.4 2.1-6.4 2.1L12 20.5l-2.1-6.4L3.5 12l6.4-2.1z",
+  color: "M12 3.5s6 6.3 6 10.6a6 6 0 0 1-12 0c0-4.3 6-10.6 6-10.6z",
+  sink: "M12 3.5v9.5M7.8 9l4.2 4.2L16.2 9M4 19h16",
+  /** Where somebody is, where something goes, and what lets light through. */
+  here: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z",
+  sideways: "M4 12h16M7.5 8.5L4 12l3.5 3.5M16.5 8.5L20 12l-3.5 3.5",
+  clear: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 4v16M12 8h6.5M12 12h8M12 16h6.5",
   /** Several videos one after another: lines, and something to play. */
   playlist: "M4 6.5h16M4 12h8M4 17.5h8M15.5 11.5v8l5.5-4z",
   /** Leaves it to chance. */
