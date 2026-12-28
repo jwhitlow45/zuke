@@ -420,6 +420,10 @@ DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'dictionary_names'::regclass AND attname = 'given') THEN
     ALTER TABLE dictionary_names ADD COLUMN given INTEGER NOT NULL DEFAULT 0;
   END IF;
+  -- The word with its stress or its accent, as in сло́во. See lib/accents.ts.
+  IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'wiktionary_words'::regclass AND attname = 'said') THEN
+    ALTER TABLE wiktionary_words ADD COLUMN said TEXT;
+  END IF;
 END $$;
 
 -- Words saved from a transcript, with the sentence they were heard in.

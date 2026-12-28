@@ -9,7 +9,7 @@ Zuke downloads these into its own database, for each language somebody is learni
 | What | Used for | License |
 | --- | --- | --- |
 | [JMdict](https://www.edrdg.org/wiki/JMdict-EDICT_Dictionary_Project.html) and [JMnedict](https://www.edrdg.org/enamdict/enamdict_doc.html), in the [jmdict-simplified](https://github.com/scriptin/jmdict-simplified) format | Japanese words, and how names are read | [EDRDG license](https://www.edrdg.org/edrdg/licence.html), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
-| [Wiktionary](https://en.wiktionary.org), by way of [wty](https://github.com/yomidevs/wiktionary-to-yomitan) | Words in every other language | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| [Wiktionary](https://en.wiktionary.org), by way of [wty](https://github.com/yomidevs/wiktionary-to-yomitan) | Words in every other language, and their stress and tones. For Italian, German, and Dutch, part of the stress comes from the Wiktionary in that language. | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 
 JMdict and JMnedict are the property of the [Electronic Dictionary Research and Development Group](https://www.edrdg.org/).
 

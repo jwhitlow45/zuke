@@ -14,11 +14,11 @@ import { ConjugationTable, TableButton } from "./ConjugationTable";
 import { ICON } from "./Icon";
 import { Filling, Soon } from "./Lively";
 import { AudioButton, audioNote, MarkButton } from "./MarkButton";
-import { Pitch, PitchNote, usePitchNote } from "./Pitch";
+import { AccentNote, saidOf, useAccentNote, Word } from "./Accent";
 import { say } from "./say";
 import { useShown } from "./Stage";
 import { Tool } from "./Tools";
-import { Empty, Notice, Readings } from "./ui";
+import { Empty, Notice } from "./ui";
 import { Unfold } from "./Unfold";
 
 /** What opens when a word is tapped, and what it needs to know: which words are saved, and where a new one goes. */
@@ -53,7 +53,7 @@ export function Definition({ results, name, ready, error, language, known, onSav
   const [heard, setHeard] = useState<number | null>(null);
   /** The word whose conjugation table was opened last. Closed, it stays until it has folded away. */
   const [table, setTable] = useState<number | null>(null);
-  const [pitched, togglePitch] = usePitchNote(results);
+  const [explained, explain] = useAccentNote(results, language);
   useEffect(() => {
     if (!results) return;
     const best = results[0], word = best?.word ?? name?.matched;
@@ -73,13 +73,10 @@ export function Definition({ results, name, ready, error, language, known, onSav
   if (results.length === 0) return <Empty>Not in the dictionary.</Empty>;
   return (
     <ol style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
-      {results.map((r, first) => { const kept = known.find((k) => sameWord(k, r)), saved = Boolean(kept); return (
+      {results.map((r, first) => { const kept = known.find((k) => sameWord(k, r)), saved = Boolean(kept), said = saidOf(r, language); return (
         <li key={r.id} style={first ? { borderTop: `1px solid ${C.line}`, paddingTop: 8 } : undefined}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40, paddingRight: first || below ? 0 : CLOSE_ROOM }}>
-            <div className="word-head" lang={language}>
-              <strong style={{ fontSize: 24, lineHeight: 1.25, letterSpacing: 0 }}>{r.pitch && !r.reading ? <Pitch kana={r.word} pitch={r.pitch} open={pitched === r.id} onToggle={() => togglePitch(r.id)} /> : r.word}</strong>
-              {r.reading && <span style={{ fontSize: 16 }}>{r.pitch ? <Pitch kana={r.reading} pitch={r.pitch} open={pitched === r.id} onToggle={() => togglePitch(r.id)} /> : <Readings of={r.reading} />}</span>}
-            </div>
+            <Word result={r} said={said} language={language} open={explained === r.id} onToggle={() => explain(r.id)} />
             {r.forms?.length ? <TableButton open={table === r.id} onToggle={() => setTable(table === r.id ? null : r.id)} /> : null}
             {kept && typeof kept.audio === "boolean" && <AudioButton on={kept.audio} onClick={() => { setHeard(r.id); setRemoving(null); onAudio(kept); }} />}
             {kept && <MarkButton on={!kept.plain} onClick={() => onMark(kept)} />}
@@ -87,7 +84,7 @@ export function Definition({ results, name, ready, error, language, known, onSav
           </div>
           <Unfold open={saved && removing === r.id}><Aloud style={{ paddingBottom: 4, fontSize: 14, color: C.muted }}>{removes(kept?.apps ?? [])}</Aloud></Unfold>
           <Unfold open={saved && heard === r.id && removing !== r.id}><Aloud style={{ paddingBottom: 4, fontSize: 14, color: C.muted }}>{audioNote(kept?.audio === true)}</Aloud></Unfold>
-          {r.pitch && <Unfold open={pitched === r.id}><PitchNote pitch={r.pitch} language={language} /></Unfold>}
+          {said && <Unfold open={explained === r.id}><AccentNote said={said} language={language} /></Unfold>}
           {r.conjugation ? <Conjugated how={r.conjugation} language={language} /> : r.steps.length > 0 && <p style={{ fontSize: 13, color: C.muted }}><span lang={language}>{r.matched}</span>: {r.steps.join(", ")}</p>}
           {r.forms && <Unfold open={table === r.id}><ConjugationTable tables={r.forms} how={r.conjugation} language={language} /></Unfold>}
           <ol className="senses" style={{ listStyle: "decimal", paddingLeft: 20, marginTop: r.fitting ? 5 : 2, display: "grid", gap: 3, lineHeight: 1.4 }}>

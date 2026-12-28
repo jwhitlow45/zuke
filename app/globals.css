@@ -1151,14 +1151,20 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(69px + ma
 .word-head { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; column-gap: 10px; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
 .word-head > span > span { display: inline-block; }
 .word-head > span { color: var(--muted); line-height: 1.35; }
+/* How a word is said, drawn onto it. A tap says what that means. */
+.said { position: relative; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; }
+.said::after { content: ""; position: absolute; inset: -14px -10px -14px -14px; }
+.said > span { display: inline-block; }
 /* Where the voice is high, and a hook where it falls. The line hangs above the kana and takes no room of its own. */
-.pitch { position: relative; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; }
-.pitch::after { content: ""; position: absolute; inset: -14px -10px -14px -14px; }
-.pitch > span { display: inline-block; }
 .high { position: relative; }
 .high::before { content: ""; position: absolute; inset: -.2em 0 auto; height: .38em; border: solid var(--accent); border-width: 1.5px 0 0; border-start-end-radius: 1px; }
 .high[data-falls]::before { border-right-width: 1.5px; }
-.pitch-note { padding: 2px 0 6px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.stressed { color: var(--accent); }
+.stressed-line { background: linear-gradient(var(--accent), var(--accent)) bottom / 100% 2px no-repeat; }
+/* The contour of a tone, over its syllable. */
+.tone { position: relative; white-space: nowrap; }
+.tone > svg { position: absolute; inset: -.22em 6% auto; width: 88%; height: .38em; overflow: visible; fill: none; stroke: var(--accent); stroke-width: 1.7px; stroke-linecap: round; stroke-linejoin: round; }
+.said-note { padding: 2px 0 6px; font-size: 13px; line-height: 1.45; color: var(--muted); }
 .one-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
 /* One row of five on any phone, where chips would wrap onto two. */
@@ -1199,6 +1205,8 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 .options { display: grid; grid-template-columns: minmax(0, 1fr); }
 .options .text-size { margin: 0; }
 .options .segmented > button { padding-inline: 12px; }
+.options .pick { min-height: 42px; font-size: 16px; }
+.options .pick > span:first-child { font-weight: 600; }
 /* What the video itself needs comes after how it is read. */
 .options > :nth-last-child(1):not(.switch-row) { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
 /* Padding reaches halfway to the next row without moving any text. A word cut in two by a line break is hard to tap, so it moves down whole. */
@@ -1278,12 +1286,15 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 .study:has(> section) { height: auto; }
 .study > section { flex: none; }
 /* Drawn a little together, so that the card has more of the screen. */
-.study-head { display: flex; align-items: center; gap: 2px; min-height: 40px; margin-block: -6px -7px; }
+.study-top { flex: none; margin-block: -6px -7px; }
+.study-head { display: flex; align-items: center; gap: 2px; min-height: 40px; }
+.study-top .options { padding: 0 2px 6px; }
 /* The edge of the page is right above. */
 .study-head :focus-visible { outline-offset: -2px; }
 .study-head > h1 { flex: 1; min-width: 0; font-size: 17px; }
 /* As far from the icon before it as the icons are from each other, whose buttons are wider than they look. */
 .study-share { margin: 0 -6px 0 10px; }
+.study-head .letters { margin-inline: 2px; }
 .study-left { flex: 0 0 100%; display: flex; justify-content: center; gap: 14px; color: var(--muted); font-size: 14px; line-height: 20px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .study-left > [data-kind="new"] { color: var(--fresh); }
 .study-left > [data-kind="learning"] { color: var(--danger); }
@@ -1388,7 +1399,12 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
   .book > :is(.sheet, section + section) { grid-area: beside; }
   .book-text { padding: 24px max(28px, (100% - 40em) / 2) 0; }
   .study { grid-template: "head head" auto "card beside" minmax(0, 1fr) "bar beside" auto / minmax(0, 1fr) 300px; gap: 10px 16px; min-height: 290px; }
-  .study-head { grid-area: head; margin-block: 0; }
+  .study-top { grid-area: head; margin-block: 0; }
+  /* Side by side, since a phone held sideways has little height to give. */
+  .study-top .options { display: flex; justify-content: flex-end; gap: 28px; padding-block: 2px 8px; }
+  .study-top .options > :nth-child(n) { flex: none; margin: 0; padding: 0; border: 0; gap: 12px; }
+  /* Larger cards get more of a wide window. */
+  .shell:has(.study[data-larger]) { max-width: 1480px; }
   .study > section, .study-pile { grid-area: card; align-self: stretch; }
   .study > section { align-self: start; }
   .study-bar { grid-area: bar; }

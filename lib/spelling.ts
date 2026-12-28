@@ -10,14 +10,20 @@ const LEARNERS_MARKS: Record<string, RegExp> = {
   la: /[\u0304\u0306]/g, lt: /[\u0300\u0301\u0303]/g,
 };
 
-/** The form of a spelling that is compared when looking something up. */
-export function lookupKey(text: string, language: string): string {
+/** A spelling as everyday writing has it. */
+export function withoutLearnersMarks(text: string, language: string): string {
   const marks = LEARNERS_MARKS[language];
   // Taken apart only to remove marks, so that é stays one letter everywhere else.
-  const bare = marks ? text.normalize("NFD").replace(marks, "") : text;
-  // Turkish has two letters i, and lowercasing them the English way mixes them up.
-  return bare.normalize("NFC").toLocaleLowerCase(language).replace(/[’ʼ]/g, "'").trim();
+  return (marks ? text.normalize("NFD").replace(marks, "") : text).normalize("NFC");
 }
+
+/** The form of a spelling that is compared when looking something up. */
+export const lookupKey = (text: string, language: string): string =>
+  // Turkish has two letters i, and lowercasing them the English way mixes them up.
+  withoutLearnersMarks(text, language).toLocaleLowerCase(language).replace(/[’ʼ]/g, "'").trim();
+
+/** Whether a letter has one of them. */
+export const isLearnersMark = (letter: string, language: string) => language in LEARNERS_MARKS && lookupKey(letter, language) !== letter.normalize("NFC").toLocaleLowerCase(language);
 
 /** Small words written onto the front of the next one. Tried only when nothing else matches. */
 const ATTACHED: Record<string, RegExp> = {

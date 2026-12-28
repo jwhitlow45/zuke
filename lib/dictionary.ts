@@ -11,7 +11,7 @@ import { lost, standsAlone, tokenize, tokenizeLines, units, type Token, type Uni
 import { loadPitch } from "./pitchFile";
 import { TITLES } from "./names";
 import { maybeSomebody, nameAround, type Read } from "./namesInText";
-import { loadWiktionary, lookupWiktionary } from "./wiktionary";
+import { loadWiktionary, lookupWiktionary, wiktionaryLoader } from "./wiktionary";
 
 /**
  * Japanese to English lookup using JMdict, the dictionary behind Jisho and
@@ -55,6 +55,8 @@ export type LookupResult = {
   reading: string | null;
   /** After which sound of the reading the voice falls, or of the word when it is in kana, and 0 when it does not. Missing where that is not certain. See lib/pitch.ts. */
   pitch?: Record<string, number>;
+  /** The word with its stress or its accent, in the languages whose dictionaries say so. See lib/accents.ts. */
+  said?: string;
   /** Its spellings that are not shown because hardly anybody uses them. It may have been saved as one before. */
   unshown?: string[];
   /** The part of the text that matched. */
@@ -107,7 +109,7 @@ export async function dictionaryReady(language: string): Promise<boolean> {
 
 /** The dictionary was loaded by an older version of Zuke, which kept less of it. */
 export async function dictionaryOutdated(language: string): Promise<boolean> {
-  return language === "ja" && (await one("SELECT 1 FROM dictionary_versions WHERE language = $1 AND loader < $2", [language, JAPANESE_LOADER])) !== null;
+  return (await one("SELECT 1 FROM dictionary_versions WHERE language = $1 AND loader < $2", [language, language === "ja" ? JAPANESE_LOADER : wiktionaryLoader(language)])) !== null;
 }
 
 const ODD = new Set(["oK", "iK", "rK", "io", "ok", "ik", "rk"]);

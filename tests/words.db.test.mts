@@ -253,6 +253,8 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
       fr: [["est", "n", ["east"]], ["être", "v", ["to be"], { est: "third-person singular present indicative" }], ["dire", "v", ["to say"], { dis: "first-person singular present indicative" }]],
       de: [["fragen", "v", ["to ask"]], ["Frage", "n", ["question"], { fragen: "nominative plural" }], ["spielen", "v", ["to play"], { spiele: "first-person singular present indicative" }], ["Spiel", "n", ["game"], { spiele: "nominative plural" }]],
       ko: [["안", "n", ["inside"]], ["안", "adv", ["not"]], ["잘", "adv", ["well"]], ["잘하다", "v", ["to do well"]], ["오", "num", ["five"]], ["오다", "v", ["to come"]], ["외다", "v", ["to recite"], { 오네: "alternative Gyeongsang" }]],
+      ru: [["замок", "n", ["castle"]], ["замок", "n", ["lock"]]],
+      hr: [["vod", "n", ["conduit"], { voda: "genitive singular" }], ["voda", "n", ["water"]]],
       zh: [["貴", "char", ["expensive"]], ["后", "char", ["empress"]], ["後", "char", ["after"], { 后: "Simplified-Chinese" }], ["馬", "char", ["horse"], { 吗: "alternative Simplified-Chinese" }], ["嗎", "char", ["question particle"], { 吗: "Simplified-Chinese" }]],
     };
     await query("DELETE FROM wiktionary_words");
@@ -286,6 +288,13 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     assert.deepEqual(await first("ko", "비가 오네요.", "오네요"), ["오", "오다", "to come"]);
     assert.deepEqual(await first("zh", "以后", "后"), ["后", "后", "after"]);
     assert.deepEqual(await first("zh", "好吗?", "吗"), ["吗", "吗", "question particle"]);
+    // Text for learners prints the stress. It is the word's own spelling with the mark or without it, and it tells two words apart.
+    await query("UPDATE wiktionary_words SET said = CASE id WHEN 0 THEN 'за́мок' WHEN 1 THEN 'замо́к' END WHERE language = 'ru'");
+    await query("UPDATE wiktionary_words SET said = CASE id WHEN 0 THEN 'vȏd' WHEN 1 THEN 'vòda' END WHERE language = 'hr'");
+    assert.deepEqual(await first("ru", "Он сломал замо́к.", "замо́к"), ["замо́к", "замок", "lock"]);
+    assert.deepEqual(await first("ru", "За́мок стоит.", "За́мок"), ["За́мок", "замок", "castle"]);
+    assert.deepEqual(await first("hr", "To je vòda.", "vòda"), ["vòda", "voda", "water"]);
+    assert.deepEqual(await first("hr", "To je voda.", "voda"), ["voda", "voda", "water"]);
     await query("DELETE FROM wiktionary_words");
     await query("DELETE FROM wiktionary_forms");
   });

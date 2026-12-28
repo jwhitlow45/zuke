@@ -1,7 +1,9 @@
+import { HAS_MARKS, UNDER } from "./accents";
 import { query } from "./db";
 import type { LookupResult, Sense } from "./dictionary";
 import { replaceDictionary } from "./dictionaryStore";
-import { candidates, lookupKey, unspaced, verbsWithin } from "./spelling";
+import { hasIpaStress, stressedLetters } from "./ipa";
+import { candidates, lookupKey, unspaced, verbsWithin, withoutLearnersMarks } from "./spelling";
 import { readZip } from "./zip";
 
 /**
@@ -15,6 +17,10 @@ import { readZip } from "./zip";
 
 const BASE = "https://huggingface.co/datasets/daxida/wty-release/resolve/main/latest";
 
+/** Goes up when more is kept of the files of these languages, so that a dictionary stored before that is loaded again. */
+const LOADER = 2;
+export const wiktionaryLoader = (language: string) => (HAS_MARKS.has(language) || hasIpaStress(language) ? LOADER : 1);
+
 /** Codes the files use where they differ. Wiktionary treats Serbian and Croatian as one language. */
 const FILE_CODE: Record<string, string> = { sr: "sh", hr: "sh", no: "nb" };
 const fileCode = (language: string) => FILE_CODE[language] ?? language;
@@ -23,7 +29,8 @@ export type Node = string | Node[] | { tag?: string; data?: { content?: string }
 /** term, reading, tags, part of speech, score, meanings, sequence, term tags */
 export type Row = [string, string, string, string, number, (Node | [string, string[]])[], number, string];
 
-export type Word = { word: string; reading: string | null; senses: Sense[] };
+/** `said` is the word with what shows how it is said: its marks where dictionaries print some, as in сло́во. See lib/accents.ts. */
+export type Word = { word: string; reading: string | null; said?: string; senses: Sense[] };
 export type Form = { form: string; word: string; note: string };
 
 const kind = (n: Node) => (typeof n === "object" && !Array.isArray(n) ? n.data?.content : undefined);
@@ -73,8 +80,18 @@ export function* rowsIn(file: Buffer): Generator<Row> {
 
 const ROWS_AT_ONCE = 2000;
 
+/** The word at the head of its entry, with its marks: "ка́звам • (kázvam) impf". Nothing where there are two ways to say it, as in "за́вжди or завжди́". */
+function headOf(grammar: string, word: string, language: string): string | null {
+  const is = (text: string) => lookupKey(text, language) === lookupKey(word, language), words = grammar.trim().split(/\s+/), length = word.split(" ").length;
+  const [head, or, other] = [words.slice(0, length).join(" "), words[length], words.slice(length + 1, 2 * length + 1).join(" ")];
+  if (!is(head) || (or === "or" && is(other) && other !== head)) return null;
+  // Lithuanian keeps the dot of an i under its mark in these files, where the letter then looks like none that exists.
+  const said = head.normalize("NFD").replace(/i\u0307(?=[\u0300\u0301\u0303])/g, "i").normalize("NFC");
+  return said === word.normalize("NFC") ? null : said;
+}
+
 /** Turns one row of the file into either a word with meanings, or forms that point at one. */
-export function readRow(row: Row): Word | Form[] {
+export function readRow(row: Row, language = ""): Word | Form[] {
   const [term, reading, tags, , , meanings] = row;
   if (Array.isArray(meanings[0])) {
     const byWord = Map.groupBy((meanings as [string, string[]][]).filter(([word]) => word && word !== term), ([word]) => word);
@@ -82,7 +99,7 @@ export function readRow(row: Row): Word | Form[] {
   }
   const pos = tags.split(" ").filter(Boolean);
   const senses: Sense[] = [];
-  let spelled = reading;
+  let spelled = reading, said: string | null = null;
   for (const meaning of meanings as Node[]) {
     if (typeof meaning === "string") {
       senses.push({ pos, notes: [], glosses: [meaning.slice(0, MAX_GLOSS)] });
@@ -99,13 +116,41 @@ export function readRow(row: Row): Word | Form[] {
         }
       }
     }
+    if (HAS_MARKS.has(language)) for (const grammar of find(meaning, (n) => kind(n) === "Grammar-content")) said ??= headOf(plain(grammar), term, language);
     // Pronunciation in Latin letters, for scripts that need it: "먹다 • (meokda) ...".
     if (!spelled) {
       for (const grammar of find(meaning, (n) => kind(n) === "Grammar-content")) spelled ||= /^[^()]*•\s*\(([^()]+)\)/.exec(plain(grammar))?.[1] ?? "";
     }
   }
-  return { word: term, reading: spelled || null, senses };
+  return { word: term, reading: spelled || null, ...(said && { said }), senses };
 }
+
+/**
+ * Where words are stressed, for languages whose spelling does not say and that
+ * have no marks for it either. It is in the transcriptions, which come in files
+ * of their own. The Wiktionary written in the language itself has some too, and
+ * a word that the two do not agree on is left out.
+ */
+async function stresses(language: string, words: Set<string>, log: (message: string) => void): Promise<Map<string, string>> {
+  const spoken = new Map<string, string[]>(), found = new Map<string, string>();
+  for (const edition of ["en", ...(OWN_EDITION.has(language) ? [language] : [])]) {
+    const res = await fetch(`${BASE}/dict/${language}/${edition}/wty-${language}-${edition}-ipa.zip`, { signal: AbortSignal.timeout(600_000) }).catch(() => null);
+    // The words are worth having without it.
+    if (!res?.ok) { log(`no transcriptions for ${language} from the ${edition} Wiktionary`); continue; }
+    for (const file of readZip(Buffer.from(await res.arrayBuffer()))) {
+      if (!/^term_meta_bank_\d+\.json$/.test(file.name)) continue;
+      for (const [word, , { transcriptions = [] }] of rowsIn(file.data()) as Iterable<unknown> as Iterable<[string, string, { transcriptions?: { ipa: string }[] }]>) {
+        if (words.has(word)) spoken.set(word, [...(spoken.get(word) ?? []), ...transcriptions.map((t) => t.ipa)]);
+      }
+    }
+  }
+  for (const [word, transcriptions] of spoken) {
+    const [from, to] = stressedLetters(word, transcriptions, language) ?? [];
+    if (from !== undefined && to !== undefined) found.set(word, `${word.slice(0, from)}${[...word.slice(from, to)].map((letter) => letter + UNDER).join("")}${word.slice(to)}`);
+  }
+  return found;
+}
+const OWN_EDITION = new Set(["it", "de", "nl"]);
 
 /** Helping verbs of Serbian and Croatian in both alphabets, and "se". */
 const HELPERS = new Set(
@@ -168,7 +213,7 @@ export async function loadWiktionary(language: string, log: (message: string) =>
   const zip = Buffer.from(await res.arrayBuffer());
 
   const total = await replaceDictionary({
-    language, least: 500, count: "SELECT count(*), (SELECT count(*) FROM wiktionary_forms WHERE language = $1) AS forms FROM wiktionary_words WHERE language = $1", countParams: [language],
+    language, loader: wiktionaryLoader(language), least: 500, count: "SELECT count(*), (SELECT count(*) FROM wiktionary_forms WHERE language = $1) AS forms FROM wiktionary_words WHERE language = $1", countParams: [language],
   }, async (db) => {
     await db.query("DELETE FROM wiktionary_words WHERE language = $1", [language]);
     await db.query("DELETE FROM wiktionary_forms WHERE language = $1", [language]);
@@ -178,16 +223,16 @@ export async function loadWiktionary(language: string, log: (message: string) =>
       `INSERT INTO wiktionary_forms (language, key, word, word_key, note) SELECT $1, * FROM unnest($2::text[], $3::text[], $4::text[], $5::text[]) ON CONFLICT ${ifThere}`,
       [language, forms.map((f) => lookupKey(f.form, language)), forms.map((f) => f.word), forms.map((f) => lookupKey(f.word, language)), forms.map((f) => f.note)],
     );
-    const simplified: Form[] = [];
+    const simplified: Form[] = [], all = new Set<string>();
     for (const file of readZip(zip)) {
       if (file.name === "index.json") version = String((JSON.parse(file.data().toString("utf8")) as { revision?: string }).revision ?? version);
       if (!/^term_bank_\d+\.json$/.test(file.name)) continue;
       let words: (Word & { id: number })[] = [], forms: Form[] = [];
       const flush = async () => {
         await db.query(
-          `INSERT INTO wiktionary_words (language, id, key, word, reading, data)
-           SELECT $1, * FROM unnest($2::int[], $3::text[], $4::text[], $5::text[], $6::jsonb[])`,
-          [language, words.map((w) => w.id), words.map((w) => lookupKey(w.word, language)), words.map((w) => w.word), words.map((w) => w.reading), words.map((w) => JSON.stringify(w.senses))],
+          `INSERT INTO wiktionary_words (language, id, key, word, reading, data, said)
+           SELECT $1, * FROM unnest($2::int[], $3::text[], $4::text[], $5::text[], $6::jsonb[], $7::text[])`,
+          [language, words.map((w) => w.id), words.map((w) => lookupKey(w.word, language)), words.map((w) => w.word), words.map((w) => w.reading), words.map((w) => JSON.stringify(w.senses)), words.map((w) => w.said ?? null)],
         );
         await keepForms(forms, "DO NOTHING");
         simplified.push(...forms.filter((f) => f.note === SIMPLIFIED));
@@ -196,21 +241,27 @@ export async function loadWiktionary(language: string, log: (message: string) =>
       };
       let read = 0;
       for (const row of rowsIn(file.data())) {
-        const found = readRow(row);
+        const found = readRow(row, language);
         if (Array.isArray(found)) forms.push(...found, ...(code === "sh" ? found.flatMap((f) => participle(f) ?? []) : []));
-        else if (found.senses.length) words.push({ ...found, id: id++ });
+        else if (found.senses.length) { words.push({ ...found, id: id++ }); if (hasIpaStress(language)) all.add(found.word); }
         if (++read % ROWS_AT_ONCE === 0) await flush();
       }
       await flush();
     }
     await keepForms(simplifiedCharacters(simplified), "(language, key, word) DO UPDATE SET note = EXCLUDED.note");
+    const stressed = all.size ? [...(await stresses(language, all, log))] : [];
+    for (let i = 0; i < stressed.length; i += ROWS_AT_ONCE) {
+      const some = stressed.slice(i, i + ROWS_AT_ONCE);
+      await db.query("UPDATE wiktionary_words w SET said = s.said FROM unnest($2::text[], $3::text[], $4::text[]) s (key, word, said) WHERE w.language = $1 AND w.key = s.key AND w.word = s.word",
+        [language, some.map(([word]) => lookupKey(word, language)), some.map(([word]) => word), some.map(([, said]) => said)]);
+    }
     return version;
   });
   await query("ANALYZE wiktionary_words, wiktionary_forms");
   log(`${language} dictionary ready: ${total} words`);
 }
 
-type Found = { key: string; word: string; reading: string | null; data: Sense[]; id: number; note: string | null };
+type Found = { key: string; word: string; reading: string | null; said: string | null; data: Sense[]; id: number; note: string | null };
 
 /** Said so often that a noun spelled the same is rarely meant: 안 is "not" before it is "inside". */
 const SMALL_WORDS = new Set(["pron", "det", "artic", "conj", "prep", "postp", "ptcl", "adv"]);
@@ -255,9 +306,9 @@ export async function lookupWiktionary(text: string, language: string, before = 
   }
   if (tried.size === 0) return [];
   const read = () => query<Found>(
-    `SELECT key, id, word, reading, data, NULL AS note FROM wiktionary_words WHERE language = $1 AND key = ANY($2::text[])
+    `SELECT key, id, word, reading, said, data, NULL AS note FROM wiktionary_words WHERE language = $1 AND key = ANY($2::text[])
      UNION ALL
-     SELECT f.key, w.id, w.word, w.reading, w.data, f.note FROM wiktionary_forms f
+     SELECT f.key, w.id, w.word, w.reading, w.said, w.data, f.note FROM wiktionary_forms f
      JOIN wiktionary_words w ON w.language = f.language AND w.key = f.word_key AND w.word = f.word WHERE f.language = $1 AND f.key = ANY($2::text[])`,
     [language, [...tried.keys()]],
   );
@@ -288,7 +339,9 @@ export async function lookupWiktionary(text: string, language: string, before = 
   };
   const score = (r: Found) => {
     const form = r.note !== null;
-    const asWritten = r.word === written(r);
+    const text = written(r).normalize("NFC");
+    const plain = withoutLearnersMarks(text, language);
+    const asWritten = withoutLearnersMarks(r.word, language) === plain;
     const maybeStart = starts && isCapital(written(r));
     const otherCase = !maybeStart && (form
       // German nouns have a capital wherever they stand, and nothing else does.
@@ -298,6 +351,8 @@ export async function lookupWiktionary(text: string, language: string, before = 
       // A surname that only matches when capitals are ignored is never what was meant.
       Number(form ? KOREAN_DIALECT.test(r.note!) : !asWritten && is(r, "name")),
       keys.indexOf(r.key),
+      // Text that prints the stress says which of two words it is: за́мок is a castle and замо́к is a lock.
+      Number(plain !== text && (form || r.said?.normalize("NFC") !== text.toLocaleLowerCase(language))),
       Number(otherCase),
       Number(isRare(r)),
       kindOf(r),
@@ -326,6 +381,7 @@ export async function lookupWiktionary(text: string, language: string, before = 
         id: r.id,
         word: simplified ? matched : r.word,
         reading: [simplified ? r.word : null, r.reading].filter(Boolean).join(" ") || null,
+        ...(r.said && { said: r.said }),
         matched,
         steps: r.note && !simplified ? [r.note.replace(/^alt-of\b.*|^alternative (Simplified|Traditional)-Chinese$/, "another spelling")] : [],
         common: false,

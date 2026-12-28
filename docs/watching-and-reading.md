@@ -79,3 +79,5 @@ Experimental: `EXPERIMENTAL_YOUTUBE_BACKGROUND=true` in `.env` does the same for
 ## Dictionaries
 
 Zuke downloads a dictionary into its own database for each language somebody is learning, so lookups never leave your server. Once a week, at night, it looks for a newer version of each. Set `DICTIONARY=off` in `.env` to skip this.
+
+Where spelling leaves it out, a word comes with its [pitch accent, stress, or tones](flashcards.md#pitch-accent-stress-and-tones).
