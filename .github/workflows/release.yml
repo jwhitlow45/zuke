@@ -75,7 +75,7 @@ jobs:
 
   publish:
     needs: [version, build, desktop]
-    # GitHub cancels a job when it has no Mac free for 15 minutes, and neither function counts that. Without an installer nothing goes out, and "Re-run failed jobs" finishes the release.
+    # GitHub cancels a job when it has no Mac free for 15 minutes, and neither function counts that. Neither does the result of "desktop" always, so the first step after the checkout looks for each installer. Without one nothing goes out, and "Re-run failed jobs" finishes the release.
     if: ${{ !failure() && !cancelled() && needs.desktop.result != 'cancelled' && needs.version.outputs.tag }}
     runs-on: ubuntu-24.04
     # Holds the token for Docker Hub, and lets only main and tags of versions have it.
@@ -92,6 +92,11 @@ jobs:
         with:
           ref: ${{ needs.version.outputs.tag }}
           fetch-depth: 0
+      - if: github.ref_type == 'tag'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: desktop-*, merge-multiple: true, path: installers }
+      - if: github.ref_type == 'tag'
+        run: cd installers && ls Zuke-windows.exe Zuke-macos-{arm64,x64}.dmg Zuke-linux-{amd64,arm64}.deb Zuke-linux-{x86_64,arm64}.AppImage
       - run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       - run: echo "$TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
         env:
@@ -121,9 +126,6 @@ jobs:
           }
           page zuke "Self-hosted immersion tracker for language learners" docs/docker-hub/zuke.md
           page zuke-anki "Anki without a screen, for Zuke to sync and study cards with" docs/docker-hub/zuke-anki.md
-      - if: github.ref_type == 'tag'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { pattern: desktop-*, merge-multiple: true, path: installers }
       # The release stays a draft until every file is there, so that no app finds half of an update.
       - if: github.ref_type == 'tag'
         run: |
