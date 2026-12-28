@@ -58,7 +58,8 @@ export function Book({ book, first, asked, languages }: { book: OpenBook; first:
   const [frame, followSheet] = useSheetFrame(list);
 
   const text = useTextSize();
-  const vocabulary = useVocabulary(language === "ja" ? `book=${book.id}&chapter=${chapter.number}` : undefined, lines, true);
+  const address = language === "ja" ? `book=${book.id}&chapter=${chapter.number}` : undefined;
+  const vocabulary = useVocabulary(address, lines, true);
   const { hold, restore } = useHeldPlace(list, () => list.current?.querySelector<HTMLElement>(`[data-line="${screen.current()?.place}"]`));
   // The pages of a manga have theirs in the picture.
   const furigana = useFurigana(lines, language, hold, vocabulary.known, manga ? undefined : { book: book.id, chapter: chapter.number });
@@ -68,7 +69,7 @@ export function Book({ book, first, asked, languages }: { book: OpenBook; first:
   // The server draws this too, where there is no address and nothing to save.
   const cite = useCallback((_: BookLine, number: number) => ({ title: book.title, url: `${globalThis.location?.origin ?? ""}/read?b=${book.id}&ch=${chapter.number}&p=${number}`, image_url: null }), [book, chapter]);
   const sentenceIn = useCallback((text: string, from: number, to: number) => (manga ? text : sentenceAround(text, from, to, language).text), [manga, language]);
-  const { canLookUp, picked, pick, close, matched, looking, word, error, marker, segmenter, saveFromList, isSaved, marks } = useLookup({ lines, language, cite, sentenceIn, rubies, frame });
+  const { canLookUp, picked, pick, close, matched, looking, word, error, marker, segmenter, saveFromList, isSaved, marks } = useLookup({ lines, language, cite, sentenceIn, rubies, words: vocabulary.words, address, frame });
 
   const chapters = useRef(new Map([[first.number, Promise.resolve(first)]]));
   const load = useCallback((number: number) => {

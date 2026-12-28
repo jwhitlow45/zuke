@@ -105,20 +105,22 @@ export async function knownWords(userId: string, language: string, id: string | 
      ORDER BY w.created_at`, [userId, language, youtubeAudio(), WITH_AUDIO, id],
   );
   const known = [...Map.groupBy(rows, (r) => `${r.word}/${r.reading ?? ""}`).values()].map((copies): KnownWord => ({
-    ids: copies.map((c) => c.id), word: copies[0]!.word, reading: copies[0]!.reading, kana: copies.some((c) => c.matched !== null && writtenInKana(c.matched)), pos: [], forms: [],
+    ids: copies.map((c) => c.id), word: copies[0]!.word, reading: copies[0]!.reading, kana: copies.some((c) => c.matched !== null && writtenInKana(c.matched)), pos: [], entries: [], forms: [],
     videos: [...new Set(copies.flatMap((c) => videoOf(c.url) ?? []))], plain: copies.some((c) => !c.highlighted), audio: copies.every((c) => c.on_card === null) ? null : copies.some((c) => c.on_card), apps: [...new Set(copies.flatMap((c) => c.apps))],
   }));
   if (known.length === 0) return known;
   if (language === "ja") {
-    const found = await query<{ term: string; kana: string[]; pos: string[] }>(
-      `SELECT t.term, e.data->'kana' AS kana, jsonb_path_query_array(e.data, '$.senses[*].pos[*]') AS pos
+    const found = await query<{ term: string; id: number; kana: string[]; pos: string[] }>(
+      `SELECT t.term, e.id, e.data->'kana' AS kana, jsonb_path_query_array(e.data, '$.senses[*].pos[*]') AS pos
        FROM dictionary_terms t JOIN dictionary_entries e ON e.id = t.entry_id WHERE t.term = ANY($1::text[])`,
       [known.map((k) => k.word)],
     );
     const byTerm = Map.groupBy(found, (f) => f.term);
     for (const k of known) {
       const read = k.reading?.split("、");
-      k.pos = [...new Set((byTerm.get(k.word) ?? []).filter((f) => !read || read.some((r) => f.kana.includes(r))).flatMap((f) => f.pos))];
+      const same = (byTerm.get(k.word) ?? []).filter((f) => !read || read.some((r) => f.kana.includes(r)));
+      k.pos = [...new Set(same.flatMap((f) => f.pos))];
+      k.entries = same.map((f) => f.id);
     }
     return known;
   }

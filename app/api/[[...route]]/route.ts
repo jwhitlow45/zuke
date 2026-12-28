@@ -42,6 +42,7 @@ import { studyBegin, studyDue, studyFile, studyMore, studyOver, studyAccents, st
 import { isTimezone, zonedTime } from "@/lib/time";
 import { furiganaOf } from "@/lib/furigana";
 import { whereSaid } from "@/lib/said";
+import { savedBesides } from "@/lib/savedPlaces";
 import { isKept, save, unsave } from "@/lib/saved";
 import { addTo, createPlaylist, deletePlaylist, findToAdd, lookInside, openPlaylist, orderPlaylist, renamePlaylist, takeFrom, whereIs } from "@/lib/playlists";
 import { sayKnown, vocabulary } from "@/lib/vocabulary";
@@ -685,9 +686,8 @@ export async function GET(req: NextRequest, { params }: Context) {
       }
       case "vocabulary": {
         const connection = search.get("c"), book = search.get("book"), song = search.get("s");
-        if (book) return json({ words: await vocabulary(user.id, { book, chapter: Number(search.get("chapter")) || 0 }) });
-        if (song) return json({ words: await vocabulary(user.id, { song }) });
-        return json({ words: await vocabulary(user.id, connection ? { connection, item: search.get("id") ?? "" } : { youtube: search.get("video") ?? "" }) });
+        const text = book ? { book, chapter: Number(search.get("chapter")) || 0 } : song ? { song } : connection ? { connection, item: search.get("id") ?? "" } : { youtube: search.get("video") ?? "" };
+        return json(route[1] === "saved" ? { places: await savedBesides(user.id, text) } : { words: await vocabulary(user.id, text) });
       }
       case "song":
         if (!route[1]) return json({ song: await songPlaying(user.id) });

@@ -7,6 +7,7 @@ import { available, finish } from "./helpers.mts";
 
 const { pool, query, ready } = await import("../lib/db");
 const { whereSaid } = await import("../lib/said");
+const { savedBesides } = await import("../lib/savedPlaces");
 const { forgetVocabularies, prepareNextVocabulary, prepareVocabulary, sayKnown, vocabulary } = await import("../lib/vocabulary");
 const { fetchNextWanted, forgetWanted, keyOf, sharesOf, wantWatched } = await import("../lib/wanted");
 type User = import("../lib/auth").User;
@@ -161,4 +162,20 @@ test("missing transcripts are fetched one at a time, and YouTube's slowly", { sk
   await forgetWanted();
   assert.deepEqual(await wanted(), ["youtube:fffffffffff:ja", "youtube:ggggggggggg:ja"]);
   assert.equal(keyOf(`media:${plex}:7`, "ja"), `media:${plex}:7:ja`);
+});
+
+test("saved words are found where they are, not where their letters are", { skip }, async () => {
+  const more: typeof ENTRIES = [[21, ["外す"], ["はずす"], "v5s"], [22, ["為る"], ["する"], "vs-i"], [23, ["何か"], ["なにか", "なんか"], "pn"], [24, ["居る"], ["いる"], "v1"], [25, ["要る"], ["いる"], "v5r"], [26, ["旅行"], ["りょこう"], "n vs"], [27, ["何"], ["なに", "なん"], "pn"]];
+  for (const [id, kanji, kana, pos] of more) {
+    await query("INSERT INTO dictionary_entries (id, common, data) VALUES ($1, true, $2)", [id, JSON.stringify({ kanji, kana, senses: [{ pos: pos.split(" "), notes: id > 25 ? [] : ["uk"], glosses: ["x"] }] })]);
+    for (const term of [...kanji, ...kana]) await query("INSERT INTO dictionary_terms (term, entry_id) VALUES ($1, $2)", [term, id]);
+  }
+  const key = "youtube:iiiiiiiiiii:ja", text = { youtube: "iiiiiiiiiii" };
+  await query("INSERT INTO transcripts (media_key, language, automatic, lines) VALUES ($1, 'ja', false, $2)", [key, lines("旅行も外していいよ", "何をしてるの", "猫がいるよ", "それはいらない", "あの、何かある？")]);
+  const listed = Object.fromEntries((await vocabulary(ben, text))!.map((w) => [w.id, w.spots]));
+  assert.deepEqual([listed[21], listed[22], listed[24], listed[25], listed[23]], [[0, 3, 3], [1, 2, 3], [2, 2, 2], [3, 3, 4], undefined]);
+  await save(ben, "ja", "何か", "なにか、なんか", "");
+  await save(ben, "ja", "為る", "する", "");
+  assert.deepEqual(await savedBesides(ben, text), [{ id: 23, word: "何か", spots: [4, 3, 2] }], "する is in the list already, and not in 外して");
+  assert.equal(await savedBesides(ben, { youtube: "zzzzzzzzzzz" }), null);
 });

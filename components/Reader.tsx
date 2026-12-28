@@ -240,7 +240,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   /** Whether looking something up is what stopped the video, so closing starts it again. */
   const interrupted = useRef(false);
   const { canLookUp, picked, pick, close, isOpen, matched, looking, word, error: saveError, marker, segmenter, saveFromList, isSaved, marks } = useLookup({
-    lines, language, cite, rubies: furigana.rubies, frame, closeButton: full ? ".screen-lookup-close" : ".sheet-close",
+    lines, language, cite, rubies: furigana.rubies, words: vocabulary.words, address: wordsOf, frame, closeButton: full ? ".screen-lookup-close" : ".sheet-close",
     // Only Japanese runs words together with no space between, so only there can one run across lines.
     across: automatic && language === "ja",
     heardAt: heard && ((from, to) => ({ ...heard, ...whenSaid(lines!, from, to, language) })),

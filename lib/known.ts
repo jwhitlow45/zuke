@@ -14,6 +14,8 @@ export type KnownWord = {
   kana: boolean;
   /** Parts of speech, which say how a Japanese word can change. */
   pos: string[];
+  /** Its numbers in the Japanese dictionary, the same however it is written. Other languages have none. */
+  entries: number[];
   /** Other spellings, as `lookupKey` writes them. Japanese has rules for those instead. */
   forms: string[];
   /** The videos it was saved from, as `videoOf` names them. */
@@ -60,26 +62,69 @@ export function splitWords(text: string, language: string, segmenter: Intl.Segme
 /** Splits a line further where a saved word begins or ends, and says which pieces belong to one. */
 export type Marker = (line: string, parts: Part[]) => (Part & { saved?: boolean })[];
 
+type Range = [from: number, to: number];
+
+function cutAt(line: string, parts: Part[], ranges: Range[]): ReturnType<Marker> {
+  if (ranges.length === 0) return parts;
+  return parts.flatMap((p) => {
+    const end = p.index + p.text.length;
+    const cuts = [p.index, ...[...new Set(ranges.flat())].filter((at) => at > p.index && at < end).sort((a, b) => a - b), end];
+    return cuts.slice(1).map((to, i) => ({ text: line.slice(cuts[i], to), index: cuts[i]!, isWord: p.isWord, saved: ranges.some((r) => cuts[i]! >= r[0] && to <= r[1]) }));
+  });
+}
+
+/** For every language but Japanese, whose words do not show where they begin. */
 export function markerFor(words: KnownWord[], language: string): Marker {
-  const rangeAt = language === "ja" ? japanese(words) : others(words, language);
+  const rangeAt = others(words, language);
   return (line, parts) => {
-    const ranges: [from: number, to: number][] = [];
+    const ranges: Range[] = [];
     const ends = new Set(parts.map((p) => p.index + p.text.length));
     for (const part of parts) {
       if (!part.isWord || part.index < (ranges.at(-1)?.[1] ?? 0)) continue;
       const range = rangeAt(line, part.index, ends);
       if (range) ranges.push(range);
     }
-    if (ranges.length === 0) return parts;
-    return parts.flatMap((p) => {
-      const end = p.index + p.text.length;
-      const cuts = [p.index, ...ranges.flat().filter((at) => at > p.index && at < end), end];
-      return cuts.slice(1).map((to, i) => ({ text: line.slice(cuts[i], to), index: cuts[i]!, isWord: p.isWord, saved: ranges.some((r) => cuts[i]! >= r[0] && to <= r[1]) }));
-    });
+    return cutAt(line, parts, ranges);
   };
 }
 
-type RangeAt = (line: string, start: number, ends: Set<number>) => [from: number, to: number] | null;
+/** A word of a Japanese text by its number in the dictionary, and `line`, `from`, and `length` for each time it is said, one after another. */
+export type Placed = { id: number; word: string; spots: number[] };
+
+/**
+ * For Japanese, from where the dictionary found each word of the text. The
+ * letters alone would take the して of 外して for する, and the した of でした.
+ */
+export function markerIn(words: KnownWord[], lines: { text: string }[], placed: Placed[]): Marker {
+  const ids = new Set(words.flatMap((w) => w.entries));
+  const nouns = new Set(words.filter((w) => !writtenInKana(w.word) && !w.pos.some((p) => CHANGES.test(p))).map((w) => w.word));
+  const byText = new Map<string, Range[]>();
+  for (const { id, word, spots } of placed) {
+    const part = ids.has(id) ? "" : partOf(word, nouns);
+    if (part === null) continue;
+    for (let i = 0; i < spots.length; i += 3) {
+      const text = lines[spots[i]!]?.text, from = spots[i + 1]!, to = from + spots[i + 2]!;
+      const at = text?.slice(from, to).indexOf(part) ?? -1;
+      if (at >= 0) byText.set(text!, [...(byText.get(text!) ?? []), part ? [from + at, from + at + part.length] : [from, to]]);
+    }
+  }
+  return (line, parts) => cutAt(line, parts, byText.get(line) ?? []);
+}
+
+const CHANGES = /^(v[1-5kz]|vs-|adj-i)/;
+
+/** The saved noun that a longer word is made with: 動物 in 動物園, 本当 in 本当に. Not the 話 of 話す, which is a verb, nor the 人 of 人間, which is read another way. */
+function partOf(word: string, nouns: Set<string>): string | null {
+  for (let length = word.length - 1; length > 0; length--) {
+    for (let at = 0; at + length <= word.length; at++) {
+      const part = word.slice(at, at + length), rest = word.slice(0, at) + word.slice(at + length);
+      if (nouns.has(part) && (rest === "に" || (length > 1 && !/\p{Script=Hiragana}/u.test(rest)))) return part;
+    }
+  }
+  return null;
+}
+
+type RangeAt = (line: string, start: number, ends: Set<number>) => Range | null;
 
 const LONGEST = 16;
 /** Shorter readings are also particles and endings: 歯 and 葉 are read は. */
@@ -105,7 +150,8 @@ export function mayHold(words: KnownWord[], language: string): (line: string) =>
   };
 }
 
-function japanese(words: KnownWord[]): RangeAt {
+/** Where one of these words may be written in a Japanese line, going by its letters. Whether it is that word, only the dictionary can tell. */
+export function japaneseAt(words: KnownWord[]): RangeAt {
   const bySpelling = new Map<string, KnownWord[]>();
   for (const w of words) for (const spelling of spellingsOf(w)) bySpelling.set(spelling, [...(bySpelling.get(spelling) ?? []), w]);
   const byFirst = Map.groupBy([...bySpelling.keys()].flatMap(stems), (stem) => stem[0]!);
@@ -117,8 +163,8 @@ function japanese(words: KnownWord[]): RangeAt {
     while (length < text.length && isJapanese(text[length]!)) length++;
     for (; length > 0; length--) {
       const piece = text.slice(0, length);
-      // Browsers split 高かったね into 高か, っ, and たね, so a word may also end in the middle of a piece when kanji
-      // vouch for it: 勉強 is in 勉強中, but 人 is not in 人間, はし is not in はしる, and 飲む is not in 飲み物.
+      // A word may also end in the middle of a piece when kanji vouch for it: 勉強 is in 勉強中, but 人 is not in
+      // 人間, はし is not in はしる, and 飲む is not in 飲み物.
       const whole = ends.has(start + length);
       if (!whole && (length === 1 || writtenInKana(piece))) continue;
       const forms = deinflect(piece).filter((c) => bySpelling.get(c.term)?.some((w) => classMatches(c.class, w.pos)));

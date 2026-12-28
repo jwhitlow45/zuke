@@ -14,7 +14,7 @@ import type { Line } from "./transcripts";
  */
 
 /** Goes up when the words of a transcript would come out differently. */
-const VERSION = 5;
+const VERSION = 6;
 
 /** `line`, `from`, and `length`, for each time it is said, one after another. */
 type Spots = number[];
@@ -47,7 +47,8 @@ type Word = Omit<Said, "spots">;
 /** What a word turned out to be where it came up first. Asking again each time would take several times as long. */
 type Met = Map<string, { word: Word; matched: string; within: boolean }[]>;
 
-const keyOf = (head: Token) => `${head.base === "*" ? head.surface : head.base}/${head.pos}/${head.detail}`;
+/** The way it conjugates tells いる, to be, from いる, to need. */
+const keyOf = (head: Token) => `${head.base === "*" ? head.surface : head.base}/${head.pos}/${head.detail}/${head.type}`;
 
 /** How many words are looked up side by side, and lines read in one go. Few enough that whoever else is waiting gets a turn after a few hundredths of a second. */
 const AT_ONCE = 16, LINES_AT_ONCE = 30;
@@ -186,16 +187,23 @@ const KNOWN = `COALESCE(
 
 export type VocabularyWord = Said & { known: boolean };
 
-/** The words of one video, or null when it has no transcript yet. Those of a chapter are null until the worker has listed them, since a long one takes a few seconds. */
-export async function vocabulary(userId: string, video: { youtube: string } | { song: string } | { connection: string; item: string } | { book: string; chapter: number }): Promise<VocabularyWord[] | null> {
+export type Text = { youtube: string } | { song: string } | { connection: string; item: string } | { book: string; chapter: number };
+
+/** What a text is kept as, once its words are listed. Null when it has no transcript yet. A chapter has to wait for the worker, since a long one takes a few seconds. */
+export async function listedText(userId: string, video: Text): Promise<string | null> {
   // Whoever cannot open the server cannot see what is on it either.
   if ("connection" in video) await openLibrary(userId, video.connection);
   if ("book" in video && !(await one("SELECT 1 FROM books WHERE id::text = $1 AND user_id = $2 AND language = 'ja'", [video.book, userId]))) return null;
   const key = "youtube" in video ? `youtube:${video.youtube}:ja` : "song" in video ? `spotify:${video.song}:ja` : "book" in video ? chapterKey(video.book, video.chapter) : transcriptKey(video.connection, video.item, "ja");
   if (!(await dictionaryReady("ja"))) return null;
   if (!("book" in video)) await prepareVocabulary(key);
-  if (!(await isMade(key))) return null;
-  return query<VocabularyWord>(`SELECT w.entry_id AS id, w.word, w.reading, w.meaning, w.spots, ${KNOWN} AS known FROM vocabulary_words w WHERE w.media_key = $2 ORDER BY cardinality(w.spots) DESC, w.spots[1], w.spots[2]`, [userId, key]);
+  return (await isMade(key)) ? key : null;
+}
+
+/** The words of one video or chapter. */
+export async function vocabulary(userId: string, text: Text): Promise<VocabularyWord[] | null> {
+  const key = await listedText(userId, text);
+  return key === null ? null : query<VocabularyWord>(`SELECT w.entry_id AS id, w.word, w.reading, w.meaning, w.spots, ${KNOWN} AS known FROM vocabulary_words w WHERE w.media_key = $2 ORDER BY cardinality(w.spots) DESC, w.spots[1], w.spots[2]`, [userId, key]);
 }
 
 /**

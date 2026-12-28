@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import type { Lookup, LookupResult, Name } from "@/lib/dictionary";
 import type { Ruby } from "@/lib/ruby";
-import { markerFor, sameWord, splitWords, videoOf, writtenInKana, type KnownWord, type Marker, type Part } from "@/lib/known";
+import { markerFor, markerIn, sameWord, splitWords, videoOf, writtenInKana, type KnownWord, type Marker, type Part, type Placed } from "@/lib/known";
 import { hasDictionary } from "@/lib/languages";
 import { cut, matchedRange } from "@/lib/matched";
 import { cardMeaning } from "@/lib/senses";
@@ -113,8 +113,23 @@ export function Words({ parts, rubies, picked, matched, veiled = false, inList =
 /** What a saved word remembers about where it came from. */
 export type Source = { title: string; url: string | null; image_url: string | null };
 
+/** Where saved words are that the list of a text's words leaves out, such as 何か. Asked for again when another word is saved. */
+function useSavedBesides(address: string | undefined, listed: Placed[] | null, known: KnownWord[]): Placed[] {
+  const [places, setPlaces] = useState<Placed[]>([]);
+  const ready = listed !== null, saved = useMemo(() => known.flatMap((k) => k.entries).sort((a, b) => a - b).join(), [known]);
+  useEffect(() => setPlaces([]), [address, ready]);
+  useEffect(() => {
+    if (!address || !ready || !saved) return;
+    let gone = false;
+    // Only decoration depends on it, so a failure is not worth a message.
+    api<{ places: Placed[] | null }>(`vocabulary/saved?${address}`).then((r) => { if (!gone) setPlaces(r.places ?? []); }, () => {});
+    return () => { gone = true; };
+  }, [address, ready, saved]);
+  return places;
+}
+
 /** The word that is open, and everything that can be done with it. */
-export function useLookup<L extends { text: string }>({ lines, language, across = false, cite, heardAt, sentenceIn, rubies, frame, closeButton = ".sheet-close", onOpen, onClose }: {
+export function useLookup<L extends { text: string }>({ lines, language, across = false, cite, heardAt, sentenceIn, rubies, words: listed = null, address, frame, closeButton = ".sheet-close", onOpen, onClose }: {
   lines: L[] | null | undefined; language: string;
   /** Whether a word can begin on one line and end on the next. */
   across?: boolean;
@@ -125,6 +140,8 @@ export function useLookup<L extends { text: string }>({ lines, language, across 
   sentenceIn?: (text: string, from: number, to: number) => string;
   /** The kana above each line, which a name in the sheet has to be read by as well. */
   rubies?: (Ruby[] | undefined)[] | null;
+  /** The words of a Japanese text, and the address the server lists them at. Saved ones are highlighted once it has. */
+  words?: Placed[] | null; address?: string;
   /** Holds what opens, for a word opened with a key to move focus there. */
   frame: RefObject<HTMLElement | null>; closeButton?: string;
   /** `already` when another word was open. */
@@ -137,7 +154,12 @@ export function useLookup<L extends { text: string }>({ lines, language, across 
   const thisSource = useMemo(() => (lines?.[0] ? videoOf(cite(lines[0], 0).url) : null), [lines, cite]);
   const { known, change: changeKnown, load: loadKnown, marked, marking, mark } = useKnownWords(language, thisSource);
   const decks = useWordDecks(language, canLookUp);
-  const marker = useMemo(() => (marking !== "off" && marked.length ? markerFor(marked, language) : null), [marking, marked, language]);
+  const besides = useSavedBesides(address, listed, known);
+  const marker = useMemo(() => {
+    if (marking === "off" || !marked.length) return null;
+    if (language !== "ja") return markerFor(marked, language);
+    return lines && listed ? markerIn(marked, lines, [...listed, ...besides]) : null;
+  }, [marking, marked, language, lines, listed, besides]);
   const segmenter = useMemo(() => (typeof Intl.Segmenter === "function" ? new Intl.Segmenter(language, { granularity: "word" }) : null), [language]);
   const heard = useRef({ onOpen, onClose });
   heard.current = { onOpen, onClose };
@@ -231,7 +253,7 @@ export function useLookup<L extends { text: string }>({ lines, language, across 
       const heard_at = heardAt?.(at.line - Number(beganBefore), at.line + Number(after !== ""));
       const meaning = cardMeaning(r.senses);
       const { id, audio } = await api<{ id: string; audio: boolean }>("words", { body: { language, word: r.word, reading: r.reading, meaning, sentence, matched: r.matched, ...cite(line, at.line), heard_at, deck: decks.deck } });
-      changeKnown((all) => [...all, { ids: [id], word: r.word, reading: r.reading, kana: writtenInKana(r.matched), pos: r.senses.flatMap((s) => s.pos), forms: [], videos: thisSource ? [thisSource] : [], audio: audio ? decks.audio : null }]);
+      changeKnown((all) => [...all, { ids: [id], word: r.word, reading: r.reading, kana: writtenInKana(r.matched), pos: r.senses.flatMap((s) => s.pos), entries: language === "ja" ? [r.id] : [], forms: [], videos: thisSource ? [thisSource] : [], audio: audio ? decks.audio : null }]);
       // The rules for Japanese are here already. For the rest, only the server knows the other forms of a word.
       if (language !== "ja") loadKnown();
     } catch (err) {

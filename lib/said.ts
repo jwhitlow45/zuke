@@ -2,6 +2,7 @@ import { chapterName, isIn, placeOfLine, rangesIn, sentenceAround, type BookLine
 import { one, query } from "./db";
 import { tokenize, units } from "./japaneseWords";
 import { markerFor, mayHold, splitWords } from "./known";
+import { placesBesides } from "./savedPlaces";
 import { isTimed } from "./subtitles";
 import type { Line } from "./transcripts";
 import { TEXTS } from "./vocabulary";
@@ -43,21 +44,26 @@ async function read(userId: string, language: string, wordId: string): Promise<F
   const words = await knownWords(userId, language, wordId);
   if (words.length === 0) return [];
   const mark = markerFor(words, language), possible = mayHold(words, language), segmenter = new Intl.Segmenter(language, { granularity: "word" });
+  /** Where the word is in these lines, once for each line. */
+  const spotsIn = async (lines: Found["lines"]): Promise<number[][]> => {
+    if (language === "ja") {
+      const spots = (await placesBesides(words, lines, [])).flatMap((p) => Array.from({ length: p.spots.length / 3 }, (_, i) => p.spots.slice(i * 3, i * 3 + 3)));
+      return [...new Map(spots.sort((a, b) => b[0]! - a[0]! || b[1]! - a[1]!).map((s) => [s[0], s])).values()].reverse();
+    }
+    return [...lines.entries()].flatMap(([i, line]) => {
+      const saved = possible(line.text) ? mark(line.text, splitWords(line.text, language, segmenter)).filter((p) => p.saved) : [];
+      if (!saved.length) return [];
+      const from = saved[0]!.index, end = saved.find((p, n) => saved[n + 1]?.index !== p.index + p.text.length)!;
+      return [[i, from, end.index + end.text.length - from]];
+    });
+  };
   const rows = await query<Omit<Found, "spots">>(`SELECT v.media_key, v.title, v.series, t.shift, t.read::text AS read, t.lines FROM (${TEXTS_OF}) v JOIN ${TEXTS} t ON t.media_key = v.media_key ORDER BY v.occurred_at DESC LIMIT ${READ}`, [userId, language]);
   const found: Found[] = [];
   for (const row of rows) {
     // Whoever else is waiting gets a turn after each video.
     await new Promise(setImmediate);
-    const spots: number[] = [], lines: Found["lines"] = [];
-    for (const [i, line] of row.lines.entries()) {
-      if (!possible(line.text)) continue;
-      const saved = mark(line.text, splitWords(line.text, language, segmenter)).filter((p) => p.saved);
-      if (!saved.length) continue;
-      const from = saved[0]!.index, end = saved.find((p, n) => saved[n + 1]?.index !== p.index + p.text.length)!;
-      spots.push(i, from, end.index + end.text.length - from);
-      lines.push(line);
-    }
-    if (spots.length && found.push({ ...row, spots, lines }) === VIDEOS) break;
+    const spots = await spotsIn(row.lines);
+    if (spots.length && found.push({ ...row, spots: spots.flat(), lines: spots.map(([i]) => row.lines[i!]!) }) === VIDEOS) break;
   }
   return found;
 }

@@ -22,27 +22,28 @@ const ASK_AGAIN = 8000;
 
 /** `video` is how the server finds it, as the address of its transcript has it. */
 export function useVocabulary(video: string | undefined, lines: Pick<Line, "text">[] | null | undefined, comesLater = false) {
-  const [words, setWords] = useState<VocabularyWord[] | null>(null);
+  const [listed, setListed] = useState<{ of: string; words: VocabularyWord[] | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Another file has other words. The same lines at other times have not.
-  const said = useMemo(() => (lines?.length ? lines.map((l) => l.text).join("\n") : null), [lines]);
+  const text = useMemo(() => (video && lines?.length ? [video, ...lines.map((l) => l.text)].join("\n") : null), [video, lines]);
+  // Never those of the text before, whose places mean nothing in this one.
+  const words = listed && listed.of === text ? listed.words : null;
   useEffect(() => {
-    setWords(null);
-    if (!video || !said) return;
+    if (!text) return;
     let gone = false, again: ReturnType<typeof setTimeout> | undefined;
     // The video plays and its lines can be read without this, so nothing is said when it fails.
     const ask = () => void api<{ words: VocabularyWord[] | null }>(`vocabulary?${video}`).then((r) => {
       if (gone) return;
-      setWords(r.words);
+      setListed({ of: text, words: r.words });
       if (!r.words && comesLater) again = setTimeout(ask, ASK_AGAIN);
     }, () => {});
     ask();
     return () => { gone = true; clearTimeout(again); };
-  }, [video, said, comesLater]);
+  }, [video, text, comesLater]);
 
   /** Shown at once, and put back if the server did not take it. */
   const say = useCallback(async (id: number, known: boolean) => {
-    const set = (to: boolean) => setWords((all) => all && all.map((w) => (w.id === id ? { ...w, known: to } : w)));
+    const set = (to: boolean) => setListed((all) => all && { ...all, words: all.words && all.words.map((w) => (w.id === id ? { ...w, known: to } : w)) });
     setError(null);
     set(known);
     try {

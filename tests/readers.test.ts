@@ -10,7 +10,7 @@ import { isTimezone, dayStart, localDay, readDate, wallClock, zonedTime } from "
 import { chooseTrack, readJson3 } from "../lib/transcripts";
 import { isoDurationSeconds, readPlayerResponse, youtubeIds } from "../lib/youtube";
 import { pageForLink, startSeconds } from "../lib/youtubeIds";
-import { markerFor, mayHold, sameWord, videoOf, type KnownWord } from "../lib/known";
+import { japaneseAt, markerFor, markerIn, mayHold, sameWord, videoOf, type KnownWord } from "../lib/known";
 import { soundOnly } from "../lib/soundOnly";
 import { steady } from "../lib/steady";
 
@@ -265,29 +265,49 @@ describe("saved words in a transcript", () => {
     assert.equal(videoOf("https://zuke.example.com/watch?c=plex&id=42&t=9"), videoOf("http://localhost:3939/watch?c=plex&id=42"));
     for (const other of ["https://example.com/a", "https://www.youtube.com/playlist?list=PL0123456789", "not a link", null]) assert.equal(videoOf(other), null);
   });
-  const saved = (word: string, reading: string | null, pos: string, more: Partial<KnownWord> = {}): KnownWord => ({ ids: ["1"], word, reading, kana: false, pos: pos.split(" "), forms: [], videos: [], ...more });
-  const mark = (line: string, words: KnownWord[], language = "ja") => {
-    const parts = [...new Intl.Segmenter(language, { granularity: "word" }).segment(line)].map((s) => ({ text: s.segment, index: s.index, isWord: Boolean(s.isWordLike) }));
-    const marked = markerFor(words, language)(line, parts);
+  const saved = (word: string, reading: string | null, pos: string, more: Partial<KnownWord> = {}): KnownWord => ({ ids: ["1"], word, reading, kana: false, pos: pos.split(" "), entries: [], forms: [], videos: [], ...more });
+  const split = (line: string, language: string) => [...new Intl.Segmenter(language, { granularity: "word" }).segment(line)].map((s) => ({ text: s.segment, index: s.index, isWord: Boolean(s.isWordLike) }));
+  const shown = (line: string, marked: ReturnType<ReturnType<typeof markerFor>>) => {
     assert.equal(marked.map((p) => p.text).join(""), line);
-    if (marked.some((p) => p.saved)) assert.ok(mayHold(words, language)(line), "a line with the word in it is never passed over");
     return marked.map((p) => (p.saved ? `[${p.text}]` : p.text)).join("").replaceAll("][", "");
+  };
+  const mark = (line: string, words: KnownWord[], language: string) => {
+    const marked = markerFor(words, language)(line, split(line, language));
+    if (marked.some((p) => p.saved)) assert.ok(mayHold(words, language)(line), "a line with the word in it is never passed over");
+    return shown(line, marked);
+  };
+  /** Where a Japanese line has the letters of one of these words. */
+  const written = (line: string, words: KnownWord[]) => {
+    const parts = split(line, "ja"), ends = new Set(parts.map((p) => p.index + p.text.length)), find = japaneseAt(words);
+    const spots = parts.flatMap((p) => { const range = p.isWord && find(line, p.index, ends); return range ? [0, range[0], range[1] - range[0]] : []; });
+    if (spots.length) assert.ok(mayHold(words, "ja")(line), "a line with the word in it is never passed over");
+    return shown(line, markerIn([saved("x", null, "n", { entries: [1] })], [{ text: line }], [{ id: 1, word: "x", spots }])(line, parts));
   };
 
   it("finds a Japanese word in the forms it takes", () => {
     const words = [saved("食べる", "たべる", "v1"), saved("高い", "たかい", "adj-i"), saved("行く", "いく", "v5k-s"), saved("気をつける", "きをつける", "exp v1"), saved("勉強", "べんきょう", "n vs")];
-    for (const line of ["[食べたかった]けど、[高かった]ね", "[食べ]に来た", "[行こう]か", "車に[気をつけて]", "[勉強]中"]) assert.equal(mark(line.replace(/[[\]]/g, ""), words), line);
+    for (const line of ["[食べたかった]けど、[高かった]ね", "[食べ]に来た", "[行こう]か", "車に[気をつけて]", "[勉強]中"]) assert.equal(written(line.replace(/[[\]]/g, ""), words), line);
   });
 
   it("does not see a word inside another one", () => {
     const words = [saved("人", "ひと", "n"), saved("飲む", "のむ", "v5m"), saved("橋", "はし", "n"), saved("歯", "は", "n")];
-    for (const line of ["人間はあの[人]だ", "飲み物", "はしるのが好き", "これは"]) assert.equal(mark(line.replace(/[[\]]/g, ""), words), line);
+    for (const line of ["人間はあの[人]だ", "飲み物", "はしるのが好き", "これは"]) assert.equal(written(line.replace(/[[\]]/g, ""), words), line);
   });
 
   it("recognizes kana when the word was saved that way, or is long enough", () => {
-    assert.equal(mark("ねこがいる", [saved("猫", "ねこ", "n")]), "ねこがいる");
-    assert.equal(mark("ねこがいる", [saved("猫", "ねこ", "n", { kana: true })]), "[ねこ]がいる");
-    assert.equal(mark("シロクマさん", [saved("白熊", "しろくま", "n")]), "[シロクマ]さん");
+    assert.equal(written("ねこがいる", [saved("猫", "ねこ", "n")]), "ねこがいる");
+    assert.equal(written("ねこがいる", [saved("猫", "ねこ", "n", { kana: true })]), "[ねこ]がいる");
+    assert.equal(written("シロクマさん", [saved("白熊", "しろくま", "n")]), "[シロクマ]さん");
+  });
+
+  it("highlights a Japanese word only where the dictionary found it, and nouns inside longer ones", () => {
+    const words = [saved("する", null, "vs-i", { kana: true, entries: [1] }), saved("話", "はなし", "n", { entries: [2] }), saved("動物", "どうぶつ", "n", { entries: [3] }), saved("本当", "ほんとう", "n", { entries: [4] }), saved("聞く", "きく", "v5k", { entries: [5] })];
+    const lines = ["旅行も外していいよ", "仕事をしてる", "話します、話が", "動物園は本当に", "聞き取れた"].map((text) => ({ text }));
+    const marker = markerIn(words, lines, [
+      { id: 1, word: "する", spots: [1, 3, 3] }, { id: 2, word: "話", spots: [2, 5, 1] }, { id: 11, word: "外す", spots: [0, 3, 3] }, { id: 12, word: "話す", spots: [2, 0, 4] },
+      { id: 13, word: "動物園", spots: [3, 0, 3] }, { id: 14, word: "本当に", spots: [3, 4, 3] }, { id: 15, word: "聞き取る", spots: [4, 0, 5] },
+    ]);
+    assert.deepEqual(lines.map(({ text }) => shown(text, marker(text, split(text, "ja")))), ["旅行も外していいよ", "仕事を[してる]", "話します、[話]が", "[動物]園は[本当]に", "聞き取れた"]);
   });
 
   it("finds words of other languages by their listed forms", () => {
