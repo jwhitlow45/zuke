@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { escapeHtml } from "@/lib/cards";
 import { clock, plural, together } from "@/lib/format";
 import { languageName } from "@/lib/languages";
@@ -11,12 +11,12 @@ import { C } from "@/lib/theme";
 import type { DeckFilter, WordDeck, WordView } from "@/lib/words";
 import { Aloud } from "../Aloud";
 import { api } from "../api";
+import { allowSounds, cardPlayer } from "../cardSounds";
 import { Icon, ICON } from "../Icon";
 import { SaveFile } from "../SaveFile";
 import { say } from "../say";
 import { Quiet } from "../Lively";
 import { AudioButton, audioNote, MarkButton } from "../MarkButton";
-import { hush } from "../Stage";
 import { Action, Actions, OpenRow, RemoveTool, Tool } from "../Tools";
 import { Card, Notice, PageTitle, Readings, RowMark } from "../ui";
 import { Unfold } from "../Unfold";
@@ -39,25 +39,16 @@ function ankiMobile(w: WordView): string {
 
 /** Plays the sentence as it was said in the video. */
 function Listen({ word: w }: { word: WordView }) {
-  const audio = useRef<HTMLAudioElement>(null);
+  const sound = useMemo(cardPlayer, []);
   const [playing, setPlaying] = useState(false);
-  /** Starts the video in the corner again, which would otherwise talk over the sentence. */
-  const carryOn = useRef<(() => void) | null>(null);
-  const over = () => { carryOn.current?.(); carryOn.current = null; };
-  useEffect(() => over, []);
+  useEffect(() => sound.close, [sound]);
   const toggle = () => {
-    const el = audio.current!;
-    if (playing) return el.pause();
-    el.currentTime = 0;
-    void el.play().catch(() => setPlaying(false));
+    if (playing) return sound.stop();
+    allowSounds();
+    setPlaying(true);
+    void sound.play([{ url: `/api/words/${w.id}/audio`, say: null, lang: "", front: false }]).then(() => setPlaying(false));
   };
-  const label = playing ? "Stop" : "Listen to the sentence";
-  return (
-    <>
-      <Tool name={label} icon={playing ? ICON.pause : ICON.headphones} onClick={toggle} />
-      <audio ref={audio} src={`/api/words/${w.id}/audio`} preload="none" onPlay={() => { carryOn.current ??= hush(); setPlaying(true); }} onPause={() => { over(); setPlaying(false); }} />
-    </>
-  );
+  return <Tool name={playing ? "Stop" : "Listen to the sentence"} icon={playing ? ICON.pause : ICON.headphones} onClick={toggle} />;
 }
 
 /** How many lines of a video show before somebody asks for all. */

@@ -2,6 +2,7 @@
 
 import type { CardSound } from "@/lib/cardAudio";
 import { hush } from "./Stage";
+import { isApple } from "./useLockedSound";
 
 /** A tenth of a second of nothing. */
 function silence(): Blob {
@@ -16,80 +17,154 @@ function silence(): Blob {
 /** One for all cards, because Safari lets a page play by itself only what a tap has started once. That tap can be the one that opens a deck. */
 let shared: HTMLAudioElement | null = null, allowed = false;
 const player = () => (shared ??= new Audio());
+const rest = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+/** Silence before the first sound, while a phone starts its speaker. What came sooner would be cut off. */
+const LEAD_S = 0.1;
+/** What a stream still holds back when its last sound has ended. */
+const TAIL_MS = 300;
+/** A context that cannot be suspended now, such as during a call, says nothing. */
+const SUSPEND_MS = 500;
+
+let mixer: AudioContext | null = null, idle: Promise<void> | null = null;
+const getMixer = () => (mixer ??= new AudioContext());
+/**
+ * iOS puts everything an <audio> plays on the lock screen like a song, once it
+ * is longer than a second. It leaves out live streams, as long as the page has
+ * not said what plays, so in Safari sounds go through one. Web Audio by itself
+ * is left out too, but a phone set to silent does not play it.
+ */
+let stream: Stream | null = null;
+/** `ready` says from which time on sounds are heard. */
+type Stream = { out: MediaStreamAudioDestinationNode; ready: Promise<number> };
+
+function openStream() {
+  if (stream) return stream;
+  const audio = player(), context = getMixer(), out = context.createMediaStreamDestination();
+  audio.removeAttribute("src");
+  audio.srcObject = out.stream;
+  // Both right away where possible, since a tap only counts until something is waited for.
+  const started = Promise.all([audio.play(), idle ? idle.then(() => context.resume()) : context.resume()]);
+  const mine = stream = { out, ready: started.then(() => context.currentTime + LEAD_S) };
+  mine.ready.catch(() => { if (stream === mine) closeStream(); });
+  return mine;
+}
+function closeStream() {
+  if (!stream) return;
+  // Ended and not only paused, or iOS would keep the music of other apps waiting.
+  for (const track of stream.out.stream.getTracks()) track.stop();
+  stream = null;
+  player().srcObject = null;
+  idle = Promise.race([getMixer().suspend(), rest(SUSPEND_MS)]);
+}
+
+async function playStreamed(sound: AudioBuffer, signal: AbortSignal) {
+  const { out, ready } = openStream(), context = getMixer(), from = await ready;
+  if (signal.aborted) return;
+  const source = context.createBufferSource();
+  source.buffer = sound;
+  source.connect(out);
+  await new Promise<void>((done) => {
+    source.onended = signal.onabort = () => done();
+    // A call, or a locked phone: the sound would never end.
+    context.onstatechange = () => { if (context.state !== "running") done(); };
+    source.start(Math.max(from, context.currentTime));
+  });
+  source.stop();
+  source.disconnect();
+}
+
+async function playPlain(file: Blob, signal: AbortSignal) {
+  closeStream();
+  const audio = player(), url = URL.createObjectURL(file);
+  audio.src = url;
+  try {
+    const ended = new Promise<void>((done) => {
+      audio.onended = audio.onerror = () => done();
+      signal.onabort = () => { audio.pause(); done(); };
+    });
+    await audio.play();
+    await ended;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function playFile(file: Blob, signal: AbortSignal) {
+  // Safari plays some files that it cannot decode, such as the sound of a video.
+  const sound = isApple() ? await file.arrayBuffer().then((bytes) => getMixer().decodeAudioData(bytes)).catch(() => null) : null;
+  if (!signal.aborted) await (sound ? playStreamed(sound, signal) : playPlain(file, signal));
+}
+
+const speak = (text: string, lang: string) => new Promise<void>((done) => {
+  if (typeof speechSynthesis === "undefined") return done();
+  const said = new SpeechSynthesisUtterance(text);
+  said.lang = lang.replace("_", "-");
+  said.onend = said.onerror = () => done();
+  speechSynthesis.speak(said);
+});
+
+let round: AbortController | null = null;
+/** Starts the video in the corner again, which would otherwise talk over the card. */
+let carryOn: (() => void) | null = null;
+function cut() {
+  round?.abort();
+  round = null;
+  if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
+  carryOn?.();
+  carryOn = null;
+}
+function end() {
+  cut();
+  closeStream();
+}
 
 /** Called right inside a tap, before anything that has to be waited for. */
 export function allowSounds() {
   if (allowed) return;
   allowed = true;
+  const refused = () => { allowed = false; };
+  if (isApple()) return void openStream().ready.then(() => { if (!round) closeStream(); }, refused);
   const audio = player();
   audio.src = URL.createObjectURL(silence());
-  audio.play().catch(() => { allowed = false; });
+  audio.play().catch(refused);
 }
 
-/** Plays the sounds of cards one after another. */
+/** Plays sounds one after another, each time instead of what played before. */
 export function cardPlayer() {
-  const audio = player();
-  const files = new Map<string, Promise<string>>();
-  let round = 0;
-  /** Starts the video in the corner again, which would otherwise talk over the card. */
-  let carryOn: (() => void) | null = null;
-  const over = () => { carryOn?.(); carryOn = null; };
-
+  const files = new Map<string, Promise<Blob>>();
+  let mine: AbortController | null = null;
+  const stop = () => { if (mine && mine === round) end(); };
   const load = (url: string) => {
-    const known = files.get(url) ?? fetch(url).then(async (r) => { if (!r.ok) throw new Error("missing"); return URL.createObjectURL(await r.blob()); });
+    const known = files.get(url) ?? fetch(url).then((r) => { if (!r.ok) throw new Error("missing"); return r.blob(); });
     files.set(url, known);
     known.catch(() => files.delete(url));
     return known;
   };
-  const ended = (mine: number) => new Promise<void>((done) => {
-    const end = () => { audio.removeEventListener("ended", end); audio.removeEventListener("error", end); audio.removeEventListener("pause", stopped); done(); };
-    const stopped = () => { if (mine !== round || audio.ended) end(); };
-    audio.addEventListener("ended", end);
-    audio.addEventListener("error", end);
-    audio.addEventListener("pause", stopped);
-  });
-  const speak = (text: string, lang: string) => new Promise<void>((done) => {
-    if (typeof speechSynthesis === "undefined") return done();
-    const said = new SpeechSynthesisUtterance(text);
-    said.lang = lang.replace("_", "-");
-    said.onend = said.onerror = () => done();
-    speechSynthesis.speak(said);
-  });
-  const stop = () => {
-    round++;
-    audio.pause();
-    if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
-    over();
-  };
 
   return {
     ready(sounds: CardSound[]) { for (const s of sounds) if (s.url) load(s.url).catch(() => {}); },
+    /** Until the last one has ended, or something else plays. */
     async play(sounds: CardSound[]) {
-      stop();
-      if (!sounds.length) return;
-      const mine = round;
-      carryOn ??= hush();
+      cut();
+      if (!sounds.length) return closeStream();
+      const { signal } = (round = mine = new AbortController());
+      carryOn = hush();
       for (const s of sounds) {
         try {
           if (s.say) await speak(s.say, s.lang);
-          else if (s.url) {
-            const file = await load(s.url);
-            if (mine !== round) return;
-            audio.src = file;
-            await audio.play();
-            await ended(mine);
-          }
+          else if (s.url) await playFile(await load(s.url), signal);
         } catch {
           // One file that is missing, or that this browser cannot play. The others still can be.
         }
-        if (mine !== round) return;
+        if (signal.aborted) return;
       }
-      over();
+      if (stream) await rest(TAIL_MS);
+      stop();
     },
     stop,
     close() {
       stop();
-      for (const file of files.values()) file.then(URL.revokeObjectURL, () => {});
       files.clear();
     },
   };
