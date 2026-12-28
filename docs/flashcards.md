@@ -12,7 +12,7 @@ Zuke sends the words you save to Anki, jpdb, or Mochi, and shows the cards of An
 
 Once Anki, jpdb, WaniKani, or Mochi is connected, the Library page has a link to Flashcards, which lists every deck and what is due in it. The app a card is from decides which one comes next and when it returns. Zuke shows the card as its deck designed it, passes the answer on, and stores neither.
 
-- **Anki** needs the add-on that comes with Zuke, so this works with [Anki on a server](#anki-without-a-computer). Undo goes back to the last sync. Scripts in card templates do not run, answers are not typed in, and nothing loads from other websites.
+- **Anki** needs the add-on that comes with Zuke, so this works with [Anki on a server](#anki-without-a-computer). Undo, or a swipe to the right on a card, goes back to the last sync. Scripts in card templates do not run, answers are not typed in, and nothing loads from other websites.
 - **WaniKani** has its reviews and lessons here, and its Extra Study: recent lessons, recent mistakes, and burned items. That needs an API token that may create reviews and start assignments. An answer cannot be taken back.
 - **jpdb** has its reviews here, for words, and new words in the order of their deck. Its kanji cards stay on jpdb, because its API leaves them out. An answer cannot be taken back.
 - **Mochi** offers no way for another app to answer a card. Zuke shows what is due and links to Mochi.

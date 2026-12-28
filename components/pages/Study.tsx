@@ -32,6 +32,7 @@ import { LettersIcon, TextSize } from "../TranscriptOptions";
 import { Card, Notice } from "../ui";
 import { Unfold } from "../Unfold";
 import { useCardSize } from "../useCardSize";
+import { useSwipeRight } from "../useSwipeRight";
 
 /** The second tap of a double tap on "Show answer" would land on an answer that nobody has read. */
 const TOO_SOON = 300;
@@ -270,8 +271,10 @@ export function Study({ connection, deck }: { connection: string; deck: string }
     if (next.counted) past.current.push({ card: card.id, ms: milliseconds, counted: next.taken });
     setDone((d) => ({ cards: d.cards + (next.counted ? 1 : 0), ms: d.ms + next.taken }));
   }, [card, side, known, clock, step]);
-  const undo = useCallback(async () => {
+  const undo = useCallback(async (bySwipe = false) => {
     if (!turn?.undo || working.current) return;
+    // A finger brings it in from where the finger came.
+    if (bySwipe) went.current = "again";
     const last = past.current.at(-1);
     // The app forgets how long the answer took, so the card goes on from there.
     if (last) unfinished = { card: last.card, stamp: null, ms: last.ms };
@@ -279,6 +282,9 @@ export function Study({ connection, deck }: { connection: string; deck: string }
     past.current.pop();
     setDone((d) => ({ cards: Math.max(0, d.cards - 1), ms: Math.max(0, d.ms - (last?.counted ?? 0)) }));
   }, [turn, step]);
+  const hint = useRef<HTMLSpanElement>(null);
+  const takeBack = useCallback(() => undo(true), [undo]);
+  useSwipeRight(box, hint, card !== null, turn?.undo ? takeBack : null);
   /** What a choice made here is for: all that is studied. A session is put together from other decks, so there it is the deck of this card. */
   const own = turn && card ? (turn.more === "session" ? card.deck : turn.name) : "";
   const choose = async (what: "play" | "kana", when: Play | Kana) => {
@@ -376,6 +382,7 @@ export function Study({ connection, deck }: { connection: string; deck: string }
       {!turn ? !error && <Soon><Filling label="Getting the cards" /></Soon> : card ? (
         <>
           <div className="study-pile" data-more={left > 1 || undefined}>
+            <span ref={hint} className="study-undo" aria-hidden><Icon d={ICON.undo} size={22} /></span>
             <section ref={box} className="study-card" tabIndex={-1} aria-label={side === "front" ? "Question" : "Answer"} data-side={side}>
               <CardFace card={card} side={side} accent={accents[card.id] ?? null} readings={card.kana === "shown" ? readings[card.id] ?? null : null} bared={bared} size={size} file={file} segmenter={segmenter} match={match} onDrawn={setDrawn} onPlay={(s) => { allowSounds(); void player.current?.play(s); }} onShow={show} onBare={() => setBare(seat)} onWord={(line, index) => { if (canLookUp && card.language) pick(line, index); }} />
             </section>

@@ -1307,6 +1307,9 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 .study-pile { position: relative; flex: 1 1 0; min-height: 0; margin-bottom: 5px; }
 /* The next card shows from under this one. */
 .study-pile[data-more]::before { content: ""; position: absolute; inset: 20px 9px -6px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
+/* Behind the card, which a finger pulls to the right to take the last answer back. */
+.study-undo { position: absolute; top: calc(50% - 21px); left: 16px; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; color: var(--muted); opacity: 0; transition: background .15s, color .15s, scale .22s var(--spring); }
+.study-undo[data-far] { background: var(--accent-wash); color: var(--accent); scale: 1.12; }
 /* Contained, or a card could place something over the rest of the page. */
 .study-card { position: absolute; inset: 0; contain: layout paint; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); outline: none; }
 .study-card[data-side="front"] { cursor: pointer; }
