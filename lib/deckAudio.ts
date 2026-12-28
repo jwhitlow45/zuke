@@ -1,7 +1,9 @@
 import { loadConnection } from "./connections";
 import { query, transaction } from "./db";
-import { isPitch, pitchIn, pitchMap } from "./deckPitch";
-import { isPlay, playMap, playOf, playsWhen } from "./deckPlay";
+import { isAccentCards, accentsIn, accentMap } from "./deckAccents";
+import { choiceMap, choiceOf } from "./deckChoices";
+import { KANA } from "./deckKana";
+import { PLAYS } from "./deckPlay";
 import { InvalidInput } from "./entries";
 import { SOURCES } from "./sources";
 import { NESTED } from "./sources/catalog";
@@ -49,35 +51,39 @@ export async function setDeckAudio(actor: Actor, id: string, input: { deck?: unk
   });
 }
 
+type When = { deck?: unknown; when?: unknown; inside?: unknown };
+
 /**
- * When the cards of a deck play their audio in Zuke. Without a choice, it
- * follows the deck around it. `inside` is for whoever studies the deck with all
- * that is in it: the decks inside have no choice of their own after that.
+ * When the cards of a deck do something in Zuke. Without a choice, it follows
+ * the deck around it. `inside` is for whoever studies the deck with all that is
+ * in it: the decks inside have no choice of their own after that.
  */
-export async function setDeckPlay(actor: Actor, id: string, input: { deck?: unknown; when?: unknown; inside?: unknown }): Promise<void> {
+async function setWhen(actor: Actor, id: string, input: When, key: "play" | "kana", among: readonly string[], problem: string): Promise<void> {
   const connection = await loadConnection(actor, id), { deck, when } = input;
-  if (connection.type !== "anki") throw new InvalidInput("The cards of this app play no audio in\u00a0Zuke.");
-  if (when !== null && !isPlay(when)) throw new InvalidInput("Choose when to play the audio.");
+  if (connection.type !== "anki" || (when !== null && !among.includes(when as string))) throw new InvalidInput(problem);
   if (typeof deck !== "string" || !(await SOURCES.anki!.decks!.list(connection)).some((d) => d.id === deck)) throw new InvalidInput("That deck is no longer there.");
-  const plays = playMap(connection.config), dropped = [deck, ...(input.inside === true ? Object.keys(plays).filter((d) => isInside(d, deck)) : [])];
-  const others = Object.fromEntries(Object.entries(plays).filter(([d]) => !dropped.includes(d)));
+  const choices = choiceMap(connection.config[key], among), dropped = [deck, ...(input.inside === true ? Object.keys(choices).filter((d) => isInside(d, deck)) : [])];
+  const others = Object.fromEntries(Object.entries(choices).filter(([d]) => !dropped.includes(d)));
   // Nothing to keep where it would be the same anyway.
-  const follows = when === null || (input.inside === true && playsWhen(playOf({ id: deck }, others)) === when);
+  const follows = when === null || (input.inside === true && (choiceOf({ id: deck }, others).around?.when ?? "usual") === when);
   await query(
-    "UPDATE connections SET config = config || jsonb_build_object('play', (COALESCE(config->'play', '{}') - $2::text[]) || $3::jsonb) WHERE id = $1",
-    [connection.id, dropped, JSON.stringify(follows ? {} : { [deck]: when })],
+    "UPDATE connections SET config = config || jsonb_build_object($4::text, (COALESCE(config->$4::text, '{}') - $2::text[]) || $3::jsonb) WHERE id = $1",
+    [connection.id, dropped, JSON.stringify(follows ? {} : { [deck]: when }), key],
   );
 }
 
-/** Which cards of a deck show the pitch accent of their word in Zuke, together with everything inside it. */
-export async function setDeckPitch(actor: Actor, id: string, input: { deck?: unknown; cards?: unknown }): Promise<void> {
+export const setDeckPlay = (actor: Actor, id: string, input: When) => setWhen(actor, id, input, "play", PLAYS, "Choose when to play the audio of an Anki\u00a0deck.");
+export const setDeckKana = (actor: Actor, id: string, input: When) => setWhen(actor, id, input, "kana", KANA, "Choose when an Anki deck shows\u00a0kana.");
+
+/** Which cards of a deck show how their word is said in Zuke, together with everything inside it. */
+export async function setDeckAccents(actor: Actor, id: string, input: { deck?: unknown; cards?: unknown }): Promise<void> {
   const connection = await loadConnection(actor, id), { deck, cards } = input;
-  if (connection.type !== "anki") throw new InvalidInput("The cards of this app show no pitch accent in\u00a0Zuke.");
-  if (!isPitch(cards)) throw new InvalidInput("Choose which cards show the pitch accent.");
+  if (connection.type !== "anki") throw new InvalidInput("The cards of this app show no accents in\u00a0Zuke.");
+  if (!isAccentCards(cards)) throw new InvalidInput("Choose which cards show the\u00a0accent.");
   if (typeof deck !== "string" || !(await SOURCES.anki!.decks!.list(connection)).some((d) => d.id === deck)) throw new InvalidInput("That deck is no longer there.");
-  const pitches = pitchMap(connection.config), dropped = [deck, ...Object.keys(pitches).filter((d) => isInside(d, deck))];
+  const pitches = accentMap(connection.config), dropped = [deck, ...Object.keys(pitches).filter((d) => isInside(d, deck))];
   // Nothing to keep where it would be the same anyway.
-  const follows = pitchIn({ id: deck }, Object.fromEntries(Object.entries(pitches).filter(([d]) => !dropped.includes(d)))) === cards;
+  const follows = accentsIn({ id: deck }, Object.fromEntries(Object.entries(pitches).filter(([d]) => !dropped.includes(d)))) === cards;
   await query(
     "UPDATE connections SET config = config || jsonb_build_object('pitch', (COALESCE(config->'pitch', '{}') - $2::text[]) || $3::jsonb) WHERE id = $1",
     [connection.id, dropped, JSON.stringify(follows ? {} : { [deck]: cards })],

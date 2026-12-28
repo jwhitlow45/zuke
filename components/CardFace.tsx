@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type MouseEvent as TapEvent } from "react";
 import { answerSounds, type CardSound } from "@/lib/cardAudio";
-import type { CardPitch } from "@/lib/cardPitch";
+import type { CardAccent } from "@/lib/cardAccent";
 import type { ShownCard } from "@/lib/study";
 import { calm } from "./calm";
 import { applyCss, blend, readCard, type FileUrl } from "./cardHtml";
-import { drawPitch } from "./cardPitch";
+import { drawAccent } from "./cardAccent";
+import { addKana, cover, coverKana, type LineReadings } from "./cardKana";
 import { markWords, showMatch } from "./cardText";
 import { ICON } from "./Icon";
 import { closestOf } from "./Lookup";
@@ -16,9 +17,11 @@ import { useRecolored } from "./look";
 const BASE = `
 :host { display: block; }
 zuke-page, zuke-card { display: block; }
+/* The styles of a deck say sizes in every unit there is, so all of it is drawn larger, and lines break where they have to. */
+zuke-page { zoom: var(--card-size, 1); }
 zuke-card { overflow-wrap: break-word; }
 #qa { min-height: 1px; }
-img, video { max-width: 100%; max-height: 50dvh; }
+img, video { max-width: 100%; max-height: calc(50dvh / var(--card-size, 1)); }
 img:not([height]) { height: auto; }
 li { text-align: start; }
 pre { text-align: left; white-space: pre-wrap; }
@@ -31,15 +34,24 @@ summary { cursor: pointer; -webkit-user-select: none; user-select: none; }
 /** After the styles of the card, which are not meant for these. */
 const OWN = `
 zuke-card[data-side="back"] #qa { -webkit-user-select: text; user-select: text; }
-.zuke-play { all: unset; display: inline-grid; place-items: center; vertical-align: middle; width: 44px; height: 44px; margin: 2px; border-radius: 999px; color: var(--accent); background: var(--accent-wash); cursor: pointer; -webkit-user-select: none; user-select: none; transition: scale .22s var(--spring); }
+.zuke-play { all: unset; display: inline-grid; place-items: center; vertical-align: middle; zoom: calc(1 / var(--card-size, 1)); width: 44px; height: 44px; margin: 2px; border-radius: 999px; color: var(--accent); background: var(--accent-wash); cursor: pointer; -webkit-user-select: none; user-select: none; transition: scale .22s var(--spring); }
 .zuke-play:active { scale: .9; }
 .zuke-play:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .zuke-play svg { width: 22px; height: 22px; }
-.zuke-pitch { font-size: clamp(20px, .5em, 30px); font-weight: 500; line-height: 1.7; }
+.zuke-said { font-size: clamp(20px, .5em, 30px); font-weight: 500; line-height: 1.7; }
 .zuke-of { margin-inline-end: .6em; }
 /* Drawn as backgrounds, which go on in the next row when a long word is broken in two. */
 .zuke-high { padding-top: .2em; background: linear-gradient(var(--accent), var(--accent)) top / 100% max(1.5px, .06em) no-repeat; -webkit-box-decoration-break: slice; box-decoration-break: slice; }
 .zuke-high[data-falls] { background: linear-gradient(var(--accent), var(--accent)) top / 100% max(1.5px, .06em) no-repeat, linear-gradient(var(--accent), var(--accent)) top right / max(1.5px, .06em) .44em no-repeat; }
+.zuke-mark { color: var(--accent); }
+.zuke-under { text-decoration-line: underline; text-decoration-color: var(--accent); text-decoration-thickness: max(1.5px, .06em); text-underline-offset: .12em; text-decoration-skip-ink: none; }
+/* Above the letters, in the room between two lines, so that nothing moves. */
+.zuke-tone { position: relative; white-space: nowrap; }
+.zuke-tone > svg { position: absolute; inset: -.3em 6% auto; width: 88%; height: .4em; overflow: visible; fill: none; stroke: var(--accent); stroke-width: max(1.5px, .07em); stroke-linecap: round; stroke-linejoin: round; }
+.zuke-said:has(.zuke-tone) { line-height: 2; }
+[data-covered] { border-radius: .25em; transition: color .22s, background-color .22s; }
+zuke-card:not([data-bared]) [data-covered] { color: transparent !important; background: color-mix(in srgb, var(--text) 14%, transparent) !important; text-decoration: none !important; cursor: pointer; -webkit-user-select: none; user-select: none; }
+zuke-card:not([data-bared]) [data-covered] * { color: transparent !important; background: none !important; }
 zuke-word { cursor: pointer; border-radius: 4px; }
 @media (hover: hover) { zuke-word:not([data-active]):hover { background: var(--accent-wash); } }
 zuke-word[data-active] { background: var(--takuan) !important; color: #16130a !important; }
@@ -86,24 +98,34 @@ const soundOf = (el: Element, file: FileUrl): CardSound => {
 
 const letters = (of: Node) => (of.textContent ?? "").replace(/\s+/g, "");
 
-export type Drawn = { lines: { text: string }[] };
+export type Drawn = { lines: { text: string }[]; /** Whether kana on it are covered. */ covered: boolean };
+
+/** How far beside covered kana a tap still means them. Those above kanji are small. */
+const BESIDE = 9;
+const isNear = (el: HTMLElement, { clientX: x, clientY: y }: MouseEvent) => [...el.getClientRects()].some((r) => x > r.left - BESIDE && x < r.right + BESIDE && y > r.top - BESIDE && y < r.bottom + BESIDE);
 
 /** One side of a card as its deck designed it, closed off so that its styles reach nothing else, and the page's do not reach it. */
-export function CardFace({ card, side, pitch, file, segmenter, match, onDrawn, onPlay, onShow, onWord }: {
+export function CardFace({ card, side, accent: said, readings, bared, size, file, segmenter, match, onDrawn, onPlay, onShow, onBare, onWord }: {
   card: ShownCard; side: "front" | "back"; file: FileUrl; segmenter: Intl.Segmenter | null;
-  /** The accent of its word, once that is known. It would give an answer away on the front. */
-  pitch: CardPitch | null;
+  /** How its word is said, once that is known. It would give an answer away on the front. */
+  accent: CardAccent | null;
+  /** How its lines are read, once that is known, where it is to show kana on all of them. */
+  readings: LineReadings | null;
+  /** Somebody has uncovered the kana on it. */
+  bared: boolean;
+  /** How much larger than the deck has it. */
+  size: number;
   /** The word that was looked up. */
   match: { line: number; range: [number, number]; looking: boolean } | null;
   /** `lines` is empty where words cannot be looked up: on the front, which would give the answer away, and without a dictionary. */
   onDrawn: (drawn: Drawn) => void;
-  onPlay: (sounds: CardSound[]) => void; onShow: () => void; onWord: (line: number, index: number) => void;
+  onPlay: (sounds: CardSound[]) => void; onShow: () => void; onBare: () => void; onWord: (line: number, index: number) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const recolored = useRecolored();
   const told = useRef({ onDrawn, onPlay });
   told.current = { onDrawn, onPlay };
-  const accent = side === "back" ? pitch : null, before = useRef<ShownCard | null>(null);
+  const accent = side === "back" ? said : null, before = useRef<ShownCard | null>(null);
 
   useLayoutEffect(() => {
     const el = host.current!, root = el.shadowRoot ?? el.attachShadow({ mode: "open" });
@@ -131,32 +153,40 @@ export function CardFace({ card, side, pitch, file, segmenter, match, onDrawn, o
     const ahead = side === "front" && card.play === "before" ? answerSounds({ front: filesOn(card.front, file).sounds, back: filesOn(card.back, file).sounds }) : [];
     if (ahead.length) { const line = document.createElement("div"); line.append(playButton(() => told.current.onPlay(ahead))); qa.append(line); }
     blend(body, surface, around.color);
-    if (accent) drawPitch(qa, accent, letters(qa).startsWith(letters(readCard(card.front, file).content)));
+    const stays = accent !== null && letters(qa).startsWith(letters(readCard(card.front, file).content));
+    if (card.kana === "shown" && readings) addKana(qa, readings);
+    if (card.kana === "tap" || (card.kana === "answer" && side === "front")) coverKana(qa);
+    if (accent) drawAccent(qa, accent, card.language!, stays);
+    if (card.kana === "tap" && accent && "kana" in accent) for (const row of qa.querySelectorAll(".zuke-said")) row.append(cover(...[...row.childNodes].filter((n) => (n as Element).className !== "zuke-of")));
     const lines = side === "back" && card.language ? markWords(qa, card.language, segmenter) : [];
     // What was on the front stays where it is, and only the answer under it comes in.
     const answer = side === "back" ? qa.querySelector("hr#answer") : null;
     if (side === "back" && before.current !== card && !calm()) for (let next = answer?.nextElementSibling; next; next = next.nextElementSibling) next.animate({ opacity: [0, 1], translate: ["0 8px", "0 0"] }, { duration: 220, easing: "ease-out" });
     // An accent that comes late has the answer drawn again, which is no reason for it to come in a second time.
     before.current = side === "back" ? card : null;
-    told.current.onDrawn({ lines });
-  }, [card, side, accent, file, segmenter, recolored]);
+    told.current.onDrawn({ lines, covered: qa.querySelector("[data-covered]") !== null });
+  }, [card, side, accent, readings, file, segmenter, recolored]);
+
+  // Only covered to the eye, so that uncovering moves nothing.
+  useLayoutEffect(() => { host.current!.shadowRoot!.querySelector("zuke-card")?.toggleAttribute("data-bared", bared); }, [bared, card, side, accent, readings, file, segmenter, recolored]);
 
   useEffect(() => {
     const body = host.current!.shadowRoot!.querySelector<HTMLElement>("zuke-card");
     if (body) showMatch(body, match?.line ?? null, match?.range ?? null, match?.looking ?? false);
-  }, [match, card, side, accent, recolored]);
+  }, [match, card, side, accent, readings, recolored]);
 
-  const tap = (e: MouseEvent) => {
+  const tap = (e: TapEvent) => {
     const path = e.nativeEvent.composedPath().filter((t): t is HTMLElement => t instanceof HTMLElement);
     const inside = path.slice(0, path.indexOf(host.current!));
     if (inside.some((t) => t.matches("a, button, summary, audio, video"))) return;
+    if (!bared && [...host.current!.shadowRoot!.querySelectorAll<HTMLElement>("[data-covered]")].some((el) => isNear(el, e.nativeEvent))) return onBare();
     if (side === "front") return onShow();
     // Somebody marked a part of it to copy.
     if (getSelection()?.toString()) return;
     const word = inside.find((t) => t.localName === "zuke-word") ?? closestOf(host.current!.shadowRoot!.querySelectorAll<HTMLElement>("zuke-word"), e);
     if (word) onWord(Number(word.dataset.line), Number(word.dataset.index));
   };
-  return <div ref={host} className="study-face" onClick={tap} />;
+  return <div ref={host} className="study-face" style={{ "--card-size": size } as CSSProperties} onClick={tap} />;
 }
 
 /** Where the word that was looked up is on the card. */

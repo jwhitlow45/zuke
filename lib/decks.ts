@@ -1,11 +1,14 @@
+import { accentKind, type AccentKind } from "./accents";
 import { languagesOf } from "./cardRecordings";
 import { loadConnection, open } from "./connections";
 import { one, query, transaction } from "./db";
 import { audioIn } from "./deckAudio";
-import { pitchIn, pitchMap, type PitchCards } from "./deckPitch";
-import { playMap, playOf, type PlayView } from "./deckPlay";
+import { accentsIn, accentMap, type AccentCards } from "./deckAccents";
+import { choiceOf, type Choice } from "./deckChoices";
+import { kanaMap, type Kana } from "./deckKana";
+import { playMap, type Play } from "./deckPlay";
 import { InvalidInput } from "./entries";
-import { normalizeLanguage } from "./languages";
+import { hasDictionary, normalizeLanguage } from "./languages";
 import { SOURCES } from "./sources";
 import { BY_DECK, CATALOG, NESTED, WITH_DECKS } from "./sources/catalog";
 import { deckAncestors, deckLanguage, deckMap, isInside } from "./sources/deckLanguages";
@@ -29,12 +32,14 @@ export type DeckView = Deck & {
   words: number;
   /** Its cards can get voice recordings. */
   voices: boolean;
-  /** Whether cards of saved words get audio from the video here. Null where no such card goes, or the app plays none. */
+  /** Whether cards of saved words get audio from the video here. Null where no such card goes, as in a language without a dictionary to save words from, or the app plays none. */
   audio: boolean | null;
   /** When its cards play their audio in Zuke. Null where they are not studied there, or play none. */
-  play: PlayView | null;
-  /** Which of its cards show the pitch accent of their word in Zuke. Null where they are not studied there, or not in Japanese. */
-  pitch: PitchCards | null;
+  play: Choice<Play> | null;
+  /** When its cards show kana in Zuke. Null where they are not studied there, or not in Japanese. */
+  kana: Choice<Kana> | null;
+  /** Which of its cards show how their word is said in Zuke, and what that is in their language. Null where they are not studied there, or where the spelling says it all. */
+  accents: { kind: AccentKind; cards: AccentCards } | null;
 };
 
 async function shelfOf(actor: Actor, id: string): Promise<{ connection: Connection; shelf: DeckShelf }> {
@@ -73,20 +78,25 @@ export async function listDecks(actor: Actor, id: string): Promise<DeckView[]> {
     query<{ language: string }>("SELECT language FROM user_languages WHERE user_id = $1 ORDER BY position", [connection.user_id]),
   ]);
   const languages = deckMap(connection.config), audio = receivesWords(connection) ? await audioIn(connection, decks) : () => null, byDeck = BY_DECK.includes(connection.type);
-  const plays = playMap(connection.config), pitches = pitchMap(connection.config), studied = connection.type === "anki" && Boolean(connection.state.ankiweb);
+  const plays = playMap(connection.config), kana = kanaMap(connection.config), accents = accentMap(connection.config), studied = connection.type === "anki" && Boolean(connection.state.ankiweb);
   // Kept where the ids do not say it, so that the list of saved words in a deck has those of the decks inside it.
   if (decks.some((d) => d.around)) await query("UPDATE connections SET state = state || jsonb_build_object('around', $2::jsonb) WHERE id = $1", [connection.id, JSON.stringify(Object.fromEntries(decks.map((d) => [d.id, d.around])))]);
   return decks.map((d) => {
     const { language, follows } = d.session ? { language: null, follows: null } : deckLanguage(d, languages);
-    const inside = decks.filter((o) => isInside(o.name, d.name));
+    const inside = decks.filter((o) => isInside(o.name, d.name)), here = studied && !d.session;
+    // Its own, or those of the decks inside. Cards that count as nothing are studied in the first language somebody learns.
+    const within = inside.flatMap((o) => deckLanguage(o, languages).language ?? []), spoken = language ? [language] : within.length ? within : mine.slice(0, 1).map((m) => m.language);
+    const [kind, another] = new Set(spoken.flatMap((l) => accentKind(l) ?? []));
     const goes = destination(connection, decks, d);
     return {
       ...d, ...goes, cards: d.cards === null ? null : inside.reduce((sum, o) => sum + (o.cards ?? 0), d.cards),
       language, follows: follows && (decks.find((o) => o.id === follows)?.name ?? follows),
       words: saved.filter((s) => holds(decks, d, s.deck)).reduce((sum, s) => sum + s.words, 0),
-      audio: goes.saved || (byDeck ? language : !d.builtIn) ? audio(d.id) : null,
-      play: studied && !d.session ? playOf(d, plays) : null,
-      pitch: studied && !d.session && (language ?? mine[0]?.language) === "ja" ? pitchIn(d, pitches) : null,
+      audio: goes.saved || (byDeck ? language !== null && hasDictionary(language) : !d.builtIn) ? audio(d.id) : null,
+      play: here ? choiceOf(d, plays) : null,
+      kana: here && spoken.includes("ja") ? choiceOf(d, kana) : null,
+      // Decks in languages of several kinds each have a choice of their own.
+      accents: here && kind && !another ? { kind, cards: accentsIn(d, accents) } : null,
       voices: !d.session && SOURCES[connection.type]!.voices !== undefined && [d, ...inside].some((o) => languagesOf(connection, o, mine.map((m) => m.language)).length > 0),
     };
   });
@@ -171,7 +181,7 @@ type Remembered = { config: Record<string, unknown>; state: Record<string, unkno
 const remember = (c: Connection, change: (name: string) => string | null, also?: (db: Parameters<Parameters<typeof transaction>[0]>[0]) => Promise<unknown>) =>
   transaction(async (db) => {
     const { config, state } = (await db.query<Remembered>("SELECT config, state FROM connections WHERE id = $1 FOR UPDATE", [c.id])).rows[0]!;
-    for (const key of ["decks", "play", "pitch"]) if (config[key]) config[key] = Object.fromEntries(Object.entries(config[key]).flatMap(([deck, choice]) => { const name = change(deck); return name === null ? [] : [[name, choice]]; }));
+    for (const key of ["decks", "play", "pitch", "kana"]) if (config[key]) config[key] = Object.fromEntries(Object.entries(config[key]).flatMap(([deck, choice]) => { const name = change(deck); return name === null ? [] : [[name, choice]]; }));
     if (config.wordDeck) config.wordDeck = change(str(config, "wordDeck")) ?? "";
     if (Array.isArray(state.synced)) state.synced = (state.synced as string[]).map(change).filter((name) => name !== null);
     await db.query("UPDATE connections SET config = $2, state = $3 WHERE id = $1", [c.id, JSON.stringify(config), JSON.stringify(state)]);

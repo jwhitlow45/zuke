@@ -16,7 +16,9 @@ const UNREAD = [[/<rt\b[^<>]*>/, /<\/rt>/], [/<rp\b[^<>]*>/, /<\/rp>/], [/<style
 export function plainWords(field: string): string[] {
   let html = cut(field, /\[sound:/, /\]/);
   for (const [open, close] of UNREAD) html = cut(html, open, close);
-  const text = withoutTags(html.replace(/<br\s*\/?>|<\/div>/gi, "\n")).replace(/&nbsp;|\u3000/g, " ").replace(/&[a-z]+;|&#\d+;/gi, "").normalize("NFKC");
+  const text = withoutTags(html.replace(/<br\s*\/?>|<\/div>/gi, "\n")).replace(/&nbsp;|\u3000/g, " ").replace(/&[a-z]+;|&#\d+;/gi, "").normalize("NFKC")
+    // Thai writes น้ำ with one letter that this takes apart, and no dictionary has it in two.
+    .replace(/\u0E4D\u0E32/g, "\u0E33");
   return cut(cut(cut(text, /\[/, /\]/), /\(/, /\)/), /【/, /】/).trim()
     // Anki writes the furigana of a word in the middle of text as " 食[た]べ 物[もの]".
     .replace(/(?<=[\p{Script=Han}\p{Script=Hiragana}]) (?=[\p{Script=Han}])/gu, "")

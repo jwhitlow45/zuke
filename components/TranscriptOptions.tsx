@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { jumped, listen, type AfterLine, type Listening } from "@/lib/afterLine";
-import type { Ruby } from "@/lib/furigana";
+import type { Ruby } from "@/lib/ruby";
 import type { Line } from "@/lib/transcripts";
 import { api } from "./api";
 import { Segmented } from "./Choice";
@@ -121,6 +121,16 @@ export function useAfterLine(lines: Line[] | null | undefined, controls: Control
 /** Two sizes of a letter, as readers of books mark how a page looks. */
 export const LettersIcon = () => <svg width="24" height="20" viewBox="0 0 26 22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M2 18L8 4l6 14M4.2 13h7.6M17 18l3.7-8.5L24.4 18M18.4 15h4.7" /></svg>;
 
+/** One control in two halves, so the two letters read as a pair and not as stray text. */
+export function TextSize({ label, thing, smaller, larger }: { label: string; thing: string; smaller?: () => void; larger?: () => void }) {
+  return (
+    <span className="text-size" role="group" aria-label={label}>
+      <button type="button" aria-label={`Smaller ${thing}`} title={`Smaller ${thing}`} disabled={!smaller} onClick={smaller} style={{ fontSize: 13 }}>A</button>
+      <button type="button" aria-label={`Larger ${thing}`} title={`Larger ${thing}`} disabled={!larger} onClick={larger} style={{ fontSize: 19 }}>A</button>
+    </span>
+  );
+}
+
 export function TranscriptOptions({ text, marks, furigana, veil, after, children }: {
   text: { larger?: () => void; smaller?: () => void };
   /** Left out when there are no saved words in this language to highlight. */
@@ -136,11 +146,7 @@ export function TranscriptOptions({ text, marks, furigana, veil, after, children
     <div className="options">
       <div className="switch-row" style={{ paddingRight: "var(--close-room, 46px)" }}>
         Text size
-        {/* One control in two halves, so the two letters read as a pair and not as stray text. */}
-        <span className="text-size" role="group" aria-label="Text size">
-          <button type="button" aria-label="Smaller text" title="Smaller text" disabled={!text.smaller} onClick={text.smaller} style={{ fontSize: 13 }}>A</button>
-          <button type="button" aria-label="Larger text" title="Larger text" disabled={!text.larger} onClick={text.larger} style={{ fontSize: 19 }}>A</button>
-        </span>
+        <TextSize label="Text size" thing="text" {...text} />
       </div>
       {marks && (
         <div className="switch-row" style={{ flexWrap: "wrap", rowGap: 4, paddingBottom: 6 }}>

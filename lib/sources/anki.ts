@@ -1,4 +1,4 @@
-import { pitchMap } from "../deckPitch";
+import { accentMap } from "../deckAccents";
 import { playMap } from "../deckPlay";
 import type { NewEntry } from "../entries";
 import { plural } from "../format";
@@ -158,6 +158,13 @@ export function fillFields(names: string[], word: SavedWord, audio = ""): Record
 const exactly = (text: string) => text.replace(/([\\"*_:])/g, "\\$1");
 /** The colons between a deck and the one inside it stay as they are. */
 const inDeck = (deck: string) => `"deck:${deck.replace(/([\\"*_])/g, "\\$1")}"`;
+/** Only decks of that language, and with `rest` those nobody has chosen one for. The note type Basic is in decks of every language, and each fills it in differently. */
+function amongDecksOf(c: Connection, language: string, rest: boolean): string {
+  const decks = Object.entries(deckMap(c.config)), of = (is: boolean) => decks.filter(([, l]) => (l === language) === is).map(([deck]) => deck), own = of(true), others = of(false);
+  const without = (some: string[]) => some.map((d) => `-${inDeck(d)}`).join(" ");
+  if (!rest) return own.length ? ` (${own.map(inDeck).join(" OR ")}) ${without(others.filter((d) => own.some((o) => isInside(d, o))))}`.trimEnd() : "";
+  return others.length ? ` (${[without(others), ...own.filter((d) => others.some((o) => isInside(d, o))).map(inDeck)].join(" OR ")})` : "";
+}
 
 /** Anki leaves this long or longer until it asks again, which it does once somebody remembered a word overnight. */
 const REMEMBERED_DAYS = 3;
@@ -174,7 +181,7 @@ async function notesFor(c: Connection, noteType: string, word: string): Promise<
 export const anki: Source = {
   intervalSeconds: 300,
   decks: shelf,
-  study: { ...ankiStudy, notes: ankiNotes(call, (noteType) => `"note:${exactly(noteType)}"`, NOTE_TYPE) },
+  study: { ...ankiStudy, notes: ankiNotes(call, (noteType) => `"note:${exactly(noteType)}"`, amongDecksOf, NOTE_TYPE) },
   voices: ankiVoices(call, inDeck),
 
   async test(c) {
@@ -189,7 +196,7 @@ export const anki: Source = {
   },
 
   async poll(c, { timezone, dayStartHour }) {
-    const chosen = deckMap(c.config), shown = [...Object.keys(playMap(c.config)), ...Object.keys(pitchMap(c.config))];
+    const chosen = deckMap(c.config), shown = [...Object.keys(playMap(c.config)), ...Object.keys(accentMap(c.config))];
     if (Object.keys(chosen).length + shown.length === 0) return { state: { synced: [], ids: {}, ankiweb: await findAnkiServer(c) } };
     const ids = await call<Record<string, number>>(c, "deckNamesAndIds");
     const renamed = renamedDecks(c, [...new Set([...Object.keys(chosen), ...shown])], ids);

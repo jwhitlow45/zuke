@@ -3,19 +3,23 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { playsAgain, playsAlone } from "@/lib/cardAudio";
-import type { CardPitch } from "@/lib/cardPitch";
-import { PLAY_LABELS, PLAYS, playOf, type Play } from "@/lib/deckPlay";
+import type { CardAccent } from "@/lib/cardAccent";
+import { choiceOf } from "@/lib/deckChoices";
+import { KANA, KANA_LABELS, type Kana } from "@/lib/deckKana";
+import { PLAY_LABELS, PLAYS, type Play } from "@/lib/deckPlay";
 import { KINDS, total } from "@/lib/due";
 import { duration, plural, together } from "@/lib/format";
 import { splitWords } from "@/lib/known";
+import type { Ruby } from "@/lib/ruby";
 import { isInside } from "@/lib/sources/deckLanguages";
-import type { ShownTurn } from "@/lib/study";
+import type { ShownCard, ShownTurn } from "@/lib/study";
 import { api, beacon } from "../api";
 import { Back } from "../Back";
 import { BottomSheet } from "../BottomSheet";
 import { calm } from "../calm";
 import { CardFace, filesOn, wordOn, type Drawn } from "../CardFace";
-import { dropFonts } from "../cardHtml";
+import { dropFonts, readCard } from "../cardHtml";
+import { readingsIn, type LineReadings } from "../cardKana";
 import { allowSounds, cardPlayer, type CardPlayer } from "../cardSounds";
 import { Icon, ICON } from "../Icon";
 import { Cheer, Filling, Soon, Tiny } from "../Lively";
@@ -23,8 +27,11 @@ import { coveredBySheet, useLookup, useSheetFrame } from "../Lookup";
 import { MoreStudy, useBegin, type Begun } from "../MoreStudy";
 import { markDeckOpen, putDeckAway } from "../places";
 import { showSaving } from "../SavedMark";
-import { Action, PickTool, Tool } from "../Tools";
+import { Action, Pick, PickTool, Tool } from "../Tools";
+import { LettersIcon, TextSize } from "../TranscriptOptions";
 import { Card, Notice } from "../ui";
+import { Unfold } from "../Unfold";
+import { useCardSize } from "../useCardSize";
 
 /** The second tap of a double tap on "Show answer" would land on an answer that nobody has read. */
 const TOO_SOON = 300;
@@ -61,22 +68,38 @@ const AWAY = {
   back: { transform: "translateY(12px) scale(.96)", opacity: 0 },
 } satisfies Record<Move, Keyframe>;
 
+/** The kana of cards that are to have them over all kanji, by card. The deck's own readings come first, and the dictionary has the rest. */
+function useReadings(cards: ShownCard[], file: (name: string) => string): Record<string, LineReadings> {
+  const [readings, setReadings] = useState<Record<string, LineReadings>>({});
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    for (const { id, front, back } of cards.filter((c) => c.kana === "shown" && !asked.current.has(c.id))) {
+      asked.current.add(id);
+      const { known, open } = readingsIn([front, back].map((html) => readCard(html, file).content));
+      const done = (rubies: Ruby[][]) => setReadings((had) => ({ ...had, [id]: new Map([...known, ...open.map((line, i) => [line, rubies[i] ?? []] as const)]) }));
+      if (!open.length) done([]);
+      // What the deck says itself is there all the same. The rest is asked for again when the card comes back.
+      else api<{ rubies: Ruby[][] }>("furigana", { body: { lines: open } }).then((r) => done(r.rubies), () => { done([]); asked.current.delete(id); });
+    }
+  }, [cards, file]);
+  return readings;
+}
+
 /** The cards of one deck, one after another. Which one comes next is up to the app they are from. */
 export function Study({ connection, deck }: { connection: string; deck: string }) {
   const [turn, setTurn] = useState<ShownTurn | null>(null);
   const [side, setSide] = useState<"front" | "back">("front");
-  const [drawn, setDrawn] = useState<Drawn>({ lines: [] });
+  const [drawn, setDrawn] = useState<Drawn>({ lines: [], covered: false });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState({ cards: 0, ms: 0 });
   /** What was just chosen here for decks, by name, which cards on their way do not know of yet. */
-  const [plays, setPlays] = useState<Record<string, Play>>({});
-  const card = useMemo(() => {
-    const top = turn?.cards[0];
-    if (!top) return null;
-    const { own, around } = playOf({ id: top.deck }, plays);
-    return { ...top, play: own ?? around?.when ?? top.play };
-  }, [turn, plays]);
+  const [picks, setPicks] = useState<{ play: Record<string, Play>; kana: Record<string, Kana> }>({ play: {}, kana: {} });
+  const cards = useMemo(() => (turn?.cards ?? []).map((c): ShownCard => {
+    const play = choiceOf({ id: c.deck }, picks.play), kana = choiceOf({ id: c.deck }, picks.kana);
+    return { ...c, play: play.own ?? play.around?.when ?? c.play, kana: c.kana && (kana.own ?? kana.around?.when ?? c.kana) };
+  }), [turn, picks]);
+  const card = cards[0] ?? null;
   const answers = card?.answers.length ?? 0;
   /** What the space bar gives, as in Anki. A question with a right answer to pick has none. */
   const usual = card?.asks ? null : card?.usual ?? (answers > 2 ? 3 : 2);
@@ -191,19 +214,25 @@ export function Study({ connection, deck }: { connection: string; deck: string }
       }
     }
   }, [turn, file]);
-  /** The accents of words on cards, by card. */
-  const [pitches, setPitches] = useState<Record<string, CardPitch>>({});
+  /** How the words on cards are said, by card. */
+  const [accents, setAccents] = useState<Record<string, CardAccent>>({});
   const asked = useRef(new Set<string>());
   useEffect(() => {
-    const open = (turn?.cards ?? []).filter((c) => c.pitch !== "none" && !asked.current.has(c.id)), ids = (of: string) => open.filter((c) => c.pitch === of).map((c) => c.id).join();
-    if (!open.length) return;
-    for (const { id } of open) asked.current.add(id);
-    api<Record<string, CardPitch>>(`study/${connection}/pitch?${new URLSearchParams({ all: ids("all"), made: ids("zuke") })}`).then(
-      (found) => setPitches((had) => ({ ...had, ...found })),
-      // A card is complete without. It is asked for again when it comes back.
-      () => { for (const { id } of open) asked.current.delete(id); },
-    );
+    const open = (turn?.cards ?? []).filter((c) => c.accents !== "none" && !asked.current.has(c.id));
+    for (const [language, alike] of Map.groupBy(open, (c) => c.language!)) {
+      const ids = (of: string) => alike.filter((c) => c.accents === of).map((c) => c.id).join();
+      for (const { id } of alike) asked.current.add(id);
+      api<Record<string, CardAccent>>(`study/${connection}/accents?${new URLSearchParams({ language, all: ids("all"), made: ids("zuke") })}`).then(
+        (found) => setAccents((had) => ({ ...had, ...found })),
+        // A card is complete without. It is asked for again when it comes back.
+        () => { for (const { id } of alike) asked.current.delete(id); },
+      );
+    }
   }, [turn, connection]);
+  const readings = useReadings(cards, file);
+  /** The card whose kana somebody has uncovered. They stay so on its other side. */
+  const [bare, setBare] = useState<string | null>(null);
+  const seat = card && `${card.id} ${card.stamp}`, bared = seat !== null && bare === seat;
   const sounds = useMemo(() => (card ? { front: filesOn(card.front, file).sounds, back: filesOn(card.back, file).sounds } : { front: [], back: [] }), [card, file]);
   useEffect(() => {
     const now = card && playsAlone(side, card, sounds);
@@ -250,21 +279,23 @@ export function Study({ connection, deck }: { connection: string; deck: string }
     past.current.pop();
     setDone((d) => ({ cards: Math.max(0, d.cards - 1), ms: Math.max(0, d.ms - (last?.counted ?? 0)) }));
   }, [turn, step]);
-  /** For all that is studied here. A session is put together from other decks, so there it is for the deck of this card. */
-  const playWhen = async (when: Play) => {
-    if (!turn || !card) return;
-    allowSounds();
-    const own = turn.more === "session" ? card.deck : turn.name, before = plays, saved = showSaving();
-    setPlays({ ...Object.fromEntries(Object.entries(plays).filter(([d]) => !isInside(d, own))), [own]: when });
+  /** What a choice made here is for: all that is studied. A session is put together from other decks, so there it is the deck of this card. */
+  const own = turn && card ? (turn.more === "session" ? card.deck : turn.name) : "";
+  const choose = async (what: "play" | "kana", when: Play | Kana) => {
+    if (!own) return;
+    const before = picks, saved = showSaving();
+    setPicks({ ...picks, [what]: { ...Object.fromEntries(Object.entries(picks[what]).filter(([d]) => !isInside(d, own))), [own]: when } });
     try {
-      await api(`decks/${connection}/play`, { body: { deck: own, when, inside: true } });
+      await api(`decks/${connection}/${what}`, { body: { deck: own, when, inside: true } });
       saved(true);
     } catch (err) {
       saved(false);
-      setPlays(before);
+      setPicks(before);
       setError((err as Error).message);
     }
   };
+  const { size, smaller, larger } = useCardSize(connection, own, card?.deck ?? "");
+  const [options, setOptions] = useState(false);
   const replay = useCallback(() => void player.current?.play(again), [again]);
 
   const router = useRouter();
@@ -293,6 +324,7 @@ export function Study({ connection, deck }: { connection: string; deck: string }
       if ((e.metaKey || e.ctrlKey) && !undoes) return;
       if (undoes) void undo();
       else if (e.key === "r") replay();
+      else if (e.key === "k") setBare(seat);
       else if (e.key === " " || e.key === "Enter") {
         // A button that is focused does what it says.
         if (on.closest("button, a, [role=button]") || !card) return;
@@ -305,32 +337,47 @@ export function Study({ connection, deck }: { connection: string; deck: string }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [card, side, usual, choosing, show, answer, undo, replay]);
+  }, [card, seat, side, usual, choosing, show, answer, undo, replay]);
 
   const left = turn ? total(turn.due) : 0;
   const leaf = turn?.name.split("::").at(-1);
   const [today] = useState(() => String(Date.now()));
   return (
-    <div ref={frame} className="watch study" data-lookup={picked ? true : undefined} data-answers={side === "back" ? answers : undefined}>
+    <div ref={frame} className="watch study" data-lookup={picked ? true : undefined} data-answers={side === "back" ? answers : undefined} data-larger={size > 1 || undefined}>
+      <div className="study-top">
       <header className="study-head">
         <Back href="/cards" />
         <h1 className="one-line" title={turn?.name.split("::").join(" \u203a ")}>{leaf ?? "Flashcards"}</h1>
         {turn?.undo && <Tool name="Undo last answer" icon={ICON.undo} className="pop-in" disabled={busy} onClick={() => void undo()} />}
-        {card && heard && turn!.playable && (
-          <PickTool name="Play audio" icon={ICON.sound} disabled={busy} value={card.play} onChange={(e) => { void playWhen(e.target.value as Play); e.target.blur(); }}>
+        {card && heard && turn!.chosen && (
+          <PickTool name="Play audio" icon={ICON.sound} disabled={busy} value={card.play} onChange={(e) => { allowSounds(); void choose("play", e.target.value as Play); e.target.blur(); }}>
             {PLAYS.map((p) => <option key={p} value={p}>{PLAY_LABELS[p]}</option>)}
           </PickTool>
         )}
+        {card && <Tool name="Card options" className="letters" aria-expanded={options} onClick={() => setOptions(!options)}><LettersIcon /></Tool>}
         {card && turn!.more && <Tool name="Custom study" icon={ICON.practice} aria-haspopup="dialog" disabled={busy} onClick={() => setChoosing(true)} />}
         {/* Fills up as the deck gets done. */}
         {card && <span className="study-share"><Tiny key={done.cards} size={24} share={Math.max(0.02, done.cards / (done.cards + left))} /></span>}
       </header>
+      {card && (
+        <Unfold open={options}>
+          <div className="options">
+            <div className="switch-row">Card size<TextSize label="Card size" thing="card" smaller={smaller} larger={larger} /></div>
+            {card.kana && (
+              <Pick label="Kana" value={KANA_LABELS[card.kana]}>
+                <select disabled={busy} value={card.kana} onChange={(e) => void choose("kana", e.target.value as Kana)}>{KANA.map((k) => <option key={k} value={k}>{KANA_LABELS[k]}</option>)}</select>
+              </Pick>
+            )}
+          </div>
+        </Unfold>
+      )}
+      </div>
       {error && <Notice tone="error">{error}{!turn && <> <button type="button" className="link" onClick={() => void step({}, null)}>Try{"\u00a0"}again</button></>}</Notice>}
       {!turn ? !error && <Soon><Filling label="Getting the cards" /></Soon> : card ? (
         <>
           <div className="study-pile" data-more={left > 1 || undefined}>
             <section ref={box} className="study-card" tabIndex={-1} aria-label={side === "front" ? "Question" : "Answer"} data-side={side}>
-              <CardFace card={card} side={side} pitch={pitches[card.id] ?? null} file={file} segmenter={segmenter} match={match} onDrawn={setDrawn} onPlay={(s) => { allowSounds(); void player.current?.play(s); }} onShow={show} onWord={(line, index) => { if (canLookUp && card.language) pick(line, index); }} />
+              <CardFace card={card} side={side} accent={accents[card.id] ?? null} readings={card.kana === "shown" ? readings[card.id] ?? null : null} bared={bared} size={size} file={file} segmenter={segmenter} match={match} onDrawn={setDrawn} onPlay={(s) => { allowSounds(); void player.current?.play(s); }} onShow={show} onBare={() => setBare(seat)} onWord={(line, index) => { if (canLookUp && card.language) pick(line, index); }} />
             </section>
           </div>
           <div className="study-bar">
@@ -376,6 +423,7 @@ export function Study({ connection, deck }: { connection: string; deck: string }
             <dl>
               {side === "front" ? <><dt><kbd>Space</kbd></dt><dd>Show answer</dd></> : card.answers.map((a, i) => <div key={a.label} style={{ display: "contents" }}><dt><kbd>{i + 1}</kbd></dt><dd>{a.label}{i + 1 === usual && <> <kbd>Space</kbd></>}</dd></div>)}
               {again.length > 0 && <><dt><kbd>R</kbd></dt><dd>Play again</dd></>}
+              {drawn.covered && !bared && <><dt><kbd>K</kbd></dt><dd>Show kana</dd></>}
               {turn!.undo && <><dt><kbd>Z</kbd></dt><dd>Undo</dd></>}
             </dl>
           </Card>

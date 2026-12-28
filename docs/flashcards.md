@@ -5,7 +5,8 @@ Zuke sends the words you save to Anki, jpdb, or Mochi, and shows the cards of An
 - [Studying inside Zuke](#studying-inside-zuke)
 - [Anki without a computer](#anki-without-a-computer)
 - [Audio on cards](#audio-on-cards)
-- [Pitch accent](#pitch-accent)
+- [Pitch accent, stress, and tones](#pitch-accent-stress-and-tones)
+- [Kana and card size](#kana-and-card-size)
 
 ## Studying inside Zuke
 
@@ -91,10 +92,35 @@ In Anki, only the text of one field changes: an empty field for the audio of the
 
 The recordings are cut to the word and made equally loud. Those from Commons are free to share, most of them under a license that asks for credit. So each file names whoever made it, the license, its page on Commons, and that it was changed, in the tags of the MP3. That goes along when you share a deck. Keep it there.
 
-## Pitch accent
+## Pitch accent, stress, and tones
 
-The answer of a Japanese card in Anki can show the Tokyo pitch accent of its word: a line over the kana that are high, with a hook where the pitch falls. It is drawn over the reading of the card, or on a line under the word when the card has no reading that stands by itself.
+The answer of a card in Anki can show what the spelling of its word leaves out, in the languages where that is the case:
 
-Cards made by Zuke show it from the start. For all other cards it is off until you turn it on, deck by deck, under "Pitch accent" in Settings, Words and decks. A deck that holds both kinds has a third choice, only Zuke's cards. Decks inside follow the deck around them until you change them.
+| | Languages | Shown as |
+| --- | --- | --- |
+| Pitch accent | Japanese | A line over the kana that are high, with a hook where the pitch falls. This is the accent of Tokyo. |
+| | Croatian and Serbian | The four accent marks |
+| Stress | Russian, Ukrainian, Bulgarian, Lithuanian | The mark that dictionaries print |
+| | Italian, German, Dutch, Romanian, Tagalog | A line under the stressed vowel |
+| Tones | Chinese, Thai, Vietnamese | The way each syllable moves, drawn over it. Vietnamese has the tones of Hanoi. |
 
-Zuke draws it while you study here and writes nothing to Anki. The accents are the same as in the dictionary. A card has none when its deck shows an accent already, and when it is not certain which word or which accent is right. Of the 1,501 words in Kaishi 1.5k, 1,237 have one, and 1,224 of those are the same as in the deck itself.
+It goes on the word itself, or on its reading when the card has one. A card with no such place gets a line under the word.
+
+Cards made by Zuke show it from the start. For all other cards it is off until you turn it on, deck by deck, in Settings, Words and decks. A deck that holds both kinds has a third choice, only Zuke's cards. Decks inside follow the deck around them until you change them. A deck in any other language does not have the setting. Spanish spells its stress, for example, and Finnish always stresses the first syllable.
+
+Zuke draws it while you study here and writes nothing to Anki. The dictionary shows the same. A card has none when its deck shows it already, and when it is not certain which word or which accent is right. Of the 1,501 words in Kaishi 1.5k, 1,237 have a pitch accent, and 1,224 of those are the same as in the deck itself.
+
+## Kana and card size
+
+The letters at the top of a card open two settings.
+
+**Card size** makes everything on the cards of a deck, and of the decks inside it, larger or smaller. Each device keeps its own size.
+
+**Kana** is there for Anki decks in Japanese, and also in Settings, Words and decks. It works with furigana, with kana in parentheses, and with a line of kana beside the kanji, so the deck stays as it is:
+
+- **As in Anki** shows what the deck shows.
+- **Always** also adds kana where the deck has none.
+- **On the answer** covers kana on the question.
+- **When tapped** covers them on both sides. A tap on one, or the K key, uncovers all kana of that card.
+
+A word with no kanji is never covered.

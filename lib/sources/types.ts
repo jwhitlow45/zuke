@@ -307,8 +307,8 @@ export type StudyNote = LearnedCard & {
 export type StudyNotes = {
   /** By the id of the card. One that is gone is left out. */
   read(connection: Connection, cards: string[]): Promise<Map<string, StudyNote>>;
-  /** Some others of the same kind, which say in which field the word is. */
-  alike(connection: Connection, kind: string): Promise<LearnedCard[]>;
+  /** Some others of the same kind in decks of that language, which say in which field the word is. With `rest`, decks nobody has chosen a language for are of it too. */
+  alike(connection: Connection, kind: string, language: string, rest: boolean): Promise<LearnedCard[]>;
 };
 
 /** For apps that say what is due but take no answers from others. `open` is the address where the cards are answered. */

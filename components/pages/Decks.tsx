@@ -5,8 +5,11 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import type { ConnectionView } from "@/lib/connections";
 import type { DeckView } from "@/lib/decks";
-import { isZukes, PITCH_LABELS, PITCHES, type PitchCards } from "@/lib/deckPitch";
-import { PLAY_LABELS, PLAYS, playsWhen, type Play } from "@/lib/deckPlay";
+import { ACCENT_LABELS } from "@/lib/accents";
+import { isZukes, ACCENT_CARD_LABELS, ACCENT_CARDS, type AccentCards } from "@/lib/deckAccents";
+import type { Choice } from "@/lib/deckChoices";
+import { KANA_LABELS } from "@/lib/deckKana";
+import { PLAY_LABELS } from "@/lib/deckPlay";
 import { branches, leafOf, type Branch } from "@/lib/deckTree";
 import { total } from "@/lib/due";
 import { plural, together } from "@/lib/format";
@@ -116,18 +119,18 @@ function VideoAudio({ on: set, onChange }: { on: boolean; onChange: (on: boolean
   );
 }
 
-/** When the cards play their audio in Zuke. A deck inside another one follows it, until it is changed itself. */
-function PlayAudio({ play, onChange }: { play: NonNullable<DeckView["play"]>; onChange: (when: Play | null) => Promise<void> }) {
+/** When the cards do something in Zuke, such as play their audio. A deck inside another one follows it, until it is changed itself. */
+function When<T extends string>({ label, choice: { own, around }, labels, onChange }: { label: string; choice: Choice<T>; labels: Record<T, string> & { usual: string }; onChange: (when: T | null) => Promise<void> }) {
   const { busy, error, run } = useAction();
-  const { own, around } = play, same = around && `Same as ${leafOf(around.deck)}`;
+  const same = around && `Same as ${leafOf(around.deck)}`;
   // Without a deck around it that says otherwise, as in Anki is what it is anyway.
-  const choices = PLAYS.filter((p) => around || p !== "usual");
+  const choices = (Object.keys(labels) as T[]).filter((c) => around || c !== "usual");
   return (
     <div style={{ marginBlock: 0 }}>
-      <Pick label="Play audio" value={own ? PLAY_LABELS[own] : same || PLAY_LABELS[playsWhen(play)]}>
-        <select disabled={busy} value={own ?? ""} onChange={(e) => { const when = e.target.value; void run(() => onChange((when || null) as Play | null)); }}>
-          <option value="">{same || PLAY_LABELS.usual}</option>
-          {choices.map((p) => <option key={p} value={p}>{PLAY_LABELS[p]}</option>)}
+      <Pick label={label} value={own ? labels[own] : same || labels.usual}>
+        <select disabled={busy} value={own ?? ""} onChange={(e) => { const when = e.target.value; void run(() => onChange((when || null) as T | null)); }}>
+          <option value="">{same || labels.usual}</option>
+          {choices.map((c) => <option key={c} value={c}>{labels[c]}</option>)}
         </select>
       </Pick>
       {error && <Notice tone="error">{error}</Notice>}
@@ -135,8 +138,8 @@ function PlayAudio({ play, onChange }: { play: NonNullable<DeckView["play"]>; on
   );
 }
 
-/** Which cards show how the voice moves through their word. A deck with cards of both kinds has more than on and off. */
-function PitchAccent({ deck, cards, onChange }: { deck: DeckView; cards: PitchCards; onChange: (cards: PitchCards) => Promise<void> }) {
+/** Which cards show how their word is said. A deck with cards of both kinds has more than on and off. */
+function Accents({ deck, accents: { kind, cards }, onChange }: { deck: DeckView; accents: NonNullable<DeckView["accents"]>; onChange: (cards: AccentCards) => Promise<void> }) {
   const { busy, error, run } = useAction();
   const [turned, setTurned] = useState<boolean | null>(null);
   const own = isZukes(deck.name), on = own ? "zuke" : "all", off = own ? "none" : "zuke";
@@ -144,10 +147,10 @@ function PitchAccent({ deck, cards, onChange }: { deck: DeckView; cards: PitchCa
   return (
     <div style={{ marginBlock: 0 }}>
       {!own && (deck.saved || deck.words > 0) ? (
-        <Pick label="Pitch accent" value={PITCH_LABELS[cards]}>
-          <select disabled={busy} value={cards} onChange={(e) => { const to = e.target.value as PitchCards; void run(() => onChange(to)); }}>{PITCHES.map((p) => <option key={p} value={p}>{PITCH_LABELS[p]}</option>)}</select>
+        <Pick label={ACCENT_LABELS[kind]} value={ACCENT_CARD_LABELS[cards]}>
+          <select disabled={busy} value={cards} onChange={(e) => { const to = e.target.value as AccentCards; void run(() => onChange(to)); }}>{ACCENT_CARDS.map((p) => <option key={p} value={p}>{ACCENT_CARD_LABELS[p]}</option>)}</select>
         </Pick>
-      ) : <label className="panel-line"><span style={{ flex: "0 1 auto" }}>Pitch accent</span><input type="checkbox" role="switch" className="switch" checked={turned ?? (cards === "all" || cards === on)} disabled={turned !== null} onChange={(e) => void turn(e.target.checked)} /></label>}
+      ) : <label className="panel-line"><span style={{ flex: "0 1 auto" }}>{ACCENT_LABELS[kind]}</span><input type="checkbox" role="switch" className="switch" checked={turned ?? (cards === "all" || cards === on)} disabled={turned !== null} onChange={(e) => void turn(e.target.checked)} /></label>}
       {error && <Notice tone="error">{error}</Notice>}
     </div>
   );
@@ -219,8 +222,9 @@ function Row({ connection: c, deck, branch, inside, languages, voices, onChange,
               </div>
             )}
             {deck.words > 0 && <Link className="panel-line" href={wordsIn(c, deck)}><span>Saved words</span><span className="picked">{deck.words.toLocaleString("en")}<Icon d={ICON.forward} size={16} weight={2.4} /></span></Link>}
-            {deck.play && <PlayAudio play={deck.play} onChange={(when) => onChange(`decks/${c.id}/play`, { deck: deck.id, when })} />}
-            {deck.pitch && <PitchAccent deck={deck} cards={deck.pitch} onChange={(cards) => onChange(`decks/${c.id}/pitch`, { deck: deck.id, cards })} />}
+            {deck.play && <When label="Play audio" choice={deck.play} labels={PLAY_LABELS} onChange={(when) => onChange(`decks/${c.id}/play`, { deck: deck.id, when })} />}
+            {deck.kana && <When label="Kana" choice={deck.kana} labels={KANA_LABELS} onChange={(when) => onChange(`decks/${c.id}/kana`, { deck: deck.id, when })} />}
+            {deck.accents && <Accents deck={deck} accents={deck.accents} onChange={(cards) => onChange(`decks/${c.id}/accents`, { deck: deck.id, cards })} />}
             {deck.audio !== null && <VideoAudio on={deck.audio} onChange={(on) => onChange(`decks/${c.id}/audio`, { deck: deck.id, on })} />}
             {voices && <Voices deck={deck} voices={voices} onChange={(action, body) => onVoices(action, { deck: deck.id, ...body })} />}
             {!deck.builtIn && (

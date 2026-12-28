@@ -19,7 +19,8 @@ function isPitched(note: Tagged, templates: Templates): boolean {
 
 const textOf = (note: Tagged): LearnedCard => ({ card: String(note.noteId), kind: note.modelName, fields: inOrder(note).map((f) => withoutForm(f.value)) });
 
-export function ankiNotes(call: Call, ofType: (noteType: string) => string, own: string): StudyNotes {
+/** `among` narrows a search down to decks of a language. */
+export function ankiNotes(call: Call, ofType: (noteType: string) => string, among: (c: Connection, language: string, rest: boolean) => string, own: string): StudyNotes {
   const templates = new Map<string, { until: number; asked: Promise<Templates> }>();
   /** The same for every card of a deck, so it is asked for once in a sitting. */
   const templatesOf = (c: Connection, kind: string) => {
@@ -37,8 +38,8 @@ export function ankiNotes(call: Call, ofType: (noteType: string) => string, own:
       const read = await Promise.all(found.map(async (n) => ({ ...textOf(n), of: n.cards ?? [], made: n.modelName === own || Boolean(n.tags?.includes("zuke")), pitched: inOrder(n).some((f) => PITCH_FIELD.test(f.name)) && isPitched(n, await templatesOf(c, n.modelName)) })));
       return new Map(cards.flatMap((card) => { const note = read.find((n) => n.of.includes(Number(card))); if (!note) return []; const { of: _, ...rest } = note; return [[card, rest] as const]; }));
     },
-    async alike(c, kind) {
-      const all = await call<number[]>(c, "findNotes", { query: ofType(kind) }), step = Math.max(1, all.length / SAMPLE);
+    async alike(c, kind, language, rest) {
+      const all = await call<number[]>(c, "findNotes", { query: `${ofType(kind)}${among(c, language, rest)}` }), step = Math.max(1, all.length / SAMPLE);
       const some = Array.from({ length: Math.min(SAMPLE, all.length) }, (_, i) => all[Math.floor(i * step)]!);
       return (await call<Tagged[]>(c, "notesInfo", { notes: some })).filter((n) => n?.noteId).map(textOf);
     },

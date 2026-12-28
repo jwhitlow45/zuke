@@ -141,7 +141,7 @@ export async function namesOf(words: Wanted[], language: string): Promise<Map<st
   const others = language === "zh" ? Map.groupBy(await otherLetters(words.map((w) => w.word)), (o) => o.word) : new Map<string, { other: string }[]>();
   const spelled = (w: Wanted) => [...new Set([w.word, ...(others.get(w.word) ?? []).map((o) => o.other)])];
   const like = Map.groupBy(await wordsLike([...new Set(words.flatMap(spelled).map((s) => lookupKey(s, language)))], language), (o: OtherWord) => o.key);
-  return new Map(words.map((w) => [w.key, new Map(spelled(w).map((s) => [s, waysToRead(like.get(lookupKey(s, language)) ?? []).every((r) => r === w.reading)]))]));
+  return new Map(words.map((w) => [w.key, new Map(spelled(w).map((s) => [s, waysToRead(like.get(lookupKey(s, language)) ?? [], language).every((r) => r === w.reading)]))]));
 }
 
 /** The files that say this word and no other, a man's voice first. */

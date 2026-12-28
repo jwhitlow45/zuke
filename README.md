@@ -60,7 +60,7 @@ The name means "pickled", as in 日本語漬け (*nihongo-zuke*): steeped in Jap
 
 ### Study
 
-- **Anki, jpdb, and WaniKani cards** answered inside Zuke, on each app's own schedule, or beyond it with [custom study](docs/flashcards.md#custom-study). Answers of Japanese cards can show the [pitch accent](docs/flashcards.md#pitch-accent).
+- **Anki, jpdb, and WaniKani cards** answered inside Zuke, on each app's own schedule, or beyond it with [custom study](docs/flashcards.md#custom-study). Answers can show the [pitch accent, stress, or tones](docs/flashcards.md#pitch-accent-stress-and-tones) of their word.
 - **Voice recordings** added to the cards you have.
 - **Anki without a computer**: Anki can run beside Zuke and sync with AnkiWeb by itself.
 
@@ -115,7 +115,7 @@ Zuke listens only on the machine it runs on. To open it on your phone, follow [A
 | [Sources](docs/sources.md) | Everything Zuke can track, and the limits of each service |
 | [Browser extension](docs/browser-extension.md) | Installing it in Chrome, Edge, Brave, and Firefox, and looking up words on any page |
 | [Watching and reading](docs/watching-and-reading.md) | Transcripts, lyrics, books, manga, and dictionaries |
-| [Flashcards](docs/flashcards.md) | Studying inside Zuke, Anki on the server, audio on cards, and pitch accents |
+| [Flashcards](docs/flashcards.md) | Studying inside Zuke, Anki on the server, audio on cards, and pitch accents, stress, and tones |
 
 [Releases](https://github.com/jwhitlow45/zuke/releases) lists what changed in each version.
 

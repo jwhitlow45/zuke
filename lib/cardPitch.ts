@@ -4,14 +4,7 @@ import type { WordFields } from "./learned";
 import { sounds } from "./pitch";
 import type { LearnedCard } from "./sources/types";
 
-/** The pitch accent of the word on a flashcard. */
-export type CardPitch = {
-  /** As the card has it, in kanji where it does. */
-  word: string;
-  kana: string;
-  /** After which sound the voice falls. 0 when it does not. */
-  fall: number;
-};
+type CardPitch = { word: string; kana: string; fall: number };
 
 const I_ROW: Record<string, string> = { う: "い", く: "き", ぐ: "ぎ", す: "し", つ: "ち", ぬ: "に", ぶ: "び", む: "み", る: "り" };
 

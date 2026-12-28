@@ -11,7 +11,7 @@ const INLINE = /^(inline|ruby|contents|none)/;
 type Piece = { node: Text; from: number };
 export type Line = { text: string; block: Element; pieces: Piece[] };
 
-/** The lines of text on a card. One ends where a block or a line break does, whatever tags are in it. */
+/** The lines of text on a card. One ends where a block, a line break, or the rule over the answer does, whatever tags are in it. */
 export function linesOf(body: HTMLElement): Line[] {
   const lines: Line[] = [];
   let open: Line | null = null;
@@ -22,7 +22,7 @@ export function linesOf(body: HTMLElement): Line[] {
   };
   const walk = document.createTreeWalker(body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
   for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-    if (node instanceof Element) { if (node.localName === "br") open = null; continue; }
+    if (node instanceof Element) { if (node.localName === "br" || node.localName === "hr") open = null; continue; }
     const text = node as Text, block = blockOf(text);
     if (text.parentElement!.closest(NOT_READ)) continue;
     if (!open || open.block !== block) lines.push(open = { text: "", block, pieces: [] });
@@ -31,6 +31,20 @@ export function linesOf(body: HTMLElement): Line[] {
     open.text += text.data.replace(/\s/g, " ");
   }
   return lines.filter((l) => l.text.trim());
+}
+
+/** Puts a part of a line into elements of its own, one for each piece of text it is in. That part is done then, and the rest of the line can still be cut. */
+export function wrap(line: Line, start: number, end: number, make: (text: string) => HTMLElement): HTMLElement[] {
+  const made: HTMLElement[] = [];
+  line.pieces = line.pieces.flatMap((piece) => {
+    const { node, from } = piece, cut = Math.max(start - from, 0), stop = Math.min(end - from, node.data.length);
+    if (cut >= stop) return [piece];
+    const before = document.createTextNode(node.data.slice(0, cut)), after = document.createTextNode(node.data.slice(stop)), el = make(node.data.slice(cut, stop));
+    node.replaceWith(before, el, after);
+    made.push(el);
+    return [{ node: before, from }, { node: after, from: from + stop }].filter((p) => p.node.data);
+  });
+  return made;
 }
 
 /** Wraps every word and gives back the lines they are in. */

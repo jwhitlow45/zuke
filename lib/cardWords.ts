@@ -186,12 +186,12 @@ const SAID_TWO_WAYS: Record<string, Set<string>> = Object.fromEntries(Object.ent
 /** A reading as it is compared: xíng for "xíng (xing²)". */
 export const plainReading = (reading: string | null) => cut((reading ?? "").replace(/^-|-$/g, ""), /\(/, /\)/).normalize("NFC").replace(/\s+/g, "").toLowerCase();
 
-export type OtherWord = { key: string; word: string; reading: string | null; note: string | null };
+export type OtherWord = { key: string; word: string; reading: string | null; said: string | null; note: string | null };
 
 /** Every word spelled like these, and what they are forms of. */
 export const wordsLike = (keys: string[], language: string) => query<OtherWord>(
-  `SELECT key, word, reading, NULL AS note FROM wiktionary_words WHERE language = $1 AND key = ANY($2::text[])
-   UNION ALL SELECT f.key, w.word, w.reading, f.note FROM wiktionary_forms f JOIN wiktionary_words w ON w.language = f.language AND w.key = f.word_key AND w.word = f.word
+  `SELECT key, word, reading, said, NULL AS note FROM wiktionary_words WHERE language = $1 AND key = ANY($2::text[])
+   UNION ALL SELECT f.key, w.word, w.reading, w.said, f.note FROM wiktionary_forms f JOIN wiktionary_words w ON w.language = f.language AND w.key = f.word_key AND w.word = f.word
    WHERE f.language = $1 AND f.key = ANY($2::text[])`, [language, keys],
 );
 
@@ -199,9 +199,9 @@ export const wordsLike = (keys: string[], language: string) => query<OtherWord>(
 export const SIMPLIFIED = "Simplified-Chinese";
 /** Readings of Cantonese and other languages written in the same letters, such as ga¹. Mandarin has its own marks. */
 const NOT_MANDARIN = /^[^(]*[¹²³⁴⁵⁶⁷⁸⁹⁰]/;
-/** How a word of these can be read. */
-export const waysToRead = (like: OtherWord[]) =>
-  [...new Set(like.filter((w) => (w.note === null || w.note === SIMPLIFIED) && !NOT_MANDARIN.test(w.reading ?? "")).map((w) => plainReading(w.reading)).filter(Boolean))];
+/** How a word of these can be read. In Vietnamese these are the characters it was once written in, and the spelling says it all. */
+export const waysToRead = (like: OtherWord[], language: string) =>
+  language === "vi" ? [] : [...new Set(like.filter((w) => (w.note === null || w.note === SIMPLIFIED) && !NOT_MANDARIN.test(w.reading ?? "")).map((w) => plainReading(w.reading)).filter(Boolean))];
 
 /** More than this is a sentence, or a translation. */
 const WORDS_MOST = 4, LETTERS_MOST = 40;
@@ -221,7 +221,7 @@ function sayOther(card: LearnedCard, text: string, language: string, like: Map<s
   // Weg, the way, and weg, gone, are said differently. A card that writes it like neither has to leave no choice.
   const word = own.has(written) || own.size === 0 ? written : own.size === 1 ? [...own][0]! : null;
   if (!word || SAID_TWO_WAYS[language]?.has(word)) return [];
-  const ways = waysToRead(all.filter((w) => w.note !== null || w.word === word));
+  const ways = waysToRead(all.filter((w) => w.note !== null || w.word === word), language);
   const on = plainReading(withoutTags(card.fields.join(" "), " ").replace(/&nbsp;/g, " "));
   const shown = ways.filter((w) => on.includes(w));
   const reading = ways.length < 2 ? ways[0] : shown.length === 1 ? shown[0] : undefined;
