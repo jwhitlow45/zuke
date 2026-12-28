@@ -1,3 +1,4 @@
+import { closest, findAnime, seasonIn } from "../anilist";
 import { requestBytes, requestJson } from "../net";
 import type { Connection, LibraryVideo, Source } from "./types";
 
@@ -5,23 +6,10 @@ import type { Connection, LibraryVideo, Source } from "./types";
 
 const SITE = "https://jimaku.cc/";
 
-type Entry = { id: number; name: string; english_name?: string | null; japanese_name?: string | null };
+type Entry = { id: number; name: string; english_name?: string | null; japanese_name?: string | null; anilist_id?: number | null };
 export type SubtitleFile = { url: string; name: string };
 
 const get = <T>(c: Connection, path: string) => requestJson<T>(`${SITE}api/${path}`, { allowPrivate: false, headers: { Authorization: c.secret, Accept: "application/json" } });
-
-const plain = (name: string) => name.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-
-/** From 0 to 1: how many pairs of neighboring letters two names share. Forgives romanization and punctuation. */
-export function likeness(a: string, b: string): number {
-  const pairs = (name: string) => { const s = plain(name).replaceAll(" ", ""); return s.length < 2 ? [s] : Array.from({ length: s.length - 1 }, (_, i) => s.slice(i, i + 2)); };
-  const left = pairs(a), right = pairs(b), rest = [...right];
-  const shared = left.filter((p) => { const at = rest.indexOf(p); if (at < 0) return false; rest.splice(at, 1); return true; }).length;
-  return (2 * shared) / (left.length + right.length);
-}
-
-const SEASON = /\b(?:season|part|cour)\s*(\d+)|\b(\d+)(?:st|nd|rd|th)\s+season|第\s*(\d+)\s*期|\s([2-9])$/i;
-export const seasonIn = (name: string) => Number(SEASON.exec(name.normalize("NFKC"))?.slice(1).find(Boolean) ?? 1);
 
 /** Each season is its own entry there, while a media server keeps them under one name. */
 export function chooseEntries(entries: Entry[], about: LibraryVideo["about"]): Entry[] {
@@ -29,7 +17,7 @@ export function chooseEntries(entries: Entry[], about: LibraryVideo["about"]): E
   return entries
     .map((entry) => {
       const names = [entry.name, entry.english_name, entry.japanese_name].filter((n) => n != null);
-      const close = Math.max(...names.flatMap((n) => about.names.map((wanted) => likeness(n.replace(SEASON, ""), wanted.replace(SEASON, "")))));
+      const close = closest(names, about.names);
       const right = names.some((n) => seasonIn(n) === season);
       return { entry, score: close - (right ? 0 : 0.3) };
     })
@@ -42,18 +30,31 @@ const READABLE = /\.(srt|ass|ssa|vtt)$/i;
 /** Made for people who read Chinese or English, and only sitting beside the Japanese ones. */
 const OTHER_LANGUAGE = /[.\s[_-](chs|cht|sc|tc|zh|eng?)(?=[.\s\]_&-])/i;
 
+const filesOf = async (c: Connection, entry: Entry, episode: number | null) =>
+  (await get<SubtitleFile[]>(c, `entries/${entry.id}/files${episode === null ? "" : `?episode=${episode}`}`)).filter((f) => READABLE.test(f.name)).sort((a, b) => Number(OTHER_LANGUAGE.test(a.name)) - Number(OTHER_LANGUAGE.test(b.name)));
+const shown = (files: SubtitleFile[]) => files.slice(0, 30).map(({ url, name }) => ({ url, name }));
+
 export async function findFiles(c: Connection, about: LibraryVideo["about"]): Promise<SubtitleFile[]> {
+  // Names alone mix up seasons such as WORKING!! and WORKING!!!. Without an answer they are still better than nothing.
+  const anime = await findAnime(about).catch(() => null);
+  if (anime) {
+    const [entry] = await get<Entry[]>(c, `entries/search?${new URLSearchParams({ anilist_id: String(anime.id) })}`);
+    for (const episode of entry ? [about.episode, ...(anime.episode ? [anime.episode] : [])] : []) {
+      const files = await filesOf(c, entry!, episode);
+      if (files.length > 0) return shown(files);
+    }
+  }
   const found = new Map<number, Entry>();
   for (const name of about.names.slice(0, 2)) {
-    for (const anime of [true, false]) for (const e of await get<Entry[]>(c, `entries/search?${new URLSearchParams({ query: name.slice(0, 100), anime: String(anime) })}`)) found.set(e.id, e);
+    for (const drawn of [true, false]) for (const e of await get<Entry[]>(c, `entries/search?${new URLSearchParams({ query: name.slice(0, 100), anime: String(drawn) })}`)) {
+      // Another season or show, for certain.
+      if (!anime || !e.anilist_id) found.set(e.id, e);
+    }
     if (chooseEntries([...found.values()], about).length > 0) break;
   }
   const files: SubtitleFile[] = [];
-  for (const entry of chooseEntries([...found.values()], about).slice(0, 2)) {
-    const listed = await get<SubtitleFile[]>(c, `entries/${entry.id}/files${about.episode === null ? "" : `?episode=${about.episode}`}`);
-    files.push(...listed.filter((f) => READABLE.test(f.name)).sort((a, b) => Number(OTHER_LANGUAGE.test(a.name)) - Number(OTHER_LANGUAGE.test(b.name))));
-  }
-  return files.slice(0, 30).map(({ url, name }) => ({ url, name }));
+  for (const entry of chooseEntries([...found.values()], about).slice(0, 2)) files.push(...(await filesOf(c, entry, about.episode)));
+  return shown(files);
 }
 
 export async function download(url: string): Promise<Buffer> {

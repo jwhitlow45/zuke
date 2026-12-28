@@ -97,7 +97,7 @@ export type LibraryVideo = {
   /** In the same order as `observed.tracks`. */
   audio: { id: string; label: string }[];
   /** What to look for elsewhere. */
-  about: { names: string[]; season: number | null; episode: number | null };
+  about: { names: string[]; season: number | null; episode: number | null; /** The day it was first shown, as YYYY-MM-DD. */ aired: string | null };
   /** When the server last saw it played. */
   playedAt: number | null;
   /** The episodes around it. */

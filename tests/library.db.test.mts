@@ -15,7 +15,8 @@ const { deleteEntry } = await import("../lib/entries");
 const { AudioPending, audioOf, audioReply, fetchNextClip, readMoment } = await import("../lib/clips");
 const { open } = await import("../lib/connections");
 const { chooseAudio, deliverWords, listWords, removeWord, saveWord } = await import("../lib/words");
-const { chooseEntries, findFiles, likeness, seasonIn } = await import("../lib/sources/jimaku");
+const { chooseAnime, likeness, seasonIn } = await import("../lib/anilist");
+const { chooseEntries, findFiles } = await import("../lib/sources/jimaku");
 type User = import("../lib/auth").User;
 
 /** Uneven pauses, as in real talk. Regular ones would fit anywhere. The same numbers come out every run. */
@@ -233,6 +234,32 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
     }
   });
 
+  it("asks for shared subtitles by the number of the season, and by name where that is not known", async () => {
+    const connection = { id: "1", user_id: "1", type: "jimaku", name: "Jimaku", config: {}, secret: "key", state: {}, allow_private: false };
+    const about = { names: ["Coffee House!!"], season: 2, episode: 3, aired: "2011-10-15" };
+    const second = { id: 77, format: "TV", episodes: 13, startDate: { year: 2011, month: 10, day: 1 }, endDate: { year: 2011, month: 12, day: 25 }, title: { romaji: "KISSATEN'!!", english: "Coffee House!!2", native: null }, synonyms: [] };
+    let known = [second], shared = [{ id: 5, name: "KISSATEN'!!", anilist_id: 77 }];
+    const paths: string[] = [];
+    const restore = await standInFor((host, path) => {
+      if (host === "graphql.anilist.co") return { json: { data: { Page: { media: known } } } };
+      paths.push(path);
+      if (path === "/api/entries/search?anilist_id=77") return { json: shared };
+      // The first season has almost the same name, and the other one is by nobody's number.
+      if (path.startsWith("/api/entries/search?query=")) return { json: [{ id: 4, name: "KISSATEN!!", english_name: "Coffee House!!", anilist_id: 76 }, { id: 6, name: "Coffee House!! Season 2", anilist_id: null }] };
+      return { json: [{ name: `${path.split("/")[3]}.srt`, url: "https://jimaku.cc/x.srt" }] };
+    });
+    const names = async () => (await findFiles(connection, about)).map((f) => f.name);
+    try {
+      assert.deepEqual(await names(), ["5.srt"]);
+      assert.deepEqual(paths, ["/api/entries/search?anilist_id=77", "/api/entries/5/files?episode=3"]);
+      shared = [];
+      assert.deepEqual(await names(), ["6.srt"]);
+      known = [];
+      assert.deepEqual(await names(), ["6.srt", "4.srt"]);
+    } finally {
+      restore();
+    }
+  });
   it("takes a person's own file, and skips the track for signs when fitting it", async () => {
     const bytes = Buffer.from(srt(talking.map((t) => t - 8), "やあ"));
     const mine = await media.applySubtitles(user, plexId, "7", "ja", { name: "mine.srt", bytes });
@@ -364,14 +391,29 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
 
 describe("matching names", () => {
   it("tells seasons apart", () => {
-    assert.deepEqual(["Sousou no Frieren", "Sousou no Frieren 2nd Season", "Oshi no Ko Season 3", "ハイキュー!! 第2期", "Overlord 4", "86"].map(seasonIn), [1, 2, 3, 2, 4, 1]);
+    assert.deepEqual(["Sousou no Frieren", "Sousou no Frieren 2nd Season", "Oshi no Ko Season 3", "ハイキュー!! 第2期", "Overlord 4", "Coffee House!!2", "86"].map(seasonIn), [1, 2, 3, 2, 4, 2, 1]);
     const entries = [{ id: 1, name: "Sousou no Frieren", english_name: "Frieren: Beyond Journey's End" }, { id: 2, name: "Sousou no Frieren 2nd Season", english_name: "Frieren: Beyond Journey's End Season 2" }];
-    const pick = (season: number) => chooseEntries(entries, { names: ["Frieren - Beyond Journeys End"], season, episode: 1 })[0]?.id;
+    const pick = (season: number) => chooseEntries(entries, { names: ["Frieren - Beyond Journeys End"], season, episode: 1, aired: null })[0]?.id;
     assert.deepEqual([pick(1), pick(2)], [1, 2]);
+  });
+  it("finds the season that was running when an episode was shown", () => {
+    const day = (text: string) => { const [year, month, day] = text.split("-").map(Number); return { year: year!, month: month ?? null, day: day ?? null }; };
+    const anime = (id: number, romaji: string, english: string, format: string, episodes: number | null, start: string, end: string) =>
+      ({ id, format, episodes, startDate: day(start), endDate: end ? day(end) : { year: null, month: null, day: null }, title: { romaji, english, native: null }, synonyms: [] });
+    const found = [
+      anime(1, "KISSATEN!!", "Coffee House!!", "TV", 13, "2010-04-04", "2010-06-27"), anime(2, "KISSATEN'!!", "Coffee House!!2", "TV", 13, "2011-10-01", "2011-12-25"),
+      anime(3, "KISSATEN!!!", "Coffee House!!3", "TV", 13, "2015-07-05", "2015-09-27"), anime(4, "KISSATEN!! Mini", "Coffee House!! Mini", "ONA", 13, "2010-04-01", "2010-06-30"),
+      anime(5, "Kissaten Movie", "Coffee House!!", "MOVIE", 1, "2016-08", "2016-08"), anime(6, "KISSATEN!! Final", "Coffee House!! Final Season", "TV", null, "2020-01-05", ""),
+    ];
+    const pick = (season: number | null, episode: number | null, aired: string | null, names = ["Coffee House!!"]) => chooseAnime(found, { names, season, episode, aired });
+    assert.deepEqual([pick(1, 3, "2010-04-18"), pick(2, 3, "2011-10-15"), pick(3, 13, "2015-09-26")].map((m) => m?.id), [1, 2, 3]);
+    // One season there can be two here, and the files are numbered from the start of each.
+    assert.deepEqual([pick(1, 16, "2011-10-15"), pick(2, 3, "2011-10-15")].map((m) => m?.episode), [3, null]);
+    assert.deepEqual([pick(null, null, "2016-08-20")?.id, pick(4, 30, "2020-07-26")?.id], [5, 6]);
+    assert.deepEqual([pick(1, 3, null), pick(1, 3, "2013-01-01"), pick(1, 3, "2010-04-18", ["Bear Hunters"])], [null, null, null]);
   });
   it("does not settle for a different show", () => {
     assert.ok(likeness("Polar Bear Cafe", "Polar Bear Café") > 0.85);
-    assert.deepEqual(chooseEntries([{ id: 1, name: "Bear Hunters" }, { id: 2, name: "Cafe Terrace" }], { names: ["Polar Bear Cafe"], season: 1, episode: 1 }), []);
-    assert.equal(typeof findFiles, "function");
+    assert.deepEqual(chooseEntries([{ id: 1, name: "Bear Hunters" }, { id: 2, name: "Cafe Terrace" }], { names: ["Polar Bear Cafe"], season: 1, episode: 1, aired: null }), []);
   });
 });

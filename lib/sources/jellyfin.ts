@@ -18,6 +18,7 @@ type Item = {
   ParentIndexNumber?: number;
   IndexNumber?: number;
   OriginalTitle?: string;
+  PremiereDate?: string;
   OriginalLanguage?: string;
   ProductionLocations?: string[];
   Genres?: string[];
@@ -164,7 +165,7 @@ const library: Library = {
     const sound = (item.MediaStreams ?? []).filter((x) => x.Type === "Audio");
     const played = Date.parse(item.UserData?.LastPlayedDate ?? "");
     return {
-      item: libraryItem(item), about: { names: [item.SeriesName ?? item.Name, (show ?? item).OriginalTitle].filter((n) => n !== undefined && n !== null), season: item.ParentIndexNumber ?? null, episode: item.Type === "Episode" ? (item.IndexNumber ?? null) : null }, observed: observed(c, item, show, name, item.MediaSources?.[0]?.DefaultAudioStreamIndex ?? sound[0]?.Index ?? null), playedAt: Number.isNaN(played) ? null : played,
+      item: libraryItem(item), about: { names: [item.SeriesName ?? item.Name, (show ?? item).OriginalTitle].filter((n) => n !== undefined && n !== null), season: item.ParentIndexNumber ?? null, episode: item.Type === "Episode" ? (item.IndexNumber ?? null) : null, aired: item.PremiereDate?.slice(0, 10) ?? null }, observed: observed(c, item, show, name, item.MediaSources?.[0]?.DefaultAudioStreamIndex ?? sound[0]?.Index ?? null), playedAt: Number.isNaN(played) ? null : played,
       previous: siblings[at - 1] ? libraryItem(siblings[at - 1]!) : null, next: at >= 0 && siblings[at + 1] ? libraryItem(siblings[at + 1]!) : null, audio: sound.map((x) => ({ id: String(x.Index), label: x.DisplayTitle || x.Title || "Audio" })),
     };
   },

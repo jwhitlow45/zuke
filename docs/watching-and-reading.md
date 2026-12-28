@@ -29,7 +29,7 @@ Holding a tab opens a menu of shortcuts, such as a timer or 30 minutes on Log, a
 
 ## Transcripts
 
-YouTube videos use their own captions. Library videos use the subtitle files and tracks on your server, except picture subtitles such as PGS. Shows without Japanese subtitles can get them from [Jimaku](https://jimaku.cc), which needs a free account and its API key under Sources, or from a file you add. Zuke fits their timing to your copy by comparing them with any other subtitles it has. You can also shift them by hand.
+YouTube videos use their own captions. Library videos use the subtitle files and tracks on your server, except picture subtitles such as PGS. Shows without Japanese subtitles can get them from [Jimaku](https://jimaku.cc), which needs a free account and its API key under Sources, or from a file you add. Zuke finds the season an episode belongs to on [AniList](https://anilist.co), by the name of the show and the day it aired. It fits the timing of the subtitles to your copy by comparing them with any other subtitles it has. You can also shift them by hand.
 
 The subtitles button puts the current line on the video, in one of five sizes. Under a YouTube video it has its own strip, because YouTube allows nothing over its picture. Zuke remembers the choice for full screen and for the page separately, on each device.
 

@@ -1,7 +1,7 @@
 import { InvalidInput } from "./entries";
 import { languageName, usesLatinScript } from "./languages";
 import { request } from "./net";
-import { likeness } from "./sources/jimaku";
+import { likeness } from "./anilist";
 import { isTimed, plainText } from "./subtitles";
 import type { Line } from "./transcripts";
 
