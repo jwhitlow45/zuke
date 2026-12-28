@@ -92,7 +92,7 @@ export const CATALOG: CatalogEntry[] = [
     ],
   },
   {
-    type: "jpdb", label: "jpdb", summary: "Logs reviews, with time estimated from the number of\u00a0answers. Reviews can be done in\u00a0Zuke. Adds saved words to a\u00a0deck.", words: true, language: "ja",
+    type: "jpdb", label: "jpdb", summary: "Logs reviews. Time is measured in\u00a0Zuke, and estimated for answers given on their\u00a0site. Reviews can be done in\u00a0Zuke. Adds saved words to a\u00a0deck.", words: true, language: "ja",
     fields: [
       { key: "secret", label: "API key", secret: true, help: "In jpdb, open Settings. The key is at the bottom of the\u00a0page." },
       { key: "secondsPerAnswer", label: "Seconds per answer", placeholder: "8", optional: true, inputMode: "numeric" },
@@ -103,7 +103,7 @@ export const CATALOG: CatalogEntry[] = [
     fields: [{ key: "secret", label: "API key", secret: true, help: "In Mochi, open Account\u00a0Settings, then API\u00a0Keys." }],
   },
   {
-    type: "wanikani", label: "WaniKani", summary: "Logs reviews, with time estimated from the number of\u00a0answers. Reviews and lessons can be done in\u00a0Zuke.", language: "ja",
+    type: "wanikani", label: "WaniKani", summary: "Logs reviews. Time is measured in\u00a0Zuke, and estimated for answers given on their\u00a0site. Reviews and lessons can be done in\u00a0Zuke.", language: "ja",
     fields: [
       { key: "secret", label: "API token", secret: true, help: "In WaniKani, open Settings, then API\u00a0Tokens. A read-only token logs reviews. Studying in Zuke takes one that may create reviews and start\u00a0assignments." },
       { key: "secondsPerAnswer", label: "Seconds per answer", placeholder: "5", optional: true, inputMode: "numeric" },
