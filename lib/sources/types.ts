@@ -285,6 +285,8 @@ export type StudyFile = { bytes: Buffer; version: string | null } | "same" | nul
 export type Study = {
   /** `syncing` while the app looks for changes from other devices, which can still change this. */
   decks(connection: Connection): Promise<{ decks: StudyDeck[]; syncing: boolean }>;
+  /** The same as the app knows it now, for asking again and again: without it looking for changes from other devices first. */
+  waiting?(connection: Connection): Promise<StudyDeck[]>;
   /** Gives an answer or takes back the last one, if asked to, and gets the next card. */
   turn(connection: Connection, step: StudyStep): Promise<StudyTurn>;
   /** How to study more of a deck than is due. */

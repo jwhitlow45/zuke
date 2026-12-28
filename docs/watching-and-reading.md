@@ -23,7 +23,9 @@ These can be added:
 - **Surprise me**: one of the videos you saved or put in a playlist, at random.
 - **A playlist** of your own, from where you are in it.
 
-Zuke opens with the Library page. **Settings > Start page and bar** can make that Today or Log, and also sets the order and the look of the bar at the bottom of a phone, such as floating, colored, transparent, or hidden while scrolling.
+Zuke opens with the Library page. **Settings > Start page and bar** can make that Today or Log. It also sets up the bar at the bottom of a phone: three to six tabs, their order, and the look, such as floating, colored, transparent, or hidden while scrolling. A page without a tab is listed in Settings, or on the page it belongs to.
+
+Holding a tab opens a menu of shortcuts, such as a timer or 30 minutes on Log, and the last videos on Library. The icon of Today fills up with the time of the day. With a tab for flashcards, the number on it is how many are due, asked every few minutes.
 
 ## Transcripts
 

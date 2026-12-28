@@ -15,6 +15,7 @@ import { focusOnPage, lost } from "../focus";
 import { Icon, ICON } from "../Icon";
 import { Tiny } from "../Lively";
 import { forgetForm, formLeft, keepForm } from "../tabs";
+import { isTimer, onLogWish, readTimer, writeTimer, type Timed, type Wish } from "../timer";
 import { Action, Stepper } from "../Tools";
 import { Card, Notice, PageTitle } from "../ui";
 import { useAction } from "../useAction";
@@ -22,25 +23,9 @@ import { newSession } from "../useViewing";
 
 export type Recent = { title: string; series: string | null; category: Category; language: string; seconds: number; subtitle_language: string | null; url: string | null; place: string | null };
 
-const TIMER_KEY = "zuke-timer";
-type Timed = { started: number; stopped?: number };
-
-function readTimer(): Timed | null {
-  try {
-    const saved = JSON.parse(localStorage.getItem(TIMER_KEY) ?? "null") as Timed | number | null;
-    return typeof saved === "number" ? { started: saved } : saved;
-  } catch {
-    return null;
-  }
-}
-const writeTimer = (timer: Timed | null) => (timer ? localStorage.setItem(TIMER_KEY, JSON.stringify(timer)) : localStorage.removeItem(TIMER_KEY));
 const minutesOf = (t: Timed) => Math.max(1, Math.round(((t.stopped ?? Date.now()) - t.started) / 60_000));
 
-/**
- * Kept in the browser's storage, so it survives closing the tab or locking the
- * phone. A stopped one stays there until its time is logged, since leaving the
- * page in between would otherwise lose it.
- */
+/** A stopped one is kept until its time is logged, since leaving the page in between would otherwise lose it. */
 function Timer({ onStop, onDiscard }: { onStop: (timer: Timed) => void; onDiscard: () => void }) {
   const [timer, setTimer] = useState<Timed | null>(null);
   const [now, setNow] = useState(0);
@@ -53,7 +38,7 @@ function Timer({ onStop, onDiscard }: { onStop: (timer: Timed) => void; onDiscar
     if (saved?.stopped) stopped.current(saved);
     setNow(Date.now());
     // Another tab started, stopped, or logged it. Saving does the same in this one.
-    const follow = (e: StorageEvent) => { if (e.key === TIMER_KEY || e.key === null) { setTimer(readTimer()); setNow(Date.now()); } };
+    const follow = (e: StorageEvent) => { if (isTimer(e.key)) { setTimer(readTimer()); setNow(Date.now()); } };
     addEventListener("storage", follow);
     return () => removeEventListener("storage", follow);
   }, []);
@@ -194,6 +179,18 @@ export function Log({ account, languages, places, timezone, recent, shared }: { 
     setInfo(left.info);
     load(left.typed);
   }, []);
+  const granted = useRef<(wish: Wish) => void>(() => {});
+  granted.current = (wish) => {
+    if ("minutes" in wish) {
+      own.current = { ...entered(), minutes: String(wish.minutes) };
+      return load({ ...typed.current, minutes: String(wish.minutes), estimated: false });
+    }
+    const running = readTimer();
+    // Looks at the storage as it is made anew, and hands a stopped one over.
+    writeTimer(wish.timer === "stop" && running ? { stopped: wish.at, ...running } : running ?? { started: wish.at });
+    setTimers((n) => n + 1);
+  };
+  useEffect(() => onLogWish((wish) => granted.current(wish)), []);
   const opened = useRef(false);
   useEffect(() => {
     // The first time it is still empty, and what was kept shows right after.

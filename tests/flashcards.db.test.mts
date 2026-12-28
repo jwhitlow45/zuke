@@ -50,7 +50,7 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
     it("lists what is due, and says so while it syncs", async () => {
       says = { syncing: true, decks: [{ id: "2", name: "Core", new: 1, learning: 0, review: 2 }] };
       assert.deepEqual(await studyRefs(me.id), [{ id, type: "anki", name: "Anki" }]);
-      assert.deepEqual(await studyDue(me.id, id), { decks: [{ id: "2", name: "Core", new: 1, learning: 0, review: 2 }], syncing: true, open: null, error: null, setup: false });
+      assert.deepEqual(await studyDue(me.id, id), { decks: [{ id: "2", name: "Core", new: 1, learning: 0, review: 2 }], syncing: true, open: null, error: null, setup: false, all: 3 });
       assert.deepEqual(asked, [{}, { action: "decks", key: "a key" }]);
     });
 

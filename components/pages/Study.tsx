@@ -33,6 +33,7 @@ import { Card, Notice } from "../ui";
 import { Unfold } from "../Unfold";
 import { useCardSize } from "../useCardSize";
 import { useSwipeRight } from "../useSwipeRight";
+import { tellDue } from "../waiting";
 
 /** The second tap of a double tap on "Show answer" would land on an answer that nobody has read. */
 const TOO_SOON = 300;
@@ -182,6 +183,8 @@ export function Study({ connection, deck }: { connection: string; deck: string }
     }
   }, [connection, deck, close]);
   useEffect(() => void step({}, null), [step]);
+  const everywhere = turn?.all ?? null;
+  useEffect(() => tellDue(everywhere), [everywhere]);
   // Another tab leads back here, until there is nothing left to do.
   useEffect(() => { if (card) markDeckOpen(`/cards?${new URLSearchParams({ c: connection, deck })}`); else if (turn) putDeckAway(); }, [card, turn, connection, deck]);
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addressOf, isFresh, tabOf } from "../components/tabs.ts";
+import { addressOf, isFresh, tabOf, tabOfAddress } from "../components/tabs.ts";
 
 const at = (address: string) => { const u = new URL(address, "http://zuke"); return [u.pathname, u.searchParams] as const; };
 
@@ -10,6 +10,14 @@ test("every page belongs to its tab", () => {
   assert.equal(tabOf(...at("/invite")), undefined);
   // The days in History are in its address as "from" too.
   assert.equal(tabOf(...at("/history?from=decks")), "/history");
+});
+
+test("a page with a tab of its own leaves the one it was part of, and one that lost its tab is under settings", () => {
+  const more = ["/today", "/watch", "/cards", "/words", "/recap", "/settings"] as const;
+  const tabs = { "/cards?c=a&deck=1": "/cards", "/words": "/words", "/words?from=decks": "/settings", "/recap/2026-11": "/recap", "/read?b=a": "/watch", "/log": "/settings", "/history": "/settings", "/review": "/settings", "/sources": "/settings" };
+  for (const [address, tab] of Object.entries(tabs)) assert.equal(tabOfAddress(address, more), tab, address);
+  assert.equal(tabOfAddress("/recap", ["/log", "/watch", "/settings"]), "/settings", "what it was part of is gone too");
+  assert.equal(tabOfAddress("/invite", more), undefined);
 });
 
 test("a tab comes back with its filters, but not with old news", () => {

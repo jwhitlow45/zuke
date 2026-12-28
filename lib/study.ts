@@ -8,6 +8,8 @@ import { choiceOf } from "./deckChoices";
 import { kanaMap, showsKana, type Kana } from "./deckKana";
 import { playMap, playsWhen, type Play } from "./deckPlay";
 import { dictionaryReady } from "./dictionary";
+import { total } from "./due";
+import { dueCount, keepDeckDue, keepDue, showsDue } from "./dueCounts";
 import { InvalidInput } from "./entries";
 import { inParts } from "./inParts";
 import { ENOUGH, type WordFields } from "./learned";
@@ -26,7 +28,7 @@ const STUDY_TYPES = Object.entries(SOURCES).filter(([, s]) => s.study).map(([typ
 const DUE_TYPES = Object.entries(SOURCES).filter(([, s]) => s.study || s.due).map(([type]) => type);
 
 type Row = Parameters<typeof open>[0];
-type Learner = { id: string; languages: { language: string }[] };
+type Learner = { id: string; languages: { language: string }[]; bar?: unknown };
 
 export type StudyRef = { id: string; type: string; name: string };
 
@@ -50,16 +52,18 @@ async function openStudy(userId: string, id: string): Promise<{ connection: Conn
 const explained = (err: unknown) => (err instanceof StudyProblem || err instanceof InvalidInput ? err.message : explainError(err));
 const inWords = <T>(work: Promise<T>): Promise<T> => work.catch((err: unknown) => { throw new InvalidInput(explained(err)); });
 
-/** `open` is where the cards are answered, for an app that takes no answers from here. */
-export type StudyDue = { decks: StudyDeck[]; syncing: boolean; open: string | null; error: string | null; setup: boolean };
+/** `open` is where the cards are answered, for an app that takes no answers from here. `all` is what is due in every app, for the menu. */
+export type StudyDue = { decks: StudyDeck[]; syncing: boolean; open: string | null; error: string | null; setup: boolean; all: number | null };
 
 /** What is due in one app. Each is asked by itself, since some take long, and one that cannot be reached must not hide the others. */
 export async function studyDue(userId: string, id: string): Promise<StudyDue> {
   const connection = await openOwn(userId, id, DUE_TYPES), { study, due } = SOURCES[connection.type]!, open = due?.open ?? null;
   try {
-    return { ...(study ? await study.decks(connection) : { decks: await due!.decks(connection), syncing: false }), open, error: null, setup: false };
+    const said = study ? await study.decks(connection) : { decks: await due!.decks(connection), syncing: false };
+    await keepDue(id, said.decks);
+    return { ...said, open, error: null, setup: false, all: await dueCount(userId) };
   } catch (err) {
-    return { decks: [], syncing: false, open, error: explained(err), setup: err instanceof StudyProblem && err.setup };
+    return { decks: [], syncing: false, open, error: explained(err), setup: err instanceof StudyProblem && err.setup, all: null };
   }
 }
 
@@ -70,8 +74,8 @@ function languageOf(c: Connection, deck: string, languages: string[]): string | 
 
 /** `accents` says whether to ask how its word is said: always, or only for a card Zuke made. `kana` is null for a card that is not in Japanese. */
 export type ShownCard = StudyCard & { language: string | null; play: Play; kana: Kana | null; accents: AccentCards };
-/** `taken` is what the last answer adds to the log, in milliseconds. `chosen` is whether Zuke lets people choose how a deck is shown, such as when its audio plays. */
-export type ShownTurn = Omit<StudyTurn, "cards" | "given" | "taken"> & { cards: ShownCard[]; taken: number; chosen: boolean };
+/** `taken` is what the last answer adds to the log, in milliseconds. `chosen` is whether Zuke lets people choose how a deck is shown, such as when its audio plays. `all` is what is due in every app, for a menu that shows it. */
+export type ShownTurn = Omit<StudyTurn, "cards" | "given" | "taken"> & { cards: ShownCard[]; taken: number; chosen: boolean; all: number | null };
 
 const text = (value: unknown, max = 200) => (typeof value === "string" ? value.slice(0, max) : "");
 const MOST_ANSWERS = 5;
@@ -94,7 +98,9 @@ export async function studyTurn(user: Learner, id: string, input: Record<string,
   const { given, ...turn } = await inWords(study.turn(connection, step)), plays = playMap(connection.config), kana = kanaMap(connection.config), accents = accentMap(connection.config), chosen = connection.type === "anki";
   const spent = Math.min(LONGEST_ANSWER_MS, step.answer?.milliseconds ?? 0);
   if (given && spent) await keepTime(connection.id, { ...given, at: Date.now(), ms: spent });
-  return { ...turn, taken: turn.taken ?? (given || turn.counted ? spent : 0), chosen, cards: turn.cards.map((card) => {
+  const shown = showsDue(user.bar);
+  if (shown) await keepDeckDue(id, { id: step.deck, name: turn.name }, total(turn.due));
+  return { ...turn, all: shown ? await dueCount(user.id) : null, taken: turn.taken ?? (given || turn.counted ? spent : 0), chosen, cards: turn.cards.map((card) => {
     const language = languageOf(connection, card.deck, languages);
     return { ...card, language, play: playsWhen(choiceOf({ id: card.deck }, plays)), kana: chosen && language === "ja" ? showsKana(choiceOf({ id: card.deck }, kana)) : null, accents: study.notes && accentKind(language) ? accentsIn({ id: card.deck }, accents) : "none" };
   }) };

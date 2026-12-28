@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type ReactNode } from "react";
-import { BAR_KINDS, hasOption, isOn, MARKS, PLACES, placeOf, STARTS, TAB_NAMES, type Bar, type BarKind, type BarMark, type BarPlace, type BarSwitch, type ChosenBar } from "@/lib/bar";
+import { BAR_KINDS, hasOption, isOn, MARKS, PLACES, placeOf, STARTS, TAB_IDS, TAB_NAMES, withTab, type Bar, type BarKind, type BarMark, type BarPlace, type BarSwitch, type ChosenBar } from "@/lib/bar";
 import { api } from "../api";
 import { Segmented } from "../Choice";
 import { Icon, ICON } from "../Icon";
@@ -10,13 +10,15 @@ import { Reorder } from "../Reorder";
 import { useBar, useSwaps } from "../TabBar";
 import { Card, Notice } from "../ui";
 import { useSaver } from "../useSaver";
+import { countAgain, useToday } from "../waiting";
 
 /** What Zuke opens with, and under it the bar of a phone, whose tabs are pulled to their places in a small copy of it. */
 
 /** The last is what a picture and one word leave out, for those who hear it. */
 const LOOKS: [BarSwitch, string, string, string][] = [
   ["labels", ICON.named, "Labels", "Show labels"], ["round", ICON.rounded, "Round", "Round start page"], ["highlight", ICON.sparkle, "Highlight", "Highlight start page"],
-  ["colored", ICON.color, "Colored", "Colored"], ["hides", ICON.sink, "Auto-hide", "Auto-hide while scrolling"],
+  ["colored", ICON.color, "Colored", "Colored"], ["hides", ICON.sink, "Auto-hide", "Auto-hide while scrolling"], ["level", ICON.level, "Fill level", "Fill level of Today"],
+  ["due", ICON.tally, "Due count", "Due count on Cards"], ["menus", ICON.hold, "Hold menu", "Menu of a tab that is held"],
 ];
 
 const small = (drawn: ReactNode) => <svg width="30" height="20" viewBox="0 0 30 20" fill="currentColor" aria-hidden>{drawn}</svg>;
@@ -37,13 +39,14 @@ const Drawing = ({ kind, bar }: { kind: BarKind; bar: Bar }) => (
 );
 
 export function StartAndBar() {
-  const { bar, show } = useBar(), icons = useTabIcons();
+  const { bar, show } = useBar(), today = useToday(), icons = useTabIcons(isOn(bar, "level") ? today : null);
   // Everything chosen since the last answer goes along, as only the newest request is sent.
   const unsent = useRef<ChosenBar>({});
   const { save, error } = useSaver(async () => {
     const sent = unsent.current;
     await api("settings", { body: { bar: sent } });
     if (unsent.current === sent) unsent.current = {};
+    if (sent.order || sent.level || sent.due) countAgain();
   }, 250);
   const change = (to: Partial<Bar>) => {
     show({ ...bar, ...to });
@@ -56,7 +59,7 @@ export function StartAndBar() {
     <div className="settings-stack">
       <Card>
         <h2 className="named">Opens with</h2>
-        <Segmented fill label="Opens with" value={bar.start} onChange={(start) => change({ start })} options={STARTS.map((id) => ({ value: id, label: <span className="with-icon">{icons[id]}{TAB_NAMES[id]}</span> }))} />
+        <Segmented fill label="Opens with" value={bar.start} onChange={(start) => change({ start })} options={STARTS.map((id) => ({ value: id, disabled: !bar.order.includes(id), label: <span className="with-icon">{icons[id]}{TAB_NAMES[id]}</span> }))} />
       </Card>
       <Card style={{ paddingBottom: 10 }}>
         <h2 className="named">Bottom bar<span className="on-wide"> on phones</span><span>Drag to{"\u00a0"}reorder</span></h2>
@@ -67,6 +70,21 @@ export function StartAndBar() {
             className: "nav-link tab", "data-on": id === "settings" || undefined, ...tabLook(bar, id), children: <TabFace icon={icons[id]} name={TAB_NAMES[id]} />,
           } as object)}
         />
+        <div className="looks" role="group" aria-label="Tabs">
+          {TAB_IDS.map((id) => {
+            const order = withTab(bar, id);
+            return (
+              <label key={id} className="vessel">
+                <input type="checkbox" className="sr-only" checked={bar.order.includes(id)} disabled={!order} onChange={() => order && change({ order })} />
+                {icons[id]}
+                {TAB_NAMES[id]}
+              </label>
+            );
+          })}
+        </div>
+      </Card>
+      <Card style={{ paddingBottom: 10 }}>
+        <h2 className="named">Look</h2>
         <div className="themes bars" role="radiogroup" aria-label="Kind of bar">
           {(Object.keys(BAR_KINDS) as BarKind[]).map((kind) => (
             <label key={kind} className="theme">

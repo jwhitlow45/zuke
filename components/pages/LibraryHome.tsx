@@ -8,8 +8,9 @@ import { USUAL, withHidden, type SectionId } from "@/lib/sections";
 import { findLink, pageForLink } from "@/lib/youtubeIds";
 import { api } from "../api";
 import { ICON } from "../Icon";
-import { putAway } from "../places";
+import { putAway, putDeckAway } from "../places";
 import { clearStage, inCorner, useInCorner } from "../Stage";
+import { useTabs } from "../TabBar";
 import { Action, Tool } from "../Tools";
 import { Card, Notice, PageTitle } from "../ui";
 import { useAction } from "../useAction";
@@ -27,7 +28,8 @@ type Listed = LibraryPage & { search: string };
 export function WatchHome(listed: Listed) {
   const cornered = useInCorner();
   // Asked again rather than taken from the last drawing, which was before the video left its own page.
-  useEffect(() => { if (!inCorner()) { clearStage(); putAway(); } }, [cornered]);
+  const ownCards = useTabs().includes("/cards");
+  useEffect(() => { if (!inCorner()) { clearStage(); putAway(); if (!ownCards) putDeckAway(); } }, [cornered, ownCards]);
   return <WatchList {...listed} />;
 }
 

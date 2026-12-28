@@ -68,6 +68,12 @@ export const ICON = {
   sparkle: "M12 3.5l2.1 6.4 6.4 2.1-6.4 2.1L12 20.5l-2.1-6.4L3.5 12l6.4-2.1z",
   color: "M12 3.5s6 6.3 6 10.6a6 6 0 0 1-12 0c0-4.3 6-10.6 6-10.6z",
   sink: "M12 3.5v9.5M7.8 9l4.2 4.2L16.2 9M4 19h16",
+  /** Something that is part full, a number on a card, and what comes up from a tab that is held. */
+  level: "M5.5 4.5h13l-1.6 14a1.5 1.5 0 0 1-1.5 1.3H8.6a1.5 1.5 0 0 1-1.5-1.3zM6.5 12.5h11",
+  tally: "M4 9.5h12v10.5H4zM19 8.3a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+  hold: "M5.5 3.5h13A1.5 1.5 0 0 1 20 5v8a1.5 1.5 0 0 1-1.5 1.5h-4L12 17l-2.5-2.5h-4A1.5 1.5 0 0 1 4 13V5a1.5 1.5 0 0 1 1.5-1.5zM8 7.5h8M8 10.7h8M12 20.7h.01",
+  /** The screen of a phone, with its bar. */
+  bar: "M7.5 3h9A1.5 1.5 0 0 1 18 4.5v15a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 19.5v-15A1.5 1.5 0 0 1 7.5 3zM6 16h12",
   /** Where somebody is, where something goes, and what lets light through. */
   here: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z",
   sideways: "M4 12h16M7.5 8.5L4 12l3.5 3.5M16.5 8.5L20 12l-3.5 3.5",

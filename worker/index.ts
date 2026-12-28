@@ -10,6 +10,7 @@ import { findNextUndecided } from "../lib/deckQuestions";
 import { followRename } from "../lib/decks";
 import { dictionaryOutdated, dictionaryReady, loadDictionary } from "../lib/dictionary";
 import { updateNextDictionary } from "../lib/dictionaryUpdates";
+import { askDue } from "../lib/dueCounts";
 import { insertEntry, judge, mediaAlreadyLogged, takeOver, videoAlreadyLogged } from "../lib/entries";
 import { alreadyHeard, observe } from "../lib/live";
 import { hasDictionary } from "../lib/languages";
@@ -91,6 +92,8 @@ async function poll(row: Due) {
     });
     if (!saved) return;
     await deliverWords(connection);
+    // Left as it was when that fails. The next time is soon, and what the app said about the past is saved already.
+    await askDue(connection).catch(() => {});
     void readPast(row, connection, context);
     if (failures.delete(row.id)) log(`${row.type} "${row.name}" is working again`);
   } catch (err) {

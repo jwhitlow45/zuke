@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { StudyDue } from "@/lib/study";
 import { api } from "./api";
+import { tellDue } from "./waiting";
 
 /** While an app gets what was done on other devices, what is due can still change. */
 const LOOK_AGAIN_MS = 2000;
@@ -11,7 +12,7 @@ const OLD_MS = 60_000;
 export function useDue(app: string): { now: StudyDue | null; error: string | null } {
   const [now, setNow] = useState<StudyDue | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const load = useCallback(() => api<StudyDue>(`study/${app}`).then((r) => { setNow(r); setFailed(null); }, (err: Error) => setFailed(err.message)), [app]);
+  const load = useCallback(() => api<StudyDue>(`study/${app}`).then((r) => { setNow(r); setFailed(null); tellDue(r.all); }, (err: Error) => setFailed(err.message)), [app]);
   useEffect(() => void load(), [load]);
   useEffect(() => {
     if (!now?.syncing) return;

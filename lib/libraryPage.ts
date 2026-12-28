@@ -51,6 +51,9 @@ const FINISHED = "w.watched >= 0.8 * COALESCE(k.seconds, (SELECT max((t.lines->-
 
 const recentVideos = (userId: string) => query<ListVideo>(`SELECT item, title, by, NULL::int AS seconds FROM (${WATCHED}) w WHERE starts_with(item, 'youtube:') ORDER BY at DESC LIMIT ${MOST}`, [userId]);
 
+/** For a menu that leads back to them. */
+export const lastWatched = (userId: string, most: number) => query<{ item: string; title: string; by: string | null }>(`SELECT item, title, by FROM (${WATCHED}) w ORDER BY at DESC LIMIT $2`, [userId, most]);
+
 /** Long enough ago to have forgotten some of it. Only the latest are looked through, which takes their transcripts. */
 const watchAgain = (userId: string) => query<ListVideo>(
   `WITH kept AS (${KEPT}), w AS (SELECT * FROM (${WATCHED}) all_of_them WHERE at < now() - interval '1 month' AND watched >= 60 ORDER BY at DESC LIMIT 80)

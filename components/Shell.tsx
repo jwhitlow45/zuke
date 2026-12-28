@@ -1,7 +1,7 @@
-import { cache, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { User } from "@/lib/auth";
 import { barOf } from "@/lib/bar";
-import { reviewCount } from "@/lib/review";
+import { menuCounts } from "@/lib/menu";
 import { lookOf } from "@/lib/themes";
 import { version } from "@/lib/version";
 import { BarProvider } from "./TabBar";
@@ -14,18 +14,16 @@ import { NewVersion } from "./NewVersion";
 import { SavedMark } from "./SavedMark";
 import { Waiting } from "./waiting";
 
-/** Counted once when the menu and the page in it are drawn together. */
-const waiting = cache(reviewCount);
 
 /** The menu and whatever else stays while the pages inside change. See app/(panes)/layout.tsx. */
 export async function Shell({ user, children }: { user: User; children: ReactNode }) {
-  const [count, build] = await Promise.all([waiting(user.id), version()]);
+  const [first, build] = await Promise.all([menuCounts(user), version()]);
   return (
     <VesselProvider value={user.vessel}>
       <div className="shell">
         <SavedMark />
         <BarProvider bar={barOf(user.bar)}>
-          <Nav reviewCount={count} account={user.id} />
+          <Nav first={first} account={user.id} />
           <NewVersion build={build} />
           <FollowTheme first={lookOf(user)} />
           {children}
@@ -39,7 +37,7 @@ export async function Shell({ user, children }: { user: User; children: ReactNod
 export async function Pane({ user, beneath, children }: { user: User; beneath?: ReactNode; children: ReactNode }) {
   return (
     <>
-      <Waiting count={await waiting(user.id)} />
+      <Waiting {...await menuCounts(user)} />
       {beneath ? <><Beneath>{beneath}</Beneath>{children}</> : <main><Fresh>{children}</Fresh></main>}
     </>
   );

@@ -169,6 +169,14 @@ export type Asked = Awaited<ReturnType<typeof askFor>>;
 export const goalFor = (user: User, language: string | null) =>
   user.languages.filter((l) => language === null || l.language === language).reduce((sum, l) => sum + l.goal_minutes * 60, 0);
 
+/** How much of the goal for today is done, from 0 to 1. Null without a goal. */
+export async function todayShare(user: User): Promise<number | null> {
+  const goal = goalFor(user, null), today = localDay(new Date(), user.timezone, user.day_start_hour);
+  if (goal <= 0) return null;
+  const { seconds } = (await one<{ seconds: number }>(`SELECT COALESCE(sum(seconds), 0)::int AS seconds FROM entries WHERE ${COUNTED} AND ${WITHIN}`, [...(await askFor(user, null)), today, today]))!;
+  return Math.min(1, seconds / goal);
+}
+
 export type TimeOn = { day: string; language: string; category: Category; seconds: number };
 
 /** All of somebody's time, oldest day first. Totals over any number of days, streaks, and milestones are all worked out from this one answer, so they agree. */

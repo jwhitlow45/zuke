@@ -52,9 +52,10 @@ export function keepPlace(video: string, place: Place): void {
   localStorage.setItem(places(), JSON.stringify(Object.fromEntries(kept)));
 }
 
-/** `href` is there for a deck of flashcards, which has no place in it to go back to: what comes next is up to the app it is from. */
-type Open = { video: string; at: number; href?: string };
-const DECK = "cards";
+type Open = { video: string; at: number };
+/** A deck of flashcards has no place in it to go back to: what comes next is up to the app it is from. */
+type OpenDeck = { href: string; at: number };
+const deck = () => `zuke-open-deck:${account}`;
 
 /** Kept apart from the place, which is also written on the way out, after the video was put away. */
 export const markOpen = (video: string) => localStorage.setItem(open(), JSON.stringify({ video, at: Date.now() } satisfies Open));
@@ -64,18 +65,22 @@ export function stillOpen(video: string): void {
   if (read<Open>(open())?.video === video) markOpen(video);
 }
 
-export const markDeckOpen = (href: string) => localStorage.setItem(open(), JSON.stringify({ video: DECK, href, at: Date.now() } satisfies Open));
+export const markDeckOpen = (href: string) => localStorage.setItem(deck(), JSON.stringify({ href, at: Date.now() } satisfies OpenDeck));
 /** Done, or left for the list of decks. */
-export function putDeckAway(): void {
-  if (read<Open>(open())?.video === DECK) putAway();
+export const putDeckAway = () => localStorage.removeItem(deck());
+
+/** The deck that the Cards tab returns to. */
+export function openDeck(): string | null {
+  const last = read<OpenDeck>(deck());
+  return last && isSameViewing(last) ? last.href : null;
 }
 
-/** The video, book, or deck that the Library tab returns to. */
-export function openVideo(): string | null {
-  const last = read<Open>(open());
-  if (last?.href) return isSameViewing(last) ? last.href : null;
-  const place = last && placeIn(last.video);
-  return place && (isSameViewing(last) || isSameViewing(place)) ? place.href : null;
+/** The video or book that the Library tab returns to. Flashcards are part of it `withDecks`, and then it is whichever was open last. */
+export function openVideo(withDecks: boolean): string | null {
+  const last = read<Open>(open()), place = last && placeIn(last.video);
+  const video = place && (isSameViewing(last) || isSameViewing(place)) ? place.href : null;
+  const cards = withDecks ? openDeck() : null;
+  return cards && (!video || read<OpenDeck>(deck())!.at > last!.at) ? cards : video;
 }
 
 /** Going back to the list of videos puts the open one away. Its place is still kept. */

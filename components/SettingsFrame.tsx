@@ -2,13 +2,14 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { User } from "@/lib/auth";
 import { listBackups } from "@/lib/backup";
-import { BAR_KINDS, barOf, TAB_NAMES } from "@/lib/bar";
+import { BAR_KINDS, barOf, hiddenPages, PAGE_OF, TAB_NAMES } from "@/lib/bar";
 import { RANGE_LABELS } from "@/lib/categories";
 import { one } from "@/lib/db";
 import { inDesktopWindow } from "@/lib/desktop";
 import { dayLabel, plural } from "@/lib/format";
 import { WITH_DECKS } from "@/lib/sources/catalog";
 import { newerRelease } from "@/lib/releases";
+import { reviewCount } from "@/lib/review";
 import { C } from "@/lib/theme";
 import { version } from "@/package.json";
 import { localDay } from "@/lib/time";
@@ -55,7 +56,7 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
     [user.id, WITH_DECKS],
   ))!;
   const newest = user.is_admin ? (await listBackups())[0] : undefined, release = await newerRelease(user);
-  const bar = barOf(user.bar);
+  const bar = barOf(user.bar), hidden = hiddenPages(bar), waiting = hidden.includes("history") ? await reviewCount(user.id) : 0;
   const row = (href: string, label: string, value?: ReactNode) => <Row href={href} label={label} value={value} current={href === current} />;
   const main = (href: string, icon: string, label: string, extra?: ReactNode) => (
     <Link href={href} className="button main-tile" aria-current={href === current ? "page" : undefined}><Icon d={icon} size={22} weight={2} /><span>{label}</span>{extra}</Link>
@@ -73,6 +74,13 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
       </div>
       <div className="settings-page">{children}</div>
       <nav className="settings-list" aria-label="More settings">
+        {hidden.length > 0 && (
+          <div className="on-phone">
+            <Group title="Pages">
+              {hidden.map((id) => <Row key={id} href={PAGE_OF[id]} label={TAB_NAMES[id]} value={id === "history" && waiting > 0 && <span className="count">{waiting}<span className="sr-only"> to review</span></span>} current={false} />)}
+            </Group>
+          </div>
+        )}
         <Group title="Display">
           {row("/settings/theme", "Theme", [themeName(user.theme), user.appearance !== "auto" && APPEARANCE_LABELS[user.appearance].toLowerCase(), user.graph_colors !== DEFAULT_GRAPH && `${graphName(user.graph_colors)} graphs`].filter(Boolean).join(", "))}
           {row("/settings/start", "Start page and bar", `${TAB_NAMES[bar.start]}, ${BAR_KINDS[bar.kind].toLowerCase()}`)}

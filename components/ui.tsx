@@ -56,7 +56,7 @@ export function PageTitle({ children, note, aside, back, beside = false }: { chi
     <header style={{ marginBottom: 14 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, minHeight: 40 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 2, minWidth: 0 }}>
-          {back && <Back href={back} />}
+          {!beside && <Back href={back} />}
           <Title className="page-title">{children}</Title>
         </div>
         {aside}

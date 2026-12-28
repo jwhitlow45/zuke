@@ -242,6 +242,8 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .tabbar > .mark::before { content: ""; display: block; width: 56px; height: 28px; margin: 0 auto; border-radius: 999px; background: var(--mark); transition: scale .3s var(--settle), translate .3s var(--settle); }
 .tab-icon { position: relative; isolation: isolate; display: grid; place-items: center; width: 56px; height: 28px; border-radius: 999px; }
 .count { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--badge); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+/* Something to do in one's own time, unlike what waits for an answer. */
+.count.calm { background: color-mix(in oklab, var(--text) 14%, var(--surface)); color: var(--text); }
 /* The page Zuke opens with stays marked while another tab is open. */
 .tab[data-lit]:not([data-on]) .tab-icon { color: var(--tint-ink); background: var(--tint); }
 /* It can be round and larger too. Open, its circle fills, and the mark that slid there hides behind it. */
@@ -250,6 +252,7 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .tab[data-round][data-on] .tab-icon::before { scale: 1; }
 .tab[data-round] svg { width: 25px; height: 25px; }
 .tabbar > .mark[data-round]::before { scale: .5 1; translate: 0 -4px; }
+.tab-level { opacity: .55; transition: translate .8s var(--fold-easing); }
 /* Ringed, so it stays apart from the shape behind the icon. */
 .tab-icon .count { position: absolute; top: -5px; left: 32px; box-shadow: 0 0 0 2px var(--ring, var(--base)); }
 
@@ -406,6 +409,24 @@ nav.tabbar { transition: translate .34s var(--fold-easing); }
 .tabbar:not([data-place="wide"]) { grid-template-columns: repeat(var(--tabs), min(54px, (100vw - 42px) / var(--tabs))); width: max-content; margin-inline: auto; }
 nav.tabbar[data-place="left"] { right: auto; }
 nav.tabbar[data-place="right"] { left: auto; }
+/* With one more tab than usual, names and the mark behind an icon have to share less room. */
+.tabbar > .mark::before { max-width: calc(100% - 2px); }
+.tabbar[data-many] .tab { font-size: 11px; line-height: 18px; letter-spacing: -.01em; }
+@media (max-width: 359px) { .tabbar[data-many][data-labels="all"] .tab { font-size: 10px; } }
+/* Shortcuts of a tab that is held. A finger slides on to them from there. */
+nav.tabbar { touch-action: none; }
+.tab { -webkit-user-drag: none; }
+.menu-back { position: fixed; z-index: 11; inset: 0; touch-action: none; }
+.tab-menu { position: fixed; z-index: 12; max-height: calc(100dvh - 140px); overflow-y: auto; padding: 6px; border: 1px solid var(--line-strong); border-radius: 20px; background: var(--surface); box-shadow: 0 10px 34px rgb(0 0 0 / .3); outline: none; }
+.tab-menu button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 5px 12px; border: 0; border-radius: 14px; background: none; color: inherit; font: inherit; font-size: 15px; font-weight: 600; line-height: 1.3; text-align: left; cursor: pointer; }
+.tab-menu button > svg { color: var(--muted); }
+.tab-menu-name { flex: 1; display: grid; min-width: 0; }
+.tab-menu-name > small { color: var(--muted); font-size: 12px; font-weight: 400; }
+.tab-menu > div { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+.tab-menu > :not(:first-child):is(div) { margin-top: 4px; }
+.tab-menu > div > button { min-height: 42px; padding: 0; background: var(--sunken); font-size: 13px; text-align: center; }
+.tab-menu button:is([data-over], :active) { background: var(--accent-wash); color: var(--accent); }
+.tab-menu button[data-over] > svg { color: inherit; }
 /* Without names under the icons it is lower. */
 .tabbar:not([data-labels="all"], [data-kind="floating"]) { padding-top: 5px; }
 .tabbar:not([data-labels="all"]) .tab { align-content: center; gap: 0; min-height: 46px; padding: 0; }
@@ -430,7 +451,9 @@ nav.tabbar[data-labels="one"] .tab[data-on]:focus-visible { outline: none; }
 nav.tabbar[data-labels="one"] .tab[data-on]:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
 .tabbar[data-labels="one"] .tab-face { display: flex; align-items: center; }
 .tabbar[data-labels="one"] .tab-icon { width: 40px; height: 40px; }
-.tabbar[data-labels="one"] .tab-icon .count { top: 0; left: auto; right: 3px; }
+.tabbar[data-labels="one"] .tab-icon .count { top: 1px; left: 24px; transition: translate .4s var(--settle); }
+/* Clear of the name that is there now. */
+.tabbar[data-labels="one"] .tab[data-on] .count { translate: calc(13px - 100%); }
 .tabbar[data-labels="one"] .tab-name { padding-right: 8px; }
 /* From the middle of a narrow tab to the middle of a wide one, as far as half its own width allows. */
 nav.tabbar[data-labels="one"] .tab-face { position: absolute; top: 3px; left: calc(50% - 20px); width: max-content; pointer-events: none; transition: translate .4s var(--settle); }
@@ -848,7 +871,7 @@ legend { padding: 0; }
 .bar-look[data-kind="floating"] > span { inset: auto 6px 5px; height: 21px; border: 1px solid var(--line-strong); border-radius: 11px; }
 
 /* Its options, each a picture to tap, since a list of ten switches is a lot to read. */
-.looks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 8px -7px 4px; }
+.looks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 8px -7px 4px; }
 .looks > .vessel { padding: 7px 0 6px; border: 0; color: var(--muted); font-size: 12px; line-height: 1.35; }
 .looks > .vessel:has(:checked) { color: var(--text); }
 .looks > .vessel:has(:checked) > svg { color: var(--accent); }
@@ -1550,6 +1573,7 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
   .topbar { display: flex; }
   nav.tabbar[data-kind] { display: none; }
   .on-wide { display: inline; }
+  .on-phone, .back.on-phone { display: none; }
   .tabbar[data-kind].sample { max-width: 400px; }
   .on-the-way { bottom: 0; }
   .update, html:has(.screen[data-corner]) .update { bottom: 20px; left: 32px; translate: none; }
@@ -1721,6 +1745,9 @@ button.place-row { cursor: pointer; border-radius: 6px; }
 /* An even number of swings, so it comes to rest where it started. */
 .sway { animation: sway 1.8s ease-in-out 5 alternate; transform-origin: 50% 100%; }
 .pop-in { animation: pop-in .32s var(--spring); }
+.tab-menu { animation: come-up .3s var(--settle); }
+.tab-menu > button { animation: arrive .25s ease-out; }
+@keyframes come-up { from { transform: scale(.4); opacity: 0; } }
 .arrive { animation: arrive .35s ease-out; }
 .sheet .button[aria-pressed="true"], .word-popup .button[aria-pressed="true"], .count[data-more] { animation: pop .42s ease-out; }
 .nav-link[data-on] .tab-icon { animation: hop .45s ease-out; }

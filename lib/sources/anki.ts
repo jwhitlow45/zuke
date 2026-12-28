@@ -10,7 +10,7 @@ import { ankiStudy, findAnkiServer } from "./ankiServer";
 import { ankiNotes } from "./ankiNotes";
 import { ankiVoices, placeForText, type Templates } from "./ankiVoices";
 import { decidedDecks, deckMap, isDecided, isInside } from "./deckLanguages";
-import { AUTOMATIC, join, str, WordRefused, type Connection, type DeckShelf, type LearnedCard, type PollResult, type Source, type UndecidedDeck } from "./types";
+import { AUTOMATIC, join, str, WordRefused, type Connection, type DeckShelf, type LearnedCard, type PollResult, type Source, type StudyDeck, type UndecidedDeck } from "./types";
 
 /**
  * Anki, through the AnkiConnect add-on.
@@ -201,10 +201,16 @@ async function notesFor(c: Connection, noteType: string, word: string): Promise<
   return call<number[]>(c, "findNotes", { query: `tag:zuke "note:${exactly(noteType)}" "${exactly(first ?? "")}:${exactly(word)}"` });
 }
 
+/** What is due in every deck, asked of Anki itself. The Zuke add-on would look for changes from other devices first. */
+async function waitingIn(c: Connection): Promise<StudyDeck[]> {
+  const ids = Object.entries(await call<Record<string, number>>(c, "deckNamesAndIds")), stats = await call<Record<string, Stats>>(c, "getDeckStats", { decks: ids.map(([name]) => name) });
+  return ids.flatMap(([name, id]) => (stats[id] ? [{ id: String(id), name, new: stats[id].new_count, learning: stats[id].learn_count, review: stats[id].review_count }] : []));
+}
+
 export const anki: Source = {
   intervalSeconds: 300,
   decks: shelf,
-  study: { ...ankiStudy, notes: ankiNotes(call, (noteType) => `"note:${exactly(noteType)}"`, amongDecksOf, NOTE_TYPE) },
+  study: { ...ankiStudy, waiting: waitingIn, notes: ankiNotes(call, (noteType) => `"note:${exactly(noteType)}"`, amongDecksOf, NOTE_TYPE) },
   voices: ankiVoices(call, inDeck),
 
   async test(c) {

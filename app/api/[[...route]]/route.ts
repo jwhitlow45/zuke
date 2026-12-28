@@ -24,11 +24,12 @@ import { duration } from "@/lib/format";
 import { isDay } from "@/lib/historyFilter";
 import { readNetflixCsv, readSpotify, readTakeout, readZukeCsv, toCsv, unpack } from "@/lib/imports";
 import { hasDictionary, languageName, normalizeLanguage } from "@/lib/languages";
-import { easiest, setSections } from "@/lib/libraryPage";
+import { easiest, lastWatched, setSections } from "@/lib/libraryPage";
 import { explainError } from "@/lib/net";
 import { lookupLink } from "@/lib/links";
 import { isOwnAddress } from "@/lib/ownAddress";
 import { applySubtitles, browse, joinStream, mediaTranscript, newest, picture, resetSubtitles, shiftSubtitles, startStream, streamPart, subtitleChoices, viewing } from "@/lib/media";
+import { menuCounts } from "@/lib/menu";
 import { placeOf, type Origin } from "@/lib/places";
 import { openVideo, recordWatching } from "@/lib/player";
 import { isAnkiAction } from "@/lib/sources/ankiServer";
@@ -39,6 +40,7 @@ import { finishSso, linkIdentity, readFlow, signInWithIdentity, SsoFailed, ssoCo
 import { isLook } from "@/lib/themes";
 import { isVessel } from "@/lib/vessels";
 import { PLAYED, seriesUsed, setCounting } from "@/lib/stats";
+import { askDueSoon, dueDecks } from "@/lib/dueCounts";
 import { studyBegin, studyDue, studyFile, studyMore, studyOver, studyAccents, studyTurn } from "@/lib/study";
 import { isTimezone, zonedTime } from "@/lib/time";
 import { furiganaOf } from "@/lib/furigana";
@@ -356,6 +358,7 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
         const bar = readBar(body.bar);
         if (!bar) throw new InvalidInput("Choose from what is in Settings.");
         await query("UPDATE users SET bar = COALESCE(bar, '{}') || $2::jsonb WHERE id = $1", [user.id, JSON.stringify(bar)]);
+        if (bar.order?.includes("cards")) await askDueSoon(user.id);
       }
       if (body.dismissed_release !== undefined) await dismissRelease(user, body.dismissed_release);
       if (typeof body.recaps === "boolean") await query("UPDATE users SET recaps = $2 WHERE id = $1", [user.id, body.recaps]);
@@ -667,6 +670,11 @@ export async function GET(req: NextRequest, { params }: Context) {
         if (route[2] === "more") return json(await studyMore(user.id, route[1], search.get("deck") ?? ""));
         if (route[2] === "accents") return json(await studyAccents(user, route[1], search.get("language") ?? "", ...(["all", "made"].map((key) => (search.get(key) ?? "").split(",")) as [string[], string[]])));
         return (route[2] === "file" && (await studyFile(user.id, route[1], search.get("name") ?? "", req))) || notFound();
+      case "menu":
+        return json(await menuCounts(user));
+      case "shortcuts":
+        if (route[1] === "cards") return json(await dueDecks(user.id, 4));
+        return route[1] === "library" ? json(await lastWatched(user.id, 3)) : notFound();
       case "series":
         return json(await seriesUsed(user.id));
       case "word-card": {

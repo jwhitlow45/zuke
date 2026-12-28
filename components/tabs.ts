@@ -1,26 +1,36 @@
 "use client";
 
+import { FIRST_TABS, PAGE_OF, TAB_IDS, type TabId } from "@/lib/bar";
+
 /**
  * Where each tab was left, so going to another one and back returns to the same
  * page with the same filters, as far down as it was. Today always starts over,
- * because it is about now, and Library remembers its video, book, or
+ * because it is about now, and Library and Cards remember their video, book, or
  * deck in places.ts.
  */
 
-export const TABS = ["/today", "/watch", "/log", "/history", "/settings"] as const;
-export type Tab = (typeof TABS)[number];
-export const KEPT = ["/log", "/history", "/settings"] as const satisfies readonly Tab[];
+export type Tab = (typeof PAGE_OF)[TabId];
+const ALL = TAB_IDS.map((id) => PAGE_OF[id]);
+export const FIRST: readonly Tab[] = FIRST_TABS.map((id) => PAGE_OF[id]);
+export const KEPT = ["/log", "/history", "/settings", "/words", "/recap"] as const satisfies readonly Tab[];
 const isKept = (tab: Tab | undefined): tab is (typeof KEPT)[number] => (KEPT as readonly (Tab | undefined)[]).includes(tab);
 
-/** Pages without a tab of their own, and the tab that stays selected on them. */
+/** Pages without a tab of their own, and the tab that stays selected on them. Some can have one, and are only here for a menu without it. */
 const PART_OF: Record<string, Tab> = { "/sources": "/settings", "/import": "/settings", "/review": "/history", "/recap": "/today", "/words": "/watch", "/read": "/watch", "/cards": "/watch" };
 
 const under = (path: string, page: string) => path === page || path.startsWith(`${page}/`);
 
-/** The tab a page belongs to. Saved words opened from the decks in Settings stay part of Settings. */
-export function tabOf(path: string, params: URLSearchParams): Tab | undefined {
+/** The one of these tabs a page belongs to. Saved words opened from the decks in Settings stay part of Settings, and Settings leads to every page whose tab was taken away. */
+export function tabOf(path: string, params: URLSearchParams, tabs: readonly Tab[] = FIRST): Tab | undefined {
   if (under(path, "/words") && params.get("from") === "decks") return "/settings";
-  return Object.entries(PART_OF).find(([page]) => under(path, page))?.[1] ?? TABS.find((tab) => under(path, tab));
+  const own = tabs.find((tab) => under(path, tab)) ?? Object.entries(PART_OF).find(([page]) => under(path, page))?.[1] ?? ALL.find((tab) => under(path, tab));
+  return own && (tabs.includes(own) ? own : "/settings");
+}
+
+/** The tab that the page of an address belongs to. */
+export function tabOfAddress(href: string, tabs: readonly Tab[]): Tab | undefined {
+  const [path = "", query] = href.split("?");
+  return tabOf(path, new URLSearchParams(query), tabs);
 }
 
 /** Pages with choices in their address. Elsewhere it holds news, such as a sign-in that failed or a link shared from another app, which should not happen twice. */
