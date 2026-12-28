@@ -8,6 +8,7 @@ import path from "node:path";
 import { pipeline } from "node:stream";
 import { promisify } from "node:util";
 import { atOnce } from "./atOnce";
+import { endOf, PAST } from "./clipEnd";
 import { one, query } from "./db";
 import { inParts } from "./inParts";
 import { openLibrary } from "./media";
@@ -92,16 +93,29 @@ async function lend<T>(address: string, options: { allowPrivate: boolean; header
 /** What a video in a library can be. Without this list a file could be a playlist that sends ffmpeg to other addresses. */
 const KINDS = "matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,avi,mpegts,mpeg,flv,asf,ogg";
 
+const RATE = 44_100;
+
+function ffmpeg(args: string[], input?: Buffer): Promise<Buffer> {
+  const running = run("ffmpeg", ["-nostdin", "-v", "error", ...args, "pipe:1"], { encoding: "buffer", timeout: 60_000, maxBuffer: 8 * 1024 * 1024 });
+  // One that stops early closes this, and says why by itself.
+  running.child.stdin?.on("error", () => {}).end(input);
+  return running.then(({ stdout }) => stdout);
+}
+
 async function cut(source: string, track: number, { start, end }: Span, protocols = "http,tcp"): Promise<Buffer> {
   try {
-    const { stdout } = await run("ffmpeg", [
-      "-nostdin", "-v", "error", "-protocol_whitelist", protocols, "-format_whitelist", KINDS,
-      "-ss", start.toFixed(2), "-i", source, "-t", (end - start).toFixed(2), "-map", `0:a:${track}`, "-map_metadata", "-1", "-map_chapters", "-1",
-      // Films are mixed far quieter than speech is recorded, and cards should all be about as loud.
-      "-af", "loudnorm=I=-18:TP=-2:LRA=11", "-ac", "1", "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "64k", "-f", "mp3", "pipe:1",
-    ], { encoding: "buffer", timeout: 60_000, maxBuffer: 4 * 1024 * 1024 });
-    if (stdout.length < 500) throw new Error("That moment has no sound.");
-    return stdout;
+    const sound = await ffmpeg([
+      "-protocol_whitelist", protocols, "-format_whitelist", KINDS, "-ss", start.toFixed(2), "-i", source, "-t", (end - start + PAST).toFixed(2),
+      "-map", `0:a:${track}`, "-ac", "1", "-ar", String(RATE), "-f", "s16le",
+    ]);
+    if (sound.length < RATE / 10) throw new Error("That moment has no sound.");
+    const { end: last, fade } = endOf(new Int16Array(sound.buffer.slice(sound.byteOffset, sound.byteOffset + (sound.length & ~1))), RATE, end - start);
+    return await ffmpeg([
+      "-protocol_whitelist", "pipe", "-f", "s16le", "-ar", String(RATE), "-ac", "1", "-t", last.toFixed(3), "-i", "pipe:0",
+      // Films are mixed far quieter than speech is recorded, and cards should all be about as loud. The silence at the end is for players that stop a little early.
+      "-af", `loudnorm=I=-18:TP=-2:LRA=11,afade=t=in:d=0.01,afade=t=out:st=${(last - fade).toFixed(3)}:d=${fade.toFixed(3)},apad=pad_dur=0.1`,
+      "-map_metadata", "-1", "-ar", String(RATE), "-c:a", "libmp3lame", "-b:a", "64k", "-f", "mp3",
+    ], sound);
   } catch (err) {
     const e = err as { code?: string | number; killed?: boolean; message: string; stderr?: Buffer };
     if (e.code === "ENOENT") throw new Error("ffmpeg is not installed here. It is included in the Docker image.");
@@ -190,7 +204,7 @@ async function fromYoutube({ youtube, start, end }: YoutubeMoment, language: str
       // A video can have dubs. The sentence in another language than the word's would be worse on a card than none.
       "--quiet", "--no-playlist", "--format", `bestaudio[language^=?${language}]`,
       // Sound comes in blocks of several seconds. Without the second option the piece starts where its block does.
-      "--download-sections", `*${start.toFixed(2)}-${end.toFixed(2)}`, "--force-keyframes-at-cuts",
+      "--download-sections", `*${start.toFixed(2)}-${(end + PAST).toFixed(2)}`, "--force-keyframes-at-cuts",
       "--output", path.join(folder, "clip.%(ext)s"), "--", videoUrl(youtube),
     ]);
     const [file] = await readdir(folder);

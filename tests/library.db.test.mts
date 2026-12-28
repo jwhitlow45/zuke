@@ -81,7 +81,7 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
       if (fs.existsSync(here + "busy")) fail("x: HTTP Error 429: Too Many Requests");
       if (a.at(-1).endsWith("dubbedonly1")) fail("dubbedonly1: Requested format is not available. Use --list-formats");
       fs.writeFileSync(at("--output").replace("%(ext)s", "webm"), [at("--format"), at("--download-sections"), a.includes("--force-keyframes-at-cuts")].join("|"));`);
-    await script("ffmpeg", `process.stdout.write([at("-protocol_whitelist"), at("-ss"), at("-t"), fs.readFileSync(at("-i"), "utf8")].join("|").padEnd(600));`);
+    await script("ffmpeg", `if (at("-i") === "pipe:0") process.stdin.pipe(process.stdout); else process.stdout.write([at("-protocol_whitelist"), at("-ss"), at("-t"), fs.readFileSync(at("-i"), "utf8")].join("|").padEnd(6000));`);
     process.env.PATH = `${bin}:${PATH}`;
     console.warn = () => {};
     const asked = async () => (await readFile(path.join(bin, "asked"), "utf8").catch(() => "")).split(" ").filter(Boolean);
@@ -107,7 +107,7 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
       assert.deepEqual([cards, await asked()], [[], []]);
       await assert.rejects(audioOf(id), AudioPending);
       assert.deepEqual(await fetchNextClip(now), [{ id, user_id: user.id }]);
-      const file = "file|0.00|2.70|bestaudio[language^=?ja]|*12.30-15.00|true";
+      const file = "file|0.00|3.10|bestaudio[language^=?ja]|*12.30-15.40|true";
       assert.equal((await audioOf(id))!.toString().trimEnd(), file);
       await deliverWords(open(row!));
       assert.deepEqual(cards, [`[sound:zuke-${id}.mp3]`]);
@@ -172,15 +172,15 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
   it("cuts the audio of a saved sentence out of the file, once", async () => {
     const bin = await mkdtemp(path.join(tmpdir(), "zuke-ffmpeg-"));
     const { PATH } = process.env;
-    // Says what it was asked for and what it read, in place of sound.
-    await writeFile(path.join(bin, "ffmpeg"), `#!${process.execPath}\nconst a = process.argv.slice(2), at = (k) => a[a.indexOf(k) + 1];\nfetch(at("-i"), { headers: { Range: "bytes=4-" } }).then(async (r) => { if (!r.ok) { console.error("refused"); process.exit(1); } process.stdout.write([at("-ss"), at("-t"), at("-map"), r.status, r.headers.get("content-range"), await r.text()].join("|").padEnd(600)); });\n`);
+    // Says what it was asked for and what it read, in place of sound. The second pass gets that and hands it on.
+    await writeFile(path.join(bin, "ffmpeg"), `#!${process.execPath}\nconst a = process.argv.slice(2), at = (k) => a[a.indexOf(k) + 1];\nif (at("-i") === "pipe:0") process.stdin.pipe(process.stdout); else fetch(at("-i"), { headers: { Range: "bytes=4-" } }).then(async (r) => { if (!r.ok) { console.error("refused"); process.exit(1); } process.stdout.write([at("-ss"), at("-t"), at("-map"), r.status, r.headers.get("content-range"), await r.text()].join("|").padEnd(6000)); });\n`);
     await chmod(path.join(bin, "ffmpeg"), 0o755);
     process.env.PATH = `${bin}:${PATH}`;
     try {
       const save = (word: string, heard_at: unknown) => saveWord(user.id, { language: "ja", word, sentence: "", heard_at });
       const id = await save("例", { connection: plexId, item: "7", audio: "51", start: 12.3, end: 15 });
       const first = await audioOf(id);
-      assert.equal(first!.toString().trimEnd(), "12.30|2.70|0:a:0|206|bytes 4-7/8|bytes=4-");
+      assert.equal(first!.toString().trimEnd(), "12.30|3.10|0:a:0|206|bytes 4-7/8|bytes=4-");
       const reads = asked.length;
       assert.deepEqual(await audioOf(id), first);
       assert.equal(asked.length, reads);
@@ -188,7 +188,7 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
       assert.ok(!first!.toString().includes("secret-token"));
       assert.equal(await audioReply(stranger.id, id, null), null);
       const part = (await audioReply(user.id, id, "bytes=0-1"))!;
-      assert.deepEqual([part.status, part.headers.get("content-range"), (await part.arrayBuffer()).byteLength], [206, "bytes 0-1/600", 2]);
+      assert.deepEqual([part.status, part.headers.get("content-range"), (await part.arrayBuffer()).byteLength], [206, "bytes 0-1/6000", 2]);
       // A video that is gone leaves a word without sound, and a reason.
       const gone = await save("無", { connection: plexId, item: "8", audio: null, start: 1, end: 2 });
       assert.equal(await audioOf(gone), null);
