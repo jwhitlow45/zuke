@@ -17,8 +17,8 @@ const LANDS_MS = 170;
  * their new order once it is let go. `across` is for a list from left to right.
  * What it draws for an item goes on the handle itself, which is all of it.
  */
-export function Reorder<T>({ items, idOf, nameOf, onOrder, className, kind, box, across, children }: {
-  items: T[]; idOf: (item: T) => string; nameOf: (item: T) => string; onOrder: (items: T[]) => void; className?: string; kind?: string;
+export function Reorder<T>({ items, idOf, nameOf, onOrder, className, look, box, across, children }: {
+  items: T[]; idOf: (item: T) => string; nameOf: (item: T) => string; onOrder: (items: T[]) => void; className?: string; look?: Record<`data-${string}`, string>;
   box?: RefObject<HTMLUListElement | null>;
   across?: (item: T) => ComponentProps<"button">;
   children?: (item: T, handle: ReactNode) => ReactNode;
@@ -98,7 +98,7 @@ export function Reorder<T>({ items, idOf, nameOf, onOrder, className, kind, box,
   };
 
   return (
-    <ul ref={list} className={className} data-kind={kind} style={{ position: "relative" }}>
+    <ul ref={list} className={className} {...look} style={{ position: "relative" }}>
       {items.map((item, i) => {
         const { className: more, children: drawn = <Icon d={ICON.grip} size={20} />, ...rest } = across?.(item) ?? {};
         const handle = <button type="button" className={more ? `handle ${more}` : "handle"} aria-label={`Move ${nameOf(item)}`} title="Move" onPointerDown={(e) => pull(e, i)} onKeyDown={(e) => press(e, item, i)} {...rest}>{drawn}</button>;

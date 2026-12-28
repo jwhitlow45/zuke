@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useOptimistic, useRef, useState, useTransition, type CSSProperties, type MouseEvent, type ReactNode } from "react";
-import { PAGE_OF, TAB_NAMES, type BarKind, type TabId } from "@/lib/bar";
+import { isOn, PAGE_OF, TAB_NAMES, type Bar, type TabId } from "@/lib/bar";
 import { C } from "@/lib/theme";
 import { vesselInfo } from "@/lib/vessels";
 import { useTabsAhead } from "./ahead";
@@ -33,8 +33,14 @@ export const useTabIcons = (): Record<TabId, ReactNode> => ({ ...ICONS, today: i
 
 /** A wide screen reads from left to right, so there Today comes first whatever the bar of a phone looks like. */
 const IN_MENU: TabId[] = ["today", "library", "log", "history", "settings"];
-/** Those in which the page Zuke opens with is larger and round. */
-export const hasRound = (kind: BarKind) => kind === "round" || kind === "floating" || kind === "icons";
+/** What the styles need to know about a bar, and about one tab in it. */
+export const barLook = (bar: Bar) => ({ "data-kind": bar.kind, "data-labels": bar.kind === "named" ? "one" : isOn(bar, "labels") ? "all" : "none" });
+export const tabLook = (bar: Bar, id: TabId) => ({ "data-round": (id === bar.start && isOn(bar, "round")) || undefined, "data-lit": (id === bar.start && isOn(bar, "highlight")) || undefined });
+
+/** The wrapper moves an icon and its name together, where the name stands beside it. */
+export const TabFace = ({ icon, name, children }: { icon: ReactNode; name: string; children?: ReactNode }) => (
+  <span className="tab-face"><span className="tab-icon">{icon}{children}</span><span className="tab-name">{name}</span></span>
+);
 
 /** Stays in place while the pages under it change, so its mark can slide from one tab to the next. */
 export function Nav({ reviewCount: counted, account }: { reviewCount: number; account: string }) {
@@ -111,7 +117,6 @@ export function Nav({ reviewCount: counted, account }: { reviewCount: number; ac
   useEffect(() => { setMore(reviewCount > lastCount.current); lastCount.current = reviewCount; }, [reviewCount]);
   const top = useRef<HTMLElement>(null), bottom = useRef<HTMLElement>(null);
   useSwaps(bottom, bar.order);
-  const primary = hasRound(bar.kind) ? PAGE_OF[bar.start] : null;
   const { mark, ready } = useMark(top, marked);
   const waiting = reviewCount > 0 && <span className="count" data-more={more || undefined}>{reviewCount > 99 ? "99+" : reviewCount}<span className="sr-only"> to review</span></span>;
   return (
@@ -127,15 +132,11 @@ export function Nav({ reviewCount: counted, account }: { reviewCount: number; ac
           </Link>
         ))}
       </nav>
-      <nav ref={bottom} className="tabbar" aria-label="Main" data-kind={bar.kind} data-moving={moving || undefined}>
-        {marked && bar.kind !== "named" && <span className="mark" aria-hidden data-primary={marked === primary || undefined} style={{ "--tab": bar.order.findIndex((id) => PAGE_OF[id] === marked) } as CSSProperties} />}
+      <nav ref={bottom} className="tabbar" aria-label="Main" {...barLook(bar)} data-moving={moving || undefined}>
+        {marked && <span className="mark" aria-hidden data-round={(marked === PAGE_OF[bar.start] && isOn(bar, "round")) || undefined} style={{ "--tab": bar.order.findIndex((id) => PAGE_OF[id] === marked) } as CSSProperties} />}
         {bar.order.map((id) => (
-          <Link key={id} {...tab(PAGE_OF[id])} className="nav-link tab" data-tab={id} data-primary={PAGE_OF[id] === primary || undefined}>
-            <span className="tab-icon">
-              {icons[id]}
-              {id === "history" && waiting}
-            </span>
-            <span className="tab-name">{TAB_NAMES[id]}</span>
+          <Link key={id} {...tab(PAGE_OF[id])} className="nav-link tab" data-tab={id} {...tabLook(bar, id)}>
+            <TabFace icon={icons[id]} name={TAB_NAMES[id]}>{id === "history" && waiting}</TabFace>
           </Link>
         ))}
       </nav>

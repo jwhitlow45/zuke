@@ -25,9 +25,13 @@ export function useSwaps(box: RefObject<HTMLElement | null>, order: readonly str
     const skip = placed?.current || calm();
     if (placed) placed.current = false;
     if (skip) return;
-    now.forEach((id, i) => {
-      const by = was.indexOf(id) - i, tab = box.current?.querySelector<HTMLElement>(`:scope > [data-tab="${id}"]`);
-      if (by && tab) tab.animate({ translate: [`${by * tab.offsetWidth}px`, "none"] }, { duration: 420, easing: "cubic-bezier(.3, 1.25, .5, 1)" });
+    const tabs = new Map(now.map((id) => [id, box.current!.querySelector<HTMLElement>(`:scope > [data-tab="${id}"]`)!]));
+    const widths = new Map(now.map((id) => [id, tabs.get(id)!.offsetWidth]));
+    const left = (order: readonly string[], id: string) => order.slice(0, order.indexOf(id)).reduce((sum, other) => sum + widths.get(other)!, 0);
+    now.forEach((id) => {
+      const by = left(was, id) - left(now, id);
+      // Not `translate`, which already makes room for the name of the open page.
+      if (by) tabs.get(id)!.animate({ transform: [`translateX(${by}px)`, "none"] }, { duration: 420, easing: "cubic-bezier(.3, 1.25, .5, 1)" });
     });
   }, [box, key, placed]);
 }

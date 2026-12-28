@@ -23,7 +23,7 @@ These can be added:
 - **Surprise me**: one of the videos you saved or put in a playlist, at random.
 - **A playlist** of your own, from where you are in it.
 
-Zuke opens with the Library page. **Settings > Start page and bar** can make that Today or Log, and also sets the order and the look of the bar at the bottom of a phone.
+Zuke opens with the Library page. **Settings > Start page and bar** can make that Today or Log, and also sets the order and the look of the bar at the bottom of a phone: docked or floating, with or without labels.
 
 ## Transcripts
 

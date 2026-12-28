@@ -7,9 +7,9 @@
 /* What the menu at the bottom of a phone leaves under its names. The iPhone's own space is enough. */
 :root { --bar-bottom: max(6px, var(--safe-bottom)); --bar-top: calc(67px + var(--bar-bottom)); }
 /* How far up the bar of each kind reaches, for all that ends or stands above it. */
+:root:has(.tabbar:not([data-labels="all"])) { --bar-top: calc(52px + var(--bar-bottom)); }
 :root:has(.tabbar[data-kind="floating"]) { --bar-top: calc(70px + max(8px, var(--bar-bottom) - 4px)); }
-:root:has(.tabbar[data-kind="icons"]) { --bar-top: calc(51px + var(--bar-bottom)); }
-:root:has(.tabbar[data-kind="named"]) { --bar-top: calc(53px + var(--bar-bottom)); }
+:root:has(.tabbar[data-kind="floating"]:not([data-labels="all"])) { --bar-top: calc(56px + max(8px, var(--bar-bottom) - 4px)); }
 
 * { box-sizing: border-box; }
 
@@ -106,6 +106,7 @@ select.field {
 .field[type^="date"] { appearance: none; min-width: 0; max-width: 100%; height: 46px; }
 .field::-webkit-date-and-time-value { text-align: left; }
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; font-weight: 600; line-height: 1.35; }
+.switch-row:has(> .switch:disabled) { opacity: .5; }
 /* A title, the line under it, and the back arrow of other pages share one left edge, clear of the round corner of the card below. */
 :root { --title-edge: 8px; }
 .page-title { font-size: 26px; }
@@ -241,13 +242,14 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .tabbar > .mark::before { content: ""; display: block; width: 56px; height: 28px; margin: 0 auto; transition: scale .3s var(--settle), translate .3s var(--settle); }
 .tab-icon { position: relative; isolation: isolate; display: grid; place-items: center; width: 56px; height: 28px; border-radius: 999px; }
 .count { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--badge); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
-/* The page Zuke opens with is round and larger, and stays marked while another tab is open. Open, its circle fills, and the mark that slid there hides behind it. */
-.tab[data-primary] .tab-icon { width: 40px; height: 40px; background: var(--accent-wash); }
-.tab[data-primary]:not([data-on]) .tab-icon { color: var(--accent); }
-.tab[data-primary] .tab-icon::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 50%; background: var(--accent); scale: 0; transition: scale .35s var(--settle); }
-.tab[data-primary][data-on] .tab-icon::before { scale: 1; }
-.tab[data-primary] svg { width: 25px; height: 25px; }
-.tabbar > .mark[data-primary]::before { scale: .5 1; translate: 0 -4px; }
+/* The page Zuke opens with stays marked while another tab is open. */
+.tab[data-lit]:not([data-on]) .tab-icon { color: var(--accent); background: var(--accent-wash); }
+/* It can be round and larger too. Open, its circle fills, and the mark that slid there hides behind it. */
+.tab[data-round] .tab-icon { width: 40px; height: 40px; }
+.tab[data-round] .tab-icon::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 50%; background: var(--accent); scale: 0; transition: scale .35s var(--settle); }
+.tab[data-round][data-on] .tab-icon::before { scale: 1; }
+.tab[data-round] svg { width: 25px; height: 25px; }
+.tabbar > .mark[data-round]::before { scale: .5 1; translate: 0 -4px; }
 /* Ringed, so it stays apart from the shape behind the icon. */
 .tab-icon .count { position: absolute; top: -5px; left: 32px; box-shadow: 0 0 0 2px var(--surface); }
 
@@ -372,43 +374,67 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
   border-top: 1px solid var(--line);
 }
 .tab { display: grid; justify-items: center; gap: 2px; padding: 10px 0 2px; font-size: 12px; min-height: 48px; }
-.tab[data-primary] { gap: 0; padding-top: 0; }
-/* In Settings, where its tabs are pulled to their places. What is marked is what Zuke opens with. */
+.tab[data-round] { gap: 0; padding-top: 0; }
+.tab-face { display: contents; }
+/* The page goes on under this one, and shows a little through it. */
+.tabbar[data-kind="floating"] { --ends: 8px; inset: auto 12px max(8px, var(--bar-bottom) - 4px); padding-block: 4px; border: 1px solid var(--line-strong); border-radius: 34px; background: color-mix(in oklab, var(--surface) 92%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); box-shadow: 0 6px 24px rgb(0 0 0 / .22); }
+.tabbar[data-kind="floating"] > .mark { top: 14px; }
+/* Without names under the icons it is lower. */
+.tabbar:not([data-labels="all"], [data-kind="floating"]) { padding-top: 5px; }
+.tabbar:not([data-labels="all"]) .tab { align-content: center; gap: 0; min-height: 46px; padding: 0; }
+.tabbar:not([data-labels="all"]) > .mark { top: 14px; }
+.tabbar[data-kind="floating"]:not([data-labels="all"]) > .mark { top: 13px; }
+.tabbar:not([data-labels="all"]) > .mark[data-round]::before { translate: 0 0; }
+:is(.tabbar[data-labels="none"] .tab, .sample[data-labels="one"] .tab:not([data-on])) .tab-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/*
+ * The name of the open page beside its icon. Its tab is `--wide` times as wide as
+ * the others, but only looks so: each tab keeps its place in the layout, and
+ * those after the open one are moved over. So everything that moves only moves,
+ * which goes on smoothly while the next page is being drawn.
+ */
+nav.tabbar[data-labels="one"] { --ends: 8px; --wide: 2.3; grid-template-columns: repeat(5, calc(100% / (4 + var(--wide)))); overflow: clip; }
+nav.tabbar[data-labels="one"] > .mark { width: calc((100% - 2 * var(--ends)) * var(--wide) / (4 + var(--wide))); translate: calc(var(--tab) * 100% / var(--wide)); }
+nav.tabbar[data-labels="one"] > .mark::before { width: 100%; height: 40px; margin-top: -6px; scale: none; }
+nav.tabbar[data-labels="one"] .tab { position: relative; container-type: inline-size; border-radius: 999px; font-size: 14px; transition: translate .4s var(--settle); }
+nav.tabbar[data-labels="one"] .tab[data-on] ~ .tab { translate: calc((var(--wide) - 1) * 100%); }
+/* All of the open tab can be tapped, though its own box is as narrow as the others. */
+nav.tabbar[data-labels="one"] .tab[data-on]::after { content: ""; position: absolute; inset: 0 auto 0 0; width: calc(var(--wide) * 100%); border-radius: 999px; }
+nav.tabbar[data-labels="one"] .tab[data-on]:focus-visible { outline: none; }
+nav.tabbar[data-labels="one"] .tab[data-on]:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tabbar[data-labels="one"] .tab-face { display: flex; align-items: center; }
+.tabbar[data-labels="one"] .tab-icon { width: 40px; height: 40px; }
+.tabbar[data-labels="one"] .tab-icon .count { top: 0; left: auto; right: 3px; }
+.tabbar[data-labels="one"] .tab-name { padding-right: 8px; }
+/* From the middle of a narrow tab to the middle of a wide one, as far as half its own width allows. */
+nav.tabbar[data-labels="one"] .tab-face { position: absolute; top: 3px; left: calc(50% - 20px); width: max-content; pointer-events: none; transition: translate .4s var(--settle); }
+nav.tabbar[data-labels="one"] .tab[data-on] .tab-face { translate: calc((var(--wide) - 1) * 50cqi + 20px - 50%); }
+nav.tabbar[data-labels="one"] .tab-name { opacity: 0; transition: opacity .12s; }
+nav.tabbar[data-labels="one"] .tab[data-on] .tab-name { opacity: 1; color: var(--on-accent); transition: opacity .22s .1s; }
+@media (max-width: 359px) { nav.tabbar[data-labels="one"] .tab { font-size: 13px; } }
+/* In Settings, where its tabs are pulled to their places. Settings is the open page there too. It is as high in every kind, so that nothing below it moves. */
 .tabbar[data-kind].sample { position: relative; inset: auto; z-index: 0; min-height: 71px; margin: 0 0 12px; padding-block: 5px; align-items: center; border: 1px solid var(--line); border-radius: 18px; background: var(--sunken); box-shadow: none; }
 .tabbar[data-kind="floating"].sample { border-radius: 36px; }
 .sample > li { min-width: 0; border-radius: 16px; }
 .sample .tab { place-items: start center; align-content: start; width: 100%; height: auto; margin: 0; border-radius: 16px; font-weight: 600; line-height: 1.5; }
-.sample .tab:not([data-primary]) { padding-top: 10px; }
-.tabbar:is([data-kind="icons"], [data-kind="named"]).sample .tab { place-items: center; align-content: center; padding: 0; }
+.sample[data-labels="all"] .tab:not([data-round]) { padding-top: 10px; }
+.sample:not([data-labels="all"]) .tab { place-items: center; align-content: center; }
 .sample .tab[data-on] { color: var(--text); }
 .sample .tab[data-on] .tab-icon { color: var(--on-accent); }
-.sample .tab[data-on]:not([data-primary]) .tab-icon { background: var(--accent); }
-.tabbar[data-kind="named"].sample .tab[data-on] .tab-icon { background: none; }
-.tabbar[data-kind="named"].sample > li { flex: 1 1 0; transition: flex-grow .4s var(--settle); }
-.tabbar[data-kind="named"].sample > li:has([data-on]) { flex-grow: 2.3; }
+.sample .tab[data-on]:not([data-round]) .tab-icon { background: var(--accent); }
+.sample[data-labels="one"] { display: flex; }
+.sample[data-labels="one"] > li { flex: 1 1 0; }
+.sample[data-labels="one"] > li:has([data-on]) { flex-grow: 2.3; }
+.sample[data-labels="one"] .tab { font-size: 14px; }
+.sample[data-labels="one"] .tab[data-on] .tab-face { justify-content: center; width: 100%; border-radius: 999px; background: var(--accent); color: var(--on-accent); }
 .sample > li[data-pulled] { position: relative; z-index: 1; background: var(--surface); box-shadow: 0 0 0 1px var(--line-strong), 0 6px 22px 4px rgb(0 0 0 / .2); }
-@media (max-width: 359px) { .sample .tab { font-size: 11px; } }
-/* The page goes on under this one, and shows a little through it. */
-.tabbar[data-kind="floating"] { --ends: 8px; inset: auto 12px max(8px, var(--bar-bottom) - 4px); padding-block: 4px; border: 1px solid var(--line-strong); border-radius: 34px; background: color-mix(in oklab, var(--surface) 92%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); box-shadow: 0 6px 24px rgb(0 0 0 / .22); }
-.tabbar[data-kind="floating"] > .mark { top: 14px; }
-.tabbar[data-kind="icons"] { padding-top: 4px; }
-.tabbar[data-kind="icons"] .tab { align-content: center; gap: 0; min-height: 46px; padding: 0; }
-.tabbar[data-kind="icons"] > .mark { top: 13px; }
-.tabbar[data-kind="icons"] > .mark[data-primary]::before { translate: 0 0; }
-.tabbar[data-kind="named"] { --ends: 8px; display: flex; padding-top: 6px; }
-.tabbar[data-kind="named"] .tab { flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 0; min-width: 0; min-height: 46px; padding: 0; border-radius: 999px; font-size: 14px; transition: flex-grow .4s var(--settle); }
-.tabbar[data-kind="named"] .tab[data-on] { flex-grow: 2.3; }
-.tabbar[data-kind="named"] .tab-icon { width: 44px; height: 40px; }
-.tabbar[data-kind="named"] .tab[data-on] .tab-icon { width: 34px; }
-.tabbar[data-kind="named"] .tab-icon .count { left: 24px; top: 0; }
-.tabbar[data-kind="named"] .tab[data-on] .count { left: 15px; }
-/* A shape of its own, since one as wide as the name cannot slide to a place that is still growing. */
-.tabbar[data-kind="named"] .tab { position: relative; isolation: isolate; }
-.tabbar[data-kind="named"] .tab::before { content: ""; position: absolute; inset: 3px 0; z-index: -1; border-radius: 999px; background: var(--accent); opacity: 0; scale: .7 1; transition: opacity .2s, scale .4s var(--settle); }
-.tabbar[data-kind="named"] .tab[data-on]::before { opacity: 1; scale: 1; }
-.tabbar[data-kind="named"] .tab[data-on] > .tab-name { padding-right: 8px; color: var(--on-accent); animation: name-in .25s .08s backwards; }
-@keyframes name-in { from { opacity: 0; } }
-:is(.tabbar[data-kind="icons"] .tab, .tabbar[data-kind="named"] .tab:not([data-on])) > .tab-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 359px) {
+  .sample .tab { font-size: 11px; }
+  .sample .tab:not([data-round]) .tab-icon { width: 46px; }
+  .sample[data-labels="one"] .tab { font-size: 13px; }
+  .sample[data-labels="one"] .tab .tab-icon { width: 34px; height: 34px; }
+  .sample[data-labels="one"] .tab[data-on] .tab-face { height: 40px; }
+  .sample[data-labels="one"] > li:has([data-on]) { flex-grow: 2.9; }
+}
 /* The Tab key scrolls no further than it has to, which leaves things behind this bar. */
 @media (max-width: 819px) { :is(a, button, summary, [type="checkbox"], [type="radio"]):focus-visible:not(.sheet *, .transcript *) { scroll-margin-bottom: calc(var(--bar-top) + 17px); } }
 /* For a page that takes its time. What was there steps aside for the drawing. One that is quick covers nothing. */
@@ -771,13 +797,11 @@ legend { padding: 0; }
 .bar-look > i:nth-child(3) { width: 60%; }
 .bar-look > span { position: absolute; inset: auto 0 0; display: flex; align-items: center; justify-content: space-around; height: 24px; padding: 0 5px; border-top: 1px solid var(--line-strong); background: var(--surface); }
 .bar-look b { width: 7px; height: 7px; border-radius: 3px; background: var(--muted); }
-.bar-look b:nth-child(3) { width: 15px; height: 15px; border-radius: 8px; background: var(--accent); }
-.bar-look[data-kind="even"] b:nth-child(3) { width: 17px; height: 9px; }
-.bar-look[data-kind="floating"] > span { inset: auto 6px 5px; height: 21px; border: 1px solid var(--line-strong); border-radius: 11px; }
-.bar-look[data-kind="icons"] > span { height: 18px; }
-.bar-look[data-kind="icons"] b:nth-child(3) { width: 12px; height: 12px; }
+.bar-look b:nth-child(3) { width: 17px; height: 9px; border-radius: 8px; background: var(--accent); }
+.bar-look[data-round] b:nth-child(3) { width: 15px; height: 15px; }
 .bar-look[data-kind="named"] > span { height: 20px; }
 .bar-look[data-kind="named"] b:nth-child(3) { width: 30px; height: 12px; }
+.bar-look[data-kind="floating"] > span { inset: auto 6px 5px; height: 21px; border: 1px solid var(--line-strong); border-radius: 11px; }
 
 /* Everything the setup questions show, with its buttons always in reach of a thumb. */
 .welcome { max-width: 620px; min-height: 100dvh; margin: 0 auto; padding: 16px 16px 0; display: flex; flex-direction: column; }
@@ -1540,6 +1564,8 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 :root { --settle: cubic-bezier(.3, 1.25, .5, 1); }
 .button, .tile, .round, .action, .tab-icon, .setting, .vessel, .theme, .token, .preset, .shortcut { transition: transform .22s var(--spring), background .12s; }
 .tab-icon, .topbar .nav-link { transition: transform .22s var(--spring), color .15s; }
+/* The tint comes back once the mark has left, or it would be a dark spot on it. */
+.tab[data-lit]:not([data-on], [data-round]) .tab-icon { transition: transform .22s var(--spring), color .15s .06s, background .15s .1s; }
 /* Dark only once the mark is behind it, since on the bar itself it could not be seen. */
 .nav-link[data-on] .tab-icon, .topbar .nav-link[data-on] { transition-delay: 0s, .12s; }
 .segmented > button, .tabs > a, .tabs > button { transition: color .15s, transform .22s var(--spring); }
@@ -1828,8 +1854,8 @@ button[aria-expanded="true"] > .row-mark { rotate: 180deg; }
   :is(.time-fill > span, .bar-fill > span, .share-bar span, .place-card-bar > span, figure [style*="background"]) { forced-color-adjust: none; }
   :is([aria-pressed="true"], [aria-current="page"], .line[data-current], [data-active="true"], [data-tapped]):not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -2px; }
   .segmented, .switch, .field { border: 1px solid; }
-  :is(.segmented, .topbar, .tabbar) > .mark, .tabbar[data-kind="named"] .tab[data-on]::before { border: 2px solid Highlight; }
-  .tab[data-primary] .tab-icon, .tab[data-primary] .tab-icon::before { background: none; }
+  :is(.segmented, .topbar, .tabbar) > .mark { border: 2px solid Highlight; }
+  .tab[data-round] .tab-icon, .tab[data-round] .tab-icon::before { background: none; }
   .tabs > .mark { forced-color-adjust: none; background: Highlight; }
   .switch::before { forced-color-adjust: none; background: ButtonText; }
   .switch:checked::before { background: Highlight; }
