@@ -135,7 +135,7 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
                 <Link href={days(today)} className="row-link">
                   <p className="big-time">{duration(total).replace("\u00a0", " ")}</p>
                 </Link>
-                {data.goalSeconds > 0 && <p style={{ color: left > 0 ? C.muted : C.good, fontSize: 15, marginTop: 4 }}>{left > 0 ? `${duration(left)} to ${vesselInfo(vessel).toward}` : vesselInfo(vessel).done}</p>}
+                {data.goalSeconds > 0 && <p style={{ color: left > 0 ? C.muted : C.good, fontSize: 15, marginTop: 4 }}>{left > 0 ? `${minutesText(minutesBetween(total, left), true)} to ${vesselInfo(vessel).toward}` : vesselInfo(vessel).done}</p>}
                 <ul style={{ marginTop: 8, display: "flex", flexWrap: "wrap", columnGap: 18, fontSize: 15 }}>
                   {CATEGORIES.filter((c) => data.today[c] > 0).map((c, i, kinds) => (
                     <li key={c}>
