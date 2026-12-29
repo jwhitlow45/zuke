@@ -13,6 +13,7 @@ import { join, str, type Begun, type Connection, type Library, type LibraryItem,
 import { soundOnly } from "./soundOnly";
 import { steady } from "./steady";
 import { decodeSubtitles, readSubtitles } from "./subtitles";
+import type { Sent } from "./sentSubtitles";
 import { saveTranscript, type Line, type Transcript } from "./transcripts";
 
 /**
@@ -356,8 +357,11 @@ export async function applySubtitles(user: User, id: string, itemId: string, lan
 
 /** Forgets a chosen file, and reads again what the video itself or the shared collection has. */
 export async function resetSubtitles(user: User, id: string, itemId: string, language: string): Promise<Transcript | null> {
-  await openLibrary(user.id, id);
-  await query("DELETE FROM transcripts WHERE media_key = $1", [transcriptKey(id, itemId, language)]);
+  const { connection, library } = await openLibrary(user.id, id), key = transcriptKey(id, itemId, language);
+  // First, or the video would seem to have come with them.
+  const added = (await one<{ sent: Sent | null }>("SELECT sent FROM transcripts WHERE media_key = $1", [key]))?.sent?.added;
+  if (added) await library.removeSubtitles?.(connection, itemId, added);
+  await query("DELETE FROM transcripts WHERE media_key = $1", [key]);
   return mediaTranscript(user, id, itemId, language);
 }
 

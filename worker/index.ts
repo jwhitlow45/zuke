@@ -11,6 +11,7 @@ import { followRename } from "../lib/decks";
 import { dictionaryOutdated, dictionaryReady, loadDictionary } from "../lib/dictionary";
 import { updateNextDictionary } from "../lib/dictionaryUpdates";
 import { askDue } from "../lib/dueCounts";
+import { deliverSubtitles } from "../lib/sentSubtitles";
 import { insertEntry, judge, mediaAlreadyLogged, takeOver, videoAlreadyLogged } from "../lib/entries";
 import { alreadyHeard, observe } from "../lib/live";
 import { hasDictionary } from "../lib/languages";
@@ -55,7 +56,7 @@ const running = new Set<string>();
 async function poll(row: Due) {
   running.add(row.id);
   // Changed on the Sources page, which may be what it takes to read the past.
-  if (!row.last_polled_at) pastTrouble.delete(row.id);
+  if (!row.last_polled_at) { past.trouble.delete(row.id); subtitles.trouble.delete(row.id); }
   try {
     const connection = open(row as unknown as Connection & { secret: string | null });
     const context = { ...(await pollContext(connection.user_id, connection.id)), timed: () => keptTimes(connection.id) };
@@ -86,7 +87,7 @@ async function poll(row: Due) {
            state = state || COALESCE($2::jsonb, '{}') || CASE WHEN $6 AND last_ok_at < now() - $7::interval
              THEN jsonb_build_object('missed', jsonb_build_object('since', COALESCE(state->'missed'->'since', to_jsonb(last_ok_at)), 'before', now(), 'cursor', NULL)) ELSE '{}' END
          WHERE id = $1`, [
-        connection.id, result.state ? JSON.stringify(result.state) : null, secret, result.name?.trim().slice(0, 80) || null, pastTrouble.get(connection.id)?.message ?? null, Boolean(SOURCES[connection.type]!.history), MISSED_AFTER,
+        connection.id, result.state ? JSON.stringify(result.state) : null, secret, result.name?.trim().slice(0, 80) || null, (past.trouble.get(connection.id) ?? subtitles.trouble.get(connection.id))?.message ?? null, Boolean(SOURCES[connection.type]!.history), MISSED_AFTER,
       ]);
       return true;
     });
@@ -94,7 +95,8 @@ async function poll(row: Due) {
     await deliverWords(connection);
     // Left as it was when that fails. The next time is soon, and what the app said about the past is saved already.
     await askDue(connection).catch(() => {});
-    void readPast(row, connection, context);
+    void past.look(row, connection, context);
+    void subtitles.look(row, connection, context);
     if (failures.delete(row.id)) log(`${row.type} "${row.name}" is working again`);
   } catch (err) {
     const message = explainError(err);
@@ -107,28 +109,38 @@ async function poll(row: Due) {
   }
 }
 
-/** Apart from `failures`, and read beside the polls. A past that is slow or broken must not keep Zuke from looking at what is playing now. */
-const pastTrouble = new Map<string, { failed: number; retryAt: number; message: string }>();
-const readingPast = new Set<string>();
-
-async function readPast(row: Due, connection: Connection, context: PollContext) {
-  const trouble = pastTrouble.get(row.id);
-  if (readingPast.has(row.id) || (trouble && performance.now() < trouble.retryAt)) return;
-  readingPast.add(row.id);
-  try {
-    await readMissed(connection, context);
-    await readHistory(row, connection, context);
-    if (pastTrouble.delete(row.id)) log(`${row.type} "${row.name}" can read the past again`);
-  } catch (err) {
-    const message = explainError(err).slice(0, 500);
-    const failed = (trouble?.failed ?? 0) + 1;
-    pastTrouble.set(row.id, { failed, retryAt: performance.now() + waitAfter(failed) * 1000, message });
-    if (failed === 1) log(`${row.type} "${row.name}" could not read the past: ${message}`);
-    await query("UPDATE connections SET last_error = $2 WHERE id = $1", [row.id, message]).catch(() => {});
-  } finally {
-    readingPast.delete(row.id);
-  }
+/**
+ * What is done beside the polls, with failures of its own. A past that is slow
+ * or broken, or subtitles that are refused, must not keep Zuke from looking at
+ * what is playing now. `able` says what works again afterwards.
+ */
+function beside(able: string, work: (row: Due, connection: Connection, context: PollContext) => Promise<void>, explain = explainError) {
+  const trouble = new Map<string, { failed: number; retryAt: number; message: string }>(), busy = new Set<string>();
+  const look = async (row: Due, connection: Connection, context: PollContext) => {
+    const before = trouble.get(row.id);
+    if (busy.has(row.id) || (before && performance.now() < before.retryAt)) return;
+    busy.add(row.id);
+    try {
+      await work(row, connection, context);
+      if (trouble.delete(row.id)) log(`${row.type} "${row.name}" can ${able} again`);
+    } catch (err) {
+      const message = explain(err).slice(0, 500);
+      const failed = (before?.failed ?? 0) + 1;
+      trouble.set(row.id, { failed, retryAt: performance.now() + waitAfter(failed) * 1000, message });
+      if (failed === 1) log(`${row.type} "${row.name}" could not ${able}: ${message}`);
+      await query("UPDATE connections SET last_error = $2 WHERE id = $1", [row.id, message]).catch(() => {});
+    } finally {
+      busy.delete(row.id);
+    }
+  };
+  return { trouble, look };
 }
+
+const past = beside("read the past", async (row, connection, context) => {
+  await readMissed(connection, context);
+  await readHistory(row, connection, context);
+});
+const subtitles = beside("take subtitles", (_, connection) => deliverSubtitles(connection), (err) => `Subtitles could not be added. ${explainError(err)}`);
 
 type HistoryState = { before: string; cursor: unknown; found: number; done: boolean };
 

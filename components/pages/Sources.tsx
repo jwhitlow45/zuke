@@ -48,6 +48,7 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone, addre
   const [account, setAccount] = useState(String(config.account ?? ""));
   const [libraries, setLibraries] = useState<Record<string, string>>(() => Object.fromEntries((existing?.rules ?? []).map((r) => [r.value, r.action === "skip" ? "skip" : (r.language ?? "tag")])));
   const [decks, setDecks] = useState<Record<string, string>>((config.decks as Record<string, string>) ?? {});
+  const [subtitles, setSubtitles] = useState(config.subtitles === "on");
   const [history, setHistory] = useState(String(config.history ?? (existing ? "" : "all")));
   const [wordDeck, setWordDeck] = useState(String(config.wordDeck ?? ""));
   const [noteType, setNoteType] = useState(String(config.noteType ?? ""));
@@ -60,7 +61,7 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone, addre
   const { secret, ...rest } = values;
   const body = () => ({
     type: entry.type, secret, user_id: owner, ...(entry.mediaServer && found ? { libraries } : {}),
-    config: { ...rest, ...(entry.mediaServer ? { account } : {}), ...(entry.decks ? { decks } : {}), ...(entry.history ? { history } : {}), ...(entry.words ? { wordDeck, noteType } : {}) },
+    config: { ...rest, ...(entry.mediaServer ? { account } : {}), ...(entry.decks ? { decks } : {}), ...(entry.history ? { history } : {}), ...(entry.takesSubtitles ? { subtitles: subtitles ? "on" : "" } : {}), ...(entry.words ? { wordDeck, noteType } : {}) },
   });
   // Some choices only the other side can list, so those are tested first.
   // Everything else is tested as it is saved.
@@ -151,6 +152,12 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone, addre
             </label>
           ))}
         </fieldset>
+      )}
+      {found && entry.takesSubtitles && (
+        <label className="switch-row">
+          <span>Add subtitles to{"\u00a0"}{entry.label}<span className="switch-note">Those found or added in Zuke show there{"\u00a0"}too. Files on disk stay as they{"\u00a0"}are.</span></span>
+          <input type="checkbox" role="switch" className="switch" checked={subtitles} onChange={(e) => setSubtitles(e.target.checked)} />
+        </label>
       )}
       {found?.decks && found.decks.length > 0 && (
         <fieldset style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 10 }}>

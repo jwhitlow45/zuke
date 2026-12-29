@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decodeSubtitles, lineAt, plainText, readSubtitles } from "../lib/subtitles";
+import { decodeSubtitles, lineAt, plainText, readSubtitles, writeSrt } from "../lib/subtitles";
 
 test("the line to show, when some run over others", () => {
   const line = (start: number, end: number) => ({ start, end, text: "x" });
@@ -12,6 +12,12 @@ test("the line to show, when some run over others", () => {
   // A watermark for the whole film does not fill every silence.
   assert.deepEqual(at([line(0, 7200), ...Array.from({ length: 20 }, (_, i) => line(10 + i * 5, 12 + i * 5))], 5, 104, 106, 109), [0, -1, 20, -1]);
   assert.deepEqual(at([], 1), [-1]);
+});
+
+test("lines written as a file read the same, moved by hand and without what then is before the start", () => {
+  const lines = [{ start: 1, end: 2, text: "ひとつ" }, { start: 3.5, end: 3661.25, text: "ふたつ\n\nみっつ" }, { start: 3700, end: 3701, text: " " }];
+  assert.equal(writeSrt(lines), "1\n00:00:01,000 --> 00:00:02,000\nひとつ\n\n2\n00:00:03,500 --> 01:01:01,250\nふたつ\nみっつ\n");
+  assert.deepEqual(readSubtitles(writeSrt(lines, -3)).map((l) => [l.start, l.end]), [[0.5, 3658.25]]);
 });
 
 test("only real tags are taken out of a line", () => {

@@ -151,6 +151,10 @@ export type Library = {
   file(connection: Connection, id: string, audio: string | null): Promise<{ path: string; track: number }>;
   /** Null for the language takes whichever there are, to compare timings with. */
   subtitles(connection: Connection, id: string, language: string | null): Promise<Line[] | null>;
+  /** Adds subtitles that are kept apart from the files of the video, and says which id they got. `instead` is the id of those they replace. */
+  addSubtitles?(connection: Connection, id: string, subtitles: { language: string; srt: string; instead: string | null }): Promise<string>;
+  /** Removes what was added under this id. Nothing else is ever removed. */
+  removeSubtitles?(connection: Connection, id: string, added: string): Promise<void>;
 };
 
 /** One deck in a flash card app. */

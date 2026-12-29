@@ -53,11 +53,23 @@ const headers = (c: Connection) => ({ Accept: "application/json", "X-Plex-Token"
 const address = (c: Connection, path: string) => join(str(c.config, "url"), path);
 const get = (c: Connection, path: string) => requestJson<Container>(address(c, path), { allowPrivate: c.allow_private, headers: headers(c) });
 
+async function change(c: Connection, method: "POST" | "PUT" | "DELETE", path: string, body?: Buffer): Promise<void> {
+  const { status } = await requestBytes(address(c, path), { allowPrivate: c.allow_private, headers: headers(c), method, body });
+  if (status === 401 || status === 403) throw new Error("Plex refused the token.");
+  if (status === 404) throw new Missing("Plex does not have that anymore.");
+  if (status < 200 || status >= 300) throw new Error(`Plex answered with status ${status}.`);
+}
+
 const partOf = (m: Metadata | undefined) => {
   const media = m?.Media?.find((x) => x.selected) ?? m?.Media?.[0];
   return media?.Part?.find((x) => x.selected) ?? media?.Part?.[0];
 };
 const streams = (m: Metadata | undefined): Stream[] => partOf(m)?.Stream ?? [];
+const oneItem = async (c: Connection, id: string) => (await get(c, `/library/metadata/${numeric(id)}`)).MediaContainer.Metadata?.[0];
+
+/** The name of subtitles that Zuke added. */
+const OURS = "Zuke";
+const isOurs = (x: Stream) => x.streamType === 3 && x.title === OURS && Boolean(x.key);
 
 // Titles, genres, and the list of tracks do not change while something plays.
 const details = new Map<string, { item?: Metadata; show?: Metadata }>();
@@ -260,12 +272,29 @@ const library: Library = {
     const item = (await get(c, `/library/metadata/${numeric(id)}`)).MediaContainer.Metadata?.[0];
     const spoken = (x: { title?: string | null; tag: string | null | undefined }) => language === null || (languageNamedIn(x.title ?? null) ?? normalizeLanguage(x.tag)) === language;
     const beside = streams(item)
-      .filter((x) => x.streamType === 3 && x.key && spoken({ title: x.title, tag: x.languageTag ?? x.languageCode }) && !/pgs|vobsub|dvd|dvb/i.test(x.codec ?? ""))
-      .sort((a, b) => Number(partial(a.title, a.forced)) - Number(partial(b.title, b.forced)))[0];
+      // Fitted by Zuke before, so there is nothing to learn from them about the timing of the video.
+      .filter((x) => x.streamType === 3 && x.key && !(language === null && isOurs(x)) && spoken({ title: x.title, tag: x.languageTag ?? x.languageCode }) && !/pgs|vobsub|dvd|dvb/i.test(x.codec ?? ""))
+      .sort((a, b) => Number(isOurs(a)) - Number(isOurs(b)) || Number(partial(a.title, a.forced)) - Number(partial(b.title, b.forced)))[0];
     if (beside) return readSubtitles(decodeSubtitles((await requestBytes(address(c, beside.key!), { allowPrivate: c.allow_private, headers: headers(c) })).bytes));
     const part = partOf(item);
     if (!part || !/mkv|matroska|webm/i.test(part.container ?? part.key)) return null;
     return matroskaSubtitles(remoteFile(c, part.key), (tracks) => tracks.filter((t) => spoken({ title: t.name, tag: t.language })).sort((a, b) => Number(partial(a.name, a.forced)) - Number(partial(b.name, b.forced)))[0]);
+  },
+  async addSubtitles(c, id, { language, srt, instead }) {
+    const before = await oneItem(c, id), chosen = streams(before).find((x) => x.streamType === 3 && x.selected);
+    if (instead) await library.removeSubtitles!(c, id, instead);
+    // Without an ending on its name, Plex answers with an error.
+    await change(c, "POST", `/library/metadata/${numeric(id)}/subtitles?${new URLSearchParams({ title: `${OURS}.srt`, format: "srt", language })}`, Buffer.from(srt));
+    const after = await oneItem(c, id), old = streams(before).map((x) => String(x.id)).filter((x) => x !== instead);
+    const added = streams(after).find((x) => isOurs(x) && !old.includes(String(x.id)));
+    if (!added) throw new Error("Plex did not keep the subtitles.");
+    // Plex shows what was added last. Whoever chose others keeps those.
+    if (chosen && String(chosen.id) !== instead) await change(c, "PUT", `/library/parts/${partOf(after)!.id}?subtitleStreamID=${numeric(String(chosen.id))}&allParts=1`);
+    return String(added.id);
+  },
+  async removeSubtitles(c, id, added) {
+    // Asked first, because Plex could have given the id to something else by now.
+    if (streams(await oneItem(c, id)).some((x) => isOurs(x) && String(x.id) === added)) await change(c, "DELETE", `/library/streams/${numeric(added)}`);
   },
 };
 

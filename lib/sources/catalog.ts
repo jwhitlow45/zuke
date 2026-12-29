@@ -27,6 +27,8 @@ export type CatalogEntry = {
   nested?: boolean;
   /** Can bring in what was played before it was connected. */
   history?: boolean;
+  /** Can be given subtitles that did not come with a video. */
+  takesSubtitles?: boolean;
   /** Can receive saved words as flashcards. */
   words?: boolean;
   /** Connected by signing in on the service's own site. */
@@ -37,7 +39,7 @@ export type CatalogEntry = {
 
 export const CATALOG: CatalogEntry[] = [
   {
-    type: "plex", label: "Plex", summary: "Logs what you play on any device. No Plex\u00a0Pass\u00a0needed.", mediaServer: true, history: true,
+    type: "plex", label: "Plex", summary: "Logs what you play on any device. No Plex\u00a0Pass\u00a0needed.", mediaServer: true, history: true, takesSubtitles: true,
     fields: [
       { key: "url", label: "Server address", placeholder: "http://192.168.1.10:32400", inputMode: "url" },
       { key: "secret", label: "Token", secret: true, help: "In Plex Web, open any item, choose Get\u00a0Info, then View\u00a0XML. The token is at the end of the address, after X-\u2060Plex-\u2060Token=." },

@@ -14,6 +14,7 @@ const { recordWatching } = await import("../lib/player");
 const { deleteEntry } = await import("../lib/entries");
 const { AudioPending, audioOf, audioReply, fetchNextClip, readMoment } = await import("../lib/clips");
 const { open } = await import("../lib/connections");
+const { deliverSubtitles } = await import("../lib/sentSubtitles");
 const { chooseAudio, deliverWords, listWords, removeWord, saveWord } = await import("../lib/words");
 const { chooseAnime, likeness, seasonIn } = await import("../lib/anilist");
 const { chooseEntries, findFiles } = await import("../lib/sources/jimaku");
@@ -43,6 +44,10 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
     ] }] }],
   };
 
+  type Beside = { id: number; streamType: number; codec?: string; key?: string; languageCode?: string; title?: string; selected?: boolean };
+  const beside = item.Media[0]!.Part[0]!.Stream as Beside[], files: Record<string, string> = {};
+  let refuses = false;
+
   before(async () => {
     await ready();
     user = await member("Watcher");
@@ -53,6 +58,23 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
       const path = req.url!.split("?")[0];
       if (req.headers["x-plex-token"] !== "secret-token") { res.statusCode = 401; return res.end(); }
       if (path === "/library/metadata/7") return send({ Metadata: [item] });
+      if (req.method === "POST" && path === "/library/metadata/7/subtitles") {
+        if (refuses) { res.statusCode = 403; return res.end(); }
+        const search = new URL(req.url!, url).searchParams, id = Math.max(...beside.map((s) => s.id)) + 1;
+        const parts: Buffer[] = [];
+        req.on("data", (part: Buffer) => parts.push(part)).on("end", () => {
+          for (const s of beside) if (s.streamType === 3) s.selected = false;
+          beside.push({ id, streamType: 3, codec: "srt", key: `/library/streams/${id}`, languageCode: "jpn", title: search.get("title")!.replace(".srt", ""), selected: true });
+          files[id] = Buffer.concat(parts).toString("utf8");
+          res.end();
+        });
+        return;
+      }
+      if (req.method === "PUT" && path === "/library/parts/5") { for (const s of beside) if (s.streamType === 3) s.selected = String(s.id) === new URL(req.url!, url).searchParams.get("subtitleStreamID"); return res.end(); }
+      if (path?.startsWith("/library/streams/") && files[path.slice(17)]) {
+        if (req.method === "DELETE") { delete files[path.slice(17)]; beside.splice(beside.findIndex((s) => String(s.id) === path.slice(17)), 1); return res.end(); }
+        return res.end(files[path.slice(17)]);
+      }
       if (path === "/library/metadata/1") return send({ Metadata: [{ ratingKey: "1", type: "show", title: "Polar Bear Cafe", originalTitle: "しろくまカフェ", Country: [{ tag: "Japan" }] }] });
       if (path === "/library/parts/5/file.mp4") { res.statusCode = 206; res.setHeader("Content-Range", "bytes 4-7/8"); return res.end(req.headers.range); }
       if (path === "/library/streams/52") return res.end(srt([30, 90], "SIGN"));
@@ -301,6 +323,45 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
     await media.applySubtitles(user, plexId, "7", "en", { name: "mine.srt", bytes: Buffer.from(srt(talking, "Mine ")) });
     const own = await media.resetSubtitles(user, plexId, "7", "en");
     assert.deepEqual([own?.origin, own?.lines[3]?.text], [null, "Hello 3"]);
+  });
+
+  it("adds what did not come with a video to Plex, keeps it up to date, and takes it back", async () => {
+    const deliver = async (config: object = {}) => {
+      await query("UPDATE connections SET config = config || $2 WHERE id = $1", [plexId, JSON.stringify(config)]);
+      await deliverSubtitles(open((await query<Parameters<typeof open>[0]>("SELECT * FROM connections WHERE id = $1", [plexId]))[0]!));
+    };
+    const ours = () => beside.filter((s) => s.title === "Zuke").map((s) => files[s.id]!.split("\n").slice(0, 3)), chosen = () => beside.find((s) => s.streamType === 3 && s.selected)?.id;
+    const add = (start: number) => media.applySubtitles(user, plexId, "7", "ja", { name: "mine.srt", bytes: Buffer.from(srt([start, start + 5], "やあ")) });
+    beside.find((s) => s.id === 53)!.selected = true;
+    await add(1);
+    await deliver();
+    assert.deepEqual(ours(), [], "added without being asked to");
+    await deliver({ subtitles: "on" });
+    assert.deepEqual([ours(), chosen()], [[["1", "00:00:01,000 --> 00:00:03,400", "やあ0"]], 53], "subtitles somebody chose stay chosen");
+    const count = asked.length;
+    await deliver();
+    assert.equal(asked.length, count, "asked again with nothing new");
+    await media.shiftSubtitles(user, plexId, "7", "ja", 2);
+    await deliver();
+    assert.deepEqual(ours(), [["1", "00:00:03,000 --> 00:00:05,400", "やあ0"]]);
+    await add(9);
+    refuses = true;
+    await assert.rejects(deliver(), /refused the token/);
+    refuses = false;
+    await deliver();
+    assert.deepEqual(ours(), [["1", "00:00:09,000 --> 00:00:11,400", "やあ0"]]);
+    await deliver({ subtitles: "" });
+    assert.deepEqual(ours(), []);
+    await deliver({ subtitles: "on" });
+    assert.equal(ours().length, 1);
+    const restore = await standInFor(() => ({ json: [] }));
+    try {
+      assert.equal(await media.resetSubtitles(user, plexId, "7", "ja"), null, "what Zuke had added came back as the video's own");
+    } finally {
+      restore();
+    }
+    assert.deepEqual(ours(), []);
+    await deliver({ subtitles: "" });
   });
 
   it("leaves corrections alone while the page goes on reporting", async () => {

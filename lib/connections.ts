@@ -71,7 +71,7 @@ export type ConnectionInput = {
   libraries?: unknown;
 };
 
-const ALLOWED_KEYS = ["url", "account", "decks", "secondsPerAnswer", "code", "screen", "history", "wordDeck", "noteType", "clientId", "songs", "play", "pitch", "kana"];
+const ALLOWED_KEYS = ["url", "account", "decks", "secondsPerAnswer", "code", "screen", "history", "wordDeck", "noteType", "clientId", "songs", "play", "pitch", "kana", "subtitles"];
 
 function readConfig(type: string, input: unknown): Record<string, unknown> {
   const raw = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;

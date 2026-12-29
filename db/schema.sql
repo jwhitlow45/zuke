@@ -321,6 +321,8 @@ ALTER TABLE transcripts ADD COLUMN IF NOT EXISTS origin TEXT;
 ALTER TABLE transcripts ADD COLUMN IF NOT EXISTS picked BOOLEAN NOT NULL DEFAULT true;
 -- Seconds to add to every line, set by hand.
 ALTER TABLE transcripts ADD COLUMN IF NOT EXISTS shift REAL NOT NULL DEFAULT 0;
+-- What was added to the media server for it: the id it has there, and of which version of the lines.
+ALTER TABLE transcripts ADD COLUMN IF NOT EXISTS sent JSONB;
 
 -- What YouTube said about videos and playlists, so that it is asked less often.
 CREATE TABLE IF NOT EXISTS youtube_answers (

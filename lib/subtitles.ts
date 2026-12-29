@@ -20,6 +20,15 @@ export function lineAt(lines: Line[], now: number): number {
 }
 
 /** Lyrics that nobody has timed have lines that all begin and end at zero. */
+const stamp = (seconds: number) => new Date(Math.round(seconds * 1000)).toISOString().slice(11, 23).replace(".", ",");
+/** The lines as a file. Moved by `shift`, those from before the start are left out. */
+export function writeSrt(lines: Line[], shift = 0): string {
+  return lines
+    .map(({ start, end, text }) => ({ start: Math.max(0, start + shift), end: end + shift, text: text.replace(/\s*\n\s*/g, "\n").replaceAll("-->", "->").trim() }))
+    .filter((l) => l.end > l.start && l.text)
+    .map((l, i) => `${i + 1}\n${stamp(l.start)} --> ${stamp(l.end)}\n${l.text}\n`).join("\n");
+}
+
 export const isTimed = (lines: Pick<Line, "end">[]) => lines.some((l) => l.end > 0);
 
 const clock = (text: string): number => {
