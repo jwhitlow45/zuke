@@ -1,15 +1,14 @@
 import { closest, findAnime, seasonIn } from "../anilist";
 import { requestBytes, requestJson } from "../net";
-import type { Connection, LibraryVideo, Source } from "./types";
+import { readableSubtitles, type Connection, type LibraryVideo, type Source, type SubtitleFile } from "./types";
 
 /** Jimaku, a collection of Japanese subtitle files that people share. */
 
-const SITE = "https://jimaku.cc/";
+const SITE = "https://jimaku.cc";
 
 type Entry = { id: number; name: string; english_name?: string | null; japanese_name?: string | null; anilist_id?: number | null };
-export type SubtitleFile = { url: string; name: string };
 
-const get = <T>(c: Connection, path: string) => requestJson<T>(`${SITE}api/${path}`, { allowPrivate: false, headers: { Authorization: c.secret, Accept: "application/json" } });
+const get = <T>(c: Connection, path: string) => requestJson<T>(`${SITE}/api/${path}`, { allowPrivate: false, headers: { Authorization: c.secret, Accept: "application/json" } });
 
 /** Each season is its own entry there, while a media server keeps them under one name. */
 export function chooseEntries(entries: Entry[], about: LibraryVideo["about"]): Entry[] {
@@ -26,12 +25,11 @@ export function chooseEntries(entries: Entry[], about: LibraryVideo["about"]): E
     .map((e) => e.entry);
 }
 
-const READABLE = /\.(srt|ass|ssa|vtt)$/i;
 /** Made for people who read Chinese or English, and only sitting beside the Japanese ones. */
 const OTHER_LANGUAGE = /[.\s[_-](chs|cht|sc|tc|zh|eng?)(?=[.\s\]_&-])/i;
 
 const filesOf = async (c: Connection, entry: Entry, episode: number | null) =>
-  (await get<SubtitleFile[]>(c, `entries/${entry.id}/files${episode === null ? "" : `?episode=${episode}`}`)).filter((f) => READABLE.test(f.name)).sort((a, b) => Number(OTHER_LANGUAGE.test(a.name)) - Number(OTHER_LANGUAGE.test(b.name)));
+  (await get<SubtitleFile[]>(c, `entries/${entry.id}/files${episode === null ? "" : `?episode=${episode}`}`)).filter((f) => readableSubtitles(f.name)).sort((a, b) => Number(OTHER_LANGUAGE.test(a.name)) - Number(OTHER_LANGUAGE.test(b.name)));
 const shown = (files: SubtitleFile[]) => files.slice(0, 30).map(({ url, name }) => ({ url, name }));
 
 export async function findFiles(c: Connection, about: LibraryVideo["about"]): Promise<SubtitleFile[]> {
@@ -57,9 +55,7 @@ export async function findFiles(c: Connection, about: LibraryVideo["about"]): Pr
   return shown(files);
 }
 
-export async function download(url: string): Promise<Buffer> {
-  // Chosen in the browser, so it could be anything.
-  if (!URL.canParse(url) || new URL(url).origin !== new URL(SITE).origin) throw new Error("That file is not from Jimaku.");
+async function download(url: string): Promise<Buffer> {
   const reply = await requestBytes(url, { allowPrivate: false, maxBytes: 5 * 1024 * 1024 });
   if (reply.status !== 200) throw new Error(`Jimaku answered with status ${reply.status}.`);
   return reply.bytes;
@@ -76,4 +72,5 @@ export const jimaku: Source = {
     await get(c, "entries/search?query=shirokuma");
     return {};
   },
+  collection: { has: (language) => language === "ja", find: findFiles, origin: SITE, download: (_, url) => download(url) },
 };

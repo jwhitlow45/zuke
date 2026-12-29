@@ -18,6 +18,7 @@ const { deliverSubtitles } = await import("../lib/sentSubtitles");
 const { chooseAudio, deliverWords, listWords, removeWord, saveWord } = await import("../lib/words");
 const { chooseAnime, likeness, seasonIn } = await import("../lib/anilist");
 const { chooseEntries, findFiles } = await import("../lib/sources/jimaku");
+const { chooseParts, numbersIn, subdl } = await import("../lib/sources/subdl");
 type User = import("../lib/auth").User;
 
 /** Uneven pauses, as in real talk. Regular ones would fit anywhere. The same numbers come out every run. */
@@ -249,8 +250,9 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
       await media.shiftSubtitles(user, plexId, "7", "ja", 1.5);
       const again = await media.mediaTranscript(user, plexId, "7", "ja");
       assert.deepEqual([again?.shift, again?.origin, downloads.length], [1.5, "cafe.03.srt", 2]);
-      assert.equal((await media.subtitleChoices(user, plexId, "7"))?.length, 2);
-      await assert.rejects(media.applySubtitles(user, plexId, "7", "ja", { name: "x", url: "https://example.com/x.srt" }), /not from Jimaku/);
+      assert.deepEqual((await media.subtitleChoices(user, plexId, "7", "ja"))?.map((c) => [c.type, c.files.length, c.error]), [["jimaku", 2, null]]);
+      assert.deepEqual([await media.subtitleChoices(user, plexId, "7", "ko"), await media.subtitleChoices(user, plexId, "7", "la")], [[], null]);
+      await assert.rejects(media.applySubtitles(user, plexId, "7", "ja", { name: "x", url: "https://example.com/x.srt" }), /not from a connected/);
     } finally {
       restore();
     }
@@ -282,6 +284,64 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
       restore();
     }
   });
+
+  it("asks SubDL for what the first collection does not have, or cannot say", async () => {
+    const [added] = await query<{ id: string }>("INSERT INTO connections (user_id, type, name, config, secret, allow_private) VALUES ($1, 'subdl', 'SubDL', '{}', $2, true) RETURNING id", [user.id, encrypt("subdl-key")]);
+    await query("DELETE FROM transcripts WHERE media_key LIKE $1", [`media:${plexId}:7:%`]);
+    const asked: string[] = [];
+    const parts = (language: string) => [
+      { name: "Cafe - 02.srt", season: 0, episode: 0, language, url: "/subtitle/aa/two?api_key=subdl-key", md5: "2" },
+      { name: "Cafe - 03.srt", season: 0, episode: 0, language, url: "/subtitle/aa/three?api_key=subdl-key", md5: "3" },
+    ];
+    const restore = await standInFor((host, path) => {
+      if (host === "jimaku.cc") return { status: 502, text: "" };
+      const search = new URL(path, "https://x").searchParams;
+      asked.push(`${host} ${path.split("?")[0]} ${["film_name", "season_number", "languages"].map((k) => search.get(k)).join(" ")}`);
+      assert.equal(search.get("api_key"), "subdl-key");
+      if (host === "dl.subdl.com") return { text: srt(talking.map((t) => t + 12), "こんにちは") };
+      const language = search.get("languages")!.split(",").at(-1)!;
+      // A pack that does not say what is in it only shows without a season.
+      return { json: { status: true, results: [{ name: "Polar Bear Cafe", year: 2012 }], subtitles: search.has("season_number") ? [] : [{ name: "all.zip", season: 0, episode: null, language, unpack_files: parts(language) }] } };
+    });
+    try {
+      const found = await media.mediaTranscript(user, plexId, "7", "ja");
+      assert.equal(found?.origin, "Cafe - 03.srt");
+      assert.ok(Math.abs(found!.lines[50]!.start - talking[50]!) < 0.2);
+      assert.deepEqual(asked, ["api.subdl.com /api/v1/subtitles Polar Bear Cafe 1 JA", "api.subdl.com /api/v1/subtitles Polar Bear Cafe  JA", "dl.subdl.com /subtitle/aa/three   "]);
+      const choices = await media.subtitleChoices(user, plexId, "7", "ja");
+      assert.deepEqual(choices?.map((c) => [c.type, c.files, Boolean(c.error)]), [["jimaku", [], true], ["subdl", [{ url: "https://dl.subdl.com/subtitle/aa/three", name: "Cafe - 03.srt" }], false]]);
+      await assert.rejects(media.applySubtitles(user, plexId, "7", "ja", { name: "x", url: "https://dl.subdl.com/api/other" }), /not from SubDL/);
+      // Jimaku has nothing in other languages, so nobody asks it.
+      assert.equal((await media.mediaTranscript(user, plexId, "7", "zh"))?.origin, "Cafe - 03.srt");
+      assert.equal(asked.at(-2), "api.subdl.com /api/v1/subtitles Polar Bear Cafe  ZH,ZH_BG");
+    } finally {
+      restore();
+      await query("DELETE FROM connections WHERE id = $1", [added!.id]);
+      await query("DELETE FROM transcripts WHERE media_key LIKE $1", [`media:${plexId}:7:%`]);
+    }
+  });
+
+  it("asks SubDL by the number a film has elsewhere, and by name when it does not know that", async () => {
+    const connection = { id: "2", user_id: "1", type: "subdl", name: "SubDL", config: {}, secret: "key", state: {}, allow_private: false };
+    const about = { names: ["Ogre's Swamp"], season: null, episode: null, aired: "2001-05-18", ids: { imdb: "tt1", tmdb: "2" } };
+    let title = { name: "Ogres Swamp", year: 2001 };
+    const asked: string[] = [];
+    const restore = await standInFor((_, path) => {
+      const search = new URL(path, "https://x").searchParams;
+      asked.push(search.get("imdb_id") ?? `${search.get("film_name")} ${search.get("year")}`);
+      assert.equal(search.has("tmdb_id"), false);
+      return { json: search.has("imdb_id") ? { status: false, error: "can't find movie or tv" } : { status: true, results: [title], subtitles: [{ name: "x.zip", language: "KO", unpack_files: [{ name: "Swamp.srt", url: "/subtitle/a/b?api_key=key" }] }] } };
+    });
+    try {
+      assert.deepEqual(await subdl.collection!.find(connection, about, "ko"), [{ url: "https://dl.subdl.com/subtitle/a/b", name: "Swamp.srt" }]);
+      assert.deepEqual(asked, ["tt1", "Ogre s Swamp 2001"]);
+      title = { name: "Ogres Swamp", year: 2020 };
+      assert.deepEqual(await subdl.collection!.find(connection, about, "ko"), []);
+    } finally {
+      restore();
+    }
+  });
+
   it("takes a person's own file, and skips the track for signs when fitting it", async () => {
     const bytes = Buffer.from(srt(talking.map((t) => t - 8), "やあ"));
     const mine = await media.applySubtitles(user, plexId, "7", "ja", { name: "mine.srt", bytes });
@@ -472,6 +532,27 @@ describe("matching names", () => {
     assert.deepEqual([pick(1, 16, "2011-10-15"), pick(2, 3, "2011-10-15")].map((m) => m?.episode), [3, null]);
     assert.deepEqual([pick(null, null, "2016-08-20")?.id, pick(4, 30, "2020-07-26")?.id], [5, 6]);
     assert.deepEqual([pick(1, 3, null), pick(1, 3, "2013-01-01"), pick(1, 3, "2010-04-18", ["Bear Hunters"])], [null, null, null]);
+  });
+  it("reads the episode out of the name of a file", () => {
+    const read = (name: string) => { const { season, episode } = numbersIn(name); return [season, episode]; };
+    assert.deepEqual(read("Show.S02E05.The.3.Bears.1080p.WEB-DL.DDP5.1.x264.srt"), [2, 5]);
+    assert.deepEqual(read("[Group] Mob 100 - 05v2 [1080p][AAC 2.0].ass"), [null, 5]);
+    assert.deepEqual(["Cafe_003.ass", "7.srt", "第12話.srt", "Show EP08 1080p.srt", "Show.09.ja.srt"].map((n) => read(n)[1]), [3, 7, 12, 8, 9]);
+    assert.deepEqual(read("Film.2001.1080p.H.264.DDP5.1.srt"), [null, null]);
+  });
+  it("takes one episode out of what SubDL has, and nothing a machine translated", () => {
+    const part = (name: string, more: object = {}) => ({ name, season: 0, episode: 0, url: `/subtitle/a/${name.replace(/\W/g, "")}?api_key=key`, ...more });
+    const about = { names: ["Show"], season: 2, episode: 5, aired: null };
+    const names = (entries: Parameters<typeof chooseParts>[0]) => chooseParts(entries, about, ["JA"]).map((f) => f.name);
+    assert.deepEqual(names([
+      { name: "season", season: 2, language: "JA", unpack_files: [part("04.srt"), part("05.srt", { md5: "x" }), part("05.sup")] },
+      { name: "again", season: 2, language: "JA", unpack_files: [part("Show 05.srt", { md5: "x" })] },
+      { name: "first season", season: 1, language: "JA", unpack_files: [part("Show - 05.srt")] },
+      { name: "one", season: 2, episode: 5, language: "JA", unpack_files: [part("Nothing Left.srt"), part("Nothing_Forced.srt")] },
+      { name: "translated", season: 2, episode: 5, language: "JA", ai_translated: true, unpack_files: [part("Machine.srt")] },
+      { name: "other", season: 2, episode: 5, language: "EN", unpack_files: [part("English.srt")] },
+      { name: "none", season: 2, episode: 5, language: "JA", unpack_files: [] },
+    ]), ["05.srt", "Nothing Left.srt"]);
   });
   it("does not settle for a different show", () => {
     assert.ok(likeness("Polar Bear Cafe", "Polar Bear Café") > 0.85);

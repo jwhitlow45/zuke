@@ -709,7 +709,7 @@ export async function GET(req: NextRequest, { params }: Context) {
         if (route[1] === "lyrics") return json(await fromOutside(songLyrics(user.id, search.get("s") ?? "")));
         return notFound();
       case "subtitles":
-        return json({ files: await fromOutside(subtitleChoices(user, search.get("c") ?? "", search.get("id") ?? "")) });
+        return json({ choices: await fromOutside(subtitleChoices(user, search.get("c") ?? "", search.get("id") ?? "", normalizeLanguage(search.get("language")) ?? "")) });
       case "playlists":
         if (route[1] === "with") return json(await whereIs(user.id, search.get("item") ?? ""));
         if (route[1] === "find") return json(await fromOutside(findToAdd(user, (search.get("q") ?? "").trim().slice(0, 500))));

@@ -29,7 +29,12 @@ Holding a tab opens a menu of shortcuts, such as a timer or 30 minutes on Log, a
 
 ## Transcripts
 
-YouTube videos use their own captions. Library videos use the subtitle files and tracks on your server, except picture subtitles such as PGS. Shows without Japanese subtitles can get them from [Jimaku](https://jimaku.cc), which needs a free account and its API key under Sources, or from a file you add. Zuke finds the season an episode belongs to on [AniList](https://anilist.co), by the name of the show and the day it aired. It fits the timing of the subtitles to your copy by comparing them with any other subtitles it has. You can also shift them by hand.
+YouTube videos use their own captions. Library videos use the subtitle files and tracks on your server, except picture subtitles such as PGS. Videos without subtitles in your language can get them from two collections, or from a file you add. Each collection needs a free account and its API key under Sources.
+
+- [Jimaku](https://jimaku.cc) has Japanese subtitles, mostly for anime and dramas. Zuke finds the season an episode belongs to on [AniList](https://anilist.co), by the name of the show and the day it aired.
+- [SubDL](https://subdl.com) has many languages, mostly for films and Western shows. Zuke asks it when Jimaku has nothing, by the number the title has on IMDb or TMDB. Files that SubDL marks as translated by a machine are left out. A free account allows a limited number of searches and downloads a day.
+
+Zuke fits the timing of the subtitles to your copy by comparing them with any other subtitles it has. You can also shift them by hand.
 
 Plex can show these subtitles too. Under Sources, **Change** on Plex, then **Test connection**, has the switch "Add subtitles to Plex", which is off at first. Zuke then adds what it found, or what you added, to the video in Plex under the name Zuke, usually within a minute, and replaces it when the timing changes. Plex keeps these subtitles in its own database, so the folder of the video stays as it is. Turned off, Zuke removes them again.
 

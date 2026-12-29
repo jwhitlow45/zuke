@@ -87,6 +87,10 @@ export const CATALOG: CatalogEntry[] = [
     fields: [{ key: "secret", label: "API key", secret: true, help: "Make a free account on jimaku.cc. On its Account\u00a0page, generate an API\u00a0key." }],
   },
   {
+    type: "subdl", label: "SubDL", summary: "Finds subtitles in many languages for videos on your media server that have\u00a0none.",
+    fields: [{ key: "secret", label: "API key", secret: true, help: "Make a free account on subdl.com. The key is on its API\u00a0page." }],
+  },
+  {
     type: "anki", label: "Anki", summary: "Logs past and new reviews from every device. Turns saved words into\u00a0cards.", decks: true, nested: true, words: true,
     fields: [
       { key: "url", label: "AnkiConnect address", placeholder: "http://192.168.1.20:8765", inputMode: "url", help: "Install the AnkiConnect\u00a0add-on (code 2055492159). In its config, set webBindAddress to 0.0.0.0, then restart\u00a0Anki. Zuke syncs only while Anki is\u00a0open." },

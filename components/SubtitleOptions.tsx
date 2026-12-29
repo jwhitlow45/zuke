@@ -2,7 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import type { SubtitleFile } from "@/lib/sources/jimaku";
+import { languageName } from "@/lib/languages";
+import type { Choices } from "@/lib/media";
+import { CATALOG } from "@/lib/sources/catalog";
+import type { SubtitleFile } from "@/lib/sources/types";
 import { C } from "@/lib/theme";
 import type { Transcript } from "@/lib/transcripts";
 import { api } from "./api";
@@ -20,17 +23,15 @@ export function SubtitleOptions({ connection, item, language, transcript, shift,
   matching: boolean;
   onShift: (shift: number) => void; onMatch: (on: boolean) => void; onChange: (transcript: Transcript | null) => void;
 }) {
-  const [files, setFiles] = useState<SubtitleFile[] | null | undefined>(undefined);
-  const [filesError, setFilesError] = useState<string | null>(null);
+  const [choices, setChoices] = useState<Choices | null>();
+  const [choicesError, setChoicesError] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const { busy, error, run } = useAction();
   const target = `c=${connection}&id=${item}&language=${language}`;
-  const japanese = language === "ja";
 
   useEffect(() => {
-    if (!japanese) return;
-    api<{ files: SubtitleFile[] | null }>(`subtitles?c=${connection}&id=${item}`).then((r) => setFiles(r.files), (err: Error) => { setFiles([]); setFilesError(err.message); });
-  }, [connection, item, japanese]);
+    api<{ choices: Choices | null }>(`subtitles?${target}`).then((r) => setChoices(r.choices), (err: Error) => { setChoices([]); setChoicesError(err.message); });
+  }, [target]);
 
   const reset = () => void run(async () => onChange((await api<{ transcript: Transcript | null }>("transcript/reset", { body: { c: connection, id: item, language } })).transcript));
   const upload = (file: File) => void run(async () => onChange((await api<{ transcript: Transcript }>(`transcript/file?${target}&name=${encodeURIComponent(file.name)}`, { raw: file })).transcript));
@@ -54,12 +55,13 @@ export function SubtitleOptions({ connection, item, language, transcript, shift,
         </div>
         {error && <div style={{ marginTop: 8 }}><Notice tone="error">{error}</Notice></div>}
       </section>
-      {japanese && (
-        <section>
-          <h3 style={{ fontSize: 16, minHeight: 32, display: "flex", alignItems: "center" }}>From Jimaku</h3>
-          {files === undefined ? <Soon><Filling size={48} /></Soon> : filesError ? <Notice tone="error">{filesError}</Notice> : files === null ? (
-            <p style={{ fontSize: 14, color: C.muted }}><Link href="/sources">Connect Jimaku</Link> to find Japanese subtitles{"\u00a0"}automatically.</p>
-          ) : files.length === 0 ? <p style={{ fontSize: 14, color: C.muted }}>No subtitles found.</p> : (
+      {choicesError ? <Notice tone="error">{choicesError}</Notice> : choices === undefined ? <Soon><Filling size={48} /></Soon> : choices?.length === 0 && (
+        <p style={{ fontSize: 14, color: C.muted }}><Link href="/sources">Connect {language === "ja" ? "Jimaku or\u00a0SubDL" : "SubDL"}</Link> to find {languageName(language)} subtitles{"\u00a0"}automatically.</p>
+      )}
+      {choices?.map(({ type, files, error: problem }) => (
+        <section key={type}>
+          <h3 style={{ fontSize: 16, minHeight: 32, display: "flex", alignItems: "center" }}>From {CATALOG.find((c) => c.type === type)?.label}</h3>
+          {problem ? <Notice tone="error">{problem}</Notice> : files.length === 0 ? <p style={{ fontSize: 14, color: C.muted }}>No subtitles found.</p> : (
             <ul className="rows">
               {files.map((f) => {
                 const on = f.name === transcript?.origin;
@@ -75,7 +77,7 @@ export function SubtitleOptions({ connection, item, language, transcript, shift,
             </ul>
           )}
         </section>
-      )}
+      ))}
     </div>
   );
 }

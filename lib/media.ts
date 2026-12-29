@@ -8,8 +8,7 @@ import { countViewing, InvalidInput, judge, languageContext, type Counted } from
 import { languageNamedIn, normalizeLanguage } from "./languages";
 import { explainError, openStream, requestBytes } from "./net";
 import { SOURCES } from "./sources";
-import * as jimaku from "./sources/jimaku";
-import { join, str, type Begun, type Connection, type Library, type LibraryItem, type LibraryVideo, type Newest, type Playback } from "./sources/types";
+import { join, str, type Begun, type Collection, type Connection, type Library, type LibraryItem, type LibraryVideo, type Newest, type Playback, type SubtitleFile } from "./sources/types";
 import { soundOnly } from "./soundOnly";
 import { steady } from "./steady";
 import { decodeSubtitles, readSubtitles } from "./subtitles";
@@ -296,39 +295,60 @@ export async function mediaTranscript(user: Pick<User, "id">, id: string, itemId
   return work;
 }
 
-/** What Jimaku had nothing for, and when. Opening an episode again should not ask it the same question. */
+/** What a collection had nothing for, and when. Opening an episode again should not ask it the same question. */
 const fruitless = new Map<string, number>();
+const ASK_AGAIN = 3600_000;
 
 type Found = { lines: Line[]; origin: string | null };
+type Shared = { connection: Connection; collection: Collection };
 
 async function readTranscript(user: Pick<User, "id">, { connection, library }: Opened, itemId: string, language: string): Promise<Found | null> {
   const lines = await library.subtitles(connection, itemId, language);
   if (lines?.length) return { lines, origin: null };
-  const shared = language === "ja" ? await openJimaku(user.id) : null;
-  if (!shared) return null;
-  const search = `${shared.id}:${connection.id}:${itemId}`;
-  if (Date.now() - (fruitless.get(search) ?? 0) < 3600_000) return null;
-  const found = await fetchShared(shared, { connection, library }, itemId);
-  if (!found) { if (fruitless.size > 1000) fruitless.clear(); fruitless.set(search, Date.now()); }
-  return found;
+  const search = (shared: Shared) => `${shared.connection.id}:${connection.id}:${itemId}:${language}`;
+  const asked = (await openCollections(user.id, language)).filter((shared) => Date.now() - (fruitless.get(search(shared)) ?? 0) >= ASK_AGAIN);
+  if (asked.length === 0) return null;
+  const video = await library.video(connection, itemId);
+  let others: Promise<Line[] | null> | undefined;
+  // Read once, and only when there is something to compare. They can be inside a large file.
+  const reference = () => (others ??= library.subtitles(connection, itemId, null));
+  let problem: unknown = null;
+  for (const shared of asked) {
+    try {
+      const found = await fetchShared(shared, video, reference, language);
+      if (found) return found;
+      if (fruitless.size > 1000) fruitless.clear();
+      fruitless.set(search(shared), Date.now());
+    } catch (err) {
+      // Another one may still have it.
+      problem ??= err;
+    }
+  }
+  if (problem) throw problem;
+  return null;
 }
 
-async function openJimaku(userId: string): Promise<Connection | null> {
-  const row = await one<Row>("SELECT * FROM connections WHERE user_id = $1 AND type = 'jimaku' AND enabled ORDER BY created_at LIMIT 1", [userId]);
-  return row && open(row);
+const COLLECTIONS = Object.entries(SOURCES).filter(([, s]) => s.collection).map(([type]) => type);
+
+/** Those somebody has connected that have files in a language, the one made for it first. */
+async function openCollections(userId: string, language: string): Promise<Shared[]> {
+  const rows = await query<Row>("SELECT * FROM connections WHERE user_id = $1 AND type = ANY($2) AND enabled ORDER BY created_at, id", [userId, COLLECTIONS]);
+  return COLLECTIONS.flatMap((type) => {
+    const row = rows.find((r) => r.type === type), collection = SOURCES[type]!.collection!;
+    return row && collection.has(language) ? [{ connection: open(row), collection }] : [];
+  });
 }
 
 const TRIES = 4;
 
 /** Takes the first shared file that fits the timing of the video. */
-async function fetchShared(shared: Connection, { connection, library }: Opened, itemId: string): Promise<Found | null> {
-  const { about, item } = await library.video(connection, itemId);
-  const files = await jimaku.findFiles(shared, about);
+async function fetchShared({ connection, collection }: Shared, { about, item }: LibraryVideo, others: () => Promise<Line[] | null>, language: string): Promise<Found | null> {
+  const files = await collection.find(connection, about, language);
   if (files.length === 0) return null;
-  const reference = await library.subtitles(connection, itemId, null);
+  const reference = await others();
   let fallback: Found | null = null;
   for (const file of files.slice(0, TRIES)) {
-    const lines = readSubtitles(decodeSubtitles(await jimaku.download(file.url)));
+    const lines = readSubtitles(decodeSubtitles(await collection.download(connection, file.url)));
     if (lines.length === 0) continue;
     const fitted = reference && align(reference, lines);
     if (fitted) return { lines: fitted, origin: file.name };
@@ -339,23 +359,40 @@ async function fetchShared(shared: Connection, { connection, library }: Opened, 
   return fallback;
 }
 
-/** Other files to choose from. Null when nothing is connected that could offer any. */
-export async function subtitleChoices(user: User, id: string, itemId: string): Promise<jimaku.SubtitleFile[] | null> {
+export type Choices = { type: string; files: SubtitleFile[]; error: string | null }[];
+
+/** Other files to choose from, by the collection they are in. One that is down must not hide the others. Empty when none is connected that could offer any, and null when there is none for the language. */
+export async function subtitleChoices(user: User, id: string, itemId: string, language: string): Promise<Choices | null> {
   const { connection, library } = await openLibrary(user.id, id);
-  const shared = await openJimaku(user.id);
-  return shared && jimaku.findFiles(shared, (await library.video(connection, itemId)).about);
+  const collections = await openCollections(user.id, language);
+  if (collections.length === 0) return COLLECTIONS.some((type) => SOURCES[type]!.collection!.has(language)) ? [] : null;
+  const { about } = await library.video(connection, itemId);
+  return Promise.all(collections.map(async ({ connection: c, collection }) => {
+    try {
+      return { type: c.type, files: await collection.find(c, about, language), error: null };
+    } catch (err) {
+      return { type: c.type, files: [], error: explainError(err) };
+    }
+  }));
+}
+
+/** The address was chosen in the browser, so it could be anything. */
+async function downloadShared(userId: string, language: string, url: string): Promise<Buffer> {
+  const from = URL.canParse(url) && (await openCollections(userId, language)).find((s) => s.collection.origin === new URL(url).origin);
+  if (!from) throw new InvalidInput("That file is not from a connected\u00a0source.");
+  return from.collection.download(from.connection, url);
 }
 
 /** Uses a file somebody picked, either their own or a shared one. Fitted when the video has subtitles to compare with. */
 export async function applySubtitles(user: User, id: string, itemId: string, language: string, file: { name: string; bytes: Uint8Array } | { name: string; url: string }): Promise<Transcript> {
   const { connection, library } = await openLibrary(user.id, id);
-  const lines = readSubtitles(decodeSubtitles("bytes" in file ? file.bytes : await jimaku.download(file.url)));
+  const lines = readSubtitles(decodeSubtitles("bytes" in file ? file.bytes : await downloadShared(user.id, language, file.url)));
   if (lines.length === 0) throw new InvalidInput("There are no subtitles in that file. Use an SRT, ASS, or VTT file.");
   const reference = await library.subtitles(connection, itemId, null).catch(() => null);
   return saveTranscript(transcriptKey(id, itemId, language), language, { lines: (reference && align(reference, lines)) ?? lines, origin: file.name, picked: true });
 }
 
-/** Forgets a chosen file, and reads again what the video itself or the shared collection has. */
+/** Forgets a chosen file, and reads again what the video itself or a shared collection has. */
 export async function resetSubtitles(user: User, id: string, itemId: string, language: string): Promise<Transcript | null> {
   const { connection, library } = await openLibrary(user.id, id), key = transcriptKey(id, itemId, language);
   // First, or the video would seem to have come with them.

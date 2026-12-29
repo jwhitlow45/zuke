@@ -41,6 +41,7 @@ type Metadata = {
   lastViewedAt?: number;
   Genre?: Tag[];
   Country?: Tag[];
+  Guid?: { id: string }[];
   Media?: { selected?: boolean; bitrate?: number; Part?: { id: number; key: string; container?: string; selected?: boolean; Stream?: Stream[] }[] }[];
   User?: { id?: string; title?: string };
   Player?: { state?: string; machineIdentifier?: string };
@@ -66,6 +67,8 @@ const partOf = (m: Metadata | undefined) => {
 };
 const streams = (m: Metadata | undefined): Stream[] => partOf(m)?.Stream ?? [];
 const oneItem = async (c: Connection, id: string) => (await get(c, `/library/metadata/${numeric(id)}`)).MediaContainer.Metadata?.[0];
+
+const idOn = (site: string, m: Metadata | undefined) => m?.Guid?.find((g) => g.id.startsWith(`${site}://`))?.id.slice(site.length + 3);
 
 /** The name of subtitles that Zuke added. */
 const OURS = "Zuke";
@@ -223,9 +226,11 @@ const library: Library = {
       item.grandparentRatingKey ? get(c, `/library/metadata/${numeric(String(item.grandparentRatingKey))}`).then((r) => r.MediaContainer.Metadata?.[0], () => undefined) : undefined,
       item.parentRatingKey ? get(c, `/library/metadata/${numeric(String(item.parentRatingKey))}/children`).then((r) => r.MediaContainer.Metadata ?? [], () => []) : [],
     ]);
+    // An episode has ids of its own, which are not those of its show.
+    const whole = item.type === "episode" ? show : item;
     const at = siblings.findIndex((m) => String(m.ratingKey) === id), previous = siblings[at - 1], next = at >= 0 && siblings[at + 1];
     return {
-      item: libraryItem(item), observed: observed(item, show), about: { names: [item.grandparentTitle ?? item.title, (show ?? item).originalTitle].filter((n) => n !== undefined), season: item.parentIndex ?? null, episode: item.type === "episode" ? (item.index ?? null) : null, aired: item.originallyAvailableAt ?? null }, playedAt: item.lastViewedAt ? item.lastViewedAt * 1000 : null, previous: previous ? libraryItem(previous) : null, next: next ? libraryItem(next) : null,
+      item: libraryItem(item), observed: observed(item, show), about: { names: [item.grandparentTitle ?? item.title, (show ?? item).originalTitle].filter((n) => n !== undefined), season: item.parentIndex ?? null, episode: item.type === "episode" ? (item.index ?? null) : null, aired: item.originallyAvailableAt ?? null, ids: { imdb: idOn("imdb", whole), tmdb: idOn("tmdb", whole) } }, playedAt: item.lastViewedAt ? item.lastViewedAt * 1000 : null, previous: previous ? libraryItem(previous) : null, next: next ? libraryItem(next) : null,
       audio: streams(item).filter((x) => x.streamType === 2).map((x) => ({ id: String(x.id), label: x.title || x.displayTitle || "Audio" })),
     };
   },

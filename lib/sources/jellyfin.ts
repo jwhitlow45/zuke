@@ -18,6 +18,7 @@ type Item = {
   ParentIndexNumber?: number;
   IndexNumber?: number;
   OriginalTitle?: string;
+  ProviderIds?: { Imdb?: string; Tmdb?: string };
   PremiereDate?: string;
   OriginalLanguage?: string;
   ProductionLocations?: string[];
@@ -161,11 +162,13 @@ const library: Library = {
       describe(c, user, item),
       item.SeriesId ? get<Page>(c, `/Shows/${safe(item.SeriesId)}/Episodes?UserId=${user}&AdjacentTo=${id}`).then((r) => r.Items, () => []) : [],
     ]);
+    // An episode has ids of its own, which are not those of its show.
+    const whole = item.Type === "Episode" ? show : item;
     const at = siblings.findIndex((i) => i.Id === id);
     const sound = (item.MediaStreams ?? []).filter((x) => x.Type === "Audio");
     const played = Date.parse(item.UserData?.LastPlayedDate ?? "");
     return {
-      item: libraryItem(item), about: { names: [item.SeriesName ?? item.Name, (show ?? item).OriginalTitle].filter((n) => n !== undefined && n !== null), season: item.ParentIndexNumber ?? null, episode: item.Type === "Episode" ? (item.IndexNumber ?? null) : null, aired: item.PremiereDate?.slice(0, 10) ?? null }, observed: observed(c, item, show, name, item.MediaSources?.[0]?.DefaultAudioStreamIndex ?? sound[0]?.Index ?? null), playedAt: Number.isNaN(played) ? null : played,
+      item: libraryItem(item), about: { names: [item.SeriesName ?? item.Name, (show ?? item).OriginalTitle].filter((n) => n !== undefined && n !== null), season: item.ParentIndexNumber ?? null, episode: item.Type === "Episode" ? (item.IndexNumber ?? null) : null, aired: item.PremiereDate?.slice(0, 10) ?? null, ids: { imdb: whole?.ProviderIds?.Imdb, tmdb: whole?.ProviderIds?.Tmdb } }, observed: observed(c, item, show, name, item.MediaSources?.[0]?.DefaultAudioStreamIndex ?? sound[0]?.Index ?? null), playedAt: Number.isNaN(played) ? null : played,
       previous: siblings[at - 1] ? libraryItem(siblings[at - 1]!) : null, next: at >= 0 && siblings[at + 1] ? libraryItem(siblings[at + 1]!) : null, audio: sound.map((x) => ({ id: String(x.Index), label: x.DisplayTitle || x.Title || "Audio" })),
     };
   },

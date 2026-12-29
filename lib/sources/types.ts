@@ -97,7 +97,7 @@ export type LibraryVideo = {
   /** In the same order as `observed.tracks`. */
   audio: { id: string; label: string }[];
   /** What to look for elsewhere. */
-  about: { names: string[]; season: number | null; episode: number | null; /** The day it was first shown, as YYYY-MM-DD. */ aired: string | null };
+  about: { names: string[]; season: number | null; episode: number | null; /** The day it was first shown, as YYYY-MM-DD. */ aired: string | null; /** Of the show or film on IMDb and TMDB, where the server knows them. */ ids?: { imdb?: string; tmdb?: string } };
   /** When the server last saw it played. */
   playedAt: number | null;
   /** The episodes around it. */
@@ -325,9 +325,24 @@ export class StudyProblem extends Error {
   constructor(message: string, readonly setup = false) { super(message); }
 }
 
+export type SubtitleFile = { url: string; name: string };
+const READABLE = /\.(srt|ass|ssa|vtt)$/i;
+export const readableSubtitles = (name: string) => READABLE.test(name);
+
+/** Subtitle files that people share, for videos that came without. */
+export type Collection = {
+  has(language: string): boolean;
+  /** Best first. Their addresses reach the browser, so they must not hold a key. */
+  find(connection: Connection, about: LibraryVideo["about"], language: string): Promise<SubtitleFile[]>;
+  /** Where the addresses of its files begin. */
+  origin: string;
+  download(connection: Connection, url: string): Promise<Buffer>;
+};
+
 export type Source = {
   intervalSeconds: number;
   library?: Library;
+  collection?: Collection;
   decks?: DeckShelf;
   study?: Study;
   due?: DueElsewhere;
