@@ -83,7 +83,7 @@ For each Anki deck studied in Zuke, you choose when its cards play. The speaker 
 
 A deck inside another follows it until you change it. Anki itself keeps playing cards its own way.
 
-On an iPhone or iPad, card audio plays along with music from other apps, and silent mode silences it. With "Audio in silent mode", under the letters at the top of a card, it plays in silent mode too and pauses other apps' music.
+On an iPhone or iPad, card audio plays in silent mode too and pauses music from other apps. With "Audio in silent mode" turned off, under the letters at the top of a card, it plays along with that music, and silent mode silences it.
 
 Cards that are in a deck already can get a recording of a person saying their word, in Anki and Mochi. Open a deck in Settings, Words and decks, and turn on "Voice recordings". Zuke adds them to the cards in that deck and in the decks inside it, and to new cards as they come. jpdb takes no audio from other apps.
 

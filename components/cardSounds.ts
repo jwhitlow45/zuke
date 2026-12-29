@@ -37,7 +37,8 @@ const sleep = () => { idle = Promise.race([getMixer().suspend(), rest(SUSPEND_MS
 const KEY = "zuke-card-sound-in-silence";
 /** On an iPhone a page either plays along with the music of other apps, or is heard while the phone is on silent. Nothing does both. */
 export const hasSilence = () => isApple() && isPhone();
-export const playsInSilence = () => { try { return hasSilence() && localStorage.getItem(KEY) === "1"; } catch { return false; } };
+/** Unless somebody chose otherwise, because a card that makes no sound seems broken. */
+export const playsInSilence = () => { try { return hasSilence() && localStorage.getItem(KEY) !== "0"; } catch { return hasSilence(); } };
 /** Called inside the tap on the switch, since the other way of playing has to be started by one too. */
 export function playInSilence(on: boolean) {
   localStorage.setItem(KEY, on ? "1" : "0");
