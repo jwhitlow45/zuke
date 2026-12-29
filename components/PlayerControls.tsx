@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type RefObject } from "react";
 import { clock } from "@/lib/format";
 import type { Controls } from "./Reader";
 import { PlayerMenu, SubtitlesMenu } from "./PlayerMenu";
 import { FullScreenIcon, HIDE_AFTER, onMouseMoved, typing, useScreen } from "./Screen";
 import { useShown } from "./Stage";
 import { hasSystemWindow, toggleSystemWindow } from "./systemWindow";
+import { useTicking, type Ticking } from "./ticking";
 import { Tool } from "./Tools";
 
 /**
@@ -33,10 +34,29 @@ const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5];
 const HIDE_MENU_AFTER = 8000;
 const speedName = (rate: number) => `${rate}×`;
 
+/** The bar moves with the video, apart from the buttons, which do not. While nobody sees it, it goes by the second, because each step costs a layout. */
+function SeekBar({ position, dragged, total, loaded, shown, ...rest }: { position: Ticking; dragged: number | null; total: number; loaded: number; shown: boolean } & ComponentProps<"input">) {
+  const at = useTicking(position, (now) => (shown ? now : Math.floor(now)));
+  const now = dragged ?? at;
+  const percent = (seconds: number) => `${total ? Math.min(100, (seconds / total) * 100) : 0}%`;
+  return (
+    <input
+      type="range" className="player-seek" min={0} max={total || 1} step="any" value={Math.min(now, total || 1)} aria-label="Position" aria-valuetext={`${clock(now)} of ${clock(total)}`}
+      style={{ "--played": percent(now), "--loaded": percent(Math.max(loaded, now)) } as React.CSSProperties}
+      {...rest}
+    />
+  );
+}
+
+function Time({ position, dragged, total }: { position: Ticking; dragged: number | null; total: number }) {
+  const at = useTicking(position, clock);
+  return <span className="player-time">{dragged === null ? at : clock(dragged)}<span style={{ opacity: 0.7 }}> / {clock(total)}</span></span>;
+}
+
 export function PlayerControls({ video, controls, playing, position, length, onSeek }: {
   video: RefObject<HTMLVideoElement | null>; controls: Controls; playing: boolean;
   /** Where it is, or will start, before it has loaded. */
-  position: number;
+  position: Ticking;
   /** From the server, until the video says. */
   length: number;
   /** Moves without starting or stopping it. */
@@ -103,8 +123,7 @@ export function PlayerControls({ video, controls, playing, position, length, onS
   }, [video]);
 
   const toggle = useCallback(() => { if (video.current && !video.current.paused) controls.pause(); else controls.play(); }, [video, controls]);
-  const now = dragged ?? position;
-  const skip = useCallback((by: number) => { onSeek(Math.min(Math.max(0, position + by), total || Infinity)); poke(); }, [onSeek, position, total, poke]);
+  const skip = useCallback((by: number) => { onSeek(Math.min(Math.max(0, position.now() + by), total || Infinity)); poke(); }, [onSeek, position, total, poke]);
   // The default rate too, or loading another part of the video would go back to normal speed.
   const setSpeed = useCallback((to: number) => { const el = video.current; if (el) { el.defaultPlaybackRate = to; el.playbackRate = to; } }, [video]);
   /** For keys, which go one step slower or faster. */
@@ -151,7 +170,6 @@ export function PlayerControls({ video, controls, playing, position, length, onS
   const away = Boolean(screen?.lookingUp);
   // Also while it loads: a jump can take a server half a minute, and somebody may want to stop it or jump elsewhere.
   const pressable = visible && !away && (!mouse || paused);
-  const percent = (seconds: number) => `${total ? Math.min(100, (seconds / total) * 100) : 0}%`;
 
   return (
     <div
@@ -182,16 +200,15 @@ export function PlayerControls({ video, controls, playing, position, length, onS
         </div>
       )}
       <div className="player-bar">
-        <input
-          type="range" className="player-seek" min={0} max={total || 1} step="any" value={Math.min(now, total || 1)} aria-label="Position" aria-valuetext={`${clock(now)} of ${clock(total)}`}
-          style={{ "--played": percent(now), "--loaded": percent(Math.max(loaded, now)) } as React.CSSProperties}
-          onPointerDown={() => { dragging.current = true; setDragged(position); poke(); }}
+        <SeekBar
+          position={position} dragged={dragged} total={total} loaded={loaded} shown={visible}
+          onPointerDown={() => { dragging.current = true; setDragged(position.now()); poke(); }}
           onChange={(e) => { const to = Number(e.target.value); if (dragging.current) setDragged(to); else { onSeek(to); poke(); } }}
           onPointerUp={commit} onPointerCancel={commit} onBlur={commit}
         />
         <div className="player-row">
           {mouse && <Tool name={paused ? "Play" : "Pause"} onClick={toggle}>{icon(paused ? PLAY : PAUSE, paused)}</Tool>}
-          <span className="player-time">{clock(now)}<span style={{ opacity: 0.7 }}> / {clock(total)}</span></span>
+          <Time position={position} dragged={dragged} total={total} />
           <span style={{ flex: 1 }} />
           <PlayerMenu name="Playback speed" says={`Speed: ${speedName(rate)}`} className="player-speed" value={rate} options={SPEEDS.map((value) => ({ value, name: speedName(value), face: speedName(value) }))} shown={visible} onOpen={onMenu} onChoose={(to) => { setSpeed(to); poke(); }}>{speedName(rate)}</PlayerMenu>
           <SubtitlesMenu shown={visible} onOpen={onMenu} onChoose={poke} />

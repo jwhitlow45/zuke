@@ -7,6 +7,7 @@ import { api, beacon, type ApiError } from "./api";
 import { isSameViewing, keepPlace, markOpen, placeIn, stillOpen } from "./places";
 import type { Controls } from "./Reader";
 import { holdPlayer, showInCorner, useTurn, useWhere } from "./Stage";
+import { ticking } from "./ticking";
 
 const REPORT_EVERY = 15;
 /** Shorter viewings are not logged. The server decides this too. */
@@ -70,8 +71,8 @@ export function useViewing(options: Options) {
   const viewing = useRef({ ...NOTHING });
   const live = useRef(false);
   const [playing, showPlaying] = useState(false);
-  const [seconds, setSeconds] = useState(0);
-  const [position, setPosition] = useState(0);
+  const [seconds] = useState(ticking);
+  const [position] = useState(ticking);
   const [untracked, setUntracked] = useState<string | null>(null);
   const [trouble, setTrouble] = useState<"signed-out" | "unsaved" | null>(null);
 
@@ -87,16 +88,16 @@ export function useViewing(options: Options) {
     const left = placeIn(id);
     const { startAt, fromStart, elsewhere, audio } = latest.current;
     const again = left && isSameViewing(left) && left.audio === audio;
-    const position = startAt || (fromStart ? 0 : leftAt(id, elsewhere));
+    const at = startAt || (fromStart ? 0 : leftAt(id, elsewhere));
     counts.current = !fromStart;
-    viewing.current = { session: again ? left.session : newSession(), started: again ? left.started : Date.now(), position, played: again ? left.played : 0, at: Date.now(), saved: 0, sent: position };
-    setPosition(position);
-    setSeconds(Math.floor(viewing.current.played));
+    viewing.current = { session: again ? left.session : newSession(), started: again ? left.started : Date.now(), position: at, played: again ? left.played : 0, at: Date.now(), saved: 0, sent: at };
+    position.set(at);
+    seconds.set(Math.floor(viewing.current.played));
     setUntracked(null);
     // Kept from the moment it opens, so leaving before pressing play comes back here too.
     keep();
     markOpen(id);
-  }, [id, keep]);
+  }, [id, keep, position, seconds]);
 
   const failures = useRef(0);
   const quiet = useRef(0);
@@ -168,8 +169,8 @@ export function useViewing(options: Options) {
   const move = useCallback((to: number) => {
     viewing.current.position = to;
     viewing.current.at = Date.now();
-    setPosition(to);
-  }, []);
+    position.set(to);
+  }, [position]);
 
   useEffect(() => {
     let last = Date.now();
@@ -184,7 +185,7 @@ export function useViewing(options: Options) {
       from = at;
       // Only while the picture really moves. Capped by how far it did, so a laptop waking from sleep does not count the night.
       if (live.current && moved !== 0) v.played += Math.min(gone, Math.max(3, moved));
-      setSeconds(Math.floor(v.played));
+      seconds.set(Math.floor(v.played));
       quiet.current += gone;
       const unsaved = latest.current.tracked ? v.played - v.saved : 0;
       const holds = latest.current.keepsPlace && (seen.current || now - hiddenAt.current < KEEP_HIDDEN);
@@ -198,7 +199,7 @@ export function useViewing(options: Options) {
     document.addEventListener("visibilitychange", hide);
     window.addEventListener("online", online);
     return () => { clearInterval(tick); document.removeEventListener("visibilitychange", hide); window.removeEventListener("online", online); };
-  }, [id, keep, report]);
+  }, [id, keep, report, seconds]);
 
   // Before the page takes the video element away, which is the last moment it can say where it was.
   useLayoutEffect(() => () => { keep(); report("leaving", "stopped"); }, [id, keep, report]);
@@ -214,11 +215,11 @@ export function useViewing(options: Options) {
       // A stream opened again lands a little beside where it was, which is not somebody moving it.
       if (live.current || Math.abs(at - v.position) > 1) { v.position = at; v.at = Date.now(); }
       if (now.position >= STARTED_OVER) counts.current = true;
-      setPosition(now.position);
+      position.set(now.position);
       if (live.current && ++ticks % 8 === 0) keep();
     }, 250);
     return () => clearInterval(timer);
-  }, [id, keep]);
+  }, [id, keep, position]);
 
   // Of several players in a playlist, the one whose turn it is.
   useLayoutEffect(() => (out ? undefined : holdPlayer(options.controls)), [out, options.controls]);

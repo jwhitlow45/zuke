@@ -7,6 +7,7 @@ import type { Line } from "@/lib/transcripts";
 import { api } from "./api";
 import { Segmented } from "./Choice";
 import type { Controls } from "./Reader";
+import { useTicking, type Ticking } from "./ticking";
 import type { Marking } from "./WordCard";
 
 /** How a transcript is read and listened to, or a book is read. What the video itself needs, such as other subtitles, goes under it. */
@@ -96,12 +97,12 @@ export const usePopup = () => useSwitch("zuke-word-popup");
  * video, which would seem broken to whoever forgot. `line` is the one it is
  * about, or -1 while the video plays on as usual.
  */
-export function useAfterLine(lines: Line[] | null | undefined, controls: Controls, position: number, running: boolean) {
+export function useAfterLine(lines: Line[] | null | undefined, controls: Controls, position: Ticking, running: boolean) {
   const [mode, setMode] = useState<AfterLine>("continue");
   const [line, setLine] = useState(-1);
   const now = useRef<Listening | null>(null);
-  const place = useRef(position);
-  place.current = position;
+  /** Looked at again whenever somebody moves it. While it plays, every frame looks. */
+  const rests = useTicking(position, (now) => (running ? null : now));
   const active = mode !== "continue" && Boolean(lines?.length);
   const follow = useCallback((at: Listening) => { now.current = at; setLine(at.line); }, []);
 
@@ -111,7 +112,7 @@ export function useAfterLine(lines: Line[] | null | undefined, controls: Control
   }, [active, lines]);
   useEffect(() => {
     if (!active) return;
-    const time = () => controls.time?.() ?? place.current;
+    const time = () => controls.time?.() ?? position.now();
     // Stopped after a line, that line stays the one it is about, though the next can have begun by a hair.
     if (!running) { if (jumped(now.current, time())) follow(listen(lines!, null, time()).now); return; }
     let frame = requestAnimationFrame(function tick() {
@@ -125,7 +126,7 @@ export function useAfterLine(lines: Line[] | null | undefined, controls: Control
       controls.seek(start);
     });
     return () => cancelAnimationFrame(frame);
-  }, [active, running, mode, lines, controls, follow, running ? null : position]);
+  }, [active, running, mode, lines, controls, follow, position, rests]);
 
   /** A line somebody tapped, which can be so close that it does not look like a jump. */
   const from = useCallback((at: number) => { if (now.current) follow({ line: at, done: false, seen: lines![at]!.start }); }, [lines, follow]);

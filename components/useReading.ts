@@ -6,6 +6,7 @@ import { asRanges } from "@/lib/bookText";
 import type { Counted } from "@/lib/entries";
 import { api, beacon, type ApiError } from "./api";
 import { isSameViewing, keepPlace, markOpen, placeIn, stillOpen } from "./places";
+import { ticking } from "./ticking";
 import { LOGS_AFTER, newSession } from "./useViewing";
 
 const REPORT_EVERY = 15;
@@ -54,7 +55,7 @@ export function useReading({ book, chapter, tracked, visiting, screen, onMoved }
   /** How long each line or page was on screen, by chapter, and those that were read but not reported yet. */
   const looked = useRef(new Map<string, number>());
   const unsaid = useRef(new Map<number, Set<number>>());
-  const [seconds, setSeconds] = useState(0);
+  const [seconds] = useState(ticking);
   const [settled, setSettled] = useState(false);
   const [place, setPlace] = useState<number | null>(null);
   // The place in one chapter says nothing in the next.
@@ -154,7 +155,7 @@ export function useReading({ book, chapter, tracked, visiting, screen, onMoved }
         }
         setPlace(on?.place ?? null);
         if (latest.current.visiting && isPlace()) setSettled(true);
-        setSeconds(Math.floor(r.seconds));
+        seconds.set(Math.floor(r.seconds));
         if (++ticks % 8 === 0) keep();
       }
       const first = latest.current.tracked && r.seconds >= LOGS_AFTER && r.saved < LOGS_AFTER && failures.current === 0;
@@ -183,7 +184,7 @@ export function useReading({ book, chapter, tracked, visiting, screen, onMoved }
       document.removeEventListener("visibilitychange", seen);
       window.removeEventListener("online", online);
     };
-  }, [id, name, keep, report, catchUp, screen, isPlace]);
+  }, [id, name, keep, report, catchUp, screen, isPlace, seconds]);
 
   // Before the page takes the text away, which is the last moment it can say what was on screen.
   useLayoutEffect(() => () => { keep(); void report(true); }, [keep, report]);

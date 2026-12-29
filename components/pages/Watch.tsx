@@ -16,6 +16,7 @@ import { SubtitlesMenu } from "../PlayerMenu";
 import { FullScreenButton } from "../Screen";
 import { useTurn, useWhere } from "../Stage";
 import { useShift } from "../Timing";
+import { useTicking } from "../ticking";
 import { Steps } from "../Tools";
 import { Notice } from "../ui";
 import { isPhone, useLockedSound, useNowPlaying, type Screen } from "../useLockedSound";
@@ -124,12 +125,9 @@ export function Watch({ video, startAt, background, inPlaylist }: { video: Playa
     player.current.unMute();
   };
 
-  const ready = haveSound.has(videoId);
   const [asked, setAsked] = useState({ video: videoId, times: 0 });
   const times = asked.video === videoId ? asked.times : 0;
   const has = useRef(false);
-  /** Or can still have it. */
-  has.current = ready || (background && times < ASK_AT_MOST);
   const stops = useRef(() => {});
   const setHeard = useRef<(playing: boolean) => void>(() => {});
   const start = useRef(() => {});
@@ -206,6 +204,10 @@ export function Watch({ video, startAt, background, inPlaylist }: { video: Playa
   const { playing, setPlaying, position, move, place } = viewing;
   jump.current = move;
   setHeard.current = setPlaying;
+  // Looked at again as the video goes on, because the sound can also have come while the phone was locked.
+  const ready = useTicking(position, () => haveSound.has(videoId));
+  /** Or can still have it. */
+  has.current = ready || (background && times < ASK_AT_MOST);
   match.current = matching ? (line) => { changeShift((controls.time() ?? 0) - transcript!.lines[line]!.start); setMatching(false); } : null;
 
   useEffect(() => {
@@ -219,7 +221,8 @@ export function Watch({ video, startAt, background, inPlaylist }: { video: Playa
   const open = useWhere() !== "away";
   useNowPlaying(open && (ready || (has.current && isPhone())), { title, artist: channel, picture: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` }, { play: controls.play, pause: controls.pause, to: controls.go, time: controls.time });
 
-  const ending = playing && next !== undefined && video.seconds > AHEAD && position > video.seconds - AHEAD;
+  const nearsEnd = useTicking(position, (now) => video.seconds > AHEAD && now > video.seconds - AHEAD);
+  const ending = playing && next !== undefined && nearsEnd;
   useEffect(() => { if (ending) around.current?.onEnding(ready); }, [ending, next?.item, ready]);
   /** The one that started by itself, after another. */
   const byItself = useRef<string | null>(null);

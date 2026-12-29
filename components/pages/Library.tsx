@@ -19,6 +19,7 @@ import { PlayerControls } from "../PlayerControls";
 import { Reader } from "../Reader";
 import { SaveTool, SaveVideo } from "../SaveTool";
 import { SubtitleOptions } from "../SubtitleOptions";
+import { useTicking } from "../ticking";
 import { Steps } from "../Tools";
 import { Card, Notice } from "../ui";
 import { closeCorner, inCorner, useWhere } from "../Stage";
@@ -307,7 +308,8 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     starts.current = null;
     carryOn.current = !sound.element();
   }, [sound, name]);
-  const ending = playing && inPlaylist?.next !== undefined && item.seconds !== null && item.seconds > AHEAD && position > item.seconds - AHEAD;
+  const nearsEnd = useTicking(position, (now) => item.seconds !== null && item.seconds > AHEAD && now > item.seconds - AHEAD);
+  const ending = playing && inPlaylist?.next !== undefined && nearsEnd;
   useEffect(() => { if (ending) around.current?.onEnding(isPhone()); }, [ending, inPlaylist?.next?.item]);
 
   // iOS writes its own subtitles from the sound when a video's language differs from the phone's, and a stream
@@ -473,7 +475,8 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
   const steps = inPlaylist
     ? <Steps place={inPlaylist.place} previous={inPlaylist.previous && { title: inPlaylist.previous.title, go: inPlaylist.onPrevious }} next={inPlaylist.next && { title: inPlaylist.next.title, go: inPlaylist.onNext }} />
     : <Steps previous={episode(viewing.previous)} next={episode(viewing.next)} />;
-  const resumes = !playing && seconds === 0 && position > 5;
+  const begun = useTicking(seconds, (now) => now > 0);
+  const resumesAt = useTicking(position, (now) => (!playing && now > 5 ? clock(now) : null));
 
   return (
     <Reader
@@ -499,7 +502,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
               </select></span>
             ) : <span className="one-line">{item.series ?? (item.seconds ? duration(item.seconds) : "")}</span>}
             {steps}
-            <ViewingStatus viewing={view} title={track.reason} uncounted={track.counted ? null : "Not counted"} waiting={resumes ? `Continues at\u00a0${clock(position)}` : "Logs after\u00a030s"} />
+            <ViewingStatus viewing={view} title={track.reason} uncounted={track.counted ? null : "Not counted"} waiting={resumesAt && !begun ? `Continues at\u00a0${resumesAt}` : "Logs after\u00a030s"} />
           </div>
         </>
       }

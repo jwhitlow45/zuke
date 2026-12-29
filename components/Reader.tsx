@@ -19,6 +19,7 @@ import { SubtitlesMenu } from "./PlayerMenu";
 import { BigVideoIcon, FullScreenIcon, ScreenContext, onItsSide, typing, useBigVideo, useFullScreen, useSubtitlePrefs, type ScreenState } from "./Screen";
 import { SaveSheet, useKeeping, type Keep } from "./SaveTool";
 import { closeCorner, useTurn, useWhere } from "./Stage";
+import { useTicking, type Ticking } from "./ticking";
 import { Tool } from "./Tools";
 import { LettersIcon, TranscriptOptions, useAfterLine, useFurigana, usePopup, useTextSize, useVeil, useWordPauses } from "./TranscriptOptions";
 import { useMedia } from "./useMedia";
@@ -142,16 +143,17 @@ const ROOM_BELOW = 200;
  * plays, because the position the page keeps moves only four times a second,
  * which is late enough to see.
  */
-function useLineNow(lines: Line[] | null | undefined, controls: Controls, position: number, active: boolean, running: boolean) {
+function useLineNow(lines: Line[] | null | undefined, controls: Controls, position: Ticking, active: boolean, running: boolean) {
   const [line, setLine] = useState(-1);
+  const rests = useTicking(position, (now) => (running ? null : now));
   useEffect(() => {
     if (!active || !lines?.length) return setLine(-1);
-    const find = () => setLine(lineAt(lines, controls.time?.() ?? position));
+    const find = () => setLine(lineAt(lines, controls.time?.() ?? position.now()));
     find();
     if (!running) return;
     let frame = requestAnimationFrame(function tick() { find(); frame = requestAnimationFrame(tick); });
     return () => cancelAnimationFrame(frame);
-  }, [lines, controls, position, active, running]);
+  }, [lines, controls, position, rests, active, running]);
   return line;
 }
 
@@ -192,7 +194,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
    * word looked up there stays on its line.
    */
   automatic?: boolean;
-  language: string; position: number; playing: boolean; controls: Controls;
+  language: string; position: Ticking; playing: boolean; controls: Controls;
   /** Whether tapping the time of a line does something. */
   jumps?: boolean;
   /** What a saved word remembers about where it came from. */
@@ -220,7 +222,8 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   const veiled = useVeil(lines);
   const timed = useMemo(() => Boolean(lines && isTimed(lines)), [lines]);
   const after = useAfterLine(timed ? lines : null, controls, position, playing);
-  const current = after.line >= 0 ? after.line : lines && timed ? lines.findLastIndex((l) => l.start <= position + 0.15) : -1;
+  const passed = useTicking(position, (now) => (lines && timed ? lines.findLastIndex((l) => l.start <= now + 0.15) : -1));
+  const current = after.line >= 0 ? after.line : passed;
   const { from: listenFrom, setMode: setAfter } = after;
   const seek = useCallback((seconds: number, line: number) => { listenFrom(line); controls.seek(seconds, line); }, [listenFrom, controls]);
   const goOn = useCallback(() => setAfter("continue"), [setAfter]);
