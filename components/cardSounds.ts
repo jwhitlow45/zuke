@@ -30,6 +30,9 @@ const FAINT = 1e-6;
 
 let mixer: AudioContext | null = null, idle: Promise<void> | null = null;
 const getMixer = () => (mixer ??= new AudioContext());
+// Right away where possible, since a tap only counts until something is waited for.
+const wake = () => (idle ? idle.then(() => getMixer().resume()) : getMixer().resume());
+const sleep = () => { idle = Promise.race([getMixer().suspend(), rest(SUSPEND_MS)]); };
 
 const KEY = "zuke-card-sound-in-silence";
 /** On an iPhone a page either plays along with the music of other apps, or is heard while the phone is on silent. Nothing does both. */
@@ -76,8 +79,7 @@ function openStream(context: AudioContext) {
 function openLine() {
   if (line) return line;
   const context = getMixer(), stream = playsInSilence() ? openStream(context) : null;
-  // Both right away where possible, since a tap only counts until something is waited for.
-  const started = Promise.all([stream?.started, idle ? idle.then(() => context.resume()) : context.resume()]);
+  const started = Promise.all([stream?.started, wake()]);
   const mine = line = { out: stream?.out ?? context.destination, ready: started.then(() => context.currentTime + LEAD_S), close: () => stream?.close() };
   mine.ready.catch(() => { if (line === mine) closeLine(); });
   return mine;
@@ -86,7 +88,7 @@ function closeLine() {
   if (!line) return;
   line.close();
   line = null;
-  idle = Promise.race([getMixer().suspend(), rest(SUSPEND_MS)]);
+  sleep();
 }
 
 async function playMixed(sound: AudioBuffer, signal: AbortSignal) {
@@ -157,7 +159,11 @@ export function allowSounds() {
   if (allowed) return;
   allowed = true;
   const refused = () => { allowed = false; };
-  if (isApple()) return void openLine().ready.then(() => { if (!round) closeLine(); }, refused);
+  if (isApple()) {
+    // Loaded in a tap, it may play later. Played now, it would stop other apps' music for a deck that has no audio.
+    if (playsInSilence()) player().load();
+    return void wake().then(() => { if (!line) sleep(); }, refused);
+  }
   const audio = player();
   audio.src = URL.createObjectURL(silence());
   audio.play().catch(refused);
