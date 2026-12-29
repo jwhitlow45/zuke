@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { plural } from "@/lib/format";
 import type { LibraryPage } from "@/lib/libraryPage";
 import { USUAL, withHidden, type SectionId } from "@/lib/sections";
@@ -33,13 +33,49 @@ export function WatchHome(listed: Listed) {
   return <WatchList {...listed} />;
 }
 
-/** What is on the Library page, which also shows from under a video as it is pulled down. */
-export function WatchList({ search, ...page }: Listed) {
-  const { song, sections, words, cards, libraries } = page;
+/**
+ * The search field, with what is under it. What is typed is kept in here, or
+ * every section of the page would render at each letter. It stays while the
+ * sections are edited, which takes the field away.
+ */
+function Find({ search, titles, away, children }: {
+  search: string;
+  /** Whether there is a library to search, rather than only links to open. */
+  titles: boolean; away: boolean; children: ReactNode;
+}) {
   const router = useRouter();
   const [text, setText] = useState(search);
   useEffect(() => setText(search), [search]);
   const { error, run } = useAction();
+  if (away) return null;
+  return (
+    <div className="columns">
+      <Card>
+        <form style={{ display: "grid", gap: 10 }} onSubmit={(e) => { e.preventDefault(); void run(async () => {
+          const link = findLink(text), page = link && pageForLink(link);
+          // Anything else leads to the Log page.
+          const opens = page?.startsWith("/watch?") ? page : null;
+          if (!opens && (link || !titles)) throw new Error("Paste a link to a YouTube video or\u00a0playlist.");
+          const video = opens && new URLSearchParams(opens.slice("/watch".length)).get("v");
+          if (video) choose(`youtube:${video}`);
+          router.push(opens ?? `/watch?q=${encodeURIComponent(text.trim())}`);
+        }); }}>
+          <div style={{ display: "flex", gap: 8 }}>
+            <input className="field" type={titles ? "search" : "text"} inputMode={titles ? undefined : "url"} autoCapitalize={titles ? undefined : "none"} aria-label={titles ? "Title or YouTube link" : "YouTube link"} placeholder={titles ? "A title, or a YouTube link" : "Paste a YouTube link"} value={text} onChange={(e) => setText(e.target.value)} required />
+            <button className="button primary">{titles ? "Find" : "Watch"}</button>
+          </div>
+          {error && <Notice tone="error">{error}</Notice>}
+        </form>
+      </Card>
+      {children}
+    </div>
+  );
+}
+
+/** What is on the Library page, which also shows from under a video as it is pulled down. */
+export function WatchList({ search, ...page }: Listed) {
+  const { song, sections, words, cards, libraries } = page;
+  const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   /** Changed at once. What is in a section that was added follows. */
@@ -83,28 +119,10 @@ export function WatchList({ search, ...page }: Listed) {
         note={search || editing || words > 0 ? undefined : "Videos and books opened here are logged automatically. Tap a word to look it\u00a0up."} back={search ? "/watch" : undefined}
         aside={<span className="library-links">{links}{!search && <span className="tools title-tools"><Tool name={editing ? "Done" : "Edit sections"} icon={editing ? ICON.check : ICON.edit} aria-pressed={editing} onClick={() => setEditing(!editing)} /></span>}</span>}
       >Library</PageTitle>
-      {editing ? <>{problem && <div style={{ marginBottom: 12 }}><Notice tone="error">{problem}</Notice></div>}<LibraryEdit order={on} sections={sections} onOrder={change} /></> : (
-        <div className="columns">
-          <Card>
-            <form style={{ display: "grid", gap: 10 }} onSubmit={(e) => { e.preventDefault(); void run(async () => {
-              const link = findLink(text), page = link && pageForLink(link);
-              // Anything else leads to the Log page.
-              const opens = page?.startsWith("/watch?") ? page : null;
-              if (!opens && (link || !libraries.length)) throw new Error("Paste a link to a YouTube video or\u00a0playlist.");
-              const video = opens && new URLSearchParams(opens.slice("/watch".length)).get("v");
-              if (video) choose(`youtube:${video}`);
-              router.push(opens ?? `/watch?q=${encodeURIComponent(text.trim())}`);
-            }); }}>
-              <div style={{ display: "flex", gap: 8 }}>
-                <input className="field" type={libraries.length ? "search" : "text"} inputMode={libraries.length ? undefined : "url"} autoCapitalize={libraries.length ? undefined : "none"} aria-label={libraries.length ? "Title or YouTube link" : "YouTube link"} placeholder={libraries.length ? "A title, or a YouTube link" : "Paste a YouTube link"} value={text} onChange={(e) => setText(e.target.value)} required />
-                <button className="button primary">{libraries.length ? "Find" : "Watch"}</button>
-              </div>
-              {error && <Notice tone="error">{error}</Notice>}
-            </form>
-          </Card>
-          {search ? libraries.length > 0 && <Shelves search={search} several={libraries.length > 1} /> : <><SongPlaying first={song} />{on.map((id) => <Fragment key={id}>{draw(id)}</Fragment>)}</>}
-        </div>
-      )}
+      {editing && <>{problem && <div style={{ marginBottom: 12 }}><Notice tone="error">{problem}</Notice></div>}<LibraryEdit order={on} sections={sections} onOrder={change} /></>}
+      <Find search={search} titles={libraries.length > 0} away={editing}>
+        {search ? libraries.length > 0 && <Shelves search={search} several={libraries.length > 1} /> : <><SongPlaying first={song} />{on.map((id) => <Fragment key={id}>{draw(id)}</Fragment>)}</>}
+      </Find>
     </>
   );
 }
