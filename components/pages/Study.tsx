@@ -20,7 +20,7 @@ import { calm } from "../calm";
 import { CardFace, filesOn, wordOn, type Drawn } from "../CardFace";
 import { dropFonts, readCard } from "../cardHtml";
 import { readingsIn, type LineReadings } from "../cardKana";
-import { allowSounds, cardPlayer, type CardPlayer } from "../cardSounds";
+import { allowSounds, cardPlayer, hasSilence, playInSilence, playsInSilence, type CardPlayer } from "../cardSounds";
 import { Icon, ICON } from "../Icon";
 import { Cheer, Filling, Soon, Tiny } from "../Lively";
 import { coveredBySheet, useLookup, useSheetFrame } from "../Lookup";
@@ -305,6 +305,9 @@ export function Study({ connection, deck }: { connection: string; deck: string }
   };
   const { size, smaller, larger } = useCardSize(connection, own, card?.deck ?? "");
   const [options, setOptions] = useState(false);
+  /** Null where a phone on silent is not something to choose about. */
+  const [silence, setSilence] = useState<boolean | null>(null);
+  useEffect(() => { if (hasSilence()) setSilence(playsInSilence()); }, []);
   const replay = useCallback(() => void player.current?.play(again), [again]);
 
   const router = useRouter();
@@ -376,6 +379,12 @@ export function Study({ connection, deck }: { connection: string; deck: string }
               <Pick label="Kana" value={KANA_LABELS[card.kana]}>
                 <select disabled={busy} value={card.kana} onChange={(e) => void choose("kana", e.target.value as Kana)}>{KANA.map((k) => <option key={k} value={k}>{KANA_LABELS[k]}</option>)}</select>
               </Pick>
+            )}
+            {heard && silence !== null && (
+              <label className="switch-row">
+                <span>Audio in silent{"\u00a0"}mode<span className="switch-note">Pauses music from other{"\u00a0"}apps</span></span>
+                <input type="checkbox" role="switch" className="switch" checked={silence} onChange={(e) => { playInSilence(e.target.checked); setSilence(e.target.checked); }} />
+              </label>
             )}
           </div>
         </Unfold>

@@ -2,7 +2,7 @@
 
 import type { CardSound } from "@/lib/cardAudio";
 import { hush } from "./Stage";
-import { isApple } from "./useLockedSound";
+import { isApple, isPhone } from "./useLockedSound";
 
 /** A tenth of a second of nothing. */
 function silence(): Blob {
@@ -21,45 +21,76 @@ const rest = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 /** Silence before the first sound, while a phone starts its speaker. What came sooner would be cut off. */
 const LEAD_S = 0.1;
-/** What a stream still holds back when its last sound has ended. */
+/** What still has to come out of the phone when the last sound has ended. */
 const TAIL_MS = 300;
 /** A context that cannot be suspended now, such as during a call, says nothing. */
 const SUSPEND_MS = 500;
+/** Far too quiet to hear. */
+const FAINT = 1e-6;
 
 let mixer: AudioContext | null = null, idle: Promise<void> | null = null;
 const getMixer = () => (mixer ??= new AudioContext());
-/**
- * iOS puts everything an <audio> plays on the lock screen like a song, once it
- * is longer than a second. It leaves out live streams, as long as the page has
- * not said what plays, so in Safari sounds go through one. Web Audio by itself
- * is left out too, but a phone set to silent does not play it.
- */
-let stream: Stream | null = null;
-/** `ready` says from which time on sounds are heard. */
-type Stream = { out: MediaStreamAudioDestinationNode; ready: Promise<number> };
 
-function openStream() {
-  if (stream) return stream;
-  const audio = player(), context = getMixer(), out = context.createMediaStreamDestination();
+const KEY = "zuke-card-sound-in-silence";
+/** On an iPhone a page either plays along with the music of other apps, or is heard while the phone is on silent. Nothing does both. */
+export const hasSilence = () => isApple() && isPhone();
+export const playsInSilence = () => { try { return hasSilence() && localStorage.getItem(KEY) === "1"; } catch { return false; } };
+/** Called inside the tap on the switch, since the other way of playing has to be started by one too. */
+export function playInSilence(on: boolean) {
+  localStorage.setItem(KEY, on ? "1" : "0");
+  end();
+  allowed = false;
+  allowSounds();
+}
+
+/**
+ * Where sounds go in Safari. iOS puts everything an <audio> plays on the lock
+ * screen like a song, once it is longer than a second, and stops the music of
+ * other apps for it. It does neither for Web Audio, which a phone on silent
+ * does not play. An <audio> with a live stream is heard there too and stays off
+ * the lock screen, as long as the page has not said what plays.
+ */
+let line: Line | null = null;
+/** `ready` says from which time on sounds are heard. */
+type Line = { out: AudioNode; ready: Promise<number>; close: () => void };
+
+function openStream(context: AudioContext) {
+  const audio = player(), out = context.createMediaStreamDestination(), faint = context.createConstantSource();
   audio.removeAttribute("src");
   audio.srcObject = out.stream;
+  audio.muted = false;
+  // Web Audio sends nothing on once all is quiet, and Safari up to 27.3 then repeats the last 30 ms until the stream ends (WebKit bug 275656).
+  faint.offset.value = FAINT;
+  faint.connect(out);
+  faint.start();
+  return { out, started: audio.play(), close: () => {
+    // Ended and not only paused, or iOS would keep the music of other apps waiting.
+    for (const track of out.stream.getTracks()) track.stop();
+    faint.stop();
+    audio.srcObject = null;
+    // One that was heard before would count as a player, for which iOS stops other music, also while only Web Audio plays.
+    audio.muted = true;
+  } };
+}
+
+function openLine() {
+  if (line) return line;
+  const context = getMixer(), stream = playsInSilence() ? openStream(context) : null;
   // Both right away where possible, since a tap only counts until something is waited for.
-  const started = Promise.all([audio.play(), idle ? idle.then(() => context.resume()) : context.resume()]);
-  const mine = stream = { out, ready: started.then(() => context.currentTime + LEAD_S) };
-  mine.ready.catch(() => { if (stream === mine) closeStream(); });
+  const started = Promise.all([stream?.started, idle ? idle.then(() => context.resume()) : context.resume()]);
+  const mine = line = { out: stream?.out ?? context.destination, ready: started.then(() => context.currentTime + LEAD_S), close: () => stream?.close() };
+  mine.ready.catch(() => { if (line === mine) closeLine(); });
   return mine;
 }
-function closeStream() {
-  if (!stream) return;
-  // Ended and not only paused, or iOS would keep the music of other apps waiting.
-  for (const track of stream.out.stream.getTracks()) track.stop();
-  stream = null;
-  player().srcObject = null;
+function closeLine() {
+  if (!line) return;
+  line.close();
+  line = null;
   idle = Promise.race([getMixer().suspend(), rest(SUSPEND_MS)]);
 }
 
-async function playStreamed(sound: AudioBuffer, signal: AbortSignal) {
-  const { out, ready } = openStream(), context = getMixer(), from = await ready;
+async function playMixed(sound: AudioBuffer, signal: AbortSignal) {
+  const { out, ready } = openLine(), context = getMixer(), from = await ready;
   if (signal.aborted) return;
   const source = context.createBufferSource();
   source.buffer = sound;
@@ -75,9 +106,10 @@ async function playStreamed(sound: AudioBuffer, signal: AbortSignal) {
 }
 
 async function playPlain(file: Blob, signal: AbortSignal) {
-  closeStream();
+  closeLine();
   const audio = player(), url = URL.createObjectURL(file);
   audio.src = url;
+  audio.muted = false;
   try {
     const ended = new Promise<void>((done) => {
       audio.onended = audio.onerror = () => done();
@@ -86,6 +118,7 @@ async function playPlain(file: Blob, signal: AbortSignal) {
     await audio.play();
     await ended;
   } finally {
+    if (isApple()) audio.muted = true;
     URL.revokeObjectURL(url);
   }
 }
@@ -93,7 +126,7 @@ async function playPlain(file: Blob, signal: AbortSignal) {
 async function playFile(file: Blob, signal: AbortSignal) {
   // Safari plays some files that it cannot decode, such as the sound of a video.
   const sound = isApple() ? await file.arrayBuffer().then((bytes) => getMixer().decodeAudioData(bytes)).catch(() => null) : null;
-  if (!signal.aborted) await (sound ? playStreamed(sound, signal) : playPlain(file, signal));
+  if (!signal.aborted) await (sound ? playMixed(sound, signal) : playPlain(file, signal));
 }
 
 const speak = (text: string, lang: string) => new Promise<void>((done) => {
@@ -116,7 +149,7 @@ function cut() {
 }
 function end() {
   cut();
-  closeStream();
+  closeLine();
 }
 
 /** Called right inside a tap, before anything that has to be waited for. */
@@ -124,7 +157,7 @@ export function allowSounds() {
   if (allowed) return;
   allowed = true;
   const refused = () => { allowed = false; };
-  if (isApple()) return void openStream().ready.then(() => { if (!round) closeStream(); }, refused);
+  if (isApple()) return void openLine().ready.then(() => { if (!round) closeLine(); }, refused);
   const audio = player();
   audio.src = URL.createObjectURL(silence());
   audio.play().catch(refused);
@@ -147,7 +180,7 @@ export function cardPlayer() {
     /** Until the last one has ended, or something else plays. */
     async play(sounds: CardSound[]) {
       cut();
-      if (!sounds.length) return closeStream();
+      if (!sounds.length) return closeLine();
       const { signal } = (round = mine = new AbortController());
       carryOn = hush();
       for (const s of sounds) {
@@ -159,7 +192,7 @@ export function cardPlayer() {
         }
         if (signal.aborted) return;
       }
-      if (stream) await rest(TAIL_MS);
+      if (line) await rest(TAIL_MS);
       stop();
     },
     stop,

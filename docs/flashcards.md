@@ -81,6 +81,8 @@ For each Anki deck studied in Zuke, you choose when its cards play. The speaker 
 
 A deck inside another follows it until you change it. Anki itself keeps playing cards its own way.
 
+On an iPhone or iPad, card audio plays along with music from other apps, and silent mode silences it. With "Audio in silent mode", under the letters at the top of a card, it plays in silent mode too and pauses other apps' music.
+
 Cards that are in a deck already can get a recording of a person saying their word, in Anki and Mochi. Open a deck in Settings, Words and decks, and turn on "Voice recordings". Zuke adds them to the cards in that deck and in the decks inside it, and to new cards as they come. jpdb takes no audio from other apps.
 
 - **Verbs and adjectives in Japanese** come from [OJAD](https://www.gavo.t.u-tokyo.ac.jp/ojad/), the accent dictionary of the University of Tokyo: a man for the dictionary form, and a woman for the ます form. A card that shows both forms gets both. OJAD is for education and research. Do not use its recordings commercially, and do not publish a deck that has them.
