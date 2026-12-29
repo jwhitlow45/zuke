@@ -6,7 +6,7 @@ Zuke sends the words you save to Anki, jpdb, or Mochi, and shows the cards of An
 - [Anki without a computer](#anki-without-a-computer)
 - [Audio on cards](#audio-on-cards)
 - [Pitch accent, stress, and tones](#pitch-accent-stress-and-tones)
-- [Kana and card size](#kana-and-card-size)
+- [Card options](#card-options)
 
 ## Studying inside Zuke
 
@@ -83,6 +83,8 @@ For each Anki deck studied in Zuke, you choose when its cards play. The speaker 
 
 A deck inside another follows it until you change it. Anki itself keeps playing cards its own way.
 
+The last line of a card has a speaker for each of its sounds, wherever the deck put them: those of the question first, then those only on the answer. The one that is playing lights up. The line stays in view while a word is looked up.
+
 On an iPhone or iPad, card audio plays in silent mode too and pauses music from other apps. With "Audio in silent mode" turned off, under the letters at the top of a card, it plays along with that music, and silent mode silences it.
 
 Cards that are in a deck already can get a recording of a person saying their word, in Anki and Mochi. Open a deck in Settings, Words and decks, and turn on "Voice recordings". Zuke adds them to the cards in that deck and in the decks inside it, and to new cards as they come. jpdb takes no audio from other apps.
@@ -114,9 +116,9 @@ Cards made by Zuke show it from the start. For all other cards it is off until y
 
 Zuke draws it while you study here and writes nothing to Anki. The dictionary shows the same. A card has none when its deck shows it already, and when it is not certain which word or which accent is right. Of the 1,501 words in Kaishi 1.5k, 1,237 have a pitch accent, and 1,224 of those are the same as in the deck itself.
 
-## Kana and card size
+## Card options
 
-The letters at the top of a card open two settings.
+The letters at the top of a card open its settings.
 
 **Card size** makes everything on the cards of a deck, and of the decks inside it, larger or smaller. Each device keeps its own size.
 
@@ -128,3 +130,7 @@ The letters at the top of a card open two settings.
 - **When tapped** covers them on both sides. A tap on one, or the K key, uncovers all kana of that card.
 
 A word with no kanji is never covered.
+
+**Tap on question** shows the answer, or plays the audio of the question. A question without audio shows the answer either way.
+
+**Tap on answer** plays the audio of the card, gives the usual answer, such as Good, or does nothing. It is about a tap beside the words, since a tap on a word looks it up. Each device keeps its own choice for both.

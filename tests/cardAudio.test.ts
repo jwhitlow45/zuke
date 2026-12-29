@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { playsAgain, playsAlone, type CardSound } from "../lib/cardAudio";
+import { playsAgain, playsAlone, soundsOn, type CardSound } from "../lib/cardAudio";
 
 const sound = (url: string, front = false): CardSound => ({ url, say: null, lang: "", front });
 const names = (sounds: CardSound[] | null) => sounds && sounds.map((s) => s.url).join(" ");
@@ -28,5 +28,12 @@ describe("the audio of a card", () => {
     const after = { ...card, play: "after" } as const;
     assert.deepEqual([playsAlone("front", after, sounds), names(playsAlone("back", after, sounds))], [null, "word sentence"]);
     assert.equal(names(playsAgain("front", after, sounds)), "word");
+  });
+
+  it("has one button for each sound, those of the question first, wherever they are on the card", () => {
+    const mixed = { front: [sound("word")], back: [sound("sentence"), sound("word"), sound("slow"), sound("sentence")] };
+    assert.deepEqual([names(soundsOn("front", "usual", mixed)), names(soundsOn("back", "usual", mixed))], ["word", "word sentence slow"]);
+    // Played with the question, they can be played again there too.
+    assert.equal(names(soundsOn("front", "before", mixed)), "word sentence slow");
   });
 });

@@ -1,15 +1,15 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, type CSSProperties, type MouseEvent as TapEvent } from "react";
-import { answerSounds, type CardSound } from "@/lib/cardAudio";
+import type { CardSound } from "@/lib/cardAudio";
 import type { CardAccent } from "@/lib/cardAccent";
 import type { ShownCard } from "@/lib/study";
 import { calm } from "./calm";
 import { applyCss, blend, readCard, type FileUrl } from "./cardHtml";
 import { drawAccent } from "./cardAccent";
+import { placeSounds } from "./cardButtons";
 import { addKana, cover, coverKana, type LineReadings } from "./cardKana";
 import { markWords, showMatch } from "./cardText";
-import { ICON } from "./Icon";
 import { closestOf } from "./Lookup";
 import { useRecolored } from "./look";
 
@@ -60,20 +60,6 @@ zuke-word[data-went-on] { border-start-start-radius: 0; border-end-start-radius:
 zuke-word[data-active][data-looking] { background: color-mix(in srgb, var(--takuan) 34%, transparent) !important; color: inherit !important; }
 `;
 
-const SVG = "http://www.w3.org/2000/svg";
-function playButton(onPlay: () => void): HTMLButtonElement {
-  const button = document.createElement("button"), svg = document.createElementNS(SVG, "svg"), path = document.createElementNS(SVG, "path");
-  button.className = "zuke-play";
-  button.type = "button";
-  button.setAttribute("aria-label", "Play sound");
-  for (const [name, value] of Object.entries({ viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2.2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) svg.setAttribute(name, value);
-  path.setAttribute("d", ICON.sound);
-  svg.append(path);
-  button.append(svg);
-  button.addEventListener("click", onPlay);
-  return button;
-}
-
 /** Styles of a card can ask what they are shown on, by the names Anki's own apps go by. */
 function device(): string {
   const agent = navigator.userAgent;
@@ -105,7 +91,7 @@ const BESIDE = 9;
 const isNear = (el: HTMLElement, { clientX: x, clientY: y }: MouseEvent) => [...el.getClientRects()].some((r) => x > r.left - BESIDE && x < r.right + BESIDE && y > r.top - BESIDE && y < r.bottom + BESIDE);
 
 /** One side of a card as its deck designed it, closed off so that its styles reach nothing else, and the page's do not reach it. */
-export function CardFace({ card, side, accent: said, readings, bared, size, file, segmenter, match, onDrawn, onPlay, onShow, onBare, onWord }: {
+export function CardFace({ card, side, accent: said, readings, bared, size, file, segmenter, match, onDrawn, onPlay, onTap, onBare, onWord }: {
   card: ShownCard; side: "front" | "back"; file: FileUrl; segmenter: Intl.Segmenter | null;
   /** How its word is said, once that is known. It would give an answer away on the front. */
   accent: CardAccent | null;
@@ -119,7 +105,9 @@ export function CardFace({ card, side, accent: said, readings, bared, size, file
   match: { line: number; range: [number, number]; looking: boolean } | null;
   /** `lines` is empty where words cannot be looked up: on the front, which would give the answer away, and without a dictionary. */
   onDrawn: (drawn: Drawn) => void;
-  onPlay: (sounds: CardSound[]) => void; onShow: () => void; onBare: () => void; onWord: (line: number, index: number) => void;
+  onPlay: (sound: CardSound) => void; onBare: () => void; onWord: (line: number, index: number) => void;
+  /** Anywhere else on it. */
+  onTap: () => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const recolored = useRecolored();
@@ -145,13 +133,7 @@ export function CardFace({ card, side, accent: said, readings, bared, size, file
     root.replaceChildren(style(BASE), theirs, page, style(OWN));
     applyCss(theirs, `${card.css}\n${css}`, file);
 
-    for (const from of qa.querySelectorAll("zuke-sound")) {
-      const sound = soundOf(from, file);
-      from.replaceWith(playButton(() => told.current.onPlay([sound])));
-    }
-    // The question plays what is on the answer, so it needs a way to hear that again.
-    const ahead = side === "front" && card.play === "before" ? answerSounds({ front: filesOn(card.front, file).sounds, back: filesOn(card.back, file).sounds }) : [];
-    if (ahead.length) { const line = document.createElement("div"); line.append(playButton(() => told.current.onPlay(ahead))); qa.append(line); }
+    placeSounds(qa, (el) => soundOf(el, file), (sound) => told.current.onPlay(sound));
     blend(body, surface, around.color);
     const stays = accent !== null && letters(qa).startsWith(letters(readCard(card.front, file).content));
     if (card.kana === "shown" && readings) addKana(qa, readings);
@@ -180,11 +162,12 @@ export function CardFace({ card, side, accent: said, readings, bared, size, file
     const inside = path.slice(0, path.indexOf(host.current!));
     if (inside.some((t) => t.matches("a, button, summary, audio, video"))) return;
     if (!bared && [...host.current!.shadowRoot!.querySelectorAll<HTMLElement>("[data-covered]")].some((el) => isNear(el, e.nativeEvent))) return onBare();
-    if (side === "front") return onShow();
+    if (side === "front") return onTap();
     // Somebody marked a part of it to copy.
     if (getSelection()?.toString()) return;
     const word = inside.find((t) => t.localName === "zuke-word") ?? closestOf(host.current!.shadowRoot!.querySelectorAll<HTMLElement>("zuke-word"), e);
     if (word) onWord(Number(word.dataset.line), Number(word.dataset.index));
+    else onTap();
   };
   return <div ref={host} className="study-face" style={{ "--card-size": size } as CSSProperties} onClick={tap} />;
 }

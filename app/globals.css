@@ -1431,6 +1431,8 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 .options .segmented > button { padding-inline: 12px; }
 .options .pick { min-height: 42px; font-size: 16px; }
 .options .pick > span:first-child { font-weight: 600; }
+/* Without room of their own, the second line of one row and the first of the next read as one text. */
+.options > :has(.switch-note) { padding-block: 5px; }
 /* What the video itself needs comes after how it is read. */
 .options > :nth-last-child(1):not(.switch-row) { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
 /* Padding reaches halfway to the next row without moving any text. A word cut in two by a line break is hard to tap, so it moves down whole. */
@@ -1505,7 +1507,8 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
  * scrolls by itself, and its answers in reach of a thumb. A sheet covers the
  * answers, and the card ends a little under it.
  */
-.study { --answers: 84px; --tuck: calc(var(--answers) + 32px); }
+.study { --answers: 58px; --tuck: calc(var(--answers) + 32px); }
+.study[data-asks] { --answers: 84px; }
 /* Without a card the page is as long as what is on it. */
 .study:has(> section) { height: auto; }
 .study > section { flex: none; }
@@ -1513,18 +1516,30 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 .study-top { flex: none; margin-block: -6px -7px; }
 .study-head { display: flex; align-items: center; gap: 2px; min-height: 40px; }
 .study-top .options { padding: 0 2px 6px; }
+/* All of these are choices of one kind, unlike the last one under a transcript. */
+.study-top .options > :last-child { margin-top: 0; padding-top: 0; border-top: 0; }
 /* The edge of the page is right above. */
 .study-head :focus-visible { outline-offset: -2px; }
 .study-head > h1 { flex: 1; min-width: 0; font-size: 17px; }
 /* As far from the icon before it as the icons are from each other, whose buttons are wider than they look. */
 .study-share { margin: 0 -6px 0 10px; }
 .study-head .letters { margin-inline: 2px; }
-.study-left { flex: 0 0 100%; display: flex; justify-content: center; gap: 14px; color: var(--muted); font-size: 14px; line-height: 20px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* The last line of the card: its sounds always in the same places, in reach of a thumb, and how many cards are left. */
+.study-foot { flex: none; display: flex; align-items: center; gap: 10px; padding: 0 16px 0 7px; border-top: 1px solid var(--line); }
+.study-sounds { flex: 0 1 auto; display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.study-sounds > button { all: unset; flex: none; display: grid; place-items: center; width: 48px; height: 46px; color: var(--accent); cursor: pointer; }
+.study-sounds svg { box-sizing: border-box; width: 36px; height: 36px; padding: 8px; border-radius: 50%; transition: background .15s, color .15s, scale .22s var(--spring); }
+.study-sounds > button[data-playing] svg { background: var(--accent); color: var(--on-accent); scale: 1.06; }
+.study-sounds > button:active svg { scale: .9; }
+.study-sounds > button:focus-visible svg { outline: 2px solid var(--accent); outline-offset: 1px; }
+.study-left { flex: none; display: flex; justify-content: flex-end; gap: 12px; margin-left: auto; font-size: 14px; line-height: 46px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.study-asks { flex: 0 0 100%; min-height: 20px; color: var(--muted); font-size: 14px; line-height: 20px; text-align: center; }
 .study-left > [data-kind="new"] { color: var(--fresh); }
 .study-left > [data-kind="learning"] { color: var(--danger); }
 .study-left > [data-kind="review"] { color: var(--good); }
 .study-left > [data-on] { font-weight: 600; text-decoration: underline 2px; text-underline-offset: 2px; }
-.study-pile { position: relative; flex: 1 1 0; min-height: 0; margin-bottom: 5px; }
+/* With all options open on a small screen the page scrolls, so that some of the card is left to see. */
+.study-pile { position: relative; flex: 1 1 0; min-height: 140px; margin-bottom: 5px; }
 /* A card on its way out would make the page wider, and everything on it would shift. */
 .shell:has(.study-pile) { overflow-x: clip; }
 /* The next card shows from under this one. */
@@ -1532,11 +1547,13 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 /* Behind the card, which a finger pulls to the right to take the last answer back. */
 .study-undo { position: absolute; top: calc(50% - 21px); left: 16px; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; color: var(--muted); opacity: 0; transition: background .15s, color .15s, scale .22s var(--spring); }
 .study-undo[data-far] { background: var(--accent-wash); color: var(--accent); scale: 1.12; }
+.study-card { position: absolute; inset: 0; display: flex; flex-direction: column; contain: layout paint; overflow: hidden; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
 /* Contained, or a card could place something over the rest of the page. */
-.study-card { position: absolute; inset: 0; contain: layout paint; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); outline: none; }
-.study-card[data-side="front"] { cursor: pointer; }
-.study-card::after { content: ""; display: block; height: 0; }
-.study[data-lookup]:not([data-leaving], [data-pulled]) .study-card::after { height: 22px; transition: height 0s .2s; }
+.study-page { flex: 1 1 0; min-height: 0; contain: layout paint; overflow: auto; overscroll-behavior: contain; outline: none; }
+.study-page[data-side="front"] { cursor: pointer; }
+/* A sheet with a word covers the end of the card, and its last line stays above it. */
+.study[data-lookup]:not([data-leaving], [data-pulled]) .study-foot { padding-bottom: min(17px, var(--tuck)); transition: padding 0s .2s; animation: foot-up .22s .2s ease-out; }
+@keyframes foot-up { from { opacity: 0; translate: 0 10px; } }
 /* Reaches the end of the card even when there is little on it, so that a tap anywhere turns it over. */
 .study-face { box-sizing: border-box; min-height: 100%; padding: clamp(18px, 9dvh, 72px) 18px 24px; font-size: 20px; line-height: 1.5; text-align: center; -webkit-touch-callout: none; }
 .study-bar { flex: none; display: flex; flex-wrap: wrap; align-content: end; gap: 6px 8px; height: var(--answers); }
@@ -1551,7 +1568,12 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 .study[data-answers="4"] .study-bar > .button { font-size: clamp(14px, 4.2vw, 16px); }
 /* Too many for one line on a phone: the two for a word that was forgotten, and under them the three for one that was not. */
 @media (max-width: 599px) {
-  .study[data-answers="5"] { --answers: 130px; }
+  .study[data-answers="5"] { --answers: 104px; }
+  /* Next to the sounds there is only room for numbers. */
+  .study-left > :not([data-on]) > span { position: absolute; clip-path: inset(50%); }
+}
+@media (max-width: 359px) {
+  .study-left > * > span { position: absolute; clip-path: inset(50%); }
   .study[data-answers="5"] .study-bar > .button { flex-basis: 30%; height: 49px; }
   .study[data-answers="5"] .study-bar > .button:nth-of-type(-n + 2) { flex-basis: 40%; }
 }
@@ -1630,10 +1652,10 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
   .book > section { grid-area: text; }
   .book > :is(.sheet, section + section) { grid-area: beside; }
   .book-text { padding: 24px max(28px, (100% - 40em) / 2) 0; }
-  .study { grid-template: "head head" auto "card beside" minmax(0, 1fr) "bar beside" auto / minmax(0, 1fr) 300px; gap: 10px 16px; min-height: 290px; }
+  .study { grid-template: "head head" auto "card beside" minmax(min-content, 1fr) "bar beside" auto / minmax(0, 1fr) 300px; gap: 10px 16px; min-height: 290px; }
   .study-top { grid-area: head; margin-block: 0; }
   /* Side by side, since a phone held sideways has little height to give. */
-  .study-top .options { display: flex; justify-content: flex-end; gap: 28px; padding-block: 2px 8px; }
+  .study-top .options { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 28px; padding-block: 2px 8px; }
   .study-top .options > :nth-child(n) { flex: none; margin: 0; padding: 0; border: 0; gap: 12px; }
   /* Larger cards get more of a wide window. */
   .shell:has(.study[data-larger]) { max-width: 1480px; }

@@ -170,11 +170,15 @@ export function allowSounds() {
   audio.play().catch(refused);
 }
 
-/** Plays sounds one after another, each time instead of what played before. */
-export function cardPlayer() {
+/** Plays sounds one after another, each time instead of what played before. `onNow` hears which one is playing, and null once it is quiet. */
+export function cardPlayer(onNow: (sound: CardSound | null) => void = () => {}) {
   const files = new Map<string, Promise<Blob>>();
   let mine: AbortController | null = null;
-  const stop = () => { if (mine && mine === round) end(); };
+  const stop = () => {
+    if (!mine || mine !== round) return;
+    end();
+    onNow(null);
+  };
   const load = (url: string) => {
     const known = files.get(url) ?? fetch(url).then((r) => { if (!r.ok) throw new Error("missing"); return r.blob(); });
     files.set(url, known);
@@ -187,10 +191,14 @@ export function cardPlayer() {
     /** Until the last one has ended, or something else plays. */
     async play(sounds: CardSound[]) {
       cut();
-      if (!sounds.length) return closeLine();
+      if (!sounds.length) {
+        onNow(null);
+        return closeLine();
+      }
       const { signal } = (round = mine = new AbortController());
       carryOn = hush();
       for (const s of sounds) {
+        onNow(s);
         try {
           if (s.say) await speak(s.say, s.lang);
           else if (s.url) await playFile(await load(s.url), signal);
@@ -199,6 +207,7 @@ export function cardPlayer() {
         }
         if (signal.aborted) return;
       }
+      onNow(null);
       if (line) await rest(TAIL_MS);
       stop();
     },
