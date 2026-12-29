@@ -19,6 +19,7 @@ import { one, query } from "@/lib/db";
 import { inDesktopWindow, isDesktop } from "@/lib/desktop";
 import { dayLabel, fileSize, together } from "@/lib/format";
 import { hasWiktionary, LANGUAGE_CODES, languageName } from "@/lib/languages";
+import { readParams } from "@/lib/params";
 import { requireUser } from "@/lib/session";
 import { linkedIdentity, ssoConfig } from "@/lib/sso";
 import { choices } from "@/lib/stats";
@@ -27,7 +28,7 @@ import { localDay, timeOfDay, wallClock } from "@/lib/time";
 import { WITH_DECKS } from "@/lib/sources/catalog";
 import { version } from "@/package.json";
 
-type Section = { title: string; note?: ReactNode; show: (user: User) => ReactNode | Promise<ReactNode> };
+type Section = { title: string; note?: ReactNode; show: (user: User, params: Record<string, string | undefined>) => ReactNode | Promise<ReactNode> };
 
 /** Settings that had a page of their own, which a phone may still have open. */
 const MOVED: Record<string, string> = { highlights: "decks" };
@@ -55,7 +56,7 @@ const SECTIONS: Record<string, Section> = {
   },
   decks: {
     title: "Words and decks",
-    show: async (user) => {
+    show: async (user, { c: connection, deck }) => {
       const [connections, words] = await Promise.all([listConnections(user.id), one<{ saved: number }>("SELECT count(*)::int AS saved FROM saved_words WHERE user_id = $1", [user.id])]);
       return (
         <div className="settings-stack">
@@ -64,7 +65,7 @@ const SECTIONS: Record<string, Section> = {
               <li><Link href="/words?from=decks" className="setting"><span>Saved words</span><span style={{ color: C.muted }}>{words!.saved.toLocaleString("en")}</span><Chevron /></Link></li>
             </ul>
           )}
-          <Decks connections={connections.filter((c) => WITH_DECKS.includes(c.type))} languages={user.languages.map((l) => l.language)} />
+          <Decks connections={connections.filter((c) => WITH_DECKS.includes(c.type))} languages={user.languages.map((l) => l.language)} wanted={{ connection, deck }} />
         </div>
       );
     },
@@ -144,7 +145,7 @@ export async function generateMetadata({ params }: { params: Promise<{ section: 
   return { title: Object.hasOwn(SECTIONS, section) ? SECTIONS[section]!.title : "Settings" };
 }
 
-export default async function Page({ params }: { params: Promise<{ section: string }> }) {
+export default async function Page({ params, searchParams }: { params: Promise<{ section: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { section } = await params;
   if (Object.hasOwn(MOVED, section)) redirect(`/settings/${MOVED[section]}`);
   const page = Object.hasOwn(SECTIONS, section) ? SECTIONS[section]! : notFound();
@@ -156,7 +157,7 @@ export default async function Page({ params }: { params: Promise<{ section: stri
     <Pane user={user}>
       <SettingsFrame user={user} current={`/settings/${section}`}>
         <PageTitle back="/settings" note={page.note}>{page.title}</PageTitle>
-        {await page.show(user)}
+        {await page.show(user, await readParams(searchParams))}
       </SettingsFrame>
     </Pane>
   );

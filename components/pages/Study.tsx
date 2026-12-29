@@ -88,7 +88,7 @@ function useReadings(cards: ShownCard[], file: (name: string) => string): Record
 }
 
 /** The cards of one deck, one after another. Which one comes next is up to the app they are from. */
-export function Study({ connection, deck }: { connection: string; deck: string }) {
+export function Study({ connection, deck, wantsMore }: { connection: string; deck: string; /** Opens with the choice of custom study. */ wantsMore: boolean }) {
   const [turn, setTurn] = useState<ShownTurn | null>(null);
   const [side, setSide] = useState<"front" | "back">("front");
   const [drawn, setDrawn] = useState<Drawn>({ lines: [], covered: false });
@@ -238,10 +238,19 @@ export function Study({ connection, deck }: { connection: string; deck: string }
   const [bare, setBare] = useState<string | null>(null);
   const seat = card && `${card.id} ${card.stamp}`, bared = seat !== null && bare === seat;
   const sounds = useMemo(() => (card ? { front: filesOn(card.front, file).sounds, back: filesOn(card.back, file).sounds } : { front: [], back: [] }), [card, file]);
-  useEffect(() => {
+  /** Not while custom study is still to come up over the first card, which waits until then. */
+  const [choosing, setChoosing] = useState(false), chooses = useRef(wantsMore);
+  const speak = useCallback(() => {
     const now = card && playsAlone(side, card, sounds);
     if (now) void player.current?.play(now);
   }, [card, side, sounds]);
+  useEffect(() => { if (!chooses.current) speak(); }, [speak]);
+  useEffect(() => {
+    if (!turn || !chooses.current) return;
+    // Without a card, the page itself offers it.
+    if (turn.more && card) setChoosing(true);
+    else chooses.current = false;
+  }, [turn, card]);
   const again = useMemo(() => (card ? playsAgain(side, card, sounds) : []), [card, side, sounds]);
 
   // Cards that come back in a while show up by themselves.
@@ -311,7 +320,6 @@ export function Study({ connection, deck }: { connection: string; deck: string }
   const replay = useCallback(() => void player.current?.play(again), [again]);
 
   const router = useRouter();
-  const [choosing, setChoosing] = useState(false);
   const begun = useCallback(({ deck: next, way }: Begun) => {
     if (way === "empty") router.replace("/cards");
     else if (next === deck) void step({}, null);
@@ -323,8 +331,12 @@ export function Study({ connection, deck }: { connection: string; deck: string }
   const chosen = useRef<Begun | null>(null);
   const chose = () => {
     setChoosing(false);
+    // So that the page does not open with the choice again.
+    if (chooses.current) router.replace(`/cards?${new URLSearchParams({ c: connection, deck })}`);
     if (chosen.current) begun(chosen.current);
+    else if (chooses.current) speak();
     chosen.current = null;
+    chooses.current = false;
   };
 
   useEffect(() => {

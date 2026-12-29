@@ -17,6 +17,8 @@ Once Anki, jpdb, WaniKani, or Mochi is connected, the Library page has a link to
 - **jpdb** has its reviews here, for words, and new words in the order of their deck. Its kanji cards stay on jpdb, because its API leaves them out. An answer cannot be taken back.
 - **Mochi** offers no way for another app to answer a card. Zuke shows what is due and links to Mochi.
 
+A swipe to the left on a deck, there or in the Library, shows two more ways in: custom study, and the deck's settings.
+
 ### Custom study
 
 A deck can be studied beyond what is due:

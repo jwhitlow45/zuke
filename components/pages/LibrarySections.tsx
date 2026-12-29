@@ -13,10 +13,12 @@ import type { StudyRef } from "@/lib/study";
 import { C } from "@/lib/theme";
 import { api } from "../api";
 import { allowSounds } from "../cardSounds";
+import { deckOptions } from "../deckOptions";
 import { Icon, ICON } from "../Icon";
 import { addressOf } from "../items";
 import { Shot, VideoTile } from "../Pictures";
 import { useShares } from "../shares";
+import { SwipeRow } from "../SwipeRow";
 import { Action } from "../Tools";
 import { useDue } from "../useDue";
 import { choose, shareOf, upNext, videosOf } from "../usePlaylist";
@@ -105,7 +107,13 @@ function DueIn({ app, onTold }: { app: StudyRef; onTold: (id: string, told: Told
         <Icon d={now!.open ? ICON.away : ICON.forward} size={16} />
       </>
     );
-    return <li key={deck.id}>{now!.open ? <a href={now!.open} target="_blank" rel="noreferrer" {...row}>{inside}</a> : <Link href={`/cards?${new URLSearchParams({ c: app.id, deck: deck.id })}`} onClick={allowSounds} {...row}>{inside}</Link>}</li>;
+    return (
+      <li key={deck.id}>
+        <SwipeRow options={deckOptions(app, deck, now!.open !== null)}>
+          {now!.open ? <a href={now!.open} target="_blank" rel="noreferrer" {...row}>{inside}</a> : <Link href={`/cards?${new URLSearchParams({ c: app.id, deck: deck.id })}`} onClick={allowSounds} {...row}>{inside}</Link>}
+        </SwipeRow>
+      </li>
+    );
   });
 }
 

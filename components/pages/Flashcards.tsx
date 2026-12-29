@@ -8,10 +8,12 @@ import { together } from "@/lib/format";
 import type { StudyRef } from "@/lib/study";
 import { C } from "@/lib/theme";
 import { allowSounds } from "../cardSounds";
+import { deckOptions } from "../deckOptions";
 import { DeckLines } from "../DeckLines";
 import { Icon, ICON } from "../Icon";
 import { Filling, Quiet, Tiny } from "../Lively";
 import { putDeckAway } from "../places";
+import { SwipeRow } from "../SwipeRow";
 import { Action } from "../Tools";
 import { Card, Chevron, Facts, Notice, PageTitle } from "../ui";
 import { useDue } from "../useDue";
@@ -45,9 +47,11 @@ function App({ app }: { app: StudyRef }) {
               );
               return (
                 <li key={deck.id} style={{ "--level": branch.depth } as CSSProperties}>
-                  <DeckLines branch={branch} />
-                  {now.open ? <div className="row-button" style={{ gridTemplateColumns: columns, gap: 10, alignItems: "center" }}>{what}</div>
-                    : <Link href={`/cards?${new URLSearchParams({ c: app.id, deck: deck.id })}`} onClick={allowSounds} className="row-button tap-row" style={{ gridTemplateColumns: columns, gap: 10, alignItems: "center", textDecoration: "none" }}>{what}<Chevron /></Link>}
+                  <SwipeRow options={deckOptions(app, deck, now.open !== null)}>
+                    <DeckLines branch={branch} />
+                    {now.open ? <div className="row-button" style={{ gridTemplateColumns: columns, gap: 10, alignItems: "center" }}>{what}</div>
+                      : <Link href={`/cards?${new URLSearchParams({ c: app.id, deck: deck.id })}`} onClick={allowSounds} className="row-button tap-row" style={{ gridTemplateColumns: columns, gap: 10, alignItems: "center", textDecoration: "none" }}>{what}<Chevron /></Link>}
+                  </SwipeRow>
                 </li>
               );
             })}

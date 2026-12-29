@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import type { ConnectionView } from "@/lib/connections";
 import type { DeckView } from "@/lib/decks";
 import { ACCENT_LABELS } from "@/lib/accents";
@@ -157,13 +157,15 @@ function Accents({ deck, accents: { kind, cards }, onChange }: { deck: DeckView;
   );
 }
 
-function Row({ connection: c, deck, branch, inside, languages, voices, onChange, onVoices }: {
-  connection: ConnectionView; deck: DeckView; branch: Branch; inside: number; languages: string[]; voices: VoiceView | null; onChange: Change; onVoices: (action: string, body: object) => Promise<void>;
+function Row({ connection: c, deck, branch, inside, wanted, languages, voices, onChange, onVoices }: {
+  connection: ConnectionView; deck: DeckView; branch: Branch; inside: number; /** Whoever came here came for this deck. */ wanted: boolean; languages: string[]; voices: VoiceView | null; onChange: Change; onVoices: (action: string, body: object) => Promise<void>;
 }) {
   const nested = NESTED.includes(c.type), byDeck = BY_DECK.includes(c.type) && !deck.session;
   /** What Zuke's own cards page knows the deck by, in the apps that are studied there. */
   const studied = c.type === "jpdb" ? deck.id : c.type === "anki" && c.ankiweb ? deck.key : undefined;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(wanted);
+  const row = useRef<HTMLLIElement>(null);
+  useEffect(() => { if (wanted) row.current?.scrollIntoView({ block: "nearest" }); }, [wanted]);
   const [doing, setDoing] = useState<"rename" | "delete" | "why" | null>(null);
   const { busy, error, run } = useAction();
   const facts = [
@@ -198,7 +200,7 @@ function Row({ connection: c, deck, branch, inside, languages, voices, onChange,
   if (deck.builtIn && !byDeck) return <li style={inset}>{lines}<div className="row-button" style={{ gridTemplateColumns: columns, gap: 10, alignItems: "center" }}>{head}</div></li>;
   const same = deck.follows && `Same as ${leafOf(deck.follows)}`;
   return (
-    <OpenRow open={open} onToggle={() => { setOpen(!open); setDoing(null); }} columns={columns} style={inset} behind={lines} head={head}>
+    <OpenRow ref={row} open={open} onToggle={() => { setOpen(!open); setDoing(null); }} columns={columns} style={inset} behind={lines} head={head}>
       <div className="panel">
         {error && <Notice tone="error">{error}</Notice>}
         {doing === "rename" ? (
@@ -246,7 +248,7 @@ function Row({ connection: c, deck, branch, inside, languages, voices, onChange,
 /** How often the number of cards with a recording is brought up to date while it still changes. */
 const COUNT_MS = 4000;
 
-function Shelf({ connection: c, languages, alone }: { connection: ConnectionView; languages: string[]; alone: boolean }) {
+function Shelf({ connection: c, languages, alone, wanted }: { connection: ConnectionView; languages: string[]; alone: boolean; wanted: string | null }) {
   const router = useRouter();
   const [decks, setDecks] = useState<DeckView[] | null>(null);
   const [voices, setVoices] = useState<VoiceState | null>(null);
@@ -310,7 +312,7 @@ function Shelf({ connection: c, languages, alone }: { connection: ConnectionView
             </Pick>
           </div>
           {error && <div style={{ marginBottom: 10 }}><Notice tone="error">{error}</Notice></div>}
-          <ul className="rows first-plain decks">{decks.map((d, i) => <Row key={d.id} connection={c} deck={{ ...d, due: d.due ?? due[d.id] }} branch={tree[i]!} inside={nested ? decks.filter((o) => o.name.startsWith(`${d.name}::`)).length : 0} languages={languages} voices={spoken[i] ?? null} onChange={change} onVoices={changeVoices} />)}</ul>
+          <ul className="rows first-plain decks">{decks.map((d, i) => <Row key={d.id} wanted={wanted !== null && [d.id, d.key].includes(wanted)} connection={c} deck={{ ...d, due: d.due ?? due[d.id] }} branch={tree[i]!} inside={nested ? decks.filter((o) => o.name.startsWith(`${d.name}::`)).length : 0} languages={languages} voices={spoken[i] ?? null} onChange={change} onVoices={changeVoices} />)}</ul>
         </>
       )}
     </Card>
@@ -318,7 +320,7 @@ function Shelf({ connection: c, languages, alone }: { connection: ConnectionView
 }
 
 /** The decks in every connected flash card app. Each app answers for itself, so one that is closed does not hide the others. */
-export function Decks({ connections, languages }: { connections: ConnectionView[]; languages: string[] }) {
+export function Decks({ connections, languages, wanted }: { connections: ConnectionView[]; languages: string[]; /** The deck to open, by the id that its app or its cards page knows it by. */ wanted: { connection?: string; deck?: string } }) {
   if (connections.length === 0) return <Card><Quiet>Connect Anki, jpdb, or{"\u00a0"}Mochi in <Link href="/sources">Sources</Link> to see their decks{"\u00a0"}here.</Quiet></Card>;
-  return <div className="columns">{connections.map((c) => <Shelf key={c.id} connection={c} languages={languages} alone={connections.length === 1} />)}</div>;
+  return <div className="columns">{connections.map((c) => <Shelf key={c.id} connection={c} languages={languages} alone={connections.length === 1} wanted={wanted.connection === c.id ? (wanted.deck ?? null) : null} />)}</div>;
 }

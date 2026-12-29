@@ -9,7 +9,7 @@ export const metadata = { title: "Flashcards" };
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser();
-  const { c: connection, deck } = await readParams(searchParams);
-  if (connection && deck) return <Pane user={user}><Study key={`${connection}/${deck}`} connection={connection} deck={deck} /></Pane>;
+  const { c: connection, deck, more } = await readParams(searchParams);
+  if (connection && deck) return <Pane user={user}><Study key={`${connection}/${deck}`} connection={connection} deck={deck} wantsMore={more !== undefined} /></Pane>;
   return <Pane user={user}><Flashcards apps={await studyRefs(user.id)} /></Pane>;
 }
