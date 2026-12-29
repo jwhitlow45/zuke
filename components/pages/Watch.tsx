@@ -25,7 +25,7 @@ import { note, noteLeaving } from "../leaving";
 import type { InPlaylist } from "./Playing";
 
 /** The part of YouTube's player API used here. The player exists before the rest of its methods do. */
-type Player = { destroy(): void } & Partial<{ getCurrentTime(): number; getDuration(): number; getPlayerState(): number; seekTo(seconds: number, allowAhead: boolean): void; playVideo(): void; pauseVideo(): void; isMuted(): boolean; mute(): void; unMute(): void; getPlaybackRate(): number; setPlaybackRate(rate: number): void; loadVideoById(video: { videoId: string; startSeconds: number }): void; cueVideoById(video: { videoId: string; startSeconds: number }): void }>;
+type Player = { destroy(): void } & Partial<{ getCurrentTime(): number; getDuration(): number; getVideoLoadedFraction(): number; getPlayerState(): number; seekTo(seconds: number, allowAhead: boolean): void; playVideo(): void; pauseVideo(): void; isMuted(): boolean; mute(): void; unMute(): void; getPlaybackRate(): number; setPlaybackRate(rate: number): void; loadVideoById(video: { videoId: string; startSeconds: number }): void; cueVideoById(video: { videoId: string; startSeconds: number }): void }>;
 type YouTubeApi = { Player: new (element: HTMLElement, options: object) => Player };
 declare global {
   interface Window {
@@ -56,6 +56,15 @@ const UNSTARTED = -1, ENDED = 0, PLAYING = 1, PAUSED = 2, BUFFERING = 3, CUED = 
 const SETTLED_MS = 2_000;
 /** Twice as long after each refusal, since YouTube refuses more the more it is asked. */
 const ASK_AGAIN_MS = 60_000, ASK_AT_MOST = 6;
+
+/**
+ * After a phone showed something else for a while, YouTube's player can say
+ * that it loads and never get anything. It is told to start over then, and when
+ * that does nothing either, a new player takes its place. That is the last
+ * resort, because an iPhone lets a new one start only by a tap in it. This long
+ * without anything new before each of them.
+ */
+const STUCK_MS = [2_500, 4_000, 8_000], PAUSED_MS = 300;
 
 /** From the owner of a video, who took it down or does not let it play on other sites. */
 const WITHHELD = [100, 101, 150];
@@ -114,6 +123,59 @@ export function Watch({ video, startAt, background, inPlaylist }: { video: Playa
     if (Math.abs(at - to) < 2 || Date.now() > until) landing.current = null;
     return landing.current ? to : at;
   };
+
+  /** Whether the page was out of sight since the video last played, and how often it was helped along since. */
+  const away = useRef({ been: false, cures: 0 });
+  const [playerNumber, setPlayerNumber] = useState(0);
+  const stuck = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const startOver = () => {
+    note("start over");
+    const to = now();
+    player.current?.pauseVideo?.();
+    setTimeout(() => {
+      if (document.visibilityState === "hidden") return;
+      screen.go(to);
+      start.current();
+      latestWatch.current();
+    }, PAUSED_MS);
+  };
+  const newPlayer = () => {
+    note("new player");
+    // It starts where the last one was, as soon as it can.
+    jump.current(now());
+    landing.current = null;
+    starting.current = true;
+    setPlayerNumber((n) => n + 1);
+  };
+  /** Called whenever the player says that it loads, and on a return, after which it can say nothing at all. */
+  const watchLoading = () => {
+    // One that is said to play has a time that goes on by the clock, whether it does or not.
+    const got = () => `${player.current?.getVideoLoadedFraction?.()} ${state() === PLAYING ? "" : player.current?.getCurrentTime?.()}`;
+    const waits = () => state() === BUFFERING || (starting.current && [PLAYING, PAUSED].includes(state()));
+    const look = (had: string) => {
+      const { cures } = away.current;
+      clearTimeout(stuck.current);
+      stuck.current = setTimeout(() => {
+        if (!waits() || document.visibilityState === "hidden") return;
+        if (state() !== PAUSED && got() !== had) return look(got());
+        away.current.cures++;
+        // A paused one can be started by a tap as it is.
+        if (!cures) startOver(); else if (state() !== PAUSED) newPlayer();
+      }, STUCK_MS[cures]);
+    };
+    clearTimeout(stuck.current);
+    if (isPhone() && away.current.been && away.current.cures < STUCK_MS.length) look(got());
+  };
+  const latestWatch = useRef(watchLoading);
+  latestWatch.current = watchLoading;
+  useEffect(() => {
+    const change = () => {
+      if (document.visibilityState === "hidden") { away.current = { been: true, cures: 0 }; clearTimeout(stuck.current); }
+      else latestWatch.current();
+    };
+    document.addEventListener("visibilitychange", change);
+    return () => { document.removeEventListener("visibilitychange", change); clearTimeout(stuck.current); };
+  }, []);
 
   const silenced = useRef(false), unmutedAt = useRef(0);
   const unmute = () => {
@@ -283,6 +345,8 @@ export function Watch({ video, startAt, background, inPlaylist }: { video: Playa
             onStateChange: (e: { data: number }) => {
               note(`YouTube ${e.data}`);
               if ([ENDED, PLAYING, PAUSED].includes(e.data)) starting.current = false;
+              if (e.data === BUFFERING) watchLoading(); else clearTimeout(stuck.current);
+              if (e.data === PLAYING) away.current = { been: false, cures: 0 };
               if (e.data === PLAYING) {
                 // Never two at once. The sound goes on by itself while the phone is locked.
                 if (sound.element()) return void player.current?.pauseVideo?.();
@@ -305,7 +369,7 @@ export function Watch({ video, startAt, background, inPlaylist }: { video: Playa
       (err: Error) => fail(err.message),
     );
     return () => { gone = true; player.current?.destroy(); player.current = null; };
-  }, [place, controls, sound, startsNow]);
+  }, [place, controls, sound, startsNow, playerNumber]);
 
   useEffect(() => {
     setMatching(false);

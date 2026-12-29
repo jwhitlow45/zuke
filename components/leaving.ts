@@ -9,8 +9,8 @@ let steps: { at: number; what: string }[] = [];
 let hiddenAt = 0;
 let sending: ReturnType<typeof setTimeout> | undefined;
 
-/** Seconds before it left that can still say why, and after it came back that show whether the video goes on. */
-const BEFORE_MS = 5_000, AFTER_MS = 3_000;
+/** Seconds before it left that can still say why, and after it came back that show whether the video goes on, also when it has to be loaded again. */
+const BEFORE_MS = 5_000, AFTER_MS = 12_000;
 const MOST = 80;
 
 export const note = (what: string) => { steps = [...steps.slice(1 - MOST), { at: Date.now(), what }]; };
