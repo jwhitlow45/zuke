@@ -50,6 +50,7 @@ function Find({ search, titles, away, children }: {
   useEffect(() => setText(search), [search]);
   const { error, setError, run } = useAction();
   const go = (text: string) => void run(async () => {
+    if (!text.trim()) return setText("");
     const link = findLink(text), page = link && pageForLink(link);
     // Anything else leads to the Log page.
     const opens = page?.startsWith("/watch?") ? page : null;
@@ -62,7 +63,7 @@ function Find({ search, titles, away, children }: {
   return (
     <div className="columns">
       <Card>
-        <form style={{ display: "grid", gap: 10 }} onSubmit={(e) => { e.preventDefault(); go(text); }}>
+        <form style={{ display: "grid", gap: 10 }} onSubmit={(e) => { e.preventDefault(); if (matchMedia("(pointer: coarse)").matches) (document.activeElement as HTMLElement | null)?.blur(); go(text); }}>
           <GoField
             type={titles ? "search" : "text"} inputMode={titles ? undefined : "url"} autoCapitalize={titles ? undefined : "none"} aria-label={titles ? "Title or YouTube link" : "YouTube link"} placeholder={titles ? "A title, or a YouTube link" : "Paste a YouTube link"}
             value={text} onValue={setText} go={titles ? "Find" : "Watch"} icon={titles ? ICON.search : ICON.play} onPaste={go} onTrouble={setError}
