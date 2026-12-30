@@ -16,6 +16,7 @@ import { Action, Tool } from "../Tools";
 import { Card, Notice, PageTitle } from "../ui";
 import { isDone, useDue, type Told } from "../useDue";
 import { useLayout } from "../useLayout";
+import { useSectionRoom } from "../useSectionRoom";
 
 const SETUP = "https://github.com/jwhitlow45/zuke/blob/main/docs/flashcards.md#anki-without-a-computer";
 
@@ -45,6 +46,8 @@ export function Flashcards({ cards: { apps, groups }, words }: { cards: StudyDec
   const [editing, setEditing] = useState(false);
   const { layout, change, problem } = useLayout("decks", groups);
   const { told, decks, arranged } = useDue({ apps, groups: layout }), shown = arranged.groups.filter((g) => isThere(g, told));
+  // As tall as it was from the start, so that the way back from a deck leads to where it was in the list.
+  const ready = !editing && apps.every((app) => isDone(told[app.id])), { box, room } = useSectionRoom<HTMLDivElement>("decks", ready);
   return (
     <>
       <PageTitle back="/watch" aside={
@@ -59,7 +62,7 @@ export function Flashcards({ cards: { apps, groups }, words }: { cards: StudyDec
           <DecksEdit arranged={arranged} layout={layout} apps={apps} decks={decks} onChange={change} />
         </>
       ) : (
-        <div className="columns">
+        <div ref={box} className="columns" style={{ alignContent: "start", minHeight: ready ? undefined : room }}>
           {shown.map((g) => <GroupCard key={g.id} group={g} told={told} />)}
           {!shown.length && <Card><Quiet>{apps.length ? "No decks on this\u00a0page." : <>Connect Anki, jpdb, or WaniKani in <Link href="/sources">Sources</Link> to study their cards{"\u00a0"}here.</>}</Quiet></Card>}
         </div>
