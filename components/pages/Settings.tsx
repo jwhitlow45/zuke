@@ -97,7 +97,7 @@ export function Learning({ user, goals, today }: { user: User; goals: Goal[]; to
   };
   return (
     <Card title="Daily goal">
-      <div style={{ display: "grid", gap: 16 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 16 }}>
         {languages.map((l) => (
           <DailyGoal
             key={l.language} language={l.language} minutes={l.goal_minutes} onMinutes={(minutes) => change(l.language, minutes)}
