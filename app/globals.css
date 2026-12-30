@@ -464,13 +464,26 @@ nav.tabbar[data-clear] .count { text-shadow: none; }
 @media (prefers-reduced-transparency: reduce) { nav.tabbar[data-clear] { background: var(--base); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 /* Out of the way while somebody reads on. What ends above it gets its room too. */
 nav.tabbar { transition: translate .34s var(--fold-easing); }
-:root[data-bar-away] nav.tabbar:not(:has(:focus-visible)) { translate: 0 calc(100% + 24px); }
+:root[data-bar-away] nav.tabbar:not(:has(:focus-visible)) { translate: 0 calc(100% + max(24px, var(--bar-bottom) + 6px)); }
 .tab { display: grid; justify-items: center; gap: 2px; padding: 10px 0 2px; font-size: 12px; min-height: 48px; }
 .tab[data-round] { gap: 0; padding-top: 0; }
 .tab-face { display: contents; }
 /* The page goes on around this one. */
 .tabbar[data-kind="floating"] { --ends: 8px; inset: auto 12px max(8px, var(--bar-bottom) - 4px); padding-block: 4px; border: 1px solid var(--line-strong); border-radius: 34px; box-shadow: 0 6px 24px rgb(0 0 0 / .22); }
 .tabbar[data-kind="floating"] > .mark { top: 14px; }
+/*
+ * A tap anywhere on the bar is for the nearest tab, and so is one just beside a
+ * floating bar. Safari on a phone hands a tap on a spot that takes none to the
+ * largest thing around it that does, which at the rim was the page behind.
+ */
+nav.tabbar { --over: 7px; --under: var(--bar-bottom); --before: var(--ends); --after: var(--ends); }
+nav.tabbar[data-kind="floating"] { --over: 10px; --under: calc(5px + max(8px, var(--bar-bottom) - 4px)); --before: calc(var(--ends) + 13px); --after: calc(var(--ends) + 13px); }
+nav.tabbar:is([data-place="middle"], [data-place="right"]) { --before: calc(var(--ends) + 6px); }
+nav.tabbar:is([data-place="middle"], [data-place="left"]) { --after: calc(var(--ends) + 6px); }
+nav.tabbar .tab { position: relative; }
+nav.tabbar .tab::before { content: ""; position: absolute; inset: calc(-1 * var(--over)) 0 calc(-1 * var(--under)); }
+nav.tabbar .tab:first-of-type::before { left: calc(-1 * var(--before)); }
+nav.tabbar .tab:last-of-type::before { right: calc(-1 * var(--after)); }
 /* As narrow as its icons. */
 .tabbar:not([data-place="wide"]) { grid-template-columns: repeat(var(--tabs), min(54px, (100vw - 42px) / var(--tabs))); width: max-content; margin-inline: auto; }
 nav.tabbar[data-place="left"] { right: auto; }
@@ -506,12 +519,15 @@ nav.tabbar { touch-action: none; }
  * those after the open one are moved over. So everything that moves only moves,
  * which goes on smoothly while the next page is being drawn.
  */
-nav.tabbar[data-labels="one"] { --ends: 8px; --wide: 2.3; --all: calc(var(--tabs) - 1 + var(--wide)); grid-template-columns: repeat(var(--tabs), calc(100% / var(--all))); overflow: clip; }
+nav.tabbar[data-labels="one"] { --ends: 8px; --wide: 2.3; --all: calc(var(--tabs) - 1 + var(--wide)); grid-template-columns: repeat(var(--tabs), calc(100% / var(--all))); overflow-x: clip; }
 nav.tabbar[data-labels="one"] > .mark { width: calc((100% - 2 * var(--ends)) * var(--wide) / var(--all)); translate: calc(var(--tab) * 100% / var(--wide)); }
 nav.tabbar[data-labels="one"] > .mark::before { width: 100%; height: 40px; margin-top: -6px; scale: none; }
-nav.tabbar[data-labels="one"] .tab { position: relative; container-type: inline-size; border-radius: 999px; font-size: 14px; transition: translate .4s var(--settle); }
+nav.tabbar[data-labels="one"] .tab { container-type: inline-size; border-radius: 999px; font-size: 14px; transition: translate .4s var(--settle); }
 nav.tabbar[data-labels="one"] .tab[data-on] ~ .tab { translate: calc((var(--wide) - 1) * 100%); }
 /* All of the open tab can be tapped, though its own box is as narrow as the others. */
+nav.tabbar[data-labels="one"] .tab[data-on] { --more: calc((var(--wide) - 1) * 100%); }
+nav.tabbar[data-labels="one"] .tab[data-on]::before { right: calc(-1 * var(--more)); }
+nav.tabbar[data-labels="one"] .tab[data-on]:last-of-type::before { right: calc(-1 * var(--more) - var(--after)); }
 nav.tabbar[data-labels="one"] .tab[data-on]::after { content: ""; position: absolute; inset: 0 auto 0 0; width: calc(var(--wide) * 100%); border-radius: 999px; }
 nav.tabbar[data-labels="one"] .tab[data-on]:focus-visible { outline: none; }
 nav.tabbar[data-labels="one"] .tab[data-on]:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
