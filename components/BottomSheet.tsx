@@ -50,7 +50,8 @@ export function BottomSheet({ label, about, modal, grows, onSlide, onClose, chil
   const opener = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const el = sheet.current!, from = pressedOrFocused();
-    if (from && !el.contains(from) && focusMatters()) opener.current = from;
+    // Opened with a mouse, it can still be closed with a key. Without a place to go back to, the page would jump to a row far down.
+    if (from && !el.contains(from) && (modal || focusMatters())) opener.current = from;
     if (dialog.current) {
       if (dialog.current.open) return;
       dialog.current.showModal();
@@ -59,7 +60,7 @@ export function BottomSheet({ label, about, modal, grows, onSlide, onClose, chil
     }
     // Without anything pressed, it was still open when somebody came back to the page.
     else if (from) focusOn(byKeys() ? el.querySelector<HTMLElement>(":scope > .sheet-close") : el);
-  }, [about]);
+  }, [about, modal]);
   useEffect(() => () => {
     const from = opener.current;
     requestAnimationFrame(() => { if (lost()) focusOn(from); });
