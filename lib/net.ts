@@ -146,6 +146,7 @@ export function explainError(err: unknown): string {
   const e = err as { message?: string; code?: string; name?: string; errors?: { code?: string }[] };
   const code = e?.code ?? e?.errors?.[0]?.code;
   if (code === "ECONNREFUSED") return "Nothing is listening at that address.";
+  if (code === "ECONNRESET" || code === "EPIPE") return "The server dropped the connection.";
   if (code === "ENOTFOUND" || code === "EAI_AGAIN") return "That host name could not be found.";
   if (code === "EHOSTUNREACH" || code === "ENETUNREACH") return "That address could not be reached.";
   if (code === "ETIMEDOUT" || e?.name === "TimeoutError" || e?.name === "AbortError") return "The server took too long to answer.";
