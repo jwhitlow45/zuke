@@ -1543,7 +1543,8 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 .study-share { margin: 0 -6px 0 10px; }
 .study-head .letters { margin-inline: 2px; }
 /* The last line of the card: its sounds always in the same places, in reach of a thumb, and how many cards are left. */
-.study-foot { flex: none; display: flex; align-items: center; gap: 10px; padding: 0 16px 0 7px; border-top: 1px solid var(--line); }
+/* The line under it is the edge of the card while something opens above, which then has its own edge further down. */
+.study-foot { flex: none; display: flex; align-items: center; gap: 10px; padding: 0 16px 0 7px; border-top: 1px solid var(--line); border-radius: 0 0 17px 17px; background: var(--surface); box-shadow: 0 1px var(--line); }
 .study-sounds { flex: 0 1 auto; display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .study-sounds > button { all: unset; flex: none; display: grid; place-items: center; width: 48px; height: 46px; color: var(--accent); cursor: pointer; }
 .study-sounds svg { box-sizing: border-box; width: 36px; height: 36px; padding: 8px; border-radius: 50%; transition: background .15s, color .15s, scale .22s var(--spring); }
@@ -1558,8 +1559,8 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 .study-left > [data-on] { font-weight: 600; text-decoration: underline 2px; text-underline-offset: 2px; }
 /* With all options open on a small screen the page scrolls, so that some of the card is left to see. */
 .study-pile { position: relative; flex: 1 1 0; min-height: 140px; margin-bottom: 5px; }
-/* A card on its way out would make the page wider, and everything on it would shift. */
-.shell:has(.study-pile) { overflow-x: clip; }
+/* A card on its way out would make the page wider, and everything on it would shift. One that is laid out taller for a moment would make it longer. */
+.shell:has(.study-pile) { overflow: clip; }
 /* The next card shows from under this one. */
 .study-pile[data-more]::before { content: ""; position: absolute; inset: 20px 9px -6px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
 /* Behind the card, which a finger pulls to the right to take the last answer back. */

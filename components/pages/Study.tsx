@@ -21,6 +21,7 @@ import { CardFace, filesOn, wordOn, type Drawn } from "../CardFace";
 import { dropFonts, readCard } from "../cardHtml";
 import { readingsIn, type LineReadings } from "../cardKana";
 import { allowSounds, cardPlayer, hasSilence, playInSilence, playsInSilence, type CardPlayer } from "../cardSounds";
+import { isMoving } from "../fold";
 import { Icon, ICON } from "../Icon";
 import { Cheer, Filling, Soon, Tiny } from "../Lively";
 import { coveredBySheet, useLookup, useSheetFrame } from "../Lookup";
@@ -206,8 +207,10 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
     else if (!running.current) clock.start();
     running.current = false;
     if (calm()) return;
-    if (moving.current === "back") top.current.animate([AWAY[went.current], { transform: "none", opacity: 1 }], { duration: 240, easing: "cubic-bezier(.2, .8, .3, 1)" });
-    else top.current.animate([{ transform: "translateY(10px) scale(.965)" }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.3, 1.5, .5, 1)" });
+    // What was open above the card can still be closing.
+    const composite = isMoving(top.current) ? "add" : "replace";
+    if (moving.current === "back") top.current.animate([AWAY[went.current], { transform: "none", opacity: 1 }], { duration: 240, easing: "cubic-bezier(.2, .8, .3, 1)", composite });
+    else top.current.animate([{ transform: "translateY(10px) scale(.965)" }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.3, 1.5, .5, 1)", composite });
   }, [turn, clock]);
 
   /** Whether any card so far had audio. Once there is a button for it, it stays. */
@@ -444,7 +447,7 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
       {error && <Notice tone="error">{error}{!turn && <> <button type="button" className="link" onClick={() => void step({}, null)}>Try{"\u00a0"}again</button></>}</Notice>}
       {!turn ? !error && <Soon><Filling label="Getting the cards" /></Soon> : card ? (
         <>
-          <div className="study-pile" data-more={left > 1 || undefined} {...putAway}>
+          <div className="study-pile" data-gives data-more={left > 1 || undefined} {...putAway}>
             <span ref={hint} className="study-undo" aria-hidden><Icon d={ICON.undo} size={22} /></span>
             <div ref={top} className="study-card">
               <section ref={box} className="study-page" tabIndex={-1} aria-label={side === "front" ? "Question" : "Answer"} data-side={side}>
