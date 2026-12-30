@@ -1406,12 +1406,13 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 .stepper > button { display: grid; place-items: center; width: 46px; padding: 0; border: 0; background: none; color: var(--text); }
 .stepper > button:active { background: var(--sunken); }
 .stepper > [role="status"] { display: grid; place-items: center; min-width: 66px; padding: 0 8px; border-inline: 1px solid var(--line); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.line { display: grid; grid-template-columns: var(--time) minmax(0, 1fr); gap: 6px; padding: 5px 8px 5px 0; border-radius: 10px; }
+/* A row and not a grid: Safari measures the text of a grid several times, and with a thousand lines that is most of a second whenever the transcript comes back. */
+.line { display: flex; gap: 6px; padding: 5px 8px 5px 0; border-radius: 10px; }
 .line[data-current] { background: var(--accent-wash); }
 /* As tall as one row of text, so the time sits level with the first one at every size. */
-.line > :is(button, time) { display: grid; place-items: center; height: calc(var(--size) * 1.65); border: 0; padding: 0; background: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.transcript[data-untimed] > .line { grid-template-columns: minmax(0, 1fr); padding-left: 8px; }
-.line > p { font-size: var(--size); line-height: 1.65; line-break: strict; }
+.line > :is(button, time) { flex: none; width: var(--time); display: grid; place-items: center; height: calc(var(--size) * 1.65); border: 0; padding: 0; background: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.transcript[data-untimed] > .line { padding-left: 8px; }
+.line > p { flex: 1; min-width: 0; font-size: var(--size); line-height: 1.65; line-break: strict; }
 .sheet { position: fixed; inset: auto 0 0; z-index: 20; display: grid; grid-template-rows: auto minmax(0, 1fr); height: var(--sheet); background: var(--surface); border-top: 1px solid var(--line-strong); border-radius: 22px 22px 0 0; box-shadow: 0 -6px 30px rgb(0 0 0 / .18); animation: sheet-in .18s ease-out; }
 .sheet[data-tall] { height: var(--tall); }
 @keyframes sheet-in { from { transform: translateY(100%); } }
