@@ -107,11 +107,14 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
   const starts = useRef<string | null>(null), handed = useRef<string | null>(null);
   /** Where this one is among all of them, which its name alone does not say when it is in there twice. */
   const place = useRef(choiceOf(opened.item)?.at ?? -1);
+  /** Whether the address names another one by now, which going back to the first has to undo. */
+  const moved = useRef(false);
   // Before the player looks.
   useLayoutEffect(() => {
     const choice = choiceOf(opened.item);
     if (choice?.plays) starts.current = opened.item;
     if (choice?.at !== undefined) place.current = choice.at;
+    moved.current = false;
     forgetChoice();
   }, [opened]);
 
@@ -211,7 +214,8 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
   latest.current = { onPage, opened: opened.item, now: now.item, href };
   // For a reload, and for coming back from another page.
   useEffect(() => {
-    if (!latest.current.onPage || now.item === latest.current.opened) return;
+    if (!latest.current.onPage || (now.item === latest.current.opened && !moved.current)) return;
+    moved.current = true;
     history.replaceState(null, "", latest.current.href);
     document.title = `${title} \u00b7 Zuke`;
   }, [now.item, title]);
