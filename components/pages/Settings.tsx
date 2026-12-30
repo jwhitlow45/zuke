@@ -5,13 +5,14 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { User } from "@/lib/auth";
 import { RANGE_LABELS, RANGES, type Range } from "@/lib/categories";
 import { together } from "@/lib/format";
+import type { Goal } from "@/lib/goalMath";
 import { languageName } from "@/lib/languages";
 import { samePart, WAYS } from "@/lib/places";
 import type { Choice } from "@/lib/stats";
 import { C } from "@/lib/theme";
 import { Aloud } from "../Aloud";
 import { api } from "../api";
-import { GoalSlider } from "../GoalSlider";
+import { canSave, DailyGoal, saveTotal, totalOf, type Total } from "../DailyGoal";
 import { ICON } from "../Icon";
 import { LanguageSelect } from "../LanguageSelect";
 import { evenSignedOut, reloadZuke } from "../reload";
@@ -61,8 +62,10 @@ function Recipe({ text }: { text: string }) {
 const SAVE_AFTER = 600;
 
 /** Saves by itself a moment after the last change, so a slider can move freely without a request for every step. */
-export function Learning({ user }: { user: User }) {
+export function Learning({ user, goals, today }: { user: User; goals: Goal[]; today: string }) {
   const [languages, setLanguages] = useState(user.languages);
+  const [totals, setTotals] = useState<Record<string, Total>>({});
+  const totalFor = (language: string) => totals[language] ?? totalOf(language, goals, today);
   // Only what changed is sent, so this page cannot undo what another one did meanwhile. Null removes a language.
   const unsent = useRef(new Map<string, number | null>());
   const { save, error } = useSaver(async () => {
@@ -71,23 +74,38 @@ export function Learning({ user }: { user: User }) {
     await api("settings", { body: { changes: changes.map(([language, goal_minutes]) => ({ language, goal_minutes })) } });
     for (const [language, goal] of changes) if (unsent.current.get(language) === goal) unsent.current.delete(language);
   }, SAVE_AFTER);
+  const unsentTotals = useRef(new Map<string, Total>()), made = useRef(new Map<string, string>());
+  const idOf = ({ id, language }: Total) => id || (made.current.get(language) ?? "");
+  const { save: saveTotals, error: totalError } = useSaver(async () => {
+    for (const [language, total] of [...unsentTotals.current]) {
+      // The next change may come before the page knows what the first one made.
+      made.current.set(language, await saveTotal({ ...total, id: idOf(total) }));
+      if (unsentTotals.current.get(language) === total) unsentTotals.current.delete(language);
+    }
+  }, SAVE_AFTER);
+  const changeTotal = (total: Total) => {
+    setTotals((old) => ({ ...old, [total.language]: total }));
+    if (!canSave({ ...total, id: idOf(total) })) return void unsentTotals.current.delete(total.language);
+    unsentTotals.current.set(total.language, total);
+    saveTotals(undefined);
+  };
   const change = (language: string, goal: number | null) => {
     setLanguages((old) => (goal === null ? old.filter((l) => l.language !== language) : old.some((l) => l.language === language) ? old.map((l) => (l.language === language ? { ...l, goal_minutes: goal } : l)) : [...old, { language, goal_minutes: goal }]));
     unsent.current.set(language, goal);
     save(undefined);
   };
   return (
-    <Card title="Each day">
-      <div style={{ display: "grid", gap: 8 }}>
+    <Card title="Daily goal">
+      <div style={{ display: "grid", gap: 16 }}>
         {languages.map((l) => (
-          <GoalSlider
-            key={l.language} label={languageName(l.language)} minutes={l.goal_minutes}
-            onChange={(minutes) => change(l.language, minutes)}
+          <DailyGoal
+            key={l.language} language={l.language} minutes={l.goal_minutes} onMinutes={(minutes) => change(l.language, minutes)}
+            total={totalFor(l.language)} onTotal={changeTotal} today={today}
             aside={languages.length > 1 && <RemoveTool of={languageName(l.language)} onRemove={() => change(l.language, null)} />}
           />
         ))}
         <LanguageSelect aria-label="Add a language" extra={[{ value: "", label: "Add a language" }]} value="" onChange={(e) => { const v = e.target.value; if (v && !languages.some((l) => l.language === v)) change(v, 30); }} />
-        {error && <Notice tone="error">{error}</Notice>}
+        {(error ?? totalError) && <Notice tone="error">{error ?? totalError}</Notice>}
       </div>
     </Card>
   );

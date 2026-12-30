@@ -5,10 +5,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { User } from "@/lib/auth";
 import type { ConnectionView } from "@/lib/connections";
 import { together } from "@/lib/format";
+import type { Goal as ByDate } from "@/lib/goalMath";
 import { languageName } from "@/lib/languages";
 import { C } from "@/lib/theme";
 import { api } from "../api";
-import { GoalSlider } from "../GoalSlider";
+import { DailyGoal, saveTotal, totalOf, type Total } from "../DailyGoal";
 import { LanguageSelect } from "../LanguageSelect";
 import { TimezoneSelect } from "../TimezoneSelect";
 import { Card, Field, Notice } from "../ui";
@@ -24,7 +25,7 @@ const COMMON = [
 ] as const;
 
 type Goal = { language: string; goal_minutes: number };
-type Props = { user: User; timezones: string[]; connections: ConnectionView[]; members: { id: string; username: string }[]; desktop: boolean };
+type Props = { user: User; timezones: string[]; connections: ConnectionView[]; members: { id: string; username: string }[]; desktop: boolean; goals: ByDate[]; today: string };
 
 function Languages({ value, onChange }: { value: Goal[]; onChange: (next: Goal[]) => void }) {
   const has = (code: string) => value.some((l) => l.language === code);
@@ -45,14 +46,15 @@ function Languages({ value, onChange }: { value: Goal[]; onChange: (next: Goal[]
   );
 }
 
-function Goals({ value, onChange }: { value: Goal[]; onChange: (next: Goal[]) => void }) {
+function Goals({ value, today, totalFor, onChange, onTotal }: { value: Goal[]; today: string; totalFor: (language: string) => Total; onChange: (next: Goal[]) => void; onTotal: (total: Total) => void }) {
   return (
     <div style={{ display: "grid", gap: 12 }}>
       {value.map((l) => (
         <Card key={l.language}>
-          <GoalSlider
-            big label={languageName(l.language)} note={l.goal_minutes ? together(`${Math.round((l.goal_minutes * 365) / 60).toLocaleString("en")} hours a year`) : "still tracked"} minutes={l.goal_minutes}
-            onChange={(minutes) => onChange(value.map((x) => (x === l ? { ...x, goal_minutes: minutes } : x)))}
+          <DailyGoal
+            isNew big language={l.language} note={l.goal_minutes ? together(`${Math.round((l.goal_minutes * 365) / 60).toLocaleString("en")} hours a year`) : "still tracked"} minutes={l.goal_minutes}
+            onMinutes={(minutes) => onChange(value.map((x) => (x === l ? { ...x, goal_minutes: minutes } : x)))}
+            total={totalFor(l.language)} onTotal={onTotal} today={today}
           />
         </Card>
       ))}
@@ -61,20 +63,33 @@ function Goals({ value, onChange }: { value: Goal[]; onChange: (next: Goal[]) =>
 }
 
 /** The questions asked once, right after an account is made. Each answer is saved on the way to the next, so leaving halfway loses nothing. */
-export function Welcome({ user, timezones, connections, members, desktop }: Props) {
+export function Welcome({ user, timezones, connections, members, desktop, goals, today }: Props) {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [languages, setLanguages] = useState<Goal[]>(user.languages);
   const [vessel, setVessel] = useState(user.vessel);
   const [timezone, setTimezone] = useState(user.timezone);
   const [hour, setHour] = useState(user.day_start_hour);
+  const [totals, setTotals] = useState<Record<string, Total>>({});
   const { busy, error, setError, run } = useAction();
   const codes = languages.map((l) => l.language);
+  const totalFor = (language: string) => totals[language] ?? totalOf(language, goals, today);
+  const setTotal = (total: Total) => setTotals((old) => ({ ...old, [total.language]: total }));
 
   const saveSettings = () => api("settings", { body: { timezone, day_start_hour: hour, languages } });
+  const saveGoals = async () => {
+    const all = codes.map(totalFor);
+    if (all.some((t) => t.on && t.hours === null)) throw new Error("Enter goal hours, or choose hours per\u00a0day.");
+    await saveSettings();
+    for (const total of all) {
+      if (total.on) setTotal({ ...total, id: await saveTotal(total) });
+      // Somebody who came back for hours per day has no use for its card on Today.
+      else if (total.id) { await api(`goals/${total.id}`, { method: "DELETE" }); setTotal({ ...total, id: "" }); }
+    }
+  };
   const steps: { title: string; note?: string; body: ReactNode; save?: () => Promise<unknown>; optional?: boolean }[] = [
     { title: "What are you learning?", note: "Only these languages are counted. Choose as many as you like.", body: <Languages value={languages} onChange={setLanguages} />, save: saveSettings },
-    { title: "How much each day?", note: "Watching, listening, reading, speaking, and studying all\u00a0count.", body: <Goals value={languages} onChange={setLanguages} />, save: saveSettings },
+    { title: "What's your goal?", note: "Watching, listening, reading, speaking, and studying all\u00a0count.", body: <Goals value={languages} today={today} totalFor={totalFor} onChange={setLanguages} onTotal={(total) => { setError(null); setTotal(total); }} />, save: saveGoals },
     { title: "What do you want to fill?", note: "It fills up as you get closer to the day's goal.", body: <VesselPicker languages={codes} value={vessel} onChange={setVessel} />, save: () => api("vessel", { body: { vessel } }) },
     {
       title: "When does your day start?", note: "With a later start, time after midnight still counts for the day\u00a0before.", save: saveSettings,
