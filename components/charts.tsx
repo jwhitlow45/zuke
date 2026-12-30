@@ -253,23 +253,25 @@ export function TimeChart({ title, days, goals, hrefFor, onPick }: { title: stri
               data-plot onKeyDown={rove}
               // Bars slide in and out at the left edge when the range changes. The rest leaves room for overshoot and focus rings.
               style={{ position: "absolute", inset: 0, clipPath: "inset(-40px -20px -4px -4px)", touchAction: "pan-y" }}
-              onPointerDown={(e) => { press.current = { x: e.clientX, was: pinned ? active : null, moved: false }; if (!pinned) follow(e); }}
+              // A finger may only be scrolling the page, so it picks once it moves sideways or lifts. The cards that follow would change and change back.
+              onPointerDown={(e) => { press.current = { x: e.clientX, was: pinned ? active : null, moved: false }; if (!pinned && e.pointerType === "mouse") follow(e); }}
               onPointerMove={(e) => {
                 // Lifted without a click: the press began on one bar and ended on the next, or opened a menu.
                 if (e.pointerType === "mouse" && e.buttons === 0) press.current = null;
                 const p = press.current;
                 if (p && Math.abs(e.clientX - p.x) > 8) p.moved = true;
                 // A drag carries the pick along, even off a pinned bar. A mouse only passing over leaves a pinned bar be.
-                if (p ? p.moved || !pinned : !pinned) follow(e);
+                if (p?.moved || (!pinned && e.pointerType === "mouse")) follow(e);
               }}
               // Pinned as the pointer lifts, not on the click that follows. iOS takes a tap that changed the page as a
               // hover and sends no click, so a first tap that waited for its click would leave the bar unpinned.
-              onPointerUp={() => {
+              onPointerUp={(e) => {
                 if (!press.current) return;
+                if (!pinned) follow(e);
                 setPinned(true);
                 if (press.current.moved) press.current = null;
               }}
-              // The page scrolled instead. A bar picked only by landing on it is let go.
+              // The page scrolled instead. A bar picked only on the way is let go.
               onPointerCancel={() => { press.current = null; if (!pinned) setActive(null); }}
             >
               {data.map((d, i) => (
