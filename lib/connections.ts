@@ -8,7 +8,7 @@ import type { AnkiServer } from "./sources/ankiServer";
 import { BY_DECK, CATALOG } from "./sources/catalog";
 import { deckMap } from "./sources/deckLanguages";
 import { finishSpotify, spotifyAuthorizeUrl } from "./sources/spotify";
-import type { Connection, Discovery } from "./sources/types";
+import { str, type Connection, type Discovery } from "./sources/types";
 
 /** Creating, testing, and editing connections to other services. */
 
@@ -35,6 +35,8 @@ export type ConnectionView = {
 };
 
 export const open = (row: Row): Connection => ({ ...row, secret: row.secret ? decrypt(row.secret) : "" });
+/** One that was saved with another APP_SECRET counts as missing, so that it can be entered again, or the connection removed. */
+const openAnyway = (row: Row): Connection => open(row.secret && !canDecrypt(row.secret) ? { ...row, secret: null } : row);
 
 /** Whose log a new connection may fill: anyone's for an admin, otherwise only one's own. */
 export async function listMembers(user: { id: string; username: string; is_admin: boolean }): Promise<{ id: string; username: string }[]> {
@@ -137,18 +139,42 @@ async function draft(actor: Actor, input: ConnectionInput, existing?: Connection
 export async function loadConnection(actor: Actor, id: string): Promise<Connection> {
   const row = await one<Row>("SELECT * FROM connections WHERE id::text = $1 AND (user_id = $2 OR created_by = $2)", [id, actor.id]);
   if (!row) throw new InvalidInput("That connection does not exist.");
-  // One that was saved with another APP_SECRET counts as missing, so that it can be entered again, or the connection removed.
-  return open(row.secret && !canDecrypt(row.secret) ? { ...row, secret: null } : row);
+  return openAnyway(row);
+}
+
+const accountOf = (c: Pick<Connection, "config">) => str(c.config, "account");
+const addressOf = (c: Pick<Connection, "config">) => { const url = str(c.config, "url"); return URL.canParse(url) ? new URL(url).href.replace(/\/+$/, "") : url; };
+
+/** The person's other connections to the same media server, at this address or at another one. */
+async function onSameServer(connection: Connection): Promise<Connection[]> {
+  const { server } = SOURCES[connection.type]!;
+  if (!server) return [];
+  const others = (await query<Row>("SELECT * FROM connections WHERE user_id = $1 AND type = $2 AND id::text <> $3 ORDER BY created_at", [connection.user_id, connection.type, connection.id])).map(openAnyway);
+  if (!others.length) return [];
+  // One that does not answer is told apart by its address alone.
+  const [name, ...names] = await Promise.all([connection, ...others].map((c) => server(c).catch(() => undefined)));
+  return others.filter((other, i) => addressOf(other) === addressOf(connection) || (name && names[i] === name));
+}
+
+/** Two for the same person would log everything twice. One without a person logs what everybody plays. */
+async function refuseTwice(connection: Connection): Promise<void> {
+  const account = accountOf(connection);
+  const twin = (await onSameServer(connection)).find((other) => !account || !accountOf(other) || accountOf(other) === account);
+  if (twin) throw new InvalidInput(`This server is already connected${account && accountOf(twin) ? ` for ${account}` : ""}.`);
 }
 
 export async function testConnection(actor: Actor, input: ConnectionInput & { id?: unknown }): Promise<Discovery> {
   const existing = typeof input.id === "string" ? await loadConnection(actor, input.id) : undefined;
   const connection = await draft(actor, input, existing);
+  let found: Discovery;
   try {
-    return await SOURCES[connection.type]!.test(connection);
+    found = await SOURCES[connection.type]!.test(connection);
   } catch (err) {
     throw new InvalidInput(explainError(err));
   }
+  if (!found.accounts) return found;
+  const taken = (await onSameServer(connection)).map(accountOf);
+  return { ...found, accounts: found.accounts.map((a) => (taken.includes(a.id) ? { ...a, taken: true } : a)) };
 }
 
 async function saveLibraryRules(connection: Connection, libraries: unknown) {
@@ -176,6 +202,7 @@ export async function createConnection(actor: Actor, input: ConnectionInput): Pr
   } catch (err) {
     throw new InvalidInput(explainError(err));
   }
+  await refuseTwice(connection);
   return store(actor, connection, input.libraries);
 }
 
@@ -240,6 +267,8 @@ export async function updateConnection(actor: Actor, id: string, input: Connecti
   if (CATALOG.find((e) => e.type === existing.type)?.signIn && input.secret) throw new InvalidInput("Sign in again to change that.");
   if (input.config || input.secret || input.name) {
     const next = await draft(actor, input, existing);
+    // Two that were connected before this was refused can still be changed in every other way.
+    if (accountOf(next) !== accountOf(existing) || next.config.url !== existing.config.url) await refuseTwice(next);
     await query(
       `UPDATE connections SET name = $2, config = $3, secret = $4, allow_private = $5, last_polled_at = NULL, last_error = NULL,
          state = CASE WHEN COALESCE(config->>'account', '') IS DISTINCT FROM COALESCE($3::jsonb->>'account', '') THEN state - 'history' - 'missed'

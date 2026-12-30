@@ -232,6 +232,8 @@ export const jellyfin: Source = {
     };
   },
 
+  server: async (c) => (await get<{ Id?: string }>(c, "/System/Info/Public")).Id,
+
   async poll(c) {
     const wanted = str(c.config, "account");
     const playing: Playing[] = [];

@@ -78,7 +78,8 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone, addre
       const result = await api<Discovery>("connections/test", { body: { ...body(), id: existing?.id } });
       setFound(result);
       setLibraries((old) => Object.fromEntries((result.libraries ?? []).map((l) => [l, old[l] ?? (existing ? "tag" : suggest(l, languages))])));
-      if (!existing && result.accounts?.length === 1) setAccount(result.accounts[0]!.id);
+      const free = result.accounts?.filter((a) => !a.taken);
+      if (!existing && free?.length === 1) setAccount(free[0]!.id);
       // Decks Zuke made before, as when Anki is connected again.
       if (!existing && result.decks) setDecks(Object.fromEntries(result.decks.flatMap((d) => LANGUAGE_CODES.filter((code) => automaticDeck(code, entry.type) === d.name).map((code) => [d.id, code]))));
       // For an app that only receives words, the first deck is a better start than none.
@@ -124,7 +125,7 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone, addre
         <Field label="Who is watching?" help="Only what this person plays is logged.">
           <select className="field" value={account} onChange={(e) => setAccount(e.target.value)} required>
             <option value="" disabled>Choose a person</option>
-            {found.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            {found.accounts.map((a) => <option key={a.id} value={a.id} disabled={a.taken}>{a.taken ? `${a.name} (already connected)` : a.name}</option>)}
           </select>
         </Field>
       )}

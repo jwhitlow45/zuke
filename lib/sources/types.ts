@@ -59,7 +59,8 @@ export class WordRefused extends Error {}
 /** Choices offered after a successful connection test. */
 export type Discovery = {
   message: string;
-  accounts?: { id: string; name: string }[];
+  /** `taken` when another connection logs what this one plays already. */
+  accounts?: { id: string; name: string; taken?: boolean }[];
   libraries?: string[];
   decks?: { id: string; name: string }[];
   /** Where saved words can go. */
@@ -377,6 +378,8 @@ export type Source = {
   /** Trades something short lived, such as a pairing code, for what should be stored. */
   prepare?(connection: Connection): Promise<{ config: Record<string, unknown>; secret: string }>;
   test(connection: Connection): Promise<Discovery>;
+  /** What a server that several people watch on is known by, whatever address it has. */
+  server?(connection: Connection): Promise<string | undefined>;
   poll(connection: Connection, context: PollContext): Promise<PollResult>;
   /** Reads what was played before the connection was made, or while Zuke could not look, newest first, a page at a time. */
   history?(connection: Connection, context: PollContext, request: HistoryRequest): Promise<HistoryPage>;

@@ -317,6 +317,8 @@ export const plex: Source = {
     };
   },
 
+  server: async (c) => (await get(c, "/identity")).MediaContainer.machineIdentifier,
+
   async poll(c) {
     const sessions = (await get(c, "/status/sessions")).MediaContainer.Metadata ?? [];
     const playing: Playing[] = [];
