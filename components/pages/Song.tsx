@@ -8,6 +8,7 @@ import { C } from "@/lib/theme";
 import type { Line, Transcript } from "@/lib/transcripts";
 import { api } from "../api";
 import { Back } from "../Back";
+import { Decoration } from "../Decoration";
 import { Icon, ICON } from "../Icon";
 import { LyricsOptions } from "../LyricsOptions";
 import { MissingLyrics, type Changed } from "../PasteLyrics";
@@ -22,9 +23,10 @@ import { Unfold } from "../Unfold";
 const link = (song: Song, follows: boolean) => `/watch?s=${song.id}${follows ? "&now=1" : ""}`;
 
 /** The picture of an album, or a note where there is none. */
-const Cover = ({ song, size }: { song: Song; size: number }) => (
-  <span className="album" style={{ width: size, height: size }}>{song.cover ? <img src={song.cover} alt="" width={size} height={size} /> : <Icon d={ICON.song} size={size / 2} />}</span>
-);
+function Cover({ song, size }: { song: Song; size: number }) {
+  const note = <Icon d={ICON.song} size={size / 2} />;
+  return <span className="album" style={{ width: size, height: size }}>{song.cover ? <Decoration src={song.cover} width={size} height={size} instead={note} /> : note}</span>;
+}
 
 type Lyrics = { song: string; language: string; transcript: Transcript | null; problem?: string };
 

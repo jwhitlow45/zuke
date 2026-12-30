@@ -1,16 +1,16 @@
 import Link from "next/link";
 import { plural } from "@/lib/format";
 import { C } from "@/lib/theme";
+import { Decoration } from "./Decoration";
 import { Icon, ICON } from "./Icon";
 import { pictureOf } from "./items";
 import { Share } from "./shares";
 
 /** Pictures of videos in lists. */
 
-/** Decoration beside a title, so a missing one leaves a plain box and no broken image. */
 export function Shot({ of }: { of: string | null | undefined }) {
   const src = of && pictureOf(of);
-  return src ? <img src={src} alt="" loading="lazy" width={320} height={180} onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} /> : null;
+  return src ? <Decoration src={src} width={320} height={180} /> : null;
 }
 
 /** Beside a line of text. */

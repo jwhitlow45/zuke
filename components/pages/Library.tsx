@@ -13,6 +13,7 @@ import { AboutVideo } from "../AboutVideo";
 import { api, beacon, type ApiError } from "../api";
 import { Back } from "../Back";
 import { TabStrip } from "../Choice";
+import { Decoration } from "../Decoration";
 import { Filling, Quiet, Soon } from "../Lively";
 import { placeIn } from "../places";
 import { Share, useShares } from "../shares";
@@ -39,8 +40,7 @@ function Picture({ connection, item, known }: { connection: string; item: Librar
   const share = item.seconds && !item.watched ? Math.min(1, item.position / item.seconds) : 0;
   return (
     <span className="picture">
-      {/* Decoration beside a title, so a missing one leaves a plain box and no broken image. */}
-      <img src={`/api/media/${connection}/image/${item.kind}/${item.id}`} alt="" loading="lazy" width={320} height={180} onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
+      <Decoration src={`/api/media/${connection}/image/${item.kind}/${item.id}`} width={320} height={180} />
       {share > 0 && <span className="picture-place" style={{ width: `${Math.max(4, share * 100)}%` }} />}
       <Share of={known} />
     </span>
