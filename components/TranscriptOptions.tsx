@@ -146,7 +146,7 @@ export function TextSize({ label, thing, smaller, larger }: { label: string; thi
   );
 }
 
-export function TranscriptOptions({ text, marks, furigana, popup, veil, pauses, after, children }: {
+export function TranscriptOptions({ text, marks, furigana, popup, veil, pauses, after, onKeys, children }: {
   text: { larger?: () => void; smaller?: () => void };
   /** Left out when there are no saved words in this language to highlight. */
   marks: { mode: Marking; choose: (mode: Marking) => void } | null;
@@ -159,6 +159,8 @@ export function TranscriptOptions({ text, marks, furigana, popup, veil, pauses, 
   /** Left out for a song too, which goes on in any case. */
   pauses?: Switch;
   after?: { mode: AfterLine; setMode: (mode: AfterLine) => void };
+  /** Opens the list of keys, on a computer. */
+  onKeys?: () => void;
   children?: ReactNode;
 }) {
   return (
@@ -187,6 +189,7 @@ export function TranscriptOptions({ text, marks, furigana, popup, veil, pauses, 
         <Segmented label="After each line" value={after.mode} onChange={after.setMode} options={[{ value: "continue", label: "Continue" }, { value: "pause", label: "Pause" }, { value: "repeat", label: "Repeat" }]} />
       </div>}
       {children}
+      {onKeys && <button type="button" className="switch-row row-button" onClick={onKeys}>Keys<kbd>?</kbd></button>}
     </div>
   );
 }

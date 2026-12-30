@@ -15,16 +15,19 @@ import { Icon, ICON } from "./Icon";
 import { Filling, Quiet } from "./Lively";
 import { nearestWord, pieces, read, useHeldPlace, useInView, useLookup, useParts, useSheetFrame, Words, type Picked, type PickInLine, type Source } from "./Lookup";
 import { Divider } from "./Divider";
-import { SubtitlesMenu } from "./PlayerMenu";
-import { BigVideoIcon, FullScreenIcon, ScreenContext, onItsSide, typing, useBigVideo, useFullScreen, useSubtitlePrefs, type ScreenState } from "./Screen";
+import { useOwnKeys } from "./ownKeys";
+import { typing } from "./playerKeys";
+import { SideTools } from "./SideTools";
+import { BigVideoIcon, ScreenContext, onItsSide, useBigVideo, useFullScreen, useSubtitlePrefs, type ScreenState } from "./Screen";
 import { SaveSheet, useKeeping, type Keep } from "./SaveTool";
 import { closeCorner, useTurn, useWhere } from "./Stage";
 import { useTicking, type Ticking } from "./ticking";
 import { Tool } from "./Tools";
 import { LettersIcon, TranscriptOptions, useAfterLine, useFurigana, usePopup, useTextSize, useVeil, useWordPauses } from "./TranscriptOptions";
-import { useMedia } from "./useMedia";
+import { HAS_KEYS, useMedia } from "./useMedia";
 import { ShareRing, useVocabulary, VideoWords } from "./VideoWords";
 import { KEYS, useWordKeys } from "./wordKeys";
+import { KeyList } from "./KeyList";
 import { HAS_ROOM, WordPopup } from "./WordPopup";
 import { Card } from "./ui";
 import type { Ruby } from "@/lib/ruby";
@@ -229,10 +232,14 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   const goOn = useCallback(() => setAfter("continue"), [setAfter]);
 
   const screenFrame = useRef<HTMLDivElement>(null);
+  const hasKeys = useMedia(HAS_KEYS);
   const turn = useTurn(), waits = turn === "waits";
   const { full: filled, toggle: toggleFull, exit: exitFull, drop: dropFull } = useFullScreen(screenFrame, !drawOver, showing, turn !== null);
   const full = showing ? filled : null;
   useEffect(() => { if (waits) dropFull(); else if (!showing) exitFull(); }, [showing, waits, exitFull, dropFull]);
+  const pressedInside = useRef(() => {});
+  // A phone has no keys to take back. There it is only to hear of a tap.
+  useOwnKeys(screenFrame, !drawOver && showing && (Boolean(full) || hasKeys), pressedInside);
 
   const vocabulary = useVocabulary(wordsOf, lines);
   const { hold: holdPlace, restore } = useHeldPlace(list, () => {
@@ -242,6 +249,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   });
   const resize = (by: number) => { holdPlace.current(); text.change(by); };
   const furigana = useFurigana(lines, language, holdPlace, vocabulary.known);
+  const [listed, setListed] = useState(false);
 
   const [frame, followSheet] = useSheetFrame(list);
   const pauses = useWordPauses(), popup = usePopup(), hasRoom = useMedia(HAS_ROOM), popsUp = popup.on && hasRoom;
@@ -343,18 +351,26 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
     return () => resized.disconnect();
   }, [lookingUp, drawOver, picked, subtitles.size, place]);
 
+  const toLine = (by: number) => { const line = Math.max(0, current + by), to = lines?.[line]; if (to && current + by >= -1) seek(to.start, line); };
+  const answers: Record<string, () => void> = {
+    ...(full && { escape: () => { if (picked) close(); else exitFull(); } }),
+    ...(!song && { f: toggleFull, c: toggleSubtitles, "?": () => setListed(true) }),
+    // As in Language Reactor, where many know them from.
+    ...(timed && jumps && { a: () => toLine(-1), s: () => { if (current >= 0) toLine(0); }, d: () => toLine(1) }),
+  };
+  const answersNow = useRef(answers);
+  answersNow.current = answers;
   useEffect(() => {
     if (!showing) return;
     const key = (e: KeyboardEvent) => {
-      if (typing(e)) return;
-      const k = e.key.toLowerCase();
-      if (k === "escape" && full) { e.preventDefault(); if (picked) close(); else exitFull(); }
-      else if (k === "f" && !song) { e.preventDefault(); toggleFull(); }
-      else if (k === "c" && !song) { e.preventDefault(); toggleSubtitles(); }
+      const answer = typing(e) || (e.target as Element).closest?.("dialog") ? undefined : answersNow.current[e.key.toLowerCase()];
+      if (!answer) return;
+      e.preventDefault();
+      answer();
     };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
-  }, [showing, song, full, picked, close, exitFull, toggleFull, toggleSubtitles]);
+  }, [showing]);
 
   const keeping = useKeeping(keep);
   const screenState: ScreenState = {
@@ -396,13 +412,13 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
         {/* Keeps the video's place in the page while it fills the screen, for it to come back to. */}
         {video && <div className="screen-place">
           <div
-            ref={screenFrame} className="screen" data-full={full ?? undefined} data-over={drawOver || undefined} data-side={!overlay || undefined} data-lines={(subtitles.on && available) || undefined} data-low={(playing || lookingUp) || undefined} data-corner={where === "corner" || undefined} data-elsewhere={corner.elsewhere || undefined}
+            ref={screenFrame} tabIndex={-1} className="screen" data-full={full ?? undefined} data-over={drawOver || undefined} data-side={!overlay || undefined} data-lines={(subtitles.on && available) || undefined} data-low={(playing || lookingUp) || undefined} data-corner={where === "corner" || undefined} data-elsewhere={corner.elsewhere || undefined}
             style={{ "--least": `${least}px`, "--subtitle": `${share}cqmin`, "--subtitle-on-page": `min(${(share * 9) / 16}cqi, ${share}cqb)`, ...(spot ? { "--x": `${spot.x}px`, "--above": `${spot.above}px`, "--under": `${spot.under}px` } : null) } as React.CSSProperties}
           >
             {video}
             {overlay}
             {lookingUp && <div className="screen-dismiss" onClick={close} />}
-            {(full || subtitlesUp) && (drawOver ? subtitleText : subtitlesUp || explaining) && <div ref={measureSubtitles} className="subtitles">{subtitleText}</div>}
+            {(full || subtitlesUp) && (drawOver ? subtitleText : subtitlesUp || explaining) && <div ref={measureSubtitles} className="subtitles" data-note={(!drawOver && !subtitlesUp) || undefined}>{subtitleText}</div>}
             {where === "corner" && (
               <>
                 {drawOver && <Link href={corner.href} prefetch={false} className="corner-picture" aria-hidden tabIndex={-1} />}
@@ -413,13 +429,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
                 </div>
               </>
             )}
-            {full && !overlay && (
-              <div className="screen-side">
-                <Tool name="Leave full screen" onClick={() => exitFull()}><FullScreenIcon full /></Tool>
-                <span style={{ flex: 1 }} />
-                <SubtitlesMenu />
-              </div>
-            )}
+            {full && !overlay && <SideTools frame={screenFrame} playing={playing} busy={explaining} pressed={pressedInside} onLeave={() => exitFull()} />}
             {lookingUp && (
               <div className="screen-lookup" role="dialog" aria-label="Dictionary" data-below={(drawOver && spot?.below) || undefined}>
                 <Tool name="Close" icon={ICON.cross} className="screen-lookup-close" onClick={close} />
@@ -452,7 +462,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
             {lines ? (
               <TranscriptOptions
                 text={{ larger: text.largest ? undefined : () => resize(1), smaller: text.smallest ? undefined : () => resize(-1) }}
-                marks={marks} furigana={language === "ja" ? furigana : null} popup={hasRoom && canLookUp ? popup : undefined} veil={veiled} pauses={song || !canLookUp ? undefined : pauses} after={song || !timed ? undefined : after}
+                marks={marks} furigana={language === "ja" ? furigana : null} popup={hasRoom && canLookUp ? popup : undefined} veil={veiled} pauses={song || !canLookUp ? undefined : pauses} after={song || !timed ? undefined : after} onKeys={song || !hasKeys ? undefined : () => setListed(true)}
               >
                 {options}
               </TranscriptOptions>
@@ -485,6 +495,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
           </ul>
         )}
       </Card>
+      {listed && showing && <KeyList lines={timed && jumps} onClose={() => setListed(false)} />}
       {picked && !full && popsUp && <WordPopup key={`${picked.line}/${picked.index}`} line={picked.line} list={list} onClose={close}>{word}</WordPopup>}
     </div>
     </ScreenContext.Provider>

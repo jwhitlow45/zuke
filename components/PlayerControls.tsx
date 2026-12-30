@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState, type ComponentProps, type Ref
 import { clock } from "@/lib/format";
 import type { Controls } from "./Reader";
 import { PlayerMenu, SubtitlesMenu } from "./PlayerMenu";
-import { FullScreenIcon, HIDE_AFTER, onMouseMoved, typing, useScreen } from "./Screen";
+import { nextSpeed, SPEEDS, usePlayerKeys } from "./playerKeys";
+import { FullScreenIcon, HIDE_AFTER, onMouseMoved, useScreen } from "./Screen";
 import { useShown } from "./Stage";
 import { hasSystemWindow, toggleSystemWindow } from "./systemWindow";
 import { useTicking, type Ticking } from "./ticking";
@@ -29,7 +30,6 @@ const PIP = "M21 11V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M14 14h7v6
 const SOUND = "M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7";
 const SILENT = "M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6";
 
-const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5];
 /** How long the buttons stay after the last move while a menu of one is open, for its choices to be read. */
 const HIDE_MENU_AFTER = 8000;
 const speedName = (rate: number) => `${rate}×`;
@@ -126,30 +126,13 @@ export function PlayerControls({ video, controls, playing, position, length, onS
   const skip = useCallback((by: number) => { onSeek(Math.min(Math.max(0, position.now() + by), total || Infinity)); poke(); }, [onSeek, position, total, poke]);
   // The default rate too, or loading another part of the video would go back to normal speed.
   const setSpeed = useCallback((to: number) => { const el = video.current; if (el) { el.defaultPlaybackRate = to; el.playbackRate = to; } }, [video]);
-  /** For keys, which go one step slower or faster. */
-  const stepSpeed = useCallback((by: number) => {
-    const at = SPEEDS.indexOf(video.current?.playbackRate ?? 1);
-    const to = SPEEDS[Math.min(Math.max(0, (at < 0 ? SPEEDS.indexOf(1) : at) + by), SPEEDS.length - 1)];
-    if (to !== undefined) setSpeed(to);
-  }, [video, setSpeed]);
-
-  const shown = useShown();
-  useEffect(() => {
-    if (!shown) return;
-    const key = (e: KeyboardEvent) => {
-      if (typing(e)) return;
-      const k = e.key.toLowerCase();
-      // A button with focus already answers these, and would answer twice.
-      if ((k === " " || k === "enter") && (e.target as HTMLElement).closest("button, a, [role=button], [role=switch]")) return;
-      const action = { " ": toggle, k: toggle, arrowleft: () => skip(-5), arrowright: () => skip(5), j: () => skip(-10), l: () => skip(10), m: () => { if (video.current) video.current.muted = !video.current.muted; }, "<": () => stepSpeed(-1), ">": () => stepSpeed(1) }[k];
-      if (!action || screen?.lookingUp) return;
-      e.preventDefault();
-      action();
-      poke();
-    };
-    document.addEventListener("keydown", key);
-    return () => document.removeEventListener("keydown", key);
-  }, [shown, toggle, skip, stepSpeed, poke, video, screen?.lookingUp]);
+  usePlayerKeys(useShown() && !screen?.lookingUp, {
+    skip,
+    toggle: () => { toggle(); poke(); },
+    to: (share) => { onSeek(share * total); poke(); },
+    mute: () => { if (video.current) video.current.muted = !video.current.muted; poke(); },
+    speed: (by) => { setSpeed(nextSpeed(video.current?.playbackRate ?? 1, by)); poke(); },
+  });
 
   const commit = () => {
     if (!dragging.current) return;
@@ -207,7 +190,7 @@ export function PlayerControls({ video, controls, playing, position, length, onS
           onPointerUp={commit} onPointerCancel={commit} onBlur={commit}
         />
         <div className="player-row">
-          {mouse && <Tool name={paused ? "Play" : "Pause"} onClick={toggle}>{icon(paused ? PLAY : PAUSE, paused)}</Tool>}
+          {mouse && <Tool name={paused ? "Play" : "Pause"} keys="K" onClick={toggle}>{icon(paused ? PLAY : PAUSE, paused)}</Tool>}
           <Time position={position} dragged={dragged} total={total} />
           <span style={{ flex: 1 }} />
           <PlayerMenu name="Playback speed" says={`Speed: ${speedName(rate)}`} className="player-speed" value={rate} options={SPEEDS.map((value) => ({ value, name: speedName(value), face: speedName(value) }))} shown={visible} onOpen={onMenu} onChoose={(to) => { setSpeed(to); poke(); }}>{speedName(rate)}</PlayerMenu>
@@ -216,8 +199,8 @@ export function PlayerControls({ video, controls, playing, position, length, onS
           {pip && (
             <Tool name="Picture in picture" onClick={() => { if (video.current) toggleSystemWindow(video.current); }}>{icon(PIP)}</Tool>
           )}
-          {mouse && <Tool name={muted ? "Sound on" : "Mute"} onClick={() => { if (video.current) video.current.muted = !muted; }}>{icon(muted ? SILENT : SOUND)}</Tool>}
-          {screen && <Tool name={full ? "Leave full screen" : "Full screen"} onClick={screen.toggle}><FullScreenIcon full={full} /></Tool>}
+          {mouse && <Tool name={muted ? "Sound on" : "Mute"} keys="M" onClick={() => { if (video.current) video.current.muted = !muted; }}>{icon(muted ? SILENT : SOUND)}</Tool>}
+          {screen && <Tool name={full ? "Leave full screen" : "Full screen"} keys="F" onClick={screen.toggle}><FullScreenIcon full={full} /></Tool>}
         </div>
       </div>
     </div>

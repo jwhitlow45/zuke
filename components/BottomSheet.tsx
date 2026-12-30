@@ -198,10 +198,11 @@ export function BottomSheet({ label, about, modal, grows, onSlide, onClose, chil
   const shown = useShown();
   useEffect(() => {
     if (!shown) return;
-    const key = (e: KeyboardEvent) => e.key === "Escape" && leave();
+    // One that opened over this one goes first.
+    const key = (e: KeyboardEvent) => e.key === "Escape" && (modal || !(e.target as Element).closest?.("dialog")) && leave();
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [leave, shown]);
+  }, [leave, shown, modal]);
 
   const content = (
     <div ref={sheet} className="sheet" aria-label={modal ? undefined : label} role={modal ? undefined : "dialog"} tabIndex={modal ? undefined : -1}>

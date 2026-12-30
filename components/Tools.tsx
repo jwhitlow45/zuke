@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type Ref } from "react";
 import { Icon, ICON } from "./Icon";
+import { typing } from "./playerKeys";
 import { say } from "./say";
+import { useShown } from "./Stage";
 import { Unfold } from "./Unfold";
 
 /** What the items of every list are built from, so that a row looks and works the same on each page. */
@@ -48,13 +50,15 @@ export function Action({ icon, after, children, ...rest }: Going) {
 }
 
 /** An action plain enough to need no words. Its name is read out, and shows under a mouse. */
-export function Tool({ name, icon, size = 20, weight, className, children, ...rest }: {
+export function Tool({ name, icon, size = 20, weight, className, keys, children, ...rest }: {
   name: string; size?: number; weight?: number;
+  /** The key that does the same, said after the name. */
+  keys?: string;
   /** One of `ICON`. Something drawn in another way goes inside instead. */
   icon?: string;
 } & Omit<ComponentProps<"button">, "name">) {
   // A new icon is drawn anew, so whatever moves it in plays again.
-  return <button type="button" className={className ? `round ${className}` : "round"} aria-label={name} title={name} {...rest}>{icon ? <Icon key={icon} d={icon} size={size} weight={weight} /> : children}</button>;
+  return <button type="button" className={className ? `round ${className}` : "round"} aria-label={name} title={keys ? `${name} (${keys})` : name} aria-keyshortcuts={keys} {...rest}>{icon ? <Icon key={icon} d={icon} size={size} weight={weight} /> : children}</button>;
 }
 
 export type Place = { number: number; of: number };
@@ -62,12 +66,24 @@ type Step = { title: string; /** An address, or what to do. */ go: string | (() 
 
 /** To the videos around this one. With nothing on one side its arrow stays, faint, so the other does not move from under a finger. */
 export function Steps({ previous, next, place }: { previous: Step; next: Step; place?: Place }) {
+  const row = useRef<HTMLSpanElement>(null), shown = useShown();
+  useEffect(() => {
+    if (!shown) return;
+    const key = (e: KeyboardEvent) => {
+      const at = typing(e) || !e.shiftKey ? -1 : ["p", "n"].indexOf(e.key.toLowerCase());
+      if (at < 0) return;
+      e.preventDefault();
+      row.current?.querySelectorAll<HTMLElement>(".round")[at]?.click();
+    };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [shown]);
   if (!previous && !next) return null;
   const step = (name: string, icon: string, to: Step) => {
     const what = { className: "round", "aria-label": name, title: to?.title }, drawn = <Icon d={icon} size={20} />;
     return typeof to?.go === "string" ? <Link href={to.go} prefetch={false} {...what}>{drawn}</Link> : <button type="button" aria-disabled={!to || undefined} onClick={to?.go} {...what}>{drawn}</button>;
   };
-  return <span className="around-this">{step("Previous", ICON.previous, previous)}{place && <span role="img" aria-label={`${place.number} of ${place.of}`}>{place.number}/{place.of}</span>}{step("Next", ICON.next, next)}</span>;
+  return <span ref={row} className="around-this">{step("Previous", ICON.previous, previous)}{place && <span role="img" aria-label={`${place.number} of ${place.of}`}>{place.number}/{place.of}</span>}{step("Next", ICON.next, next)}</span>;
 }
 
 /** A quick double tap is one tap to whoever makes it, not a yes to a question they have not seen. */

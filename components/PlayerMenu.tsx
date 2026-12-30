@@ -12,8 +12,8 @@ import { Tool } from "./Tools";
  * would not fit over the picture on a phone. Pressing the button, Escape, or
  * anything else closes it, and so does the player when it hides its buttons.
  */
-export function PlayerMenu<T extends string | number>({ name, says, value, options, stays = false, shown = true, className, onChoose, onOpen, children }: {
-  name: string; says: string; value: T; options: { value: T; name: string; face: ReactNode }[];
+export function PlayerMenu<T extends string | number>({ name, keys: key, says, value, options, stays = false, shown = true, className, onChoose, onOpen, children }: {
+  name: string; keys?: string; says: string; value: T; options: { value: T; name: string; face: ReactNode }[];
   /** Whether it stays open after a choice, to try the next one. */
   stays?: boolean; shown?: boolean; className?: string;
   onChoose: (value: T) => void; onOpen?: (open: boolean) => void; children: ReactNode;
@@ -54,7 +54,7 @@ export function PlayerMenu<T extends string | number>({ name, says, value, optio
           ))}
         </span>
       )}
-      <Tool name={name} className={className} aria-label={says} aria-haspopup="menu" aria-expanded={open} onClick={() => turn(!open)}>{children}</Tool>
+      <Tool name={name} keys={key} className={className} aria-label={says} aria-haspopup="menu" aria-expanded={open} onClick={() => turn(!open)}>{children}</Tool>
     </span>
   );
 }
@@ -64,11 +64,11 @@ export function SubtitlesMenu({ shown, onChoose, onOpen }: { shown?: boolean; on
   const screen = useScreen(), subtitles = screen?.subtitles;
   if (!subtitles || (!screen.full && !subtitles.available)) return null;
   // In full screen it says why there are none.
-  if (!subtitles.available) return <Tool name="Subtitles" aria-pressed={false} onClick={() => { subtitles.toggle(); onChoose?.(); }}><SubtitlesIcon on={false} /></Tool>;
+  if (!subtitles.available) return <Tool name="Subtitles" keys="C" aria-pressed={false} onClick={() => { subtitles.toggle(); onChoose?.(); }}><SubtitlesIcon on={false} /></Tool>;
   const options = [{ value: -1, name: "Off", face: <SubtitlesIcon on={false} /> }, ...SUBTITLE_SIZES.map(({ name }, i) => ({ value: i, name, face: <span style={{ fontSize: 11 + i * 3.2 }}>A</span> }))];
   const value = subtitles.on ? subtitles.size : -1;
   return (
-    <PlayerMenu name="Subtitles" says={`Subtitles: ${options[value + 1]!.name}`} value={value} options={options} stays shown={shown} onOpen={onOpen} onChoose={(to) => { subtitles.choose(to < 0 ? null : to); onChoose?.(); }}>
+    <PlayerMenu name="Subtitles" keys="C" says={`Subtitles: ${options[value + 1]!.name}`} value={value} options={options} stays shown={shown} onOpen={onOpen} onChoose={(to) => { subtitles.choose(to < 0 ? null : to); onChoose?.(); }}>
       <SubtitlesIcon on={subtitles.on} />
     </PlayerMenu>
   );

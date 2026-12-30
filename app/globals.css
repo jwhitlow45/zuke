@@ -980,7 +980,7 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
  * on an iPhone, it fills the page instead, turned on its side while the phone is
  * upright so the video still fills the screen.
  */
-.screen { --inset-l: 0px; --inset-r: 0px; --inset-t: 0px; --inset-b: 0px; position: relative; overflow: hidden; border-radius: 18px; background: #000; transition: border-radius .18s; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.screen { outline: none; --inset-l: 0px; --inset-r: 0px; --inset-t: 0px; --inset-b: 0px; position: relative; overflow: hidden; border-radius: 18px; background: #000; transition: border-radius .18s; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .screen-video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
 /* YouTube puts an inline frame here, which would leave a strip of black under the picture for the line it sits on. */
 .screen-video > iframe { display: block; }
@@ -1114,9 +1114,8 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 .player-menu > button { display: grid; place-items: center; min-width: 42px; height: 38px; padding: 0 5px; border: 0; border-radius: 10px; background: none; color: inherit; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .player-menu > button[aria-checked="true"] { background: var(--accent); color: var(--on-accent); }
 .player:has(.player-menu) .player-middle { visibility: hidden; }
-/* Nothing may cover another site's player: beside it the choices go above the button, and on the page below it. */
-.screen-side .player-menu { position: static; flex: 0 1 auto; flex-direction: column; min-height: 0; pointer-events: auto; }
-.screen-side .player-menu > button { flex: 0 1 38px; min-height: 26px; height: auto; }
+/* Nothing may cover another site's player: in full screen the choices go beside their button, and on the page below it. */
+.screen-tools .player-menu { position: static; padding: 3px; transform-origin: 100% 50%; }
 .about .player-pick { position: relative; display: block; flex: none; }
 .about .player-menu { inset: calc(100% + 4px) -38px auto auto; z-index: 6; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); transform-origin: 70% 0; }
 .player-time { padding: 0 8px; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; text-shadow: 0 1px 2px rgb(0 0 0 / .6); }
@@ -1186,13 +1185,23 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 .screen-lookup:has(> .screen-lookup-close:focus-visible) { --close-room: 48px; }
 /*
  * YouTube's player comes with buttons of its own and must stay clear, so ours
- * go beside it. A phone held sideways is wider than the video, so there the
- * video still has the full height.
+ * go under it, into the row of the subtitles, which is always tall enough for
+ * them. The words go over them. Without that row the picture makes room for as
+ * long as they are there. See SideTools.tsx.
  */
-.screen[data-side][data-full] { --row: calc(1.5 * clamp(var(--least), var(--subtitle), 64px) + 6px + var(--inset-b)); display: grid; grid-template: "left video side lookup" minmax(0, 1fr) "under under under under" auto / minmax(0, 1fr) auto minmax(56px, 1fr) auto; }
+.screen[data-side][data-full] { --row: max(46px, 1.5 * clamp(var(--least), var(--subtitle), 64px) + 6px + var(--inset-b)); display: grid; grid-template: "left video right lookup" minmax(0, 1fr) "under under under under" auto / minmax(0, 1fr) auto minmax(0, 1fr) auto; }
 .screen[data-side][data-full] .screen-video { grid-area: video; place-self: center; width: 100%; height: auto; aspect-ratio: 16 / 9; }
-.screen-side { grid-area: side; display: flex; flex-direction: column; align-items: center; padding: 10px 0; animation: appear .2s ease-out .16s backwards; pointer-events: none; }
-.screen-side .round { color: #fff; pointer-events: auto; }
+.screen-tools { position: absolute; z-index: 2; right: calc(6px + var(--inset-r)); bottom: max(1px, var(--inset-b) - 12px); display: flex; align-items: center; height: 44px; color: #fff; opacity: 0; pointer-events: none; transition: opacity .16s; }
+.screen-tools[data-shown] { opacity: 1; pointer-events: auto; transition: opacity .2s .08s; }
+.screen-tools .round { color: #fff; }
+.screen:has(> .subtitles:not([data-note])) > .screen-tools { bottom: min(var(--row) - 45px, (var(--row) + var(--inset-b)) / 2 - 22px); }
+.screen[data-side][data-full] > .screen-video { transform-origin: 50% 0; transition: translate .2s ease, scale .2s ease; }
+.screen[data-side][data-full] > .subtitles { transition: translate .2s ease; }
+@container (orientation: landscape) {
+  .screen[data-room] > .screen-video { translate: 0 var(--up); scale: var(--shrunk); }
+  .screen[data-room] > .subtitles { translate: 0 var(--lifted); }
+}
+.screen[data-moving] > .screen-video { translate: none; scale: none; transition: none; }
 /* Over the video, they stay above it and rise clear of YouTube's own bar while that is up. */
 .screen[data-side][data-over] .subtitles { inset-inline: max(64px, (100cqw - 100cqh * 16 / 9) / 2 + 10px); }
 .screen[data-side][data-over]:not([data-low]) .subtitles { bottom: calc(66px + var(--inset-b)); }
@@ -1202,7 +1211,12 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
  * video keeps its size as they come and go.
  */
 .screen[data-side][data-full]:not([data-over]) .subtitles { grid-area: under; position: static; box-sizing: border-box; min-height: calc(3 * clamp(var(--least), var(--subtitle), 64px) + 6px + var(--inset-b)); padding: 2px calc(12px + var(--inset-r)) calc(4px + var(--inset-b)) calc(12px + var(--inset-l)); align-items: center; }
-.screen[data-side]:not([data-over]) .subtitle-back { display: none; }
+/* Solid here, for the buttons not to show between the letters. On the page there is nothing behind the words. */
+.screen[data-side][data-full]:not([data-over]) .subtitle-back { opacity: 1; }
+.screen[data-side][data-full]:not([data-over]) .subtitle-rows { padding-block: 0; }
+.screen[data-side]:not([data-full], [data-over]) .subtitle-back { display: none; }
+/* Why there are none is said beside the button for them, for a moment. */
+.screen[data-side][data-full] > .subtitles[data-note] .subtitle { font-size: clamp(13px, 2.4cqmin, 22px); }
 /* On the page, with room for two rows whatever is said, for what comes after the video to stay where it is. */
 .screen[data-side]:not([data-full]) > .subtitles { position: static; align-items: center; padding: 3px 3% 5px; }
 .screen[data-side]:not([data-full]) > .subtitles::before { content: ""; height: calc(2 * 1.4 * clamp(var(--least), var(--subtitle-on-page), 40px)); }
@@ -1211,9 +1225,11 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
   /* One line, for the video to be as large as it can. A long one gets smaller to fit, and the few that would get too small take two. */
   .screen[data-side][data-full]:not([data-over]) .subtitles { min-height: 0; height: var(--row); padding-top: 0; align-items: safe center; }
   .screen[data-side][data-full]:not([data-over]) .subtitle { font-size: clamp(min(15px, var(--least)), min(var(--subtitle), (100cqw - 28px - var(--inset-l) - var(--inset-r)) / (var(--letters, 1) + 1)), 64px); padding-block: 0; line-height: 1.25; }
-  .screen[data-side][data-full] .screen-video { --wide: 56px; --tall: 0px; width: min(100cqw - var(--wide), (100cqh - var(--tall)) * 16 / 9); }
-  .screen[data-side]:not([data-over]):has(> .subtitles) .screen-video { --tall: var(--row); }
-  .screen[data-side]:not([data-over]):has(> .screen-lookup) .screen-video { --wide: calc(56px + clamp(260px, 33cqw, 400px)); }
+  .screen[data-side][data-full]:not([data-over]) .subtitle-back { inset-block: 0; }
+  .screen[data-side][data-full] > .subtitles[data-note] { position: absolute; inset: auto calc(100px + var(--inset-r)) max(1px, var(--inset-b) - 12px); height: 44px; padding: 0; translate: none; }
+  .screen[data-side][data-full] .screen-video { --wide: 0px; --tall: 0px; width: min(100cqw - var(--wide), (100cqh - var(--tall)) * 16 / 9); }
+  .screen[data-side]:not([data-over]):has(> .subtitles:not([data-note])) .screen-video { --tall: var(--row); }
+  .screen[data-side]:not([data-over]):has(> .screen-lookup) .screen-video { --wide: clamp(260px, 33cqw, 400px); }
 }
 .screen:not([data-over]) .screen-lookup { grid-area: lookup; position: relative; inset: auto; width: clamp(260px, 33cqw, 400px); max-height: none; padding-top: calc(8px + var(--inset-t)); padding-right: calc(12px + var(--inset-r)); border-radius: 0; border-left: 1px solid var(--line); box-shadow: none; animation: panel-in .22s ease-out; }
 @keyframes panel-in { from { opacity: 0; transform: translateX(28px); } }
@@ -1224,9 +1240,8 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
  * covers neither and moves neither.
  */
 @media (orientation: portrait) {
-  .screen[data-side][data-full="screen"] { grid-template: "side" minmax(0, 1fr) "video" auto "under" auto "lookup" minmax(0, 1fr) / minmax(0, 1fr); }
-  .screen[data-side][data-full="screen"] .screen-side .player-menu { flex-direction: row; }
-  .screen[data-side][data-full="screen"] .screen-side { flex-direction: row-reverse; align-items: flex-start; padding: calc(8px + var(--inset-t)) 8px; }
+  .screen[data-side][data-full="screen"] { grid-template: "." minmax(0, 1fr) "video" auto "under" auto "lookup" minmax(0, 1fr) / minmax(0, 1fr); }
+  .screen[data-side][data-full="screen"] > .screen-tools { grid-area: lookup; place-self: start end; position: static; margin: 4px 6px 0; }
   .screen[data-full="screen"]:not([data-over]) .screen-lookup { width: auto; padding: 10px 12px calc(12px + var(--inset-b)); border: 0; border-radius: 16px 16px 0 0; animation-name: panel-up; }
 }
 /*
@@ -1250,13 +1265,13 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
   .watch:has(.screen:is([data-turns], [data-full="window"])) > section { flex: none; box-sizing: border-box; width: var(--kept-width); height: var(--kept-height); }
   .watch[data-big]:has(.screen:is([data-turns], [data-full="window"])) > section { --inside: 6px 19px 4px 23px; --border: 0; --round: 0px; }
   .screen[data-turns]:not([data-full]) {
-    --inset-b: env(safe-area-inset-bottom, 0px); --row: calc(1.5 * clamp(var(--least), var(--subtitle), 64px) + 6px + var(--inset-b));
+    --inset-b: env(safe-area-inset-bottom, 0px); --row: max(46px, 1.5 * clamp(var(--least), var(--subtitle), 64px) + 6px + var(--inset-b));
     container-type: size; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); border-radius: 0;
   }
-  .screen[data-turns]:not([data-full]) .screen-video { --wide: 56px; --tall: 0px; grid-area: 1 / 1; width: 100%; height: 100%; aspect-ratio: auto; object-fit: contain; }
-  /* Beside another site's player are the buttons, and under it the subtitles. */
-  .screen[data-side][data-turns]:not([data-full]) { grid-template-columns: minmax(0, 1fr) auto minmax(56px, 1fr); }
-  .screen[data-side][data-turns]:not([data-full]) .screen-video { grid-area: 1 / 2; place-self: center; width: min(100cqw - var(--wide), (100cqh - var(--tall)) * 16 / 9); height: auto; aspect-ratio: 16 / 9; }
+  .screen[data-turns]:not([data-full]) .screen-video { --tall: 0px; grid-area: 1 / 1; width: 100%; height: 100%; aspect-ratio: auto; object-fit: contain; }
+  /* Under another site's player are the subtitles. */
+  .screen[data-side][data-turns]:not([data-full]) { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .screen[data-side][data-turns]:not([data-full]) .screen-video { grid-area: 1 / 2; place-self: center; width: min(100cqw, (100cqh - var(--tall)) * 16 / 9); height: auto; aspect-ratio: 16 / 9; }
   .screen[data-side][data-lines][data-turns]:not([data-full]) .screen-video { --tall: var(--row); }
   .screen[data-turns]:not([data-full]) > .subtitles { display: none; }
   .screen-place:has(> .screen[data-turns]:not([data-full], [data-over]) > .subtitles) { aspect-ratio: 16 / 9; }
@@ -1271,7 +1286,7 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
   .screen[data-full="window"][data-turns] { container-type: normal; display: block; width: auto; height: auto; border-radius: 18px; }
   .watch[data-big] .screen[data-full="window"][data-turns] { border-radius: 0; }
   .screen[data-full="window"][data-turns] .screen-video { width: 100%; height: auto; aspect-ratio: 16 / 9; }
-  .screen[data-full="window"][data-turns] > :is(.subtitles, .screen-side, .screen-dismiss, .screen-lookup) { display: none; }
+  .screen[data-full="window"][data-turns] > :is(.subtitles, .screen-tools, .screen-dismiss, .screen-lookup) { display: none; }
 }
 .transcript { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .transcript-head { display: flex; align-items: center; gap: 10px; padding-left: 8px; margin-bottom: 6px; }
@@ -1302,6 +1317,10 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 /* Taller than it looks, to be easy to catch. */
 .grabber { height: 20px; touch-action: none; display: grid; place-items: center; }
 .grabber::before { content: ""; width: 40px; height: 5px; border-radius: 9px; background: var(--line-strong); }
+.keys { margin: 0; font-size: 15px; }
+.keys > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 7px 0; }
+.keys > div + div { border-top: 1px solid var(--line); }
+.keys dd { display: flex; flex: none; gap: 6px; margin: 0; }
 .sheet-title { min-height: 36px; font-size: 19px; outline: none; }
 .sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 0 16px calc(12px + var(--safe-bottom)); }
 .sheet .sheet-close { position: absolute; top: 20px; right: 16px; z-index: 2; background: var(--sunken); }
@@ -1583,7 +1602,7 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 .study-keys { display: none; }
 .study-keys dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: center; font-size: 14px; }
 .study-keys dd { color: var(--muted); }
-.study-keys kbd { display: inline-block; min-width: 26px; padding: 2px 7px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 7px; background: var(--sunken); font: inherit; font-size: 13px; text-align: center; }
+:is(.study-keys, .keys, .switch-row) kbd { display: inline-block; min-width: 26px; padding: 2px 7px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 7px; background: var(--sunken); font: inherit; font-size: 13px; text-align: center; }
 .library-links { display: flex; flex: none; gap: 16px; }
 
 @media (max-width: 819px), (max-aspect-ratio: 999/1000) {

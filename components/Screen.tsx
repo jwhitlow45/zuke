@@ -40,8 +40,10 @@ const center = (r: DOMRect) => ({ x: r.left + r.width / 2, y: r.top + r.height /
 /** Upright, a frame that fills the page lies on its side. */
 export const onItsSide = (frame: HTMLElement) => frame.matches('[data-full="window"]:not([data-turns])') && matchMedia(UPRIGHT).matches;
 const pictureIn = (frame: HTMLElement): Spot => {
-  const box = frame.querySelector<HTMLElement>(".screen-video")!;
-  return { ...center(box.getBoundingClientRect()), width: Math.min(box.offsetWidth, box.offsetHeight * SHAPE), turn: onItsSide(frame) ? 90 : 0 };
+  const box = frame.querySelector<HTMLElement>(".screen-video")!, seen = box.getBoundingClientRect(), side = onItsSide(frame);
+  // Smaller than its place in the layout while it makes room for the buttons under it.
+  const scale = (side ? seen.height : seen.width) / box.offsetWidth;
+  return { ...center(seen), width: Math.min(box.offsetWidth, box.offsetHeight * SHAPE) * scale, turn: side ? 90 : 0 };
 };
 
 /**
@@ -240,21 +242,6 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, foreign: boo
     if (fullscreenElement()) letGo();
   }, [frame, move, followTurns]);
 
-  // Zuke's own player hides the mouse along with its buttons. Beside another site's, it would stay where the button for full screen was pressed.
-  useEffect(() => {
-    const el = frame.current;
-    if (!full || !foreign || !el) return;
-    let timer: ReturnType<typeof setTimeout>;
-    const awake = () => {
-      el.toggleAttribute("data-still", false);
-      clearTimeout(timer);
-      timer = setTimeout(() => el.toggleAttribute("data-still", true), HIDE_AFTER);
-    };
-    awake();
-    const stop = onMouseMoved(el, awake);
-    return () => { stop(); clearTimeout(timer); el.toggleAttribute("data-still", false); };
-  }, [full, foreign, frame]);
-
   // Black above and below the video in the home screen app, where the page's own color would show as a strip.
   useEffect(() => {
     if (full !== "window") return;
@@ -426,14 +413,6 @@ export type ScreenState = {
 export const ScreenContext = createContext<ScreenState | null>(null);
 export const useScreen = () => useContext(ScreenContext);
 
-/** Keys typed into a field, or meant for a button that has focus, are not shortcuts. */
-export const typing = (e: KeyboardEvent) => {
-  if (e.metaKey || e.ctrlKey || e.altKey) return true;
-  const el = e.target as HTMLElement | null;
-  // A slider or a switch keeps focus after a click, and takes no letters.
-  return Boolean(el?.closest("input:not([type=range], [type=checkbox]), textarea, select, [contenteditable]"));
-};
-
 export function FullScreenIcon({ full }: { full: boolean }) {
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -458,7 +437,7 @@ export function FullScreenButton() {
   if (!screen) return null;
   const label = screen.full ? "Leave full screen" : "Full screen";
   return (
-    <Tool name={label} onClick={screen.toggle} style={{ flex: "none" }}>
+    <Tool name={label} keys="F" onClick={screen.toggle} style={{ flex: "none" }}>
       <FullScreenIcon full={Boolean(screen.full)} />
     </Tool>
   );

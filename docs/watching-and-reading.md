@@ -4,6 +4,7 @@ Videos, songs, and books open on the Library page, with words you can tap.
 
 - [The Library page](#the-library-page)
 - [Transcripts](#transcripts)
+- [Keys](#keys)
 - [Playlists and saved videos](#playlists-and-saved-videos)
 - [Lyrics](#lyrics)
 - [Books and manga](#books-and-manga)
@@ -40,7 +41,7 @@ Zuke fits the timing of the subtitles to your copy by comparing them with any ot
 
 Plex can show these subtitles too. Under Sources, **Change** on Plex, then **Test connection**, has the switch "Add subtitles to Plex", which is off at first. Zuke then adds what it found, or what you added, to the video in Plex under the name Zuke, usually within a minute, and replaces it when the timing changes. Plex keeps these subtitles in its own database, so the folder of the video stays as it is. Turned off, Zuke removes them again.
 
-The subtitles button puts the current line on the video, in one of five sizes. Under a YouTube video it has its own strip, because YouTube allows nothing over its picture. Zuke remembers the choice for full screen and for the page separately, on each device.
+The subtitles button puts the current line on the video, in one of five sizes. Under a YouTube video it has its own strip, because YouTube allows nothing over its picture. In full screen the buttons are under the video too, and go away after three seconds. Zuke remembers the choice for full screen and for the page separately, on each device.
 
 The button with two letters holds the options: text size, furigana over the kanji, highlighted words, lines that stay blurred until you tap them, whether the video pauses while a word is open, and what happens after each line. There the video can go on, pause, or repeat the line until you tap the arrow beside it. A name that is read in more than one way, such as 翔, has no furigana. Tapping it lists the readings, the most common first.
 
@@ -49,6 +50,25 @@ On a computer, drag the bar between the video and the transcript to give one of 
 For Japanese, the ring shows how many of the words said you know, in percent. Tap it for the ones you do not, the most frequent first, and mark or save them there. Zuke knows a word from Anki or Mochi once its card has 3 days between reviews, from WaniKani at Guru, from jpdb once it is known there, and from you when you tick it. Furigana can be left off the words you know.
 
 Saved words opens from the number of words at the top of the Library page. Tap a word there to find every other time it was said in what you watched, each a tap away from playing. For that, Zuke gets the transcripts of videos you watched elsewhere too, one YouTube video every few minutes so that YouTube does not turn it away. Pictures on the Library page show how much of a video you know.
+
+## Keys
+
+On a computer, a video answers these keys. **?** shows them in Zuke. They are the ones of YouTube, plus A, S, and D from Language Reactor.
+
+| Key | |
+| --- | --- |
+| Space, K | Play or pause |
+| Left, Right | 5 seconds back or ahead |
+| J, L | 10 seconds back or ahead |
+| A, S, D | The line before, the same line again, the next line |
+| 0 to 9 | 0% to 90% of the video |
+| `<`, `>` | Slower or faster |
+| M | Sound on or off |
+| C | Subtitles on or off |
+| F | Full screen |
+| Shift P, Shift N | The video before or after it in a playlist |
+
+A click in YouTube's player takes the keyboard for a moment, and then Zuke has it again.
 
 ## Playlists and saved videos
 

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, 
 import { lettersIn, spreadsOf, type BookLine, type Pictures } from "@/lib/bookText";
 import { BookPicture } from "./BookPicture";
 import { coveredBySheet } from "./Lookup";
-import { typing } from "./Screen";
+import { typing } from "./playerKeys";
 import type { OnScreen } from "./useReading";
 
 /** A manga, one page at a time or two where they fit side by side. A tap near an edge turns the page, and so does a swipe. */

@@ -1,0 +1,42 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+
+/** The keys of a video, the same for every player. They are the ones YouTube has, since those are what people know. */
+
+/** Keys typed into a field, or meant for a button that has focus, are not shortcuts. */
+export const typing = (e: KeyboardEvent) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return true;
+  const el = e.target as HTMLElement | null;
+  // A slider or a switch keeps focus after a click, and takes no letters.
+  return Boolean(el?.closest("input:not([type=range], [type=checkbox]), textarea, select, [contenteditable]"));
+};
+
+export const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5];
+/** One step slower or faster. A speed that is not one of these, which YouTube has more of, counts as the normal one. */
+export const nextSpeed = (rate: number, by: 1 | -1) => {
+  const at = SPEEDS.indexOf(rate);
+  return SPEEDS[Math.min(Math.max(0, (at < 0 ? SPEEDS.indexOf(1) : at) + by), SPEEDS.length - 1)]!;
+};
+
+/** What answers a key by itself while it has the focus, and would answer twice. */
+const PRESSED_BY_SPACE = "button, a, summary, [role=button], [role=switch], [role=menuitemradio]";
+
+export function usePlayerKeys(on: boolean, does: { toggle: () => void; skip: (seconds: number) => void; to: (share: number) => void; mute: () => void; speed: (by: 1 | -1) => void }) {
+  const now = useRef(does);
+  now.current = does;
+  useEffect(() => {
+    if (!on) return;
+    const key = (e: KeyboardEvent) => {
+      const at = e.target as Element, k = e.key.toLowerCase();
+      if (typing(e) || at.closest("dialog") || (k === " " && at.closest(PRESSED_BY_SPACE))) return;
+      const { toggle, skip, to, mute, speed } = now.current;
+      const action = /^\d$/.test(k) ? () => to(Number(k) / 10) : { " ": toggle, k: toggle, arrowleft: () => skip(-5), arrowright: () => skip(5), j: () => skip(-10), l: () => skip(10), m: mute, "<": () => speed(-1), ">": () => speed(1) }[k];
+      if (!action) return;
+      e.preventDefault();
+      action();
+    };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [on]);
+}

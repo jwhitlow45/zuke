@@ -12,9 +12,10 @@ import { LyricsOptions } from "../LyricsOptions";
 import { MissingLyrics, type Changed } from "../PasteLyrics";
 import { Reader } from "../Reader";
 import { SaveVideo } from "../SaveTool";
+import { nextSpeed, usePlayerKeys } from "../playerKeys";
 import { SubtitlesMenu } from "../PlayerMenu";
 import { FullScreenButton } from "../Screen";
-import { useTurn, useWhere } from "../Stage";
+import { useShown, useTurn, useWhere } from "../Stage";
 import { useShift } from "../Timing";
 import { useTicking } from "../ticking";
 import { Steps } from "../Tools";
@@ -26,7 +27,7 @@ import { note, noteLeaving } from "../leaving";
 import type { InPlaylist } from "./Playing";
 
 /** The part of YouTube's player API used here. The player exists before the rest of its methods do. */
-type Player = { destroy(): void } & Partial<{ getCurrentTime(): number; getDuration(): number; getPlayerState(): number; seekTo(seconds: number, allowAhead: boolean): void; playVideo(): void; pauseVideo(): void; isMuted(): boolean; mute(): void; unMute(): void; getPlaybackRate(): number; loadVideoById(video: { videoId: string; startSeconds: number }): void; cueVideoById(video: { videoId: string; startSeconds: number }): void }>;
+type Player = { destroy(): void } & Partial<{ getCurrentTime(): number; getDuration(): number; getPlayerState(): number; seekTo(seconds: number, allowAhead: boolean): void; playVideo(): void; pauseVideo(): void; isMuted(): boolean; mute(): void; unMute(): void; getPlaybackRate(): number; setPlaybackRate(rate: number): void; loadVideoById(video: { videoId: string; startSeconds: number }): void; cueVideoById(video: { videoId: string; startSeconds: number }): void }>;
 type YouTubeApi = { Player: new (element: HTMLElement, options: object) => Player };
 declare global {
   interface Window {
@@ -220,6 +221,14 @@ export function Watch({ video, startAt, background, inPlaylist }: { video: Playa
   }, [background, ready, playing, times, videoId, language]);
   const open = useWhere() !== "away";
   useNowPlaying(open && (ready || (has.current && isPhone())), { title, artist: channel, picture: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` }, { play: controls.play, pause: controls.pause, to: controls.go, time: controls.time });
+
+  usePlayerKeys(useShown(), {
+    toggle: () => { if (controls.wanted()) controls.pause(); else controls.play(); },
+    skip: (by) => controls.go(Math.max(0, place() + by)),
+    to: (share) => controls.go(share * (player.current?.getDuration?.() || video.seconds)),
+    mute: () => { if (player.current?.isMuted?.()) player.current.unMute?.(); else player.current?.mute?.(); },
+    speed: (by) => player.current?.setPlaybackRate?.(nextSpeed(player.current.getPlaybackRate?.() ?? 1, by)),
+  });
 
   const nearsEnd = useTicking(position, (now) => video.seconds > AHEAD && now > video.seconds - AHEAD);
   const ending = playing && next !== undefined && nearsEnd;
