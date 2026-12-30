@@ -105,3 +105,38 @@ export function land(href: string): void {
   landing = null;
   window.scrollTo({ top: y, behavior: "instant" });
 }
+
+/** How far down each page was once it was left, for as long as Zuke stays open. */
+const lefts = new Map<string, number>();
+export const leaveAt = (href: string, y: number): void => void lefts.set(href, y);
+
+/** With all of it, such as which video or deck is open. */
+export const wholeAddress = (path: string, params: URLSearchParams) => `${path}?${params}`;
+export const isOpen = (whole: string) => wholeAddress(location.pathname, new URLSearchParams(location.search)) === whole;
+
+/** `end` is how far down the page goes that somebody goes back from, until the one they go to is there. */
+export const goingBack = { from: "", end: null as number | null };
+// Next can draw the page as soon as it hears of this, and what listens first hears first. So it is not left to an effect.
+if (typeof window !== "undefined") window.addEventListener("popstate", () => { if (!isOpen(goingBack.from)) goingBack.end = document.documentElement.scrollHeight - window.innerHeight; });
+
+/** Longer than a page takes to be drawn that is only another address of the same one, or that asks for its list first. */
+const DRAWN_MS = 3000;
+/**
+ * For a page the browser went back to. The browser scrolls while the page before is still shown,
+ * and gets no further than that one goes. `end` is how far that was. Goes on until the page is
+ * long enough or somebody does something. Returns what ends it early.
+ */
+export function landBack(href: string, end: number): () => void {
+  const y = lefts.get(href) ?? 0, over = new AbortController(), stop = () => over.abort();
+  if (y <= end || window.scrollY < end - 1) return stop;
+  const go = () => {
+    window.scrollTo({ top: y, behavior: "instant" });
+    if (window.scrollY >= y - 1) stop();
+  };
+  const grows = new ResizeObserver(go), timer = setTimeout(stop, DRAWN_MS);
+  over.signal.addEventListener("abort", () => { grows.disconnect(); clearTimeout(timer); });
+  for (const act of ["pointerdown", "wheel", "keydown"]) window.addEventListener(act, stop, { capture: true, passive: true, signal: over.signal });
+  grows.observe(document.body);
+  go();
+  return stop;
+}

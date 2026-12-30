@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addressOf, isFresh, tabOf, tabOfAddress } from "../components/tabs.ts";
+import { addressOf, isFresh, landBack, leaveAt, tabOf, tabOfAddress } from "../components/tabs.ts";
 
 const at = (address: string) => { const u = new URL(address, "http://zuke"); return [u.pathname, u.searchParams] as const; };
 
@@ -34,4 +34,26 @@ test("what was left long ago is a fresh start", () => {
   assert.ok(isFresh(left, now));
   assert.ok(!isFresh({ ...left, at: now - 7 * 3600_000 }, now));
   assert.ok(!isFresh(null, now));
+});
+
+test("going back over a page that is shorter ends up where the longer one was left", () => {
+  let scrollY = 0, room = Infinity, grown = () => {};
+  const window = Object.assign(new EventTarget(), { scrollTo: ({ top }: { top: number }) => { scrollY = Math.min(top, room); } });
+  Object.defineProperty(window, "scrollY", { get: () => scrollY });
+  class ResizeObserver { observe() {} disconnect() { grown = () => {}; } constructor(then: () => void) { grown = then; } }
+  Object.assign(globalThis, { window, document: {}, ResizeObserver });
+  const back = (to: string, end: number, scrolled: number) => { scrollY = scrolled; landBack(to, end); return scrollY; };
+  leaveAt("/history", 900);
+  assert.deepEqual([back("/history", 0, 0), back("/history", 211, 211)], [900, 900]);
+  // As far as the browser meant to go, from a place in it that was open more than once.
+  assert.equal(back("/history", 1000, 300), 300);
+  assert.equal(back("/settings", 0, 0), 0);
+  const grow = (to: number) => { room = to; grown(); return scrollY; };
+  room = 0;
+  assert.deepEqual([back("/history", 0, 0), grow(400), grow(2000)], [0, 400, 900], "drawn a moment after its address");
+  room = 0;
+  back("/history", 0, 0);
+  window.dispatchEvent(new Event("pointerdown"));
+  assert.equal(grow(2000), 0, "somebody moved it before it was drawn");
+  for (const name of ["window", "document", "ResizeObserver"]) Reflect.deleteProperty(globalThis, name);
 });

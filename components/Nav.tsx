@@ -15,7 +15,7 @@ import { Filling, Logo, useVessel } from "./Lively";
 import { openDeck, openVideo, placesOf } from "./places";
 import { PAGE_ICON, TAB_BODY, TAB_ICON } from "./tabIcon";
 import { TabMenu, useHold } from "./TabMenu";
-import { addressOf, KEPT, keepTab, land, leftAt, returnTo, startOver, tabOf, tabOfAddress, type Left, type Tab } from "./tabs";
+import { addressOf, goingBack, isOpen, KEPT, keepTab, land, landBack, leaveAt, leftAt, returnTo, startOver, tabOf, tabOfAddress, wholeAddress, type Left, type Tab } from "./tabs";
 import { useAway } from "./useAway";
 import { useWaiting } from "./waiting";
 
@@ -73,31 +73,32 @@ export function Nav({ first, account }: { first: Counts; account: string }) {
   useTabsAhead(inMenu);
   /** The bar can have less tabs than the menu of a wide screen, and then another one is open on the same page. */
   const sections = { bar: tabOf(pathname, params, inBar), menu: tabOf(pathname, params, inMenu.map((id) => PAGE_OF[id])) };
-  const address = addressOf(pathname, params);
+  const address = addressOf(pathname, params), here = wholeAddress(pathname, params);
   // Before the effects of a video opening on this page, which look up where it was left.
   useLayoutEffect(() => placesOf(account), [account]);
   // How far down the page is, read as it moves: once it is left, what is there belongs to the next one.
   const y = useRef(0);
   useLayoutEffect(() => {
+    const arrived = goingBack.end === null ? null : landBack(here, goingBack.end);
+    goingBack.from = here;
+    y.current = window.scrollY;
+    // The address is the next one's before this hears of it, and what scrolls then is no longer this page.
+    const move = () => { if (isOpen(here)) y.current = window.scrollY; };
+    window.addEventListener("scroll", move, { passive: true });
+    return () => { arrived?.(); leaveAt(here, y.current); window.removeEventListener("scroll", move); };
+  }, [here]);
+  useLayoutEffect(() => {
     land(address);
     y.current = window.scrollY;
     const keep = () => keepTab(account, matchMedia(WIDE).matches ? sections.menu : sections.bar, address, y.current);
-    const move = () => { y.current = window.scrollY; };
     keep();
-    window.addEventListener("scroll", move, { passive: true });
     window.addEventListener("pagehide", keep);
-    return () => { keep(); window.removeEventListener("scroll", move); window.removeEventListener("pagehide", keep); };
+    return () => { keep(); window.removeEventListener("pagehide", keep); };
   }, [account, sections.bar, sections.menu, address]);
   // A page that somebody goes back to is there at once, as Next kept it, but what is on it may have changed since.
-  const reopened = useRef(false);
-  useEffect(() => {
-    const note = () => { reopened.current = true; };
-    window.addEventListener("popstate", note);
-    return () => window.removeEventListener("popstate", note);
-  }, []);
   useLayoutEffect(() => {
-    if (reopened.current) router.refresh();
-    reopened.current = false;
+    if (goingBack.end !== null) router.refresh();
+    goingBack.end = null;
   }, [pathname, params, router]);
   // A tab goes back to where it was left, Library to the video that was open, and Cards to the deck. Tapped again from there, it goes to its first page.
   const [opened, setOpened] = useState<Partial<Record<Tab, string | null>>>({});
