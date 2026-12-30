@@ -8,7 +8,7 @@ import { Icon, ICON } from "../Icon";
 import { barLook, barStyle, TabFace, tabLook, useTabIcons } from "../Nav";
 import { Reorder } from "../Reorder";
 import { useBar, useSwaps } from "../TabBar";
-import { Card, Notice } from "../ui";
+import { Card, Unsaved } from "../ui";
 import { useSaver } from "../useSaver";
 import { countAgain, useToday } from "../waiting";
 
@@ -56,6 +56,7 @@ export function StartAndBar() {
   const sample = useRef<HTMLUListElement>(null), placed = useRef(false);
   useSwaps(sample, bar.order, placed);
   return (
+    <>
     <div className="settings-stack">
       <Card>
         <h2 className="named">Opens with</h2>
@@ -119,7 +120,8 @@ export function StartAndBar() {
           <input type="range" min={0} max={100} step={5} value={bar.clear} aria-valuetext={`${bar.clear}%`} onChange={(e) => change({ clear: Number(e.target.value) })} />
         </label>
       </Card>
-      {error && <Notice tone="error">{error}</Notice>}
     </div>
+    <Unsaved>{error}</Unsaved>
+    </>
   );
 }

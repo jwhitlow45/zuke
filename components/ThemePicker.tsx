@@ -8,7 +8,7 @@ import { vesselInfo } from "@/lib/vessels";
 import { Segmented } from "./Choice";
 import { HomeScreenNote } from "./HomeScreenNote";
 import { choose, sendChosen, useLook } from "./look";
-import { Card, Notice } from "./ui";
+import { Card, Unsaved } from "./ui";
 import { Unfold } from "./Unfold";
 import { useSaver } from "./useSaver";
 
@@ -51,6 +51,7 @@ export function ThemePicker({ vessel, first }: { vessel: string; first: SharedLo
     </label>
   );
   return (
+    <>
     <div className="settings-stack">
       <Card style={{ padding: "6px 16px" }}>
         <label className="switch-row">
@@ -70,7 +71,8 @@ export function ThemePicker({ vessel, first }: { vessel: string; first: SharedLo
         <div className="themes" role="radiogroup" aria-label="Graph colors">{GRAPH_IDS.map((id) => choice("graph", id, chosen.graph_colors === id, { graph_colors: id }, graphName(id), BARS))}</div>
       </Card>
       {saved && recolored && <HomeScreenNote />}
-      {error && <Notice tone="error">{error}</Notice>}
     </div>
+    <Unsaved>{error}</Unsaved>
+    </>
   );
 }

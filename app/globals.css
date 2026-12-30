@@ -198,6 +198,8 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .back { flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin-left: -10px; color: var(--text); border-radius: 999px; }
 
 .settings-stack { display: grid; gap: 14px; }
+.unsaved { position: sticky; z-index: 2; bottom: calc(var(--bar-top) + 10px); margin-top: 14px; border-radius: 12px; box-shadow: 0 0 0 1px var(--line-strong), 0 6px 22px rgb(0 0 0 / .16); }
+@media (min-width: 820px) { .unsaved { bottom: 16px; } }
 .settings-group { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
 .settings-group > li + li { border-top: 1px solid var(--line); }
 .setting { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 14px 6px 16px; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; text-decoration: none; }

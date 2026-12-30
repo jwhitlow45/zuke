@@ -20,7 +20,7 @@ import { say } from "../say";
 import { TimezoneSelect, zoneLabel } from "../TimezoneSelect";
 import { Segmented } from "../Choice";
 import { Action, Actions, CopyButton, Pick, RemoveTool } from "../Tools";
-import { Card, Empty, Facts, Field, Notice, RowMark } from "../ui";
+import { Card, Empty, Facts, Field, Notice, RowMark, Unsaved } from "../ui";
 import { Quiet } from "../Lively";
 import { clearStage } from "../Stage";
 import { ssoNotice } from "../ssoNotice";
@@ -144,8 +144,8 @@ export function Counting({ choices, show, english }: { choices: Choice[]; show: 
   );
   if (list.length === 0) return <Card><Quiet>Nothing logged yet. Sources show up here once they log{"\u00a0"}something.</Quiet></Card>;
   return (
+    <>
     <div className="columns">
-      {error && <Notice tone="error">{error}</Notice>}
       <Card style={{ padding: "6px 16px" }}>
         <ul className="switches">
           {[...Map.groupBy(list, (c) => c.place)].map(([place, ways]) => (
@@ -174,6 +174,8 @@ export function Counting({ choices, show, english }: { choices: Choice[]; show: 
         </Unfold>
       </Card>
     </div>
+    <Unsaved>{error}</Unsaved>
+    </>
   );
 }
 
@@ -188,6 +190,7 @@ export function Time({ user, timezones }: { user: User; timezones: string[] }) {
     send({ timezone: zone, day_start_hour: start });
   };
   return (
+    <>
     <Card style={{ paddingBlock: 4 }}>
       <Pick label="Time zone" value={zoneLabel(timezone)}><TimezoneSelect className="" zones={timezones} value={timezone} onChange={(zone) => save(zone, hour)} /></Pick>
       <div style={{ borderTop: `1px solid ${C.line}`, paddingBottom: 12 }}>
@@ -198,8 +201,9 @@ export function Time({ user, timezones }: { user: User; timezones: string[] }) {
         </Pick>
         {hour > 0 && <p id="day-start" style={{ fontSize: 13, color: C.muted, textWrap: "pretty" }}>Time before {startOf(hour)} counts for the day{"\u00a0"}before.</p>}
       </div>
-      {error && <Notice tone="error">{error}</Notice>}
     </Card>
+    <Unsaved>{error}</Unsaved>
+    </>
   );
 }
 
@@ -211,6 +215,7 @@ export function Today({ user }: { user: User }) {
   const [recaps, setRecaps] = useState(user.recaps);
   const { save, error } = useSaver((body: { today_range?: Range; recaps?: boolean }) => api("settings", { body }));
   return (
+    <>
     <div className="settings-stack">
       <Card>
         <Named name="Today opens with"><Segmented fill label="Range Today opens with" value={range} onChange={(r) => { setRange(r); save({ today_range: r }); }} options={RANGES.map((r) => ({ value: r, label: RANGE_LABELS[r] }))} /></Named>
@@ -221,8 +226,9 @@ export function Today({ user }: { user: User }) {
           <input type="checkbox" role="switch" className="switch" checked={recaps} onChange={(e) => { setRecaps(e.target.checked); save({ recaps: e.target.checked }); }} />
         </label>
       </Card>
-      {error && <Notice tone="error">{error}</Notice>}
     </div>
+    <Unsaved>{error}</Unsaved>
+    </>
   );
 }
 
@@ -473,13 +479,13 @@ export function Rules({ rules, subtitles, languages, asks }: { rules: Rule[]; su
   const { save, error } = useSaver((body: { ask_subtitles: boolean }) => api("settings", { body }));
   const rule = new Map(rules.map((r) => [r.id, r])), subtitle = new Map(subtitles.map((r) => [r.id, r.language]));
   return (
+    <>
     <div className="columns">
       <Card style={{ padding: "6px 16px" }}>
         <label className="switch-row">
           <span>Ask about unknown{"\u00a0"}subtitles<span className="switch-note">Questions show up in{"\u00a0"}Review</span></span>
           <input type="checkbox" role="switch" className="switch" checked={asking} onChange={(e) => { setAsking(e.target.checked); save({ ask_subtitles: e.target.checked }); }} />
         </label>
-        {error && <Notice tone="error">{error}</Notice>}
       </Card>
       {rules.length + subtitles.length === 0 && <Card><Empty>None yet. Answers from Review show up{"\u00a0"}here.</Empty></Card>}
       {rules.length > 0 && (
@@ -499,6 +505,8 @@ export function Rules({ rules, subtitles, languages, asks }: { rules: Rule[]; su
           options={(id) => [...new Set(["none", ...languages, "en", subtitle.get(id)!])].map((l) => <option key={l} value={l}>{l === "none" ? "None" : languageName(l)}</option>)} />
       )}
     </div>
+    <Unsaved>{error}</Unsaved>
+    </>
   );
 }
 

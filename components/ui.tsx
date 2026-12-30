@@ -89,6 +89,9 @@ export function Notice({ tone = "info", children }: { tone?: "info" | "error" | 
   return tone === "error" ? <p role="alert" style={look}>{children}</p> : <Aloud className={tone === "good" ? "pop-in" : undefined} style={look}>{children}</Aloud>;
 }
 
+/** Goes after everything that saves itself on a page, outside of any grid. It stays in sight there, however far down the page ends. */
+export const Unsaved = ({ children }: { children: string | null }) => children && <div className="unsaved"><Notice tone="error">{children}</Notice></div>;
+
 /** How a word is read. Where there is more than one way, a line only breaks between them. */
 export function Readings({ of }: { of: string }) {
   return of.split("、").map((one, i, all) => <span key={one}>{one}{i < all.length - 1 && "、"}</span>);
