@@ -614,12 +614,14 @@ nav.tabbar[data-mark="line"][data-labels="one"] .tab[data-on] .tab-name { color:
 }
 .update > strong, .update > svg { flex: none; color: var(--accent); }
 .update:disabled { opacity: 1; }
-.update:disabled > svg { animation: turn .8s linear infinite; }
+.update:is(:disabled, [data-unreached]) > svg { animation: turn .8s linear infinite; }
+/* The first miss is often only a phone waking up. */
+.update[data-unreached] { animation-delay: .8s; animation-fill-mode: backwards; }
 @keyframes update-in { from { opacity: 0; transform: translateY(24px) scale(.9); } }
 @keyframes turn { to { transform: rotate(1turn); } }
 div:has(> .update) ~ main { padding-bottom: 56px; }
-/* Not over what is being watched or read. Leaving either brings the new version anyway. */
-div:has(~ .beneath) > .update, .shell:has(.book) .update { display: none; }
+/* Not over what is being watched or read, unless somebody waits to leave it. Leaving either brings the new version anyway. */
+:is(div:has(~ .beneath) > .update, .shell:has(.book) .update):not(.tabbar[data-moving] ~ div > [data-unreached]) { display: none; }
 .columns { display: grid; gap: 12px; }
 /* Fades out toward whichever side has more, since the scrollbar is hidden. Without anything to scroll, the timeline never runs and nothing fades. */
 @property --fade-left { syntax: "<length>"; inherits: false; initial-value: 0px; }
@@ -1755,6 +1757,8 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
   .tabbar[data-kind].sample { max-width: 400px; }
   .on-the-way { bottom: 0; }
   .update, html:has(.screen[data-corner]) .update { bottom: 20px; left: 32px; translate: none; }
+  /* Beside the logo, since the picture can be as wide as the window. Without a place of its own it stands where the page goes on, right under both. */
+  div:has(~ .beneath) > .update[data-unreached] { position: absolute; inset: auto; margin: -68px 0 0 96px; }
   .columns.two, .columns.lead, .recap { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .recap { column-gap: 44px; }
   /* A mouse has no easy way to scroll sideways, and there is room to show everything. */

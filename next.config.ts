@@ -27,6 +27,8 @@ const policy = [
 const config: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  // A page that cannot be fetched waits until it can. Otherwise the whole page is loaded again, which ends a video and gets no further.
+  experimental: { useOffline: true },
   // kuromoji reads its dictionary from files at run time, which tracing imports cannot find.
   serverExternalPackages: ["kuromoji"],
   outputFileTracingIncludes: { "/api/[[...route]]": ["./node_modules/kuromoji/dict/*.dat.gz"] },

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useOffline } from "next/offline";
 import { useEffect, useId, useLayoutEffect, useMemo, useOptimistic, useRef, useState, useTransition, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { isOn, PAGE_OF, placeOf, TAB_NAMES, tabsIn, type Bar, type TabId } from "@/lib/bar";
 import type { Counts } from "@/lib/menu";
@@ -117,7 +118,7 @@ export function Nav({ first, account }: { first: Counts; account: string }) {
     queueMicrotask(() => startOver(account, tab));
   }, [account, params]);
   // The mark goes to a tab as it is tapped, ahead of its page.
-  const [moving, startMoving] = useTransition();
+  const [moving, startMoving] = useTransition(), unreached = useOffline();
   const [ahead, setAhead] = useOptimistic<Tab | undefined>(undefined);
   const go = (to: string, tab: Tab | undefined, scroll = true) => startMoving(() => {
     setAhead(tab);
@@ -178,7 +179,7 @@ export function Nav({ first, account }: { first: Counts; account: string }) {
         ))}
       </nav>
       {held && <TabMenu key={held.id} held={held} bar={bar} review={reviewCount} onGo={(to) => go(to, tabOfAddress(to, inBar))} onClose={close} onBeside={beside} />}
-      {moving && <div className="on-the-way"><Filling size={64} /></div>}
+      {moving && !unreached && <div className="on-the-way"><Filling size={64} /></div>}
     </>
   );
 }
