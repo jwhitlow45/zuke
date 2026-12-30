@@ -1,6 +1,5 @@
 "use client";
 
-import Form from "next/form";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { memo, useEffect, useRef, useState, useTransition } from "react";
@@ -24,6 +23,7 @@ import { Icon, ICON } from "../Icon";
 import { KindIcon, KindTiles } from "../KindIcon";
 import { Quiet } from "../Lively";
 import { say } from "../say";
+import { SearchField } from "../SearchField";
 import { Action, Actions, OpenRow, Pick, RemoveTool, Tool } from "../Tools";
 import { Card, Notice } from "../ui";
 import { Unfold } from "../Unfold";
@@ -167,21 +167,12 @@ export function History({ entries, languages, places, timezone, filter, totals, 
   const kept = [...new URLSearchParams(historyHref({ ...filter, q: undefined }).split("?")[1])];
   return (
     <>
-      {/* Without loading the site again, which would stop a video playing in the corner. */}
-      <Form action="/history" onSubmit={() => { if (matchMedia("(pointer: coarse)").matches) (document.activeElement as HTMLElement | null)?.blur(); }} style={{ display: "flex", gap: 8, marginBottom: parts.length ? 8 : 12 }}>
-        {/* The button sits inside the field, so the filters fit beside it on a narrow phone without cutting off the hint. */}
-        <div className="search-field">
-          <input key={filter.q ?? ""} className="field" type="search" name="q" defaultValue={filter.q} placeholder="Search titles and series" aria-label="Search titles and series" />
-          <button className="round" aria-label="Search">
-            <Icon d={ICON.search} size={20} />
-          </button>
-        </div>
-        {kept.map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
+      <SearchField action="/history" hint="Search titles and series" value={filter.q} kept={kept} style={{ marginBottom: parts.length ? 8 : 12 }}>
         <button type="button" className="button icon-button" data-on={parts.length > 0 || undefined} aria-haspopup="dialog" aria-label={parts.length ? `Filters, ${parts.length} on` : "Filters"} onClick={() => setChoosing(true)}>
           <Icon d={ICON.filter} size={20} />
           {parts.length > 0 && <span key={parts.length} className="pop-in" aria-hidden>{parts.length}</span>}
         </button>
-      </Form>
+      </SearchField>
       {parts.length > 0 && (
         <div className="scroll-x chips" role="group" style={{ gap: 6, marginBottom: 3 }} aria-label="Filters on">
           {parts.map((p) => (
