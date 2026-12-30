@@ -38,8 +38,11 @@ function wear(next: Shared) {
   else change();
 }
 
-/** What the server drew the page in. */
-export const startIn = (look: Shared) => { worn = look; };
+/**
+ * What the server drew the page in. After signing in again the page can still show something
+ * else, which was chosen here and never saved. That stays known, so that catching up sees it.
+ */
+export const startIn = (look: Shared) => { worn ??= look; };
 
 /** `first` is what the server drew this page in. */
 export const useLook = (first: Shared) => useSyncExternalStore(subscribe, () => worn ?? first, () => first);
