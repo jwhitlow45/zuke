@@ -572,7 +572,7 @@ function PlaceCard({ place, id, hrefFor }: { place: PlaceTotals; id: string; hre
                 <>
                   <span aria-hidden style={{ width: 8, height: 8, borderRadius: 3, background: colorOf(w) }} />
                   <span style={{ flex: 1 }}>{WAYS[w.way].label}</span>
-                  <span style={{ fontVariantNumeric: "tabular-nums", ...(w.seconds ? { fontWeight: 600 } : { color: C.muted }) }}>{duration(wholeOf(w))}</span>
+                  <span style={{ fontVariantNumeric: "tabular-nums", ...(w.seconds ? { fontWeight: 600 } : { color: C.muted }) }}>{duration(w.seconds || w.uncounted)}</span>
                   {!w.seconds && <span style={{ color: C.muted }}>not{"\u00a0"}counted</span>}
                 </>
               );
