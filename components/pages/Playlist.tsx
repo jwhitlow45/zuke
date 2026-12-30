@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ListVideo } from "@/lib/blocks";
 import { duration, plural } from "@/lib/format";
 import type { OpenPlaylist, Part } from "@/lib/playlists";
@@ -80,24 +80,27 @@ function BlockRow({ part, videos, at, ...same }: { part: Part; videos: ListVideo
 /** Its name, its order, and what goes out of it. */
 function Edit({ list, onChange, onError }: { list: OpenPlaylist; onChange: (list: OpenPlaylist) => void; onError: (text: string | null) => void }) {
   const router = useRouter(), inTurn = useInTurn();
-  const send = (work: () => Promise<unknown>) => { onError(null); return inTurn(work).catch((err: Error) => onError(err.message)); };
+  /** As the server has it, to go back to when a change does not get there. */
+  const sure = useRef(list);
+  const send = (work: () => Promise<unknown>) => { onError(null); return inTurn(work).catch((err: Error) => { onError(err.message); onChange(sure.current); }); };
+  const change = (next: OpenPlaylist, work: () => Promise<unknown>) => { onChange(next); void send(() => work().then(() => { sure.current = next; })); };
   return (
     <Card>
       <div style={{ display: "flex", alignItems: "center", gap: 4, marginRight: -10 }}>
-        <NameField label="Playlist name" max={100} name={list.title} onName={(name) => { onChange({ ...list, title: name }); void send(() => api(`playlists/${list.id}`, { method: "PATCH", body: { name } })); }} />
+        <NameField label="Playlist name" max={100} name={list.title} onName={(name) => change({ ...list, title: name }, () => api(`playlists/${list.id}`, { method: "PATCH", body: { name } }))} />
         <RemoveTool verb="Delete" of={list.title} onRemove={() => void send(() => api(`playlists/${list.id}`, { method: "DELETE" }).then(() => { say("Deleted"); router.replace("/watch"); router.refresh(); }))} />
       </div>
       {list.parts.length > 0 && (
         <Reorder
           items={list.parts} idOf={(p) => p.item} nameOf={(p) => p.title} className="rows sorted"
-          onOrder={(parts) => { onChange({ ...list, parts }); void send(() => api(`playlists/${list.id}`, { method: "PATCH", body: { items: parts.map((p) => p.item) } })); }}
+          onOrder={(parts) => change({ ...list, parts }, () => api(`playlists/${list.id}`, { method: "PATCH", body: { items: parts.map((p) => p.item) } }))}
         >
           {(part, handle) => (
             <div className="sorted-row">
               {handle}
               <Small of={part.videos ? part.videos[0]?.item : part.item} />
               <span className="facts"><span className="clamp">{part.title}</span><small className="one-line">{part.videos ? plural(part.videos.length, "video") : part.by}</small></span>
-              <RemoveTool of={part.title} onRemove={() => { onChange({ ...list, parts: list.parts.filter((p) => p !== part) }); say("Removed"); void send(() => api(`playlists/${list.id}/${encodeURIComponent(part.item)}`, { method: "DELETE" })); }} />
+              <RemoveTool of={part.title} onRemove={() => { change({ ...list, parts: list.parts.filter((p) => p !== part) }, () => api(`playlists/${list.id}/${encodeURIComponent(part.item)}`, { method: "DELETE" })); say("Removed"); }} />
             </div>
           )}
         </Reorder>
