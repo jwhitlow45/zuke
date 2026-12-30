@@ -1,6 +1,6 @@
 import { normalizeLanguage } from "./languages";
 import { requestBytes } from "./net";
-import { forgetVideoInfo, videoInfo, type SoundFormat } from "./youtube";
+import { forgetVideoInfo, refusedJustNow, videoInfo, type SoundFormat } from "./youtube";
 import { ask, forget } from "./youtubeAnswers";
 import { VIDEO_ID } from "./youtubeIds";
 
@@ -114,20 +114,13 @@ async function turn(): Promise<void> {
 
 const refused = () => { pace.next = Math.max(pace.next, Date.now() + Math.min(HOUR_MS, 30_000 * 2 ** pace.refusals++)); };
 
-/** YouTube often refuses one question and answers the same one a moment later. */
-export async function askedTwice<T>(ask: () => Promise<T>, pause = 4_000): Promise<T> {
-  try {
-    return await ask();
-  } catch {
-    await sleep(pause);
-    return ask();
-  }
-}
-
 async function find(videoId: string, language: string): Promise<Found | null> {
+  // Not a new refusal, which would hold up the sound of the next video as well.
+  const refusal = refusedJustNow(videoId);
+  if (refusal) throw refusal;
   await turn();
   try {
-    const format = chooseSound((await askedTwice(() => videoInfo(videoId))).formats ?? [], language);
+    const format = chooseSound((await videoInfo(videoId)).formats ?? [], language);
     if (!format) return null;
     // YouTube refuses a new address for its first few seconds.
     const early = (format.available_at ?? 0) * 1000 - Date.now();

@@ -54,8 +54,8 @@ const UNSTARTED = -1, ENDED = 0, PLAYING = 1, PAUSED = 2, BUFFERING = 3, CUED = 
 
 /** How long a video is open before its sound is looked up, so that skipping through several asks YouTube for none of them. Finding it can take ten seconds more, and the phone may be locked right after the video starts. */
 const SETTLED_MS = 2_000;
-/** Twice as long after each refusal, since YouTube refuses more the more it is asked. */
-const ASK_AGAIN_MS = 60_000, ASK_AT_MOST = 6;
+/** Three times as long after each refusal, since YouTube refuses more the more it is asked. */
+const ASK_AGAIN_MS = 4 * 60_000, ASK_AT_MOST = 4;
 
 /**
  * After a phone showed something else for a while, YouTube's player can say
@@ -86,8 +86,23 @@ export function findSound(video: string, language: string): Promise<boolean> {
 }
 export const soundOf = (video: string, language: string, from: number) => `/api/youtube/${video}/sound.m3u8?${new URLSearchParams({ language, from: String(from) })}`;
 
+/** The video with all there is to know about it, as soon as the server has asked. */
+function useDetails(video: Playable): Playable {
+  const [details, setDetails] = useState<Playable | null>(null);
+  useEffect(() => {
+    if (!video.guessed) return;
+    let gone = false;
+    // Without an answer its name has to do.
+    const settle = (found: Playable | null) => { if (!gone) setDetails(found ?? { ...video, guessed: false }); };
+    api<{ video: Playable | null }>(`youtube/${video.id}/about`).then((r) => settle(r.video), () => settle(null));
+    return () => { gone = true; };
+  }, [video.id, video.guessed]);
+  return video.guessed && details?.id === video.id ? details : video;
+}
+
 /** In a playlist, the player stays and `video` changes. */
-export function Watch({ video, startAt, background, inPlaylist }: { video: Playable & { guessed?: boolean }; startAt: number; background: boolean; inPlaylist?: InPlaylist }) {
+export function Watch({ video: opened, startAt, background, inPlaylist }: { video: Playable; startAt: number; background: boolean; inPlaylist?: InPlaylist }) {
+  const video = useDetails(opened);
   const { id: videoId, title, channel, language, music, tracked } = video;
   const item = `youtube:${videoId}`, href = inPlaylist?.href ?? `/watch?v=${videoId}`, next = inPlaylist?.next;
   const around = useRef(inPlaylist);
@@ -276,7 +291,7 @@ export function Watch({ video, startAt, background, inPlaylist }: { video: Playa
     const timer = setTimeout(() => {
       const ask = (times: number) => setAsked({ video: videoId, times });
       findSound(videoId, language).then(() => ask(ASK_AT_MOST), () => ask(times + 1));
-    }, times ? ASK_AGAIN_MS * 2 ** (times - 1) : SETTLED_MS);
+    }, times ? ASK_AGAIN_MS * 3 ** (times - 1) : SETTLED_MS);
     return () => clearTimeout(timer);
   }, [background, ready, playing, times, videoId, language]);
   const open = useWhere() !== "away";

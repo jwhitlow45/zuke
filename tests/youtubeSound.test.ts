@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { SoundFormat } from "../lib/youtube";
-import { askedTwice, chooseSound, playlistOf, readIndex, steadily } from "../lib/youtubeSound";
+import { askedTwice, readInfo, YoutubeRefused, type SoundFormat, type VideoInfo } from "../lib/youtube";
+import { chooseSound, playlistOf, readIndex, steadily } from "../lib/youtubeSound";
 
 const box = (type: string, content: Buffer) => {
   const head = Buffer.alloc(8);
@@ -59,10 +59,26 @@ test("writes a list of pieces that starts at the second the phone was locked", (
 
 test("asks YouTube once more after a refusal, and no more than that", async () => {
   let asked = 0;
-  assert.equal(await askedTwice(async () => { if (++asked === 1) throw new Error("bot"); return "sound"; }, 0), "sound");
+  const failing = (times: number, how: () => Error) => async () => { if (asked++ < times) throw how(); return "sound"; };
+  assert.equal(await askedTwice(failing(1, () => new YoutubeRefused("bot")), 0), "sound");
   asked = 0;
-  await assert.rejects(askedTwice(async () => { asked++; throw new Error("bot"); }, 0), /bot/);
+  await assert.rejects(askedTwice(failing(9, () => new YoutubeRefused("bot")), 0), /bot/);
   assert.equal(asked, 2);
+  asked = 0;
+  await assert.rejects(askedTwice(failing(9, () => new Error("Private video")), 0), /Private/);
+  assert.equal(asked, 1);
+});
+
+test("reads what a video is from the answer its transcript and sound come from", () => {
+  const read = (info: VideoInfo) => { const video = readInfo("abcdefghijk", { title: "A title", channel: "Ch", duration: 61, ...info }); return [video?.language, video?.likelyLanguage, video?.music, video?.seconds]; };
+  const heard = (...keys: string[]) => ({ automatic_captions: Object.fromEntries(keys.map((k) => [k, []])) });
+  const audio = (language: string, language_preference: number) => ({ format_id: language, url: "", language, language_preference });
+  assert.deepEqual(read({ ...heard("en", "ja-orig", "ja"), categories: ["Music"] }), ["ja", null, true, 61]);
+  assert.deepEqual(read({ ...heard("ja-orig", "en-US-orig"), categories: ["Education"] }), [null, null, false, 61]);
+  assert.deepEqual(read({ ...heard("ja-orig", "en-US-orig"), formats: [audio("ja", -1), audio("en-US", 10)] }), ["en", null, undefined, 61]);
+  assert.deepEqual(read({ title: "動画です", subtitles: { "ja-x5YFpvug5sY": [], live_chat: [] } }), ["ja", "ja", undefined, 61]);
+  assert.deepEqual(read({ subtitles: { fr: [] }, duration: null }), [null, "fr", undefined, 0]);
+  assert.equal(readInfo("abcdefghijk", {}), null);
 });
 
 test("hands out a few pieces at once and then one at a time", () => {

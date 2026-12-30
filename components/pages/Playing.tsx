@@ -19,8 +19,7 @@ import { findSound, soundOf, Watch } from "./Watch";
 
 /** A video with all that its player needs. */
 export type Known = { item: string } & (
-  /** `guessed` until the server has said more than what the playlist does. */
-  | { video: Playable & { guessed?: boolean } }
+  | { video: Playable }
   | { connection: string; viewing: Viewing; kept: boolean }
 );
 
@@ -172,10 +171,7 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
       // The one before is the best guess at what else is in the same playlist.
       const like = "video" in now ? now.video : { language: now.viewing.audio[now.viewing.chosen]!.language, music: false, tracked: true };
       say(to.title);
-      show({ item: to.item, video: { ...like, id: to.item.slice(YOUTUBE.length), title: to.title, channel: to.by ?? "", seconds: to.seconds ?? 0, kept: false, guessed: true } }, how);
-      const settle = (v: Known | null) => { known.current.delete(to.item); setNow((is) => (is.item !== to.item || !("video" in is) ? is : v ?? { ...is, video: { ...is.video, guessed: false } })); };
-      about(to.item).then(settle, () => settle(null));
-      return;
+      return show({ item: to.item, video: { ...like, id: to.item.slice(YOUTUBE.length), title: to.title, channel: to.by ?? "", seconds: to.seconds ?? 0, kept: false, guessed: true } }, how);
     }
     about(to.item).then((v) => { if (!v || going.current !== to.item) return; say(to.title); show(v, how); }, () => {
       if (going.current !== to.item) return;

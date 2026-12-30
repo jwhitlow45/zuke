@@ -1,7 +1,7 @@
 import { one, query } from "./db";
 import { InvalidInput } from "./entries";
 import { normalizeLanguage } from "./languages";
-import { videoInfo, type CaptionFiles } from "./youtube";
+import { languageBefore, videoInfo, type CaptionFiles } from "./youtube";
 import { keep, known } from "./youtubeAnswers";
 
 /** Timed subtitles for a video, fetched once and kept. */
@@ -34,9 +34,6 @@ export function readJson3(data: Json3): Line[] {
   return lines.map((line, i) => ({ ...line, end: Math.min(line.end, lines[i + 1]?.start ?? line.end) }));
 }
 
-/** Captions with a name of their own have something made up after the language, such as "ja-x5YFpvug5sY". */
-const languageBefore = (key: string) => normalizeLanguage(key) ?? normalizeLanguage(key.split("-")[0]);
-
 /**
  * Captions somebody wrote beat automatic ones. An automatic track counts only
  * if it is in the language that was spoken: YouTube also offers machine
@@ -67,7 +64,8 @@ export async function saveTranscript(key: string, language: string, { lines, ori
 /** Not longer, since YouTube takes a while to write one for a new video, and now and then leaves out those it has. */
 const NONE_MS = 3600_000;
 
-export async function youtubeTranscript(videoId: string, language: string): Promise<Transcript | null> {
+/** `waited` is false when nobody has the video open. */
+export async function youtubeTranscript(videoId: string, language: string, waited = true): Promise<Transcript | null> {
   if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) throw new InvalidInput("That is not a YouTube video.");
   const key = `youtube:${videoId}:${language}`;
   const saved = await one<Transcript>("SELECT language, automatic, lines, origin, picked, shift FROM transcripts WHERE media_key = $1", [key]);
@@ -76,7 +74,7 @@ export async function youtubeTranscript(videoId: string, language: string): Prom
   const none = `no-transcript:${videoId}:${language}`;
   if (await known(none)) return null;
   const nothing = async () => { await keep(none, true, Date.now() + NONE_MS); return null; };
-  const info = await videoInfo(videoId);
+  const info = await videoInfo(videoId, waited);
   const track = chooseTrack(info.subtitles ?? {}, info.automatic_captions ?? {}, language);
   if (!track) return nothing();
   const res = await fetch(track.url, { signal: AbortSignal.timeout(20_000) });

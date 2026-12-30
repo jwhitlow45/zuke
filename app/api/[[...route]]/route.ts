@@ -34,7 +34,7 @@ import { isOwnAddress } from "@/lib/ownAddress";
 import { applySubtitles, browse, joinStream, mediaTranscript, newest, picture, resetSubtitles, shiftSubtitles, startStream, streamPart, subtitleChoices, viewing } from "@/lib/media";
 import { menuCounts } from "@/lib/menu";
 import { placeOf, type Origin } from "@/lib/places";
-import { openVideo, recordWatching } from "@/lib/player";
+import { aboutVideo, recordWatching } from "@/lib/player";
 import { isAnkiAction } from "@/lib/sources/ankiServer";
 import { changeRule, changeSubtitleRule, resolve } from "@/lib/review";
 import { dismissRelease } from "@/lib/releases";
@@ -743,7 +743,7 @@ export async function GET(req: NextRequest, { params }: Context) {
         return json({ shelves: await browse(user.id, (search.get("q") ?? "").trim().slice(0, 100)) });
       case "youtube": {
         const [, video = "", what, piece] = route, language = search.get("language") ?? "";
-        if (what === "about") return json(await openVideo(user, video));
+        if (what === "about") return json(await aboutVideo(user, video));
         if (what === "ready") return json(await fromOutside(prepareSound(video, language)));
         if (what === "sound.m3u8") return fromOutside(soundPlaylist(video, language, Number(search.get("from"))));
         if (what === "sound" && piece) return fromOutside(soundPiece(video, language, piece, req.signal));

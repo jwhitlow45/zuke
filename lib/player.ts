@@ -4,7 +4,7 @@ import { languageName, normalizeLanguage } from "./languages";
 import { recordPlayback, type Report } from "./media";
 import { explainError } from "./net";
 import { isKept } from "./saved";
-import { lookupPlaying, lookupVideo, namedVideo, videoUrl, YoutubeRefused, type Video } from "./youtube";
+import { knownVideo, lookupOpened, lookupPlaying, lookupVideo, namedVideo, videoUrl, YoutubeRefused, type Video } from "./youtube";
 
 /**
  * Time watched inside Zuke's own player.
@@ -46,21 +46,41 @@ export type Playable = {
   tracked: boolean;
   /** Whether somebody keeps it, by itself or in a playlist. */
   kept: boolean;
+  /** Only its name is sure, and the page has yet to ask for the rest. */
+  guessed?: boolean;
 };
 
-/** `refused` is when YouTube did not say everything, so that asking again can work. */
+async function playable(user: User, { id, title, channel, seconds, music = false, ...of }: Video): Promise<Playable> {
+  const languages = user.languages.map((l) => l.language);
+  const language = of.language ?? of.likelyLanguage ?? languages[0]!;
+  return { id, title, channel, seconds, language, music, tracked: languages.includes(language), kept: await isKept(user.id, `youtube:${id}`) };
+}
+
+/**
+ * What a page can show at once. A video that is new here has only its name then,
+ * and the rest comes with its transcript (`aboutVideo`). `refused` is when
+ * YouTube did not answer at all, so that asking again can work.
+ */
 export async function openVideo(user: User, id: string): Promise<{ video: Playable | null; refused: boolean }> {
+  const before = await knownVideo(id), name = before ? null : await namedVideo(id).catch(() => null);
+  if (name) return { video: { ...(await playable(user, name)), guessed: true }, refused: false };
   let refused = false;
-  const video = await lookupVideo(id).catch((err: unknown) => {
+  // It is private, gone, or not to be shown on other sites, and its own page says which.
+  const video = before ? before.answer : await lookupVideo(id).catch((err: unknown) => {
     console.warn(`YouTube video ${id}: ${explainError(err)}`);
     refused = true;
+    return null;
+  });
+  return { video: video && (await playable(user, video)), refused };
+}
+
+/** All there is to know about a video that is open, or about to be. Takes seconds for one that is new here. */
+export async function aboutVideo(user: User, id: string): Promise<{ video: Playable | null }> {
+  const video = await lookupOpened(id).catch((err: unknown) => {
+    console.warn(`YouTube video ${id}: ${explainError(err)}`);
     return namedVideo(id).catch(() => null);
   });
-  if (!video) return { video, refused };
-  const languages = user.languages.map((l) => l.language);
-  const language = video.language ?? video.likelyLanguage ?? languages[0]!;
-  const { title, channel, seconds, music = false } = video;
-  return { video: { id, title, channel, seconds, language, music, tracked: languages.includes(language), kept: await isKept(user.id, `youtube:${id}`) }, refused };
+  return { video: video && (await playable(user, video)) };
 }
 
 async function recordYouTube(user: User, { session, started, seconds }: Report, input: Record<string, unknown>): Promise<Counted> {

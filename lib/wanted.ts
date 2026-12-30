@@ -74,7 +74,7 @@ export async function fetchNextWanted(now = Date.now()): Promise<boolean> {
   if (fromYoutube) pace.next = now + YOUTUBE_GAP_MS;
   if ("song" in video) { await done(next.media_key); return true; }
   try {
-    const found = "youtube" in video ? await youtubeTranscript(video.youtube!, video.language) : await mediaTranscript({ id: next.user_id }, video.connection!, video.item!, video.language);
+    const found = "youtube" in video ? await youtubeTranscript(video.youtube!, video.language, false) : await mediaTranscript({ id: next.user_id }, video.connection!, video.item!, video.language);
     if (fromYoutube) pace.refusals = 0;
     // Somebody can still write subtitles for it, and YouTube takes a while to make its own.
     await (found ? done(next.media_key) : later(next.media_key, next.tries ? "30 days" : "3 days"));

@@ -2,15 +2,17 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, before, describe, it } from "node:test";
+import { after, before, describe, it, mock } from "node:test";
 import { available, body, finish, serve } from "./helpers.mts";
 
 const { pool, query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
+const { lookAtPlaylists } = await import("../lib/connections");
 const { insertEntry } = await import("../lib/entries");
+const { aboutVideo, openVideo } = await import("../lib/player");
 const { youtubePlaylist } = await import("../lib/sources/youtubePlaylist");
 const { TvListener } = await import("../lib/sources/youtubeTv");
-const { lookupPlaying, lookupVideo, namedVideo } = await import("../lib/youtube");
+const { knownVideo, lookupPlaying, lookupVideo, namedVideo, videoInfo } = await import("../lib/youtube");
 const { forgetOld } = await import("../lib/youtubeAnswers");
 const { youtubeList } = await import("../lib/blocks");
 const { youtubeTranscript } = await import("../lib/transcripts");
@@ -164,6 +166,37 @@ describe("a YouTube playlist", { skip: !available && "no Postgres on localhost:5
     answer = (id) => new Response(page(id, 600));
   });
 
+  it("is looked at again sooner while somebody adds to it, and later after a refusal", async () => {
+    const c = following("v"), wait = () => youtubePlaylist.wait!(c.state, 0), quiet = () => assert.ok(wait() >= 2100 && wait() <= 3600, `${wait()} seconds`);
+    assert.equal(wait(), 600);
+    answer = (id) => new Response(page(id, 600));
+    await holding([video(1, "v")]);
+    await look(c);
+    quiet();
+    await holding([video(1, "v"), video(2, "v")]);
+    for (let i = 0; i < 2; i++) {
+      await look(c);
+      assert.ok(wait() >= 600 && wait() <= 1200, `${wait()} seconds`);
+    }
+    assert.deepEqual([youtubePlaylist.wait!({ wait: 700 }, 1), youtubePlaylist.wait!({ wait: 700 }, 9)], [1400, 3600]);
+    await holding([]);
+    c.state.added = new Date(Date.now() - 3 * 3600_000).toISOString();
+    await look(c);
+    quiet();
+  });
+
+  it("is looked at within seconds once somebody opens Today after a while, and no more often for opening it again", async () => {
+    const [{ id }] = await query<{ id: string }>("INSERT INTO connections (user_id, type, name, config, state) VALUES ($1, 'youtube-playlist', 'List', '{}', '{\"wait\": 3000, \"seen\": [\"a\"]}') RETURNING id", [userId]) as [{ id: string }];
+    const state = async () => (await query<{ state: { wait: number; seen: string[] } }>("SELECT state FROM connections WHERE id = $1", [id]))[0]!.state;
+    await lookAtPlaylists(userId);
+    const { wait, seen } = await state();
+    assert.ok(wait >= 600 && wait <= 900, `${wait} seconds`);
+    assert.deepEqual(seen, ["a"]);
+    await lookAtPlaylists(userId);
+    assert.equal((await state()).wait, wait);
+    await query("DELETE FROM connections WHERE id = $1", [id]);
+  });
+
   it("keeps following one from before the playlist was remembered", async () => {
     const c = following("k");
     c.state = { seen: [video(1, "k")] };
@@ -253,6 +286,89 @@ describe("a YouTube playlist", { skip: !available && "no Postgres on localhost:5
     answer = (id) => new Response(page(id, 600));
     await lookupVideo(video(1, "j"));
     assert.equal((await lookupPlaying(video(1, "j")))?.seconds, 600);
+  });
+
+  describe("that somebody opens", () => {
+    const refuses = () => writeFile(join(folder, "yt-dlp"), `#!/bin/sh\necho x >> ${folder}/programs\necho "ERROR: [youtube] x: Sign in to confirm you're not a bot" >&2\nexit 1\n`, { mode: 0o755 });
+    const details = { title: "A song", channel: "Ch", duration: 200, categories: ["Music"], automatic_captions: { "ja-orig": [{ ext: "json3", url: "https://captions.test/" }] } };
+    const outside = (id: string) => (id ? new Response("", { status: 500 }) : Response.json({ title: "Named", author_name: "Ch", events: [{ tStartMs: 0, dDurationMs: 1000, segs: [{ utf8: "動画" }] }] }));
+    let user: import("../lib/auth").User;
+    before(async () => { user = (await auth.userForApiToken(await auth.createApiToken(userId, "Test")))!; });
+
+    it("shows its name at once, and asks one time for the rest, its transcript, and what counts the time", async () => {
+      const id = video(1, "p");
+      answer = outside;
+      await saying(details);
+      asked = 0;
+      assert.equal(await programs(async () => {
+        const { video } = await openVideo(user, id);
+        assert.deepEqual([video!.title, video!.guessed, asked], ["Named", true, 1]);
+      }), 0);
+      assert.equal(await programs(async () => {
+        const [{ video }, playing, transcript] = await Promise.all([aboutVideo(user, id), lookupPlaying(id), youtubeTranscript(id, "ja")]);
+        assert.deepEqual([video!.title, video!.language, video!.music, video!.seconds, video!.guessed, playing!.seconds, transcript!.lines.length], ["A song", "ja", true, 200, undefined, 200, 1]);
+      }), 1);
+      // Its name and its captions, and never its page.
+      assert.equal(asked, 2);
+      assert.deepEqual([(await openVideo(user, id)).video!.title, asked], ["A song", 2]);
+    });
+
+    it("reads its page when it has no name, or nothing else can be learned", async () => {
+      answer = (v) => (v ? new Response(page(v, 600, "A page")) : new Response("", { status: 401 }));
+      assert.deepEqual(await openVideo(user, video(2, "p")).then(({ video, refused }) => [video!.title, video!.guessed, refused]), ["A page", undefined, false]);
+      await writeFile(join(folder, "yt-dlp"), "#!/bin/sh\necho 'ERROR: [youtube] x: Premieres in 2 hours' >&2\nexit 1\n", { mode: 0o755 });
+      assert.equal((await aboutVideo(user, video(3, "p"))).video!.title, "A page");
+      await saying(null);
+      assert.equal((await aboutVideo(user, video(7, "p"))).video!.title, "A page");
+      answer = () => new Response(refusing("LOGIN_REQUIRED", "This is a private video."));
+      assert.deepEqual(await openVideo(user, video(4, "p")), { video: null, refused: false });
+    });
+
+    it("asks a second time after a refusal, then leaves it alone, and learns the rest once YouTube answers", async () => {
+      const id = video(5, "p"), { warn } = console, pauses: number[] = [], wait = globalThis.setTimeout;
+      const settled = () => new Promise((r) => wait(r, 100));
+      console.warn = () => {};
+      answer = outside;
+      await refuses();
+      mock.timers.enable({ apis: ["Date"], now: Date.now() });
+      // Only the pause before the second try is skipped. The database has timers of its own.
+      mock.method(globalThis, "setTimeout", ((work: () => void, ms: number) => {
+        const pause = ms >= 10_000 && ms < 20_000;
+        if (pause) pauses.push(ms);
+        return wait(work, pause ? 0 : ms);
+      }) as typeof setTimeout);
+      try {
+        assert.equal(await programs(async () => {
+          const [{ video }] = await Promise.all([aboutVideo(user, id), assert.rejects(youtubeTranscript(id, "ja"), /bot/)]);
+          assert.equal(video!.title, "Named");
+        }), 2);
+        assert.equal(pauses.length, 1);
+        asked = 0;
+        assert.equal(await programs(async () => {
+          await assert.rejects(videoInfo(id), /bot/);
+          await assert.rejects(lookupPlaying(id), /bot/);
+          assert.equal((await openVideo(user, id)).video!.guessed, true);
+        }), 0);
+        assert.equal(asked, 0);
+        // Its two tries in a row are used up.
+        mock.timers.tick(61_000);
+        assert.equal(await programs(() => assert.rejects(videoInfo(id), /bot/)), 1);
+        mock.timers.tick(61_000);
+        await saying(details);
+        await videoInfo(id);
+        await settled();
+        assert.equal((await knownVideo(id))!.answer!.title, "A song");
+        assert.equal((await lookupPlaying(id))!.seconds, 200);
+        assert.equal(asked, 0);
+        // Nobody waits for this one.
+        await refuses();
+        assert.equal(await programs(() => assert.rejects(youtubeTranscript(video(6, "p"), "ja", false), /bot/)), 1);
+      } finally {
+        mock.timers.reset();
+        mock.restoreAll();
+        console.warn = warn;
+      }
+    });
   });
 
   it("shows a playlist from what following it found, and follows it with a new look each time", async () => {

@@ -3,7 +3,8 @@ import { promisify } from "node:util";
 import { atOnce } from "./atOnce";
 import type { Observed } from "./entries";
 import { languageOfScript, normalizeLanguage } from "./languages";
-import { ask, known } from "./youtubeAnswers";
+import { between } from "./shuffle";
+import { ask, keep, known } from "./youtubeAnswers";
 import { VIDEO_ID, youtubeIds } from "./youtubeIds";
 
 export { youtubeIds };
@@ -41,9 +42,18 @@ export class YoutubeRefused extends Error {
 }
 
 /** YouTube asks a server for this when it gets many requests from it, or from others in the same data center. */
-const PROOF_WANTED = /\bbot\b/i, TAKEN_FOR_A_BOT = "YouTube takes this server for a bot and does not answer it.";
+const PROOF_WANTED = /\bbot\b/i, FEWER_WANTED = /rate-limited by YouTube/i, TAKEN_FOR_A_BOT = "YouTube takes this server for a bot and does not answer it.";
 
 const ORIGINAL_AUDIO = ".4";
+
+/** What language a video is in, from the languages YouTube `heard` in it and of the captions somebody `written` for it. */
+function spokenIn(title: string, channel: string, heard: string | null, written: (string | null)[]): Pick<Video, "language" | "likelyLanguage"> {
+  const script = languageOfScript(title) ?? languageOfScript(channel), of = [...new Set(written)];
+  // An uploader who writes their own captions gets no automatic track. One
+  // caption language that matches the title's script is as good as being told.
+  const agreed = of.length === 1 && of[0] === script ? script : null;
+  return { language: heard ?? agreed, likelyLanguage: script ?? (of.length === 1 ? of[0]! : null) };
+}
 
 /**
  * YouTube never states the spoken language on the page, but it does transcribe
@@ -69,18 +79,12 @@ export function readPlayerResponse(html: string): Video | null {
   const automatic = captions.filter((c) => c.kind === "asr");
   const original = player.streamingData?.adaptiveFormats?.find((f) => f.audioTrack?.id?.endsWith(ORIGINAL_AUDIO))?.audioTrack?.id;
   const heard = normalizeLanguage(original ? original.slice(0, -ORIGINAL_AUDIO.length) : automatic.length === 1 ? automatic[0]!.languageCode : null);
-  const written = [...new Set(captions.filter((c) => c.kind !== "asr").map((c) => normalizeLanguage(c.languageCode)))];
-  const script = languageOfScript(details.title) ?? languageOfScript(details.author);
-  // An uploader who writes their own captions gets no automatic track. One
-  // caption language that matches the title's script is as good as being told.
-  const agreed = written.length === 1 && written[0] === script ? script : null;
   return {
     id: details.videoId,
     title: details.title,
     channel: details.author,
     seconds: Number(details.lengthSeconds) || 0,
-    language: heard ?? agreed,
-    likelyLanguage: script ?? (written.length === 1 ? written[0]! : null),
+    ...spokenIn(details.title, details.author, heard, captions.filter((c) => c.kind !== "asr").map((c) => normalizeLanguage(c.languageCode))),
     music: player.microformat?.playerMicroformatRenderer?.category === "Music",
   };
 }
@@ -130,7 +134,7 @@ const MINUTE_MS = 60_000, DAY_MS = 24 * 60 * MINUTE_MS;
  * a live stream gets a length once it ends, and YouTube takes hours to listen
  * to a new video and learn its language.
  */
-const goodFor = (video: Video | null) => (!video?.seconds ? 10 * MINUTE_MS : video.language ? 30 * DAY_MS : DAY_MS);
+const goodFor = (video: Video | null) => (!video?.seconds ? 10 * MINUTE_MS : video.language && video.music !== undefined ? 30 * DAY_MS : DAY_MS);
 
 /** Now and then YouTube fails to answer, and does when asked again. It usually takes under a second, so the first tries do not wait long. */
 const TRIES = [[0, 5_000], [400, 8_000], [1_500, 15_000]] as const;
@@ -154,12 +158,14 @@ async function askAbout(id: string): Promise<Video | null> {
   return answer ?? null;
 }
 
-/** Null when the video is private or was removed. Throws when YouTube did not say. */
-export async function lookupVideo(id: string): Promise<Video | null> {
+/** What is kept about a video, without asking. */
+export const knownVideo = (id: string) => known<Video | null>(`video:${id}`);
+
+async function answered(id: string, question: () => Promise<Video | null>): Promise<Video | null> {
   if (!VIDEO_ID.test(id)) return null;
   try {
     const video = await ask(`video:${id}`, async () => {
-      const answer = await askAbout(id);
+      const answer = await question();
       return { answer, until: Date.now() + goodFor(answer) };
     });
     turnedAway.delete(id);
@@ -170,9 +176,29 @@ export async function lookupVideo(id: string): Promise<Video | null> {
   }
 }
 
+/** Null when the video is private or was removed. Throws when YouTube did not say. */
+export const lookupVideo = (id: string) => answered(id, () => askAbout(id));
+
+/**
+ * The same for a video that somebody opens, out of the one answer that its
+ * transcript and its sound come from as well. That takes seconds longer than
+ * its page, which would be one more question about the same video.
+ */
+export const lookupOpened = (id: string) => answered(id, async () => {
+  try {
+    return readInfo(id, await videoInfo(id));
+  } catch (err) {
+    // What goes wrong otherwise, such as for a video that has yet to begin, its page can still explain.
+    if (!(err instanceof YoutubeRefused)) return askAbout(id);
+    const answer = await viaApi(id);
+    if (answer === undefined) throw err;
+    return answer;
+  }
+});
+
 /** Videos YouTube would not talk about, and until when to leave it at that. */
 const turnedAway = new Map<string, { refusal: YoutubeRefused; until: number }>();
-const TURNED_AWAY_MS = 5 * MINUTE_MS;
+const TURNED_AWAY_MS = 20 * MINUTE_MS;
 
 /** The same without asking again right after a refusal, for a player that reports every few seconds, and for what can go without. Asking that often keeps a server turned away. */
 export async function lookupPlaying(id: string): Promise<Video | null> {
@@ -235,19 +261,80 @@ export async function lookupPlaylist(id: string, { most, maxAge = 5 * MINUTE_MS 
 
 export type SoundFormat = { format_id: string; url: string; protocol?: string; container?: string; acodec?: string; abr?: number | null; language?: string | null; language_preference?: number | null; available_at?: number; http_headers?: Record<string, string> };
 export type CaptionFiles = Record<string, { ext: string; url: string }[]>;
-type VideoInfo = { subtitles?: CaptionFiles; automatic_captions?: CaptionFiles; formats?: SoundFormat[] };
+export type VideoInfo = {
+  title?: string; channel?: string; uploader?: string; duration?: number | null; categories?: string[] | null;
+  subtitles?: CaptionFiles; automatic_captions?: CaptionFiles; formats?: SoundFormat[];
+};
 
-/** Its transcript and its sound are wanted within moments of each other, and YouTube should be asked once. */
+/** Captions with a name of their own have something made up after the language, such as "ja-x5YFpvug5sY". */
+export const languageBefore = (key: string) => normalizeLanguage(key) ?? normalizeLanguage(key.split("-")[0]);
+
+/** How yt-dlp marks the captions YouTube made in the language it heard, and the audio a video with dubs was made with. */
+const HEARD = "-orig", ORIGINAL = 10;
+
+export function readInfo(id: string, info: VideoInfo): Video | null {
+  const { title, channel = info.uploader ?? "", formats = [], categories } = info;
+  if (!title) return null;
+  const original = formats.find((f) => f.language_preference === ORIGINAL)?.language;
+  // One for each dub, and then only the audio says which was first.
+  const captions = Object.keys(info.automatic_captions ?? {}).filter((key) => key.endsWith(HEARD));
+  const heard = original ?? (captions.length === 1 ? captions[0]!.slice(0, -HEARD.length) : null);
+  return {
+    id, title, channel, seconds: Math.round(info.duration ?? 0),
+    ...spokenIn(title, channel, normalizeLanguage(heard), Object.keys(info.subtitles ?? {}).filter((key) => key !== "live_chat").map(languageBefore)),
+    // Not always said, which is no news about the video.
+    ...(categories?.length && { music: categories.includes("Music") }),
+  };
+}
+
+/** What a video is, its transcript, and its sound are wanted within moments of each other, and YouTube should be asked once. */
 const FRESH_MS = 5 * 60_000;
 const infos = new Map<string, { at: number; info: Promise<VideoInfo> }>();
 
-export function videoInfo(id: string): Promise<VideoInfo> {
+/** YouTube often refuses one question and answers the same one a little later. */
+export async function askedTwice<T>(ask: () => Promise<T>, pause = between(10_000, 20_000)): Promise<T> {
+  try {
+    return await ask();
+  } catch (err) {
+    if (!(err instanceof YoutubeRefused)) throw err;
+    await new Promise((r) => setTimeout(r, pause));
+    return ask();
+  }
+}
+
+/** Videos whose last question was refused. */
+const refusals = new Map<string, { at: number; refusal: YoutubeRefused }>();
+const LEFT_ALONE_MS = MINUTE_MS;
+
+/** What YouTube said if it refused to answer about a video a moment ago. Asking again that soon adds to what it takes a server for a bot for. */
+export function refusedJustNow(id: string): YoutubeRefused | null {
+  const last = refusals.get(id);
+  return last && Date.now() - last.at < LEFT_ALONE_MS ? last.refusal : null;
+}
+
+/** `waited` is false when nobody waits for the answer, which is then left for another time after one refusal. */
+export function videoInfo(id: string, waited = true): Promise<VideoInfo> {
   for (const [key, known] of infos) if (Date.now() - known.at > FRESH_MS) infos.delete(key);
-  const known = infos.get(id);
+  for (const [key, last] of refusals) if (Date.now() - last.at > 60 * MINUTE_MS) refusals.delete(key);
+  const known = infos.get(id), refusal = refusedJustNow(id);
   if (known) return known.info;
-  const info = ytDlp(["-J", "--no-playlist", "--skip-download", "--", videoUrl(id)]).then((out) => JSON.parse(out) as VideoInfo);
+  if (refusal) return Promise.reject(refusal);
+  const look = async () => {
+    const said = JSON.parse(await ytDlp(["-J", "--no-playlist", "--skip-download", "--", videoUrl(id)])) as VideoInfo | null;
+    if (!said) throw new Error("That link could not be read.");
+    return said;
+  };
+  const info = waited && !refusals.has(id) ? askedTwice(look) : look();
   infos.set(id, { at: Date.now(), info });
-  info.catch(() => infos.delete(id));
+  info.then((said) => {
+    refusals.delete(id);
+    // It was opened under its name alone, and what plays is judged by the rest from now on.
+    const video = turnedAway.delete(id) && readInfo(id, said);
+    if (video) void keep(`video:${id}`, video, Date.now() + goodFor(video));
+  }, (err: unknown) => {
+    infos.delete(id);
+    if (err instanceof YoutubeRefused) refusals.set(id, { at: Date.now(), refusal: err });
+  });
   return info;
 }
 
@@ -268,8 +355,9 @@ export async function ytDlp(args: string[]): Promise<string> {
     const e = err as { code?: string | number; stderr?: string; killed?: boolean };
     if (e.code === "ENOENT") throw new Error("yt-dlp is not installed here. It is included in the Docker image.");
     if (e.killed) throw new Error("That site took too long to answer.");
-    if (e.stderr?.includes("[youtube") && PROOF_WANTED.test(e.stderr)) throw new Error(TAKEN_FOR_A_BOT);
+    if (e.stderr?.includes("[youtube") && PROOF_WANTED.test(e.stderr)) throw new YoutubeRefused(TAKEN_FOR_A_BOT, false);
     const line = e.stderr?.split("\n").find((l) => l.startsWith("ERROR:"))?.replace(/^ERROR:\s*(\[[^\]]+\]\s*)?/, "");
+    if (line && FEWER_WANTED.test(line)) throw new YoutubeRefused(line.slice(0, 300), false);
     throw new Error(line?.slice(0, 300) || "That link could not be read.");
   }
 }
