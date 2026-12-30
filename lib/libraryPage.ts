@@ -14,6 +14,7 @@ import { songPlaying, type Song } from "./songs";
 import { studyRefs, type StudyRef } from "./study";
 import { shares } from "./vocabulary";
 import { keyOf } from "./wanted";
+import { countWords } from "./words";
 
 /** What is on the Library page. Only what somebody has on theirs is looked up. */
 
@@ -93,7 +94,7 @@ const both = (names: string[]) => new Intl.ListFormat("en").format(names);
 export async function libraryPage(user: User): Promise<LibraryPage> {
   const [chosen, libraries, cards, saved, spotify, words] = await Promise.all([
     one<{ library_sections: unknown }>("SELECT library_sections FROM users WHERE id = $1", [user.id]), listLibraries(user.id), studyRefs(user.id), savedOf(user.id),
-    one("SELECT 1 FROM connections WHERE user_id = $1 AND enabled AND type = 'spotify'", [user.id]), one<{ n: number }>("SELECT count(*)::int AS n FROM saved_words WHERE user_id = $1", [user.id]),
+    one("SELECT 1 FROM connections WHERE user_id = $1 AND enabled AND type = 'spotify'", [user.id]), countWords(user.id),
   ]);
   const order = Array.isArray(chosen?.library_sections) ? readSections(chosen.library_sections) : [...USUAL];
   const servers = both(libraries.map((l) => l.name)), languages = both(user.languages.map((l) => languageName(l.language)));
@@ -118,7 +119,7 @@ export async function libraryPage(user: User): Promise<LibraryPage> {
     songPlaying(user.id), only("books", listBooks), only("recent", recentVideos), only("again", watchAgain), only("surprise", anyKept), only("words", lastWords), only("songs", lastSongs),
     Promise.all(lists.filter((l) => shows(`playlist:${l.id}`)).map((l) => keptPlaylist(user.id, l.id))),
   ]);
-  return { order, sections, song, saved, books, words: words?.n ?? 0, cards, libraries, recent, again, surprise, newWords, songs, lists: open.filter((l) => l !== null) };
+  return { order, sections, song, saved, books, words, cards, libraries, recent, again, surprise, newWords, songs, lists: open.filter((l) => l !== null) };
 }
 
 /** Null puts back what the page starts with. */

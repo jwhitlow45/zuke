@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, type CSSProperties } from "react";
 import { branches, leafOf } from "@/lib/deckTree";
 import { KINDS, total } from "@/lib/due";
-import { together } from "@/lib/format";
+import { plural, together } from "@/lib/format";
 import type { StudyRef } from "@/lib/study";
 import { C } from "@/lib/theme";
 import { allowSounds } from "../cardSounds";
@@ -64,11 +64,11 @@ function App({ app }: { app: StudyRef }) {
 }
 
 /** The decks of every connected app that can say what is due in them. */
-export function Flashcards({ apps }: { apps: StudyRef[] }) {
+export function Flashcards({ apps, words }: { apps: StudyRef[]; words: number }) {
   useEffect(putDeckAway, []);
   return (
     <>
-      <PageTitle back="/watch" aside={<Action icon={ICON.words} href="/words?from=cards">Saved words</Action>}>Flashcards</PageTitle>
+      <PageTitle back="/watch" aside={words > 0 && <Action icon={ICON.words} href="/words?from=cards">{plural(words, "word")}</Action>}>Flashcards</PageTitle>
       <div className="columns">
         {apps.length ? apps.map((app) => <App key={app.id} app={app} />)
           : <Card><Quiet>Connect Anki, jpdb, or WaniKani in <Link href="/sources">Sources</Link> to study their cards{"\u00a0"}here.</Quiet></Card>}

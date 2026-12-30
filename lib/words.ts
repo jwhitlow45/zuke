@@ -95,6 +95,8 @@ export const wordDecks = (userId: string) =>
 export const takesWords = async (userId: string) =>
   (await one<{ any: boolean }>("SELECT EXISTS (SELECT 1 FROM connections WHERE user_id = $1 AND type = ANY($2::text[])) AS any", [userId, WITH_DECKS]))!.any;
 
+export const countWords = async (userId: string) => (await one<{ n: number }>("SELECT count(*)::int AS n FROM saved_words WHERE user_id = $1", [userId]))!.n;
+
 /** Everything needed to recognize the saved words of one language in a transcript, or only the one that was saved as `id`. */
 export async function knownWords(userId: string, language: string, id: string | null = null): Promise<KnownWord[]> {
   const rows = await query<{ id: string; word: string; reading: string | null; matched: string | null; url: string | null; highlighted: boolean; on_card: boolean | null; apps: string[] }>(

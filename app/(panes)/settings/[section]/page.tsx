@@ -26,6 +26,7 @@ import { choices } from "@/lib/stats";
 import { lookOf } from "@/lib/themes";
 import { localDay, timeOfDay, wallClock } from "@/lib/time";
 import { WITH_DECKS } from "@/lib/sources/catalog";
+import { countWords } from "@/lib/words";
 import { version } from "@/package.json";
 
 type Section = { title: string; note?: ReactNode; show: (user: User, params: Record<string, string | undefined>) => ReactNode | Promise<ReactNode> };
@@ -57,12 +58,12 @@ const SECTIONS: Record<string, Section> = {
   decks: {
     title: "Words and decks",
     show: async (user, { c: connection, deck }) => {
-      const [connections, words] = await Promise.all([listConnections(user.id), one<{ saved: number }>("SELECT count(*)::int AS saved FROM saved_words WHERE user_id = $1", [user.id])]);
+      const [connections, words] = await Promise.all([listConnections(user.id), countWords(user.id)]);
       return (
         <div className="settings-stack">
-          {words!.saved > 0 && (
+          {words > 0 && (
             <ul className="settings-group">
-              <li><Link href="/words?from=decks" className="setting"><span>Saved words</span><span style={{ color: C.muted }}>{words!.saved.toLocaleString("en")}</span><Chevron /></Link></li>
+              <li><Link href="/words?from=decks" className="setting"><span>Saved words</span><span style={{ color: C.muted }}>{words.toLocaleString("en")}</span><Chevron /></Link></li>
             </ul>
           )}
           <Decks connections={connections.filter((c) => WITH_DECKS.includes(c.type))} languages={user.languages.map((l) => l.language)} wanted={{ connection, deck }} />
