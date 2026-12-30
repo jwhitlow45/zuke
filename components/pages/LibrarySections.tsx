@@ -23,20 +23,21 @@ import { Coming, nameOf, Tile } from "./Library";
 /** The sections somebody can add to their Library page. */
 
 const MOST = 12;
-function Arriving({ id, name, ready, children }: { id: string; name: string; ready: boolean; children: ReactNode }) {
+function Arriving({ id, name, ready, error, children }: { id: string; name: string; ready: boolean; error: string | null; children: ReactNode }) {
   const { box, room } = useSectionRoom<HTMLDivElement>(id, ready);
+  if (error) return <Card title={name}><Notice tone="error">{error}</Notice></Card>;
   if (ready) return children && <div ref={box} style={{ minWidth: 0 }}>{children}</div>;
   return room === 0 ? null : <Coming title={name} height={room} />;
 }
 
-function useAsked<T>(path: string): T | null {
-  const [answer, setAnswer] = useState<T | null>(null);
+function useAsked<T>(path: string): { answer: T | null; error: string | null } {
+  const [answer, setAnswer] = useState<T | null>(null), [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let gone = false;
-    api<T>(path).then((r) => { if (!gone) setAnswer(r); }, () => {});
+    api<T>(path).then((r) => { if (!gone) setAnswer(r); }, (err: Error) => { if (!gone) setError(err.message); });
     return () => { gone = true; };
   }, [path]);
-  return answer;
+  return { answer, error };
 }
 
 /** For a section somebody added, which would look broken if it did not show up. */
@@ -59,12 +60,13 @@ export function Videos({ name, of, none }: { name: string; of: ListVideo[]; none
 
 // ---------------------------------------------------------------- media servers
 
-/** What was added last. `tells` is off where another section says already which server is down. */
+/** What was added last. `tells` is off where another section says already what is down. */
 export function Newest({ name, tells }: { name: string; tells: boolean }) {
-  const shelves = useAsked<{ shelves: NewShelf[] }>("library/new")?.shelves, found = shelves?.filter((s) => s.items.length > 0) ?? [], down = tells ? (shelves?.filter((s) => s.error) ?? []) : [];
+  const { answer, error } = useAsked<{ shelves: NewShelf[] }>("library/new"), shelves = answer?.shelves, found = shelves?.filter((s) => s.items.length > 0) ?? [], down = tells ? (shelves?.filter((s) => s.error) ?? []) : [];
   const shares = useShares(found.flatMap((s) => s.items.filter((i) => i.kind === "video").map((i) => nameOf(s.id, i))));
+  if (error && !tells) return null;
   return (
-    <Arriving id="new" name={name} ready={shelves !== undefined}>
+    <Arriving id="new" name={name} ready={shelves !== undefined} error={error}>
       {found.length + down.length > 0 && (
         <div className="columns">
           {found.map((s) => (
@@ -80,9 +82,9 @@ export function Newest({ name, tells }: { name: string; tells: boolean }) {
 }
 
 export function Easiest({ name }: { name: string }) {
-  const videos = useAsked<{ videos: (ListVideo & { known: number })[] }>("library/easy")?.videos;
+  const { answer, error } = useAsked<{ videos: (ListVideo & { known: number })[] }>("library/easy"), videos = answer?.videos;
   return (
-    <Arriving id="easy" name={name} ready={videos !== undefined}>
+    <Arriving id="easy" name={name} ready={videos !== undefined} error={error}>
       {videos?.length === 0 ? <Nothing name={name}>No videos with words you know</Nothing> : <Card title={name}><ul className="tiles scroll-x row">{videos?.map((v) => <li key={v.item}><VideoTile href={addressOf(v.item)!} picture={v.item} title={v.title} line={v.by} known={v.known} /></li>)}</ul></Card>}
     </Arriving>
   );
