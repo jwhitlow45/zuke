@@ -25,25 +25,21 @@ function Bar({ goal, view, today }: { goal: Goal; view: Outlook; today: string }
   const total = goal.hours === null ? null : goal.hours * 3600, over = view.left === 0, GAP = 10;
   const daily = goal.shows_daily && !goal.sets_daily && !over && view.daily > 0 ? view.daily : null;
   const whole = Math.max(total ?? 0, view.by, daily ?? 0, 1), at = (seconds: number) => (seconds / whole) * 100;
-  // How far off it is stands above, so where room is short the year goes.
-  const reach = (day: string) => together(`${duration(view.by)} by ${day}`), wide = (text: string | null) => (text ? Math.ceil(text.length * 7.6) : 0);
-  const first = over ? null : duration(view.now), long = reach(goalDay(goal.day, today));
-  // Past the total the end of the bar is where it is heading, and the line under the bar says what was asked for.
-  const asked = total !== null && view.by <= total ? `${goal.hours!.toLocaleString("en")}h` : null;
-  const then = wide(first) + wide(long) + wide(asked) > 230 ? reach(dayLabel(goal.day)) : long;
+  const first = duration(view.now), asked = total === null ? null : `${goal.hours!.toLocaleString("en")}h`;
+  // Without a total, where the hours are heading is all there is to say. One that is reached already is named under the bar.
+  const last = total === null ? (over ? null : duration(view.by)) : view.now >= total ? null : asked;
   /** About how wide each label is, to keep them apart without measuring. */
-  const [a, b, c] = [first, then, asked].map(wide) as [number, number, number];
+  const [a, b] = [first, last].map((text) => (text ? Math.ceil(text.length * 7.6) : 0)) as [number, number];
   const places = {
-    "--first": `clamp(0px, ${at(view.now)}% - ${a / 2}px, 100% - ${a + b + GAP + (c && c + GAP)}px)`,
-    "--then": `clamp(${first ? `var(--first) + ${a + GAP}px` : "0px"} + ${b}px, ${at(view.by)}%, 100% - ${c && c + GAP}px)`,
-    "--asked": `clamp(var(--then) + ${GAP}px, ${at(total ?? 0)}% - ${c / 2}px, 100% - ${c}px)`,
+    "--first": `clamp(0px, ${at(view.now)}% - ${a / 2}px, 100% - ${a + (b && b + GAP)}px)`,
+    "--last": `clamp(var(--first) + ${a + GAP}px, ${at(total ?? view.by)}% - ${b / 2}px, 100% - ${b}px)`,
   } as CSSProperties;
+  const end = (total ?? view.by) === whole ? { right: 0 } : { left: "var(--last)" };
   return (
     <>
       <span className="goal-marks" style={places}>
-        {first && <strong style={{ left: "var(--first)" }}>{first}</strong>}
-        <strong style={{ left: "var(--then)", translate: "-100%" }}>{then}</strong>
-        {asked && <span style={{ left: "var(--asked)" }}>{asked}</span>}
+        <strong style={{ left: "var(--first)" }}>{first}</strong>
+        {last && (total === null ? <strong style={end}>{last}</strong> : <span style={end}>{last}</span>)}
       </span>
       <span aria-hidden className="goal-track">
         <span style={{ background: PALE, width: `${at(view.by)}%` }} />
@@ -52,12 +48,12 @@ function Bar({ goal, view, today }: { goal: Goal; view: Outlook; today: string }
         {daily !== null && <i style={{ left: `${Math.min(99.6, at(daily))}%`, borderLeft: `2px dashed ${C.muted}` }} />}
       </span>
       <span className="goal-says">
-        {over ? total !== null && (view.now >= total ? <span style={{ color: C.good }}>{asked ?? `${goal.hours!.toLocaleString("en")}h`} reached</span> : <Told time={duration(apart(view.now, goal.hours!))}>short of {asked}</Told>) : (
+        {over ? total !== null && (view.now >= total ? <span style={{ color: C.good }}>{asked} reached</span> : <Told time={duration(apart(view.now, goal.hours!))}>short of {asked}</Told>) : (
           <>
             {view.pace > 0 ? <Told time={duration(view.pace)}>a day now</Told> : <span>Nothing in the past 30{"\u00a0"}days</span>}
             {total === null ? daily !== null && <Told time={duration(daily)}>at daily goal</Told>
-              : view.now >= total ? <span style={{ color: C.good }}>{goal.hours!.toLocaleString("en")}h reached</span>
-              : view.needed! > 0 && <Told time={duration(view.needed! * 60)}>a day for {goal.hours!.toLocaleString("en")}h</Told>}
+              : view.now >= total ? <span style={{ color: C.good }}>{asked} reached</span>
+              : view.needed! > 0 && <Told time={duration(view.needed! * 60)}>a day for {asked}</Told>}
           </>
         )}
       </span>

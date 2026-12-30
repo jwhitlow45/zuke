@@ -31,7 +31,7 @@ Past days keep the goal they had. A change does not turn days that were full int
 
 ## A goal with a date
 
-A goal card shows how many hours you will have by its date, at the pace of your last 30 days, or of all your days while there are fewer. Today does not count toward the pace until it is over. With goal hours set, the card also shows what each day needs to reach them. A tap on the bar opens a graph, and a finger or the mouse on it reads out any day.
+The pale part of the bar on a goal card is where your hours are heading by its date, at the pace of your last 30 days, or of all your days while there are fewer. Today does not count toward the pace until it is over. With goal hours set, the card also shows what each day needs to reach them. A tap on the bar opens a graph, and a finger or the mouse on it reads out any day.
 
 | Setting | What it does |
 | --- | --- |
