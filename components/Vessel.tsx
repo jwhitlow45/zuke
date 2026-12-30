@@ -180,6 +180,30 @@ export function Vessel({ id, today, goalSeconds, label, lively }: { id: string; 
   );
 }
 
+const WAVES = "q20 -10 40 0t40 0".repeat(6);
+/** Twice as wide as the drawing, so it can slide by one full wave and start over unseen. */
+const wave = (y: number, color: string) => <path key={color} d={`M-160 ${y}${WAVES}V460H-160Z`} fill={color} />;
+
+/** A drawing with what fills it in a group of its own, for styles to move. `clip` is an id that nothing else on the page has. */
+export function Pour({ id, clip, size }: { id: string; clip: string; size: number }) {
+  const { body, top, bottom, inside, over } = DRAWINGS[vesselInfo(id).id], [viewTop, viewHeight] = viewOf(id);
+  const height = bottom - top;
+  return (
+    <svg viewBox={`0 ${viewTop} 160 ${viewHeight}`} width={size} height={(size * viewHeight) / 160} aria-hidden className="filling-drawing" style={{ "--empty": `${height + 14}px` } as React.CSSProperties}>
+      <clipPath id={clip}><path d={body} /></clipPath>
+      <g clipPath={`url(#${clip})`}>
+        <rect width="160" height="208" fill={C.sunken} />
+        <g className="filling-liquid"><g className="filling-waves">
+          {wave(top - 2, "var(--stat-3)")}{wave(top + height * 0.3, "var(--stat-2)")}{wave(top + height * 0.62, "var(--stat-1)")}
+        </g></g>
+        {inside}
+      </g>
+      <path d={body} {...line} />
+      {over?.(false)}
+    </svg>
+  );
+}
+
 const SAMPLE: Totals = { watching: 26, listening: 14, reading: 0, study: 10, speaking: 0 };
 
 /** `row` keeps it to one line that scrolls sideways, where space matters more than seeing them all. */

@@ -26,6 +26,8 @@ Set `APP_URL` in `.env` to the `https://` address it prints, then run `docker co
 
 Set `APP_BIND=0.0.0.0` in `.env`, then run `docker compose up -d`. Zuke is then at `http://`, the address of the machine, and `:3939`, such as `http://192.168.1.20:3939`.
 
+Zuke has a page of its own for when it cannot be reached. Browsers keep that only over HTTPS, and show their own error over `http://`.
+
 ### The internet
 
 Put a reverse proxy with HTTPS in front, and set `APP_URL`, `REQUIRE_MFA=true`, and `TRUST_PROXY=true`.

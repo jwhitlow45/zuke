@@ -20,7 +20,7 @@ export const config = {
   matcher: [
     {
       // Pages only. The API sets the cookie itself when it changes, and Next would copy the body of every upload that passes through here.
-      source: "/((?!api/|_next/|icons/|app\\.webmanifest).*)",
+      source: "/((?!api/|_next/|icons/|app\\.webmanifest|sw\\.js|offline).*)",
       has: [{ type: "cookie", key: "zuke_session" }],
       missing: [{ type: "header", key: "next-router-prefetch" }],
     },

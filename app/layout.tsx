@@ -1,8 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { chosenTheme, chosenVessel } from "@/lib/session";
+import { isDesktop } from "@/lib/desktop";
 import { barColors, themeCss } from "@/lib/themes";
 import { iconQuery } from "@/components/vesselIcon";
+import { OfflinePage } from "@/components/OfflinePage";
 import { Stage } from "@/components/Stage";
 import "./globals.css";
 
@@ -44,6 +46,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <div className="top-edge" />
         {children}
         <Stage />
+        {/* The desktop app has its own server beside it. */}
+        {process.env.NODE_ENV === "production" && !isDesktop() && <OfflinePage />}
         {/* Where say() puts its words. Safari styles a whole page anew when something joins it at this level, so it is here from the start. */}
         <div className="spoken sr-only" role="status" />
       </body>

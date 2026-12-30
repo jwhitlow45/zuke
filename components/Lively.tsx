@@ -3,9 +3,8 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { CATEGORIES } from "@/lib/categories";
 import { C } from "@/lib/theme";
-import { vesselInfo } from "@/lib/vessels";
 import { wordmark } from "@/lib/wordmark";
-import { DRAWINGS, line, Vessel } from "./Vessel";
+import { DRAWINGS, line, Pour, Vessel } from "./Vessel";
 
 /** The playful parts. All of it stops for people who ask their device for less motion. */
 
@@ -54,30 +53,8 @@ export function Logo({ width }: { width: number }) {
   );
 }
 
-const WAVES = "q20 -10 40 0t40 0".repeat(6);
-/** Twice as wide as the drawing, so it can slide by one full wave and start over unseen. */
-const wave = (y: number, color: string) => <path key={color} d={`M-160 ${y}${WAVES}V460H-160Z`} fill={color} />;
-
-/** The chosen drawing with what fills it, which the styles around it move. */
-export function Pouring({ size }: { size: number }) {
-  const clip = useId();
-  const { body, top, bottom, view = [0, 208], inside, over } = DRAWINGS[vesselInfo(useContext(Chosen)).id];
-  const height = bottom - top;
-  return (
-    <svg viewBox={`0 ${view[0]} 160 ${view[1]}`} width={size} height={(size * view[1]) / 160} aria-hidden className="filling-drawing" style={{ "--empty": `${height + 14}px` } as React.CSSProperties}>
-      <clipPath id={clip}><path d={body} /></clipPath>
-      <g clipPath={`url(#${clip})`}>
-        <rect width="160" height="208" fill={C.sunken} />
-        <g className="filling-liquid"><g className="filling-waves">
-          {wave(top - 2, "var(--stat-3)")}{wave(top + height * 0.3, "var(--stat-2)")}{wave(top + height * 0.62, "var(--stat-1)")}
-        </g></g>
-        {inside}
-      </g>
-      <path d={body} {...line} />
-      {over?.(false)}
-    </svg>
-  );
-}
+/** What the person chose, with what fills it, which the styles around it move. */
+export const Pouring = ({ size }: { size: number }) => <Pour id={useContext(Chosen)} clip={useId()} size={size} />;
 
 /** The same filling up, swelling a little, and starting over. For anything worth waiting for. */
 export const Filling = ({ label, size = 84 }: { label?: ReactNode; size?: number }) => (

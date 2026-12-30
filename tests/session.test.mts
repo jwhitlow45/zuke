@@ -18,7 +18,7 @@ it("renews the session's cookie with every page, so using Zuke daily never signs
 
 it("renews it on pages only, and leaves uploads, videos, and icons alone", () => {
   assert.deepEqual(["/", "/history?page=2", "/settings/security", "/login"].map((url) => runsFor(url)), [true, true, true, true]);
-  assert.deepEqual(["/api/import/spotify", "/api/media/1/hls/0.ts", "/_next/static/a.js", "/icons/jar/180.png", "/app.webmanifest"].map((url) => runsFor(url)), [false, false, false, false, false]);
+  assert.deepEqual(["/api/import/spotify", "/api/media/1/hls/0.ts", "/_next/static/a.js", "/icons/jar/180.png", "/app.webmanifest", "/sw.js", "/offline"].map((url) => runsFor(url)), [false, false, false, false, false, false, false]);
   assert.equal(runsFor("/", {}, {}), false, "nobody signed in");
   assert.equal(runsFor("/history", { "next-router-prefetch": "1" }), false, "a page only fetched in advance");
 });
