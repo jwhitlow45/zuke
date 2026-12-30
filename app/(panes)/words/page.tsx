@@ -11,5 +11,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const { c: connection, deck, from } = await readParams(searchParams);
   const only = connection && deck ? { connection, deck } : null;
   const [words, decks, cards] = await Promise.all([listWords(user.id, 500, only), wordDecks(user.id), takesWords(user.id)]);
-  return <Pane user={user}><Words words={words} decks={decks} only={only} fromDecks={from === "decks"} cards={cards} /></Pane>;
+  return <Pane user={user}><Words words={words} decks={decks} only={only} from={from} cards={cards} /></Pane>;
 }

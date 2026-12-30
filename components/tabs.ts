@@ -20,9 +20,14 @@ const PART_OF: Record<string, Tab> = { "/sources": "/settings", "/import": "/set
 
 const under = (path: string, page: string) => path === page || path.startsWith(`${page}/`);
 
-/** The one of these tabs a page belongs to. Saved words opened from the decks in Settings stay part of Settings, and Settings leads to every page whose tab was taken away. */
+/** Where Saved words can be opened from, besides Library. It stays part of that page and leads back to it. */
+const WORDS_FROM = { decks: "/settings/decks", cards: "/cards" } as const;
+export const wordsFrom = (from: string | null | undefined) => (from && Object.hasOwn(WORDS_FROM, from) ? WORDS_FROM[from as keyof typeof WORDS_FROM] : undefined);
+
+/** The one of these tabs a page belongs to. Saved words belong to the page they were opened from, and Settings leads to every page whose tab was taken away. */
 export function tabOf(path: string, params: URLSearchParams, tabs: readonly Tab[] = FIRST): Tab | undefined {
-  if (under(path, "/words") && params.get("from") === "decks") return "/settings";
+  const above = under(path, "/words") && wordsFrom(params.get("from"));
+  if (above) return tabOf(above, new URLSearchParams(), tabs);
   const own = tabs.find((tab) => under(path, tab)) ?? Object.entries(PART_OF).find(([page]) => under(path, page))?.[1] ?? ALL.find((tab) => under(path, tab));
   return own && (tabs.includes(own) ? own : "/settings");
 }

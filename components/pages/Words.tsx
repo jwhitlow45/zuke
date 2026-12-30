@@ -15,6 +15,7 @@ import { allowSounds, cardPlayer } from "../cardSounds";
 import { Icon, ICON } from "../Icon";
 import { SaveFile } from "../SaveFile";
 import { say } from "../say";
+import { wordsFrom } from "../tabs";
 import { Quiet } from "../Lively";
 import { AudioButton, audioNote, MarkButton } from "../MarkButton";
 import { Action, Actions, OpenRow, RemoveTool, Tool } from "../Tools";
@@ -180,7 +181,7 @@ const deckKey = (d: DeckFilter) => `${d.connection}\n${d.deck}`;
 const namer = (names: string[]) => (name: string) => (names.filter((o) => leafOf(o) === leafOf(name) && o !== name).length ? name.split("::").join(" \u203a ") : leafOf(name));
 
 /** Every deck saved words went into. */
-function DeckSelect({ decks, only, fromDecks, deckName }: { decks: WordDeck[]; only: DeckFilter | null; fromDecks: boolean; deckName: (deck: string) => string }) {
+function DeckSelect({ decks, only, from, deckName }: { decks: WordDeck[]; only: DeckFilter | null; from: string | undefined; deckName: (deck: string) => string }) {
   const router = useRouter();
   const all = only && !decks.some((d) => deckKey(d) === deckKey(only)) ? [...decks, { ...only, app: "", name: only.deck, words: 0 }] : decks;
   const label = (d: WordDeck) => deckName(d.name);
@@ -189,7 +190,7 @@ function DeckSelect({ decks, only, fromDecks, deckName }: { decks: WordDeck[]; o
   const go = (key: string) => {
     const [connection, deck] = key.split("\n");
     const params = new URLSearchParams(connection && deck ? { c: connection, deck } : {});
-    if (fromDecks) params.set("from", "decks");
+    if (wordsFrom(from)) params.set("from", from!);
     router.replace(`/words${params.size ? `?${params}` : ""}`);
   };
   return (
@@ -203,7 +204,7 @@ function DeckSelect({ decks, only, fromDecks, deckName }: { decks: WordDeck[]; o
 }
 
 /** `cards` says whether an app that takes saved words is connected. */
-export function Words({ words, decks, only, fromDecks, cards }: { words: WordView[]; decks: WordDeck[]; only: DeckFilter | null; fromDecks: boolean; cards: boolean }) {
+export function Words({ words, decks, only, from, cards }: { words: WordView[]; decks: WordDeck[]; only: DeckFilter | null; from: string | undefined; cards: boolean }) {
   // Depends on the device, which the server cannot know.
   const [phone, setPhone] = useState<"ios" | "share" | null>(null);
   useEffect(() => { if (typeof navigator.share === "function") setPhone(/iPhone|iPad/.test(navigator.userAgent) ? "ios" : "share"); }, []);
@@ -212,7 +213,7 @@ export function Words({ words, decks, only, fromDecks, cards }: { words: WordVie
   const deckName = namer([...new Set(decks.flatMap((d) => d.name.split("::").map((_, i, parts) => parts.slice(0, i + 1).join("::"))))]);
   return (
     <>
-      <PageTitle back={fromDecks ? "/settings/decks" : "/watch"} aside={(decks.length > 1 || only) && <DeckSelect decks={decks} only={only} fromDecks={fromDecks} deckName={deckName} />} note={words.length > 0 && !cards && <>Connect Anki, jpdb, or{"\u00a0"}Mochi in <Link href="/sources">Sources</Link> to turn these into{"\u00a0"}cards.</>}>Saved words</PageTitle>
+      <PageTitle back={wordsFrom(from) ?? "/watch"} aside={(decks.length > 1 || only) && <DeckSelect decks={decks} only={only} from={from} deckName={deckName} />} note={words.length > 0 && !cards && <>Connect Anki, jpdb, or{"\u00a0"}Mochi in <Link href="/sources">Sources</Link> to turn these into{"\u00a0"}cards.</>}>Saved words</PageTitle>
       {words.length === 0 ? <Card><Quiet>{only ? "No saved words in this deck." : <>Nothing saved yet. Open a video or a{"\u00a0"}book in <Link href="/watch">Library</Link>, tap a word, then{"\u00a0"}<span role="img" aria-label="Save" style={{ display: "inline-block", verticalAlign: "-3px" }}><Icon d={ICON.save} size={17} /></span>.</>}</Quiet></Card> : (
         <Card style={{ paddingBottom: 8 }} title={words.length === 500 ? together("500 newest") : plural(words.length, "word")} aside={<span className="saves"><SaveFile path="/api/words.txt" name="zuke-anki.txt" className="action" ask={{ title: "Save an Anki file?", about: <>All saved words, ready to import into{"\u00a0"}Anki.</> }}><Icon d={ICON.download} size={16} />Anki file</SaveFile><SaveFile path="/api/words.csv" name="zuke-words.csv" className="action" ask={{ title: "Save a spreadsheet?", about: <>All saved words, as a CSV{"\u00a0"}file.</> }}><Icon d={ICON.download} size={16} />Spreadsheet</SaveFile></span>}>
           <ul className="rows">{words.map((w) => <Row key={w.id} word={w} showLanguage={languages.size > 1} phone={phone} deckName={deckName} />)}</ul>

@@ -68,7 +68,7 @@ export function Flashcards({ apps }: { apps: StudyRef[] }) {
   useEffect(putDeckAway, []);
   return (
     <>
-      <PageTitle back="/watch">Flashcards</PageTitle>
+      <PageTitle back="/watch" aside={<Action icon={ICON.words} href="/words?from=cards">Saved words</Action>}>Flashcards</PageTitle>
       <div className="columns">
         {apps.length ? apps.map((app) => <App key={app.id} app={app} />)
           : <Card><Quiet>Connect Anki, jpdb, or WaniKani in <Link href="/sources">Sources</Link> to study their cards{"\u00a0"}here.</Quiet></Card>}
