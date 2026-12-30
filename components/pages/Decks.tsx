@@ -166,7 +166,15 @@ function Row({ connection: c, deck, branch, inside, wanted, languages, voices, o
   const studied = c.type === "jpdb" ? deck.id : c.type === "anki" && c.ankiweb ? deck.key : undefined;
   const [open, setOpen] = useState(wanted);
   const row = useRef<HTMLLIElement>(null);
-  useEffect(() => { if (wanted) row.current?.scrollIntoView({ block: "nearest" }); }, [wanted]);
+  // Apps above and below it take a while to say which decks they have, so it is brought back into view until somebody does something.
+  useEffect(() => {
+    if (!wanted) return;
+    const moved = new ResizeObserver(() => row.current?.scrollIntoView({ block: "nearest" })), acts = new AbortController();
+    const stop = () => { moved.disconnect(); acts.abort(); };
+    moved.observe(row.current!.closest(".columns")!);
+    for (const act of ["pointerdown", "wheel", "keydown"]) addEventListener(act, stop, { capture: true, passive: true, signal: acts.signal });
+    return stop;
+  }, [wanted]);
   const [doing, setDoing] = useState<"rename" | "delete" | "why" | null>(null);
   const { busy, error, run } = useAction();
   const facts = [
