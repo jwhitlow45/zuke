@@ -82,7 +82,9 @@ export const youtubePlaylist: Source = {
       },
     });
     for (const videoId of again) {
-      const video = await lookupVideo(videoId), last = await lastLogged(c.user_id, videoId);
+      const last = await lastLogged(c.user_id, videoId), listed = list.videos.find((v) => v.id === videoId)!;
+      // The log and the playlist say all there is to know about one that was logged before, which spares YouTube a question.
+      const video = last && listed.seconds ? { id: videoId, title: listed.title, channel: listed.channel ?? "", seconds: listed.seconds, language: null, likelyLanguage: null } : await lookupVideo(videoId);
       if (!video?.seconds || last?.status === "skipped") continue;
       const since = last ? (Date.now() - last.occurred_at.getTime()) / 1000 : Infinity;
       // Nobody has seen it twice in less time than it takes. Another source that has it from today was there for the same viewing.

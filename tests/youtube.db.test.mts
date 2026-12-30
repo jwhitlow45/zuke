@@ -140,6 +140,30 @@ describe("a YouTube playlist", { skip: !available && "no Postgres on localhost:5
     assert.deepEqual(ids(await later(24)), [a]);
   });
 
+  it("logs one again without asking about it, and so also while YouTube turns the server away", async () => {
+    const c = following("w"), a = video(1, "w"), b = video(2, "w"), d = video(3, "w");
+    const listing = (ids: string[]) => saying({ title: "List", channel: "Mine", entries: ids.map((id) => ({ id, title: `Title ${id}`, channel: "Ch", duration: 600 })) });
+    await pool().query("DELETE FROM youtube_answers");
+    answer = (id) => new Response(page(id, 600));
+    const look = async () => { const { entries = [], state } = await youtubePlaylist.poll(c, context); c.state = { ...c.state, ...state }; return entries.map((e) => e.entry); };
+    await listing([a]);
+    await look();
+    await listing([a, b, d]);
+    for (const found of await look()) await insertEntry(pool(), userId, { ...found, connection_id: null });
+    await pool().query("UPDATE entries SET occurred_at = occurred_at - interval '1 day' WHERE external_id LIKE 'youtube-playlist:c-w:%'");
+    await pool().query("DELETE FROM youtube_answers");
+    answer = () => new Response("Sign in to confirm you're not a bot", { status: 429 });
+    asked = 0;
+    await listing([a, d, b]);
+    const [again, ...more] = await look();
+    assert.deepEqual([again!.media_ref!.youtube, again!.title, again!.language, again!.seconds, more.length, asked], [b, `動画 ${b}です`, "ja", 600, 0, 0]);
+    // One that is not in the log is still asked about.
+    await listing([a, d, b, video(4, "w")]);
+    await assert.rejects(look());
+    assert.ok(asked > 0);
+    answer = (id) => new Response(page(id, 600));
+  });
+
   it("keeps following one from before the playlist was remembered", async () => {
     const c = following("k");
     c.state = { seen: [video(1, "k")] };
