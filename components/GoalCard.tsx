@@ -48,7 +48,7 @@ function Bar({ goal, view, today }: { goal: Goal; view: Outlook; today: string }
       <span aria-hidden className="goal-track">
         <span style={{ background: PALE, width: `${at(view.by)}%` }} />
         <span style={{ background: MADE, width: `${at(view.now)}%` }} />
-        {total !== null && asked === null && <i style={{ left: `${at(total)}%`, borderLeft: `2px solid ${ASKED}` }} />}
+        {total !== null && total < whole && <i style={{ left: `${at(total)}%`, borderLeft: `2px solid ${ASKED}` }} />}
         {daily !== null && <i style={{ left: `${Math.min(99.6, at(daily))}%`, borderLeft: `2px dashed ${C.muted}` }} />}
       </span>
       <span className="goal-says">
