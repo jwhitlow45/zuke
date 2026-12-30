@@ -14,7 +14,7 @@ export type Foreign = { text: string; lang: string };
 export function say(...parts: (string | Foreign)[]): void {
   // Nothing outside an open dialog is heard.
   const home = [...document.querySelectorAll("dialog[open]")].at(-1) ?? document.body;
-  const place = home.querySelector<HTMLElement>(":scope > .said") ?? home.appendChild(Object.assign(document.createElement("div"), { className: "said sr-only", role: "status" }));
+  const place = home.querySelector<HTMLElement>(":scope > .spoken") ?? home.appendChild(Object.assign(document.createElement("div"), { className: "spoken sr-only", role: "status" }));
   place.textContent = "";
   clearTimeout(timer);
   timer = setTimeout(() => {

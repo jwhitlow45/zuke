@@ -44,6 +44,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <div className="top-edge" />
         {children}
         <Stage />
+        {/* Where say() puts its words. Safari styles a whole page anew when something joins it at this level, so it is here from the start. */}
+        <div className="spoken sr-only" role="status" />
       </body>
     </html>
   );

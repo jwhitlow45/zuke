@@ -1181,8 +1181,10 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 
 /* The player's own buttons. They fade away while it plays, and stay while it is paused. */
 .player { position: absolute; inset: 0; z-index: 1; color: #fff; }
-/* What is inside has a cursor of its own. It is named without :has(), which together with a * makes Chrome style the whole page again whenever any element comes or goes, and a transcript has thousands. */
-.screen:is([data-still], :has(> .player[data-resting])), .screen[data-still] *, .player[data-resting] *, .player[data-resting] ~ *, .player[data-resting] ~ * * { cursor: none; }
+/* What can be clicked inside has a cursor of its own, so it takes this one by name. A rule that ends in * would be tried on every word of a transcript each time the page is styled. */
+.screen { --hand: pointer; }
+.screen :is(button, a, input, .word, [data-veiled]) { cursor: var(--hand); }
+.screen:is([data-still], :has(> .player[data-resting])) { --hand: none; cursor: none; }
 .player-surface { position: absolute; inset: 0; }
 .player-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to top, rgb(0 0 0 / .62), rgb(0 0 0 / 0) 40%), rgb(0 0 0 / .14); opacity: 0; transition: opacity .2s; }
 .player[data-shown] .player-shade { opacity: 1; }
