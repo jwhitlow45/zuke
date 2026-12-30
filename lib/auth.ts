@@ -349,11 +349,12 @@ export async function userForSession(token: string): Promise<User | null> {
 }
 
 /** For scripts, phone shortcuts, and the browser extension. Only a hash is kept, so the token is shown once. */
-export async function createApiToken(userId: string, name: string): Promise<string> {
+export async function addApiToken(userId: string, name: string): Promise<{ id: string; token: string }> {
   const token = newToken("zuke_");
-  await query("INSERT INTO api_tokens (user_id, name, token_hash) VALUES ($1, $2, $3)", [userId, name, hashToken(token)]);
-  return token;
+  const row = await one<{ id: string }>("INSERT INTO api_tokens (user_id, name, token_hash) VALUES ($1, $2, $3) RETURNING id", [userId, name, hashToken(token)]);
+  return { id: row!.id, token };
 }
+export const createApiToken = async (userId: string, name: string): Promise<string> => (await addApiToken(userId, name)).token;
 
 /** API tokens reach only the logging endpoints, never account settings. With `name`, only a token of that name will do. */
 export async function userForApiToken(token: string, name: string | null = null): Promise<User | null> {

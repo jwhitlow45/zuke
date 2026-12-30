@@ -31,6 +31,7 @@ import { useSaver } from "../useSaver";
 import { VesselPicker } from "../Vessel";
 
 export type Token = { id: string; name: string; last_used: string | null };
+type NewToken = { id: string; token: string };
 type Remembering = { id: string; scope: string; value: string; connection: string | null };
 export type Rule = Remembering & { action: string; language: string | null };
 export type SubtitleChoice = Remembering & { language: string };
@@ -386,12 +387,14 @@ export function Tokens({ tokens }: { tokens: Token[] }) {
   // Known only in the browser, so it is filled in after the first render.
   const [origin, setOrigin] = useState("");
   useEffect(() => setOrigin(location.origin), []);
-  const [made, setMade] = useState<string | null>(null);
-  const [shortcut, setShortcut] = useState<string | null>(null);
+  const [made, setMade] = useState<NewToken | null>(null);
+  const [shortcut, setShortcut] = useState<NewToken | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const guides = { open, onToggle: setOpen };
   const { busy, error, run } = useAction();
-  const create = async (name: string) => { const { token } = await api<{ token: string }>("tokens", { body: { name } }); router.refresh(); return token; };
+  const create = async (name: string) => { const token = await api<NewToken>("tokens", { body: { name } }); router.refresh(); return token; };
+  // Another one that is still shown cannot be seen again, so it stays.
+  const without = (id: string) => (shown: NewToken | null) => (shown?.id === id ? null : shown);
   const add = <p>In the Shortcuts app, tap{"\u00a0"}+ and paste this description.</p>;
   return (
     <div className="columns">
@@ -405,7 +408,7 @@ export function Tokens({ tokens }: { tokens: Token[] }) {
           {shortcut ? (
             <>
               {add}
-              <Recipe text={`Make a shortcut named Log to Zuke. ${FROM_SHARE_SHEET} Then use Get Contents of URL on ${origin}/api/ingest with the method POST, a header named Authorization with the value Bearer ${shortcut}, and a JSON request body with one text field named url set to that link. From the dictionary it returns, get the value for message and show it as a notification. Do not ask me anything.`} />
+              <Recipe text={`Make a shortcut named Log to Zuke. ${FROM_SHARE_SHEET} Then use Get Contents of URL on ${origin}/api/ingest with the method POST, a header named Authorization with the value Bearer ${shortcut.token}, and a JSON request body with one text field named url set to that link. From the dictionary it returns, get the value for message and show it as a notification. Do not ask me anything.`} />
               <p>This is shown only once. The key in it can only add to your{"\u00a0"}log.</p>
             </>
           ) : (
@@ -426,7 +429,7 @@ Content-Type: application/json
 {"url": "https://youtu.be/..."}`}</pre>
           <p>Without a link, send title, seconds, category, and language instead of{"\u00a0"}<code>url</code>.</p>
           {made ? (
-            <Secret label="New token" value={made} note="Shown only once." />
+            <Secret label="New token" value={made.token} note="Shown only once." />
           ) : (
             <form style={{ display: "flex", gap: 10, alignItems: "end" }} onSubmit={(e) => { e.preventDefault(); void run(async () => { setMade(await create(name)); setName(""); }); }}>
               <div style={{ flex: 1, minWidth: 0 }}><Field label="Name for a new token"><input className="field" placeholder="Home server" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required /></Field></div>
@@ -442,7 +445,7 @@ Content-Type: application/json
             {tokens.map((t) => (
               <li key={t.id} className="fixed-row">
                 <Facts name={t.name} facts={t.last_used ? together(`used ${t.last_used}`) : "never used"} />
-                <Actions tools={<RemoveTool verb="Revoke" of={t.name} disabled={busy} onRemove={() => void run(async () => { await api(`tokens/${t.id}`, { method: "DELETE" }); say("Revoked"); setMade(null); setShortcut(null); router.refresh(); })} />} />
+                <Actions tools={<RemoveTool verb="Revoke" of={t.name} disabled={busy} onRemove={() => void run(async () => { await api(`tokens/${t.id}`, { method: "DELETE" }); say("Revoked"); setMade(without(t.id)); setShortcut(without(t.id)); router.refresh(); })} />} />
               </li>
             ))}
           </ul>

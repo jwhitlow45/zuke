@@ -453,7 +453,7 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
     case "tokens": {
       const name = String(body.name ?? "").trim().slice(0, 80);
       if (!name) throw new InvalidInput("Give the token a name.");
-      return json({ token: await auth.createApiToken(user.id, name) }, 201);
+      return json(await auth.addApiToken(user.id, name), 201);
     }
     case "invites":
       requireAdmin(user);
