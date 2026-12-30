@@ -309,9 +309,10 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
     const ms = clock.read();
     if (!(await step({ suspend: { card: card.id, on: true } }, "rest"))) return;
     setPast((had) => [...had, { card: card.id, ms, counted: 0, rests: true }]);
-    dropRest();
     say("Suspended");
   }, (on) => { if (on) say("Press again to suspend"); });
+  // A key can answer the card with the question still open, and the next card would go without being asked about.
+  useEffect(() => { if (drawer !== "card") dropRest(); }, [drawer, dropRest]);
   const hint = useRef<HTMLSpanElement>(null);
   const takeBack = useCallback(() => undo(true), [undo]);
   useSwipeRight(top, hint, card !== null, canUndo ? takeBack : null);
