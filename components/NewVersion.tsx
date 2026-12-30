@@ -53,7 +53,7 @@ export function NewVersion({ build }: { build: string }) {
   return (
     <div role="status">
       {unreached ? <p className="update" data-unreached><Icon d={ICON.reload} size={17} weight={2.4} />Zuke could not be{"\u00a0"}reached</p> : ready && (
-        <button type="button" className="update" disabled={busy} onClick={() => void run(reloadZuke)}>
+        <button type="button" className="update" disabled={busy} onClick={() => void run(() => reloadZuke())}>
           <Icon d={ICON.reload} size={17} weight={2.4} />
           {error ?? <>Zuke was updated.<strong>Reload</strong></>}
         </button>

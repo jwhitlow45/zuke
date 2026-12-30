@@ -15,7 +15,7 @@ import { api } from "../api";
 import { canSave, DailyGoal, saveTotal, totalOf, type Total } from "../DailyGoal";
 import { ICON } from "../Icon";
 import { LanguageSelect } from "../LanguageSelect";
-import { evenSignedOut, reloadZuke } from "../reload";
+import { evenSignedOut, fetchAnew, reloadZuke } from "../reload";
 import { say } from "../say";
 import { TimezoneSelect, zoneLabel } from "../TimezoneSelect";
 import { Segmented } from "../Choice";
@@ -571,7 +571,7 @@ export function Reload({ className }: { className?: string }) {
     <>
       <button
         type="button" className={className} disabled={busy}
-        onClick={() => void run(reloadZuke)}
+        onClick={() => void run(() => reloadZuke(fetchAnew))}
       >
         <span>{busy ? "Reloading" : "Reload Zuke"}</span>
         <span style={{ color: C.muted, textAlign: "right", lineHeight: 1.3 }}>Fetches the latest{"\u00a0"}version</span>
