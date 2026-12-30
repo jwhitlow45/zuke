@@ -5,8 +5,8 @@ import type { FocusEvent, MouseEvent, ReactNode, UIEvent } from "react";
 import { calm } from "./calm";
 import { Icon } from "./Icon";
 
-/** `name` is read out in place of the label, which does not say what it is for. */
-export type SwipeOption = { icon: string; label: string; name: string; href: string; onClick?: () => void };
+/** `name` is read out, since only the icon shows. */
+export type SwipeOption = { icon: string; name: string; href: string; onClick?: () => void };
 
 /** The row that shows its options. There is never more than one. */
 let aside: HTMLElement | null = null;
@@ -62,7 +62,7 @@ export function SwipeRow({ options, children }: { options: SwipeOption[]; childr
     <div className="swipe-row" onScroll={scrolled} onPointerDown={held} onWheel={held} onBlur={left}>
       <div className="swipe-face" onClickCapture={tapped}><div>{children}</div></div>
       <div className="swipe-options">
-        {options.map(({ icon, label, name, href, onClick }) => <Link key={label} href={href} prefetch={false} onClick={onClick} aria-label={name}><Icon d={icon} size={20} />{label}</Link>)}
+        {options.map(({ icon, name, href, onClick }) => <Link key={name} href={href} prefetch={false} onClick={onClick} aria-label={name}><Icon d={icon} size={22} /></Link>)}
       </div>
     </div>
   );
