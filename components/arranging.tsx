@@ -30,9 +30,10 @@ export function slide(box: RefObject<HTMLElement | null>, change: () => void, mo
   }
 }
 
-/** Takes something off the page, or puts it on. */
+let tapped = -Infinity;
+/** Takes something off the page, or puts it on. A second tap while the rows slide would land on whatever came under the finger, and undo the first or take the next one along. */
 export const Put = ({ is, name, onClick }: { is: "on" | "off"; name: string; onClick: () => void }) => (
-  <button type="button" className="put" data-is={is} aria-label={`${is === "on" ? "Remove" : "Add"} ${name}`} title={is === "on" ? "Remove" : "Add"} onClick={onClick}>
+  <button type="button" className="put" data-is={is} aria-label={`${is === "on" ? "Remove" : "Add"} ${name}`} title={is === "on" ? "Remove" : "Add"} onClick={(e) => { if (e.timeStamp - tapped < SLIDE_MS) return; tapped = e.timeStamp; onClick(); }}>
     <span><Icon d={is === "on" ? ICON.minus : ICON.plus} size={14} weight={3.4} /></span>
   </button>
 );
