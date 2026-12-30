@@ -60,24 +60,29 @@ export function unpack(bytes: Buffer, wanted: RegExp, name: string): string[] {
 /** More than any export has, counting the cells that a row leaves out. Few letters are enough to name thousands of columns and begin thousands of rows. */
 const MOST_CELLS = 5_000_000;
 
-export function parseCsv(input: string): Record<string, string>[] {
+export const parseCsv = (input: string) => csvRows(input).map((r) => r.cells);
+
+/** With the line each row begins on, because a cell can hold several lines and blank ones are dropped. */
+function csvRows(input: string): { line: number; cells: Record<string, string> }[] {
   const file = input.replace(/^\uFEFF/, "");
   // Old Mac programs end lines with this alone.
   const text = file.includes("\n") ? file : file.replace(/\r/g, "\n");
   // Excel separates with a semicolon where numbers are written with a comma. The names of the columns have neither in them.
   const names = /[^\n]+/.exec(text)?.[0] ?? "", between = [",", ";", "\t"].reduce((most, c) => (names.split(c).length > names.split(most).length ? c : most));
-  const rows: string[][] = [];
-  let row: string[] = [], cell = "", quoted = false;
+  const rows: string[][] = [], began: number[] = [];
+  let row: string[] = [], cell = "", quoted = false, line = 1, begin = 1;
   const endRow = () => {
     row.push(cell.replace(/\r$/, ""));
     // Blank ones go at once. Millions of them, which fit in a small file, would otherwise fill the memory.
-    if (row.some((v) => v.trim())) rows.push(row);
+    if (row.some((v) => v.trim())) rows.push(row), began.push(begin);
     if (rows.length * (rows[0]?.length ?? 0) > MOST_CELLS) throw new InvalidInput("That is too large.");
     row = [];
     cell = "";
+    begin = line;
   };
   for (let i = 0; i < text.length; i++) {
     const c = text[i]!;
+    if (c === "\n") line++;
     if (quoted) {
       if (c === '"' && text[i + 1] === '"') (cell += '"'), i++;
       else if (c === '"') quoted = false;
@@ -89,7 +94,7 @@ export function parseCsv(input: string): Record<string, string>[] {
   }
   endRow();
   const header = (rows.shift() ?? []).map((h) => h.trim().toLowerCase());
-  return rows.map((r) => Object.fromEntries(header.map((h, i) => [h, (r[i] ?? "").trim()])));
+  return rows.map((r, n) => ({ line: began[n + 1]!, cells: Object.fromEntries(header.map((h, i) => [h, (r[i] ?? "").trim()])) }));
 }
 
 /** Cells starting with these run as formulas when a spreadsheet opens the file, and titles come from strangers. */
@@ -106,11 +111,11 @@ const EXPECTED = "date, title, minutes, category, language, series, url, subtitl
 
 /** Zuke's own format, which is also what the export writes. */
 export function readZukeCsv(text: string, targets: string[], timezone: string): NewEntry[] {
-  const rows = parseCsv(text);
+  const rows = csvRows(text);
   const header = text.split(/\r?\n|\r/, 1)[0]!.toLowerCase();
   if (!/\btitle\b/.test(header) || !/\bminutes\b/.test(header)) throw new InvalidInput(`The first line must name the columns: ${EXPECTED}. Only title and minutes are required.`);
   const seen = new Map<string, number>();
-  return rows.flatMap((r, i) => {
+  return rows.flatMap(({ line, cells: r }) => {
     // An export lists live streams, whose length nobody knew. They hold no time to bring in, and must not hold up the rest.
     const minutes = Number(r.minutes?.replace(/^(\d+),(\d{1,2})$/, "$1.$2"));
     if (r.minutes && minutes === 0 && !Number(r.units)) return [];
@@ -134,7 +139,7 @@ export function readZukeCsv(text: string, targets: string[], timezone: string): 
       seen.set(row, times + 1);
       return { ...entry, external_id: times ? `${row}:${times + 1}` : row };
     } catch (err) {
-      throw new InvalidInput(`Line ${i + 2}: ${(err as Error).message}`);
+      throw new InvalidInput(`Line ${line}: ${(err as Error).message}`);
     }
   });
 }

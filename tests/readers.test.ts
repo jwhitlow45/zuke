@@ -38,6 +38,7 @@ describe("files", () => {
     const [e] = readZukeCsv("date,title,minutes\n2026-03-08,Podcast,30\n", ["ja"], "America/Los_Angeles");
     assert.deepEqual([e!.language, e!.seconds, e!.category, e!.occurred_at.toISOString()], ["ja", 1800, "watching", "2026-03-08T19:00:00.000Z"]);
     assert.throws(() => readZukeCsv("title,minutes\nok,5\nbad,-3\n", ["ja"], "UTC"), /Line 3/);
+    assert.throws(() => readZukeCsv('title,minutes,notes\r\nok,5,"two\r\nlines"\r\n\r\nbad,-3,\r\n', ["ja"], "UTC"), /Line 5/, "as a text editor counts them");
   });
   it("reads what Excel writes in Europe, tables pasted into a file, and the line ends of old Macs", () => {
     const read = (file: string) => readZukeCsv(file, ["ja"], "UTC").map((e) => [e.title, e.seconds]);
