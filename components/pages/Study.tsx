@@ -27,7 +27,7 @@ import { coveredBySheet, useLookup, useSheetFrame } from "../Lookup";
 import { MoreStudy, useBegin, type Begun } from "../MoreStudy";
 import { markDeckOpen, putDeckAway } from "../places";
 import { showSaving } from "../SavedMark";
-import { Action, Pick, PickTool, Tool } from "../Tools";
+import { Action, Pick, Tool } from "../Tools";
 import { LettersIcon, TextSize } from "../TranscriptOptions";
 import { Card, Notice } from "../ui";
 import { Unfold } from "../Unfold";
@@ -150,6 +150,9 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
     return () => clearTimeout(wait);
   }, [match]);
 
+  /** What is open under the icons at the top. */
+  const [drawer, setDrawer] = useState<"audio" | "card" | null>(null);
+  const closeDrawer = () => setDrawer(null);
   const leaving = useRef<Animation | null>(null);
   const moving = useRef<Move>("on");
   /** Which way the last answered card went, since Undo brings it back from there. */
@@ -165,6 +168,7 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
     working.current = true;
     setBusy(true);
     setError(null);
+    setDrawer(null);
     close();
     player.current?.stop();
     leaving.current = move && top.current && !calm() ? top.current.animate([{}, AWAY[move]], { duration: 190, easing: "ease-in", fill: "forwards" }) : null;
@@ -267,6 +271,7 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
     if (!card || working.current) return;
     allowSounds();
     since.current = performance.now();
+    setDrawer(null);
     setSide("back");
     box.current?.focus({ preventScroll: true });
   }, [card]);
@@ -315,10 +320,13 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
     }
   };
   const { size, smaller, larger } = useCardSize(connection, own, card?.deck ?? "");
-  const [options, setOptions] = useState(false);
+  const flip = (to: "audio" | "card") => setDrawer(drawer === to ? null : to);
+  /** Whatever is done with the card, scrolling it included, is also the end of choosing something above it. */
+  const putAway = drawer ? { onClickCapture: closeDrawer, onPointerCancel: closeDrawer, onWheel: closeDrawer } : undefined;
   /** Null where a phone on silent is not something to choose about. */
   const [silence, setSilence] = useState<boolean | null>(null);
   useEffect(() => { if (hasSilence()) setSilence(playsInSilence()); }, []);
+  const hasAudio = card !== null && heard && (turn!.chosen || silence !== null);
   const play = (what: CardSound[]) => { allowSounds(); void player.current?.play(what); };
   const replay = useCallback(() => void player.current?.play(again), [again]);
   const [taps, chooseTap] = useCardTaps();
@@ -389,18 +397,31 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
         <Back href="/cards" />
         <h1 className="one-line" title={turn?.name.split("::").join(" \u203a ")}>{leaf ?? "Flashcards"}</h1>
         {turn?.undo && <Tool name="Undo last answer" icon={ICON.undo} className="pop-in" disabled={busy} onClick={() => void undo()} />}
-        {card && heard && turn!.chosen && (
-          <PickTool name="Play audio" icon={ICON.sound} disabled={busy} value={card.play} onChange={(e) => { allowSounds(); void choose("play", e.target.value as Play); e.target.blur(); }}>
-            {PLAYS.map((p) => <option key={p} value={p}>{PLAY_LABELS[p]}</option>)}
-          </PickTool>
-        )}
-        {card && <Tool name="Card options" className="letters" aria-expanded={options} onClick={() => setOptions(!options)}><LettersIcon /></Tool>}
+        {hasAudio && <Tool name="Audio options" icon={ICON.sound} aria-expanded={drawer === "audio"} onClick={() => flip("audio")} />}
+        {card && <Tool name="Card options" className="letters" aria-expanded={drawer === "card"} onClick={() => flip("card")}><LettersIcon /></Tool>}
         {card && turn!.more && <Tool name="Custom study" icon={ICON.practice} aria-haspopup="dialog" disabled={busy} onClick={() => setChoosing(true)} />}
         {/* Fills up as the deck gets done. */}
         {card && <span className="study-share"><Tiny key={done.cards} size={24} share={Math.max(0.02, done.cards / (done.cards + left))} /></span>}
       </header>
+      {hasAudio && (
+        <Unfold open={drawer === "audio"}>
+          <div className="options">
+            {turn!.chosen && (
+              <Pick label="Play audio" value={PLAY_LABELS[card!.play]}>
+                <select disabled={busy} value={card!.play} onChange={(e) => { allowSounds(); void choose("play", e.target.value as Play); }}>{PLAYS.map((p) => <option key={p} value={p}>{PLAY_LABELS[p]}</option>)}</select>
+              </Pick>
+            )}
+            {silence !== null && (
+              <label className="switch-row">
+                <span>Audio in silent{"\u00a0"}mode<span className="switch-note">Pauses music from other{"\u00a0"}apps</span></span>
+                <input type="checkbox" role="switch" className="switch" checked={silence} onChange={(e) => { playInSilence(e.target.checked); setSilence(e.target.checked); }} />
+              </label>
+            )}
+          </div>
+        </Unfold>
+      )}
       {card && (
-        <Unfold open={options}>
+        <Unfold open={drawer === "card"}>
           <div className="options">
             <div className="switch-row">Card size<TextSize label="Card size" thing="card" smaller={smaller} larger={larger} /></div>
             {card.kana && (
@@ -416,12 +437,6 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
                 </Pick>
               );
             })}
-            {heard && silence !== null && (
-              <label className="switch-row">
-                <span>Audio in silent{"\u00a0"}mode<span className="switch-note">Pauses music from other{"\u00a0"}apps</span></span>
-                <input type="checkbox" role="switch" className="switch" checked={silence} onChange={(e) => { playInSilence(e.target.checked); setSilence(e.target.checked); }} />
-              </label>
-            )}
           </div>
         </Unfold>
       )}
@@ -429,7 +444,7 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
       {error && <Notice tone="error">{error}{!turn && <> <button type="button" className="link" onClick={() => void step({}, null)}>Try{"\u00a0"}again</button></>}</Notice>}
       {!turn ? !error && <Soon><Filling label="Getting the cards" /></Soon> : card ? (
         <>
-          <div className="study-pile" data-more={left > 1 || undefined}>
+          <div className="study-pile" data-more={left > 1 || undefined} {...putAway}>
             <span ref={hint} className="study-undo" aria-hidden><Icon d={ICON.undo} size={22} /></span>
             <div ref={top} className="study-card">
               <section ref={box} className="study-page" tabIndex={-1} aria-label={side === "front" ? "Question" : "Answer"} data-side={side}>
