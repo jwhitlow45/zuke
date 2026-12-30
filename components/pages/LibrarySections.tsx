@@ -1,60 +1,30 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { ListVideo } from "@/lib/blocks";
-import { leafOf } from "@/lib/deckTree";
-import { KINDS, total } from "@/lib/due";
 import { duration, plural, together } from "@/lib/format";
 import type { LastSong, LastWord } from "@/lib/libraryPage";
 import type { NewShelf } from "@/lib/media";
 import type { OpenPlaylist } from "@/lib/playlists";
-import type { StudyRef } from "@/lib/study";
 import { C } from "@/lib/theme";
 import { api } from "../api";
-import { allowSounds } from "../cardSounds";
-import { deckOptions } from "../deckOptions";
+import { ALONE } from "../DueDecks";
 import { Icon, ICON } from "../Icon";
 import { addressOf } from "../items";
 import { Shot, VideoTile } from "../Pictures";
 import { useShares } from "../shares";
-import { SwipeRow } from "../SwipeRow";
 import { Action } from "../Tools";
-import { useDue } from "../useDue";
 import { choose, shareOf, upNext, videosOf } from "../usePlaylist";
 import { Card, Facts, Notice } from "../ui";
+import { useSectionRoom } from "../useSectionRoom";
 import { Coming, nameOf, Tile } from "./Library";
 
 /** The sections somebody can add to their Library page. */
 
 const MOST = 12;
-/** A heading with nothing under it. Its own room below would put it above the middle of the card. */
-const ALONE = { paddingBottom: 6 };
-
-/**
- * How tall sections that are asked for by themselves were on this device, so
- * that each holds its place until it is here and nothing under it moves. Only
- * sizes are kept. One with nothing in it holds none.
- */
-const ROOM = "zuke-section-room";
-type Room = { width: number; of: Record<string, number> };
-const roomsHere = () => JSON.parse(localStorage.getItem(ROOM) ?? "null") as Room | null;
-const never = () => () => {};
-function roomOf(id: string) {
-  const kept = roomsHere(), tall = kept?.of[id];
-  return tall === 0 || kept?.width === innerWidth ? tall : undefined;
-}
-function useRoom<E extends HTMLElement>(id: string, ready: boolean) {
-  const box = useRef<E>(null), room = useSyncExternalStore(never, () => roomOf(id), () => undefined);
-  useLayoutEffect(() => {
-    if (!ready) return;
-    const kept = roomsHere(), of = Object.entries(kept?.of ?? {}).filter(([, tall]) => tall === 0 || kept!.width === innerWidth);
-    localStorage.setItem(ROOM, JSON.stringify({ width: innerWidth, of: { ...Object.fromEntries(of), [id]: box.current?.offsetHeight ?? 0 } } satisfies Room));
-  });
-  return { box, room };
-}
 function Arriving({ id, name, ready, children }: { id: string; name: string; ready: boolean; children: ReactNode }) {
-  const { box, room } = useRoom<HTMLDivElement>(id, ready);
+  const { box, room } = useSectionRoom<HTMLDivElement>(id, ready);
   if (ready) return children && <div ref={box} style={{ minWidth: 0 }}>{children}</div>;
   return room === 0 ? null : <Coming title={name} height={room} />;
 }
@@ -83,48 +53,6 @@ export function Videos({ name, of, none }: { name: string; of: ListVideo[]; none
       <ul className="tiles scroll-x row">
         {of.map((v) => <li key={v.item}><VideoTile href={addressOf(v.item)!} picture={v.item} title={v.title} line={v.by ?? (v.seconds ? duration(v.seconds) : null)} known={shares.get(v.item)} /></li>)}
       </ul>
-    </Card>
-  );
-}
-
-// ------------------------------------------------------------------- flashcards
-
-type Told = { due: number; ready: boolean };
-
-/** The decks of one app that have something due. One inside another is studied with it. */
-function DueIn({ app, onTold }: { app: StudyRef; onTold: (id: string, told: Told) => void }) {
-  const { now, error } = useDue(app.id);
-  const decks = (now?.decks ?? []).filter((d) => total(d) > 0 && !now!.decks.some((o) => d.name.startsWith(`${o.name}::`)));
-  const due = decks.reduce((n, d) => n + total(d), 0), ready = error !== null || (now !== null && !now.syncing);
-  useEffect(() => onTold(app.id, { due, ready }), [app.id, due, ready, onTold]);
-  if (error) return <li><Notice tone="error">{app.name}: {error}</Notice></li>;
-  return decks.sort((a, b) => total(b) - total(a)).slice(0, 5).map((deck) => {
-    const row = { className: "row-button tap-row", style: { gridTemplateColumns: "30px minmax(0, 1fr) auto", gap: 10, alignItems: "center", textDecoration: "none" } };
-    const inside = (
-      <>
-        <span className="deck-mark" data-on><Icon d={ICON.deck} size={17} /></span>
-        <Facts name={<span style={{ fontWeight: 600 }}>{leafOf(deck.name)}</span>} facts={KINDS.filter(([kind]) => deck[kind] > 0).map(([kind, name]) => together(`${deck[kind].toLocaleString("en")} ${name}`)).join("\u00a0\u00b7 ")} />
-        <Icon d={now!.open ? ICON.away : ICON.forward} size={16} />
-      </>
-    );
-    return (
-      <li key={deck.id}>
-        <SwipeRow options={deckOptions(app, deck, now!.open !== null)}>
-          {now!.open ? <a href={now!.open} target="_blank" rel="noreferrer" {...row}>{inside}</a> : <Link href={`/cards?${new URLSearchParams({ c: app.id, deck: deck.id })}`} onClick={allowSounds} {...row}>{inside}</Link>}
-        </SwipeRow>
-      </li>
-    );
-  });
-}
-
-export function DueDecks({ name, apps }: { name: string; apps: StudyRef[] }) {
-  const [told, setTold] = useState<Record<string, Told>>({});
-  const [hear] = useState(() => (id: string, what: Told) => setTold((all) => ({ ...all, [id]: what })));
-  const all = Object.values(told), due = all.reduce((n, t) => n + t.due, 0), ready = all.length === apps.length && all.every((t) => t.ready);
-  const { box, room } = useRoom<HTMLUListElement>("flashcards", ready);
-  return (
-    <Card title={name} style={due || (!ready && room) ? { paddingBottom: 8 } : ALONE} aside={<Action after={ICON.forward} href="/cards">{due > 0 ? together(`${due.toLocaleString("en")} due`) : ready ? "Nothing\u00a0due" : "All\u00a0decks"}</Action>}>
-      <ul ref={box} className="rows first-plain" style={{ marginTop: -4, minHeight: ready ? undefined : room }}>{apps.map((app) => <DueIn key={app.id} app={app} onTold={hear} />)}</ul>
     </Card>
   );
 }

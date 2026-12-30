@@ -4,22 +4,23 @@ import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { plural } from "@/lib/format";
 import type { LibraryPage } from "@/lib/libraryPage";
-import { USUAL, withHidden, type SectionId } from "@/lib/sections";
+import { USUAL, type SectionId } from "@/lib/sections";
 import { findLink, pageForLink } from "@/lib/youtubeIds";
-import { api } from "../api";
+import { DueDecks } from "../DueDecks";
 import { GoField } from "../GoField";
 import { ICON } from "../Icon";
 import { putAway, putDeckAway } from "../places";
+import { SectionsEdit } from "../SectionsEdit";
 import { clearStage, inCorner, useInCorner } from "../Stage";
 import { useTabs } from "../TabBar";
 import { Action, Tool } from "../Tools";
 import { Card, Notice, PageTitle } from "../ui";
 import { useAction } from "../useAction";
 import { choose } from "../usePlaylist";
+import { useSections } from "../useSections";
 import { Books } from "./Books";
 import { Shelves } from "./Library";
-import { LibraryEdit } from "./LibraryEdit";
-import { DueDecks, Easiest, LastSongs, Newest, NewWords, PlaylistRow, Surprise, Videos } from "./LibrarySections";
+import { Easiest, LastSongs, Newest, NewWords, PlaylistRow, Surprise, Videos } from "./LibrarySections";
 import { SavedShelf } from "./Saved";
 import { SongPlaying } from "./Song";
 
@@ -77,23 +78,9 @@ function Find({ search, titles, away, children }: {
 /** What is on the Library page, which also shows from under a video as it is pulled down. */
 export function WatchList({ search, ...page }: Listed) {
   const { song, sections, words, cards, libraries } = page;
-  const router = useRouter();
   const [editing, setEditing] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  /** Changed at once. What is in a section that was added follows. */
-  const [order, setOrder] = useState(page.order);
-  const saving = useRef(0), saved = page.order.join();
-  // One that was drawn before the last change would put it back for a moment.
-  useEffect(() => { if (saving.current === 0) setOrder(saved ? (saved.split(",") as SectionId[]) : []); }, [saved]);
-  const change = (shown: SectionId[] | null) => {
-    const next = shown && withHidden(shown, order, sections);
-    setOrder(next ?? [...USUAL]);
-    setProblem(null);
-    saving.current++;
-    void api("settings", { body: { library: next } }).catch((err: Error) => setProblem(err.message)).then(() => { if (--saving.current === 0) router.refresh(); });
-  };
+  const { on, change, problem } = useSections("library", page.order, sections, USUAL);
   const name = (id: SectionId) => sections.find((s) => s.id === id)!.name;
-  const on = order.filter((id) => sections.some((s) => s.id === id));
   const draw = (id: SectionId) => {
     switch (id) {
       case "continue": return <Shelves search="" several={libraries.length > 1} />;
@@ -121,7 +108,7 @@ export function WatchList({ search, ...page }: Listed) {
         note={search || editing || words > 0 ? undefined : "Videos and books opened here are logged automatically. Tap a word to look it\u00a0up."} back={search ? "/watch" : undefined}
         aside={<span className="library-links">{links}{!search && <span className="tools title-tools"><Tool name={editing ? "Done" : "Edit sections"} icon={editing ? ICON.check : ICON.edit} aria-pressed={editing} onClick={() => setEditing(!editing)} /></span>}</span>}
       >Library</PageTitle>
-      {editing && <>{problem && <div style={{ marginBottom: 12 }}><Notice tone="error">{problem}</Notice></div>}<LibraryEdit order={on} sections={sections} onOrder={change} /></>}
+      {editing && <>{problem && <div style={{ marginBottom: 12 }}><Notice tone="error">{problem}</Notice></div>}<SectionsEdit order={on} sections={sections} usual={USUAL} empty="Only the search" own={{ title: "Playlists", of: "playlist:" }} onOrder={change} /></>}
       <Find search={search} titles={libraries.length > 0} away={editing}>
         {search ? libraries.length > 0 && <Shelves search={search} several={libraries.length > 1} /> : <><SongPlaying first={song} />{on.map((id) => <Fragment key={id}>{draw(id)}</Fragment>)}</>}
       </Find>

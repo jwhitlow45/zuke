@@ -315,11 +315,19 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .panel-line > span:first-child { flex: none; }
 .picked { display: flex; align-items: center; gap: 4px; min-width: 0; margin-right: -3px; color: var(--muted); }
 .picked > svg { flex: none; }
+.switch-row .picked { flex: none; font-weight: 400; }
+/* What somebody types at a keyboard has to be seen. A phone turns wheels instead. */
+@media (any-hover: hover) {
+  .pick input[type="date"]:focus { inset: 4px 0 4px auto; width: 150px; height: auto; padding: 0 10px; border: 1px solid var(--accent); border-radius: 11px; background: var(--surface); color: var(--text); opacity: 1; outline: none; }
+  .pick input:focus::-webkit-calendar-picker-indicator { position: static; }
+}
 .pick .picked { color: var(--accent); font-weight: 600; }
 .pick[data-idle] .one-line { color: var(--muted); font-weight: 400; }
 /* In a card or a sheet of nothing else, at the size of the text there. */
 .panel.roomy .panel-line, section > .panel-line, section > div:not(.panel) > .panel-line { min-height: 48px; font-size: 16px; }
-.pick select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border: 0; opacity: 0; font-size: 16px; }
+.pick :is(select, input) { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border: 0; opacity: 0; font-size: 16px; }
+.pick input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: auto; height: auto; }
+.switch-row.pick { position: relative; }
 .pick:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
 .pick:has(select:disabled) { opacity: .5; }
 /* iOS at times takes a tap for the keyboard here, and leaves the ring behind when its menu has closed. */
@@ -341,6 +349,52 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 /* How a language is confirmed. Skip is quiet and sits at the end, level with the time above it. */
 .answers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 /* Beside a drawing. On the narrowest screens hours and minutes still fit there on one line, or on two from ten hours on. */
+/* A small number at the end of its line. */
+.field.short { flex: none; width: 92px; min-height: 36px; padding: 5px 11px; border-radius: 11px; background: var(--sunken); font-weight: 400; text-align: right; }
+.goal-sheet { gap: 6px; }
+.goal-sheet .switch-row { min-height: 50px; }
+.goal-sheet .switch-row:has(.switch-note) { padding-block: 7px; }
+.goal-line { display: flex; align-items: center; gap: 12px; line-height: 1.5; }
+.goal-line > :first-child { min-width: 0; margin-right: auto; }
+
+/* A goal by a date on Today. */
+.goal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -8px -10px -2px 0; }
+.goal-head > h2 { min-width: 0; padding-block: 6px; font-size: 17px; line-height: 1.3; overflow-wrap: anywhere; }
+.goal-head small { margin-left: 4px; font-size: 14px; font-weight: 400; color: var(--muted); white-space: nowrap; }
+.goal-head .round { flex: none; color: var(--muted); }
+.goal-bar { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; text-align: left; }
+.goal-marks { position: relative; display: block; height: 22px; font-size: 13px; line-height: 16px; white-space: nowrap; }
+.goal-marks > * { position: absolute; top: 0; }
+.goal-marks > span { color: var(--muted); }
+.goal-track { position: relative; display: block; height: 16px; border-radius: 5px; background: var(--sunken); }
+.goal-track > span { position: absolute; inset: 0 auto 0 0; border-radius: 5px; transition: width .5s; }
+.goal-track > i { position: absolute; top: -4px; bottom: -4px; margin-left: -1px; }
+.goal-says { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; margin-top: 9px; font-size: 14px; color: var(--muted); }
+.goal-graph { margin: 0; font-size: 12px; color: var(--muted); }
+.goal-graph svg { display: block; overflow: visible; }
+.goal-graph div > svg path:not([fill]) { vector-effect: non-scaling-stroke; }
+.goal-dot { position: absolute; border-radius: 50%; translate: -50% -50%; box-shadow: 0 0 0 2px var(--surface); pointer-events: none; }
+/* What a line is, or what it says on the day under a finger. Both have their room at once, so nothing moves. */
+.goal-keys { display: grid; margin-top: 8px; font-size: 13px; line-height: 20px; }
+.goal-keys > p { grid-area: 1 / 1; display: flex; flex-wrap: wrap; align-content: start; gap: 0 14px; }
+.goal-keys > [data-hidden] { visibility: hidden; }
+.goal-keys span { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.goal-keys strong { color: var(--text); }
+
+/* What people add to Today. */
+.aside-note { flex: none; font-size: 14px; color: var(--muted); }
+.week { margin: 0 -4px; }
+.week > [data-today] { color: var(--text); font-weight: 650; }
+.told-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 12px; font-size: 15px; line-height: 1.35; }
+.told-row > :last-child { font-size: 14px; color: var(--muted); }
+.thin-bar { display: block; height: 7px; border-radius: 9px; background: var(--sunken); }
+.thin-bar > span { display: block; height: 100%; border-radius: 9px; }
+.hour-bars { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); height: 74px; }
+.hour-bars > span { display: flex; align-items: flex-end; padding-inline: 1.5px; }
+.hour-bars i { flex: 1; min-height: 2px; border-radius: 3px 3px 0 0; background: color-mix(in oklab, var(--stat-1) 42%, var(--sunken)); }
+.hour-bars [data-in] { background: var(--stat-1); }
+.hour-bars [data-none] { background: var(--line); }
+.hour-names { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 5px; font-size: 12px; color: var(--muted); }
 .big-time { font-size: 48px; font-weight: 700; letter-spacing: -0.04em; line-height: 1.05; white-space: nowrap; }
 @media (max-width: 355px) { .big-time { font-size: 43px; white-space: normal; } }
 .saves { display: flex; flex-wrap: wrap; justify-content: end; gap: 0 16px; }
@@ -617,8 +671,8 @@ legend { padding: 0; }
 /* A week in each row, small enough for the whole month to be seen at once. */
 .shelf { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 4px -4px 0; }
 .shelf[data-months] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-.shelf > button { position: relative; display: grid; justify-items: center; align-content: end; gap: 2px; min-width: 0; padding: 4px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-size: 12px; }
-.shelf > button > span:first-child { width: 100%; max-width: 52px; }
+.shelf > :is(button, a) { position: relative; display: grid; justify-items: center; align-content: end; gap: 2px; min-width: 0; padding: 4px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-size: 12px; text-decoration: none; }
+.shelf > * > span:first-child { width: 100%; max-width: 52px; }
 /* A day with nothing keeps its place, as a dot. Empty containers in a row would read as a reproach. */
 .shelf > [data-empty] > span:first-child { visibility: hidden; }
 .shelf > [data-empty]::before { content: ""; position: absolute; top: 50%; left: 50%; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; background: var(--line-strong); }
@@ -1644,9 +1698,13 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
   .settings-page { grid-area: page; }
   .settings .back { display: none; }
   .settings .page-title { padding-left: var(--title-edge); }
-  /* The second card spans both rows, so the first and third stack beside it. */
-  .columns.beside { grid-template-rows: auto 1fr; }
-  .columns.beside > :nth-child(2) { grid-area: 1 / 2 / span 2; }
+  /* The graph spans all rows, so that the others stack beside it. */
+  .columns.beside { grid-template-rows: var(--rows, auto 1fr); }
+  .columns.beside > .graph { grid-area: 1 / 2 / span var(--beside); }
+  .columns.two.beside > :nth-child(2) { grid-area: 1 / 2 / span 2; }
+  .columns.abreast { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .columns.abreast[data-of="1"] { grid-template-columns: minmax(0, 1fr); }
+  .columns.abreast[data-of="3"] > :last-child { grid-column: 1 / -1; }
   .stage { max-width: 1320px; }
   .stage[data-corner] { padding: 0; }
   .screen[data-corner] { inset: auto 20px 20px auto; width: 358px; grid-template-columns: minmax(0, 1fr); }
@@ -1660,6 +1718,8 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 
 @media (min-width: 1000px) {
   .columns.lead { grid-template-columns: minmax(300px, 350px) minmax(0, 1fr); }
+  .columns.abreast[data-of="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .columns.abreast[data-of="3"] > :last-child { grid-column: auto; }
 }
 
 /* Side by side. A window taller than wide has more to give the video and its lines one above the other, as on a phone. */
@@ -2024,7 +2084,7 @@ button[aria-expanded="true"] > .row-mark { rotate: 180deg; }
 :is(.sorted, .sample)[data-sorting], :is(.sorted, .sample)[data-sorting] .handle { cursor: grabbing; }
 .sorted > li[data-pulled] { position: relative; z-index: 1; border-color: transparent; border-radius: 12px; box-shadow: 0 0 0 6px var(--surface), 0 6px 22px 4px rgb(0 0 0 / .2); }
 .sorted > li[data-pulled] + li { border-color: transparent; }
-/* The Library page being put together. What takes a section off or puts it on is at the start of each row, so that all names line up in every card. */
+/* A page being put together. What takes a section off or puts it on is at the start of each row, so that all names line up in every card. */
 .put { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin: 0 -4px 0 -11px; padding: 0; border: 0; background: none; -webkit-tap-highlight-color: transparent; }
 .put > span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--surface); transition: transform .22s var(--spring); animation: put-in .36s var(--spring); }
 .put[data-is="on"] > span { background: var(--danger); }

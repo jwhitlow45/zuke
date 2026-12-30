@@ -60,6 +60,9 @@ function scale(max: number) {
   return { top: step * count, ticks: Array.from({ length: count + 1 }, (_, i) => i * step) };
 }
 
+/** A line across the days at the height of each, and none where there is no goal. */
+const stepsOf = (heights: number[]) => heights.map((h, i) => (h > 0 ? `${heights[i - 1]! > 0 ? "V" : `M${i} `}${(1 - h).toFixed(4)}H${i + 1}` : "")).join("");
+
 /** A bar of the graph: `key` is the first day under it and `last` the final one. */
 export type PickedBar = { key: string; last: string; label: string };
 type Bucket = PickedBar & { short: string } & Totals & Uncounted;
@@ -95,7 +98,7 @@ const ViewIcon = ({ d, name }: { d: string; name: string }) => (
  * or on its numbers, goes. A drag never goes.
  * `onPick` hears which bar is picked, for other cards to show its days.
  */
-export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title: string; days: Day[]; goalSeconds: number; hrefFor?: (from: string, to: string) => string; onPick?: (bar: PickedBar | null) => void }) {
+export function TimeChart({ title, days, goals, hrefFor, onPick }: { title: string; days: Day[]; /** What each day's goal was, in seconds. */ goals: number[]; hrefFor?: (from: string, to: string) => string; onPick?: (bar: PickedBar | null) => void }) {
   const router = useRouter();
   // By its days and not its place, because the bars change under it with Back, the arrow keys, or a new day.
   const [pickedId, setPickedId] = useState<string | null>(null);
@@ -106,8 +109,8 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
   const [table, setTable] = useState(false);
   // The same for as long as the graph shows the same days, however often a finger on it moves.
   const data = useMemo(() => buckets(days), [days]);
-  const daily = days.length <= 31;
-  const goal = daily && goalSeconds > 0 ? goalSeconds : 0;
+  const daily = days.length <= 31, steady = goals.every((g) => g === goals[0]);
+  const goal = daily ? Math.max(...goals) : 0;
   const { top, ticks } = scale(Math.max(60, goal, ...data.map((d) => totalOf(d) + totalOf(d.uncounted))));
   const shown = CATEGORIES.filter((c) => data.some((d) => d[c] > 0));
   const left = CATEGORIES.filter((c) => data.some((d) => d.uncounted?.[c]));
@@ -215,7 +218,7 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
               {skipped > 0 && <span style={{ display: "inline-flex", alignItems: "center", gap: 7, whiteSpace: "nowrap" }}><LeftOut kinds={left.filter((c) => picked.uncounted?.[c])} />Not counted {duration(skipped)}</span>}
             </div>
           ) : (
-            <Legend shown={shown.length || left.length ? shown : ["watching"]} left={left} goal={goal} />
+            <Legend shown={shown.length || left.length ? shown : ["watching"]} left={left} goal={daily ? goals.at(-1)! : 0} />
           )}
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", columnGap: 8 }} onPointerLeave={(e) => { if (e.pointerType !== "mouse") return; press.current = null; if (!pinned) setActive(null); }}>
@@ -283,8 +286,10 @@ export function TimeChart({ title, days, goalSeconds, hrefFor, onPick }: { title
               ))}
             </div>
             {goal > 0 && (
-              <div aria-hidden data-at={goal} style={{ position: "absolute", inset: `auto 0 ${(goal / top) * 100}%`, pointerEvents: "none" }}>
-                <svg width="100%" height="2" style={{ display: "block" }}><line x1="0" x2="100%" y1="1" y2="1" stroke={C.muted} strokeWidth="1.5" strokeDasharray="6 4" /></svg>
+              <div aria-hidden data-at={goal} style={{ position: "absolute", inset: `auto 0 ${steady ? (goal / top) * 100 : 0}%`, height: steady ? undefined : "100%", pointerEvents: "none" }}>
+                {steady ? <svg width="100%" height="2" style={{ display: "block" }}><line x1="0" x2="100%" y1="1" y2="1" stroke={C.muted} strokeWidth="1.5" strokeDasharray="6 4" /></svg> : (
+                  <svg width="100%" height="100%" viewBox={`0 0 ${goals.length} 1`} preserveAspectRatio="none" style={{ display: "block", overflow: "visible" }}><path d={stepsOf(goals.map((g) => g / top))} fill="none" stroke={C.muted} strokeWidth="1.5" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" /></svg>
+                )}
               </div>
             )}
           </div>

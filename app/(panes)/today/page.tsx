@@ -3,7 +3,7 @@ import { Pane } from "@/components/Shell";
 import { isRange } from "@/lib/categories";
 import { one } from "@/lib/db";
 import { requireUser } from "@/lib/session";
-import { dashboard } from "@/lib/stats";
+import { dashboard } from "@/lib/today";
 import { languageFrom, readParams } from "@/lib/params";
 
 export const metadata = { title: "Today" };
