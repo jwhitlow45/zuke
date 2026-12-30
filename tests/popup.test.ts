@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { placeAt, sideOf, type LineBox } from "../lib/popup";
+import { placeAt, popsUpOver, sideOf, type LineBox } from "../lib/popup";
 
 const line = (top: number, more: Partial<LineBox> = {}): LineBox => ({ left: 870, right: 1340, top, bottom: top + 40, text: 1130, word: 1000, ...more });
 /** A transcript beside the video. */
@@ -48,4 +48,9 @@ test("where neither side has much, the larger one takes it", () => {
   const low = { left: 862, right: 1348, top: 93, bottom: 500 };
   assert.equal(sideOf(line(290), low), "above");
   assert.equal(sideOf(line(270), low), "below");
+});
+
+test("a transcript of two lines has no room for one", () => {
+  assert.equal(popsUpOver(93), false);
+  assert.equal(popsUpOver(under.bottom - under.top), true);
 });

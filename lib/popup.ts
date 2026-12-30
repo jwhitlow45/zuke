@@ -18,6 +18,9 @@ const GAP = 4, GAP_BESIDE = 14;
 /** From its edge to its text, which then starts right under the word. */
 const INSIDE = 15;
 
+/** Whether there is room for one at all, over a transcript this tall. */
+export const popsUpOver = (tall: number): boolean => tall >= LEAST;
+
 /** Under its line where that has room, which leaves everything up to it to read. */
 export function sideOf(line: LineBox, room: Box): Side {
   const below = room.bottom - line.bottom, above = line.top - room.top;

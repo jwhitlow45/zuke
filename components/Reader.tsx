@@ -5,6 +5,7 @@ import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, 
 import { clock } from "@/lib/format";
 import type { Marker } from "@/lib/known";
 import { languageName } from "@/lib/languages";
+import { popsUpOver } from "@/lib/popup";
 import { SUBTITLE_SIZES } from "@/lib/subtitleSize";
 import { isTimed, lineAt } from "@/lib/subtitles";
 import { C, R } from "@/lib/theme";
@@ -255,7 +256,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   const views = useViews(), hasRoom = useMedia(HAS_ROOM);
   /** Without a line that has a time, the transcript is there to say so. */
   const view = song || !hasRoom ? null : views.chosen === "line" && lines !== undefined && !timed ? views.lines : views.chosen;
-  const pauses = useWordPauses(), popup = usePopup(), popsUp = popup.on && hasRoom && view !== "line";
+  const pauses = useWordPauses(), popup = usePopup(), [low, setLow] = useState(false), popsUp = popup.on && hasRoom && view !== "line" && !low;
   /** Whether a word opens over the picture, at its line. */
   const overPicture = Boolean(full || (view === "line" && drawOver));
   /** Whether looking something up is what stopped the video, so closing starts it again. */
@@ -266,6 +267,8 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
     across: automatic && language === "ja",
     heardAt: heard && ((from, to) => ({ ...heard, ...whenSaid(lines!, from, to, language) })),
     onOpen: (already) => {
+      // Not looked at again while it is open, because the lines get taller where its column takes width from the picture.
+      if (!already) setLow(view === "below" && !popsUpOver(list.current?.clientHeight ?? 0));
       if (!pauses.on) return;
       // Asked of the player, because a video that still loads after a jump, or after another word was closed, is not playing yet.
       if (!already) interrupted.current = controls.wanted();
@@ -295,7 +298,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
     const box = list.current;
     const row = box?.querySelector<HTMLElement>(`[data-line="${current}"]`);
     // Moves only this box. scrollIntoView would also drag the page on a phone.
-    if (box && row) box.scrollTo({ top: row.offsetTop - box.clientHeight / 3, behavior: moved.current ? "instant" : "smooth" });
+    if (box && row) box.scrollTo({ top: row.offsetTop - (view === "below" ? Math.min(box.clientHeight / 3, Math.max(0, box.clientHeight - 2 * row.offsetHeight)) : box.clientHeight / 3), behavior: moved.current ? "instant" : "smooth" });
     moved.current = false;
   }, [current, picked, showing, said, view]);
   const hold = () => { touched.current = Date.now(); };
@@ -458,7 +461,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   return (
     <ScreenContext.Provider value={screenState}>
     <div ref={frame} className="watch" data-lookup={(picked && !overPicture && !popsUp) || menu ? true : undefined} data-big={(!song && !view && bigVideo.big) || undefined} data-view={view ?? undefined} data-over={drawOver || undefined} data-song={song || undefined}
-      style={view === "line" ? { "--least": `${least}px`, "--line-share": share / 100, "--line-tall": furigana.rubies ? 2.05 : 1.5 } as React.CSSProperties : undefined}
+      style={(view === "line" ? { "--least": `${least}px`, "--line-share": share / 100, "--line-tall": furigana.rubies ? 2.05 : 1.5 } : view === "below" ? { "--text-size": `${text.size}px`, "--text-tall": furigana.rubies ? 2.2 : 1.65 } : undefined) as React.CSSProperties | undefined}
     >
       <div className="watch-main">
         {/* Keeps the video's place in the page while it fills the screen, for it to come back to. */}
