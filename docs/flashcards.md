@@ -73,6 +73,8 @@ If you already run Anki on a server, copy [`anki/addon`](../anki/addon) into its
 
 A word saved from your own Plex, Jellyfin, or Emby puts the audio of its sentence on the card in Anki or Mochi. In Anki, a card without audio has the sentence read aloud by the voice of the device.
 
+The decks Zuke makes for saved words have this on, and all others have it off. The switch "Audio from videos" on each deck in Settings, Words and decks changes that, and each saved word has a button of its own. Adding a deck to Anki fetches no audio.
+
 Experimental: `EXPERIMENTAL_YOUTUBE_AUDIO=true` in `.env` does the same for words saved from YouTube. Zuke then downloads those few seconds with yt-dlp, without an account. YouTube's terms do not allow downloading, and it can start to refuse at any time.
 
 For each Anki deck studied in Zuke, you choose when its cards play. The speaker at the top of a card sets it for the deck being studied and all decks inside it. Settings, Words and decks sets it for one deck:

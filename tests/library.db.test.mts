@@ -116,7 +116,7 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
     const url = await serve(async (req, res) => {
       const { action, params } = JSON.parse(await body(req));
       if (action === "addNote") cards.push(params.note.fields.Picture);
-      res.end(JSON.stringify({ error: null, result: { deckNames: ["D"], deckNamesAndIds: { D: 5 }, getDeckStats: {}, multi: plainDecks(params?.actions ?? []), modelNames: ["Zuke"], modelFieldNames: ["Word", "Picture"], addNote: 9 }[action as string] ?? null }));
+      res.end(JSON.stringify({ error: null, result: { deckNames: ["Zuke"], deckNamesAndIds: { Zuke: 5 }, getDeckStats: {}, multi: plainDecks(params?.actions ?? []), modelNames: ["Zuke"], modelFieldNames: ["Word", "Picture"], addNote: 9 }[action as string] ?? null }));
     });
     let now = Date.now();
     try {
@@ -125,7 +125,7 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
       assert.deepEqual([await fetchNextClip(now), await asked()], [[], []]);
 
       process.env.EXPERIMENTAL_YOUTUBE_AUDIO = "true";
-      const [row] = await query<Parameters<typeof open>[0]>("INSERT INTO connections (user_id, type, name, config, secret, allow_private) VALUES ($1, 'anki', 'Anki', $2, $3, true) RETURNING *", [user.id, JSON.stringify({ url, wordDeck: "D" }), encrypt("key")]);
+      const [row] = await query<Parameters<typeof open>[0]>("INSERT INTO connections (user_id, type, name, config, secret, allow_private) VALUES ($1, 'anki', 'Anki', $2, $3, true) RETURNING *", [user.id, JSON.stringify({ url, wordDeck: "Zuke" }), encrypt("key")]);
       await deliverWords(open(row!));
       // The card waits, and the site itself asks YouTube for nothing.
       assert.deepEqual([cards, await asked()], [[], []]);

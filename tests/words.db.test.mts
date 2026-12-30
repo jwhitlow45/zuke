@@ -614,7 +614,7 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
   it("gives cards audio by deck and by word, and changes the cards that are there", async () => {
     const before = userId;
     userId = await auth.createAccount({ username: "Listener", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], invite: await auth.createInvite(before, null) });
-    const decks: Record<string, number> = { Default: 1, Japanese: 2, "Japanese::Verbs": 3, Korean: 4 };
+    const decks: Record<string, number> = { Default: 1, "Zuke::Japanese": 2, "Zuke::Japanese::Verbs": 3, Korean: 4 };
     const notes = new Map<number, { deck: string; fields: Record<string, string> }>(), media = new Map<string, string>();
     let asked: string[] = [], next = 10;
     const url = await serve(async (req, res) => {
@@ -637,7 +637,7 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
       return say(null);
     });
     const me = { id: userId, is_admin: true };
-    const c = await connect("anki", { url, wordDeck: "Japanese", decks: { Japanese: "ja", Korean: "ko" } });
+    const c = await connect("anki", { url, wordDeck: "Zuke::Japanese", decks: { "Zuke::Japanese": "ja", Korean: "ko" } });
     const [plex] = await query<{ id: string }>("INSERT INTO connections (user_id, type, name, config, enabled) VALUES ($1, 'plex', 'Shows', '{}', false) RETURNING id", [userId]);
     // Its sound is there already, so that nothing has to be cut.
     const save = async (word: string, deck?: string, sound: string | null = "an mp3") => {
@@ -652,17 +652,17 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     const set = async () => Object.fromEntries((await listDecks(me, c.id)).map((d) => [d.name, d.audio]));
     const kept = () => query("SELECT deck, wanted FROM audio_decks WHERE connection_id = $1 ORDER BY deck", [c.id]);
 
-    // On, until somebody turns it off. A deck inside another follows it.
-    assert.deepEqual(await set(), { Default: null, Japanese: true, "Japanese::Verbs": true, Korean: true });
+    // On for the decks Zuke makes and off for others, until somebody says otherwise. A deck inside another follows it.
+    assert.deepEqual(await set(), { Default: null, "Zuke::Japanese": true, "Zuke::Japanese::Verbs": true, Korean: false });
     const first = await save("一");
     assert.deepEqual([await wantsAudio(first), await shown(first)], [true, true]);
     await deliverWords(c);
     assert.deepEqual([picture("一"), await shown(first), await known("一")], [sound(first), true, true]);
 
-    await setDeckAudio(me, c.id, { deck: "Japanese", on: false });
-    assert.deepEqual(await set(), { Default: null, Japanese: false, "Japanese::Verbs": false, Korean: true });
+    await setDeckAudio(me, c.id, { deck: "Zuke::Japanese", on: false });
+    assert.deepEqual(await set(), { Default: null, "Zuke::Japanese": false, "Zuke::Japanese::Verbs": false, Korean: false });
     assert.equal(picture("一"), sound(first), "cards already made stay as they are");
-    const second = await save("二", undefined, null), third = await save("三", "Japanese::Verbs");
+    const second = await save("二", undefined, null), third = await save("三", "Zuke::Japanese::Verbs");
     assert.deepEqual([await wantsAudio(second), await wantsAudio(third)], [false, false]);
     assert.equal(await shown(second), false, "nothing was fetched for it, and it can still be chosen");
     await deliverWords(c);
@@ -670,16 +670,21 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     assert.deepEqual([await shown(second), await shown(third), await known("三")], [false, false, false]);
 
     // A deck inside goes its own way, and following again leaves nothing behind.
-    await setDeckAudio(me, c.id, { deck: "Japanese::Verbs", on: true });
-    assert.deepEqual([(await set()).Japanese, (await set())["Japanese::Verbs"]], [false, true]);
-    assert.deepEqual((await wordDeckChoices(userId, "ja")).apps.find((a) => a.connection === c.id)!.decks, [{ id: "Japanese", name: "Japanese", audio: false }, { id: "Japanese::Verbs", name: "Japanese::Verbs", audio: true }]);
-    const fourth = await save("四", "Japanese::Verbs");
+    await setDeckAudio(me, c.id, { deck: "Zuke::Japanese::Verbs", on: true });
+    assert.deepEqual([(await set())["Zuke::Japanese"], (await set())["Zuke::Japanese::Verbs"]], [false, true]);
+    assert.deepEqual((await wordDeckChoices(userId, "ja")).apps.find((a) => a.connection === c.id)!.decks, [{ id: "Zuke::Japanese", name: "Zuke::Japanese", audio: false }, { id: "Zuke::Japanese::Verbs", name: "Zuke::Japanese::Verbs", audio: true }]);
+    const fourth = await save("四", "Zuke::Japanese::Verbs");
     await deliverWords(c);
     assert.equal(picture("四"), sound(fourth));
-    await setDeckAudio(me, c.id, { deck: "Japanese::Verbs", on: false });
+    await setDeckAudio(me, c.id, { deck: "Zuke::Japanese::Verbs", on: false });
     assert.deepEqual(await kept(), [{ deck: "2", wanted: false }]);
-    await setDeckAudio(me, c.id, { deck: "Japanese", on: true });
+    await setDeckAudio(me, c.id, { deck: "Zuke::Japanese", on: true });
     assert.deepEqual(await kept(), []);
+
+    await setDeckAudio(me, c.id, { deck: "Korean", on: true });
+    assert.deepEqual([(await set()).Korean, await kept()], [true, [{ deck: "4", wanted: true }]]);
+    await setDeckAudio(me, c.id, { deck: "Korean", on: false });
+    assert.deepEqual([(await set()).Korean, await kept()], [false, []]);
 
     // One word, whatever its deck says, on a card that is there and on one still to be made.
     assert.equal(await chooseAudio(userId, first, false), true);
@@ -709,7 +714,7 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     // Only one's own words and decks, and only apps that play audio.
     const other = await auth.createAccount({ username: "Elsewhere", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], invite: await auth.createInvite(before, null) });
     assert.equal(await chooseAudio(other, first, true), false);
-    await assert.rejects(setDeckAudio({ id: other, is_admin: false }, c.id, { deck: "Japanese", on: false }), /does not exist/);
+    await assert.rejects(setDeckAudio({ id: other, is_admin: false }, c.id, { deck: "Zuke::Japanese", on: false }), /does not exist/);
     await assert.rejects(setDeckAudio(me, c.id, { deck: "Nowhere", on: false }), /no longer there/);
     const jpdb = await connect("jpdb", { wordDeck: "7" });
     await assert.rejects(setDeckAudio(me, jpdb.id, { deck: "7", on: false }), /takes no audio/);
@@ -727,7 +732,7 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
       if (file) { if (req.method === "DELETE") files.delete(file); else files.add(file); return { json: {} }; }
       if (path === "/api/cards/") { cards.card1 = JSON.parse(text); return { json: { id: "card1" } }; }
       if (path === "/api/cards/card1") { if (!cards.card1) return { status: 404 }; if (req.method === "POST") Object.assign(cards.card1, JSON.parse(text)); return { json: cards.card1 }; }
-      return { json: { docs: [{ id: "abc", name: "Shows" }] } };
+      return { json: { docs: [{ id: "abc", name: "Zuke" }] } };
     });
     try {
       const c = await connect("mochi", { wordDeck: "abc" });

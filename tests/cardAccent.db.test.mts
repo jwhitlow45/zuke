@@ -187,7 +187,7 @@ describe("the options of a deck", { skip: !available && "no Postgres on localhos
       Zuke: [null, true, true, true], Kanji: ["pitch", true, true, true], "Kanji::N5": ["pitch", true, true, true], Loose: ["pitch", true, true, true],
     });
     // Nothing can be saved in a language without a dictionary, so no card there gets audio from a video.
-    assert.deepEqual([decks.French!.audio, decks.English!.audio], [true, null]);
+    assert.deepEqual([decks["Zuke::Japanese"]!.audio, decks.French!.audio, decks.English!.audio], [true, false, null]);
   });
 
   it("say when a deck shows kana, and those inside follow", async () => {

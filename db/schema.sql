@@ -658,7 +658,7 @@ CREATE TABLE IF NOT EXISTS book_chapters (
   UNIQUE (book_id, number)
 );
 
--- Decks somebody turned audio from videos on or off for, by the deck's key. One that is not here follows the deck around it, and has it where there is none.
+-- Decks somebody turned audio from videos on or off for, by the deck's key. One that is not here follows the deck around it. Where there is none, only decks in "Zuke" have it.
 CREATE TABLE IF NOT EXISTS audio_decks (
   connection_id UUID    NOT NULL REFERENCES connections(id) ON DELETE CASCADE,
   deck          TEXT    NOT NULL,

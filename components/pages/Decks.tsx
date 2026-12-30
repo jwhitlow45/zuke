@@ -109,12 +109,13 @@ function Voices({ deck, voices, onChange }: { deck: DeckView; voices: VoiceView;
 function VideoAudio({ on: set, onChange }: { on: boolean; onChange: (on: boolean) => Promise<void> }) {
   const { error, run } = useAction();
   const [turned, setTurned] = useState<boolean | null>(null);
-  const [changed, setChanged] = useState(false);
-  const turn = async (to: boolean) => { setTurned(to); setChanged(true); await run(() => onChange(to)); setTurned(null); };
+  const turn = async (to: boolean) => { setTurned(to); await run(() => onChange(to)); setTurned(null); };
   return (
     <div style={{ marginBlock: 0 }}>
-      <label className="panel-line"><span style={{ flex: "0 1 auto" }}>Audio from videos</span><input type="checkbox" role="switch" className="switch" checked={turned ?? set} disabled={turned !== null} onChange={(e) => void turn(e.target.checked)} /></label>
-      <Unfold open={changed && turned === null && !error}><Aloud style={{ paddingBottom: 12, marginTop: -4, fontSize: 14, color: C.muted }}>Cards already made stay as they{"\u00a0"}are.</Aloud></Unfold>
+      <label className="panel-line" style={{ paddingBlock: 8 }}>
+        <span style={{ flex: "0 1 auto" }}>Audio from videos<span className="switch-note">Only for words saved from a{"\u00a0"}video. Other cards stay as they{"\u00a0"}are.</span></span>
+        <input type="checkbox" role="switch" className="switch" checked={turned ?? set} disabled={turned !== null} onChange={(e) => void turn(e.target.checked)} />
+      </label>
       {error && <Notice tone="error">{error}</Notice>}
     </div>
   );
