@@ -5,7 +5,7 @@ import { addressOf, isFresh, tabOf, tabOfAddress } from "../components/tabs.ts";
 const at = (address: string) => { const u = new URL(address, "http://zuke"); return [u.pathname, u.searchParams] as const; };
 
 test("every page belongs to its tab", () => {
-  const tabs = { "/today": "/today", "/today?range=30": "/today", "/watch?v=a": "/watch", "/watch?s=a&now=1": "/watch", "/words": "/watch", "/words?from=decks": "/settings", "/words?from=cards": "/watch", "/words?from=elsewhere": "/watch", "/read?b=a": "/watch", "/cards": "/watch", "/cards?c=a&deck=1": "/watch", "/log": "/log", "/history?q=a": "/history", "/review?show=skipped": "/history", "/recap": "/today", "/recap/2026-11?language=ja": "/today", "/settings/theme": "/settings", "/sources": "/settings", "/import": "/settings" };
+  const tabs = { "/today": "/today", "/today?range=30": "/today", "/watch?v=a": "/watch", "/watch?s=a&now=1": "/watch", "/words": "/watch", "/words?from=decks": "/settings", "/words?from=cards": "/watch", "/words?from=elsewhere": "/watch", "/read?b=a": "/watch", "/cards": "/watch", "/cards?c=a&deck=1": "/watch", "/cards/all?c=a&deck=1": "/watch", "/cards/all?c=a&deck=1&from=decks": "/settings", "/log": "/log", "/history?q=a": "/history", "/review?show=skipped": "/history", "/recap": "/today", "/recap/2026-11?language=ja": "/today", "/settings/theme": "/settings", "/sources": "/settings", "/import": "/settings" };
   for (const [address, tab] of Object.entries(tabs)) assert.equal(tabOf(...at(address)), tab, address);
   assert.equal(tabOf(...at("/invite")), undefined);
   // The days in History are in its address as "from" too.
@@ -14,7 +14,7 @@ test("every page belongs to its tab", () => {
 
 test("a page with a tab of its own leaves the one it was part of, and one that lost its tab is under settings", () => {
   const more = ["/today", "/watch", "/cards", "/words", "/recap", "/settings"] as const;
-  const tabs = { "/cards?c=a&deck=1": "/cards", "/words": "/words", "/words?from=decks": "/settings", "/words?from=cards": "/cards", "/words?from=toString": "/words", "/recap/2026-11": "/recap", "/read?b=a": "/watch", "/log": "/settings", "/history": "/settings", "/review": "/settings", "/sources": "/settings" };
+  const tabs = { "/cards?c=a&deck=1": "/cards", "/cards/all?c=a&deck=1": "/cards", "/cards/all?c=a&deck=1&from=decks": "/settings", "/words": "/words", "/words?from=decks": "/settings", "/words?from=cards": "/cards", "/words?from=toString": "/words", "/recap/2026-11": "/recap", "/read?b=a": "/watch", "/log": "/settings", "/history": "/settings", "/review": "/settings", "/sources": "/settings" };
   for (const [address, tab] of Object.entries(tabs)) assert.equal(tabOfAddress(address, more), tab, address);
   assert.equal(tabOfAddress("/recap", ["/log", "/watch", "/settings"]), "/settings", "what it was part of is gone too");
   assert.equal(tabOfAddress("/invite", more), undefined);
