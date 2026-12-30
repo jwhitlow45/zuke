@@ -11,7 +11,8 @@ const { deleteEntry, insertEntry } = await import("../lib/entries");
 const { readHistory } = await import("../lib/history");
 const { milestoneName } = await import("../lib/milestones");
 const { recap } = await import("../lib/recap");
-const { dashboard, dayTotal, setCounting } = await import("../lib/stats");
+const { dayTotal, setCounting } = await import("../lib/stats");
+const { dashboard } = await import("../lib/today");
 type NewEntry = import("../lib/entries").NewEntry;
 type Milestone = import("../lib/milestones").Milestone;
 

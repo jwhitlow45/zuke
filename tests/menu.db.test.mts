@@ -7,7 +7,7 @@ const { one, pool, query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { createConnection } = await import("../lib/connections");
 const { askDue, askDueSoon, dueCount, dueDecks, keepDeckDue, keepDue } = await import("../lib/dueCounts");
-const { todayShare } = await import("../lib/stats");
+const { todayShare } = await import("../lib/goals");
 
 describe("what the menu shows on its tabs", { skip: !available && "no Postgres on localhost:5433" }, () => {
   let me = "", id = "", token = "";

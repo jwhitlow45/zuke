@@ -21,6 +21,7 @@ import { dictionaryReady, lookupAt } from "@/lib/dictionary";
 import { deleteEntry, insertEntry, InvalidInput, languageContext, parseEntry, withoutExported, withoutHeard, withoutSeen, type NewEntry } from "@/lib/entries";
 import { EXTENSION_TOKEN, firefoxId, packExtension, type Recipient } from "@/lib/extension";
 import { duration } from "@/lib/format";
+import { deleteGoal, goalsFor, saveGoal } from "@/lib/goals";
 import { logAgain } from "@/lib/history";
 import { isDay } from "@/lib/historyFilter";
 import { readNetflixCsv, readSpotify, readTakeout, readZukeCsv, toCsv, unpack } from "@/lib/imports";
@@ -44,6 +45,7 @@ import { PLAYED, seriesUsed, setCounting } from "@/lib/stats";
 import { askDueSoon, dueDecks } from "@/lib/dueCounts";
 import { studyBegin, studyDue, studyFile, studyMore, studyOver, studyAccents, studyTurn } from "@/lib/study";
 import { isTimezone, zonedTime } from "@/lib/time";
+import { setToday } from "@/lib/today";
 import { furiganaOf } from "@/lib/furigana";
 import { whereSaid } from "@/lib/said";
 import { savedBesides } from "@/lib/savedPlaces";
@@ -298,6 +300,10 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
     case "saved":
       await save(user.id, body);
       return ok();
+    case "goals": {
+      const saved = await saveGoal(user, id ?? null, body);
+      return saved ? json({ id: saved }) : notFound();
+    }
     case "playlists":
       if (!id) return json(await createPlaylist(user.id, body));
       await addTo(user.id, id, body);
@@ -356,6 +362,7 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       if (typeof body.count_english_subtitles === "boolean") await query("UPDATE users SET count_english_subtitles = $2 WHERE id = $1", [user.id, body.count_english_subtitles]);
       if (typeof body.ask_subtitles === "boolean") await query("UPDATE users SET ask_subtitles = $2 WHERE id = $1", [user.id, body.ask_subtitles]);
       if (body.library !== undefined) await setSections(user.id, body.library);
+      if (body.today !== undefined) await setToday(user.id, body.today);
       if (body.bar !== undefined) {
         const bar = readBar(body.bar);
         if (!bar) throw new InvalidInput("Choose from what is in Settings.");
@@ -717,6 +724,8 @@ export async function GET(req: NextRequest, { params }: Context) {
         if (route[1] === "find") return json(await fromOutside(findToAdd(user, (search.get("q") ?? "").trim().slice(0, 500))));
         if (route[1] === "inside") return json(await fromOutside(lookInside(user.id, search.get("item") ?? "")));
         return json(await fromOutside(openPlaylist(user.id, route[1] ?? "")));
+      case "goals":
+        return json({ pasts: (await goalsFor(user, null)).pasts });
       case "library":
         if (route[1] === "new") return json({ shelves: await newest(user.id) });
         if (route[1] === "easy") return json({ videos: await easiest(user) });
@@ -873,6 +882,8 @@ export async function DELETE(req: NextRequest, context: Context) {
         await unsave(user.id, id);
         return ok();
       // What is gone already is as somebody wants it.
+      case "goals":
+        return (await deleteGoal(user, id)) ? ok() : notFound();
       case "playlists":
         await (inside === undefined ? deletePlaylist(user.id, id) : takeFrom(user.id, id, inside));
         return ok();

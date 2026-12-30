@@ -37,6 +37,8 @@ async function fill() {
   const ada = await auth.createAccount({ username: "Ada", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "Asia/Tokyo" });
   const [other] = await query<{ id: string }>("INSERT INTO users (username, password_hash, totp_secret, totp_enabled_at) VALUES ('Ben', NULL, $1, now()) RETURNING id", [encrypt("JBSWY3DPEHPK3PXP")]);
   await query("INSERT INTO user_languages (user_id, language) VALUES ($1, 'ko')", [other!.id]);
+  await query("INSERT INTO daily_goals VALUES ($1, 'ja', '2026-01-02', 45)", [ada]);
+  await query("INSERT INTO goals (user_id, language, name, day, hours, sets_daily) VALUES ($1, 'ja', $2, '2027-07-04', 600, true)", [ada, NASTY]);
   await query("INSERT INTO recovery_codes VALUES ($1, 'hash')", [other!.id]);
   await query("INSERT INTO sso_identities (issuer, subject, user_id, label) VALUES ('https://id.example.com', 's', $1, $2)", [ada, NASTY]);
   await auth.createApiToken(ada, NASTY);

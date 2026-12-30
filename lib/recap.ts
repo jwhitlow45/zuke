@@ -1,10 +1,11 @@
 import type { User } from "./auth";
 import type { Category } from "./categories";
 import { one, query } from "./db";
+import { goalsFor } from "./goals";
 import { milestones, type Ahead, type Milestone } from "./milestones";
 import { daysOf, isYear, periodBefore, periodsOf } from "./periods";
 import { addUpPlaces, type PlaceTotals } from "./places";
-import { activeDays, askFor, COUNTED, DAY, dayOf, dayTotal, goalFor, mostNamed, namedPerDay, placesPerDay, secondsIn, streaks, timePerDay, TITLE, WITHIN, wordsPerDay, type Named, type TimeOn } from "./stats";
+import { activeDays, askFor, COUNTED, DAY, dayOf, dayTotal, mostNamed, namedPerDay, placesPerDay, secondsIn, streaks, timePerDay, TITLE, WITHIN, wordsPerDay, type Named, type TimeOn } from "./stats";
 import { addDays, localDay } from "./time";
 
 /** A month or a year looked back on. Only what counts is in it, by the same rules as Today, and from the same queries. */
@@ -47,9 +48,9 @@ export type Recap = {
 };
 
 /** Sources that saw when something played. The others know the day, or when somebody wrote it down. */
-const CLOCKED = ["plex", "jellyfin", "emby", "youtube-tv", "browser", "player", "reader", "audiobookshelf", "timer"];
+export const CLOCKED = ["plex", "jellyfin", "emby", "youtube-tv", "browser", "player", "reader", "audiobookshelf", "timer"];
 /** Fewer than this say nothing about when somebody likes to watch. */
-const ENOUGH = 10;
+export const ENOUGH = 10;
 const BINGE = { seconds: 3600, count: 2 };
 
 const kindsOf = (time: TimeOn[]): Kinds => {
@@ -99,11 +100,11 @@ export async function recap(user: User, language: string | null, wanted?: string
     ),
   ]);
 
-  const goalSeconds = goalFor(user, language);
+  const goals = await goalsFor(user, language, time);
   const mine = between(time, start, to);
   const byDay = Map.groupBy(mine, (t) => t.day);
   const days: Filled[] = [];
-  for (let day = from; day <= to; day = addDays(day, 1)) days.push({ key: day, goalSeconds, ...kindsOf(byDay.get(day) ?? []) });
+  for (let day = from; day <= to; day = addDays(day, 1)) days.push({ key: day, goalSeconds: goals.on(day), ...kindsOf(byDay.get(day) ?? []) });
   const months = Map.groupBy(days, (d) => d.key.slice(0, 7));
   const active = between(all.map((day) => ({ day })), start, to).map((d) => d.day);
 
@@ -123,8 +124,8 @@ export async function recap(user: User, language: string | null, wanted?: string
     seconds: secondsIn(time, start, to),
     kinds: kindsOf(mine),
     before: earlierSeconds > 0 ? { period: earlier, seconds: earlierSeconds, until } : null,
-    filled: isYear(period) ? [...months].map(([key, list]) => ({ key, goalSeconds: goalSeconds * list.length, ...kindsOf(mine.filter((t) => t.day.startsWith(key))) })) : days,
-    full: goalSeconds > 0 ? days.filter((d) => dayTotal(d) >= goalSeconds).length : 0,
+    filled: isYear(period) ? [...months].map(([key, list]) => ({ key, goalSeconds: list.reduce((sum, d) => sum + d.goalSeconds, 0), ...kindsOf(mine.filter((t) => t.day.startsWith(key))) })) : days,
+    full: days.filter((d) => d.goalSeconds > 0 && dayTotal(d) >= d.goalSeconds).length,
     active: active.length,
     streak: streaks(active, today).longest,
     best: longest(days.map((d) => ({ day: d.key, seconds: dayTotal(d) }))),

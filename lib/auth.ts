@@ -2,11 +2,12 @@ import { randomInt } from "node:crypto";
 import type { ChosenBar } from "./bar";
 import type { Range } from "./categories";
 import { decrypt, encrypt, hashPassword, hashShortCode, hashToken, newToken, verifyPassword } from "./crypto";
+import { keepBefore, keepGoal } from "./dailyGoals";
 import { one, query, transaction, type Queryable } from "./db";
 import { InvalidInput } from "./entries";
 import { normalizeLanguage } from "./languages";
 import type { Look } from "./themes";
-import { isTimezone } from "./time";
+import { isTimezone, localDay } from "./time";
 import { matchTotp, newTotpSecret, otpauthUrl } from "./totp";
 
 /** Accounts, sign in, and two-factor codes. Knows nothing about cookies: see lib/session.ts. */
@@ -120,7 +121,12 @@ export function parseLanguages(value: unknown): LanguageGoal[] {
 }
 
 /** Changes that arrive together have to take turns, or they would collide or undo each other. */
-const lockUser = (db: Queryable, userId: string) => db.query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE", [userId]);
+const lockUser = (db: Queryable, userId: string) => db.query<Pick<User, "timezone" | "day_start_hour">>("SELECT timezone, day_start_hour FROM users WHERE id = $1 FOR UPDATE", [userId]);
+/** The same, with what day it is for them. */
+async function dayAt(db: Queryable, userId: string): Promise<string> {
+  const [user] = (await lockUser(db, userId)).rows;
+  return localDay(new Date(), user?.timezone ?? "UTC", user?.day_start_hour ?? 0);
+}
 
 /**
  * Applies only what changed: a new goal, a language to add, or null for one to
@@ -128,18 +134,24 @@ const lockUser = (db: Queryable, userId: string) => db.query("SELECT 1 FROM user
  */
 export async function changeLanguages(userId: string, changes: unknown) {
   if (!Array.isArray(changes) || changes.length === 0) throw new InvalidInput("Nothing to change.");
-  const removed = changes.filter((c) => c?.goal_minutes === null).map((c) => normalizeLanguage(String(c.language)));
+  const removed = changes.filter((c) => c?.goal_minutes === null).map((c) => normalizeLanguage(String(c.language))).filter((l) => l !== null);
   const kept = changes.filter((c) => c?.goal_minutes !== null);
   const goals = kept.length ? parseLanguages(kept) : [];
   await transaction(async (db) => {
-    await lockUser(db, userId);
+    const today = await dayAt(db, userId);
     for (const l of goals) {
+      await keepBefore(db, userId, l.language, today);
+      await keepGoal(db, userId, l.language, today, l.goal_minutes);
       await db.query(
         `INSERT INTO user_languages (user_id, language, goal_minutes, position)
          VALUES ($1, $2, $3, (SELECT COALESCE(max(position), -1) + 1 FROM user_languages WHERE user_id = $1))
          ON CONFLICT (user_id, language) DO UPDATE SET goal_minutes = EXCLUDED.goal_minutes`,
         [userId, l.language, l.goal_minutes],
       );
+    }
+    for (const language of removed) {
+      await keepBefore(db, userId, language, today);
+      await keepGoal(db, userId, language, today, 0);
     }
     await db.query("DELETE FROM user_languages WHERE user_id = $1 AND language = ANY($2::text[])", [userId, removed]);
     const left = (await db.query("SELECT 1 FROM user_languages WHERE user_id = $1", [userId])).rowCount ?? 0;
@@ -152,6 +164,8 @@ export async function setLanguages(userId: string, languages: LanguageGoal[]) {
   await transaction(async (db) => {
     await lockUser(db, userId);
     await db.query("DELETE FROM user_languages WHERE user_id = $1", [userId]);
+    // Chosen all at once, they are what they have always been.
+    await db.query("DELETE FROM daily_goals WHERE user_id = $1", [userId]);
     for (const [position, l] of languages.entries()) {
       await db.query("INSERT INTO user_languages (user_id, language, goal_minutes, position) VALUES ($1, $2, $3, $4)", [userId, l.language, l.goal_minutes, position]);
     }

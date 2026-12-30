@@ -23,7 +23,7 @@ export type LibraryPage = {
   /** What is on it, from top to bottom. */
   order: SectionId[];
   /** Everything that could be on it. */
-  sections: Section[];
+  sections: Section<SectionId>[];
   song: Song | null; saved: Saved; books: BookTile[]; words: number; /** The apps with flashcards to study here. */ cards: StudyRef[]; libraries: { id: string; name: string }[];
   recent: ListVideo[]; again: ListVideo[]; surprise: ListVideo[]; newWords: LastWord[]; songs: LastSong[]; lists: OpenPlaylist[];
 };
@@ -111,7 +111,7 @@ export async function libraryPage(user: User): Promise<LibraryPage> {
     { id: "again", name: "Watch again", about: "Finished over a month ago" },
     { id: "surprise", name: "Surprise me", about: "One saved video at random" },
     ...lists.map((l) => ({ id: `playlist:${l.id}`, name: l.name, about: plural(l.count, "video") })),
-  ] as (Section | false | null)[]).filter((s) => !!s);
+  ] as (Section<SectionId> | false | null)[]).filter((s) => !!s);
   const shows = (id: SectionId) => order.includes(id) && sections.some((s) => s.id === id);
   const only = <T>(id: SectionId, of: (userId: string) => Promise<T[]>) => (shows(id) ? of(user.id) : []);
   const [song, books, recent, again, surprise, newWords, songs, open] = await Promise.all([

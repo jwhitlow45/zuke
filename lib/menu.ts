@@ -3,7 +3,7 @@ import type { User } from "./auth";
 import { barOf, isOn } from "./bar";
 import { dueCount, showsDue } from "./dueCounts";
 import { reviewCount } from "./review";
-import { todayShare } from "./stats";
+import { todayShare } from "./goals";
 
 /** What the menu shows on its tabs. `today` is how much of the goal is done, and null where nothing shows it. */
 export type Counts = { review: number; due: number; today: number | null };

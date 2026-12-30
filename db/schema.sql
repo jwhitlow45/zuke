@@ -38,6 +38,8 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS recaps BOOLEAN NOT NULL DEFAULT true;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS bar JSONB;
 -- What is on their Library page, in order, as lib/sections.ts names it. Null for what the page starts with.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS library_sections JSONB;
+-- The same for Today.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS today_sections JSONB;
 -- Colors of the app. Theme names are in lib/themes.ts, and appearance is light, dark, or as the device is set.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS theme TEXT NOT NULL DEFAULT 'eggplant';
 -- Colors of the graphs, also from lib/themes.ts.
@@ -58,6 +60,39 @@ CREATE TABLE IF NOT EXISTS user_languages (
   position      SMALLINT NOT NULL DEFAULT 0,
   PRIMARY KEY (user_id, language)
 );
+
+-- What the goal of a day was, from each of these days on, so that the days before a change keep theirs. Before the first
+-- row it was what that row says, and without any it has always been the one in user_languages.
+CREATE TABLE IF NOT EXISTS daily_goals (
+  user_id  UUID     NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  language TEXT     NOT NULL,
+  day      DATE     NOT NULL,
+  minutes  INTEGER  NOT NULL CHECK (minutes BETWEEN 0 AND 1440),
+  PRIMARY KEY (user_id, language, day)
+);
+
+-- A day somebody works toward, such as an exam or a trip. Each has a card on Today.
+CREATE TABLE IF NOT EXISTS goals (
+  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id      UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  language     TEXT        NOT NULL,
+  name         TEXT        NOT NULL DEFAULT '',
+  day          DATE        NOT NULL,
+  -- What to have by then. Null for one that only shows where things are heading.
+  hours        INTEGER     CHECK (hours BETWEEN 1 AND 100000),
+  -- The day it counts from. Null for the first one in Zuke.
+  since        DATE,
+  -- From before that, added to the total.
+  hours_before INTEGER     NOT NULL DEFAULT 0 CHECK (hours_before BETWEEN 0 AND 100000),
+  -- What is left, spread over the days left, is the goal of each day. The one in user_languages comes back when it is over.
+  sets_daily   BOOLEAN     NOT NULL DEFAULT false,
+  shows_daily  BOOLEAN     NOT NULL DEFAULT true,
+  shows_graph  BOOLEAN     NOT NULL DEFAULT false,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK (hours IS NOT NULL OR NOT sets_daily)
+);
+CREATE INDEX IF NOT EXISTS goals_user_idx ON goals (user_id, day);
+CREATE UNIQUE INDEX IF NOT EXISTS goals_daily_idx ON goals (user_id, language) WHERE sets_daily;
 
 -- Only hashes of session and API tokens are stored, so a leaked database
 -- backup cannot be replayed as a login.

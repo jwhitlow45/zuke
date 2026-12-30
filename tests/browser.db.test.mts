@@ -9,7 +9,7 @@ const { recordBrowsing, withoutSite } = await import("../lib/browser");
 const { deleteEntry } = await import("../lib/entries");
 const { firefoxId, packExtension } = await import("../lib/extension");
 const { resolve } = await import("../lib/review");
-const { dashboard } = await import("../lib/stats");
+const { dashboard } = await import("../lib/today");
 const { readZip } = await import("../lib/zip");
 
 describe("the browser extension", () => {
