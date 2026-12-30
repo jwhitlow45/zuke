@@ -117,7 +117,7 @@ export function CardFace({ card, side, accent: said, readings, bared, size, file
 
   useLayoutEffect(() => {
     const el = host.current!, root = el.shadowRoot ?? el.attachShadow({ mode: "open" });
-    const around = getComputedStyle(el), surface = getComputedStyle(el.closest(".study-card")!).backgroundColor, dark = isDark(surface);
+    const around = getComputedStyle(el), surface = getComputedStyle(el.closest(".study-page")!).backgroundColor, dark = isDark(surface);
     const { content, css } = readCard(side === "front" ? card.front : card.back, file);
     const style = (text: string) => { const s = document.createElement("style"); s.textContent = text; return s; };
     const theirs = document.createElement("style"), page = document.createElement("zuke-page"), body = document.createElement("zuke-card"), qa = document.createElement("div");

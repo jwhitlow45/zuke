@@ -20,8 +20,7 @@ export type Fold = {
 const isScroller = (el: Element) => /auto|scroll/.test(getComputedStyle(el).overflowY);
 const isPainted = ({ backgroundColor, borderBottomWidth }: CSSStyleDeclaration) => parseFloat(borderBottomWidth) > 0 || !/^(transparent|rgba\(.*, 0\))$/.test(backgroundColor);
 const isSame = (a: number, b: number) => Math.abs(a - b) < 0.5;
-/** Whether it is on its way to its place. What else moves it meanwhile has to add to that. */
-export const isMoving = (el: Element) => el.getAnimations().some((a) => a.id === ID);
+const isMoving = (el: Element) => el.getAnimations().some((a) => a.id === ID);
 /** A sheet that ends where the screen does only comes up further when it grows. */
 const endsBelow = ({ bottom }: DOMRect) => bottom > innerHeight - 1;
 const timingOf = (style: CSSStyleDeclaration) => ({ duration: parseFloat(style.getPropertyValue("--fold-time")), easing: style.getPropertyValue("--fold-easing").trim(), fill: "both" as const, id: ID });
@@ -36,24 +35,24 @@ function cut(el: HTMLElement, by: [number, number], timing: Timing) {
   if (!el.style.clipPath) el.style.clipPath = isPainted(look) ? `inset(0 0 var(--cut) 0 round ${look.borderRadius})` : "inset(-20px -20px var(--cut) -20px)";
   return el.animate({ "--cut": by.map((y) => `${y}px`) }, { ...timing, composite: "add" });
 }
-/** How much taller than their place things are laid out, for as long as a box above them opens or closes. */
+/** How much further up than their place things begin, for as long as a box above them opens or closes. */
 const stretched = new WeakMap<HTMLElement, number>();
 function stretch(el: HTMLElement, by: number) {
   const more = (stretched.get(el) ?? 0) + by;
   stretched.set(el, more);
-  el.style.height = more > 0.5 ? `calc(100% + ${more}px)` : "";
+  el.style.top = more > 0.5 ? `${-more}px` : "";
 }
 /**
  * Something that fills the room under the box, marked with `data-gives`, gives
- * way at its top and still ends in the same place. What is drawn there is its
- * last child. It is as tall as it gets for the time being, and moves down
- * behind its own last line, which stays.
+ * way at its top. What is drawn there is its last child, in two parts. It is as
+ * tall as it gets for the time being, and only the first part moves, down behind
+ * the second, which has the end of it and rests. Safari does not keep things in
+ * step that move against each other.
  */
-function give(place: HTMLElement, [from, to]: [DOMRect, DOMRect], both: (whenShut: number, whenOpen: number) => [number, number], timing: Timing) {
-  const el = place.lastElementChild as HTMLElement, end = el.lastElementChild as HTMLElement;
-  const down = to.top - from.top, less = from.height - to.height;
+function give(place: HTMLElement, less: number, both: (whenShut: number, whenOpen: number) => [number, number], timing: Timing) {
+  const el = place.lastElementChild as HTMLElement;
   stretch(el, less);
-  return { animations: [move(el, both(-down, 0), timing), cut(el, both(0, less), timing), move(end, both(0, -less), timing)], stop: () => stretch(el, -less) };
+  return { animation: move(el.firstElementChild as HTMLElement, both(0, less), timing), stop: () => stretch(el, -less) };
 }
 function stop(animations: Animation[]) {
   for (const animation of animations) {
@@ -110,12 +109,13 @@ export function fold(box: HTMLElement, opens: boolean): Fold {
     // The clip comes down like a blind while what is in it stays where it is.
     animations.push(move(clip, both(-open.box, 0), timing), move(content, both(open.box, 0), timing));
     const follow = (list: HTMLElement[], when: { open: DOMRect[]; shut: DOMRect[] }, lower: number) => list.forEach((el, i) => {
-      const [to, from] = [when.open[i]!, when.shut[i]!], y = from.top - to.top - lower;
-      if (el.hasAttribute("data-gives") && from.height - to.height > 0.5) {
-        const given = give(el, [from, to], both, timing);
-        animations.push(...given.animations);
+      const [to, from] = [when.open[i]!, when.shut[i]!], less = from.height - to.height, gives = el.hasAttribute("data-gives") && less > 0.5;
+      // What gives way at its top goes where its end does.
+      const y = (gives ? from.bottom - to.bottom : from.top - to.top) - lower;
+      if (gives) {
+        const given = give(el, less, both, timing);
+        animations.push(given.animation);
         after.push(given.stop);
-        return;
       }
       const isSeen = [to, from].some((r) => r.bottom > -MARGIN && r.top < innerHeight + MARGIN);
       if (!isSame(y, 0) && isSeen) animations.push(move(el, both(y, 0), timing));
