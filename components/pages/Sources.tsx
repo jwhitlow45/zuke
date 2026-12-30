@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AnkiBeside } from "@/lib/ankiServer";
 import type { ConnectionView } from "@/lib/connections";
 import { plural } from "@/lib/format";
@@ -13,6 +13,7 @@ import { automaticDeck, type Discovery } from "@/lib/sources/types";
 import { C } from "@/lib/theme";
 import { AnkiAccount, AnkiWeb } from "../AnkiWeb";
 import { api } from "../api";
+import { calm } from "../calm";
 import { Segmented } from "../Choice";
 import { ICON } from "../Icon";
 import { LanguageSelect } from "../LanguageSelect";
@@ -28,11 +29,16 @@ import { useFocusFirst } from "../useFocusFirst";
 type Member = { id: string; username: string };
 type Props = { connections: ConnectionView[]; languages: string[]; members: Member[]; me: string; desktop: boolean };
 
+/** The end of a form can be more than a screen below what it was about, which is out of sight once the form is gone. */
+const backTo = (el: Element | null | undefined) => el?.scrollIntoView({ block: "nearest", behavior: calm() ? "instant" : "smooth" });
+/** A little longer than a form takes to close. */
+const CLOSED_MS = 340;
+
 /** Libraries named after a kind of show that is nearly always in one language. */
 const suggest = (library: string, languages: string[]) => (languages.includes("ja") && /anime|アニメ|j-?drama|japan/i.test(library) ? "ja" : languages.includes("ko") && /k-?drama|korea/i.test(library) ? "ko" : "tag");
 
 type FormProps = {
-  entry: CatalogEntry; existing?: ConnectionView; languages: string[]; members: Member[]; me: string; onDone: () => void;
+  entry: CatalogEntry; existing?: ConnectionView; languages: string[]; members: Member[]; me: string; /** With what it made, unless nothing is new. */ onDone: (made?: string) => void;
   /** An address that needs no typing, so there are no fields. What it offers is looked up right away. */
   address?: string;
   /** Goes above the fields, or in their place. */
@@ -83,8 +89,7 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone, addre
   const save = () =>
     run(async () => {
       if (existing) await api(`connections/${existing.id}`, { method: "PATCH", body: body() });
-      else await api("connections", { body: body() });
-      onDone();
+      onDone(existing ? undefined : (await api<{ id: string }>("connections", { body: body() })).id);
     });
 
   if (address && !found && !error) return <Filling size={56} label="Loading decks" />;
@@ -198,7 +203,7 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone, addre
       {error && <Notice tone="error">{error}</Notice>}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
         <button className="button primary" disabled={busy}>{busy ? "Checking" : needsTest ? (address ? "Try again" : "Test connection") : entry.signIn ? "Continue to Spotify" : existing ? "Save" : "Connect"}</button>
-        <button type="button" className="button quiet" onClick={onDone}>Cancel</button>
+        <button type="button" className="button quiet" onClick={() => onDone()}>Cancel</button>
       </div>
     </form>
   );
@@ -217,16 +222,23 @@ function ConnectAnki({ beside, onBeside, ...form }: FormProps & { beside: AnkiBe
   if (server.signedIn && !server.syncing && !server.problem) return <ConnectionForm {...form} address={url} account={<AnkiAccount user={server.user ?? ""} onOut={update} />} />;
   return (
     <div style={{ marginTop: 10 }}>
-      <AnkiWeb start={server} onReady={update} onCancel={form.onDone} intro={<>Zuke runs its own Anki, which syncs with{"\u00a0"}AnkiWeb.{form.members.length > 1 && " Only one person on this server can use\u00a0it."}</>}>
+      <AnkiWeb start={server} onReady={update} onCancel={() => form.onDone()} intro={<>Zuke runs its own Anki, which syncs with{"\u00a0"}AnkiWeb.{form.members.length > 1 && " Only one person on this server can use\u00a0it."}</>}>
         <Action style={{ justifySelf: "start" }} onClick={() => setElsewhere(true)}>Use Anki on a computer instead</Action>
       </AnkiWeb>
     </div>
   );
 }
 
-function ConnectionCard({ connection: c, ...rest }: { connection: ConnectionView } & Omit<Props, "connections">) {
+function ConnectionCard({ connection: c, isNew, ...rest }: { connection: ConnectionView; isNew: boolean } & Omit<Props, "connections">) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
+  const card = useRef<HTMLElement>(null), hadForm = useRef(isNew);
+  useEffect(() => {
+    if (editing) hadForm.current = true;
+    if (editing || !hadForm.current) return;
+    const timer = setTimeout(() => { hadForm.current = false; backTo(card.current); }, isNew ? CLOSED_MS : 0);
+    return () => clearTimeout(timer);
+  }, [editing, isNew]);
   const [signing, setSigning] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const { busy, error, run } = useAction();
@@ -258,7 +270,7 @@ function ConnectionCard({ connection: c, ...rest }: { connection: ConnectionView
   // It has nothing to change, so what is known about it shares the line with the icons.
   const fixed = entry.type === "youtube-tv" && !(c.enabled && c.last_error);
   return (
-    <Card>
+    <Card ref={card} className="source">
       <div style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
         <h2 style={{ fontSize: 18, flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{c.name}</h2>
         <span role="status" style={{ fontSize: 14, fontWeight: 600, color: confirming ? C.muted : c.enabled && (c.last_error || unsynced) ? C.danger : c.enabled && c.last_ok_at ? C.good : C.muted }}>{confirming ? "Logged time stays" : state}</span>
@@ -293,9 +305,9 @@ function ConnectionCard({ connection: c, ...rest }: { connection: ConnectionView
 }
 
 /** Thirteen of these in a row read as a list to pick from, like Settings, rather than thirteen of the same button. */
-function AddRow({ open, verb, label, about, onToggle }: { open: boolean; verb?: string; label: string; about: string; onToggle: () => void }) {
+function AddRow({ id, open, verb, label, about, onToggle }: { id: string; open: boolean; verb?: string; label: string; about: string; onToggle: () => void }) {
   return (
-    <button type="button" className="tap-row row-button add-row" aria-expanded={open} onClick={onToggle}>
+    <button type="button" className="tap-row row-button add-row" data-source={id} aria-expanded={open} onClick={onToggle}>
       <span style={{ minWidth: 0 }}>
         <strong>{verb && <span className="sr-only">{verb} </span>}{label}</strong>
         <span style={{ display: "block", color: C.muted, fontSize: 14, lineHeight: 1.4 }}>{about}</span>
@@ -312,17 +324,24 @@ export function Sources({ problem, browser, ...props }: Props & { problem?: stri
   const [beside, setBeside] = useState<AnkiBeside | null>(null);
   // Asked for ahead of time, so that the right form is there when it opens. Again once one was connected or removed.
   useEffect(() => { void api<AnkiBeside>("anki/beside").catch(() => ({ url: null, server: null, hint: null })).then(setBeside); }, [connections.length]);
-  const done = () => { setAdding(null); router.refresh(); };
+  const [made, setMade] = useState<string | null>(null);
+  const list = useRef<HTMLUListElement>(null), tapped = useRef<string | null>(null);
+  const toggle = (type: string) => { tapped.current = type; setAdding(adding === type ? null : type); };
+  const done = (made?: string) => { tapped.current = made ? null : adding; setMade(made ?? null); setAdding(null); router.refresh(); };
+  useEffect(() => {
+    const timer = setTimeout(() => backTo(list.current?.querySelector(`[data-source="${tapped.current}"]`)), CLOSED_MS);
+    return () => clearTimeout(timer);
+  }, [adding]);
   const offered = catalogFor(props.desktop).filter((c) => !c.language || props.languages.includes(c.language) || props.members.length > 1);
   return (
     <div className="columns">
       {problem && <Notice tone="error">{problem}</Notice>}
-      {connections.map((c) => <ConnectionCard key={c.id} connection={c} {...rest} />)}
+      {connections.map((c) => <ConnectionCard key={c.id} connection={c} isNew={c.id === made} {...rest} />)}
       <Card title={connections.length ? "Add another" : "Connect a source"}>
-        <ul className="rows first-plain">
+        <ul ref={list} className="rows first-plain">
           {offered.map((entry) => (
             <li key={entry.type}>
-              <AddRow open={adding === entry.type} verb="Connect" label={entry.label} about={entry.summary} onToggle={() => setAdding(adding === entry.type ? null : entry.type)} />
+              <AddRow id={entry.type} open={adding === entry.type} verb="Connect" label={entry.label} about={entry.summary} onToggle={() => toggle(entry.type)} />
               <Unfold open={adding === entry.type} className="row-fold">
                 {entry.type === "anki" ? <ConnectAnki entry={entry} {...rest} onDone={done} beside={beside} onBeside={setBeside} /> : <ConnectionForm entry={entry} {...rest} onDone={done} />}
               </Unfold>
@@ -330,7 +349,7 @@ export function Sources({ problem, browser, ...props }: Props & { problem?: stri
           ))}
           <li>
             <AddRow
-              open={adding === "browser"} label="Browser extension" onToggle={() => setAdding(adding === "browser" ? null : "browser")}
+              id="browser" open={adding === "browser"} label="Browser extension" onToggle={() => toggle("browser")}
               about={browser ? `Installed. Last used ${browser.replace(" ", "\u00a0")}.` : "Logs YouTube, Netflix, and other sites on a\u00a0computer. Looks up words on any\u00a0page."}
             />
             <Unfold open={adding === "browser"} className="row-fold"><GetExtension /></Unfold>

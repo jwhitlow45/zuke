@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { cloneElement, useId, type CSSProperties, type ReactElement, type ReactNode } from "react";
+import { cloneElement, useId, type CSSProperties, type ReactElement, type ReactNode, type Ref } from "react";
 import { C, R } from "@/lib/theme";
 import { Aloud } from "./Aloud";
 import { Back } from "./Back";
@@ -12,9 +12,9 @@ export const Chevron = () => <RowMark d={ICON.forward} />;
 /** What a row does, at its end, all in one column down a list. */
 export const RowMark = ({ d }: { d: string }) => <span className="row-mark"><Icon d={d} size={16} weight={2.4} /></span>;
 
-export function Card({ title, aside, children, className, style }: { title?: string; aside?: ReactNode; children?: ReactNode; className?: string; style?: CSSProperties }) {
+export function Card({ ref, title, aside, children, className, style }: { ref?: Ref<HTMLElement>; title?: string; aside?: ReactNode; children?: ReactNode; className?: string; style?: CSSProperties }) {
   return (
-    <section className={className} style={{ background: C.surface, border: `1px solid ${C.line}`, borderRadius: R.card, padding: 16, minWidth: 0, ...style }}>
+    <section ref={ref} className={className} style={{ background: C.surface, border: `1px solid ${C.line}`, borderRadius: R.card, padding: 16, minWidth: 0, ...style }}>
       {title && (
         <div className="card-head">
           <h2 style={{ fontSize: 17 }}>{title}</h2>

@@ -270,6 +270,8 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .switch-row.row-button[data-armed], .switch-row.row-button[data-armed] > svg { color: var(--danger); }
 .switch-row.row-button[data-armed] > svg { animation: pop-in .28s var(--spring); }
 .add-row { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; }
+/* A row or a source that is brought back into view stops clear of the edges of the screen. */
+.source, .add-row { scroll-margin-block: 14px calc(var(--bar-top) + 17px); }
 /* A row that is pulled to the left for what else can be done with it. That comes in over the row, which stays, so its name does too. The edges cut off what slides, so they are where the light on the row ends. */
 .swipe-row { display: flex; margin-inline: -8px; overflow: auto hidden; overscroll-behavior-x: none; scroll-snap-type: x mandatory; scrollbar-width: none; }
 /* Where it rests when shut. The row itself cannot say so, since it is in view wherever this is scrolled to. */
