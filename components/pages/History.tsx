@@ -120,6 +120,8 @@ function Row({ entry, languages, places, timezone }: { entry: HistoryEntry; lang
           {error && <Notice tone="error">{error}</Notice>}
           <Actions
             tools={<>
+              {/* Reviews of cards happen once. */}
+              {!(entry.category === "study" && entry.units) && <Tool name="Log again" icon={ICON.again} disabled={busy} onClick={() => void run(async () => { await api(`entries/${entry.id}/again`, { body: {} }); say("Logged again"); router.refresh(); })} />}
               <Tool name="Edit" icon={ICON.edit} onClick={() => setMode("edit")} />
               <RemoveTool verb="Delete" disabled={busy} onRemove={() => void run(async () => { await api(`entries/${entry.id}`, { method: "DELETE" }); say("Deleted"); router.refresh(); })} />
             </>}

@@ -19,7 +19,7 @@ Once Zuke runs again, it looks up what you watched meanwhile on Plex, Jellyfin, 
 
 - **Plex and Jellyfin** are checked every few seconds while something plays. Pauses do not count.
 - **YouTube on a TV** uses the same unofficial connection as casting from a phone. YouTube could change it at any time. The TV may show that a device connected.
-- **YouTube on a phone** cannot be watched by anyone but YouTube. Share videos to Zuke, or save them to a playlist it follows. Both count the full length of the video.
+- **YouTube on a phone** cannot be watched by anyone but YouTube. Share videos to Zuke, or save them to a playlist it follows. Both count the full length of the video. A video watched again counts again once it is taken out of the playlist and saved to it again. The round arrow on anything in History does the same in one tap.
 - **YouTube can take a server for a bot**, mostly in a data center or behind a VPN. Videos still play in Zuke and count, but transcripts are missing, and links to log are refused. With a `YOUTUBE_API_KEY` from Google in `.env`, links work again. Transcripts come back once YouTube lets the server in.
 - **Anki** needs the [AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on, and answers only while Anki is open on a computer. Reviews done on a phone arrive after syncing. Zuke can also run [Anki on its own server](flashcards.md#anki-without-a-computer). Each deck counts as the language you choose for it. A new deck waits in History, under Review, with the language that its cards or its name suggest, and its past reviews count once you answer.
 - **WaniKani** reports answers but not time, so time is estimated for answers not given in Zuke.

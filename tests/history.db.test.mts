@@ -6,7 +6,8 @@ import { available, finish } from "./helpers.mts";
 const { pool, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { insertEntry } = await import("../lib/entries");
-const { readHistory } = await import("../lib/history");
+const { logAgain, readHistory } = await import("../lib/history");
+const { partOf } = await import("../lib/places");
 const { seriesUsed, setCounting } = await import("../lib/stats");
 type Filter = import("../lib/historyFilter").HistoryFilter;
 type NewEntry = import("../lib/entries").NewEntry;
@@ -146,5 +147,17 @@ describe("history with a database", { skip: !available && "no Postgres on localh
     ]);
     assert.ok(!offered.some((s) => /bear cafe/i.test(s.name) && s.name !== "polar bear cafe"));
     assert.ok(!offered.some((s) => s.name === "Skipped show"));
+  });
+
+  it("logs something from the past again, by hand at the same place, and only for whoever it belongs to", async () => {
+    const one = (await readHistory(user, { q: "Kitchen" }, 1)).rows[0]!;
+    assert.equal(await logAgain(user.id, one.id), true);
+    const [again, before] = (await readHistory(user, { q: "Kitchen" }, 1)).rows;
+    assert.deepEqual([again!.seconds, again!.language, partOf(again!), again!.estimated], [600, "ja", { place: "YouTube", way: "hand" }, true]);
+    assert.ok(Date.now() - again!.occurred_at.getTime() < 60_000);
+    assert.equal(before!.id, one.id);
+    const other = (await pool().query<{ id: string }>("INSERT INTO users (username) VALUES ('Other') RETURNING id")).rows[0]!.id;
+    assert.deepEqual([await logAgain(other, one.id), await logAgain(user.id, "nothing")], [false, false]);
+    await pool().query("DELETE FROM entries WHERE id = $1", [again!.id]);
   });
 });

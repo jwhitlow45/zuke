@@ -294,6 +294,9 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 /* The icons, not the circles around them, end where the text above does. */
 .tools { display: flex; margin: 0 -10px 0 auto; }
 .tools .round { color: var(--muted); }
+/* Two places to open something and three icons still share a line. */
+@media (max-width: 365px) { .actions { column-gap: 10px; } }
+@media (max-width: 350px) { .actions .tools .round { width: 34px; } }
 .action { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .action:disabled { opacity: .5; }
 /* A card's title, and what goes with it at the end of the line, which makes the line no taller. */

@@ -21,6 +21,7 @@ import { dictionaryReady, lookupAt } from "@/lib/dictionary";
 import { deleteEntry, insertEntry, InvalidInput, languageContext, parseEntry, withoutExported, withoutHeard, withoutSeen, type NewEntry } from "@/lib/entries";
 import { EXTENSION_TOKEN, firefoxId, packExtension, type Recipient } from "@/lib/extension";
 import { duration } from "@/lib/format";
+import { logAgain } from "@/lib/history";
 import { isDay } from "@/lib/historyFilter";
 import { readNetflixCsv, readSpotify, readTakeout, readZukeCsv, toCsv, unpack } from "@/lib/imports";
 import { hasDictionary, languageName, normalizeLanguage } from "@/lib/languages";
@@ -274,6 +275,7 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
     case "reload":
       return emptied();
     case "entries": {
+      if (id) return action === "again" && (await logAgain(user.id, id)) ? json({}, 201) : notFound();
       const entry = parseEntry(body, user.languages.map((l) => l.language));
       // The form names itself, so sending it again after a lost answer does not log it twice.
       const form = typeof body.form === "string" && /^[a-z0-9-]{8,64}$/i.test(body.form) ? `form:${body.form}` : null;
