@@ -107,8 +107,8 @@ function Importer({ kind }: { kind: keyof typeof KINDS }) {
         </>
       )}
       {error && <Notice tone="error">{error}</Notice>}
-      {result?.queued !== undefined && <Notice tone="good">{plural(result.queued, "video")} queued. Zuke checks about 20 a minute, so a long history can take hours. It keeps going after leaving this page.</Notice>}
-      {result?.added !== undefined && <Notice tone="good">Added {plural(result.added, "entry", "entries")}. {result.review && <Link href="/review">Say which ones count</Link>}</Notice>}
+      {result?.queued !== undefined && <Notice tone="good">{plural(result.queued, "video")} queued.{result.queued > 0 && " Zuke checks about 20 a minute, so a long history can take hours. It keeps going after leaving this page."}</Notice>}
+      {result?.added !== undefined && <Notice tone="good">Added {plural(result.added, "entry", "entries")}. {result.added > 0 && result.review && <Link href="/review">Say which ones count</Link>}</Notice>}
     </form>
   );
 }
