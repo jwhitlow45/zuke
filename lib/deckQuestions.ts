@@ -85,7 +85,8 @@ export async function findUndecided(connection: Connection): Promise<void> {
     if (read) { const { sample, ...numbers } = read; undecided.push({ ...found, old, ...numbers, ...(await guessLanguage(found.deck, sample, mine)) }); }
     else undecided.push(had.get(found.deck)!);
   }
-  await query("UPDATE connections SET state = state || $2::jsonb WHERE id = $1", [connection.id, JSON.stringify({ undecided, undecidedBy: by, undecidedAt: new Date().toISOString() })]);
+  // By the clock of the database, which also says when the last good look was.
+  await query("UPDATE connections SET state = state || $2::jsonb || jsonb_build_object('undecidedAt', clock_timestamp()) WHERE id = $1", [connection.id, JSON.stringify({ undecided, undecidedBy: by })]);
 }
 
 const TYPES = Object.entries(SOURCES).filter(([, s]) => s.undecided).map(([type]) => type);
