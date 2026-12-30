@@ -12,6 +12,7 @@ import { Count, Shot } from "./Pictures";
 import { say } from "./say";
 import { Card, Notice, RowMark } from "./ui";
 import { More, Unfold } from "./Unfold";
+import { useInTurn } from "./useInTurn";
 
 /** Finds videos, shows, and playlists to put in a playlist, and takes them out again. */
 
@@ -89,12 +90,12 @@ export function AddToPlaylist({ list, parts, onChange }: { list: string; parts: 
 
   const own = new Set(parts.map((p) => p.item)), inBlocks = new Set(parts.flatMap((p) => p.videos ?? []).map((v) => v.item));
   const within = (item: string): In => (now[item] ?? own.has(item) ? "itself" : inBlocks.has(item) ? "block" : null);
+  const inTurn = useInTurn();
   const toggle = ({ item, title, by, seconds }: Found) => {
     const has = within(item) === "itself";
     setError(null);
     setNow((all) => ({ ...all, [item]: !has }));
-    const work = has ? api(`playlists/${list}/${encodeURIComponent(item)}`, { method: "DELETE" }) : api(`playlists/${list}`, { body: { item, title, by, seconds } });
-    work.then(() => { say(has ? "Removed" : "Added"); onChange(); }, (err: Error) => { setNow((all) => ({ ...all, [item]: has })); setError(err.message); });
+    inTurn(() => (has ? api(`playlists/${list}/${encodeURIComponent(item)}`, { method: "DELETE" }) : api(`playlists/${list}`, { body: { item, title, by, seconds } }))).then(() => { say(has ? "Removed" : "Added"); onChange(); }, (err: Error) => { setNow((all) => ({ ...all, [item]: has })); setError(err.message); });
   };
   return (
     <Card>

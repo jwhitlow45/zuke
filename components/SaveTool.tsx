@@ -13,6 +13,7 @@ import { useScreen } from "./Screen";
 import { Tool } from "./Tools";
 import { Notice } from "./ui";
 import { Unfold } from "./Unfold";
+import { useInTurn } from "./useInTurn";
 
 /**
  * Keeps a video, a show, or a playlist: on the Library page, or in a playlist of
@@ -48,13 +49,14 @@ export function SaveSheet({ keep: { item, title, by, seconds }, keeping: { where
   const [name, setName] = useState("");
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => { if (naming) field.current?.focus(); }, [naming]);
+  const inTurn = useInTurn();
   if (!where) return error ? <Notice tone="error">{error}</Notice> : null;
   const what = { item, title, by, seconds };
-  const send = async (now: Where, work: Promise<unknown>, said: string) => {
+  const send = async (now: Where, work: () => Promise<unknown>, said: string) => {
     setError(null);
     change(now);
     try {
-      await work;
+      await inTurn(work);
       say(said);
       router.refresh();
       setTimeout(leave, SEEN);
@@ -63,15 +65,15 @@ export function SaveSheet({ keep: { item, title, by, seconds }, keeping: { where
       setError((err as Error).message);
     }
   };
-  const toggleSaved = () => void send({ ...where, saved: !where.saved }, where.saved ? api(`saved/${encodeURIComponent(item)}`, { method: "DELETE" }) : api("saved", { body: what }), where.saved ? "Removed" : "Saved");
+  const toggleSaved = () => void send({ ...where, saved: !where.saved }, () => (where.saved ? api(`saved/${encodeURIComponent(item)}`, { method: "DELETE" }) : api("saved", { body: what })), where.saved ? "Removed" : "Saved");
   const toggle = (list: Where["playlists"][number]) => void send(
     { ...where, playlists: where.playlists.map((p) => (p.id === list.id ? { ...p, has: !p.has } : p)) },
-    list.has ? api(`playlists/${list.id}/${encodeURIComponent(item)}`, { method: "DELETE" }) : api(`playlists/${list.id}`, { body: what }), list.has ? `Removed from ${list.name}` : `Added to ${list.name}`,
+    () => (list.has ? api(`playlists/${list.id}/${encodeURIComponent(item)}`, { method: "DELETE" }) : api(`playlists/${list.id}`, { body: what })), list.has ? `Removed from ${list.name}` : `Added to ${list.name}`,
   );
   const create = (e: FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return field.current?.focus();
-    void send({ ...where, playlists: [{ id: "new", name: name.trim(), count: 1, first: item, has: true }, ...where.playlists] }, api("playlists", { body: { ...what, name } }), `Added to ${name.trim()}`).then(() => setNaming(false));
+    void send({ ...where, playlists: [{ id: "new", name: name.trim(), count: 1, first: item, has: true }, ...where.playlists] }, () => api("playlists", { body: { ...what, name } }), `Added to ${name.trim()}`).then(() => setNaming(false));
   };
   return (
     <div className="keep-list">
