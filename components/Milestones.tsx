@@ -2,9 +2,9 @@
 
 import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
-import { dayLabel, duration, plural } from "@/lib/format";
+import { dayLabel } from "@/lib/format";
 import { languageName } from "@/lib/languages";
-import { firstOf, milestoneName, pilesOf, type Ahead, type Milestone, type MilestoneKind, type Pile } from "@/lib/milestones";
+import { firstOf, leftOf, milestoneName, pilesOf, type Ahead, type Milestone, type MilestoneKind, type Pile } from "@/lib/milestones";
 import { C } from "@/lib/theme";
 import { Badge } from "./Badge";
 import { calm } from "./calm";
@@ -17,7 +17,6 @@ const PILES: Record<MilestoneKind, string> = { days: "Streak", hours: "Time", wo
 const UNDER = 2;
 const NEXT = "next";
 const idOf = (m: Milestone) => `${m.language}${m.count}`;
-const leftOf = ({ kind, left }: Ahead) => `${kind === "hours" ? duration(left * 3600) : kind === "days" ? plural(left, "day") : left.toLocaleString("en")} to\u00a0go`;
 
 /** What was reached, as badges that pile up. A tap on a pile lays its badges out where the piles were, so nothing below moves. */
 export function Milestones({ reached, ahead, thisYear }: { reached: Milestone[]; ahead: Ahead[]; thisYear: string }) {

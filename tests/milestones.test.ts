@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { levelOf, milestoneName, milestones, newsOf, pilesOf, type Milestone } from "../lib/milestones.ts";
+import { leftOf, levelOf, milestoneName, milestones, newsOf, pilesOf, type Milestone } from "../lib/milestones.ts";
 import { daysOf, periodBefore, periodName, periodsOf, recapHref, shortName } from "../lib/periods.ts";
 import { addDays } from "../lib/time.ts";
 
@@ -84,4 +84,11 @@ test("in January it is the year, unless December was all of it", () => {
   assert.deepEqual(newsOf([], ["2026-11-15", "2026-12-20"], "2027-01-01"), { ended: "2026" });
   assert.deepEqual(newsOf([], ["2026-12-20"], "2027-01-01"), { ended: "2026-12" });
   assert.equal(newsOf([], ["2026-11-15"], "2027-01-01"), null);
+});
+
+test("what is left and the time so far make the number on the badge", () => {
+  const left = (hours: number) => leftOf(milestones([day("2026-12-01", hours)], [], 1).ahead[0]!).replace(/\u00a0/g, " ");
+  // Shown as "53h", without its minutes.
+  assert.equal(left(53.4), "47h to go");
+  assert.equal(left(4.75), "5h 15m to go");
 });

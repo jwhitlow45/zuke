@@ -1,4 +1,5 @@
-import { plural, together } from "./format";
+import { duration, plural, together } from "./format";
+import { apart } from "./goalMath";
 import { languageName } from "./languages";
 import { periodBefore } from "./periods";
 import { addDays } from "./time";
@@ -16,6 +17,10 @@ export type Ahead = Omit<Milestone, "day"> & { left: number; share: number };
 
 export const milestoneName = ({ kind, count, language }: Omit<Milestone, "day">) =>
   kind === "hours" ? `${together(plural(count, "hour"))} ${together(`of ${languageName(language)}`)}` : kind === "days" ? `${together(plural(count, "day"))} ${together("in a row")}` : `${together(plural(count, "word"))} saved`;
+
+/** "46h to go". Together with the time that is shown there, the hours make the number on the badge. */
+export const leftOf = ({ kind, count, left }: Ahead) =>
+  together(`${kind === "hours" ? duration(apart((count - left) * 3600, count)) : kind === "days" ? plural(left, "day") : left.toLocaleString("en")} to go`);
 
 /** Past the last one it goes on in even steps, so there is always a next one. */
 const STEPS: Record<MilestoneKind, { first: number[]; then: number }> = {
