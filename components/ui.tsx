@@ -44,7 +44,8 @@ export function Stat({ label, value, change = null, note, href }: { label: strin
     <div>
       <dt style={{ fontSize: 14, color: C.muted }}>{label}</dt>
       <dd style={{ fontSize: 24, fontWeight: 650, letterSpacing: "-0.02em", lineHeight: 1.25 }}>{href ? <Link href={href} className="row-link" style={{ display: "inline" }}>{value}</Link> : value}{change !== null && <Change percent={change} />}</dd>
-      {note && <dd style={{ fontSize: 13, color: C.muted }}>{note}</dd>}
+      {/* It can be a long title, which takes the width it is given and asks for none. */}
+      {note && <dd className="one-line" style={{ fontSize: 13, color: C.muted, width: 0, minWidth: "100%" }}>{note}</dd>}
     </div>
   );
 }
