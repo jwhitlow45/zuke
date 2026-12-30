@@ -6,15 +6,13 @@ import type { Playable } from "@/lib/player";
 import { languageName } from "@/lib/languages";
 import { isTimed } from "@/lib/subtitles";
 import type { Line, Transcript } from "@/lib/transcripts";
+import { AboutVideo } from "../AboutVideo";
 import { api } from "../api";
 import { Back } from "../Back";
 import { LyricsOptions } from "../LyricsOptions";
 import { MissingLyrics, type Changed } from "../PasteLyrics";
 import { Reader } from "../Reader";
-import { SaveVideo } from "../SaveTool";
 import { nextSpeed, usePlayerKeys } from "../playerKeys";
-import { SubtitlesMenu } from "../PlayerMenu";
-import { FullScreenButton } from "../Screen";
 import { useShown, useTurn, useWhere } from "../Stage";
 import { useShift } from "../Timing";
 import { useTicking } from "../ticking";
@@ -333,21 +331,12 @@ export function Watch({ video, startAt, background, inPlaylist }: { video: Playa
       video={<div className="screen-video" ref={holder} />}
       drawOver={false}
       about={
-        <>
-          {problem && <div style={{ marginBottom: 10 }}><Notice tone="error">{problem} <Link href={`/log?url=${encodeURIComponent(`https://youtu.be/${videoId}`)}`}>Log it</Link></Notice></div>}
-          <div style={{ display: "flex", alignItems: "center" }}>
-            <Back href={inPlaylist?.back ?? "/watch"} />
-            <h1 className="clamp" title={title} style={{ fontSize: 17, overflowWrap: "anywhere", flex: 1 }}>{title}</h1>
-            <SaveVideo />
-            <SubtitlesMenu />
-            <FullScreenButton />
-          </div>
-          <div className="under-title">
-            <span className="one-line">{channel}</span>
-            {inPlaylist && <Steps place={inPlaylist.place} previous={inPlaylist.previous && { title: inPlaylist.previous.title, go: inPlaylist.onPrevious }} next={next && { title: next.title, go: inPlaylist.onNext }} />}
-            <ViewingStatus viewing={viewing} uncounted={tracked ? null : `${languageName(language)}, not\u00a0counted`} waiting={"Logs after\u00a030s"} />
-          </div>
-        </>
+        <AboutVideo
+          framed title={title} back={<Back href={inPlaylist?.back ?? "/watch"} />} by={<span className="one-line">{channel}</span>}
+          problem={problem && <Notice tone="error">{problem} <Link href={`/log?url=${encodeURIComponent(`https://youtu.be/${videoId}`)}`}>Log it</Link></Notice>}
+          steps={inPlaylist && <Steps place={inPlaylist.place} previous={inPlaylist.previous && { title: inPlaylist.previous.title, go: inPlaylist.onPrevious }} next={next && { title: next.title, go: inPlaylist.onNext }} />}
+          status={<ViewingStatus viewing={viewing} uncounted={tracked ? null : `${languageName(language)}, not\u00a0counted`} waiting={"Logs after\u00a030s"} />}
+        />
       }
       lines={transcript === undefined ? undefined : lines}
       missing={(openField) => (takesLyrics ? <MissingLyrics key={videoId} of={of} language={language} problem={transcriptError} onChange={changed} openField={openField} /> : transcriptError ?? `This video has no ${languageName(language)} transcript.`)}

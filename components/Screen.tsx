@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { keptSize, SUBTITLE_SIZES } from "@/lib/subtitleSize";
 import { LAND, onSide, straighten, type Still } from "@/lib/turning";
@@ -338,56 +338,65 @@ const SIZE_KEY = "zuke-subtitle-size";
 const SUBTITLES_KEY = "zuke-subtitles";
 const PAGE_KEY = "zuke-subtitles-page";
 
+let switched: (() => void)[] = [];
+const listen = (heard: () => void) => { switched = [...switched, heard]; return () => { switched = switched.filter((l) => l !== heard); }; };
+/** Read straight from storage, since the video only ever draws in the browser, so the page never opens one way and jumps to another. */
+const useSwitch = (key: string) => useSyncExternalStore(listen, () => localStorage.getItem(key) === "on", () => false);
+const turnSwitch = (key: string, on: boolean) => { localStorage.setItem(key, on ? "on" : "off"); for (const heard of switched) heard(); };
+
 /** Kept on the device, like the transcript's text size, because a phone and a television want different ones. */
 export function useSubtitlePrefs() {
   const [on, setOn] = useState(true);
   /** The same outside full screen, where the transcript shows every line already, so there it starts off. */
-  const [onPage, setOnPage] = useState(false);
+  const onPage = useSwitch(PAGE_KEY);
   const [size, setSize] = useState(() => keptSize(null));
   useEffect(() => {
     setOn(localStorage.getItem(SUBTITLES_KEY) !== "off");
-    setOnPage(localStorage.getItem(PAGE_KEY) === "on");
     setSize(keptSize(localStorage.getItem(SIZE_KEY)));
   }, []);
   const turn = useCallback((to: boolean) => { localStorage.setItem(SUBTITLES_KEY, to ? "on" : "off"); setOn(to); }, []);
-  const turnPage = useCallback((to: boolean) => { localStorage.setItem(PAGE_KEY, to ? "on" : "off"); setOnPage(to); }, []);
+  const turnPage = useCallback((to: boolean) => { turnSwitch(PAGE_KEY, to); }, []);
   const resize = useCallback((to: number) => { localStorage.setItem(SIZE_KEY, String(SUBTITLE_SIZES[to]!.share)); setSize(to); }, []);
   return { on, turn, onPage, turnPage, size, resize };
 }
 
 const BIG_KEY = "zuke-video-big";
-let bigListeners: (() => void)[] = [];
-const subscribeBig = (listen: () => void) => {
-  bigListeners = [...bigListeners, listen];
-  return () => { bigListeners = bigListeners.filter((l) => l !== listen); };
-};
+
+/** Lets the video and its lines grow and slide to where `change` puts them, instead of jumping there. */
+function resizing(change: () => void) {
+  const root = document.documentElement;
+  if (!document.startViewTransition || calm()) return change();
+  // They have names only for this.
+  root.toggleAttribute("data-resizing", true);
+  document.startViewTransition(() => flushSync(change)).finished.finally(() => root.toggleAttribute("data-resizing", false));
+}
 
 /**
  * The video edge to edge, with the transcript right under it and the title out
  * of the way. The styles apply it only while the screen is upright: held
  * sideways, the video and its lines already sit side by side, or the video
- * fills the screen. Kept on
- * the device, like the subtitle size, because a phone wants it and a computer
- * does not. Read straight from storage, since the video only ever draws in the
- * browser, so the page never opens one size and jumps to the other.
+ * fills the screen. Kept on the device, because a phone wants it and a
+ * computer does not.
  */
 export function useBigVideo() {
-  const wanted = useSyncExternalStore(subscribeBig, () => localStorage.getItem(BIG_KEY) === "on", () => false);
+  const big = useSwitch(BIG_KEY);
   /** Changed here rather than found that way, so the button's icon pops only when pressed. */
   const [pressed, setPressed] = useState(false);
-  const toggle = useCallback(() => {
-    const change = () => {
-      setPressed(true);
-      localStorage.setItem(BIG_KEY, wanted ? "off" : "on");
-      for (const listen of bigListeners) listen();
-    };
-    const root = document.documentElement;
-    if (!document.startViewTransition || calm()) return change();
-    // Names the video and the transcript only for this, so they grow and slide into place instead of jumping.
-    root.toggleAttribute("data-resizing", true);
-    document.startViewTransition(() => flushSync(change)).finished.finally(() => root.toggleAttribute("data-resizing", false));
-  }, [wanted]);
-  return { big: wanted, pressed, toggle };
+  const toggle = useCallback(() => resizing(() => { setPressed(true); turnSwitch(BIG_KEY, !big); }), [big]);
+  return { big, pressed, toggle };
+}
+
+/** What a computer shows of the lines: all of them beside the video or below it, or only the one that is said. One at a time, so no line is there twice. */
+export type View = "beside" | "below" | "line";
+
+/** Made of what a phone has as two switches, a big video and subtitles on the page. `lines` is where the transcript was last. */
+export function useViews(): { chosen: View; lines: View; choose: (view: View) => void } {
+  const line = useSwitch(PAGE_KEY), lines = useSwitch(BIG_KEY) ? "below" : "beside";
+  const choose = useCallback((view: View) => resizing(() => {
+    turnSwitch(PAGE_KEY, view === "line");
+    if (view !== "line") turnSwitch(BIG_KEY, view === "below");
+  }), []);
+  return { chosen: line ? "line" : lines, lines, choose };
 }
 
 export function BigVideoIcon({ big }: { big: boolean }) {
@@ -408,6 +417,10 @@ export type ScreenState = {
   subtitles: { on: boolean; size: number; available: boolean; toggle: () => void; choose: (size: number | null) => void };
   /** Whether the video is kept somewhere, and the menu that says where. */
   keeping: { kept: boolean; open: boolean; toggle: () => void } | null;
+  /** Null where the page has one way to show the video, as on a phone. `line` is whether there are lines to show one of. */
+  views: { now: View; line: boolean; choose: (view: View) => void } | null;
+  /** The buttons of the transcript, while it has no title of its own to have them beside. */
+  tools: ReactNode;
 };
 
 export const ScreenContext = createContext<ScreenState | null>(null);

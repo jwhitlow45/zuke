@@ -969,7 +969,8 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
 .divider { display: none; }
 [data-resizing] .watch .screen { view-transition-name: watch-video; }
 [data-resizing] .watch > section { view-transition-name: watch-lines; }
-::view-transition-group(watch-video), ::view-transition-group(watch-lines) { animation-duration: .34s; animation-timing-function: cubic-bezier(.3, 1.25, .5, 1); }
+[data-resizing] .watch .about { view-transition-name: watch-about; }
+::view-transition-group(watch-video), ::view-transition-group(watch-lines), ::view-transition-group(watch-about) { animation-duration: .34s; animation-timing-function: cubic-bezier(.3, 1.25, .5, 1); }
 ::view-transition-group(watch-lines) { overflow: clip; }
 /* The transcript's lines slide with it instead of being stretched to its new size. */
 ::view-transition-old(watch-lines), ::view-transition-new(watch-lines) { height: 100%; object-fit: none; object-position: 50% 0; }
@@ -1179,9 +1180,9 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 }
 /* Under the line instead, where there is room there, as under subtitles held upright. */
 .screen-lookup[data-below] { top: calc(var(--under) + 10px); bottom: auto; max-height: calc(100% - var(--under) - 22px - var(--inset-b)); transform-origin: 50% 0; }
-.screen[data-full] .screen-lookup-close { position: absolute; top: 6px; right: 6px; z-index: 1; width: 40px; height: 40px; background: var(--sunken); color: var(--text); }
+.screen-lookup-close { position: absolute; top: 6px; right: 6px; z-index: 1; width: 40px; height: 40px; background: var(--sunken); color: var(--text); }
 /* A tap beside the card closes it. The button is still there for a keyboard and a screen reader. */
-.screen[data-full] .screen-lookup-close:not(:focus-visible) { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.screen-lookup-close:not(:focus-visible) { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .screen-lookup:has(> .screen-lookup-close:focus-visible) { --close-room: 48px; }
 /*
  * YouTube's player comes with buttons of its own and must stay clear, so ours
@@ -1647,7 +1648,7 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
   .stage[data-corner] { padding: 0; }
   .screen[data-corner] { inset: auto 20px 20px auto; width: 358px; grid-template-columns: minmax(0, 1fr); }
   html:has(.screen[data-corner]:not([data-elsewhere])) .shell:not(.stage) { padding-bottom: 290px; }
-  .watch { --above: 88px; }
+  .watch { --above: 94px; }
   .watch { --below: calc(24px + var(--safe-bottom)); }
   @media (hover: hover) and (min-aspect-ratio: 1/1) { .study-keys { display: block; } }
   /* No tab bar to meet. */
@@ -1685,6 +1686,8 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
   .study { --answers: auto; }
   .book[data-kind="manga"] { --border: 0; --round: 0px; }
   .sheet { position: relative; z-index: 0; height: auto; min-height: 0; border: 1px solid var(--line-strong); border-radius: 18px; box-shadow: none; animation: none; }
+  /* Text for screen readers further down in a long list would otherwise make the whole page longer. */
+  .sheet > .sheet-body { position: relative; }
   .grabber { height: 8px; visibility: hidden; }
   /* Nothing to look at beside the lyrics but what song it is, and a word looked up. */
   .watch[data-song] { grid-template-columns: 340px minmax(0, 1fr); }
@@ -1698,13 +1701,71 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 }
 
 /*
- * On a screen that is tall enough as well, the video and the transcript share it as somebody wants. Beside each other, the
- * transcript gets as narrow as half of what it usually is, and the video stops where a word looked up would no longer fit
- * under it, since nothing may cover a video from YouTube.
+ * A screen that is tall enough as well has three ways to show a video: with the transcript beside it, below it, or with one
+ * line. The title and all buttons are in one row right under the video, and that row and a transcript below are as wide as
+ * the picture. So the picture is as large as the height leaves it, and the styles work out its width from that. What opens
+ * from a button or a word takes room from the transcript, or beside one line, since nothing may cover a video from YouTube.
  */
 @media (min-width: 820px) and (min-aspect-ratio: 1/1) and (min-height: 600px) {
-  .watch:not([data-song], .study, .book) { --gap: 16px; column-gap: 0; grid-template-columns: var(--video, max(45%, min(60%, (100dvh - 380px) * 16 / 9))) var(--gap) minmax(0, 1fr); }
-  .watch:not([data-song], .study, .book)[style*="--split"] { --video: clamp(40%, var(--split), min(100% - var(--gap) - 250px, (100dvh - 324px) * 16 / 9)); }
+  .watch[data-view] { --high: calc(100dvh - var(--above) - var(--below)); --buttons: 44px; --gap: 16px; position: relative; gap: 0; }
+  .watch[data-view] > .watch-main { grid-template-rows: auto auto; align-content: start; gap: 6px; }
+  .watch[data-view] > .sheet { box-sizing: border-box; min-width: 0; }
+  .stage:has(.watch:is([data-view="below"], [data-view="line"])) { max-width: max(1320px, (100dvh - 162px) * 16 / 9 + 64px); }
+
+  .watch[data-view="beside"] { --video: max(45%, min(100% - var(--gap) - 340px, (var(--high) - var(--buttons) - 6px) * 16 / 9)); grid-template: minmax(150px, 1fr) auto / var(--video) var(--gap) minmax(0, 1fr); }
+  .watch[data-view="beside"][style*="--split"] { --video: clamp(40%, var(--split), min(100% - var(--gap) - 250px, (var(--high) - var(--buttons) - 6px) * 16 / 9)); }
+  .watch[data-view="beside"] > .watch-main { grid-area: 1 / 1 / 3 / 2; }
+  .watch[data-view="beside"] > .divider { grid-area: 1 / 2 / 3 / 3; }
+  .watch[data-view="beside"] > section { grid-area: 1 / 3; }
+  .watch[data-view="beside"] > .sheet { grid-area: 2 / 3; max-height: calc(var(--high) * .6); margin-top: 12px; }
+
+  /* Narrower than the row of buttons it would not be useful, so on a low window the lines and the row reach out past the picture. */
+  .watch[data-view="below"] {
+    --lines: clamp(150px, var(--high) * var(--low, .28), max(150px, var(--high) - var(--buttons) - var(--gap) - 6px - 315px));
+    --picture: min(100%, (var(--high) - var(--buttons) - var(--gap) - 6px - var(--lines)) * 16 / 9);
+    width: max(var(--picture), min(100%, 640px)); margin-inline: auto; grid-template: auto var(--gap) minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .watch[data-view="below"][data-lookup] { grid-template-columns: minmax(0, 1fr) minmax(300px, 42%); }
+  .watch[data-view="below"] > .watch-main { grid-area: 1 / 1 / 2 / -1; }
+  .watch[data-view="below"] > .divider { grid-area: 2 / 1 / 3 / -1; cursor: row-resize; }
+  .watch[data-view="below"] > .divider::before { width: 40px; height: 5px; }
+  .watch[data-view="below"][data-dragging] { cursor: row-resize; }
+  .watch[data-view="below"] > section { grid-area: 3 / 1; min-height: 0; }
+  .watch[data-view="below"] > .sheet { grid-area: 3 / 2; margin-left: 12px; }
+
+  /* Drawn over the picture where that is Zuke's own player, and otherwise in a row between the picture and the buttons. */
+  .watch[data-view="line"] {
+    --line-size: clamp(var(--least), var(--high) * .84 * var(--line-share), 44px); --one-line: calc(var(--line-size) * var(--line-tall) + 12px);
+    --picture: min(100%, (var(--high) - var(--buttons) - 6px - var(--one-line)) * 16 / 9);
+    width: max(var(--picture), min(100%, 640px)); margin-inline: auto; grid-template: auto / minmax(0, 1fr);
+  }
+  .watch[data-view="line"][data-over] { --one-line: 0px; }
+  .watch[data-view="line"][data-lookup] { width: auto; grid-template-columns: min(100% - 356px, (var(--high) - var(--buttons) - 6px - var(--one-line)) * 16 / 9) 340px; column-gap: 16px; justify-content: center; }
+  .watch[data-view="line"] > section { display: none; }
+  .watch[data-view="line"] > .sheet { max-height: var(--high); align-self: start; }
+  .watch[data-view]:is([data-view="below"], [data-view="line"]) .screen-place { justify-self: center; width: var(--picture); }
+  .watch[data-view="line"]:not([data-over]) .screen-place:not(:has(> .screen > .subtitles)) { margin-bottom: var(--one-line); }
+  .watch[data-view="line"] .screen[data-side]:not([data-full], [data-over], [data-corner], [data-turns]) { overflow: visible; border-radius: 0; background: none; }
+  .watch[data-view="line"] .screen[data-side]:not([data-full], [data-over], [data-corner], [data-turns]) > .screen-video { overflow: hidden; border-radius: 18px; }
+  .watch[data-view="line"] .screen[data-side]:not([data-full], [data-over]) > .subtitles { box-sizing: border-box; height: var(--one-line); padding: 4px 0 0; }
+  .watch[data-view="line"] .screen[data-side]:not([data-full], [data-over]) > .subtitles::before { display: none; }
+  .watch[data-view="line"] .screen[data-side]:not([data-full], [data-over]) .subtitle { --ink: var(--text); color: var(--text); font-size: clamp(min(15px, var(--least)), min(var(--line-size), 100cqi / (var(--letters, 1) + 1)), 44px); }
+  .watch[data-view="line"] .screen[data-over]:not([data-full]) .subtitle { font-size: var(--line-size); }
+
+  .about-row { display: flex; flex-wrap: wrap; align-items: center; min-height: var(--buttons); }
+  /* Both give way to the buttons, the name last, and only a very narrow row breaks. */
+  .about-row > :is(h1, .one-line, .plain-select) { flex: 1 1 60px; min-width: 60px; max-width: max-content; }
+  .about-row > h1 { flex: 9 1 150px; }
+  .about-row > :is(.one-line, .plain-select):not(h1) { margin-left: 12px; color: var(--muted); font-size: 14px; }
+  .about-tools { display: flex; align-items: center; flex: none; margin-left: auto; padding-left: 14px; font-size: 14px; color: var(--muted); }
+  .about-tools > [role="status"] { margin-inline: 8px; }
+  .about-tools > .around-this { margin-block: 0; }
+  .about-tools > .segmented { margin-inline: 6px 4px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .about-tools > .segmented > button { min-height: 32px; padding: 0 9px; }
+  .about-tools > .segmented svg { display: block; }
+  /* There is nothing under the row to open over. */
+  .watch[data-view="line"] .about .player-menu { inset: 50% calc(100% + 4px) auto auto; translate: 0 -50%; transform-origin: 100% 50%; }
+
   .divider { display: grid; place-items: center; cursor: col-resize; touch-action: none; border-radius: 8px; }
   .divider::before { content: ""; width: 5px; height: 40px; border-radius: 9px; background: var(--line-strong); transition: background .15s, transform .15s; }
   .divider:is(:hover, :focus-visible)::before, [data-dragging] > .divider::before { background: var(--muted); transform: scale(1.15); }
@@ -1714,20 +1775,6 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
   .watch[data-dragging] :is(.screen, .transcript) { pointer-events: none; }
   /* Breaking a thousand lines anew for each frame takes Safari over a tenth of a second. */
   .watch[data-dragging] .transcript > li { content-visibility: auto; contain-intrinsic-block-size: auto 46px; }
-
-  /* A big one goes over the whole width, with the transcript under it, and beside that the title and what is looked up. */
-  .stage:has(.watch[data-big]) { max-width: max(1320px, (100dvh - 278px) * 16 / 9 + 64px); }
-  .watch[data-big] { grid-template: minmax(0, 1fr) var(--gap) clamp(150px, var(--low, max(220px, 28%)), 65%) / minmax(0, 1fr) minmax(300px, 32%); column-gap: 16px; row-gap: 0; }
-  .watch[data-big] > .watch-main { display: contents; }
-  .watch[data-big] .screen-place { grid-area: 1 / 1 / 2 / 3; aspect-ratio: auto; min-height: 0; }
-  .watch[data-big] .screen:not([data-full], [data-moving], [data-turns], [data-corner]) { container-type: size; display: flex; flex-direction: column; height: 100%; }
-  .watch[data-big] .screen:not([data-full], [data-moving], [data-turns], [data-corner]) > .screen-video { flex: 1 1 0; min-height: 0; aspect-ratio: auto; object-fit: contain; }
-  .watch[data-big] > .divider { grid-area: 2 / 1 / 3 / 3; cursor: row-resize; }
-  .watch[data-big] > .divider::before { width: 40px; height: 5px; }
-  .watch[data-big][data-dragging] { cursor: row-resize; }
-  .watch[data-big] > section { grid-area: 3 / 1; min-height: 0; }
-  .watch[data-big] :is(.about, .sheet) { grid-area: 3 / 2; }
-  .watch:not(.study, .book) { position: relative; }
 }
 
 /*

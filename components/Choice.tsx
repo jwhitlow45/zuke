@@ -50,7 +50,8 @@ function useShown<T>(value: T) {
 /** For one setting with a few answers, such as a time range. `fill` spreads it across the row. */
 export function Segmented<T extends string | number | boolean | null>({ label, options, value, onChange, fill = false, style }: {
   label: string;
-  options: { value: T; label: ReactNode; disabled?: boolean }[];
+  /** `name` says what one is that shows only a picture. */
+  options: { value: T; label: ReactNode; name?: string; disabled?: boolean }[];
   value: T;
   onChange: (value: T) => void;
   fill?: boolean;
@@ -80,7 +81,7 @@ export function Segmented<T extends string | number | boolean | null>({ label, o
       {options.map((o, i) => {
         const on = o.value === shown;
         return (
-          <button key={String(o.value)} type="button" role="radio" disabled={o.disabled} aria-checked={on} data-on={on || undefined} tabIndex={on ? 0 : -1} onClick={() => choose(o.value)} onKeyDown={(e) => move(e, i)}>
+          <button key={String(o.value)} type="button" role="radio" disabled={o.disabled} aria-checked={on} aria-label={o.name} title={o.name} data-on={on || undefined} tabIndex={on ? 0 : -1} onClick={() => choose(o.value)} onKeyDown={(e) => move(e, i)}>
             {o.label}
           </button>
         );

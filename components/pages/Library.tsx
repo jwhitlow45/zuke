@@ -9,6 +9,7 @@ import type { Shelf, Viewing } from "@/lib/media";
 import type { LibraryItem } from "@/lib/sources/types";
 import { C } from "@/lib/theme";
 import type { Line, Transcript } from "@/lib/transcripts";
+import { AboutVideo } from "../AboutVideo";
 import { api, beacon, type ApiError } from "../api";
 import { Back } from "../Back";
 import { TabStrip } from "../Choice";
@@ -17,7 +18,7 @@ import { placeIn } from "../places";
 import { Share, useShares } from "../shares";
 import { PlayerControls } from "../PlayerControls";
 import { Reader } from "../Reader";
-import { SaveTool, SaveVideo } from "../SaveTool";
+import { SaveTool } from "../SaveTool";
 import { SubtitleOptions } from "../SubtitleOptions";
 import { useTicking } from "../ticking";
 import { Steps } from "../Tools";
@@ -488,23 +489,19 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
         />
       }
       about={
-        <>
-          {problem && <div style={{ marginBottom: 10 }}><Notice tone="error">{problem} <button type="button" className="link" onClick={controls.play}>Try{"\u00a0"}again</button></Notice></div>}
-          <div style={{ display: "flex", alignItems: "center" }}>
-            <Back href={inPlaylist?.back ?? (item.show ? `/watch?c=${connection}&show=${item.show}` : "/watch")} />
-            <h1 className="clamp" title={fullTitle} style={{ fontSize: 17, overflowWrap: "anywhere", flex: 1 }}>{item.title}</h1>
-            <SaveVideo />
-          </div>
-          <div className="under-title">
-            {audio.length > 1 ? (
+        <AboutVideo
+          title={item.title} name={fullTitle} back={<Back href={inPlaylist?.back ?? (item.show ? `/watch?c=${connection}&show=${item.show}` : "/watch")} />}
+          problem={problem && <Notice tone="error">{problem} <button type="button" className="link" onClick={controls.play}>Try{"\u00a0"}again</button></Notice>}
+          by={
+            audio.length > 1 ? (
               <span className="plain-select"><select aria-label="Audio" value={chosen} onChange={(e) => { carryOn.current ||= playing; restart(); setChosen(Number(e.target.value)); }}>
                 {audio.map((a, i) => <option key={a.id} value={i}>{a.label}</option>)}
               </select></span>
-            ) : <span className="one-line">{item.series ?? (item.seconds ? duration(item.seconds) : "")}</span>}
-            {steps}
-            <ViewingStatus viewing={view} title={track.reason} uncounted={track.counted ? null : "Not counted"} waiting={resumesAt && !begun ? `Continues at\u00a0${resumesAt}` : "Logs after\u00a030s"} />
-          </div>
-        </>
+            ) : <span className="one-line">{item.series ?? (item.seconds ? duration(item.seconds) : "")}</span>
+          }
+          steps={steps}
+          status={<ViewingStatus viewing={view} title={track.reason} uncounted={track.counted ? null : "Not counted"} waiting={resumesAt && !begun ? `Continues at\u00a0${resumesAt}` : "Logs after\u00a030s"} />}
+        />
       }
       lines={transcript === undefined ? undefined : lines}
       missing={(open) => <>{transcriptError ?? `This has no ${languageName(language)} subtitles.`} <button type="button" className="link" onClick={open}>Add{"\u00a0"}some</button></>}

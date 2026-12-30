@@ -32,9 +32,10 @@ export function Divider({ under, hold, restore }: {
   const show = useCallback((to: number | null) => {
     hold.current();
     if (to === null) around().style.removeProperty(VARIABLE[way]);
-    else around().style.setProperty(VARIABLE[way], `${to}%`);
+    // A part of a height is multiplied in the styles, where percent would be of the width.
+    else around().style.setProperty(VARIABLE[way], under ? String(to / 100) : `${to}%`);
     restore();
-  }, [way, hold, restore]);
+  }, [way, under, hold, restore]);
   const keep = useCallback((to: number | null) => {
     show(to);
     const now = measured();
