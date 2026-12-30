@@ -40,6 +40,8 @@ export function Story({ label, slides, onClose }: { label: string; slides: Slide
     onPointerMove: (e: PointerEvent) => {
       const from = finger.current;
       if (!from) return;
+      // A mouse goes on moving after it was let go, which can also happen outside of the window.
+      if (!e.buttons) { finger.current = null; return pull(0); }
       const x = e.clientX - from.x, y = e.clientY - from.y;
       if (Math.hypot(x, y) > A_TAP) from.moved = true;
       if (from.moved && y > Math.abs(x)) pull(y);
