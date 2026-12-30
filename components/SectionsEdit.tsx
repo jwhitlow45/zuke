@@ -3,10 +3,9 @@
 import { useRef } from "react";
 import type { Section } from "@/lib/sections";
 import { C } from "@/lib/theme";
-import { Put, slide, Spares } from "./arranging";
+import { Put, Reset, slide, Spares } from "./arranging";
 import { Reorder } from "./Reorder";
 import { say } from "./say";
-import { Action } from "./Tools";
 import { Card, Facts } from "./ui";
 
 /** Puts a page together: what is on it, in order, and under that what could be. */
@@ -35,7 +34,7 @@ export function SectionsEdit<Id extends string>({ order, sections, usual, empty,
   const spare = (s: Section<Id>) => ({ ...s, onAdd: () => add(s) });
   return (
     <div ref={box} className="columns sections-edit">
-      <Card title="On this page" aside={!isUsual && <Action onClick={() => { change(null); say("Reset"); }}>Reset</Action>}>
+      <Card title="On this page" aside={<span className="tools">{!isUsual && <Reset onReset={() => change(null)} />}</span>}>
         {on.length > 0 ? (
           <Reorder items={on} idOf={(s) => s.id} nameOf={(s) => s.name} className="rows sorted" onOrder={(all) => onOrder(all.map((s) => s.id))}>
             {(s, handle) => <div className="sorted-row" data-section={s.id}><Put is="on" name={s.name} onClick={() => remove(s)} /><Facts name={s.name} facts={s.about} />{handle}</div>}

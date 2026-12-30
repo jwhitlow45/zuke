@@ -4,12 +4,12 @@ import { useRef, type CSSProperties } from "react";
 import { layoutOf, OFF, ownGroup, withDeck, within, withInner, without, withoutGroup, type Arranged, type DeckGroups, type Draft, type PlacedDeck, type ShownGroup } from "@/lib/deckGroups";
 import type { StudyDeck } from "@/lib/sources/types";
 import type { StudyRef } from "@/lib/study";
-import { Put, slide, Spares } from "./arranging";
+import { Put, Reset, slide, Spares } from "./arranging";
 import { ICON } from "./Icon";
 import { NameField } from "./NameField";
 import { Reorder } from "./Reorder";
 import { say } from "./say";
-import { Action, Pick, RemoveTool } from "./Tools";
+import { Pick, RemoveTool, Tool } from "./Tools";
 import { Card, Facts } from "./ui";
 
 /** Puts Flashcards together: groups with their decks, what is off the page, and where new decks go. */
@@ -46,7 +46,7 @@ export function DecksEdit({ arranged, layout, apps, decks, onChange }: { arrange
   const appOf = ({ app }: PlacedDeck, group?: ShownGroup) => apps.length > 1 && app.name !== group?.name && app.name;
   return (
     <div ref={box} className="columns sections-edit">
-      <Card title="On this page" aside={<span className="library-links"><Action icon={ICON.plus} onClick={add}>New group</Action>{layout && <Action onClick={() => { slide(box, () => onChange(null)); say("Reset"); }}>Reset</Action>}</span>}>
+      <Card title="On this page" aside={<span className="tools">{layout && <Reset onReset={() => slide(box, () => onChange(null))} />}<Tool name="New group" icon={ICON.plus} onClick={add} /></span>}>
         <Reorder items={rows} idOf={(r) => r.id} nameOf={(r) => r.deck?.label ?? r.group.name} className="rows sorted deck-groups" along={({ group, deck }) => (deck ? withInner(group.decks, deck).length : group.decks.length + 1)} fits={fits} onOrder={order}>
           {({ group, deck }, handle) => (deck ? (
             <div className="sorted-row" data-section={deck.ref} style={{ "--level": deck.branch.depth } as CSSProperties}>

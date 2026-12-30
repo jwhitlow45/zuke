@@ -311,6 +311,9 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 /* Room for a finger comes from padding here. With a set height, a browser takes the line to align on from the icon and not from the words. */
 :is(.card-head, .song-by) .action { min-height: 0; padding-block: 12px; margin-block: -12px; line-height: 1.2; }
 :is(.card-head, .song-by) .action > span { align-self: baseline; }
+.card-head > .tools { align-self: center; margin-block: -10px; }
+/* Clear of the round button that asks for a second tap. */
+.card-head:has(> .tools) { margin-bottom: 18px; }
 /* What can be set about one item, on ground of its own so it does not read as more of the list. */
 .panel { display: grid; grid-template-columns: minmax(0, 1fr); padding: 2px 12px; border-radius: 12px; background: var(--sunken); }
 /* Not as "* + *": with that, anything that comes or goes anywhere on the page has everything after it styled again. */

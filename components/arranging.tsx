@@ -5,6 +5,8 @@ import { flushSync } from "react-dom";
 import { calm } from "./calm";
 import { byKeys } from "./focus";
 import { Icon, ICON } from "./Icon";
+import { say } from "./say";
+import { RemoveTool } from "./Tools";
 import { Card, Facts } from "./ui";
 
 /** What the editors of pages are made of: rows that are on a page or could be, and slide from one card into another. Each has `data-section` with its id. */
@@ -34,6 +36,9 @@ export const Put = ({ is, name, onClick }: { is: "on" | "off"; name: string; onC
     <span><Icon d={is === "on" ? ICON.minus : ICON.plus} size={14} weight={3.4} /></span>
   </button>
 );
+
+/** Puts back what a page starts with. */
+export const Reset = ({ onReset }: { onReset: () => void }) => <RemoveTool verb="Reset" icon={ICON.again} onRemove={() => { onReset(); say("Reset"); }} />;
 
 export type Spare = { id: string; name: string; about: ReactNode; onAdd: () => void };
 
