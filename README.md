@@ -41,7 +41,7 @@ The name means "pickled", as in 日本語漬け (*nihongo-zuke*): steeped in Jap
 - **Language detection** that handles wrong audio tags. Anime is often tagged English when the audio is Japanese. Zuke notices, asks once, and remembers the answer for the show or the whole library. Real dubs are skipped.
 - **Subtitles recorded**, so the stats show how much you watched with English subtitles, with subtitles in the language, or with none.
 - **Everything else** from a link, a history file from YouTube, Netflix, or Spotify, a timer, or a script.
-- **Goals and stats** for each language: streaks, graphs, a recap of each month and year, and a pickle jar, an onigiri, or another container that fills up toward the day's goal.
+- **Goals and stats** for each language: hours per day or [total hours by a date](docs/today-and-goals.md), streaks, graphs, a recap of each month and year, and a pickle jar, an onigiri, or another container that fills up toward the day's goal.
 
 ### Watch, listen, and read
 
@@ -114,6 +114,7 @@ Zuke listens only on the machine it runs on. To open it on your phone, follow [A
 | [Single sign-on](docs/single-sign-on.md) | Signing in through Authelia, Pocket ID, Authentik, Keycloak, Google, and others |
 | [Sources](docs/sources.md) | Everything Zuke can track, and the limits of each service |
 | [Browser extension](docs/browser-extension.md) | Installing it in Chrome, Edge, Brave, and Firefox, and looking up words on any page |
+| [Today and goals](docs/today-and-goals.md) | Arranging the Today page, the daily goal, and total hours by a date |
 | [Watching and reading](docs/watching-and-reading.md) | Transcripts, lyrics, books, manga, and dictionaries |
 | [Flashcards](docs/flashcards.md) | Studying inside Zuke, Anki on the server, audio on cards, and pitch accents, stress, and tones |
 
