@@ -48,10 +48,10 @@ The button with two letters holds the options: text size, furigana over the kanj
 On a computer, three buttons under the video choose how its lines are shown:
 
 - **Transcript beside the video.** Drag the bar between them to give one of them more room. A double click puts it back.
-- **Transcript below the video**, as wide as the picture. Here the bar moves up and down, and the transcript can be as low as two lines. Its options and lists open beside the video.
+- **Transcript below the video**, as wide as the picture. Here the bar moves up and down, and the transcript can be as low as two lines. Its options and lists open without moving the video or the transcript: in the empty edge of a wide window, over the right side of a video from Plex, Jellyfin, or Emby, and under a video from YouTube, which allows nothing on top of its picture.
 - **One line**, the one being said, with the largest picture. It takes the place of the transcript.
 
-Each device remembers its own layout. In a transcript, a word opens at its line, and with **Open words in a pop-up** turned off, next to the lines. A transcript below the video that is too low for a pop-up has its words open beside the video.
+Each device remembers its own layout. In a transcript, a word opens at its line, and with **Open words in a pop-up** turned off, next to the lines. A transcript below the video that is too low for a pop-up has its words open where its options do.
 
 For Japanese, the ring shows how many of the words said you know, in percent. Tap it for the ones you do not, the most frequent first, and mark or save them there. Zuke knows a word from Anki or Mochi once its card has 3 days between reviews, from WaniKani at Guru, from jpdb once it is known there, and from you when you tick it. Furigana can be left off the words you know.
 

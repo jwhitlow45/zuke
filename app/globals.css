@@ -1704,8 +1704,9 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
  * A screen that is tall enough as well has three ways to show a video: with the transcript beside it, below it, or with one
  * line. The title and all buttons are in one row right under the video, and that row and a transcript below are as wide as
  * the picture. So the picture is as large as the height leaves it, and the styles work out its width from that. What opens
- * from a button or a word takes room from a transcript beside the video. In the other two it has a column of its own, since
- * nothing may cover a video from YouTube and a transcript below can be as low as two lines.
+ * from a button or a word takes room from a transcript beside the video. In the other two it moves nothing: it goes into the
+ * empty edge of the window, or over the picture or what is below it (useSheetPlace.ts). Nothing may cover a video from
+ * YouTube, so with only one line under it that one makes room.
  */
 @media (min-width: 820px) and (min-aspect-ratio: 1/1) and (min-height: 600px) {
   .watch[data-view] { --high: calc(100dvh - var(--above) - var(--below)); --buttons: 44px; --gap: 16px; position: relative; gap: 0; }
@@ -1727,13 +1728,10 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
     --picture: min(100%, (var(--high) - var(--buttons) - var(--gap) - 6px - var(--lines)) * 16 / 9);
     width: max(var(--picture), min(100%, 640px)); margin-inline: auto; grid-template: auto var(--gap) minmax(0, 1fr) / minmax(0, 1fr);
   }
-  /* In a narrow window it leaves the row its buttons. */
-  .watch[data-view="below"][data-lookup] { --aside: clamp(300px, 100% - 430px, 340px); width: auto; grid-template-columns: min(100% - 16px - var(--aside), max((var(--high) - var(--buttons) - var(--gap) - 6px - var(--lines)) * 16 / 9, 640px)) var(--aside); column-gap: 16px; justify-content: center; }
   .watch[data-view="below"] > .divider { cursor: row-resize; }
   .watch[data-view="below"] > .divider::before { width: 40px; height: 5px; }
   .watch[data-view="below"][data-dragging] { cursor: row-resize; }
   .watch[data-view="below"] > section { min-height: 0; }
-  .watch[data-view="below"] > .sheet { grid-area: 1 / 2 / -1; }
 
   /* Drawn over the picture where that is Zuke's own player, and otherwise in a row between the picture and the buttons. */
   .watch[data-view="line"] {
@@ -1742,9 +1740,19 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
     width: max(var(--picture), min(100%, 640px)); margin-inline: auto; grid-template: auto / minmax(0, 1fr);
   }
   .watch[data-view="line"][data-over] { --one-line: 0px; }
-  .watch[data-view="line"][data-lookup] { width: auto; grid-template-columns: min(100% - 356px, (var(--high) - var(--buttons) - 6px - var(--one-line)) * 16 / 9) 340px; column-gap: 16px; justify-content: center; }
+  .watch[data-place="column"] { width: auto; grid-template-columns: min(100% - 356px, (var(--high) - var(--buttons) - 6px - var(--one-line)) * 16 / 9) 340px; column-gap: 16px; justify-content: center; }
   .watch[data-view="line"] > section { display: none; }
-  .watch:is([data-view="below"], [data-view="line"]) > .sheet { max-height: var(--high); align-self: start; }
+  .watch[data-place] > .sheet { max-height: var(--room); align-self: start; }
+  .watch:is([data-place="edge"], [data-place="over"], [data-place="under"]) > .sheet { position: absolute; z-index: 6; animation: pop-in .22s var(--spring); }
+  .watch[data-place="edge"] > .sheet { inset: 0 auto auto calc(100% + 16px); width: var(--room-wide); }
+  .watch[data-place="over"] > .sheet { inset: 10px 10px auto auto; width: 340px; box-shadow: 0 10px 34px rgb(0 0 0 / .3); }
+  .watch[data-place="under"] > .sheet { inset: auto 0 0 auto; width: 440px; box-shadow: 0 -6px 30px rgb(0 0 0 / .3); }
+  /* Side by side, or not all of them would fit over two lines. A word or a list leaves the start of the lines to read. */
+  .watch[data-place="under"] > .sheet:has(.options) { left: 0; width: auto; }
+  .watch[data-place="under"] .sheet-body:has(.options) { --close-room: 0px; padding: 0 66px 4px 16px; }
+  .watch[data-place="under"]:has(.options) > .divider { visibility: hidden; }
+  .watch[data-place="under"] .options { display: block; columns: 250px 3; column-gap: 28px; }
+  .watch[data-place="under"] .options > :nth-child(n) { break-inside: avoid; min-height: 36px; margin-top: 0; border-top: 0; }
   .watch[data-view]:is([data-view="below"], [data-view="line"]) .screen-place { justify-self: center; width: var(--picture); }
   .watch[data-view="line"]:not([data-over]) .screen-place:not(:has(> .screen > .subtitles)) { margin-bottom: var(--one-line); }
   .watch[data-view="line"] .screen[data-side]:not([data-full], [data-over], [data-corner], [data-turns]) { overflow: visible; border-radius: 0; background: none; }

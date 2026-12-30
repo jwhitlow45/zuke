@@ -26,6 +26,7 @@ import { useTicking, type Ticking } from "./ticking";
 import { Tool } from "./Tools";
 import { LettersIcon, TranscriptOptions, useAfterLine, useFurigana, usePopup, useTextSize, useVeil, useWordPauses } from "./TranscriptOptions";
 import { HAS_KEYS, useMedia } from "./useMedia";
+import { useSheetPlace } from "./useSheetPlace";
 import { ShareRing, useVocabulary, VideoWords } from "./VideoWords";
 import { KEYS, useWordKeys } from "./wordKeys";
 import { KeyList } from "./KeyList";
@@ -403,6 +404,9 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
 
   const { share, least } = SUBTITLE_SIZES[subtitles.size]!;
   const reading = Boolean(picked || menu);
+  /** Whether something is open that is not at its line. */
+  const opened = Boolean((picked && !overPicture && !popsUp) || menu);
+  useSheetPlace(frame, opened && !full && (view === "below" || view === "line") ? view : null, drawOver);
   /** A word takes the place of a menu, unless it opens at its line. */
   const covered = picked && (overPicture || !popsUp);
   useEffect(() => { onReading?.(reading); return () => onReading?.(false); }, [onReading, reading]);
@@ -460,7 +464,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
 
   return (
     <ScreenContext.Provider value={screenState}>
-    <div ref={frame} className="watch" data-lookup={(picked && !overPicture && !popsUp) || menu ? true : undefined} data-big={(!song && !view && bigVideo.big) || undefined} data-view={view ?? undefined} data-over={drawOver || undefined} data-song={song || undefined}
+    <div ref={frame} className="watch" data-lookup={opened || undefined} data-big={(!song && !view && bigVideo.big) || undefined} data-view={view ?? undefined} data-over={drawOver || undefined} data-song={song || undefined}
       style={(view === "line" ? { "--least": `${least}px`, "--line-share": share / 100, "--line-tall": furigana.rubies ? 2.05 : 1.5 } : view === "below" ? { "--text-size": `${text.size}px`, "--text-tall": furigana.rubies ? 2.2 : 1.65 } : undefined) as React.CSSProperties | undefined}
     >
       <div className="watch-main">
