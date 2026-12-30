@@ -135,6 +135,6 @@ export async function readHistory(user: User, filter: HistoryFilter, page: numbe
 export async function logAgain(userId: string, id: string): Promise<boolean> {
   const was = await one<Entry & { played: string | null }>(`SELECT *, ${PLAYED} AS played FROM entries WHERE id::text = $1 AND user_id = $2 AND status = 'logged'`, [id, userId]);
   if (!was) return false;
-  const again = { ...was, source: "manual", library: null, site: placeOf(was).site, occurred_at: new Date(), estimated: true, asks_subtitles: false, notes: null, external_id: null };
+  const again = { ...was, source: "manual", library: null, site: placeOf(was).site, occurred_at: new Date(), estimated: true, notes: null, external_id: null };
   return (await transaction((db) => insertEntry(db, userId, again))) !== null;
 }

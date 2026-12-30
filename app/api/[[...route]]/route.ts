@@ -18,7 +18,7 @@ import { createDeck, listDecks, removeDeck, renameDeck, wordDeckChoices } from "
 import { proofOf } from "@/lib/crypto";
 import { isDesktop } from "@/lib/desktop";
 import { dictionaryReady, lookupAt } from "@/lib/dictionary";
-import { deleteEntry, insertEntry, InvalidInput, languageContext, parseEntry, withoutExported, withoutHeard, withoutSeen, type NewEntry } from "@/lib/entries";
+import { deleteEntry, fillSubtitles, insertEntry, InvalidInput, languageContext, parseEntry, withoutExported, withoutHeard, withoutSeen, type NewEntry } from "@/lib/entries";
 import { EXTENSION_TOKEN, firefoxId, packExtension, type Recipient } from "@/lib/extension";
 import { duration } from "@/lib/format";
 import { deleteGoal, goalsFor, saveGoal } from "@/lib/goals";
@@ -217,7 +217,7 @@ async function runImport(kind: string | undefined, req: NextRequest, user: auth.
   const targets = user.languages.map((l) => l.language);
   switch (kind) {
     case "csv":
-      return json({ added: await bulkInsert(user.id, await withoutExported(user.id, readZukeCsv((await exported(req, /\.csv$/i, "CSV file"))[0]!, targets, user.timezone))) });
+      return json({ added: await bulkInsert(user.id, await fillSubtitles(user.id, await withoutExported(user.id, readZukeCsv((await exported(req, /\.csv$/i, "CSV file"))[0]!, targets, user.timezone)))) });
     case "netflix": {
       const profile = req.nextUrl.searchParams.get("profile");
       const { rules, subtitles } = await languageContext(user.id, null);
@@ -279,7 +279,7 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       return emptied();
     case "entries": {
       if (id) return action === "again" && (await logAgain(user.id, id)) ? json({}, 201) : notFound();
-      const entry = parseEntry(body, user.languages.map((l) => l.language));
+      const [entry] = await fillSubtitles(user.id, [parseEntry(body, user.languages.map((l) => l.language))]) as [NewEntry];
       // The form names itself, so sending it again after a lost answer does not log it twice.
       const form = typeof body.form === "string" && /^[a-z0-9-]{8,64}$/i.test(body.form) ? `form:${body.form}` : null;
       return json({ id: await transaction((db) => insertEntry(db, user.id, { ...entry, external_id: form })) }, 201);
@@ -651,11 +651,9 @@ async function ingest(body: Body, user: auth.User): Promise<Response> {
       ...body, url: info.url, language: body.language ?? info.language ?? undefined,
     };
   }
-  const entry = parseEntry({ source: "api", ...input }, targets);
+  const [entry] = await fillSubtitles(user.id, [parseEntry({ source: "api", ...input }, targets)]) as [NewEntry];
   const externalId = entry.external_id ? `api:${entry.external_id}` : null;
-  // The form offers "Not sure". A shortcut has nobody to ask, so Review does.
-  const asks_subtitles = entry.category === "watching" && input.subtitle_language === undefined;
-  const id = await transaction((db) => insertEntry(db, user.id, { ...entry, asks_subtitles, external_id: externalId }, "set"));
+  const id = await transaction((db) => insertEntry(db, user.id, { ...entry, external_id: externalId }, "set"));
   return json({ id, title: entry.title, minutes: Math.round(entry.seconds / 60), language: entry.language, message: `Logged ${duration(entry.seconds)}: ${entry.title}` }, 201);
 }
 
@@ -859,10 +857,11 @@ export async function PATCH(req: NextRequest, context: Context) {
       const rows = await query(
         // Remembers what its source had reported, so the next report adds to the corrected time and does not replace it.
         // Time nobody touched stays as it is now, since something still playing has grown past what the form was opened with.
-        `UPDATE entries SET status = 'logged', reported = COALESCE(reported, seconds), title = $3, series = $4, category = $5, language = $6, seconds = CASE WHEN $13 THEN seconds ELSE $7 END, occurred_at = $8, subtitle_language = $9, asks_subtitles = false, url = $10, notes = $11, site = $12,
+        // Unknown subtitles that somebody dismissed in Review stay dismissed.
+        `UPDATE entries SET status = 'logged', reported = COALESCE(reported, seconds), title = $3, series = $4, category = $5, language = $6, seconds = CASE WHEN $13 THEN seconds ELSE $7 END, occurred_at = $8, subtitle_language = $9, asks_subtitles = $14 AND (asks_subtitles OR subtitle_language IS NOT NULL OR category <> 'watching'), url = $10, notes = $11, site = $12,
            language_reason = CASE WHEN language IS DISTINCT FROM $6 AND language_reason IS NOT NULL THEN 'Set by hand.' ELSE language_reason END
          WHERE id::text = $1 AND user_id = $2 RETURNING id`,
-        [id, user.id, e.title, e.series, e.category, e.language, Math.round(e.seconds), e.occurred_at, e.subtitle_language, e.url, e.notes, e.site, kept],
+        [id, user.id, e.title, e.series, e.category, e.language, Math.round(e.seconds), e.occurred_at, e.subtitle_language, e.url, e.notes, e.site, kept, e.asks_subtitles],
       );
       return rows.length ? ok() : notFound();
     }

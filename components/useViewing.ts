@@ -20,6 +20,9 @@ export const KEEP_HIDDEN = 10 * 60_000;
 // randomUUID needs https, and this often runs on plain http at home.
 export const newSession = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 
+/** What the log is told about the subtitles of a video. Nothing while the transcript is on its way, and nothing when it could not be fetched: the video may well have one, so Review asks. */
+export const subtitlesOn = (transcript: { language: string } | null | undefined, problem: string | null) => (transcript ? transcript.language : transcript === null && !problem ? "none" : undefined);
+
 type Elsewhere = { position: number; at: number };
 /** Where a video was left. The more recent of the two places wins, with a minute of slack, because the server hears about the same viewing a little later and a little less exactly. */
 function leftAt(id: string, elsewhere?: Elsewhere | null): number {

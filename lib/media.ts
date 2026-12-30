@@ -4,7 +4,7 @@ import type { User } from "./auth";
 import { open } from "./connections";
 import { one, query } from "./db";
 import { decideLanguage, pickRule, type AudioTrack } from "./decide";
-import { countViewing, InvalidInput, judge, languageContext, type Counted } from "./entries";
+import { countViewing, InvalidInput, judge, languageContext, readSubtitlesOn, type Counted } from "./entries";
 import { languageNamedIn, normalizeLanguage } from "./languages";
 import { explainError, openStream, requestBytes } from "./net";
 import { SOURCES } from "./sources";
@@ -437,7 +437,7 @@ export async function recordPlayback(user: User, { started, seconds, session }: 
   const [{ observed, audio }, context] = await Promise.all([library.video(connection, itemId), languageContext(user.id, id)]);
   const chosen = audio.findIndex((a) => a.id === String(input.audio ?? ""));
   if (chosen >= 0) observed.tracks = observed.tracks.map((t, i) => ({ ...t, selected: i === chosen }));
-  const verdict = judge({ ...observed, subtitleLanguage: input.subtitles === "none" ? "none" : normalizeLanguage(String(input.subtitles ?? "")) }, context);
+  const verdict = judge({ ...observed, subtitleLanguage: readSubtitlesOn(input.subtitles) }, context);
   if (verdict.status === "skipped") return { tracked: false, reason: `${verdict.language_reason} Not counted.` };
   return countViewing(user, { ...verdict, category: observed.category, title: observed.title, source: "player", occurred_at: started, seconds, connection_id: id, external_id: `player:${id}:${itemId}:${chosen}:${session}` });
 }

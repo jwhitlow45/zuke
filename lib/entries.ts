@@ -230,6 +230,23 @@ export type Observed = {
   reviewReason?: string;
 };
 
+/** Which subtitles a page, a file, or a person says were on. Null means nobody knows. */
+export const readSubtitlesOn = (value: unknown): string | null => (value === "none" ? "none" : normalizeLanguage(value ? String(value) : null));
+
+/** Which subtitles were on by an answer that Review was told to remember. */
+export const answeredSubtitles = (rules: SubtitleRule[], item: { series?: string | null; title: string; library?: string | null }): string | null =>
+  pickRule(rules, item.series ?? item.title, item.library ?? null)?.language ?? null;
+
+/** The same for entries somebody submitted, so that Review does not ask about those either. */
+export async function fillSubtitles(userId: string, entries: NewEntry[]): Promise<NewEntry[]> {
+  if (!entries.some((e) => e.asks_subtitles)) return entries;
+  const { subtitles } = await languageContext(userId, null);
+  return entries.map((e) => {
+    const answer = e.asks_subtitles ? answeredSubtitles(subtitles, e) : null;
+    return answer ? { ...e, subtitle_language: answer, asks_subtitles: false } : e;
+  });
+}
+
 /** Turns something a source reported into an entry, deciding whether it counts. */
 export function judge(
   item: Observed,
@@ -242,7 +259,7 @@ export function judge(
     rule: pickRule(context.rules, item.series ?? item.title, item.library),
   });
   const watched = item.category === "watching";
-  const subtitles = item.subtitleLanguage ?? (watched ? pickRule(context.subtitles ?? [], item.series ?? item.title, item.library)?.language : null) ?? null;
+  const subtitles = item.subtitleLanguage ?? (watched ? answeredSubtitles(context.subtitles ?? [], item) : null);
   return {
     status: decision.status,
     language: decision.language,
@@ -385,7 +402,7 @@ export function parseEntry(input: Record<string, unknown>, targets: string[], ke
   if (occurred.getTime() > Date.now() + 10 * 60_000) throw new InvalidInput("That date is in the future.");
   if (occurred.getTime() < 0) throw new InvalidInput("That date is too long ago.");
 
-  const subtitles = input.subtitle_language;
+  const subtitles = readSubtitlesOn(input.subtitle_language);
   const units = input.units === undefined || input.units === null || input.units === "" ? null : Number(input.units);
   if (units !== null && (!Number.isInteger(units) || units < 0 || units > 10_000_000)) throw new InvalidInput("Amount must be a whole number.");
   if (seconds === 0 && !units && !kept) throw new InvalidInput("Enter how long it took.");
@@ -415,7 +432,8 @@ export function parseEntry(input: Record<string, unknown>, targets: string[], ke
     occurred_at: occurred,
     seconds,
     estimated: input.estimated === true,
-    subtitle_language: subtitles === "none" ? "none" : normalizeLanguage(subtitles ? String(subtitles) : null),
+    subtitle_language: subtitles,
+    asks_subtitles: input.category === "watching" && subtitles === null,
     units,
     unit_name: units === null ? null : (text(input.unit_name, "Unit", 40) ?? "items"),
     notes: text(input.notes, "Notes", LIMITS.notes),

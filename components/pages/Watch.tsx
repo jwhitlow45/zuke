@@ -19,7 +19,7 @@ import { useTicking } from "../ticking";
 import { Steps } from "../Tools";
 import { Notice } from "../ui";
 import { isPhone, useLockedSound, useNowPlaying, type Screen } from "../useLockedSound";
-import { useViewing } from "../useViewing";
+import { subtitlesOn, useViewing } from "../useViewing";
 import { ViewingStatus } from "../ViewingStatus";
 import { note, noteLeaving } from "../leaving";
 import type { InPlaylist } from "./Playing";
@@ -260,7 +260,7 @@ export function Watch({ video, startAt, background, inPlaylist }: { video: Playa
       if (alone === null && (state() === UNSTARTED || state() === CUED)) return null;
       return { position: alone ?? now(), length: (told.current === videoId && player.current?.getDuration?.()) || video.seconds };
     },
-    describe: () => ({ video: videoId, language, subtitles: transcript === null ? "none" : undefined }),
+    describe: () => ({ video: videoId, language, subtitles: subtitlesOn(transcript, transcriptError) }),
   });
   const { playing, setPlaying, position, move, place } = viewing;
   jump.current = move;

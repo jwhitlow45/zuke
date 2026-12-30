@@ -10,6 +10,7 @@ import { promisify } from "node:util";
 
 import type http from "node:http";
 import { available, body, finish, plainDecks, serve } from "./helpers.mts";
+import { ask } from "./ask.mts";
 
 const { pool, query, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -314,6 +315,38 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     assert.equal(await resolve(id, { status: "review", source: "netflix", name: "Dark", action: "dismiss", remember: "series" }), 1);
     assert.deepEqual([await waiting(), (await reviewGroups(id, "skipped")).map((g) => [g.name, g.reason])], [["Alice logged"], [["Dark", "Dismissed in Review."]]]);
     assert.deepEqual(await query("SELECT value FROM language_rules WHERE user_id = $1", [id]), [{ value: "Alice" }]);
+  });
+  it("asks for the subtitles of whatever was logged without them, until somebody says or dismisses it", async () => {
+    const id = await auth.createAccount({ username: "unsure", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], invite: await auth.createInvite(userId, null) });
+    const session = await auth.startVerifiedSession(id, ""), key = { key: await auth.createApiToken(id, "Shortcut") };
+    const video = (title: string, more: object = {}) => ({ title, seconds: 600, category: "watching", language: "ja", ...more });
+    const waiting = async () => (await reviewGroups(id, "review")).map((g) => g.name).sort();
+    const answer = (name: string, source: string, more: object) => resolve(id, { status: "logged", source, name, ...more });
+    const log = async (entry: object) => (await ask("POST", "entries", session, entry)).json.id as string;
+
+    const unsure = await log(video("Not sure", { subtitle_language: null }));
+    await log(video("None", { subtitle_language: "none" })); await log({ ...video("Radio"), category: "listening" });
+    await ask("POST", "ingest", key, video("Shortcut")); await ask("POST", "ingest", key, video("Null", { subtitle_language: null }));
+    await ask("POST", "import/csv", session, "title,minutes,subtitles\nEmpty,10,\nEnglish,10,en\n");
+    assert.deepEqual(await waiting(), ["Empty", "Not sure", "Null", "Shortcut"]);
+
+    // Another title is no answer. Dismissed ones are not asked about again, unless the subtitles were known in between.
+    const edit = (title: string, subtitle_language: string | null) => ask("PATCH", `entries/${unsure}`, session, video(title, { subtitle_language }));
+    await edit("Still not sure", null);
+    assert.ok((await waiting()).includes("Still not sure"));
+    await answer("Still not sure", "manual", { action: "dismiss" });
+    await edit("Dismissed", null);
+    assert.ok(!(await waiting()).includes("Dismissed"));
+    await ask("POST", `entries/${unsure}/again`, session, {});
+    assert.ok(!(await waiting()).includes("Dismissed"), "nor when it is logged again");
+    await edit("Known", "ja"); await edit("Unknown again", null);
+    assert.ok((await waiting()).includes("Unknown again"));
+
+    // What was to be remembered holds for these as well.
+    await answer("Shortcut", "api", { subtitles: "none", remember: "series" });
+    await log(video("Shortcut")); await ask("POST", "ingest", key, video("Two", { series: "Shortcut" })); await ask("POST", "import/csv", session, "title,minutes\nShortcut,12\n");
+    assert.deepEqual(await query("SELECT DISTINCT subtitle_language AS on FROM entries WHERE user_id = $1 AND COALESCE(series, title) = 'Shortcut'", [id]), [{ on: "none" }]);
+    assert.deepEqual(await waiting(), ["Empty", "Null", "Unknown again"]);
   });
 
   it("runs the whole two-factor flow, with each code usable once", async () => {

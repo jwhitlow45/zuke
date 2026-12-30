@@ -27,7 +27,7 @@ import { closeCorner, inCorner, useWhere } from "../Stage";
 import { useShift } from "../Timing";
 import { inSystemWindow, onSystemWindow, toggleSystemWindow } from "../systemWindow";
 import { elementFor, isApple, isPhone, screenOf, useLockedSound, useNowPlaying } from "../useLockedSound";
-import { KEEP_HIDDEN, newSession, useViewing } from "../useViewing";
+import { KEEP_HIDDEN, newSession, subtitlesOn, useViewing } from "../useViewing";
 import { ViewingStatus } from "../ViewingStatus";
 import type { InPlaylist } from "./Playing";
 
@@ -279,7 +279,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       if (alone === null && !(loaded.current && readyState)) return null;
       return { position: alone ?? currentTime, length: Number.isFinite(duration) ? duration : (item.seconds ?? 0) };
     },
-    describe: () => ({ connection, item: item.id, audio: track.id, stream: stream.current, subtitles: transcript === undefined ? undefined : transcript ? transcript.language : "none" }),
+    describe: () => ({ connection, item: item.id, audio: track.id, stream: stream.current, subtitles: subtitlesOn(transcript, transcriptError) }),
   });
   const { playing, setPlaying, seconds, position, move, place, restart } = view;
   jump.current = move;

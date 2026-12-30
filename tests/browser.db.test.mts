@@ -116,6 +116,23 @@ describe("time watched in a browser", { skip: !available && "no Postgres on loca
     }
   });
 
+  it("asks which subtitles were on while the page has no transcript, and takes its word once it does", async () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = async (url) => (String(url).includes("/oembed") ? Response.json({ title: "夜の散歩", author_name: "夜" }) : new Response("", { status: 429 }));
+    try {
+      const watched = (seconds: number, subtitles?: string) => recordWatching(user, { session: "transcript1", started: Date.now() - 300_000, video: "turnedaway2", language: "ja", subtitles, seconds });
+      const said = async () => (await query("SELECT subtitle_language AS on, asks_subtitles AS asks FROM entries WHERE title = '夜の散歩' AND user_id = $1", [user.id]))[0];
+      await watched(45);
+      assert.deepEqual(await said(), { on: null, asks: true });
+      await watched(60, "ja");
+      assert.deepEqual(await said(), { on: "ja", asks: false });
+      await watched(75);
+      assert.deepEqual(await said(), { on: "ja", asks: false });
+    } finally {
+      globalThis.fetch = real;
+    }
+  });
+
   it("goes by what the page says when YouTube will not answer Zuke", async () => {
     const real = globalThis.fetch;
     globalThis.fetch = async () => new Response("", { status: 429 });

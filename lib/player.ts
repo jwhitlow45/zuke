@@ -1,5 +1,5 @@
 import type { User } from "./auth";
-import { countViewing, InvalidInput, languageContext, type Counted } from "./entries";
+import { answeredSubtitles, countViewing, InvalidInput, languageContext, readSubtitlesOn, type Counted } from "./entries";
 import { languageName, normalizeLanguage } from "./languages";
 import { recordPlayback, type Report } from "./media";
 import { explainError } from "./net";
@@ -69,15 +69,17 @@ async function recordYouTube(user: User, { session, started, seconds }: Report, 
   if (!video) throw new InvalidInput("That video could not be read.");
   if (seconds < 30) return { tracked: true };
 
-  const { targets } = await languageContext(user.id, null);
+  const { targets, subtitles: answers } = await languageContext(user.id, null);
   const chosen = normalizeLanguage(typeof input.language === "string" ? input.language : null);
   const language = video.language ?? chosen ?? video.likelyLanguage;
   if (!language || !targets.includes(language)) {
     return { tracked: false, reason: language ? `This video is in ${languageName(language)}, so it is not counted.` : "The language of this video is unknown, so it is not counted." };
   }
+  // Missing while the page does not have the transcript, or could not get it.
+  const subtitles = readSubtitlesOn(input.subtitles) ?? answeredSubtitles(answers, { series: video.channel, title: video.title });
   return countViewing(user, {
     status: "logged", language, language_reason: video.language ? `The video is spoken in ${languageName(language)}.` : "Watched in Zuke.",
     category: "watching", title: video.title, series: video.channel, source: "player", url: videoUrl(video.id), occurred_at: started, seconds,
-    subtitle_language: input.subtitles === "none" ? "none" : language, media_ref: { youtube: video.id }, external_id: `player:${video.id}:${session}`,
+    subtitle_language: subtitles, asks_subtitles: subtitles === null, media_ref: { youtube: video.id }, external_id: `player:${video.id}:${session}`,
   });
 }

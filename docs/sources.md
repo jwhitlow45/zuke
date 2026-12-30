@@ -17,6 +17,7 @@ Once Zuke runs again, it looks up what you watched meanwhile on Plex, Jellyfin, 
 
 ## Limits
 
+- **Subtitles** are not always known. Such a video counts, and waits in History under Review until you say which were on. A switch in Settings, under Language choices, turns the question off.
 - **Plex and Jellyfin** are checked every few seconds while something plays. Pauses do not count.
 - **YouTube on a TV** uses the same unofficial connection as casting from a phone. YouTube could change it at any time. The TV may show that a device connected.
 - **YouTube on a phone** cannot be watched by anyone but YouTube. Share videos to Zuke, or save them to a playlist it follows. Both count the full length of the video. A video watched again counts again once it is taken out of the playlist and saved to it again. The round arrow on anything in History does the same in one tap.
