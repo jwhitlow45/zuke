@@ -388,6 +388,7 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
       if (undoes) void undo();
       else if (e.key === "r") replay();
       else if (e.key === "k") setBare(seat);
+      else if (e.key === "Escape" && drawer) setDrawer(null);
       else if (e.key === "@" && turn?.suspends) { if (!card) return; setDrawer("card"); tapRest(); }
       else if (e.key === " " || e.key === "Enter") {
         // A button that is focused does what it says.
@@ -401,7 +402,7 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [turn, card, seat, side, usual, choosing, show, answer, undo, replay, tapRest]);
+  }, [turn, card, seat, side, usual, choosing, show, answer, undo, replay, tapRest, drawer]);
 
   const left = turn ? total(turn.due) : 0;
   const leaf = turn?.name.split("::").at(-1);

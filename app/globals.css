@@ -1773,7 +1773,7 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
   html:has(.screen[data-corner]:not([data-elsewhere])) .shell:not(.stage) { padding-bottom: 290px; }
   .watch { --above: 94px; }
   .watch { --below: calc(24px + var(--safe-bottom)); }
-  @media (hover: hover) and (min-aspect-ratio: 1/1) { .study-keys { display: block; } }
+  @media (hover: hover) and (min-aspect-ratio: 1/1) and (min-height: 480px) { .study-keys { display: block; } }
   /* No tab bar to meet. */
   @media (orientation: portrait) { .watch[data-big] { --below: var(--safe-bottom); } }
 }
