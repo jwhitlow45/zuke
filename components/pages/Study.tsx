@@ -27,7 +27,8 @@ import { coveredBySheet, useLookup, useSheetFrame } from "../Lookup";
 import { MoreStudy, useBegin, type Begun } from "../MoreStudy";
 import { markDeckOpen, putDeckAway } from "../places";
 import { showSaving } from "../SavedMark";
-import { Action, Pick, Tool } from "../Tools";
+import { say } from "../say";
+import { Action, Pick, Tool, useSecondTap } from "../Tools";
 import { LettersIcon, TextSize } from "../TranscriptOptions";
 import { Card, Notice } from "../ui";
 import { Unfold } from "../Unfold";
@@ -64,10 +65,11 @@ function useClock() {
 /** What a card had on its clock when it went away without an answer that stays: somebody left the page, or took the answer back. */
 let unfinished: { card: string; stamp: string | null; ms: number } | null = null;
 
-type Move = "again" | "on" | "back";
+type Move = "again" | "on" | "rest" | "back";
 const AWAY = {
   again: { transform: "translate(-34%, 5%) rotate(-7deg)", opacity: 0 },
   on: { transform: "translate(34%, -3%) rotate(6deg)", opacity: 0 },
+  rest: { transform: "translateY(16%) scale(.92)", opacity: 0 },
   back: { transform: "translateY(12px) scale(.96)", opacity: 0 },
 } satisfies Record<Move, Keyframe>;
 
@@ -160,8 +162,9 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
   const since = useRef(0);
   /** The clock of a card runs from the answer before it, as in Anki, and not only from when it has arrived. */
   const running = useRef(false);
-  /** The answers given here, for taking them back. */
-  const past = useRef<{ card: string; ms: number; counted: number }[]>([]);
+  /** The answers given here and the cards suspended, for taking them back. */
+  const [past, setPast] = useState<{ card: string; ms: number; counted: number; rests?: boolean }[]>([]);
+  const last = past.at(-1), canUndo = last?.rests || turn?.undo;
   const working = useRef(false);
   const step = useCallback(async (request: object, move: Move | null): Promise<ShownTurn | null> => {
     if (working.current) return null;
@@ -287,23 +290,31 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
       return clock.start(milliseconds);
     }
     answered.current = true;
-    if (next.counted) past.current.push({ card: card.id, ms: milliseconds, counted: next.taken });
+    if (next.counted) setPast((had) => [...had, { card: card.id, ms: milliseconds, counted: next.taken }]);
     setDone((d) => ({ cards: d.cards + (next.counted ? 1 : 0), ms: d.ms + next.taken }));
   }, [card, side, known, clock, step]);
   const undo = useCallback(async (bySwipe = false) => {
-    if (!turn?.undo || working.current) return;
+    if (!canUndo || working.current) return;
     // A finger brings it in from where the finger came.
     if (bySwipe) went.current = "again";
-    const last = past.current.at(-1);
     // The app forgets how long the answer took, so the card goes on from there.
     if (last) unfinished = { card: last.card, stamp: null, ms: last.ms };
-    if (!(await step({ undo: true }, "back"))) return void (unfinished = null);
-    past.current.pop();
-    setDone((d) => ({ cards: Math.max(0, d.cards - 1), ms: Math.max(0, d.ms - (last?.counted ?? 0)) }));
-  }, [turn, step]);
+    if (!(await step(last?.rests ? { suspend: { card: last.card, on: false } } : { undo: true }, "back"))) return void (unfinished = null);
+    setPast((had) => had.slice(0, -1));
+    if (!last?.rests) setDone((d) => ({ cards: Math.max(0, d.cards - 1), ms: Math.max(0, d.ms - (last?.counted ?? 0)) }));
+  }, [canUndo, last, step]);
+  /** Asked twice, since a card that is suspended is easily forgotten. */
+  const { inside: rest, asking: resting, tap: tapRest, drop: dropRest } = useSecondTap<HTMLButtonElement>(async () => {
+    if (!card || working.current) return;
+    const ms = clock.read();
+    if (!(await step({ suspend: { card: card.id, on: true } }, "rest"))) return;
+    setPast((had) => [...had, { card: card.id, ms, counted: 0, rests: true }]);
+    dropRest();
+    say("Suspended");
+  }, (on) => { if (on) say("Press again to suspend"); });
   const hint = useRef<HTMLSpanElement>(null);
   const takeBack = useCallback(() => undo(true), [undo]);
-  useSwipeRight(top, hint, card !== null, turn?.undo ? takeBack : null);
+  useSwipeRight(top, hint, card !== null, canUndo ? takeBack : null);
   /** What a choice made here is for: all that is studied. A session is put together from other decks, so there it is the deck of this card. */
   const own = turn && card ? (turn.more === "session" ? card.deck : turn.name) : "";
   const choose = async (what: "play" | "kana", when: Play | Kana) => {
@@ -376,6 +387,7 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
       if (undoes) void undo();
       else if (e.key === "r") replay();
       else if (e.key === "k") setBare(seat);
+      else if (e.key === "@" && turn?.suspends) { if (!card) return; setDrawer("card"); tapRest(); }
       else if (e.key === " " || e.key === "Enter") {
         // A button that is focused does what it says.
         if (on.closest("button, a, [role=button]") || !card) return;
@@ -388,7 +400,7 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [card, seat, side, usual, choosing, show, answer, undo, replay]);
+  }, [turn, card, seat, side, usual, choosing, show, answer, undo, replay, tapRest]);
 
   const left = turn ? total(turn.due) : 0;
   const leaf = turn?.name.split("::").at(-1);
@@ -399,7 +411,7 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
       <header className="study-head">
         <Back href="/cards" />
         <h1 className="one-line" title={turn?.name.split("::").join(" \u203a ")}>{leaf ?? "Flashcards"}</h1>
-        {turn?.undo && <Tool name="Undo last answer" icon={ICON.undo} className="pop-in" disabled={busy} onClick={() => void undo()} />}
+        {canUndo && <Tool name={last?.rests ? "Undo suspend" : "Undo last answer"} icon={ICON.undo} className="pop-in" disabled={busy} onClick={() => void undo()} />}
         {hasAudio && <Tool name="Audio options" icon={ICON.sound} aria-expanded={drawer === "audio"} onClick={() => flip("audio")} />}
         {card && <Tool name="Card options" className="letters" aria-expanded={drawer === "card"} onClick={() => flip("card")}><LettersIcon /></Tool>}
         {card && turn!.more && <Tool name="Custom study" icon={ICON.practice} aria-haspopup="dialog" disabled={busy} onClick={() => setChoosing(true)} />}
@@ -440,6 +452,11 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
                 </Pick>
               );
             })}
+            {turn!.suspends && (
+              <button ref={rest} type="button" className="switch-row row-button" data-armed={resting || undefined} disabled={busy} aria-keyshortcuts="@" onClick={tapRest}>
+                <span className="turns" data-turned={resting || undefined}><span aria-hidden={resting}>Suspend card</span><span aria-hidden={!resting}>Tap again to suspend</span></span><Icon key={String(resting)} d={resting ? ICON.check : ICON.rest} size={20} weight={resting ? 2.6 : undefined} />
+              </button>
+            )}
           </div>
         </Unfold>
       )}
@@ -506,7 +523,8 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
               {side === "front" ? <><dt><kbd>Space</kbd></dt><dd>Show answer</dd></> : card.answers.map((a, i) => <div key={a.label} style={{ display: "contents" }}><dt><kbd>{i + 1}</kbd></dt><dd>{a.label}{i + 1 === usual && <> <kbd>Space</kbd></>}</dd></div>)}
               {again.length > 0 && <><dt><kbd>R</kbd></dt><dd>Play again</dd></>}
               {drawn.covered && !bared && <><dt><kbd>K</kbd></dt><dd>Show kana</dd></>}
-              {turn!.undo && <><dt><kbd>Z</kbd></dt><dd>Undo</dd></>}
+              {turn!.suspends && <><dt><kbd>@</kbd></dt><dd>Suspend</dd></>}
+              {canUndo && <><dt><kbd>Z</kbd></dt><dd>Undo</dd></>}
             </dl>
           </Card>
         </aside>

@@ -351,7 +351,11 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
         if (action === "remove") after(() => sendWordsNow(user.id));
         return ok();
       }
-      if (action !== "over") return json(await studyTurn(user, id, body));
+      if (action !== "over") {
+        // Along with asking for the card that is next then.
+        if (body.suspend) await suspendCard(user, id, String((body.suspend as { card?: unknown }).card ?? ""), (body.suspend as { on?: unknown }).on === true);
+        return json(await studyTurn(user, id, body));
+      }
       await studyOver(user.id, id);
       return ok();
     case "anki":

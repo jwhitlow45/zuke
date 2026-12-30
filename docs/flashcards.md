@@ -144,6 +144,8 @@ The letters at the top of a card open its settings.
 
 **Card size** makes everything on the cards of a deck, and of the decks inside it, larger or smaller. Each device keeps its own size.
 
+**Suspend card**, for Anki, asks for a second tap. The card stays in its deck, but it no longer comes up. Undo brings it back, and later it can be unsuspended among [the cards of its deck](#the-cards-of-a-deck).
+
 **Kana** is there for Anki decks in Japanese, and also in Settings, Words and decks. It works with furigana, with kana in parentheses, and with a line of kana beside the kanji, so the deck stays as it is:
 
 - **As in Anki** shows what the deck shows.

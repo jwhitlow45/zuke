@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { available, body, finish, serve } from "./helpers.mts";
+import { ask } from "./ask.mts";
 
 const { pool, query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -13,6 +14,8 @@ type Card = { cardId: number; note: number; ord: number; deckName: string; model
 
 describe("the cards of a deck", { skip: !available && "no Postgres on localhost:5433" }, () => {
   let user: { id: string; languages: { language: string }[] }, connection = "", cards: Card[] = [], asked: { action: string; params: any }[] = [];
+  /** Whether the add-on is there, which is what gives the next card. */
+  let addon = false;
   const TEMPLATES: Record<string, object> = {
     Voiced: { "Card 1": { Front: "{{Word}}<!-- {{Extra}} -->", Back: "{{FrontSide}}<hr id=answer>{{Meaning}}{{Extra}}{{Word}}" }, "Card 2": { Front: "{{Meaning}}{{type:Word}}", Back: "{{type:Word}}{{tts ja_JP voices=Any:Word}}" } },
   };
@@ -26,7 +29,6 @@ describe("the cards of a deck", { skip: !available && "no Postgres on localhost:
     await ready();
     const id = await auth.createAccount({ username: "Looker", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
     user = { id, languages: [{ language: "ja" }] };
-    // No add-on answers at the next port, as in an Anki that has only AnkiConnect.
     const url = await serve(async (req, res) => {
       const { action, params } = JSON.parse(await body(req));
       asked.push({ action, params });
@@ -42,10 +44,15 @@ describe("the cards of a deck", { skip: !available && "no Postgres on localhost:
         retrieveMediaFile: () => (params.filename === "word.mp3" ? Buffer.from("sound").toString("base64") : false),
       };
       res.end(JSON.stringify({ result: results[action]!(), error: null }));
+    }, async (req, res) => {
+      const { action } = JSON.parse(await body(req));
+      if (!addon) return void res.writeHead(404).end();
+      const next = cards.filter((c) => c.queue !== -1).map((c) => ({ id: String(c.cardId), stamp: "1", kind: "review", deck: "Core", number: 1, front: c.question, back: c.answer, css: "", waits: ["1m", "2d", "4d", "5d"], autoplay: false, replays: false }));
+      res.end(JSON.stringify({ zuke: 1, ...(action === "study" && { study: { name: "Core", cards: next.slice(0, 2), counts: { new: 0, learning: 0, review: next.length }, later: null, undo: false, counted: false } }) }));
     });
     connection = (await query<{ id: string }>("INSERT INTO connections (user_id, type, name, config, allow_private) VALUES ($1, 'anki', 'Anki', $2, true) RETURNING id", [id, JSON.stringify({ url })]))[0]!.id;
   });
-  beforeEach(() => { asked = []; });
+  beforeEach(() => { asked = []; addon = false; });
   after(() => finish(() => pool().end()));
   const list = (params: Parameters<typeof readSearch>[0] = {}, deck = "11") => listCards(user, connection, deck, readSearch(params));
 
@@ -93,6 +100,18 @@ describe("the cards of a deck", { skip: !available && "no Postgres on localhost:
     await suspendCard(user, connection, "1", false);
     assert.equal((await list({ show: "suspended" })).cards.length, 0);
     await assert.rejects(suspendCard(user, connection, "3", true), /no longer there/);
+  });
+
+  it("suspends a card while it is studied, and says which one is next then", async () => {
+    addon = true;
+    cards = [card(1), card(2), card(3)];
+    const session = await auth.startVerifiedSession(user.id, "");
+    const step = async (more: object) => (await ask("POST", `study/${connection}`, session, { deck: "11", ...more })).json;
+    const first = await step({});
+    assert.deepEqual([first.suspends, first.cards.map((c: { id: string }) => c.id)], [true, ["1", "2"]]);
+    assert.deepEqual((await step({ suspend: { card: "1", on: true } })).cards.map((c: { id: string }) => c.id), ["2", "3"]);
+    assert.deepEqual((await step({ suspend: { card: "1", on: false } })).cards.map((c: { id: string }) => c.id), ["1", "2"]);
+    assert.match((await step({ suspend: { card: "9", on: true } })).error, /no longer there/);
   });
 
   it("removes a card with the others of its note, and the saved word it was made for", async () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type Ref } from "react";
 import { Icon, ICON } from "./Icon";
 import { typing } from "./playerKeys";
 import { say } from "./say";
@@ -84,13 +84,33 @@ export function Steps({ previous, next, place }: { previous: Step; next: Step; p
 /** A quick double tap is one tap to whoever makes it, not a yes to a question they have not seen. */
 const TOO_SOON = 350;
 
+/** For what takes a second tap. A tap on anything outside of `inside` takes the question back, and so does `drop`. */
+export function useSecondTap<Inside extends HTMLElement>(act: () => void, onAsk?: (asking: boolean) => void) {
+  const inside = useRef<Inside>(null);
+  const [asking, setAsking] = useState(false);
+  const since = useRef(0);
+  const latest = useRef({ act, onAsk });
+  latest.current = { act, onAsk };
+  const turn = useCallback((on: boolean) => { since.current = Date.now(); setAsking(on); latest.current.onAsk?.(on); }, []);
+  useEffect(() => {
+    if (!asking) return;
+    const elsewhere = (e: MouseEvent) => { if (!inside.current?.contains(e.target as Node)) turn(false); };
+    document.addEventListener("click", elsewhere, true);
+    return () => document.removeEventListener("click", elsewhere, true);
+  }, [asking, turn]);
+  const drop = useCallback(() => turn(false), [turn]);
+  const tap = useCallback(() => { if (!asking) turn(true); else if (Date.now() - since.current > TOO_SOON) latest.current.act(); }, [asking, turn]);
+  return { inside, asking, drop, tap };
+}
+
 /**
- * Takes a second tap, unless `ask` is off. The check takes the trash can's
- * place at the same size, so that tap lands where the first did. Tapping
- * anything else puts the trash can back.
+ * Takes a second tap, unless `ask` is off. The check takes the place of the
+ * trash can, or of `icon`, at the same size, so that tap lands where the first did.
  */
-export function RemoveTool({ verb = "Remove", of, ask = true, onAsk, onRemove, disabled }: {
+export function RemoveTool({ verb = "Remove", icon, of, ask = true, onAsk, onRemove, disabled }: {
   verb?: string;
+  /** For something else that cannot be taken back. */
+  icon?: string;
   /** Names the item, where the rows are not opened one by one. */
   of?: string;
   ask?: boolean;
@@ -98,24 +118,13 @@ export function RemoveTool({ verb = "Remove", of, ask = true, onAsk, onRemove, d
   onAsk?: (asking: boolean) => void;
   onRemove: () => void; disabled?: boolean;
 }) {
-  const button = useRef<HTMLSpanElement>(null);
-  const [asking, setAsking] = useState(false);
-  const since = useRef(0);
-  const told = useRef(onAsk);
-  told.current = onAsk;
-  const turn = (on: boolean) => { since.current = Date.now(); setAsking(on); told.current?.(on); };
-  useEffect(() => {
-    if (!asking) return;
-    const elsewhere = (e: MouseEvent) => { if (!button.current?.contains(e.target as Node)) { setAsking(false); told.current?.(false); } };
-    document.addEventListener("click", elsewhere, true);
-    return () => document.removeEventListener("click", elsewhere, true);
-  }, [asking]);
+  const { inside, asking, tap } = useSecondTap<HTMLSpanElement>(onRemove, onAsk ?? ((on) => { if (on) say(`Press again to ${verb.toLowerCase()}`); }));
   const name = asking ? `Confirm ${verb.toLowerCase()}` : verb;
   return (
-    <span ref={button}>
+    <span ref={inside}>
       <Tool
-        name={name} aria-label={of ? `${name}: ${of}` : name} icon={asking ? ICON.check : ICON.trash} weight={asking ? 2.6 : undefined} className={asking ? "remove armed" : "remove"} disabled={disabled}
-        onClick={() => { if (ask && !asking) { turn(true); if (!onAsk) say(`Press again to ${verb.toLowerCase()}`); } else if (!ask || Date.now() - since.current > TOO_SOON) onRemove(); }}
+        name={name} aria-label={of ? `${name}: ${of}` : name} icon={asking ? ICON.check : icon ?? ICON.trash} weight={asking ? 2.6 : undefined} className={asking ? "remove armed" : icon ? undefined : "remove"} disabled={disabled}
+        onClick={ask ? tap : onRemove}
       />
     </span>
   );

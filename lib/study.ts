@@ -81,8 +81,8 @@ export function languageOf(c: Connection, deck: string, languages: string[]): st
 
 /** `accents` says whether to ask how its word is said: always, or only for a card Zuke made. `kana` is null for a card that is not in Japanese. */
 export type ShownCard = StudyCard & { language: string | null; play: Play; kana: Kana | null; accents: AccentCards };
-/** `taken` is what the last answer adds to the log, in milliseconds. `chosen` is whether Zuke lets people choose how a deck is shown, such as when its audio plays. `all` is what is due in every app, for a menu that shows it. */
-export type ShownTurn = Omit<StudyTurn, "cards" | "given" | "taken"> & { cards: ShownCard[]; taken: number; chosen: boolean; all: number | null };
+/** `taken` is what the last answer adds to the log, in milliseconds. `chosen` is whether Zuke lets people choose how a deck is shown, such as when its audio plays, and `suspends` whether a card can be suspended here. `all` is what is due in every app, for a menu that shows it. */
+export type ShownTurn = Omit<StudyTurn, "cards" | "given" | "taken"> & { cards: ShownCard[]; taken: number; chosen: boolean; suspends: boolean; all: number | null };
 
 const text = (value: unknown, max = 200) => (typeof value === "string" ? value.slice(0, max) : "");
 const MOST_ANSWERS = 5;
@@ -107,7 +107,7 @@ export async function studyTurn(user: Learner, id: string, input: Record<string,
   if (given && spent) await keepTime(connection.id, { ...given, at: Date.now(), ms: spent });
   const shown = showsDue(user.bar);
   if (shown) await keepDeckDue(id, { id: step.deck, name: turn.name }, total(turn.due));
-  return { ...turn, all: shown ? await dueCount(user.id) : null, taken: turn.taken ?? (given || turn.counted ? spent : 0), chosen, cards: turn.cards.map((card) => {
+  return { ...turn, all: shown ? await dueCount(user.id) : null, taken: turn.taken ?? (given || turn.counted ? spent : 0), chosen, suspends: SOURCES[connection.type]!.cards !== undefined, cards: turn.cards.map((card) => {
     const language = languageOf(connection, card.deck, languages);
     return { ...card, language, play: playsWhen(choiceOf({ id: card.deck }, plays)), kana: chosen && language === "ja" ? showsKana(choiceOf({ id: card.deck }, kana)) : null, accents: study.notes && accentKind(language) ? accentsIn({ id: card.deck }, accents) : "none" };
   }) };

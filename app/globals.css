@@ -262,6 +262,13 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .tap-row::before { content: ""; position: absolute; z-index: -1; inset: 0 -8px; border-radius: 10px; }
 .row-button { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; padding: 7px 0; border: 0; background: none; color: inherit; font: inherit; line-height: 1.4; text-align: left; }
 .switch-row.row-button { display: flex; font-weight: 600; }
+.switch-row.row-button > svg { color: var(--muted); }
+/* One of two texts, in a place that is wide enough for both, so that nothing beside it moves. */
+.turns { display: grid; }
+.turns > * { grid-area: 1 / 1; }
+.turns:not([data-turned]) > :last-child, .turns[data-turned] > :first-child { visibility: hidden; }
+.switch-row.row-button[data-armed], .switch-row.row-button[data-armed] > svg { color: var(--danger); }
+.switch-row.row-button[data-armed] > svg { animation: pop-in .28s var(--spring); }
 .add-row { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; }
 /* A row that is pulled to the left for what else can be done with it. That comes in over the row, which stays, so its name does too. The edges cut off what slides, so they are where the light on the row ends. */
 .swipe-row { display: flex; margin-inline: -8px; overflow: auto hidden; overscroll-behavior-x: none; scroll-snap-type: x mandatory; scrollbar-width: none; }
@@ -1767,7 +1774,8 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
   .study-top { grid-area: head; margin-block: 0; }
   /* Side by side, since a phone held sideways has little height to give. */
   .study-top .options { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 28px; padding-block: 2px 8px; }
-  .study-top .options > :nth-child(n) { flex: none; margin: 0; padding: 0; border: 0; gap: 12px; }
+  .study-top .options > :nth-child(n) { flex: none; width: auto; margin: 0; padding: 0; border: 0; gap: 12px; }
+  .study-top .turns { text-align: right; }
   /* Larger cards get more of a wide window. */
   .shell:has(.study[data-larger]) { max-width: 1480px; }
   .study > section, .study-pile { grid-area: card; align-self: stretch; }
