@@ -31,6 +31,8 @@ export type CatalogEntry = {
   takesSubtitles?: boolean;
   /** Can receive saved words as flashcards. */
   words?: boolean;
+  /** Says what is on every card of a deck. */
+  cards?: boolean;
   /** Connected by signing in on the service's own site. */
   signIn?: boolean;
   /** Only makes sense for one target language. */
@@ -91,7 +93,7 @@ export const CATALOG: CatalogEntry[] = [
     fields: [{ key: "secret", label: "API key", secret: true, help: "Make a free account on subdl.com. The key is on its API\u00a0page." }],
   },
   {
-    type: "anki", label: "Anki", summary: "Logs past and new reviews from every device. Turns saved words into\u00a0cards.", decks: true, nested: true, words: true,
+    type: "anki", label: "Anki", summary: "Logs past and new reviews from every device. Turns saved words into\u00a0cards.", decks: true, nested: true, words: true, cards: true,
     fields: [
       { key: "url", label: "AnkiConnect address", placeholder: "http://192.168.1.20:8765", inputMode: "url", help: "Install the AnkiConnect\u00a0add-on (code 2055492159). In its config, set webBindAddress to 0.0.0.0, then restart\u00a0Anki. Zuke syncs only while Anki is\u00a0open." },
       { key: "secret", label: "AnkiConnect API key", secret: true, optional: true, help: "Without one, every device on your network can use AnkiConnect. Set apiKey in the add-on's config, and enter the same value\u00a0here." },
@@ -133,6 +135,8 @@ export const sourceLabel = (type: string) => CATALOG.find((c) => c.type === type
 
 /** The apps whose decks can be looked after in Zuke. */
 export const WITH_DECKS = CATALOG.filter((c) => c.words).map((c) => c.type);
+/** The apps whose cards can be looked through in Zuke. */
+export const WITH_CARDS = CATALOG.filter((c) => c.cards).map((c) => c.type);
 /** The apps that keep decks inside others. */
 export const NESTED = CATALOG.filter((c) => c.nested).map((c) => c.type);
 /** The apps that say which deck a review was in, so that each deck can count as a language. */

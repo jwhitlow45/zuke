@@ -47,9 +47,10 @@ function takeOut(sound: Element, card: Element) {
 /**
  * The buttons for the sounds of a card are under it, wherever its deck has put
  * them. Only a question or an answer that is nothing but sound keeps them where
- * they are, since there would be nothing to see otherwise.
+ * they are, since there would be nothing to see otherwise. Without `onPlay`
+ * something else plays all of them, and none has a button.
  */
-export function placeSounds(card: Element, soundOf: (el: Element) => CardSound, onPlay: (sound: CardSound) => void): void {
+export function placeSounds(card: Element, soundOf: (el: Element) => CardSound, onPlay: ((sound: CardSound) => void) | null): void {
   const parts = [{ sounds: [] as Element[], shows: false }];
   const walk = document.createTreeWalker(card, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
   for (let node = walk.nextNode(); node; node = walk.nextNode()) {
@@ -61,7 +62,7 @@ export function placeSounds(card: Element, soundOf: (el: Element) => CardSound, 
   }
   for (const { sounds, shows } of parts) for (const el of sounds) {
     const sound = soundOf(el);
-    if (shows) takeOut(el, card);
+    if (shows || !onPlay) takeOut(el, card);
     else el.replaceWith(playButton(() => onPlay(sound)));
   }
 }

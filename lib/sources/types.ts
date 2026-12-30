@@ -317,6 +317,32 @@ export type StudyNotes = {
   alike(connection: Connection, kind: string, language: string, rest: boolean): Promise<LearnedCard[]>;
 };
 
+/** Which cards of a deck to look at: those with these words on them, and those in this state. */
+export type CardSearch = { words: string[]; show: CardState | null; order: "newest" | "oldest" };
+/** How many cards of a list are asked for in one go. */
+export const CARDS_AT_ONCE = 60;
+export const CARD_STATES = ["new", "due", "suspended"] as const;
+export type CardState = (typeof CARD_STATES)[number];
+
+/** A card in the list of everything in a deck, drawn as it is for studying. */
+export type DeckCard = Pick<StudyCard, "id" | "deck" | "front" | "back" | "css" | "number"> & {
+  /** What the card was made from. Others can share it, and are removed along with it. */
+  note: string;
+  suspended: boolean; reviews: number;
+};
+/** Looking through the cards of a deck, due or not. */
+export type DeckCards = {
+  /** Every card in the deck and in the decks inside it. Null when there is no such deck. */
+  find(connection: Connection, deck: string, search: CardSearch): Promise<{ name: string; cards: string[] } | null>;
+  /** One that is gone is left out. */
+  read(connection: Connection, cards: string[]): Promise<DeckCard[]>;
+  /** All cards made from the same as this one, itself included. */
+  together(connection: Connection, card: DeckCard): Promise<string[]>;
+  remove(connection: Connection, card: DeckCard): Promise<void>;
+  /** A suspended card stays in its deck and does not come up. */
+  suspend(connection: Connection, card: string, on: boolean): Promise<void>;
+};
+
 /** For apps that say what is due but take no answers from others. `open` is the address where the cards are answered. */
 export type DueElsewhere = { open: string; decks(connection: Connection): Promise<StudyDeck[]> };
 
@@ -345,6 +371,7 @@ export type Source = {
   collection?: Collection;
   decks?: DeckShelf;
   study?: Study;
+  cards?: DeckCards;
   due?: DueElsewhere;
   voices?: Voices;
   /** Trades something short lived, such as a pairing code, for what should be stored. */

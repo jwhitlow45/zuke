@@ -18,6 +18,8 @@ const ATTRIBUTES = new Set(`class id style lang dir title alt width height colsp
   viewbox d fill fill-opacity fill-rule stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray stroke-opacity transform opacity x y x1 y1 x2 y2 cx cy r rx ry points text-anchor font-size`.split(/\s+/));
 
 export type FileUrl = (name: string) => string;
+/** Where the pictures, sounds, and fonts of an app's cards are. */
+export const fileOf = (connection: string): FileUrl => (name) => `/api/study/${connection}/file?name=${encodeURIComponent(name)}`;
 
 const decoded = (text: string) => { try { return decodeURIComponent(text); } catch { return text; } };
 
@@ -116,7 +118,7 @@ export function applyCss(into: HTMLStyleElement, css: string, file: FileUrl): vo
 
 type Rgb = [number, number, number];
 /** Null for colors in other notations, which are left alone, and for ones that can be seen through. */
-function rgb(color: string): Rgb | null {
+export function rgb(color: string): Rgb | null {
   const [, r, g, b, a] = /^rgba?\((\d+)[, ]+(\d+)[, ]+(\d+)(?:\s*[,/]\s*([\d.]+))?\)$/.exec(color) ?? [];
   return r === undefined || (a !== undefined && Number(a) < 0.5) ? null : [Number(r), Number(g), Number(b)];
 }

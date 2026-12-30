@@ -17,7 +17,7 @@ Once Anki, jpdb, WaniKani, or Mochi is connected, the Library page has a link to
 - **jpdb** has its reviews here, for words, and new words in the order of their deck. Its kanji cards stay on jpdb, because its API leaves them out. An answer cannot be taken back.
 - **Mochi** offers no way for another app to answer a card. Zuke shows what is due and links to Mochi.
 
-A swipe to the left on a deck, there or in the Library, shows two more ways in: custom study, and the deck's settings.
+A swipe to the left on a deck, there or in the Library, shows more to open: custom study, the deck's settings, and for Anki [all of its cards](#the-cards-of-a-deck).
 
 ### Groups of decks
 
@@ -28,6 +28,16 @@ Flashcards starts with one group for each app. The pencil at its top changes tha
 - **New decks** go to the group of their app, to another group, or stay off the page. That is chosen for each app.
 
 The Flashcards section of Today and of the Library follows the same order.
+
+### The cards of a deck
+
+For Anki, Zuke lists every card of a deck: under Cards, after a swipe to the left on the deck, and in the deck's settings. This needs only AnkiConnect, and no add-on.
+
+The list can be searched, narrowed to new, due, or suspended cards, and turned around to start with the oldest. A tap opens a card and shows its answer as the deck designed it, with what can be done with it:
+
+- **Listen** plays the sounds of the answer one after another.
+- **Suspend** keeps the card in its deck, but it no longer comes up until it is unsuspended.
+- **Remove** takes the card out of Anki for good, along with its reviews. Cards that Anki makes from the same note, such as one for each direction, go with it. So does the saved word, if Zuke made the card for one.
 
 ### Custom study
 

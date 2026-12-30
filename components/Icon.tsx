@@ -69,6 +69,8 @@ export const ICON = {
   rounded: "M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM2.5 12h.01M21.5 12h.01",
   sparkle: "M12 3.5l2.1 6.4 6.4 2.1-6.4 2.1L12 20.5l-2.1-6.4L3.5 12l6.4-2.1z",
   color: "M12 3.5s6 6.3 6 10.6a6 6 0 0 1-12 0c0-4.3 6-10.6 6-10.6z",
+  /** For a card that rests until somebody wakes it. */
+  rest: "M19.5 14.4A8 8 0 0 1 9.6 4.5a8 8 0 1 0 9.9 9.9z",
   sink: "M12 3.5v9.5M7.8 9l4.2 4.2L16.2 9M4 19h16",
   /** Something that is part full, a number on a card, and what comes up from a tab that is held. */
   level: "M5.5 4.5h13l-1.6 14a1.5 1.5 0 0 1-1.5 1.3H8.6a1.5 1.5 0 0 1-1.5-1.3zM6.5 12.5h11",

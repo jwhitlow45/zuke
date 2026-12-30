@@ -19,11 +19,10 @@ function isPitched(note: Tagged, templates: Templates): boolean {
 
 const textOf = (note: Tagged): LearnedCard => ({ card: String(note.noteId), kind: note.modelName, fields: inOrder(note).map((f) => withoutForm(f.value)) });
 
-/** `among` narrows a search down to decks of a language. */
-export function ankiNotes(call: Call, ofType: (noteType: string) => string, among: (c: Connection, language: string, rest: boolean) => string, own: string): StudyNotes {
+/** The same for every card of a deck, so they are asked for once in a sitting. */
+export function templatesKept(call: Call): (c: Connection, kind: string) => Promise<Templates> {
   const templates = new Map<string, { until: number; asked: Promise<Templates> }>();
-  /** The same for every card of a deck, so it is asked for once in a sitting. */
-  const templatesOf = (c: Connection, kind: string) => {
+  return (c, kind) => {
     const key = JSON.stringify([c.id, kind]), had = templates.get(key);
     if (had && had.until > Date.now()) return had.asked;
     const asked = call<Templates>(c, "modelTemplates", { modelName: kind });
@@ -31,6 +30,10 @@ export function ankiNotes(call: Call, ofType: (noteType: string) => string, amon
     asked.catch(() => templates.delete(key));
     return asked;
   };
+}
+
+/** `among` narrows a search down to decks of a language. */
+export function ankiNotes(call: Call, templatesOf: ReturnType<typeof templatesKept>, ofType: (noteType: string) => string, among: (c: Connection, language: string, rest: boolean) => string, own: string): StudyNotes {
   return {
     async read(c, cards) {
       const notes = await call<number[]>(c, "cardsToNotes", { cards: cards.map(Number) });

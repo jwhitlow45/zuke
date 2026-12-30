@@ -44,6 +44,7 @@ import { isLook } from "@/lib/themes";
 import { isVessel } from "@/lib/vessels";
 import { PLAYED, seriesUsed, setCounting } from "@/lib/stats";
 import { askDueSoon, dueDecks } from "@/lib/dueCounts";
+import { listCards, moreCards, openCard, readSearch, removeCard, suspendCard } from "@/lib/deckCards";
 import { studyBegin, studyDue, studyFile, studyMore, studyOver, studyAccents, studyTurn } from "@/lib/study";
 import { isTimezone, zonedTime } from "@/lib/time";
 import { furiganaOf } from "@/lib/furigana";
@@ -343,6 +344,13 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
     case "study":
       if (!id) return notFound();
       if (action === "begin") return json(await studyBegin(user.id, id, body));
+      if (action === "suspend" || action === "remove") {
+        const card = String(body.card ?? "");
+        await (action === "suspend" ? suspendCard(user, id, card, body.on === true) : removeCard(user, id, card));
+        // A word that went with its card can have others, in other apps.
+        if (action === "remove") after(() => sendWordsNow(user.id));
+        return ok();
+      }
       if (action !== "over") return json(await studyTurn(user, id, body));
       await studyOver(user.id, id);
       return ok();
@@ -675,6 +683,8 @@ export async function GET(req: NextRequest, { params }: Context) {
       case "study":
         if (!route[1]) return notFound();
         if (!route[2]) return json(await studyDue(user.id, route[1]));
+        if (route[2] === "cards") return json(search.has("ids") ? { cards: await moreCards(user, route[1], search.get("name") ?? "", search.get("ids")!.split(",")) } : await listCards(user, route[1], search.get("deck") ?? "", readSearch({ q: search.get("q"), show: search.get("show"), order: search.get("order") })));
+        if (route[2] === "card") return json(await openCard(user, route[1], search.get("id") ?? ""));
         if (route[2] === "more") return json(await studyMore(user.id, route[1], search.get("deck") ?? ""));
         if (route[2] === "accents") return json(await studyAccents(user, route[1], search.get("language") ?? "", ...(["all", "made"].map((key) => (search.get(key) ?? "").split(",")) as [string[], string[]])));
         return (route[2] === "file" && (await studyFile(user.id, route[1], search.get("name") ?? "", req))) || notFound();

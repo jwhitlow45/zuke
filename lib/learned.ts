@@ -1,5 +1,5 @@
 import { open } from "./connections";
-import { cut, withoutTags } from "./cut";
+import { cut, withoutTags, withoutUnread } from "./cut";
 import { query, transaction } from "./db";
 import { dictionaryReady, lookupAt } from "./dictionary";
 import { toHiragana } from "./japanese";
@@ -10,12 +10,9 @@ import type { Connection, LearnedCard } from "./sources/types";
 
 const LANGUAGES = ["ja"];
 
-const UNREAD = [[/<rt\b[^<>]*>/, /<\/rt>/], [/<rp\b[^<>]*>/, /<\/rp>/], [/<style\b[^<>]*>/, /<\/style>/], [/<script\b[^<>]*>/, /<\/script>/]] as const;
-
 /** What a field says, without the markup, the furigana in brackets, and notes in parentheses. It can hold a few words, such as 読みます / 読む. */
 export function plainWords(field: string): string[] {
-  let html = cut(field, /\[sound:/, /\]/);
-  for (const [open, close] of UNREAD) html = cut(html, open, close);
+  const html = withoutUnread(cut(field, /\[sound:/, /\]/));
   const text = withoutTags(html.replace(/<br\s*\/?>|<\/div>/gi, "\n")).replace(/&nbsp;|\u3000/g, " ").replace(/&[a-z]+;|&#\d+;/gi, "").normalize("NFKC")
     // Thai writes น้ำ with one letter that this takes apart, and no dictionary has it in two.
     .replace(/\u0E4D\u0E32/g, "\u0E33");

@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, type CSSProperties, type MouseEvent as TapEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type MouseEvent as TapEvent } from "react";
 import type { CardSound } from "@/lib/cardAudio";
 import type { CardAccent } from "@/lib/cardAccent";
 import type { ShownCard } from "@/lib/study";
 import { calm } from "./calm";
-import { applyCss, blend, readCard, type FileUrl } from "./cardHtml";
+import { applyCss, blend, readCard, rgb, type FileUrl } from "./cardHtml";
 import { drawAccent } from "./cardAccent";
 import { placeSounds } from "./cardButtons";
 import { addKana, cover, coverKana, type LineReadings } from "./cardKana";
@@ -84,6 +84,15 @@ const soundOf = (el: Element, file: FileUrl): CardSound => {
 
 const letters = (of: Node) => (of.textContent ?? "").replace(/\s+/g, "");
 
+/** What it takes to draw one. */
+type FaceCard = Pick<ShownCard, "front" | "back" | "css" | "number" | "language" | "kana">;
+
+/** What is behind an element, which can be seen through itself. */
+function surfaceOf(el: Element): string {
+  const color = getComputedStyle(el).backgroundColor;
+  return rgb(color) || !el.parentElement ? color : surfaceOf(el.parentElement);
+}
+
 export type Drawn = { lines: { text: string }[]; /** Whether kana on it are covered. */ covered: boolean };
 
 /** How far beside covered kana a tap still means them. Those above kanji are small. */
@@ -92,7 +101,7 @@ const isNear = (el: HTMLElement, { clientX: x, clientY: y }: MouseEvent) => [...
 
 /** One side of a card as its deck designed it, closed off so that its styles reach nothing else, and the page's do not reach it. */
 export function CardFace({ card, side, accent: said, readings, bared, size, file, segmenter, match, onDrawn, onPlay, onTap, onBare, onWord }: {
-  card: ShownCard; side: "front" | "back"; file: FileUrl; segmenter: Intl.Segmenter | null;
+  card: FaceCard; side: "front" | "back"; file: FileUrl; segmenter: Intl.Segmenter | null;
   /** How its word is said, once that is known. It would give an answer away on the front. */
   accent: CardAccent | null;
   /** How its lines are read, once that is known, where it is to show kana on all of them. */
@@ -105,7 +114,8 @@ export function CardFace({ card, side, accent: said, readings, bared, size, file
   match: { line: number; range: [number, number]; looking: boolean } | null;
   /** `lines` is empty where words cannot be looked up: on the front, which would give the answer away, and without a dictionary. */
   onDrawn: (drawn: Drawn) => void;
-  onPlay: (sound: CardSound) => void; onBare: () => void; onWord: (line: number, index: number) => void;
+  /** Null where the sounds have no buttons on the card. */
+  onPlay: ((sound: CardSound) => void) | null; onBare: () => void; onWord: (line: number, index: number) => void;
   /** Anywhere else on it. */
   onTap: () => void;
 }) {
@@ -113,11 +123,11 @@ export function CardFace({ card, side, accent: said, readings, bared, size, file
   const recolored = useRecolored();
   const told = useRef({ onDrawn, onPlay });
   told.current = { onDrawn, onPlay };
-  const accent = side === "back" ? said : null, before = useRef<ShownCard | null>(null);
+  const accent = side === "back" ? said : null, before = useRef<FaceCard | null>(null);
 
   useLayoutEffect(() => {
     const el = host.current!, root = el.shadowRoot ?? el.attachShadow({ mode: "open" });
-    const around = getComputedStyle(el), surface = getComputedStyle(el.closest(".study-page")!).backgroundColor, dark = isDark(surface);
+    const around = getComputedStyle(el), surface = surfaceOf(el), dark = isDark(surface);
     const { content, css } = readCard(side === "front" ? card.front : card.back, file);
     const style = (text: string) => { const s = document.createElement("style"); s.textContent = text; return s; };
     const theirs = document.createElement("style"), page = document.createElement("zuke-page"), body = document.createElement("zuke-card"), qa = document.createElement("div");
@@ -133,7 +143,7 @@ export function CardFace({ card, side, accent: said, readings, bared, size, file
     root.replaceChildren(style(BASE), theirs, page, style(OWN));
     applyCss(theirs, `${card.css}\n${css}`, file);
 
-    placeSounds(qa, (el) => soundOf(el, file), (sound) => told.current.onPlay(sound));
+    placeSounds(qa, (el) => soundOf(el, file), told.current.onPlay && ((sound) => told.current.onPlay?.(sound)));
     blend(body, surface, around.color);
     const stays = accent !== null && letters(qa).startsWith(letters(readCard(card.front, file).content));
     if (card.kana === "shown" && readings) addKana(qa, readings);
@@ -170,6 +180,15 @@ export function CardFace({ card, side, accent: said, readings, bared, size, file
     else onTap();
   };
   return <div ref={host} className="study-face" style={{ "--card-size": size } as CSSProperties} onClick={tap} />;
+}
+
+const nothing = () => {};
+/** Decks are drawn to fill a screen. In a list they take less room, and small print is still readable. */
+const IN_LIST = 0.75;
+/** The answer of a card in a list, only to be looked at. */
+export function CardView({ card: { front, back, css, number, language }, file }: { card: Omit<FaceCard, "kana">; file: FileUrl }) {
+  const card = useMemo(() => ({ front, back, css, number, language, kana: null }), [front, back, css, number, language]);
+  return <div className="card-view"><CardFace card={card} side="back" file={file} segmenter={null} accent={null} readings={null} bared={false} size={IN_LIST} match={null} onDrawn={nothing} onPlay={null} onBare={nothing} onWord={nothing} onTap={nothing} /></div>;
 }
 
 /** Where the word that was looked up is on the card. */

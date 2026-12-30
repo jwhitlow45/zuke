@@ -18,7 +18,7 @@ import { Back } from "../Back";
 import { BottomSheet } from "../BottomSheet";
 import { calm } from "../calm";
 import { CardFace, filesOn, wordOn, type Drawn } from "../CardFace";
-import { dropFonts, readCard } from "../cardHtml";
+import { dropFonts, fileOf, readCard } from "../cardHtml";
 import { readingsIn, type LineReadings } from "../cardKana";
 import { allowSounds, cardPlayer, hasSilence, playInSilence, playsInSilence, type CardPlayer } from "../cardSounds";
 import { Icon, ICON } from "../Icon";
@@ -109,7 +109,7 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
   /** The lowest answer that says the card was known. */
   const known = card?.asks ? answers : answers > 4 ? 3 : 2;
   const clock = useClock();
-  const file = useCallback((name: string) => `/api/study/${connection}/file?name=${encodeURIComponent(name)}`, [connection]);
+  const file = useMemo(() => fileOf(connection), [connection]);
 
   const player = useRef<CardPlayer | null>(null);
   const [playing, setPlaying] = useState<CardSound | null>(null);

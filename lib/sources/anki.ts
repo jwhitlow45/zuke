@@ -7,10 +7,11 @@ import { dayStart, localDay } from "../time";
 import { cardFields, escapeHtml, played, saysOnly, sentenceHtml, swapAudio, type CardField, type SavedWord } from "../cards";
 import { formHtml, hasForm, withoutForm } from "../wordForm";
 import { ankiStudy, findAnkiServer } from "./ankiServer";
-import { ankiNotes } from "./ankiNotes";
+import { ankiCards } from "./ankiCards";
+import { ankiNotes, templatesKept } from "./ankiNotes";
 import { ankiVoices, placeForText, type Templates } from "./ankiVoices";
 import { decidedDecks, deckMap, isDecided, isInside } from "./deckLanguages";
-import { AUTOMATIC, join, str, WordRefused, type Connection, type DeckShelf, type LearnedCard, type PollResult, type Source, type StudyDeck, type UndecidedDeck } from "./types";
+import { AUTOMATIC, join, str, WordRefused, type Connection, type DeckShelf, type LearnedCard, type PollResult, type Source, type StudyDeck, type StudyFile, type UndecidedDeck } from "./types";
 
 /**
  * Anki, through the AnkiConnect add-on.
@@ -207,10 +208,22 @@ async function waitingIn(c: Connection): Promise<StudyDeck[]> {
   return ids.flatMap(([name, id]) => (stats[id] ? [{ id: String(id), name, new: stats[id].new_count, learning: stats[id].learn_count, review: stats[id].review_count }] : []));
 }
 
+/** From the Zuke add-on, which says when a file is still the same, or from AnkiConnect where it is not installed. */
+async function fileOf(c: Connection, name: string, had: string | null): Promise<StudyFile> {
+  // When Anki itself is in trouble, AnkiConnect says so.
+  const file = await ankiStudy.file(c, name, had).catch(() => null);
+  if (file) return file;
+  const found = await call<string | false>(c, "retrieveMediaFile", { filename: name });
+  return found ? { bytes: Buffer.from(found, "base64"), version: null } : null;
+}
+
+const templatesOf = templatesKept(call);
+
 export const anki: Source = {
   intervalSeconds: 300,
   decks: shelf,
-  study: { ...ankiStudy, waiting: waitingIn, notes: ankiNotes(call, (noteType) => `"note:${exactly(noteType)}"`, amongDecksOf, NOTE_TYPE) },
+  cards: ankiCards(call, templatesOf, inDeck, exactly),
+  study: { ...ankiStudy, file: fileOf, waiting: waitingIn, notes: ankiNotes(call, templatesOf, (noteType) => `"note:${exactly(noteType)}"`, amongDecksOf, NOTE_TYPE) },
   voices: ankiVoices(call, inDeck),
 
   async test(c) {

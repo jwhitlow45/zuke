@@ -21,3 +21,7 @@ export function cut(text: string, open: RegExp, close: RegExp, change: (inside: 
 }
 
 export const withoutTags = (html: string, instead = "") => cut(html, /</, />/, () => instead);
+
+const UNREAD = [[/<!--/, /-->/], [/<rt\b[^<>]*>/, /<\/rt>/], [/<rp\b[^<>]*>/, /<\/rp>/], [/<style\b[^<>]*>/, /<\/style>/], [/<script\b[^<>]*>/, /<\/script>/]] as const;
+/** Takes out what stands in the markup of a card and is no part of its text, and the kana above its kanji. */
+export const withoutUnread = (html: string) => UNREAD.reduce((left, [open, close]) => cut(left, open, close), html);

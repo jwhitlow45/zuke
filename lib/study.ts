@@ -44,7 +44,7 @@ export async function studyDecks(userId: string): Promise<StudyDecks> {
 }
 
 /** Only one's own. Whoever set up a connection for somebody else does not answer their cards. */
-async function openOwn(userId: string, id: string, types: string[]): Promise<Connection> {
+export async function openOwn(userId: string, id: string, types: string[]): Promise<Connection> {
   const row = await one<Row>("SELECT * FROM connections WHERE id::text = $1 AND user_id = $2 AND enabled AND type = ANY($3)", [id, userId, types]);
   if (!row) throw new InvalidInput("That app is not connected.");
   if (row.secret && !canDecrypt(row.secret)) throw new InvalidInput(`Zuke cannot read the key of ${row.name} anymore. Enter it again in\u00a0Sources.`);
@@ -57,7 +57,7 @@ async function openStudy(userId: string, id: string): Promise<{ connection: Conn
 }
 
 const explained = (err: unknown) => (err instanceof StudyProblem || err instanceof InvalidInput ? err.message : explainError(err));
-const inWords = <T>(work: Promise<T>): Promise<T> => work.catch((err: unknown) => { throw new InvalidInput(explained(err)); });
+export const inWords = <T>(work: Promise<T>): Promise<T> => work.catch((err: unknown) => { throw new InvalidInput(explained(err)); });
 
 /** `trouble` is why an app cannot say it, and `setup` whether something can be set up for that. `open` is where the cards are answered, for an app that takes no answers from here. `all` is what is due in every app, for the menu. */
 export type StudyDue = { decks: StudyDeck[]; syncing: boolean; open: string | null; trouble: string | null; setup: boolean; all: number | null };
@@ -75,7 +75,7 @@ export async function studyDue(userId: string, id: string): Promise<StudyDue> {
 }
 
 /** What the words of a card are looked up as: the language its deck counts as, and otherwise the first one somebody learns. */
-function languageOf(c: Connection, deck: string, languages: string[]): string | null {
+export function languageOf(c: Connection, deck: string, languages: string[]): string | null {
   return CATALOG.find((s) => s.type === c.type)?.language ?? deckLanguage({ id: deck }, deckMap(c.config)).language ?? languages[0] ?? null;
 }
 

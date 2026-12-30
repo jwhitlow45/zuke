@@ -33,7 +33,7 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
     const study = { name: "Core", cards: [card, { ...card, id: "8", deck: "French" }], counts: { new: 1, learning: 0, review: 2 }, later: null, undo: true, counted: true };
     before(async () => {
       url = await serve(
-        async (req, res) => { const { action } = JSON.parse(await body(req)); res.end(JSON.stringify({ result: action === "deckNamesAndIds" ? { Core: 2, "Core::Nouns": 3 } : action === "getDeckStats" ? {} : [], error: null })); },
+        async (req, res) => { const { action } = JSON.parse(await body(req)); res.end(JSON.stringify({ result: action === "deckNamesAndIds" ? { Core: 2, "Core::Nouns": 3 } : action === "getDeckStats" ? {} : action === "retrieveMediaFile" ? false : [], error: null })); },
         async (req, res) => {
           const sent = JSON.parse(await body(req));
           asked.push(sent);

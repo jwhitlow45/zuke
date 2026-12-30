@@ -20,13 +20,13 @@ const PART_OF: Record<string, Tab> = { "/sources": "/settings", "/import": "/set
 
 const under = (path: string, page: string) => path === page || path.startsWith(`${page}/`);
 
-/** Where Saved words can be opened from, besides Library. It stays part of that page and leads back to it. */
-const WORDS_FROM = { decks: "/settings/decks", cards: "/cards" } as const;
-export const wordsFrom = (from: string | null | undefined) => (from && Object.hasOwn(WORDS_FROM, from) ? WORDS_FROM[from as keyof typeof WORDS_FROM] : undefined);
+/** Saved words and the cards of a deck can be opened from more than one page. They stay part of that page and lead back to it. */
+const OPENED_FROM = { decks: "/settings/decks", cards: "/cards" } as const, HAVE_FROM = ["/words", "/cards/all"];
+export const openedFrom = (from: string | null | undefined) => (from && Object.hasOwn(OPENED_FROM, from) ? OPENED_FROM[from as keyof typeof OPENED_FROM] : undefined);
 
-/** The one of these tabs a page belongs to. Saved words belong to the page they were opened from, and Settings leads to every page whose tab was taken away. */
+/** The one of these tabs a page belongs to. A list belongs to the page it was opened from, and Settings leads to every page whose tab was taken away. */
 export function tabOf(path: string, params: URLSearchParams, tabs: readonly Tab[] = FIRST): Tab | undefined {
-  const above = under(path, "/words") && wordsFrom(params.get("from"));
+  const above = HAVE_FROM.some((page) => under(path, page)) && openedFrom(params.get("from"));
   if (above) return tabOf(above, new URLSearchParams(), tabs);
   const own = tabs.find((tab) => under(path, tab)) ?? Object.entries(PART_OF).find(([page]) => under(path, page))?.[1] ?? ALL.find((tab) => under(path, tab));
   return own && (tabs.includes(own) ? own : "/settings");
@@ -39,7 +39,7 @@ export function tabOfAddress(href: string, tabs: readonly Tab[]): Tab | undefine
 }
 
 /** Pages with choices in their address. Elsewhere it holds news, such as a sign-in that failed or a link shared from another app, which should not happen twice. */
-const WITH_CHOICES = ["/history", "/review", "/recap", "/words"];
+const WITH_CHOICES = ["/history", "/review", "/recap", "/words", "/cards/all"];
 
 /** The address to come back to. */
 export function addressOf(path: string, params: URLSearchParams): string {

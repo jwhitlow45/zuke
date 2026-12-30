@@ -37,13 +37,11 @@ const FIELD = /\{\{([^{}]*)\}\}/g;
 /** Every field a template mentions, also in a condition: filling one that decides whether there is a question would make a new card. */
 const mentioned = (template: string) => new Set([...template.matchAll(FIELD)].map((m) => m[1]!.replace(/^[#^/]/, "").split(":").at(-1)!.trim()));
 
-/** The fields an answer shows as they are, once `filled` is no longer empty. */
-export function shown(back: string, values: Map<string, string>, filled: string): Set<string> {
-  // Text inside of a tag or a script is not text on the card.
-  const text = withoutTags(cut(cut(cut(back, /<!--/, /-->/), /<script\b/, /<\/script>/), /<style\b/, /<\/style>/));
+/** What a template puts in for each field it shows, in order, as it is written there: with its filters. `filled` counts as a field that has something in it. */
+export function filledIn(text: string, values: Map<string, string>, filled?: string): string[] {
   const isFilled = (name: string) => name === filled || Boolean(withoutTags((values.get(name) ?? "").replaceAll("<img", "img")).replace(/&nbsp;/g, "").trim());
   // The conditions around a field, from the outside in, and how many of them do not hold.
-  const around: { name: string; holds: boolean }[] = [], found = new Set<string>();
+  const around: { name: string; holds: boolean }[] = [], found: string[] = [];
   let hidden = 0;
   for (const [, inside] of text.matchAll(FIELD)) {
     const field = inside!.trim(), sign = field[0]!, name = field.slice(1).trim();
@@ -53,12 +51,16 @@ export function shown(back: string, values: Map<string, string>, filled: string)
       if (!holds) hidden++;
     } else if (sign === "/") {
       if (around.at(-1)?.name === name && !around.pop()!.holds) hidden--;
-    } else if (!hidden && field) {
-      const shown = field.replace(/^furigana:/, "").trim();
-      if (!shown.includes(":")) found.add(shown);
-    }
+    } else if (!hidden && field) found.push(field);
   }
   return found;
+}
+
+/** The fields an answer shows as they are, once `filled` is no longer empty. */
+export function shown(back: string, values: Map<string, string>, filled: string): Set<string> {
+  // Text inside of a tag or a script is not text on the card.
+  const text = withoutTags(cut(cut(cut(back, /<!--/, /-->/), /<script\b/, /<\/script>/), /<style\b/, /<\/style>/));
+  return new Set(filledIn(text, values, filled).map((field) => field.replace(/^furigana:/, "").trim()).filter((field) => !field.includes(":")));
 }
 
 const plain = (name: string) => name.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]/g, " ").trim();

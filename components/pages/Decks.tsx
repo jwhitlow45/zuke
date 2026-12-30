@@ -14,7 +14,7 @@ import { branches, leafOf, type Branch } from "@/lib/deckTree";
 import { total } from "@/lib/due";
 import { plural, together } from "@/lib/format";
 import { languageName } from "@/lib/languages";
-import { BY_DECK, NESTED } from "@/lib/sources/catalog";
+import { BY_DECK, NESTED, WITH_CARDS } from "@/lib/sources/catalog";
 import { UNCOUNTED } from "@/lib/sources/deckLanguages";
 import { AUTOMATIC } from "@/lib/sources/types";
 import type { StudyDue } from "@/lib/study";
@@ -225,6 +225,7 @@ function Row({ connection: c, deck, branch, inside, wanted, languages, voices, o
                 <Unfold open={recounted && !busy}><Aloud style={{ paddingBottom: 12, marginTop: -4, fontSize: 14, color: C.muted }}>{deck.language ? <>Past reviews count{"\u00a0"}too.</> : <>Time already logged still{"\u00a0"}counts.</>}</Aloud></Unfold>
               </div>
             )}
+            {c.mine && WITH_CARDS.includes(c.type) && deck.cards !== 0 && <Link className="panel-line" href={`/cards/all?${new URLSearchParams({ c: c.id, deck: deck.key ?? deck.id, from: "decks" })}`}><span>Cards</span><span className="picked"><Icon d={ICON.forward} size={16} weight={2.4} /></span></Link>}
             {deck.words > 0 && <Link className="panel-line" href={wordsIn(c, deck)}><span>Saved words</span><span className="picked">{deck.words.toLocaleString("en")}<Icon d={ICON.forward} size={16} weight={2.4} /></span></Link>}
             {deck.play && <When label="Play audio" choice={deck.play} labels={PLAY_LABELS} onChange={(when) => onChange(`decks/${c.id}/play`, { deck: deck.id, when })} />}
             {deck.kana && <When label="Kana" choice={deck.kana} labels={KANA_LABELS} onChange={(when) => onChange(`decks/${c.id}/kana`, { deck: deck.id, when })} />}

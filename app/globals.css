@@ -1652,6 +1652,12 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 /* A sheet with a word covers the end of the card, and its last line stays above it. */
 .study[data-lookup]:not([data-leaving], [data-pulled]) .study-foot { padding-bottom: min(17px, var(--tuck)); transition: padding 0s .2s; animation: foot-up .22s .2s ease-out; }
 @keyframes foot-up { from { opacity: 0; translate: 0 10px; } }
+/* What a row waits for shows at its end, and moves nothing. */
+.row-wait { position: absolute; top: 9px; right: 0; }
+.row-wait > .filling { padding: 0; }
+/* A card in a list of all in its deck. */
+.card-view { contain: layout paint; margin-inline: -4px; }
+.card-view > .study-face { min-height: 0; padding: 4px 4px 12px; }
 /* Reaches the end of the card even when there is little on it, so that a tap anywhere turns it over. */
 .study-face { box-sizing: border-box; min-height: 100%; padding: clamp(18px, 9dvh, 72px) 18px 24px; font-size: 20px; line-height: 1.5; text-align: center; -webkit-touch-callout: none; }
 .study-bar { flex: none; display: flex; flex-wrap: wrap; align-content: end; gap: 6px 8px; height: var(--answers); }
