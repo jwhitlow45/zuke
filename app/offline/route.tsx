@@ -37,7 +37,7 @@ const SCRIPT = `
 const why = document.getElementById("why"), looks = document.body.classList;
 let wait, asking = false;
 ${IS_THERE}
-const tell = () => { why.textContent = navigator.onLine ? "It is off, or this network does not reach\\u00a0it." : "This device is\\u00a0offline."; };
+const tell = () => { why.textContent = navigator.onLine ? "It may be down or on a different\\u00a0network." : "This device is\\u00a0offline."; };
 async function ask() {
   tell();
   if (asking) return;
@@ -76,7 +76,7 @@ export async function GET() {
           <Pour id={await chosenVessel()} clip="body" size={112} />
           <h1>Zuke could not be reached</h1>
           <p id="why" />
-          <p>This page opens once Zuke{"\u00a0"}answers.</p>
+          <p>This page will load once it{"\u00a0"}reconnects.</p>
         </main>
         <script dangerouslySetInnerHTML={{ __html: SCRIPT }} />
       </body>
