@@ -705,6 +705,8 @@ legend { padding: 0; }
 .recap > div { container-type: inline-size; }
 .period { display: inline-flex; align-items: center; gap: 4px; position: relative; min-height: 44px; font-size: 20px; }
 .period > svg { color: var(--accent); }
+/* September and its year, with all that stands beside them, are wider than the smallest phones. */
+@media (max-width: 359px) { .period { font-size: 17px; } .period + * > .action > svg { display: none; } }
 /* A week in each row, small enough for the whole month to be seen at once. */
 .shelf { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 4px -4px 0; }
 .shelf[data-months] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
