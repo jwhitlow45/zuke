@@ -517,10 +517,11 @@ const DELETES = "Tap again to delete this account and everything in\u00a0it.";
 
 export function People({ members, me }: { members: Member[]; me: string }) {
   const router = useRouter();
-  const [link, setLink] = useState<{ label: string; url: string } | null>(null);
+  /** `of` is whose password it is for. */
+  const [link, setLink] = useState<{ label: string; url: string; of?: string } | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const { busy, error, run } = useAction();
-  const make = (path: string, label: string) => run(async () => { const { token } = await api<{ token: string }>(path, { body: {} }); setLink({ label, url: `${location.origin}/invite?token=${token}` }); });
+  const make = (path: string, label: string, of?: string) => run(async () => { const { token } = await api<{ token: string }>(path, { body: {} }); setLink({ label, url: `${location.origin}/invite?token=${token}`, of }); });
   return (
     <Card>
       <div style={stack}>
@@ -529,8 +530,8 @@ export function People({ members, me }: { members: Member[]; me: string }) {
             <li key={m.id} className="fixed-row">
               <Facts name={m.username} facts={confirming === m.id ? DELETES : [m.is_admin ? "admin" : null, !m.password ? "single sign-on only" : m.mfa ? "two-factor on" : "two-factor off"].filter(Boolean).join(", ")} />
               {m.id !== me && (
-                <Actions tools={<RemoveTool verb="Delete" of={m.username} disabled={busy} onAsk={(asking) => { setConfirming(asking ? m.id : null); if (asking) say(DELETES); }} onRemove={() => void run(async () => { await api(`users/${m.id}`, { method: "DELETE" }); say("Deleted"); setConfirming(null); router.refresh(); })} />}>
-                  <Action aria-label={`Password reset link for ${m.username}`} disabled={busy} onClick={() => make(`users/${m.id}/reset-link`, `Password reset link for ${m.username}`)}><span className="wide-text">Password </span><span className="starts">reset{"\u00a0"}link</span></Action>
+                <Actions tools={<RemoveTool verb="Delete" of={m.username} disabled={busy} onAsk={(asking) => { setConfirming(asking ? m.id : null); if (asking) say(DELETES); }} onRemove={() => void run(async () => { await api(`users/${m.id}`, { method: "DELETE" }); say("Deleted"); setConfirming(null); setLink((shown) => (shown?.of === m.id ? null : shown)); router.refresh(); })} />}>
+                  <Action aria-label={`Password reset link for ${m.username}`} disabled={busy} onClick={() => make(`users/${m.id}/reset-link`, `Password reset link for ${m.username}`, m.id)}><span className="wide-text">Password </span><span className="starts">reset{"\u00a0"}link</span></Action>
                 </Actions>
               )}
             </li>
