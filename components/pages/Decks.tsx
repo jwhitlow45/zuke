@@ -40,7 +40,7 @@ function consequence(type: string, deck: DeckView, inside: number): string {
   if (type === "mochi") return `${inside ? `It and the ${plural(inside, "deck")} inside it move to the trash in Mochi, where they` : "It moves to the trash in Mochi, where it"} can be restored.${kept(deck)}`;
   if (type === "jpdb") return `jpdb deletes the deck and its list of ${plural(deck.cards ?? 0, "word")}. This cannot be undone.${kept(deck)}`;
   if (deck.session) return "The deck will be deleted from Anki on every device. Its cards go back to their own\u00a0decks.";
-  const cards = deck.cards === 0 ? "The deck" : `The deck${inside ? `, the ${plural(inside, "deck")} inside it,` : ""} and ${plural(deck.cards ?? 0, "card")} with all their reviews`;
+  const cards = deck.cards === 0 ? `The deck${inside ? ` and the ${plural(inside, "deck")} inside it` : ""}` : `The deck${inside ? `, the ${plural(inside, "deck")} inside it,` : ""} and ${plural(deck.cards ?? 0, "card")} with all their reviews`;
   return `${cards} will be deleted from Anki on every device. This cannot be undone. ${deck.words ? `Logged time and ${savedIn(deck)}` : "Logged time stays."}`;
 }
 
