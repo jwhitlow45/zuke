@@ -947,6 +947,8 @@ legend { padding: 0; }
 .look-row { justify-content: flex-start; gap: 9px; }
 .look-row > svg { flex: none; color: var(--muted); }
 .look-row > :last-child { margin-left: auto; }
+/* A choice is as tall as its row, so one under the other would touch. */
+.look-row { margin-top: 8px; }
 .look-row > input[type="range"] { flex: 0 1 172px; min-width: 0; }
 .look-row .segmented > button { padding-inline: 9px; }
 .look-row .segmented svg { display: block; }
