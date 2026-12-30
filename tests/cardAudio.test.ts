@@ -17,6 +17,10 @@ describe("the audio of a card", () => {
     assert.equal(playsAlone("front", { ...usual, autoplay: false }, sounds), null);
   });
 
+  it("lets the sound of a question finish when the answer has none of its own", () => {
+    assert.equal(playsAlone("back", { ...card, play: "usual" }, { front: [sound("word")], back: [sound("word", true)] }), null);
+  });
+
   it("plays all of it once before the answer, and lets it finish when the answer shows", () => {
     // Chosen for the deck here, it plays even where Anki is set not to.
     const before = { autoplay: false, replays: false, play: "before" } as const;

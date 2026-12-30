@@ -77,7 +77,7 @@ Experimental: `EXPERIMENTAL_YOUTUBE_AUDIO=true` in `.env` does the same for word
 
 For each Anki deck studied in Zuke, you choose when its cards play. The speaker at the top of a card sets it for the deck being studied and all decks inside it. Settings, Words and decks sets it for one deck:
 
-- **As in Anki** plays each sound with the side it is on, and follows the options of the deck in Anki.
+- **As in Anki** plays each sound with the side it is on, and follows the options of the deck in Anki. The sound of a question goes on to its end when the answer has none of its own.
 - **Before the answer** plays all audio of the card with the question, including what is only on the answer.
 - **After the answer** keeps the question quiet, and plays all audio once the answer shows.
 

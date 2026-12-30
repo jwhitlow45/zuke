@@ -24,7 +24,11 @@ type Playing = Pick<StudyCard, "autoplay" | "replays"> & { play: Play };
 /** What a side plays by itself as it shows. With a time chosen for the deck, everything plays once, at that time. Null leaves alone what still plays. */
 export function playsAlone(side: "front" | "back", { play, autoplay }: Playing, sounds: CardSounds): CardSound[] | null {
   if (play !== "usual") return (side === "front") === (play === "before") ? allSounds(sounds) : null;
-  return !autoplay ? null : side === "front" ? sounds.front : sounds.back.filter((s) => !s.front);
+  if (!autoplay) return null;
+  if (side === "front") return sounds.front;
+  const added = sounds.back.filter((s) => !s.front);
+  // Somebody quick would otherwise not have heard those of the question at all.
+  return added.length ? added : null;
 }
 
 /** What a side plays again when asked to. */

@@ -32,7 +32,12 @@ let mixer: AudioContext | null = null, idle: Promise<void> | null = null;
 const getMixer = () => (mixer ??= new AudioContext());
 // Right away where possible, since a tap only counts until something is waited for.
 const wake = () => (idle ? idle.then(() => getMixer().resume()) : getMixer().resume());
-const sleep = () => { idle = Promise.race([getMixer().suspend(), rest(SUSPEND_MS)]); };
+function sleep() {
+  const asleep = getMixer().suspend();
+  idle = Promise.race([asleep, rest(SUSPEND_MS)]);
+  // One that took longer than that would silence what has started since.
+  asleep.then(() => { if (line) void getMixer().resume(); }, () => {});
+}
 
 const KEY = "zuke-card-sound-in-silence";
 /** On an iPhone a page either plays along with the music of other apps, or is heard while the phone is on silent. Nothing does both. */
@@ -95,13 +100,17 @@ function closeLine() {
 async function playMixed(sound: AudioBuffer, signal: AbortSignal) {
   const { out, ready } = openLine(), context = getMixer(), from = await ready;
   if (signal.aborted) return;
-  const source = context.createBufferSource();
+  const source = context.createBufferSource(), runs = () => context.state === "running";
   source.buffer = sound;
   source.connect(out);
   await new Promise<void>((done) => {
     source.onended = signal.onabort = () => done();
-    // A call, or a locked phone: the sound would never end.
-    context.onstatechange = () => { if (context.state !== "running") done(); };
+    // A call, or a locked phone: the sound would never end. After a late suspend it goes on by itself.
+    context.onstatechange = async () => {
+      if (runs()) return;
+      await rest(SUSPEND_MS);
+      if (!runs()) done();
+    };
     source.start(Math.max(from, context.currentTime));
   });
   source.stop();
@@ -209,7 +218,8 @@ export function cardPlayer(onNow: (sound: CardSound | null) => void = () => {}) 
       }
       onNow(null);
       if (line) await rest(TAIL_MS);
-      stop();
+      // The next card may have started its own by now.
+      if (!signal.aborted) stop();
     },
     stop,
     close() {
