@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { hiddenPages, PAGE_OF, TAB_NAMES, type Bar, type TabId } from "@/lib/bar";
 import { RANGE_LABELS, RANGES } from "@/lib/categories";
 import { leafOf } from "@/lib/deckTree";
@@ -9,6 +9,7 @@ import { dayLabel } from "@/lib/format";
 import { periodBefore, recapHref } from "@/lib/periods";
 import { vesselInfo } from "@/lib/vessels";
 import { api } from "./api";
+import { holding } from "./holding";
 import { Icon, ICON } from "./Icon";
 import { addressOf } from "./items";
 import { useVessel } from "./Lively";
@@ -60,76 +61,37 @@ const ASKED: Partial<Record<TabId, () => Promise<Shortcut[]>>> = {
 
 export type Held = { id: TabId; /** The middle of its icon, and the top of the bar. */ x: number; top: number; byKey: boolean };
 
-/** So long until a tab counts as held, and so far a finger may slip meanwhile. */
-const HELD_MS = 420, SLIP = 10;
-/** Letting go of a tab can end as a click on it, or on what came up under the finger. It comes within this time, if at all. */
-const ENDING_MS = 400;
+const tabAt = (at: Element) => at.closest<HTMLElement>(".tab");
 
 /** Listens to a bar for tabs that are held. */
 export function useHold(on: boolean) {
   const [held, setHeld] = useState<Held | null>(null);
-  const press = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null);
-  /** The finger that opened it is still down. */
-  const opening = useRef(false);
-  const letGo = useRef(-ENDING_MS);
-  const isEnding = (e: MouseEvent) => e.timeStamp - letGo.current < ENDING_MS;
-  const over = useRef<Element | null>(null);
-  const tabAt = (e: { target: EventTarget | null }) => (e.target as Element).closest<HTMLElement>(".tab");
-  const open = (tab: HTMLElement, byKey: boolean) => {
-    const { left, width } = tab.querySelector(".tab-icon")!.getBoundingClientRect();
-    setHeld({ id: tab.dataset.tab as TabId, x: left + width / 2, top: tab.parentElement!.getBoundingClientRect().top, byKey });
-  };
-  const end = () => { if (press.current) clearTimeout(press.current.timer); press.current = null; };
-  const under = (e: PointerEvent) => {
-    const next = document.elementFromPoint(e.clientX, e.clientY)?.closest(".tab-menu button") ?? null;
-    if (next === over.current) return;
-    over.current?.removeAttribute("data-over");
-    next?.setAttribute("data-over", "");
-    over.current = next;
-  };
-  useEffect(() => end, []);
-  const listen = !on ? {} : {
-    onPointerDown: (e: PointerEvent) => {
-      opening.current = false;
-      const tab = tabAt(e);
-      if (!tab || e.button !== 0 || e.ctrlKey || !e.isPrimary) return;
-      end();
-      press.current = { x: e.clientX, y: e.clientY, timer: setTimeout(() => {
-        press.current = null;
-        opening.current = true;
-        // A mouse would speak to whatever it is over by then.
-        if (e.pointerType === "mouse") tab.setPointerCapture(e.pointerId);
-        navigator.vibrate?.(8);
-        open(tab, false);
-      }, HELD_MS) };
-    },
-    onPointerMove: (e: PointerEvent) => {
-      if (press.current && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) > SLIP) end();
-      if (opening.current) under(e);
-    },
-    onPointerUp: (e: PointerEvent) => {
-      end();
-      if (!opening.current) return;
-      opening.current = false;
-      letGo.current = e.timeStamp;
-      const chosen = over.current as HTMLElement | null;
-      over.current = null;
-      chosen?.click();
-    },
-    onPointerCancel: () => { end(); opening.current = false; },
-    // Letting go of the tab is not a tap on it.
-    onClickCapture: (e: MouseEvent) => { if (isEnding(e)) { e.preventDefault(); e.stopPropagation(); } },
-    onContextMenu: (e: MouseEvent) => {
-      const tab = tabAt(e);
-      if (!tab || e.button === 2 || e.ctrlKey) return;
-      // A phone's own menu for links, or the key for one.
-      e.preventDefault();
-      if (!press.current && !opening.current) open(tab, true);
-    },
-  };
+  const [{ end, isEnding, ...listen }] = useState(() => {
+    const open = (tab: HTMLElement, byKey: boolean) => {
+      const { left, width } = tab.querySelector(".tab-icon")!.getBoundingClientRect();
+      setHeld({ id: tab.dataset.tab as TabId, x: left + width / 2, top: tab.parentElement!.getBoundingClientRect().top, byKey });
+    };
+    let over: HTMLElement | null = null;
+    return holding({
+      find: tabAt, held: (tab) => open(tab, false), byKey: (tab) => open(tab, true),
+      moved: (e) => {
+        const next = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>(".tab-menu button") ?? null;
+        if (next === over) return;
+        over?.removeAttribute("data-over");
+        next?.setAttribute("data-over", "");
+        over = next;
+      },
+      lifted: () => {
+        const chosen = over;
+        over = null;
+        chosen?.click();
+      },
+    });
+  });
+  useEffect(() => end, [end]);
   const close = () => setHeld(null);
   const beside = (e: MouseEvent) => { if (!isEnding(e)) close(); };
-  return { held, close, beside, listen };
+  return { held, close, beside, listen: on ? listen : {} };
 }
 
 /** From the edges of the window, and from the bar. */

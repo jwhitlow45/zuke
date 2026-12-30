@@ -1457,6 +1457,13 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 .tiles.row.bits > li { flex: 0 0 auto; max-width: 190px; }
 .bit { display: grid; align-content: center; gap: 1px; height: 100%; min-height: 56px; padding: 7px 12px; border-radius: 12px; background: var(--sunken); color: inherit; font-size: 15px; line-height: 1.35; text-decoration: none; transition: transform .22s var(--spring); }
 .bit:active { transform: scale(.96); }
+/* What is held, with its whole title above it. See FullTitle.tsx. */
+:is(.tiles, .episodes) :is(a, button) { -webkit-user-drag: none; }
+:is(.tiles, .episodes) :is(a, button) > .picture { transition: scale .3s var(--spring); }
+[data-held] > .picture { scale: 1.03; }
+.full-title { position: fixed; z-index: 13; top: calc(8px + env(safe-area-inset-top, 0px)); left: 8px; display: grid; gap: 2px; width: max-content; max-width: min(360px, 100vw - 16px); padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--surface); box-shadow: 0 10px 34px rgb(0 0 0 / .3); font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; text-wrap: pretty; pointer-events: none; }
+.full-title:not([data-at]) { visibility: hidden; }
+.full-title > span { color: var(--muted); font-size: 14px; }
 .bit > span { display: flex; align-items: baseline; gap: 7px; white-space: nowrap; }
 .bit strong { font-size: 16px; }
 .bit small { color: var(--muted); font-size: 13px; }
@@ -1975,6 +1982,7 @@ button.place-row { cursor: pointer; border-radius: 6px; }
 .tab-menu { animation: come-up .3s var(--settle); }
 .tab-menu > button { animation: arrive .25s ease-out; }
 @keyframes come-up { from { transform: scale(.4); opacity: 0; } }
+.full-title[data-at] { animation: come-up .28s var(--settle); }
 .arrive { animation: arrive .35s ease-out; }
 .sheet .button[aria-pressed="true"], .word-popup .button[aria-pressed="true"], .count[data-more] { animation: pop .42s ease-out; }
 .nav-link[data-on] .tab-icon { animation: hop .45s ease-out; }

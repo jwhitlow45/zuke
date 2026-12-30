@@ -8,6 +8,7 @@ import { BarProvider } from "./TabBar";
 import { Beneath } from "./Drawer";
 import { FollowTheme } from "./FollowTheme";
 import { Fresh } from "./Fresh";
+import { FullTitle } from "./FullTitle";
 import { VesselProvider } from "./Lively";
 import { Nav } from "./Nav";
 import { NewVersion } from "./NewVersion";
@@ -27,6 +28,7 @@ export async function Shell({ user, children }: { user: User; children: ReactNod
           <NewVersion build={build} />
           <FollowTheme first={lookOf(user)} />
           {children}
+          <FullTitle />
         </BarProvider>
       </div>
     </VesselProvider>
