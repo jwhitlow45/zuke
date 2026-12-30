@@ -8,6 +8,7 @@ import type { AnkiServer } from "./sources/ankiServer";
 import { BY_DECK, CATALOG } from "./sources/catalog";
 import { deckMap } from "./sources/deckLanguages";
 import { finishSpotify, spotifyAuthorizeUrl } from "./sources/spotify";
+import { SOON, soon } from "./sources/youtubePlaylist";
 import { str, type Connection, type Discovery } from "./sources/types";
 
 /** Creating, testing, and editing connections to other services. */
@@ -286,6 +287,11 @@ export async function updateConnection(actor: Actor, id: string, input: Connecti
   }
   await saveLibraryRules(existing, input.libraries);
 }
+
+/** For somebody who opens a page with what was logged. A playlist that has been left alone for a while is looked at within seconds then. */
+export const lookAtPlaylists = (userId: string) => query(
+  "UPDATE connections SET state = jsonb_set(state, '{wait}', to_jsonb($2::int)) WHERE user_id = $1 AND enabled AND type = 'youtube-playlist' AND (state->>'wait')::int > $3", [userId, soon(), SOON],
+);
 
 export async function deleteConnection(actor: Actor, id: string): Promise<void> {
   await loadConnection(actor, id);

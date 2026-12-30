@@ -368,6 +368,8 @@ export type Collection = {
 
 export type Source = {
   intervalSeconds: number;
+  /** In seconds, for a source that is not looked at evenly: how long after the last look the next one is due. `failed` is how often it did not work since. */
+  wait?(state: Record<string, unknown>, failed: number): number;
   library?: Library;
   collection?: Collection;
   decks?: DeckShelf;

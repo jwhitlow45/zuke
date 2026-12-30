@@ -1,4 +1,5 @@
 import { judge, lastLogged, videoAlreadyLogged, type Entry } from "../entries";
+import { between } from "../shuffle";
 import { lookupPlaylist, lookupVideo, videoItem, youtubeIds, type Video } from "../youtube";
 import { str, type PollResult, type Source } from "./types";
 
@@ -14,7 +15,24 @@ const MAX_LOOKUPS_PER_POLL = 10;
 /** More than this many at once is a playlist that was sorted, or that YouTube left out for a while, rather than somebody watching all of them again. */
 const MOST_AGAIN = 3;
 /** In seconds. */
-const SAME_VIEWING = 12 * 3600;
+const SAME_VIEWING = 12 * 3600, HOUR = 3600;
+
+/**
+ * In seconds. Looking at a playlist takes a few requests each time, and at an
+ * even pace all day they would be nearly all that YouTube hears from a server,
+ * which it then takes for a bot. Somebody who saved a video tends to save more.
+ */
+const BUSY = [600, 1200] as const, QUIET = [2100, HOUR] as const, BUSY_FOR = 2 * HOUR;
+/** Longer than this can be cut short by somebody who opens Zuke to see what was logged. */
+export const SOON = 900;
+export const soon = () => Math.round(between(600, SOON));
+
+/** When it is looked at next. `added` is when something new was last found in it. */
+function next(added: unknown) {
+  const busy = typeof added === "string" && Date.now() - Date.parse(added) < BUSY_FOR * 1000;
+  const [least, most] = busy ? BUSY : QUIET;
+  return { wait: Math.round(between(least, most)) };
+}
 
 /**
  * Which of the videos in a playlist were taken out and saved again, which is how
@@ -39,6 +57,7 @@ export function savedAgain(before: string[], now: string[], seen: Set<string>, t
 
 export const youtubePlaylist: Source = {
   intervalSeconds: 600,
+  wait: ({ wait }, failed) => Math.min(HOUR, (Number(wait) || 600) * 2 ** failed),
 
   async test(c) {
     const id = youtubeIds(str(c.config, "url"))?.playlist;
@@ -56,11 +75,11 @@ export const youtubePlaylist: Source = {
     const seen = Array.isArray(c.state.seen) && sameList ? new Set(c.state.seen as string[]) : null;
     // The first look only notes what is already there.
     const now = [...new Set(list.videos.map((v) => v.id))];
-    if (!seen) return { name: list.title, state: { playlist: id, seen: now, order: now } };
+    if (!seen) return { name: list.title, state: { playlist: id, seen: now, order: now, ...next(null) } };
     // Missing for connections from before it was kept, whose next look starts from what is there now.
     const order = Array.isArray(c.state.order) && sameList ? (c.state.order as string[]) : null;
     // YouTube sometimes answers with an empty list. Everything in it would be back at the next look.
-    if (order?.length && now.length === 0) return { name: list.title };
+    if (order?.length && now.length === 0) return { name: list.title, state: next(c.state.added) };
     // A new one shows where this playlist puts what is saved to it.
     const top = now.some((v) => seen.has(v)) && now.some((v) => !seen.has(v)) ? !seen.has(now[0]!) && seen.has(now.at(-1)!) : c.state.top === true;
     const again = order ? savedAgain(order, now, seen, top) : [];
@@ -101,6 +120,7 @@ export const youtubePlaylist: Source = {
       if (!video || (await videoAlreadyLogged(c.user_id, videoId, new Date()))) continue;
       log(video, videoId);
     }
-    return { name: list.title, entries, state: { playlist: id, seen: [...seen], order: now, top } };
+    const added = entries.length ? new Date().toISOString() : c.state.added;
+    return { name: list.title, entries, state: { playlist: id, seen: [...seen], order: now, top, added, ...next(added) } };
   },
 };

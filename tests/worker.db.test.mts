@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { available, finish, serve } from "./helpers.mts";
@@ -63,6 +66,33 @@ describe("the worker", { skip: !available && "no Postgres on localhost:5433" }, 
       await until("the past was not asked for again", async () => (await connection()).done === true);
       assert.equal((await connection()).last_error, null);
     });
+  });
+
+  it("leaves a playlist alone for as long as it was told to at the last look", async () => {
+    await query("DELETE FROM connections");
+    const folder = await mkdtemp(join(tmpdir(), "zuke-")), path = process.env.PATH;
+    const list = (letter: string) => `PL${letter.repeat(16)}`;
+    try {
+      await writeFile(join(folder, "yt-dlp"), `#!/bin/sh\necho "$@" >> ${folder}/asked\necho '{"title": "List", "entries": []}'\n`, { mode: 0o755 });
+      process.env.PATH = `${folder}:${path}`;
+      for (const [letter, wait] of [["a", 1800], ["b", 800], ["c", null]] as const) {
+        await query("INSERT INTO connections (user_id, type, name, config, state, last_polled_at) VALUES ($1, 'youtube-playlist', $2, $3, $4, now() - interval '15 minutes')", [user, letter, JSON.stringify({ url: `https://www.youtube.com/playlist?list=${list(letter)}` }), JSON.stringify(wait ? { wait } : {})]);
+      }
+      const asked = () => readFile(join(folder, "asked"), "utf8").catch(() => "");
+      const looked = async () => (await query<{ name: string; wait: number }>("SELECT config->>'url' AS name, (state->>'wait')::int AS wait FROM connections WHERE last_ok_at IS NOT NULL ORDER BY 1"));
+      await withWorker(async () => {
+        await until("the ones that are due were not looked at", async () => (await looked()).length === 2);
+        assert.ok((await looked()).every((c) => c.wait >= 2100));
+        assert.ok(!(await asked()).includes(list("a")));
+        await query("UPDATE connections SET last_polled_at = now() - interval '31 minutes' WHERE config->>'url' LIKE $1", [`%${list("a")}`]);
+        await until("it was not looked at in the end", async () => (await looked()).length === 3);
+        for (const letter of ["b", "c"]) assert.equal((await asked()).split(list(letter)).length, 2, "it was looked at twice");
+      });
+    } finally {
+      process.env.PATH = path;
+      await rm(folder, { recursive: true, force: true });
+      await query("DELETE FROM connections");
+    }
   });
 
   it("looks up what was watched while it was off, but not during a pause", async () => {

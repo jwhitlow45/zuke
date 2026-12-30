@@ -2,6 +2,7 @@ import { History, Tabs } from "@/components/pages/History";
 import { Pane } from "@/components/Shell";
 import { PageTitle } from "@/components/ui";
 import { redirect } from "next/navigation";
+import { lookAtPlaylists } from "@/lib/connections";
 import { PAGE, readHistory } from "@/lib/history";
 import { historyHref, readFilter } from "@/lib/historyFilter";
 import { reviewCount } from "@/lib/review";
@@ -19,6 +20,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const [history, waiting] = await Promise.all([
     readHistory(user, filter, page),
     reviewCount(user.id),
+    lookAtPlaylists(user.id),
   ]);
   // Deleting the last entry of the last page leaves nothing to show there, which would read as if nothing was logged.
   if (page > 1 && history.rows.length === 0) redirect(historyHref(filter, Math.max(1, Math.ceil((await readHistory(user, filter, 1)).totals.count / PAGE))));
