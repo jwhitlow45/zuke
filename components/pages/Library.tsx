@@ -83,13 +83,15 @@ function useRoom(): (number | undefined)[] {
   return kept.width === innerWidth ? kept.cards : kept.cards.map(() => undefined);
 }
 
+/** Less than a card with the drawing under its title. One that had no tiles last time was no taller than a line. */
+const TOO_LOW = 130;
 /** A row of tiles that is not here yet. As tall as one without a height of its own. */
 export function Coming({ title, height, drawing = true }: { title: string; height?: number; drawing?: boolean }) {
   return (
     <Card title={title} style={{ height }}>
       <div className="coming">
         <ul className="tiles row"><li /></ul>
-        {drawing && <Soon><Filling size={56} /></Soon>}
+        {drawing && (height ?? TOO_LOW) >= TOO_LOW && <Soon><Filling size={56} /></Soon>}
       </div>
     </Card>
   );
