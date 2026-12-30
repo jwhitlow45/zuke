@@ -892,7 +892,7 @@ legend { padding: 0; }
 .story-rain > [data-shape="dot"] { width: 10px; height: 10px; border-radius: 50%; }
 .story-rain > [data-shape="vessel"] { width: 26px; height: auto; }
 @keyframes story-rain { from { transform: none; opacity: 1; } 85% { opacity: 1; } to { transform: translate(var(--drift), calc(100cqh + 80px)) rotate(var(--spin)); opacity: 0; } }
-.story-sum { position: relative; display: grid; width: max(var(--u) * 78, var(--room)); padding: 4px 16px; border: 3px solid var(--text); border-radius: 18px; background: var(--surface); font-size: 15px; text-align: left; }
+.story-sum { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); width: max(var(--u) * 78, var(--room)); padding: 4px 16px; border: 3px solid var(--text); border-radius: 18px; background: var(--surface); font-size: 15px; text-align: left; }
 .story-sum > div { display: flex; justify-content: space-between; gap: 16px; padding-block: 9px; }
 .story-sum > div + div { border-top: 1px solid var(--line); }
 .story-sum dt { flex: none; color: var(--muted); }
