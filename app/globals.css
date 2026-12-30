@@ -1764,6 +1764,11 @@ button.place-row { cursor: pointer; border-radius: 6px; }
 .search-field .field { padding-left: 42px; }
 .search-field .round { position: absolute; top: 3px; left: 3px; color: var(--muted); }
 .icon-button { flex: none; gap: 4px; min-width: 46px; padding: 10px 12px; }
+.go-field { display: flex; gap: 8px; }
+.go-field > .field { flex: 1; min-width: 0; }
+.go-field > .field:placeholder-shown { text-overflow: ellipsis; }
+.go-field > .icon-button { width: 46px; padding-inline: 0; }
+.icon-button .ring { width: 18px; height: 18px; border: 2.5px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; border-radius: 50%; animation: player-spin .8s linear infinite; }
 .icon-button[data-on] { border-color: var(--accent); background: var(--accent-wash); color: var(--accent); }
 .filters { display: grid; gap: 14px; }
 .filters fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }

@@ -12,6 +12,7 @@ import { wallClock } from "@/lib/time";
 import { api } from "../api";
 import { EntryForm, emptyDraft, type Draft } from "../EntryForm";
 import { focusOnPage, lost } from "../focus";
+import { GoField } from "../GoField";
 import { Icon, ICON } from "../Icon";
 import { Tiny } from "../Lively";
 import { forgetForm, formLeft, keepForm } from "../tabs";
@@ -222,10 +223,10 @@ export function Log({ account, languages, places, timezone, recent, shared }: { 
         <div className="columns">
           <Card>
             <form style={{ display: "grid", gap: 10 }} onSubmit={(e) => { e.preventDefault(); setSaved(null); void look(link); }}>
-              <div style={{ display: "flex", gap: 8 }}>
-                <input className="field" inputMode="url" aria-label="Link to look up" aria-describedby="link-help" placeholder="Paste a link" value={link} onChange={(e) => setLink(e.target.value)} autoComplete="off" required />
-                <button className="button primary" style={{ flex: "none" }} disabled={busy || !link.trim()}>{busy ? "Looking" : "Look up"}</button>
-              </div>
+              <GoField
+                inputMode="url" aria-label="Link to look up" aria-describedby="link-help" placeholder="Paste a link" autoComplete="off"
+                value={link} onValue={setLink} go="Look up" icon={ICON.search} busy={busy} onPaste={(found) => { setSaved(null); void look(found); }} onTrouble={setError}
+              />
               <p id="link-help" style={{ fontSize: 13, color: C.muted, marginTop: -4 }}>YouTube, podcasts, AniList, Niconico, and more</p>
               {error && <Notice tone="error">{error}</Notice>}
               {info?.note && <Notice>{info.note}</Notice>}

@@ -7,6 +7,7 @@ import type { LibraryPage } from "@/lib/libraryPage";
 import { USUAL, withHidden, type SectionId } from "@/lib/sections";
 import { findLink, pageForLink } from "@/lib/youtubeIds";
 import { api } from "../api";
+import { GoField } from "../GoField";
 import { ICON } from "../Icon";
 import { putAway, putDeckAway } from "../places";
 import { clearStage, inCorner, useInCorner } from "../Stage";
@@ -46,24 +47,25 @@ function Find({ search, titles, away, children }: {
   const router = useRouter();
   const [text, setText] = useState(search);
   useEffect(() => setText(search), [search]);
-  const { error, run } = useAction();
+  const { error, setError, run } = useAction();
+  const go = (text: string) => void run(async () => {
+    const link = findLink(text), page = link && pageForLink(link);
+    // Anything else leads to the Log page.
+    const opens = page?.startsWith("/watch?") ? page : null;
+    if (!opens && (link || !titles)) throw new Error("Paste a link to a YouTube video or\u00a0playlist.");
+    const video = opens && new URLSearchParams(opens.slice("/watch".length)).get("v");
+    if (video) choose(`youtube:${video}`);
+    router.push(opens ?? `/watch?q=${encodeURIComponent(text.trim())}`);
+  });
   if (away) return null;
   return (
     <div className="columns">
       <Card>
-        <form style={{ display: "grid", gap: 10 }} onSubmit={(e) => { e.preventDefault(); void run(async () => {
-          const link = findLink(text), page = link && pageForLink(link);
-          // Anything else leads to the Log page.
-          const opens = page?.startsWith("/watch?") ? page : null;
-          if (!opens && (link || !titles)) throw new Error("Paste a link to a YouTube video or\u00a0playlist.");
-          const video = opens && new URLSearchParams(opens.slice("/watch".length)).get("v");
-          if (video) choose(`youtube:${video}`);
-          router.push(opens ?? `/watch?q=${encodeURIComponent(text.trim())}`);
-        }); }}>
-          <div style={{ display: "flex", gap: 8 }}>
-            <input className="field" type={titles ? "search" : "text"} inputMode={titles ? undefined : "url"} autoCapitalize={titles ? undefined : "none"} aria-label={titles ? "Title or YouTube link" : "YouTube link"} placeholder={titles ? "A title, or a YouTube link" : "Paste a YouTube link"} value={text} onChange={(e) => setText(e.target.value)} required />
-            <button className="button primary">{titles ? "Find" : "Watch"}</button>
-          </div>
+        <form style={{ display: "grid", gap: 10 }} onSubmit={(e) => { e.preventDefault(); go(text); }}>
+          <GoField
+            type={titles ? "search" : "text"} inputMode={titles ? undefined : "url"} autoCapitalize={titles ? undefined : "none"} aria-label={titles ? "Title or YouTube link" : "YouTube link"} placeholder={titles ? "A title, or a YouTube link" : "Paste a YouTube link"}
+            value={text} onValue={setText} go={titles ? "Find" : "Watch"} icon={titles ? ICON.search : ICON.play} onPaste={go} onTrouble={setError}
+          />
           {error && <Notice tone="error">{error}</Notice>}
         </form>
       </Card>

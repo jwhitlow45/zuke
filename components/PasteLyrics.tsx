@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { languageName } from "@/lib/languages";
 import type { Transcript } from "@/lib/transcripts";
 import { api } from "./api";
+import { readClipboard } from "./clipboard";
 import { useAction } from "./useAction";
 
 /** Lyrics from the clipboard, for songs nobody has shared the words of. */
@@ -12,9 +13,6 @@ import { useAction } from "./useAction";
 export type LyricsOf = { s: string } | { v: string };
 /** Lyrics as they are after a change. Without any, `problem` can say why. */
 export type Changed = { language: string; transcript: Transcript | null; problem?: string };
-
-/** Nothing where Zuke may not read it, which is anywhere but https and localhost, or wherever somebody says no. */
-const onClipboard = async () => (await navigator.clipboard?.readText?.().catch(() => "")) ?? "";
 
 /** `onNothing` offers a field to paste into instead. */
 export function usePaste(of: LyricsOf, language: string, onChange: (changed: Changed) => void, onNothing: () => void) {
@@ -26,8 +24,7 @@ export function usePaste(of: LyricsOf, language: string, onChange: (changed: Cha
   return {
     busy, error, setError, run,
     save: (text: string) => void run(() => send(text)),
-    // Nothing may come before the clipboard is read, which browsers allow only in the tap itself.
-    paste: () => void run(async () => { const text = await onClipboard(); await (text.trim() ? send(text) : onNothing()); }),
+    paste: () => void run(async () => { const { text } = await readClipboard(); await (text.trim() ? send(text) : onNothing()); }),
   };
 }
 

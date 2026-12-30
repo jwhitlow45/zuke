@@ -31,6 +31,8 @@ export const ICON = {
   up: "M12 19.5v-15M5.5 11L12 4.5l6.5 6.5",
   down: "M12 4.5v15M5.5 13l6.5 6.5 6.5-6.5",
   copy: "M9 9h11v11H9zM5 15H4V4h11v1",
+  /** A clipboard, and an arrow for going right on with what is on it. */
+  paste: "M8.5 5H6.5A1.5 1.5 0 0 0 5 6.5v12.5a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5V6.5A1.5 1.5 0 0 0 17.5 5h-2M8.5 3.5h7v3.5h-7zM8.7 13.7h6.6M12.6 11l2.7 2.7-2.7 2.7",
   share: "M12 15V3.5M7.5 8L12 3.5 16.5 8M5 12v8h14v-8",
   /** Brings something in: an arrow down into a tray, the reverse of share. */
   import: "M12 4v10.5M7.5 10L12 14.5 16.5 10M5 14.5V20h14v-5.5",
