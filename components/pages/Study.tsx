@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as TapEvent } from "react";
 import { playsAgain, playsAlone, same, soundsOn, type CardSound } from "@/lib/cardAudio";
 import type { CardAccent } from "@/lib/cardAccent";
 import { choiceOf } from "@/lib/deckChoices";
@@ -321,8 +321,11 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
   };
   const { size, smaller, larger } = useCardSize(connection, own, card?.deck ?? "");
   const flip = (to: "audio" | "card") => setDrawer(drawer === to ? null : to);
-  /** Whatever is done with the card, scrolling it included, is also the end of choosing something above it. */
-  const putAway = drawer ? { onClickCapture: closeDrawer, onPointerCancel: closeDrawer, onWheel: closeDrawer } : undefined;
+  /** Whatever is done with the card, scrolling it included, is also the end of choosing something above it. A tap that is not on a button does nothing else. */
+  const putAway = drawer ? {
+    onClickCapture: (e: TapEvent) => { if (!(e.nativeEvent.composedPath()[0] as Element).closest("button")) e.stopPropagation(); closeDrawer(); },
+    onPointerCancel: closeDrawer, onWheel: closeDrawer,
+  } : undefined;
   /** Null where a phone on silent is not something to choose about. */
   const [silence, setSilence] = useState<boolean | null>(null);
   useEffect(() => { if (hasSilence()) setSilence(playsInSilence()); }, []);
