@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bars, spotIn, type Spot } from "../lib/bars";
+import { duration, kindTimes } from "../lib/format";
 
 /** A graph of the last `days` days up to day 1000, drawn the way the dashboard does. */
 const graph = (days: number): Spot[] => {
@@ -30,4 +31,10 @@ test("days from before the graph wait off its left side, in order, and never far
     if (i) assert.ok(b.left >= from[i - 1]!.left);
     if (i < from.length - 1) assert.ok(right(b) <= 0);
   }
+});
+
+test("the kinds of a day add up to it, however its seconds round", () => {
+  assert.deepEqual(kindTimes({ watching: 90, listening: 90, reading: 90, study: 90, speaking: 90 }), { watching: "2m", listening: "1m", reading: "2m", study: "1m", speaking: "2m" });
+  assert.equal(duration(5 * 90), "8m");
+  assert.deepEqual(kindTimes({ watching: 3600, listening: 0, reading: 20, study: 0, speaking: 0 }), { watching: "1h", listening: "0m", reading: "<1m", study: "0m", speaking: "0m" });
 });

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useRef, useState, useTransition, type CSSProperties, type ReactNode } from "react";
 import { CATEGORIES, CATEGORY_LABELS, RANGE_LABELS, RANGES, type Range } from "@/lib/categories";
-import { clock, dayLabel, duration, minutesBetween, minutesText, plural, together } from "@/lib/format";
+import { clock, dayLabel, duration, kindTimes, minutesBetween, minutesText, plural, together } from "@/lib/format";
 import { historyHref, type HistoryFilter } from "@/lib/historyFilter";
 import { languageName } from "@/lib/languages";
 import { milestoneName, type News } from "@/lib/milestones";
@@ -103,7 +103,7 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
   };
 
   const total = CATEGORIES.reduce((s, c) => s + data.today[c], 0);
-  const left = data.goalSeconds - total;
+  const left = data.goalSeconds - total, times = kindTimes(data.today);
   const counted = data.since ? data.days.filter((d) => d.day >= data.since!).length : range;
   const change = data.previousSeconds ? Math.round(((data.rangeSeconds - data.previousSeconds) / data.previousSeconds) * 100) : null;
   const otherSubtitles = data.subtitles.map((s) => s.name).filter((n) => n !== "none" && n !== "unknown" && !languages.includes(n)).sort();
@@ -141,12 +141,12 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
               </Link>
               {data.goalSeconds > 0 && <p style={{ color: left > 0 ? C.muted : C.good, fontSize: 15, marginTop: 4 }}>{left > 0 ? `${minutesText(minutesBetween(total, left), true)} to ${vesselInfo(vessel).toward}` : vesselInfo(vessel).done}</p>}
               <ul style={{ marginTop: 8, display: "flex", flexWrap: "wrap", columnGap: 18, fontSize: 15 }}>
-                {CATEGORIES.filter((c) => data.today[c] > 0).map((c, i, kinds) => (
+                {CATEGORIES.filter((c) => data.today[c] > 0).map((c) => (
                   <li key={c}>
                     <Link href={historyHref({ ...mine, from: today, to: today, kind: c })} className="row-link tap-row" title={CATEGORY_LABELS[c]} style={{ display: "flex", alignItems: "center", gap: 7, padding: "6px 0" }}>
                       <KindIcon kind={c} />
                       <span className="sr-only">{CATEGORY_LABELS[c]}</span>
-                      <span style={{ fontVariantNumeric: "tabular-nums" }}>{minutesText(minutesBetween(kinds.slice(0, i).reduce((s, k) => s + data.today[k], 0), data.today[c]), true)}</span>
+                      <span style={{ fontVariantNumeric: "tabular-nums" }}>{times[c]}</span>
                     </Link>
                   </li>
                 ))}

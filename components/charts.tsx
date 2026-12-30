@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyPress, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { bars } from "@/lib/bars";
 import { CATEGORIES, CATEGORY_LABELS, type Category } from "@/lib/categories";
-import { dayLabel, duration, plural } from "@/lib/format";
+import { dayLabel, duration, kindTimes, plural } from "@/lib/format";
 import { WAYS, type PlaceTotals, type Totals as Sum, type Way } from "@/lib/places";
 import { C, CATEGORY_COLOR, muted } from "@/lib/theme";
 import { calm } from "./calm";
@@ -109,7 +109,7 @@ export function TimeChart({ title, days, goals, hrefFor, onPick }: { title: stri
   const press = useRef<{ x: number; was: number | null; moved: boolean } | null>(null);
   const [table, setTable] = useState(false);
   // The same for as long as the graph shows the same days, however often a finger on it moves.
-  const data = useMemo(() => buckets(days), [days]);
+  const data = useMemo(() => buckets(days).map((b) => ({ ...b, times: kindTimes(b) })), [days]);
   const daily = days.length <= 31, steady = goals.every((g) => g === goals[0]);
   const goal = daily ? Math.max(...goals) : 0;
   const { top, ticks } = scale(Math.max(60, goal, ...data.map((d) => totalOf(d) + totalOf(d.uncounted))));
@@ -211,7 +211,7 @@ export function TimeChart({ title, days, goals, hrefFor, onPick }: { title: stri
                 <tr key={spots[i]!.id} className="day-row" data-picked={active === i || undefined} style={{ borderTop: `1px solid ${C.line}` }} onPointerDown={() => { press.current = { x: 0, was: active, moved: false }; }} onClick={tapRow(i)}>
                   <th scope="row" style={{ textAlign: "left", fontWeight: 400 }}><button type="button" tabIndex={i === (active ?? data.length - 1) ? 0 : -1} aria-pressed={active === i} onFocus={() => setActive(i)}>{d.label}</button></th>
                   <td style={{ fontWeight: 600 }}>{totalOf(d) ? duration(totalOf(d)) : "0"}</td>
-                  {shown.map((c) => <td key={c} style={{ color: d[c] ? undefined : C.muted }}>{d[c] ? duration(d[c]) : "0"}</td>)}
+                  {shown.map((c) => <td key={c} style={{ color: d[c] ? undefined : C.muted }}>{d[c] ? d.times[c] : "0"}</td>)}
                   {left.length > 0 && <td style={{ color: C.muted }}>{totalOf(d.uncounted) ? duration(totalOf(d.uncounted)) : "0"}</td>}
                 </tr>
               )).reverse()}
@@ -228,7 +228,7 @@ export function TimeChart({ title, days, goals, hrefFor, onPick }: { title: stri
                   <KindIcon kind={c} size={18} />
                   {/* The legend this stands in for has the same icons with their names. */}
                   <span className="sr-only">{CATEGORY_LABELS[c]}</span>
-                  <span style={{ color: C.text }}>{duration(picked[c])}</span>
+                  <span style={{ color: C.text }}>{picked.times[c]}</span>
                 </span>
               ))}
               {skipped > 0 && <span style={{ display: "inline-flex", alignItems: "center", gap: 7, whiteSpace: "nowrap" }}><LeftOut kinds={left.filter((c) => picked.uncounted?.[c])} />Not counted {duration(skipped)}</span>}
@@ -280,7 +280,7 @@ export function TimeChart({ title, days, goals, hrefFor, onPick }: { title: stri
                   data-bar={spots[i]!.id}
                   type="button"
                   tabIndex={i === (active ?? data.length - 1) ? 0 : -1}
-                  aria-label={[`${d.label}: ${duration(totalOf(d))}`, ...(shown.length > 1 ? shown.filter((c) => d[c] > 0).map((c) => `${CATEGORY_LABELS[c]} ${duration(d[c])}`) : []), ...(totalOf(d.uncounted) ? [`${duration(totalOf(d.uncounted))} not counted`] : [])].join(", ")}
+                  aria-label={[`${d.label}: ${duration(totalOf(d))}`, ...(shown.length > 1 ? shown.filter((c) => d[c] > 0).map((c) => `${CATEGORY_LABELS[c]} ${d.times[c]}`) : []), ...(totalOf(d.uncounted) ? [`${duration(totalOf(d.uncounted))} not counted`] : [])].join(", ")}
                   onFocus={() => setActive(i)}
                   onClick={(e) => {
                     const p = press.current;

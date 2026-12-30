@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CATEGORIES, CATEGORY_LABELS } from "@/lib/categories";
-import { dayLabel, duration, minutesBetween, minutesText, plural, together } from "@/lib/format";
+import { dayLabel, duration, kindTimes, plural, together } from "@/lib/format";
 import { historyHref, type HistoryFilter } from "@/lib/historyFilter";
 import { languageName } from "@/lib/languages";
 import { isYear, periodName, recapHref, shortName } from "@/lib/periods";
@@ -140,7 +140,7 @@ export function Recap({ data, languages, language, plays }: { data: Data | null;
   };
   const mine: HistoryFilter = { ...(language && { language }), from: data.from, to: data.to };
   const more = before && data.seconds > before.seconds ? Math.round(((data.seconds - before.seconds) / before.seconds) * 100) : 0;
-  const kinds = CATEGORIES.filter((c) => data.kinds[c] > 0);
+  const kinds = CATEGORIES.filter((c) => data.kinds[c] > 0), times = kindTimes(data.kinds);
   const on = (day: string) => dayLabel(day, isYear(period) ? { month: "short", day: "numeric" } : { weekday: "short", month: "short", day: "numeric" });
   return (
     <>
@@ -161,12 +161,12 @@ export function Recap({ data, languages, language, plays }: { data: Data | null;
               </div>
               <Shelf data={data} language={language} />
               <ul style={{ display: "flex", flexWrap: "wrap", columnGap: 18, marginTop: 6, fontSize: 15 }}>
-                {kinds.map((c, i) => (
+                {kinds.map((c) => (
                   <li key={c}>
                     <Link href={historyHref({ ...mine, kind: c })} className="row-link tap-row" title={CATEGORY_LABELS[c]} style={{ display: "flex", alignItems: "center", gap: 7, padding: "6px 0" }}>
                       <KindIcon kind={c} />
                       <span className="sr-only">{CATEGORY_LABELS[c]}</span>
-                      <span style={{ fontVariantNumeric: "tabular-nums" }}>{minutesText(minutesBetween(kinds.slice(0, i).reduce((s, k) => s + data.kinds[k], 0), data.kinds[c]), true)}</span>
+                      <span style={{ fontVariantNumeric: "tabular-nums" }}>{times[c]}</span>
                     </Link>
                   </li>
                 ))}

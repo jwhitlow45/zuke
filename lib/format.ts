@@ -1,5 +1,7 @@
 /** Durations and dates as text. Safe in the browser and on the server. */
 
+import { CATEGORIES, type Category } from "./categories";
+
 /** Joins words that read as one thing, so a line never breaks between a number and its unit. */
 export const together = (text: string) => text.replaceAll(" ", "\u00a0");
 
@@ -18,6 +20,17 @@ export function minutesText(minutes: number, some = minutes > 0): string {
   const m = minutes % 60;
   // Past ten hours the minutes stop mattering and only make the number harder to read.
   return h >= 10 || m === 0 ? `${h.toLocaleString("en")}h` : together(`${h}h ${m}m`);
+}
+
+/** A day, week, or month split into its kinds, rounded so that they add up to its total. Every page splits it this way, or the same kind would read a minute more on one than on another. */
+export function kindTimes(of: Record<Category, number>): Record<Category, string> {
+  const times = {} as Record<Category, string>;
+  let before = 0;
+  for (const c of CATEGORIES) {
+    times[c] = minutesText(minutesBetween(before, of[c]), of[c] > 0);
+    before += of[c];
+  }
+  return times;
 }
 
 /** One for each way to write a day. Safari takes so long to make one that a graph of a year stuttered under a finger. */

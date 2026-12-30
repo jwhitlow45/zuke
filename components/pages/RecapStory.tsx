@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { CATEGORIES, CATEGORY_LABELS } from "@/lib/categories";
-import { dayLabel, duration, plural, together } from "@/lib/format";
+import { dayLabel, duration, kindTimes, plural, together } from "@/lib/format";
 import { languageName } from "@/lib/languages";
 import { milestoneName } from "@/lib/milestones";
 import { daysOf, isYear, periodName, shortName } from "@/lib/periods";
@@ -100,7 +100,7 @@ export function RecapStory({ data, language, onClose }: { data: Recap; /** The o
   const { one, many, id } = vesselInfo(useVessel());
   const { period, before, best, binge, hour } = data;
   const year = isYear(period), name = shortName(period), end = daysOf(period)[1], running = data.to < end;
-  const kinds = CATEGORIES.filter((c) => data.kinds[c] > 0), most = Math.max(...kinds.map((c) => data.kinds[c]));
+  const kinds = CATEGORIES.filter((c) => data.kinds[c] > 0), times = kindTimes(data.kinds), most = Math.max(...kinds.map((c) => data.kinds[c]));
   const more = before && data.seconds > before.seconds ? Math.round(((data.seconds - before.seconds) / before.seconds) * 100) : 0;
   const top = data.titles.slice(0, 3), earned = data.reached.filter((m) => m.day >= data.from).slice(-6);
   const bestDay = data.filled.find((f) => f.key === best.day);
@@ -131,7 +131,7 @@ export function RecapStory({ data, language, onClose }: { data: Recap; /** The o
             <li key={c} className="arrive" style={{ ...barLater(i), animationFillMode: "backwards" }}>
               <span className="story-kind" style={barLater(i)}><KindIcon kind={c} size={26} /></span><span className="sr-only">{CATEGORY_LABELS[c]}</span>
               <span className="story-bar"><span className="grow-across" style={{ width: `${Math.max(4, (data.kinds[c] / most) * 100)}%`, background: CATEGORY_COLOR[c], ...barLater(i) }} /></span>
-              <span>{duration(data.kinds[c])}</span>
+              <span>{times[c]}</span>
             </li>
           ))}
         </ul>
