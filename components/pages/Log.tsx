@@ -251,7 +251,7 @@ export function Log({ account, languages, places, timezone, recent, shared }: { 
               </div>
             )}
             {(info?.kind === "playlist" || info?.kind === "choices") && info.choices && (
-              <ul className="rows scroll-list" style={{ marginTop: 14, maxHeight: 340 }}>
+              <ul className="rows" style={{ margin: "14px -10px 0", paddingInline: 10, maxHeight: 340, overflowY: "auto" }}>
                 {info.choices.map((c, i) => (
                   <li key={i}>
                     <button
