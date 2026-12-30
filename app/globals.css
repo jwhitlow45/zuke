@@ -2141,6 +2141,8 @@ button[aria-expanded="true"] > .row-mark { rotate: 180deg; }
 .sorted-row .facts > .clamp { font-size: 15px; }
 .handle { display: grid; place-items: center; flex: none; width: 36px; height: 48px; margin: 0 -6px 0 -8px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: grab; touch-action: none; -webkit-touch-callout: none; }
 :is(.sorted, .sample)[data-sorting] > li:not([data-pulled]) { transition: transform .18s ease-out; }
+/* Each on a layer of its own, which moves without being painted again. The same for a page of a book under a finger. */
+:is(.sorted, .sample) > li[data-pulled], .book-track[data-held] { will-change: transform; }
 :is(.sorted, .sample)[data-sorting], :is(.sorted, .sample)[data-sorting] .handle { cursor: grabbing; }
 .sorted > li[data-pulled] { position: relative; z-index: 1; border-color: transparent; background: none; }
 .sorted > li[data-pulled] + li { border-color: transparent; }

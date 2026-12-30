@@ -29,6 +29,8 @@ export function useSwipeRight(card: RefObject<HTMLElement | null>, hint: RefObje
     let from: { x: number; y: number; at: number } | null = null, going = false, pulled = 0, swiped = -Infinity;
     const show = (by: number) => {
       el.style.transform = by ? `translateX(${by}px) rotate(${by / 45}deg)` : "";
+      // Without a layer of its own, Safari paints the whole card again for every step of the finger.
+      el.style.willChange = by ? "transform" : "";
       const sign = hint.current;
       if (!sign) return;
       sign.style.opacity = latest.current ? String(Math.min(1, by / FAR_ENOUGH)) : "";
