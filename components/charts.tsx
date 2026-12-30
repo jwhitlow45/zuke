@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyPress, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyPress, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { bars } from "@/lib/bars";
 import { CATEGORIES, CATEGORY_LABELS, type Category } from "@/lib/categories";
 import { dayLabel, duration, plural } from "@/lib/format";
@@ -95,7 +95,8 @@ const ViewIcon = ({ d, name }: { d: string; name: string }) => (
  * `hrefFor` is where a bar leads. A mouse resting on a bar shows its numbers,
  * and a click pins the bar, so it stays picked while the cards below are read.
  * A finger picks and pins with one tap. A second click or tap on the pinned bar,
- * or on its numbers, goes. A drag never goes.
+ * or on its numbers, goes. A drag never goes. The rows of the table are picked
+ * and go like the bars, except that a resting mouse picks none.
  * `onPick` hears which bar is picked, for other cards to show its days.
  */
 export function TimeChart({ title, days, goals, hrefFor, onPick }: { title: string; days: Day[]; /** What each day's goal was, in seconds. */ goals: number[]; hrefFor?: (from: string, to: string) => string; onPick?: (bar: PickedBar | null) => void }) {
@@ -162,13 +163,28 @@ export function TimeChart({ title, days, goals, hrefFor, onPick }: { title: stri
     return () => { document.removeEventListener("click", away); document.removeEventListener("keydown", escape); };
   }, [isPicked]);
 
+  // As with the bars: the first tap picks, the second goes to its days, and so does a key on a row that has the focus.
+  const tapRow = (i: number) => (e: MouseEvent) => {
+    const p = press.current;
+    press.current = null;
+    if (hrefFor && (e.detail === 0 || p?.was === i)) return router.push(hrefFor(data[i]!.key, data[i]!.last));
+    setActive(i);
+    setPinned(true);
+  };
+  const betweenRows = (e: KeyPress<HTMLElement>) => {
+    const by = { ArrowDown: 1, ArrowUp: -1, Home: -data.length, End: data.length }[e.key], rows = [...e.currentTarget.querySelectorAll("button")];
+    if (!by || e.metaKey || e.ctrlKey || e.altKey) return;
+    e.preventDefault();
+    rows[Math.min(rows.length - 1, Math.max(0, rows.indexOf(e.target as HTMLButtonElement) + by))]?.focus();
+  };
+
   return (
-    <figure ref={figure} className="time-chart" data-crowded={shown.length + Number(left.length > 0) + Number(goal > 0) > 6 || undefined} data-picked={(picked && !table) || undefined} data-pinned={(pinned && !table) || undefined}>
+    <figure ref={figure} className="time-chart" data-crowded={shown.length + Number(left.length > 0) + Number(goal > 0) > 6 || undefined} data-picked={picked ? true : undefined} data-pinned={(pinned && !table) || undefined}>
       {/* Clear of the key below, which would otherwise crowd the toggle. */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 10 }}>
         <h2 style={{ fontSize: 17, whiteSpace: "nowrap" }}>{title}</h2>
         <span className="one-line chart-readout" style={{ fontSize: 14 }}>
-          {picked && !table && (hrefFor ? (
+          {picked && (hrefFor ? (
             <Link href={hrefFor(picked.key, picked.last)} className="row-link readout"><strong>{duration(totalOf(picked))}</strong> <span style={{ color: C.muted }}>{picked.label}</span><Chevron /></Link>
           ) : <><strong>{duration(totalOf(picked))}</strong> <span style={{ color: C.muted }}>{picked.label}</span></>)}
         </span>
@@ -179,26 +195,26 @@ export function TimeChart({ title, days, goals, hrefFor, onPick }: { title: stri
       </div>
       {table ? (
         // Exactly as tall as the graph it stands in for, so nothing below it moves.
-        <div className="scroll-table" role="group" tabIndex={0} aria-label={title} style={{ height: `calc(var(--readout) + ${12 + HEIGHT + LABELS}px)` }}>
+        <div className="scroll-table" role="group" aria-label={title} style={{ height: `calc(var(--readout) + ${12 + HEIGHT + LABELS}px)` }}>
           <table style={{ fontVariantNumeric: "tabular-nums", fontSize: 14 }}>
             <thead>
               <tr>
                 {["", "Total", ...shown, ...(left.length ? ["Not counted"] : [])].map((h, i) => (
-                  <th key={i} scope="col" style={{ textAlign: i ? "right" : "left", padding: "4px 0 4px 10px", fontWeight: 600, fontSize: 13, color: C.muted, whiteSpace: "nowrap" }}>
+                  <th key={i} scope="col" style={{ textAlign: i ? "right" : "left", paddingBlock: 4, fontWeight: 600, fontSize: 13, color: C.muted, whiteSpace: "nowrap" }}>
                     {CATEGORIES.includes(h as Category) ? <span style={{ display: "inline-flex", verticalAlign: "middle" }} title={CATEGORY_LABELS[h as Category]}><KindIcon kind={h as Category} size={20} /><span className="sr-only">{CATEGORY_LABELS[h as Category]}</span></span> : h}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody>
-              {[...data].reverse().map((d) => (
-                <tr key={d.key} style={{ borderTop: `1px solid ${C.line}` }}>
-                  <th scope="row" style={{ textAlign: "left", fontWeight: 400, padding: "4px 0", whiteSpace: "nowrap" }}>{hrefFor ? <Link href={hrefFor(d.key, d.last)}>{d.label}</Link> : d.label}</th>
-                  <td style={{ textAlign: "right", padding: "4px 0 4px 10px", fontWeight: 600 }}>{totalOf(d) ? duration(totalOf(d)) : "0"}</td>
-                  {shown.map((c) => <td key={c} style={{ textAlign: "right", padding: "4px 0 4px 10px", color: d[c] ? undefined : C.muted }}>{d[c] ? duration(d[c]) : "0"}</td>)}
-                  {left.length > 0 && <td style={{ textAlign: "right", padding: "4px 0 4px 10px", color: C.muted }}>{totalOf(d.uncounted) ? duration(totalOf(d.uncounted)) : "0"}</td>}
+            <tbody onKeyDown={betweenRows}>
+              {data.map((d, i) => (
+                <tr key={spots[i]!.id} className="day-row" data-picked={active === i || undefined} style={{ borderTop: `1px solid ${C.line}` }} onPointerDown={() => { press.current = { x: 0, was: active, moved: false }; }} onClick={tapRow(i)}>
+                  <th scope="row" style={{ textAlign: "left", fontWeight: 400 }}><button type="button" tabIndex={i === (active ?? data.length - 1) ? 0 : -1} aria-pressed={active === i} onFocus={() => setActive(i)}>{d.label}</button></th>
+                  <td style={{ fontWeight: 600 }}>{totalOf(d) ? duration(totalOf(d)) : "0"}</td>
+                  {shown.map((c) => <td key={c} style={{ color: d[c] ? undefined : C.muted }}>{d[c] ? duration(d[c]) : "0"}</td>)}
+                  {left.length > 0 && <td style={{ color: C.muted }}>{totalOf(d.uncounted) ? duration(totalOf(d.uncounted)) : "0"}</td>}
                 </tr>
-              ))}
+              )).reverse()}
             </tbody>
           </table>
         </div>

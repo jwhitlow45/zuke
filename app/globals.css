@@ -670,7 +670,18 @@ div:has(~ .beneath) > .update, .shell:has(.book) .update { display: none; }
   .time-chart[data-picked] .chart-readout { margin-left: 0; }
 }
 .scroll-table thead { position: sticky; top: 0; z-index: 2; background: var(--surface); }
-.scroll-table tr > :first-child { position: sticky; left: 0; z-index: 1; padding-right: 8px; background: var(--surface); }
+/* The color of a picked row reaches past its text, which stays in line with the title. */
+.scroll-table { margin-inline: -8px; }
+.scroll-table tr > * { padding: 6px 0 6px 10px; text-align: right; white-space: nowrap; }
+.scroll-table tr > :last-child { padding-right: 8px; }
+.scroll-table tr > :first-child { position: sticky; left: 0; z-index: 1; padding-inline: 8px; background: var(--surface); }
+.day-row { cursor: pointer; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+.day-row :is(td, button) { -webkit-user-select: none; user-select: none; }
+.day-row button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: inherit; }
+.scroll-table .day-row[data-picked] > * { background: var(--accent-wash); }
+.day-row > :first-child { border-radius: 8px 0 0 8px; }
+.day-row > :last-child { border-radius: 0 8px 8px 0; }
+@media (hover: hover) { .scroll-table .day-row:not([data-picked]):hover > * { background: var(--sunken); } }
 
 /* Four across or two by two. Three would leave one alone below. */
 /* Raised from the line the time stands on, to a little under the middle of the time's figures. The small h and m weigh the time down, so the exact middle looks too high. */
