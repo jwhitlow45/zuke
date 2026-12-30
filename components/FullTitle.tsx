@@ -39,6 +39,8 @@ export function FullTitle() {
     document.addEventListener("scroll", close, { ...early, passive: true });
     document.addEventListener("keydown", close, early);
     window.addEventListener("resize", close, { signal });
+    // Going back with the browser touches nothing here.
+    window.addEventListener("popstate", close, { signal });
     return () => { leaving.abort(); end(); close(); };
   }, []);
   return held && <Bubble key={`${held.title} ${held.y}`} held={held} />;
