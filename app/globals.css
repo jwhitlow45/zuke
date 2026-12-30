@@ -1140,7 +1140,10 @@ html:has(.screen[data-full="window"]:not([data-moving], [data-turns])), html:has
   border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); box-shadow: 0 6px 24px rgb(0 0 0 / .22);
 }
 .screen[data-corner] > .screen-video, .corner-picture { grid-area: 1 / 1; align-self: stretch; }
-.corner-row { display: flex; align-items: center; min-width: 0; padding: 2px 4px 2px 12px; }
+.corner-row { position: relative; align-self: stretch; display: flex; align-items: center; min-width: 0; padding: 2px 4px 2px 12px; }
+/* The room around the title leads to the video as well. A tap on it would reach the page behind, as at the rim of the bar. */
+.corner-title::after { content: ""; position: absolute; inset: 0; }
+.corner-row > :not(.corner-title) { position: relative; z-index: 1; }
 .corner-title { flex: 1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-right: 4px; color: var(--text); font-size: 14px; font-weight: 600; line-height: 1.3; text-decoration: none; overflow-wrap: anywhere; }
 .screen[data-corner]:not([data-over]) { grid-template-columns: minmax(0, 1fr); }
 .screen[data-corner]:not([data-over]) > .screen-video { min-height: 200px; }
