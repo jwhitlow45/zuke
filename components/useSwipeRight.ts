@@ -17,8 +17,8 @@ const ITS_CLICK = 400;
 
 /**
  * Pulls a card to the right with a finger. `act` is what that does, and without
- * one the card only gives way a little. `hint` stands behind it and shows while
- * it is pulled. `ready` says when the card is on the page.
+ * one the card stays where it is. `hint` stands behind it and shows while it is
+ * pulled. `ready` says when the card is on the page.
  */
 export function useSwipeRight(card: RefObject<HTMLElement | null>, hint: RefObject<HTMLElement | null>, ready: boolean, act: (() => Promise<unknown>) | null) {
   const latest = useRef(act);
@@ -51,12 +51,12 @@ export function useSwipeRight(card: RefObject<HTMLElement | null>, hint: RefObje
       const dx = e.touches[0]!.clientX - from.x, dy = e.touches[0]!.clientY - from.y;
       if (!going) {
         if (Math.hypot(dx, dy) < DECIDED) return;
-        if (dx < Math.abs(dy) || e.timeStamp - from.at > RESTED) { from = null; return; }
+        if (!latest.current || dx < Math.abs(dy) || e.timeStamp - from.at > RESTED) { from = null; return; }
         going = true;
       }
       if (e.cancelable) e.preventDefault();
       pulled = Math.max(0, dx);
-      show(!latest.current ? Math.min(28, pulled / 5) : pulled <= FAR_ENOUGH ? pulled : FAR_ENOUGH + (pulled - FAR_ENOUGH) / 2.5);
+      show(pulled <= FAR_ENOUGH ? pulled : FAR_ENOUGH + (pulled - FAR_ENOUGH) / 2.5);
     };
     const up = (e: TouchEvent) => {
       if (going && from) {

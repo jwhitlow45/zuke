@@ -264,7 +264,7 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .switch-row.row-button { display: flex; font-weight: 600; }
 .add-row { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; }
 /* A row that is pulled to the left for what else can be done with it. That comes in over the row, which stays, so its name does too. The edges cut off what slides, so they are where the light on the row ends. */
-.swipe-row { display: flex; margin-inline: -8px; overflow: auto hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.swipe-row { display: flex; margin-inline: -8px; overflow: auto hidden; overscroll-behavior-x: none; scroll-snap-type: x mandatory; scrollbar-width: none; }
 /* Where it rests when shut. The row itself cannot say so, since it is in view wherever this is scrolled to. */
 .swipe-row::before { content: ""; flex: none; width: 0; scroll-snap-align: start; }
 .swipe-face { position: sticky; left: 0; flex: none; width: 100%; padding-inline: 8px; }

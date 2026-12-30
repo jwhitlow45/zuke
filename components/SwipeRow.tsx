@@ -10,21 +10,32 @@ export type SwipeOption = { icon: string; label: string; name: string; href: str
 
 /** The row that shows its options. There is never more than one. */
 let aside: HTMLElement | null = null;
+/** Rows on their way back. They scroll too, and must not pass for one that somebody pulls, or they would put that one back in turn. */
+const closing = new WeakSet<HTMLElement>();
+
+const pressed = (e: PointerEvent) => { if (aside && !aside.contains(e.target as Node)) close(aside); };
+function show(row: HTMLElement | null): void {
+  aside = row;
+  document[row ? "addEventListener" : "removeEventListener"]("pointerdown", pressed as EventListener, true);
+}
 
 function close(row: HTMLElement): void {
+  if (aside === row) show(null);
+  // One that is shut already would never say that it has arrived.
+  if (row.scrollLeft <= 1) return;
+  closing.add(row);
   row.scrollTo({ left: 0, behavior: calm() ? "instant" : "smooth" });
 }
-const pressed = (e: PointerEvent) => { if (aside && !aside.contains(e.target as Node)) close(aside); };
+/** Somebody has taken hold of it, on its way back or not. */
+const held = (e: UIEvent<HTMLElement>) => void closing.delete(e.currentTarget);
 
 function scrolled({ currentTarget: row }: UIEvent<HTMLElement>): void {
-  if (row.scrollLeft > 1) {
-    if (aside === row) return;
+  if (row.scrollLeft <= 1) {
+    closing.delete(row);
+    if (aside === row) show(null);
+  } else if (aside !== row && !closing.has(row)) {
     if (aside) close(aside);
-    aside = row;
-    document.addEventListener("pointerdown", pressed, true);
-  } else if (aside === row) {
-    aside = null;
-    document.removeEventListener("pointerdown", pressed, true);
+    show(row);
   }
 }
 
@@ -48,7 +59,7 @@ function left(e: FocusEvent<HTMLElement>): void {
  */
 export function SwipeRow({ options, children }: { options: SwipeOption[]; children: ReactNode }) {
   return (
-    <div className="swipe-row" onScroll={scrolled} onBlur={left}>
+    <div className="swipe-row" onScroll={scrolled} onPointerDown={held} onWheel={held} onBlur={left}>
       <div className="swipe-face" onClickCapture={tapped}><div>{children}</div></div>
       <div className="swipe-options">
         {options.map(({ icon, label, name, href, onClick }) => <Link key={label} href={href} prefetch={false} onClick={onClick} aria-label={name}><Icon d={icon} size={20} />{label}</Link>)}
