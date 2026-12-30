@@ -475,6 +475,8 @@ nav.tabbar[data-clear] { -webkit-backdrop-filter: blur(7px) saturate(1.5) var(--
 /* Keeps thin lines and small letters apart from a picture behind them. */
 nav.tabbar[data-clear] .tab { text-shadow: 0 0 5px var(--base), 0 0 5px var(--base); }
 nav.tabbar[data-clear] .count { text-shadow: none; }
+/* On a mark of its own it has no picture behind it. */
+nav.tabbar[data-labels="one"]:not([data-mark="line"]) .tab[data-on] { text-shadow: none; }
 @media (prefers-reduced-transparency: reduce) { nav.tabbar[data-clear] { background: var(--base); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 /* Out of the way while somebody reads on. What ends above it gets its room too. */
 nav.tabbar { transition: translate .34s var(--fold-easing); }
