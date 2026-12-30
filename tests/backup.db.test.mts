@@ -1,33 +1,17 @@
 import assert from "node:assert/strict";
-import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { chmod, readdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { available, backups, finish } from "./helpers.mts";
+import { ask } from "./ask.mts";
 
 const { pool, query, ready, transaction } = await import("../lib/db");
 const { addBackup, backUp, backupState, backUpWhenDue, KEPT, LEFT_OUT, listBackups, nextBackup, openBackup, outdated, restoreBackup, sameSecret, WORKER } = await import("../lib/backup");
 type Backup = Awaited<ReturnType<typeof listBackups>>[number];
 const auth = await import("../lib/auth");
 const { encrypt } = await import("../lib/crypto");
-// Next's server sets this up as it starts.
-Object.assign(globalThis, { AsyncLocalStorage });
-const { NextRequest } = await import("next/server");
-const route = await import("../app/api/[[...route]]/route");
-const { workAsyncStorage } = await import("next/dist/server/app-render/work-async-storage.external.js");
-const { workUnitAsyncStorage } = await import("next/dist/server/app-render/work-unit-async-storage.external.js");
-
-/** Asks the way a browser does, cookie included, without a server around it. */
-async function ask(method: "GET" | "POST", address: string, token: string | null, body?: string) {
-  const headers = { host: "zuke.test", origin: "http://zuke.test", ...(token && { cookie: `zuke_session=${token}` }) };
-  const req = new NextRequest(`http://zuke.test/api/${address}`, { method, headers, body });
-  const store = { type: "request", phase: "render", cookies: req.cookies, headers: req.headers };
-  const params = Promise.resolve({ route: address.split("/").map(decodeURIComponent) });
-  const res = await workAsyncStorage.run({ route: "/api" } as never, () => workUnitAsyncStorage.run(store as never, () => route[method](req, { params })));
-  return { status: res.status, headers: res.headers, bytes: Buffer.from(await res.arrayBuffer()) };
-}
 
 const NASTY = "a\tb\\N\\.\n\\.\r\n\"'; DROP TABLE users; -- \u0001 漬け 🥒";
 const day = 86_400_000;

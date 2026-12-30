@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { access, mkdir, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { available, books, finish } from "./helpers.mts";
+import { ask } from "./ask.mts";
 import { BUBBLES, EPUB, mokuro, png, zip } from "./fixtures/books";
 
 const { pool, query, one, ready } = await import("../lib/db");
@@ -12,23 +12,6 @@ const auth = await import("../lib/auth");
 const { backUp, listBackups, restoreBackup } = await import("../lib/backup");
 const { clearUploads } = await import("../lib/bookFiles");
 const { listBooks, openBook, openChapter } = await import("../lib/books");
-// Next's server sets this up as it starts.
-Object.assign(globalThis, { AsyncLocalStorage });
-const { NextRequest } = await import("next/server");
-const route = await import("../app/api/[[...route]]/route");
-const { workAsyncStorage } = await import("next/dist/server/app-render/work-async-storage.external.js");
-const { workUnitAsyncStorage } = await import("next/dist/server/app-render/work-unit-async-storage.external.js");
-
-/** Asks the way a browser does, cookie included, without a server around it. */
-async function ask(method: "GET" | "POST" | "PATCH" | "DELETE", address: string, token: string | null, body?: string | Buffer) {
-  const headers = { host: "zuke.test", origin: "http://zuke.test", ...(token && { cookie: `zuke_session=${token}` }) };
-  const req = new NextRequest(`http://zuke.test/api/${address}`, { method, headers, body: typeof body === "object" ? new Uint8Array(body) : body });
-  const store = { type: "request", phase: "render", cookies: req.cookies, headers: req.headers };
-  const params = Promise.resolve({ route: address.split("?")[0]!.split("/").map(decodeURIComponent) });
-  const res = await workAsyncStorage.run({ route: "/api" } as never, () => workUnitAsyncStorage.run(store as never, () => route[method](req, { params })));
-  const bytes = Buffer.from(await res.arrayBuffer());
-  return { status: res.status, headers: res.headers, bytes, json: res.headers.get("content-type")?.includes("json") ? JSON.parse(bytes.toString()) : null };
-}
 
 const gone = (file: string) => access(file).then(() => false, () => true);
 
