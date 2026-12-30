@@ -199,7 +199,7 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
       case "week": return <Week name={nameOf(id)} days={data.days} goals={data.goals} mine={mine} />;
       case "milestones": return <NextMilestones name={nameOf(id)} coming={data.coming} today={today}>{news(id)}</NextMilestones>;
       case "hours": return <Hours name={nameOf(id)} hours={data.hours} />;
-      case "flashcards": return <DueDecks name={nameOf(id)} apps={data.cards} place="today-flashcards" />;
+      case "flashcards": return <DueDecks name={nameOf(id)} cards={data.cards} place="today-flashcards" />;
       default: {
         const goal = goalOf(id);
         return goal && <GoalCard goal={goal} past={data.pasts[goal.language]!} today={today} about={languages.length > 1 && !language ? languageName(goal.language) : undefined} onEdit={() => setSheet({ goal })} />;

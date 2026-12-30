@@ -40,6 +40,8 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS bar JSONB;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS library_sections JSONB;
 -- The same for Today.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS today_sections JSONB;
+-- How the decks on Flashcards are grouped, as lib/deckGroups.ts reads it. Null for a group for each app.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS deck_groups JSONB;
 -- Colors of the app. Theme names are in lib/themes.ts, and appearance is light, dark, or as the device is set.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS theme TEXT NOT NULL DEFAULT 'eggplant';
 -- Colors of the graphs, also from lib/themes.ts.

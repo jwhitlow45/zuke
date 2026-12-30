@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { ListVideo } from "@/lib/blocks";
 import { duration, plural } from "@/lib/format";
 import type { OpenPlaylist, Part } from "@/lib/playlists";
@@ -13,6 +13,7 @@ import { Back } from "../Back";
 import { ICON } from "../Icon";
 import { addressOf } from "../items";
 import { Filling, Quiet, Soon } from "../Lively";
+import { NameField } from "../NameField";
 import { Count, Shot, Small } from "../Pictures";
 import { Reorder } from "../Reorder";
 import { SaveTool } from "../SaveTool";
@@ -78,23 +79,13 @@ function BlockRow({ part, videos, at, ...same }: { part: Part; videos: ListVideo
 /** Its name, its order, and what goes out of it. */
 function Edit({ list, onChange, onError }: { list: OpenPlaylist; onChange: (list: OpenPlaylist) => void; onError: (text: string | null) => void }) {
   const router = useRouter();
-  const [name, setName] = useState(list.title);
-  const latest = useRef({ list, name });
-  latest.current = { list, name };
   const send = (work: Promise<unknown>) => { onError(null); return work.catch((err: Error) => onError(err.message)); };
-  const rename = () => {
-    const { list, name } = latest.current, to = name.trim();
-    if (!to) return setName(list.title);
-    if (to === list.title) return;
-    onChange({ ...list, title: to });
-    void send(api(`playlists/${list.id}`, { method: "PATCH", body: { name: to } }));
-  };
   return (
     <Card>
-      <form style={{ display: "flex", alignItems: "center", gap: 4, marginRight: -10 }} onSubmit={(e) => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); }}>
-        <input className="field" aria-label="Playlist name" maxLength={100} autoComplete="off" enterKeyHint="done" value={name} onChange={(e) => setName(e.target.value)} onBlur={rename} />
+      <div style={{ display: "flex", alignItems: "center", gap: 4, marginRight: -10 }}>
+        <NameField label="Playlist name" max={100} name={list.title} onName={(name) => { onChange({ ...list, title: name }); void send(api(`playlists/${list.id}`, { method: "PATCH", body: { name } })); }} />
         <RemoveTool verb="Delete" of={list.title} onRemove={() => void send(api(`playlists/${list.id}`, { method: "DELETE" }).then(() => { say("Deleted"); router.replace("/watch"); router.refresh(); }))} />
-      </form>
+      </div>
       {list.parts.length > 0 && (
         <Reorder
           items={list.parts} idOf={(p) => p.item} nameOf={(p) => p.title} className="rows sorted"

@@ -5,7 +5,8 @@ import { available, finish, serve } from "./helpers.mts";
 const { one, pool, query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { encrypt } = await import("../lib/crypto");
-const { easiest, libraryPage, setSections } = await import("../lib/libraryPage");
+const { easiest, libraryPage } = await import("../lib/libraryPage");
+const { setLayout } = await import("../lib/layouts");
 const { browse, newest } = await import("../lib/media");
 const { save } = await import("../lib/saved");
 const { readSections, SECTIONS, USUAL, withHidden } = await import("../lib/sections");
@@ -90,31 +91,31 @@ describe("the Library page", { skip: !available && "no Postgres on localhost:543
   });
 
   it("is put together by each person for themselves", async () => {
-    await setSections(me.id, ["books", "words", "books", "what"]);
+    await setLayout(me.id, "library", ["books", "words", "books", "what"]);
     assert.deepEqual([(await libraryPage(me)).order, (await libraryPage(other)).order], [["books", "words"], [...USUAL]]);
-    await setSections(me.id, []);
+    await setLayout(me.id, "library", []);
     assert.deepEqual((await libraryPage(me)).order, []);
-    await setSections(me.id, null);
+    await setLayout(me.id, "library", null);
     assert.deepEqual((await libraryPage(me)).order, [...USUAL]);
-    await assert.rejects(setSections(me.id, "books"), /not a list/);
+    await assert.rejects(setLayout(me.id, "library", "books"), /not how/);
   });
 
   it("looks up only what is on it", async () => {
     await saveWord(me.id, { language: "ja", word: "音", sentence: "" });
     await watch(1, 10, 2);
     await save(me.id, { item: `youtube:${video(2)}`, title: "Saved one", by: "A channel", seconds: 600 });
-    await setSections(me.id, ["words"]);
+    await setLayout(me.id, "library", ["words"]);
     const words = await libraryPage(me);
     assert.deepEqual([words.newWords.map((w) => w.word), words.recent, words.surprise, words.again, words.words], [["音"], [], [], [], 1]);
-    await setSections(me.id, ["recent", "surprise"]);
+    await setLayout(me.id, "library", ["recent", "surprise"]);
     const videos = await libraryPage(me);
     assert.deepEqual([videos.newWords, titles(videos.recent), titles(videos.surprise)], [[], ["Video 1"], ["Saved one"]]);
   });
 
   it("shows a playlist of somebody's own, and never one of somebody else", async () => {
     const mine = (await one<{ id: string }>("INSERT INTO playlists (user_id, name) VALUES ($1, 'Evenings') RETURNING id", [me.id]))!.id;
-    await setSections(me.id, [`playlist:${mine}`]);
-    await setSections(other.id, [`playlist:${mine}`]);
+    await setLayout(me.id, "library", [`playlist:${mine}`]);
+    await setLayout(other.id, "library", [`playlist:${mine}`]);
     const page = await libraryPage(me), theirs = await libraryPage(other);
     assert.deepEqual(page.lists.map((l) => l.title), ["Evenings"]);
     assert.equal(page.sections.at(-1)!.name, "Evenings");
@@ -126,7 +127,7 @@ describe("the Library page", { skip: !available && "no Postgres on localhost:543
     await watch(3, 6, 50); await watch(3, 6, 49); await watch(4, 5, 50); await watch(5, 12, 5); await watch(6, 9, 60);
     for (const n of [3, 4, 5]) await save(me.id, { item: `youtube:${video(n)}`, title: `Video ${n}`, by: "A channel", seconds: 720 });
     await query("INSERT INTO transcripts (media_key, language, automatic, lines) VALUES ($1, 'ja', false, $2)", [`youtube:${video(6)}:ja`, JSON.stringify([{ start: 1, end: 4, text: "はい" }, { start: 500, end: 600, text: "おわり" }])]);
-    await setSections(me.id, ["again"]);
+    await setLayout(me.id, "library", ["again"]);
     assert.deepEqual(titles((await libraryPage(me)).again), ["Video 3", "Video 6"]);
   });
 

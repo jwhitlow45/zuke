@@ -84,7 +84,7 @@ export function WatchList({ search, ...page }: Listed) {
   const draw = (id: SectionId) => {
     switch (id) {
       case "continue": return <Shelves search="" several={libraries.length > 1} />;
-      case "flashcards": return <DueDecks name={name(id)} apps={cards} />;
+      case "flashcards": return <DueDecks name={name(id)} cards={cards} />;
       case "saved": return <SavedShelf saved={page.saved} />;
       case "new": return <Newest name={name(id)} tells={!on.includes("continue")} />;
       case "books": return <Books books={page.books} />;
@@ -99,7 +99,7 @@ export function WatchList({ search, ...page }: Listed) {
   };
   /** Where there is a section for it, that leads there. */
   const links = !editing && [
-    cards.length > 0 && (search || !on.includes("flashcards")) && <Action key="cards" icon={ICON.deck} href="/cards">Flashcards</Action>,
+    cards.apps.length > 0 && (search || !on.includes("flashcards")) && <Action key="cards" icon={ICON.deck} href="/cards">Flashcards</Action>,
     words > 0 && (search || !on.includes("words")) && <Action key="words" icon={ICON.words} href="/words">{plural(words, "word")}</Action>,
   ];
   return (

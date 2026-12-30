@@ -1,78 +1,69 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, type CSSProperties } from "react";
-import { branches, leafOf } from "@/lib/deckTree";
-import { KINDS, total } from "@/lib/due";
+import { useEffect, useState, type CSSProperties } from "react";
+import type { ShownGroup } from "@/lib/deckGroups";
 import { plural, together } from "@/lib/format";
-import type { StudyRef } from "@/lib/study";
+import type { StudyDeck } from "@/lib/sources/types";
+import type { StudyDecks, StudyRef } from "@/lib/study";
 import { C } from "@/lib/theme";
-import { allowSounds } from "../cardSounds";
-import { deckOptions } from "../deckOptions";
-import { DeckLines } from "../DeckLines";
-import { Icon, ICON } from "../Icon";
+import { DeckRow, dueIn } from "../DeckRow";
+import { DecksEdit } from "../DecksEdit";
+import { ICON } from "../Icon";
 import { Filling, Quiet, Tiny } from "../Lively";
 import { putDeckAway } from "../places";
-import { SwipeRow } from "../SwipeRow";
-import { Action } from "../Tools";
-import { Card, Chevron, Facts, Notice, PageTitle } from "../ui";
-import { useDue } from "../useDue";
+import { Action, Tool } from "../Tools";
+import { Card, Notice, PageTitle } from "../ui";
+import { isDone, useDue, type Told } from "../useDue";
+import { useLayout } from "../useLayout";
 
 const SETUP = "https://github.com/jwhitlow45/zuke/blob/main/docs/flashcards.md#anki-without-a-computer";
 
-/** One app, which says by itself what is due. */
-function App({ app }: { app: StudyRef }) {
-  const { now, error } = useDue(app.id);
-  const decks = now?.decks ?? [], tree = branches(decks.map((d) => d.name));
-  const sum = decks.filter((d) => !decks.some((o) => d.name.startsWith(`${o.name}::`))).reduce((n, d) => n + total(d), 0);
-  const columns = `30px minmax(0, 1fr)${now?.open ? "" : " auto"}`;
+type Group = ShownGroup<StudyRef, StudyDeck>;
+type AllTold = Record<string, Told>;
+
+/** Whether it has anything to show. What an app cannot say goes into its own group, and so does that it has no decks. */
+const isThere = ({ app, decks, waits }: Group, told: AllTold) => decks.length > 0 || waits.length > 0 || (app !== null && isDone(told[app.id]) && !told[app.id]!.now?.decks.length);
+
+function GroupCard({ group: { app, name, decks, waits }, told }: { group: Group; told: AllTold }) {
+  const own = app && told[app.id], error = own?.error, due = dueIn(decks);
+  const waiting = waits.filter((a) => !told[a.id]?.error), syncing = [...decks.map((d) => d.app), ...waiting].some((a) => told[a.id] && !isDone(told[a.id]));
+  const asks = waiting[0] && `${told[waiting[0].id] ? "Syncing" : "Asking"} ${waiting[0].name}`;
   const quiet = { display: "inline-flex", alignItems: "center", gap: 4, fontSize: 14, color: C.muted };
   return (
-    <Card title={app.name} aside={now?.syncing ? <span role="status" style={quiet}>Syncing</span> : decks.length > 0 && <span style={quiet}>{sum > 0 ? together(`${sum.toLocaleString("en")} due`) : <>Nothing{"\u00a0"}due<Tiny size={18} share={1} /></>}</span>} style={decks.length ? { paddingBottom: 8 } : undefined}>
-      {error ? <Notice tone="error">{error}{now?.setup && <> <a href={SETUP} target="_blank" rel="noreferrer">Set{"\u00a0"}it{"\u00a0"}up</a></>}</Notice>
-        : !now ? <Filling size={56} label={`Asking ${app.name}`} />
-        : decks.length === 0 ? (now.syncing ? <Filling size={56} label={`Syncing ${app.name}`} /> : <Quiet>No decks{"\u00a0"}yet.</Quiet>) : (
-        <>
-          <ul className="rows decks">
-            {decks.map((deck, i) => {
-              const branch = tree[i]!, due = total(deck) > 0;
-              const what = (
-                <>
-                  <span className="deck-mark" data-on={due || undefined}><Icon d={ICON.deck} size={17} /></span>
-                  <Facts
-                    name={<span style={due ? { fontWeight: 600 } : { color: C.muted }}>{leafOf(deck.name)}{!due && <span className="sr-only">, nothing due</span>}</span>}
-                    facts={KINDS.filter(([kind]) => deck[kind] > 0).map(([kind, name]) => together(`${deck[kind].toLocaleString("en")} ${name}`)).join("\u00a0\u00b7 ")}
-                  />
-                </>
-              );
-              return (
-                <li key={deck.id} style={{ "--level": branch.depth } as CSSProperties}>
-                  <SwipeRow options={deckOptions(app, deck, now.open !== null)}>
-                    <DeckLines branch={branch} />
-                    {now.open ? <div className="row-button" style={{ gridTemplateColumns: columns, gap: 10, alignItems: "center" }}>{what}</div>
-                      : <Link href={`/cards?${new URLSearchParams({ c: app.id, deck: deck.id })}`} onClick={allowSounds} className="row-button tap-row" style={{ gridTemplateColumns: columns, gap: 10, alignItems: "center", textDecoration: "none" }}>{what}<Chevron /></Link>}
-                  </SwipeRow>
-                </li>
-              );
-            })}
-          </ul>
-          {now.open && <div className="actions"><Action after={ICON.away} href={now.open} target="_blank" rel="noreferrer">Study in {app.name}</Action></div>}
-        </>
-      )}
+    <Card title={name} aside={syncing ? <span role="status" style={quiet}>Syncing</span> : decks.length > 0 && <span style={quiet}>{asks ?? (due > 0 ? together(`${due.toLocaleString("en")} due`) : <>Nothing{"\u00a0"}due<Tiny size={18} share={1} /></>)}</span>} style={decks.length ? { paddingBottom: 8 } : undefined}>
+      {error && <Notice tone="error">{name !== app!.name && `${app!.name}: `}{error}{own.now?.setup && <> <a href={SETUP} target="_blank" rel="noreferrer">Set{"\u00a0"}it{"\u00a0"}up</a></>}</Notice>}
+      {decks.length > 0 ? <ul className="rows decks">{decks.map((d) => <li key={d.ref} style={{ "--level": d.branch.depth } as CSSProperties}><DeckRow of={d} open={told[d.app.id]!.now!.open} /></li>)}</ul>
+        : asks ? <Filling size={56} label={asks} /> : !error && <Quiet>No decks{"\u00a0"}yet.</Quiet>}
     </Card>
   );
 }
 
 /** The decks of every connected app that can say what is due in them. */
-export function Flashcards({ apps, words }: { apps: StudyRef[]; words: number }) {
+export function Flashcards({ cards: { apps, groups }, words }: { cards: StudyDecks; words: number }) {
   useEffect(putDeckAway, []);
+  const [editing, setEditing] = useState(false);
+  const { layout, change, problem } = useLayout("decks", groups);
+  const { told, decks, arranged } = useDue({ apps, groups: layout }), shown = arranged.groups.filter((g) => isThere(g, told));
   return (
     <>
-      <PageTitle back="/watch" aside={words > 0 && <Action icon={ICON.words} href="/words?from=cards">{plural(words, "word")}</Action>}>Flashcards</PageTitle>
-      <div className="columns">
-        {apps.length ? apps.map((app) => <App key={app.id} app={app} />)
-          : <Card><Quiet>Connect Anki, jpdb, or WaniKani in <Link href="/sources">Sources</Link> to study their cards{"\u00a0"}here.</Quiet></Card>}
-      </div>
+      <PageTitle back="/watch" aside={
+        <span className="library-links">
+          {words > 0 && !editing && <Action icon={ICON.words} href="/words?from=cards">{plural(words, "word")}</Action>}
+          {apps.length > 0 && <span className="tools title-tools"><Tool name={editing ? "Done" : "Edit groups"} icon={editing ? ICON.check : ICON.edit} aria-pressed={editing} onClick={() => setEditing(!editing)} /></span>}
+        </span>
+      }>Flashcards</PageTitle>
+      {editing ? (
+        <>
+          {problem && <div style={{ marginBottom: 12 }}><Notice tone="error">{problem}</Notice></div>}
+          <DecksEdit arranged={arranged} layout={layout} apps={apps} decks={decks} onChange={change} />
+        </>
+      ) : (
+        <div className="columns">
+          {shown.map((g) => <GroupCard key={g.id} group={g} told={told} />)}
+          {!shown.length && <Card><Quiet>{apps.length ? "No decks on this\u00a0page." : <>Connect Anki, jpdb, or WaniKani in <Link href="/sources">Sources</Link> to study their cards{"\u00a0"}here.</>}</Quiet></Card>}
+        </div>
+      )}
     </>
   );
 }

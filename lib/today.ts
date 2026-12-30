@@ -2,7 +2,6 @@ import type { User } from "./auth";
 import { bars } from "./bars";
 import type { Category, Range } from "./categories";
 import { one, query } from "./db";
-import { InvalidInput } from "./entries";
 import { duration } from "./format";
 import { goalDay, goalName, outlook, PACE_DAYS, paceOf, type Goal, type Past } from "./goalMath";
 import { goalsFor } from "./goals";
@@ -12,7 +11,7 @@ import { CLOCKED, ENOUGH } from "./recap";
 import { reviewCount } from "./review";
 import { readToday, USUAL_TODAY, type Section, type TodayId } from "./sections";
 import { activeDays, askFor, COUNTED, DAY, dayTotal, emptyDay, MINE, mostNamed, namedPerDay, placesPerDay, secondsIn, streaks, SUMS, timePerDay, TITLE, WITHIN, wordsPerDay, type Asked, type DayTotals, type Named } from "./stats";
-import { studyRefs, type StudyRef } from "./study";
+import { studyDecks, type StudyDecks } from "./study";
 import { addDays, localDay } from "./time";
 
 /** What is on Today. Only what somebody has on theirs is looked up. */
@@ -59,7 +58,7 @@ export type Dashboard = {
   coming: Coming[];
   /** Seconds in each hour of the day, from the one a day starts with. Null while there is too little to tell. */
   hours: { from: number; seconds: number[] } | null;
-  cards: StudyRef[];
+  cards: StudyDecks;
 };
 
 /** So far back to tell what somebody usually does. */
@@ -93,7 +92,7 @@ function comingOf(ahead: Ahead[], pasts: Record<string, Past>, words: { day: str
 }
 
 export async function dashboard(user: User, language: string | null, asked: Range): Promise<Dashboard> {
-  const [params, settings, cards] = await Promise.all([askFor(user, language), one<{ show_uncounted: boolean; today_sections: unknown }>("SELECT show_uncounted, today_sections FROM users WHERE id = $1", [user.id]), studyRefs(user.id)]);
+  const [params, settings, cards] = await Promise.all([askFor(user, language), one<{ show_uncounted: boolean; today_sections: unknown }>("SELECT show_uncounted, today_sections FROM users WHERE id = $1", [user.id]), studyDecks(user.id)]);
   const order = Array.isArray(settings?.today_sections) ? readToday(settings.today_sections) : [...USUAL_TODAY];
   const shows = (id: TodayId) => order.includes(id);
   // Its range is chosen on the graph. Without one, it is the one from Settings.
@@ -157,7 +156,7 @@ export async function dashboard(user: User, language: string | null, asked: Rang
       { id: "titles", name: "Most time with", about: "Shows, podcasts, and decks" },
       { id: "places", name: "Where it came from", about: "Apps and sites" },
       { id: "hours", name: "Time of day", about: "Most active hours" },
-      cards.length > 0 && { id: "flashcards", name: "Flashcards", about: "Decks with cards due" },
+      cards.apps.length > 0 && { id: "flashcards", name: "Flashcards", about: "Decks with cards due" },
       { id: "year", name: "Past year", about: "Activity by day" },
     ] as (Section<TodayId> | false)[]).filter((s) => !!s),
     today: byDay.get(today) ?? emptyDay(today),
@@ -182,10 +181,4 @@ export async function dashboard(user: User, language: string | null, asked: Rang
     hours,
     cards,
   };
-}
-
-/** Null puts back what the page starts with. */
-export async function setToday(userId: string, input: unknown): Promise<void> {
-  if (input !== null && !Array.isArray(input)) throw new InvalidInput("That is not a list of sections.");
-  await query("UPDATE users SET today_sections = $2 WHERE id = $1", [userId, input && JSON.stringify(readToday(input))]);
 }

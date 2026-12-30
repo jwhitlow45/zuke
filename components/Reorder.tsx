@@ -16,11 +16,16 @@ const LANDS_MS = 170;
  * arrow keys on it. While one is pulled, only styles change: the rows are given
  * their new order once it is let go. `across` is for a list from left to right.
  * What it draws for an item goes on the handle itself, which is all of it.
+ * `along` says how many rows go wherever one goes, itself included. `fits` says
+ * whether those can go before `next`, and then they land at the closest place
+ * where they do.
  */
-export function Reorder<T>({ items, idOf, nameOf, onOrder, className, look, lookStyle, box, across, children }: {
+export function Reorder<T>({ items, idOf, nameOf, onOrder, className, look, lookStyle, box, across, along = () => 1, fits = () => true, children }: {
   items: T[]; idOf: (item: T) => string; nameOf: (item: T) => string; onOrder: (items: T[]) => void; className?: string; look?: Record<`data-${string}`, string | boolean | undefined>; lookStyle?: CSSProperties;
   box?: RefObject<HTMLUListElement | null>;
   across?: (item: T) => ComponentProps<"button">;
+  along?: (item: T) => number;
+  fits?: (moving: T[], next: T | undefined) => boolean;
   children?: (item: T, handle: ReactNode) => ReactNode;
 }) {
   const own = useRef<HTMLUListElement>(null), list = box ?? own;
@@ -28,29 +33,39 @@ export function Reorder<T>({ items, idOf, nameOf, onOrder, className, look, look
   const pulling = useRef(false);
   const latest = useRef({ items, onOrder });
   latest.current = { items, onOrder };
-  const moved = (from: number, to: number) => { const all = [...latest.current.items]; all.splice(to, 0, ...all.splice(from, 1)); return all; };
+  /** Places are counted without the rows that move. */
+  const moved = (from: number, to: number) => { const all = [...latest.current.items], going = all.splice(from, along(all[from]!)); all.splice(to, 0, ...going); return all; };
+  /** Every place where the row and those that go along can be. */
+  const placesOf = (from: number) => {
+    const rest = [...items], going = rest.splice(from, along(items[from]!));
+    return Array.from({ length: rest.length + 1 }, (_, i) => i).filter((i) => i === from || fits(going, rest[i]));
+  };
 
   const pull = (e: PointerEvent<HTMLButtonElement>, from: number) => {
     if (e.button !== 0 || pulling.current) return;
     pulling.current = true;
-    const handle = e.currentTarget, ul = list.current!, rows = [...ul.children] as HTMLElement[], row = rows[from]!;
+    const handle = e.currentTarget, ul = list.current!, rows = [...ul.children] as HTMLElement[], places = placesOf(from);
+    const count = along(items[from]!), going = rows.slice(from, from + count), rest = rows.filter((r) => !going.includes(r));
     handle.setPointerCapture(e.pointerId);
-    const spots = rows.map((r) => { const [top, height] = across ? [r.offsetLeft, r.offsetWidth] : [r.offsetTop, r.offsetHeight]; return { top, height, end: top + height }; });
+    const spotOf = (first: HTMLElement, last = first) => { const [top, end] = across ? [first.offsetLeft, last.offsetLeft + last.offsetWidth] : [first.offsetTop, last.offsetTop + last.offsetHeight]; return { top, end, height: end - top }; };
+    const spots = rest.map((r) => spotOf(r)), whole = spotOf(rows[0]!, rows.at(-1)!);
     const at = (p: { clientX: number; clientY: number }) => (across ? p.clientX : p.clientY), scrolled = () => (across ? 0 : scrollY);
-    const own = spots[from]!, began = at(e) + scrolled();
+    const own = spotOf(going[0]!, going.at(-1)), began = at(e) + scrolled();
     let y = at(e), to = from, frame = 0;
     ul.toggleAttribute("data-sorting", true);
-    row.toggleAttribute("data-pulled", true);
+    going.forEach((r, i) => r.setAttribute("data-pulled", i === 0 ? "first" : ""));
+    going[0]!.style.setProperty("--pulled", `${own.height}px`);
     const place = () => {
-      const by = Math.min(Math.max(y + scrolled() - began, spots[0]!.top - own.top), spots.at(-1)!.end - own.end);
-      row.style.transform = move(by);
+      const by = Math.min(Math.max(y + scrolled() - began, whole.top - own.top), whole.end - own.end);
+      for (const r of going) r.style.transform = move(by);
       const middle = (i: number) => spots[i]!.top + spots[i]!.height / 2;
-      let place = from;
-      while (place > 0 && own.top + by < middle(place - 1)) place--;
-      while (place < rows.length - 1 && own.end + by > middle(place + 1)) place++;
+      let over = from;
+      if (by < 0) while (over > 0 && own.top + by < middle(over - 1)) over--;
+      else while (over < rest.length && own.end + by > middle(over)) over++;
+      const place = places.reduce((best, p) => (Math.abs(p - over) < Math.abs(best - over) ? p : best), from);
       if (place === to) return;
       to = place;
-      rows.forEach((r, i) => { if (i !== from) r.style.transform = i > from && i <= to ? move(-own.height) : i < from && i >= to ? move(own.height) : ""; });
+      rest.forEach((r, i) => { r.style.transform = i >= from && i < to ? move(-own.height) : i < from && i >= to ? move(own.height) : ""; });
     };
     const scroll = () => {
       const near = y < EDGE.top ? (y - EDGE.top) / EDGE.top : y > innerHeight - EDGE.bottom ? (y - innerHeight + EDGE.bottom) / EDGE.bottom : 0;
@@ -62,18 +77,19 @@ export function Reorder<T>({ items, idOf, nameOf, onOrder, className, look, look
     const end = (lands: boolean) => {
       listening.abort();
       cancelAnimationFrame(frame);
-      const spot = !lands ? 0 : to > from ? spots[to]!.end - own.end : spots[to]!.top - own.top;
+      const spot = !lands || to === from ? 0 : to > from ? spots[to - 1]!.end - own.end : spots[to]!.top - own.top;
       const done = () => {
         ul.toggleAttribute("data-sorting", false);
-        row.toggleAttribute("data-pulled", false);
+        for (const r of going) r.removeAttribute("data-pulled");
         // In one step, or the rows would show in their old order for a moment.
         if (lands && to !== from) flushSync(() => latest.current.onOrder(moved(from, to)));
-        for (const r of rows) r.style.transform = "";
+        for (const r of rows) r.removeAttribute("style");
         pulling.current = false;
       };
-      if (!lands) for (const r of rows) if (r !== row) r.style.transform = "";
+      if (!lands) for (const r of rest) r.style.transform = "";
       if (calm()) return done();
-      row.animate({ transform: move(spot) }, { duration: LANDS_MS, easing: "ease-out", fill: "forwards" }).finished.then((a) => { done(); a.cancel(); }, done);
+      const landing = going.map((r) => r.animate({ transform: move(spot) }, { duration: LANDS_MS, easing: "ease-out", fill: "forwards" }));
+      Promise.all(landing.map((a) => a.finished)).then(() => { done(); for (const a of landing) a.cancel(); }, done);
     };
     handle.addEventListener("pointermove", (m: globalThis.PointerEvent) => { y = at(m); place(); }, { signal });
     handle.addEventListener("pointerup", () => end(true), { signal });
@@ -88,13 +104,14 @@ export function Reorder<T>({ items, idOf, nameOf, onOrder, className, look, look
     refocus.current = null;
   }, [items, idOf, list]);
   const press = (e: KeyboardEvent, item: T, from: number) => {
-    const to = from + ({ [across ? "ArrowLeft" : "ArrowUp"]: -1, [across ? "ArrowRight" : "ArrowDown"]: 1 }[e.key] ?? 0);
-    if (to === from) return;
+    const by = { [across ? "ArrowLeft" : "ArrowUp"]: -1, [across ? "ArrowRight" : "ArrowDown"]: 1 }[e.key];
+    if (!by) return;
     e.preventDefault();
-    if (to < 0 || to >= items.length) return;
+    const places = placesOf(from), at = places.indexOf(from) + by, to = places[at];
+    if (to === undefined) return;
     refocus.current = idOf(item);
     onOrder(moved(from, to));
-    say(`${to + 1} of ${items.length}`);
+    say(`${at + 1} of ${places.length}`);
   };
 
   return (

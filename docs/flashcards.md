@@ -19,6 +19,16 @@ Once Anki, jpdb, WaniKani, or Mochi is connected, the Library page has a link to
 
 A swipe to the left on a deck, there or in the Library, shows two more ways in: custom study, and the deck's settings.
 
+### Groups of decks
+
+Flashcards starts with one group for each app. The pencil at its top changes that:
+
+- **Groups of your own** hold decks of any app, so a WaniKani deck can stand next to one from Anki. Groups and decks are put in order by pulling them at their handles, and the names of groups can be changed. Deleting a group sends its decks back to those of their apps.
+- **Decks taken off** with the minus are gone from Flashcards, Today, and the Library, and their cards are not counted there. They wait under More decks. A deck brings the decks inside it along. Nothing changes in the app itself.
+- **New decks** go to the group of their app, to another group, or stay off the page. That is chosen for each app.
+
+The Flashcards section of Today and of the Library follows the same order.
+
 ### Custom study
 
 A deck can be studied beyond what is due:

@@ -1683,6 +1683,7 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 .study-keys dd { color: var(--muted); }
 :is(.study-keys, .keys, .switch-row) kbd { display: inline-block; min-width: 26px; padding: 2px 7px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 7px; background: var(--sunken); font: inherit; font-size: 13px; text-align: center; }
 .library-links { display: flex; flex: none; gap: 16px; }
+@media (max-width: 350px) { .library-links { gap: 8px; } .library-links > .action > svg:first-child { display: none; } }
 
 @media (max-width: 819px), (max-aspect-ratio: 999/1000) {
   .book { --below: calc(var(--bar-top) - 3px); margin-inline: -14px; }
@@ -2103,8 +2104,10 @@ button[aria-expanded="true"] > .row-mark { rotate: 180deg; }
 .handle { display: grid; place-items: center; flex: none; width: 36px; height: 48px; margin: 0 -6px 0 -8px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: grab; touch-action: none; -webkit-touch-callout: none; }
 :is(.sorted, .sample)[data-sorting] > li:not([data-pulled]) { transition: transform .18s ease-out; }
 :is(.sorted, .sample)[data-sorting], :is(.sorted, .sample)[data-sorting] .handle { cursor: grabbing; }
-.sorted > li[data-pulled] { position: relative; z-index: 1; border-color: transparent; border-radius: 12px; box-shadow: 0 0 0 6px var(--surface), 0 6px 22px 4px rgb(0 0 0 / .2); }
+.sorted > li[data-pulled] { position: relative; z-index: 1; border-color: transparent; background: none; }
 .sorted > li[data-pulled] + li { border-color: transparent; }
+/* Under all rows on their way together, which look like one. */
+.sorted > li[data-pulled="first"]::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto; height: var(--pulled); border-radius: 12px; background: var(--surface); box-shadow: 0 0 0 6px var(--surface), 0 6px 22px 4px rgb(0 0 0 / .2); }
 /* A page being put together. What takes a section off or puts it on is at the start of each row, so that all names line up in every card. */
 .put { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin: 0 -4px 0 -11px; padding: 0; border: 0; background: none; -webkit-tap-highlight-color: transparent; }
 .put > span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--surface); transition: transform .22s var(--spring); animation: put-in .36s var(--spring); }
@@ -2113,6 +2116,13 @@ button[aria-expanded="true"] > .row-mark { rotate: 180deg; }
 @keyframes put-in { from { transform: scale(.5) rotate(-90deg); } }
 .sections-edit .handle { height: 44px; margin: 0 -10px 0 0; }
 .sections-edit .sorted-row { margin-right: 0; min-height: 52px; }
+/* Decks under the names of their groups. All names take the same room, also the first, so that nothing jumps when groups trade places. */
+.deck-groups { margin-top: -6px; }
+.deck-groups > li:has(> .group-name) { padding-top: 6px; }
+.deck-groups .group-name { min-height: 48px; gap: 4px; }
+.group-name > form { margin-left: -12px; }
+.group-name .field { min-height: 38px; padding: 5px 12px; border-color: transparent; background: var(--sunken); font-weight: 700; text-overflow: ellipsis; }
+.deck-groups .facts { padding-left: calc(var(--level, 0) * 20px); }
 /* On its way from one card to another, over both. */
 .sections-edit [data-moving] { position: relative; z-index: 1; border-radius: 10px; background: var(--surface); }
 .sections-edit > section:has([data-moving]) { position: relative; z-index: 1; }

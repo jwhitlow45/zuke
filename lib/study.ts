@@ -5,6 +5,7 @@ import { canDecrypt } from "./crypto";
 import { one, query } from "./db";
 import { accentsIn, accentMap, type AccentCards } from "./deckAccents";
 import { choiceOf } from "./deckChoices";
+import { readGroups, type DeckGroups } from "./deckGroups";
 import { kanaMap, showsKana, type Kana } from "./deckKana";
 import { playMap, playsWhen, type Play } from "./deckPlay";
 import { dictionaryReady } from "./dictionary";
@@ -32,9 +33,15 @@ type Learner = { id: string; languages: { language: string }[]; bar?: unknown };
 
 export type StudyRef = { id: string; type: string; name: string };
 
-/** The apps of somebody that have cards to study. */
-export const studyRefs = (userId: string) =>
-  query<StudyRef>("SELECT id, type, name FROM connections WHERE user_id = $1 AND enabled AND type = ANY($2) ORDER BY created_at, id", [userId, DUE_TYPES]);
+/** The apps of somebody that have cards to study, and how their decks are arranged. */
+export type StudyDecks = { apps: StudyRef[]; groups: DeckGroups | null };
+export async function studyDecks(userId: string): Promise<StudyDecks> {
+  const [apps, chosen] = await Promise.all([
+    query<StudyRef>("SELECT id, type, name FROM connections WHERE user_id = $1 AND enabled AND type = ANY($2) ORDER BY created_at, id", [userId, DUE_TYPES]),
+    one<{ deck_groups: unknown }>("SELECT deck_groups FROM users WHERE id = $1", [userId]),
+  ]);
+  return { apps, groups: readGroups(chosen?.deck_groups) };
+}
 
 /** Only one's own. Whoever set up a connection for somebody else does not answer their cards. */
 async function openOwn(userId: string, id: string, types: string[]): Promise<Connection> {
@@ -52,8 +59,8 @@ async function openStudy(userId: string, id: string): Promise<{ connection: Conn
 const explained = (err: unknown) => (err instanceof StudyProblem || err instanceof InvalidInput ? err.message : explainError(err));
 const inWords = <T>(work: Promise<T>): Promise<T> => work.catch((err: unknown) => { throw new InvalidInput(explained(err)); });
 
-/** `open` is where the cards are answered, for an app that takes no answers from here. `all` is what is due in every app, for the menu. */
-export type StudyDue = { decks: StudyDeck[]; syncing: boolean; open: string | null; error: string | null; setup: boolean; all: number | null };
+/** `trouble` is why an app cannot say it, and `setup` whether something can be set up for that. `open` is where the cards are answered, for an app that takes no answers from here. `all` is what is due in every app, for the menu. */
+export type StudyDue = { decks: StudyDeck[]; syncing: boolean; open: string | null; trouble: string | null; setup: boolean; all: number | null };
 
 /** What is due in one app. Each is asked by itself, since some take long, and one that cannot be reached must not hide the others. */
 export async function studyDue(userId: string, id: string): Promise<StudyDue> {
@@ -61,9 +68,9 @@ export async function studyDue(userId: string, id: string): Promise<StudyDue> {
   try {
     const said = study ? await study.decks(connection) : { decks: await due!.decks(connection), syncing: false };
     await keepDue(id, said.decks);
-    return { ...said, open, error: null, setup: false, all: await dueCount(userId) };
+    return { ...said, open, trouble: null, setup: false, all: await dueCount(userId) };
   } catch (err) {
-    return { decks: [], syncing: false, open, error: explained(err), setup: err instanceof StudyProblem && err.setup, all: null };
+    return { decks: [], syncing: false, open, trouble: explained(err), setup: err instanceof StudyProblem && err.setup, all: null };
   }
 }
 

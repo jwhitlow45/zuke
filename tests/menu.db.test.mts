@@ -8,6 +8,7 @@ const auth = await import("../lib/auth");
 const { createConnection } = await import("../lib/connections");
 const { askDue, askDueSoon, dueCount, dueDecks, keepDeckDue, keepDue } = await import("../lib/dueCounts");
 const { todayShare } = await import("../lib/goals");
+const { setLayout } = await import("../lib/layouts");
 
 describe("what the menu shows on its tabs", { skip: !available && "no Postgres on localhost:5433" }, () => {
   let me = "", id = "", token = "";
@@ -60,6 +61,19 @@ describe("what the menu shows on its tabs", { skip: !available && "no Postgres o
     assert.deepEqual(await counts(), [4, 4]);
     await keepDeckDue(id, { id: "4", name: "Zuke" }, 1);
     assert.deepEqual(await counts(), [5, 4, 1]);
+  });
+
+  it("counts only decks that are on Flashcards", async () => {
+    await keepDue(id, [deck("2", "Core", 5), deck("3", "Core::Nouns", 3), deck("4", "Zuke", 1)]);
+    const off = async (layout: object | null) => { await setLayout(me, "decks", layout && { groups: [], ...layout }); return [await dueCount(me), ...(await dueDecks(me, 5)).map((d) => d.name)]; };
+    assert.deepEqual(await off({ off: [`${id}/4`] }), [5, "Core"]);
+    // The deck around it still brings its cards along.
+    assert.deepEqual(await off({ off: [`${id}/3`] }), [6, "Core", "Zuke"]);
+    assert.deepEqual(await off({ off: [`${id}/2`] }), [1, "Zuke"], "and the one inside it goes with it");
+    assert.deepEqual(await off({ groups: [{ id: "made:1", name: "Mine", decks: [`${id}/3`] }], off: [`${id}/2`] }), [4, "Core::Nouns", "Zuke"]);
+    assert.deepEqual(await off({ fresh: { [id]: "off" } }), [0]);
+    assert.deepEqual(await off(null), [6, "Core", "Zuke"]);
+    await assert.rejects(setLayout(me, "decks", []), /not how/);
   });
 
   it("forgets a number from long ago, and asks for one soon after its tab was added", async () => {

@@ -7,7 +7,8 @@ const auth = await import("../lib/auth");
 const { InvalidInput, insertEntry } = await import("../lib/entries");
 const { deleteGoal, goalsFor, goalsOf, saveGoal, todayShare } = await import("../lib/goals");
 const { recap } = await import("../lib/recap");
-const { dashboard, setToday } = await import("../lib/today");
+const { dashboard } = await import("../lib/today");
+const { setLayout } = await import("../lib/layouts");
 type User = import("../lib/auth").User;
 
 const HOUR = 3600, MINUTE = 60;
@@ -143,13 +144,13 @@ describe("goals", { skip: !available && "no Postgres on localhost:5433" }, () =>
     const goal = (await saveGoal(await me(), null, { language: "ja", day: "2027-07-04", name: "JLPT" }))!;
     const order = async () => (await dashboard(await me(), null, 7)).order;
     assert.deepEqual(await order(), ["today", `goal:${goal}`, "time", "subtitles", "titles", "places", "year"]);
-    await setToday(id, ["year", `goal:${goal}`, "nonsense"]);
+    await setLayout(id, "today", ["year", `goal:${goal}`, "nonsense"]);
     assert.deepEqual(await order(), ["year", `goal:${goal}`]);
     await deleteGoal(await me(), goal);
     assert.deepEqual(await order(), ["year"]);
-    await setToday(id, null);
+    await setLayout(id, "today", null);
     assert.deepEqual(await order(), ["today", "time", "subtitles", "titles", "places", "year"]);
-    await assert.rejects(setToday(id, "year"), /list/);
+    await assert.rejects(setLayout(id, "today", "year"), /not how/);
   });
 
   it("has the goals of the languages it shows, and names them all", async () => {
@@ -165,18 +166,18 @@ describe("goals", { skip: !available && "no Postgres on localhost:5433" }, () =>
 
   it("looks up only what is on the page", async () => {
     await did("2027-03-09", 2, "ja", { title: "A film" });
-    await setToday(id, ["today", "milestones"]);
+    await setLayout(id, "today", ["today", "milestones"]);
     const data = await dashboard(await me(), null, 7);
     assert.deepEqual([data.titles, data.places, data.subtitles, data.hours], [[], [], [], null]);
     // 2 hours in one day so far, so the 8 that are left take 4 more, and a week in a row 6, today not among them yet.
     const [hours, days] = ["hours", "days"].map((kind) => data.coming.find((c) => c.kind === kind)!);
     assert.deepEqual([hours!.on, days!.on], ["2027-03-14", "2027-03-15"]);
-    await setToday(id, ["titles"]);
+    await setLayout(id, "today", ["titles"]);
     assert.deepEqual((await dashboard(await me(), null, 7)).titles.map((t) => t.name), ["A film"]);
   });
 
   it("tells when in the day it was, from the hour a day starts", async () => {
-    await setToday(id, ["hours"]);
+    await setLayout(id, "today", ["hours"]);
     for (let day = 1; day <= 9; day++) await did(`2027-03-0${day}`, 1.5);
     assert.equal((await dashboard(await me(), null, 7)).hours, null);
     await did("2027-03-10", 1.5);

@@ -2,7 +2,6 @@ import type { User } from "./auth";
 import type { ListVideo } from "./blocks";
 import { listBooks, type BookTile } from "./books";
 import { one, query } from "./db";
-import { InvalidInput } from "./entries";
 import { plural } from "./format";
 import { languageName } from "./languages";
 import { LIBRARY_TYPES, listLibraries } from "./media";
@@ -11,7 +10,7 @@ import { keptPlaylist, type OpenPlaylist } from "./playlists";
 import { savedOf, type Saved } from "./saved";
 import { readSections, USUAL, type Section, type SectionId } from "./sections";
 import { songPlaying, type Song } from "./songs";
-import { studyRefs, type StudyRef } from "./study";
+import { studyDecks, type StudyDecks } from "./study";
 import { shares } from "./vocabulary";
 import { keyOf } from "./wanted";
 import { countWords } from "./words";
@@ -25,7 +24,7 @@ export type LibraryPage = {
   order: SectionId[];
   /** Everything that could be on it. */
   sections: Section<SectionId>[];
-  song: Song | null; saved: Saved; books: BookTile[]; words: number; /** The apps with flashcards to study here. */ cards: StudyRef[]; libraries: { id: string; name: string }[];
+  song: Song | null; saved: Saved; books: BookTile[]; words: number; /** The flashcards to study here. */ cards: StudyDecks; libraries: { id: string; name: string }[];
   recent: ListVideo[]; again: ListVideo[]; surprise: ListVideo[]; newWords: LastWord[]; songs: LastSong[]; lists: OpenPlaylist[];
 };
 
@@ -93,7 +92,7 @@ const both = (names: string[]) => new Intl.ListFormat("en").format(names);
 
 export async function libraryPage(user: User): Promise<LibraryPage> {
   const [chosen, libraries, cards, saved, spotify, words] = await Promise.all([
-    one<{ library_sections: unknown }>("SELECT library_sections FROM users WHERE id = $1", [user.id]), listLibraries(user.id), studyRefs(user.id), savedOf(user.id),
+    one<{ library_sections: unknown }>("SELECT library_sections FROM users WHERE id = $1", [user.id]), listLibraries(user.id), studyDecks(user.id), savedOf(user.id),
     one("SELECT 1 FROM connections WHERE user_id = $1 AND enabled AND type = 'spotify'", [user.id]), countWords(user.id),
   ]);
   const order = Array.isArray(chosen?.library_sections) ? readSections(chosen.library_sections) : [...USUAL];
@@ -101,7 +100,7 @@ export async function libraryPage(user: User): Promise<LibraryPage> {
   const lists = [...saved.mine.map((p) => ({ id: p.id, name: p.name, count: p.count })), ...saved.lists.flatMap((l) => (/^playlist:[^:]+$/.test(l.item) ? [{ id: l.item.slice("playlist:".length), name: l.title, count: l.count ?? 0 }] : []))];
   const sections = ([
     libraries.length > 0 && { id: "continue", name: "Continue watching", about: `Begun on ${servers}${languages && ` in ${languages}`}` },
-    cards.length > 0 && { id: "flashcards", name: "Flashcards", about: "Decks with cards due" },
+    cards.apps.length > 0 && { id: "flashcards", name: "Flashcards", about: "Decks with cards due" },
     { id: "saved", name: "Saved", about: "Videos, series, and playlists" },
     libraries.length > 0 && { id: "new", name: libraries.length > 1 ? "New" : `New on ${servers}`, about: `Added last${languages && ` in ${languages}`}` },
     { id: "books", name: "Books", about: "Books and manga" },
@@ -120,10 +119,4 @@ export async function libraryPage(user: User): Promise<LibraryPage> {
     Promise.all(lists.filter((l) => shows(`playlist:${l.id}`)).map((l) => keptPlaylist(user.id, l.id))),
   ]);
   return { order, sections, song, saved, books, words, cards, libraries, recent, again, surprise, newWords, songs, lists: open.filter((l) => l !== null) };
-}
-
-/** Null puts back what the page starts with. */
-export async function setSections(userId: string, input: unknown): Promise<void> {
-  if (input !== null && !Array.isArray(input)) throw new InvalidInput("That is not a list of sections.");
-  await query("UPDATE users SET library_sections = $2 WHERE id = $1", [userId, input && JSON.stringify(readSections(input))]);
 }

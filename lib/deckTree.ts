@@ -8,17 +8,16 @@ export type Branch = {
   parent: boolean;
 };
 
-/** Anki writes a deck inside another as "Outer::Inner", and lists the outer one first. */
-export function branches(names: string[]): Branch[] {
-  return names.map((name, i) => {
-    const parts = name.split("::");
-    const through = parts.slice(1).flatMap((_, level) => {
-      const around = `${parts.slice(0, level + 1).join("::")}::`, own = parts.slice(0, level + 2).join("::");
-      return names.slice(i + 1).some((other) => other.startsWith(around) && other !== own && !other.startsWith(`${own}::`)) ? [level] : [];
-    });
-    return { depth: parts.length - 1, through, parent: names[i + 1]?.startsWith(`${name}::`) ?? false };
+/** For decks that are this many levels down, each after the one around it. */
+export function linesOf(depths: number[]): Branch[] {
+  return depths.map((depth, i) => {
+    const through = Array.from({ length: depth }, (_, level) => level).filter((level) => depths.slice(i + 1).find((d) => d <= level + 1) === level + 1);
+    return { depth, through, parent: (depths[i + 1] ?? 0) > depth };
   });
 }
+
+/** Anki writes a deck inside another as "Outer::Inner", and lists the outer one first. */
+export const branches = (names: string[]): Branch[] => linesOf(names.map((name) => name.split("::").length - 1));
 
 export const leafOf = (name: string) => name.split("::").at(-1)!;
 export const deckLabel = (name: string) => name.split("::").join(" \u203a ");

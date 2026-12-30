@@ -9,7 +9,7 @@ const { createConnection, updateConnection } = await import("../lib/connections"
 const { setDeckPlay } = await import("../lib/deckAudio");
 const { listDecks } = await import("../lib/decks");
 const { keptTimes } = await import("../lib/studyTime");
-const { studyBegin, studyDue, studyFile, studyMore, studyOver, studyRefs, studyTurn } = await import("../lib/study");
+const { studyBegin, studyDecks, studyDue, studyFile, studyMore, studyOver, studyTurn } = await import("../lib/study");
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 const request = (headers: Record<string, string> = {}) => new Request("http://zuke.test/", { headers });
@@ -49,8 +49,8 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
 
     it("lists what is due, and says so while it syncs", async () => {
       says = { syncing: true, decks: [{ id: "2", name: "Core", new: 1, learning: 0, review: 2 }] };
-      assert.deepEqual(await studyRefs(me.id), [{ id, type: "anki", name: "Anki" }]);
-      assert.deepEqual(await studyDue(me.id, id), { decks: [{ id: "2", name: "Core", new: 1, learning: 0, review: 2 }], syncing: true, open: null, error: null, setup: false, all: 3 });
+      assert.deepEqual(await studyDecks(me.id), { apps: [{ id, type: "anki", name: "Anki" }], groups: null });
+      assert.deepEqual(await studyDue(me.id, id), { decks: [{ id: "2", name: "Core", new: 1, learning: 0, review: 2 }], syncing: true, open: null, trouble: null, setup: false, all: 3 });
       assert.deepEqual(asked, [{}, { action: "decks", key: "a key" }]);
     });
 
@@ -130,7 +130,7 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
       await assert.rejects(studyTurn(other, id, { deck: "2" }), /not connected/);
       await assert.rejects(studyFile(other.id, id, "a.png", request()), /not connected/);
       await assert.rejects(studyDue(other.id, id), /not connected/);
-      assert.deepEqual(await studyRefs(other.id), []);
+      assert.deepEqual(await studyDecks(other.id), { apps: [], groups: null });
       await query("UPDATE connections SET enabled = false");
       await assert.rejects(studyTurn(me, id, { deck: "2" }), /not connected/);
       await assert.rejects(studyTurn(me, "no id", { deck: "2" }), /not connected/);
@@ -140,7 +140,7 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
     it("says what is missing, and what can be set up", async () => {
       says = {};
       const old = await studyDue(me.id, id);
-      assert.match(old.error!, /too old/);
+      assert.match(old.trouble!, /too old/);
       assert.equal(old.setup, true);
       says = { error: { kind: "other", text: "That deck is no longer in Anki." } };
       await assert.rejects(studyTurn(me, id, { deck: "2" }), /That deck is no longer in Anki\./);
@@ -149,7 +149,7 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
 
       await query("UPDATE connections SET config = config || $1", [JSON.stringify({ url: "http://127.0.0.1:1" })]);
       const none = await studyDue(me.id, id);
-      assert.match(none.error!, /no Zuke add\u2011on/);
+      assert.match(none.trouble!, /no Zuke add\u2011on/);
       assert.equal(none.setup, true);
     });
 
