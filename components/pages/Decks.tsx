@@ -78,7 +78,7 @@ function NameForm({ nested, start = "", action, languages = [], around, onSave, 
 type Change = (path: string, body: object, method?: string) => Promise<void>;
 
 /** Recordings of people saying the words, on the cards that are in the deck already. Off, the ones on them stay until they are taken off. */
-function Voices({ deck, voices, onChange }: { deck: DeckView; voices: VoiceView; onChange: (action: "voices" | "remove-voices", body: object) => Promise<void> }) {
+function Voices({ deck, voices, japanese, onChange }: { deck: DeckView; voices: VoiceView; /** Whether its words can be Japanese, which have a second source. */ japanese: boolean; onChange: (action: "voices" | "remove-voices", body: object) => Promise<void> }) {
   const { error, run } = useAction();
   // The switch goes where it was put at once, and not only after Anki answered.
   const [turned, setTurned] = useState<boolean | null>(null);
@@ -86,9 +86,9 @@ function Voices({ deck, voices, onChange }: { deck: DeckView; voices: VoiceView;
   const turn = async (to: boolean) => { setTurned(to); await run(() => onChange("voices", { on: to })); setTurned(null); };
   return (
     <>
-      <label className="panel-line">
+      <label className="panel-line" style={{ paddingBlock: 8 }}>
         {/* On a narrow screen the count wraps first, and the name only after that. */}
-        <span style={{ flex: "0 1 auto" }}>Voice recordings</span>
+        <span style={{ flex: "0 1 auto" }}>Voice recordings<span className="switch-note">{japanese ? <>From the University of{"\u00a0"}Tokyo{"\u00a0"}(OJAD) and Wikimedia{"\u00a0"}Commons.</> : <>From Wikimedia{"\u00a0"}Commons.</>}</span></span>
         <span className="picked" style={{ flex: "0 1000 auto", minWidth: "min-content", gap: 10, marginRight: 0 }}>
           {on && all !== null && <span role="status" style={{ textAlign: "end", lineHeight: 1.2 }}>{together(`${voices.on ? voices.done.toLocaleString("en") : 0} of`)} {together(plural(all, "card"))}</span>}
           <input type="checkbox" role="switch" className="switch" checked={on} disabled={turned !== null} onChange={(e) => void turn(e.target.checked)} />
@@ -230,7 +230,7 @@ function Row({ connection: c, deck, branch, inside, wanted, languages, voices, o
             {deck.kana && <When label="Kana" choice={deck.kana} labels={KANA_LABELS} onChange={(when) => onChange(`decks/${c.id}/kana`, { deck: deck.id, when })} />}
             {deck.accents && <Accents deck={deck} accents={deck.accents} onChange={(cards) => onChange(`decks/${c.id}/accents`, { deck: deck.id, cards })} />}
             {deck.audio !== null && <VideoAudio on={deck.audio} onChange={(on) => onChange(`decks/${c.id}/audio`, { deck: deck.id, on })} />}
-            {voices && <Voices deck={deck} voices={voices} onChange={(action, body) => onVoices(action, { deck: deck.id, ...body })} />}
+            {voices && <Voices deck={deck} voices={voices} japanese={deck.language ? deck.language === "ja" : languages.includes("ja")} onChange={(action, body) => onVoices(action, { deck: deck.id, ...body })} />}
             {!deck.builtIn && (
               // Faded rather than gone, so that tapping it can say why.
               <Actions tools={<Tool name="Delete" icon={ICON.trash} className="remove" aria-disabled={deck.needed || undefined} onClick={() => setDoing(deck.needed && doing === "why" ? null : deck.needed ? "why" : "delete")} />}>
