@@ -40,7 +40,7 @@ export function SubtitleOptions({ connection, item, language, transcript, shift,
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
       {transcript && (
-        <Timing shift={shift} onShift={onShift} matching={matching} onMatch={onMatch} hint={"Play the video, and tap each line's time as it\u00a0starts."} />
+        <Timing shift={shift} onShift={onShift} matching={matching} onMatch={onMatch} hint={"Play the video, and tap a line's time as it\u00a0starts."} />
       )}
       <section>
         <input ref={picker} type="file" hidden onChange={(e) => { const file = e.target.files?.[0]; if (file) upload(file); e.target.value = ""; }} />

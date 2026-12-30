@@ -129,7 +129,7 @@ export function SongReader({ song: opened, follows, language: first, startAt }: 
       note={transcript && !timed ? "Without times" : undefined}
       words={language === "ja" ? `s=${song.id}` : undefined}
       options={lyrics && (
-        <LyricsOptions key={song.id} of={of} language={language} transcript={lyrics.transcript} onChange={changed} shift={shift} onShift={change} matching={matching} onMatch={setMatching} hint={"Play the song, and tap each line's time as it\u00a0starts."}>
+        <LyricsOptions key={song.id} of={of} language={language} transcript={lyrics.transcript} onChange={changed} shift={shift} onShift={change} matching={matching} onMatch={setMatching} hint={"Play the song, and tap a line's time as it\u00a0starts."}>
           {timed && now && !now.jumps && !trouble && <>To jump to a line by tapping its time, sign in to Spotify again in{"\u00a0"}<Link href="/sources">Sources</Link>.</>}
         </LyricsOptions>
       )}
