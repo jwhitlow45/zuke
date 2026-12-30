@@ -1,5 +1,5 @@
-import { judge, videoAlreadyLogged } from "../entries";
-import { lookupPlaylist, lookupVideo, videoItem, youtubeIds } from "../youtube";
+import { judge, lastLogged, videoAlreadyLogged, type Entry } from "../entries";
+import { lookupPlaylist, lookupVideo, videoItem, youtubeIds, type Video } from "../youtube";
 import { str, type PollResult, type Source } from "./types";
 
 /**
@@ -11,6 +11,31 @@ import { str, type PollResult, type Source } from "./types";
  */
 
 const MAX_LOOKUPS_PER_POLL = 10;
+/** More than this many at once is a playlist that was sorted, or that YouTube left out for a while, rather than somebody watching all of them again. */
+const MOST_AGAIN = 3;
+/** In seconds. */
+const SAME_VIEWING = 12 * 3600;
+
+/**
+ * Which of the videos in a playlist were taken out and saved again, which is how
+ * somebody says that they watched one again. One that was away for a look and is
+ * back is easy to tell. One that came back between two looks has only moved to
+ * the end, past others that kept their order. That is where YouTube adds what is
+ * saved, or at the start (`top`) of a playlist that is set to it.
+ */
+export function savedAgain(before: string[], now: string[], seen: Set<string>, top = false): string[] {
+  const back = now.filter((id) => seen.has(id) && !before.includes(id));
+  const was = before.filter((id) => now.includes(id)), is = now.filter((id) => before.includes(id));
+  let moved: string[] = [];
+  for (let n = 1; n <= MOST_AGAIN && n * 2 <= is.length && was.join() !== is.join(); n++) {
+    const ends = top ? is.slice(0, n) : is.slice(-n);
+    if (was.filter((id) => !ends.includes(id)).join() !== is.filter((id) => !ends.includes(id)).join()) continue;
+    moved = ends;
+    break;
+  }
+  const again = [...back, ...moved];
+  return again.length > MOST_AGAIN ? [] : again;
+}
 
 export const youtubePlaylist: Source = {
   intervalSeconds: 600,
@@ -30,32 +55,50 @@ export const youtubePlaylist: Source = {
     const sameList = c.state.playlist === undefined || c.state.playlist === id;
     const seen = Array.isArray(c.state.seen) && sameList ? new Set(c.state.seen as string[]) : null;
     // The first look only notes what is already there.
-    if (!seen) return { name: list.title, state: { playlist: id, seen: list.videos.map((v) => v.id) } };
+    const now = [...new Set(list.videos.map((v) => v.id))];
+    if (!seen) return { name: list.title, state: { playlist: id, seen: now, order: now } };
+    // Missing for connections from before it was kept, whose next look starts from what is there now.
+    const order = Array.isArray(c.state.order) && sameList ? (c.state.order as string[]) : null;
+    // YouTube sometimes answers with an empty list. Everything in it would be back at the next look.
+    if (order?.length && now.length === 0) return { name: list.title };
+    // A new one shows where this playlist puts what is saved to it.
+    const top = now.some((v) => seen.has(v)) && now.some((v) => !seen.has(v)) ? !seen.has(now[0]!) && seen.has(now.at(-1)!) : c.state.top === true;
+    const again = order ? savedAgain(order, now, seen, top) : [];
 
     const entries: NonNullable<PollResult["entries"]> = [];
     let lookups = 0;
-    for (const { id: videoId } of list.videos.filter((v) => !seen.has(v.id))) {
+    const log = (video: Video, key: string, last?: Entry | null) => entries.push({
+      onDuplicate: "ignore",
+      entry: {
+        ...judge(videoItem(video), context),
+        // What somebody answered or corrected the last time holds for this time.
+        ...(last && { status: last.status, language: last.language, language_reason: last.language_reason, dub: last.dub, category: last.category, title: last.title, series: last.series, subtitle_language: last.subtitle_language, asks_subtitles: last.asks_subtitles }),
+        source: "youtube-playlist",
+        occurred_at: new Date(),
+        seconds: video.seconds,
+        estimated: true,
+        connection_id: c.id,
+        external_id: `youtube-playlist:${c.id}:${key}`,
+      },
+    });
+    for (const videoId of again) {
+      const video = await lookupVideo(videoId), last = await lastLogged(c.user_id, videoId);
+      if (!video?.seconds || last?.status === "skipped") continue;
+      const since = last ? (Date.now() - last.occurred_at.getTime()) / 1000 : Infinity;
+      // Nobody has seen it twice in less time than it takes. Another source that has it from today was there for the same viewing.
+      if (since < video.seconds || (last?.source !== "youtube-playlist" && since < SAME_VIEWING)) continue;
+      log(video, `${videoId}:${new Date().toISOString()}`, last);
+    }
+    for (const videoId of now.filter((v) => !seen.has(v))) {
       if (lookups >= MAX_LOOKUPS_PER_POLL) break;
       const video = await lookupVideo(videoId);
       // A live stream has no length until it ends. Not counted as a lookup, or a few that never end would keep the rest waiting.
       if (video && !video.seconds) continue;
       lookups++;
       seen.add(videoId);
-      const now = new Date();
-      if (!video || (await videoAlreadyLogged(c.user_id, videoId, now))) continue;
-      entries.push({
-        onDuplicate: "ignore",
-        entry: {
-          ...judge(videoItem(video), context),
-          source: "youtube-playlist",
-          occurred_at: now,
-          seconds: video.seconds,
-          estimated: true,
-          connection_id: c.id,
-          external_id: `youtube-playlist:${c.id}:${videoId}`,
-        },
-      });
+      if (!video || (await videoAlreadyLogged(c.user_id, videoId, new Date()))) continue;
+      log(video, videoId);
     }
-    return { name: list.title, entries, state: { playlist: id, seen: [...seen] } };
+    return { name: list.title, entries, state: { playlist: id, seen: [...seen], order: now, top } };
   },
 };

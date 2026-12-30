@@ -275,6 +275,10 @@ export async function videoAlreadyLogged(userId: string, videoId: string, around
   return row !== null;
 }
 
+/** What the log has of this video from the last time it was watched. */
+export const lastLogged = (userId: string, videoId: string) =>
+  one<Entry>("SELECT * FROM entries WHERE user_id = $1 AND media_ref->>'youtube' = $2 ORDER BY occurred_at DESC LIMIT 1", [userId, videoId]);
+
 /**
  * The same question for anything a media server played. Removing a server and
  * adding it again would otherwise bring back, as history, what was already

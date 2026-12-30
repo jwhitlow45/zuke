@@ -7,6 +7,7 @@ import { available, body, finish, serve } from "./helpers.mts";
 
 const { pool, query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
+const { insertEntry } = await import("../lib/entries");
 const { youtubePlaylist } = await import("../lib/sources/youtubePlaylist");
 const { TvListener } = await import("../lib/sources/youtubeTv");
 const { lookupPlaying, lookupVideo, namedVideo } = await import("../lib/youtube");
@@ -90,6 +91,53 @@ describe("a YouTube playlist", { skip: !available && "no Postgres on localhost:5
     assert.deepEqual(await look(c), []);
     await holding([video(1, "b"), video(2, "b"), video(3, "b")]);
     assert.deepEqual(await look(c), [video(3, "b")]);
+  });
+
+  it("logs one again that was taken out and saved again", async () => {
+    const c = following("z"), a = video(1, "z"), b = video(2, "z"), d = video(3, "z"), e = video(4, "z");
+    answer = (id) => new Response(page(id, 600));
+    /** As if that many hours had gone by since anything was logged, and the worker had stored the entries. */
+    const later = async (hours: number) => {
+      const { entries = [], state } = await youtubePlaylist.poll(c, context);
+      c.state = { ...c.state, ...state };
+      for (const found of entries) await insertEntry(pool(), userId, { ...found.entry, connection_id: null });
+      await pool().query("UPDATE entries SET occurred_at = occurred_at - make_interval(hours => $1) WHERE external_id LIKE 'youtube-playlist:c-z:%'", [hours]);
+      return entries.map((e) => e.entry);
+    };
+    const ids = (entries: { media_ref?: Record<string, string> }[]) => entries.map((e) => e.media_ref!.youtube);
+    await holding([a]);
+    await later(0);
+    await holding([a, b, d]);
+    assert.deepEqual(ids(await later(24)), [b, d]);
+    await pool().query("UPDATE entries SET language = 'ko', title = 'Mine' WHERE external_id LIKE $1", [`youtube-playlist:c-z:${b}`]);
+    await holding([a, d]);
+    assert.deepEqual(await later(0), []);
+    await holding([a, d, b]);
+    const back = await later(0);
+    assert.deepEqual([ids(back), back[0]!.language, back[0]!.title], [[b], "ko", "Mine"]);
+    // Saved again before the next look, so it has only moved to the end.
+    await holding([a, b, d]);
+    assert.deepEqual(ids(await later(0)), [d]);
+    // Not again within its own length, and not for an answer without anything in it.
+    await holding([b, d, a]);
+    await later(1);
+    await holding([b, a, d]);
+    await later(0);
+    await holding([a, d, b]);
+    assert.deepEqual(ids(await later(0)), [b]);
+    await holding([a, b, d]);
+    assert.deepEqual(await later(24), []);
+    await holding([]);
+    assert.deepEqual(await later(24), []);
+    await holding([a, b, d]);
+    assert.deepEqual(await later(24), []);
+    // Sorted the other way around, with a new one at the start from then on.
+    await holding([d, b, a]);
+    assert.deepEqual(await later(24), []);
+    await holding([e, d, b, a]);
+    assert.deepEqual(ids(await later(24)), [e]);
+    await holding([a, e, d, b]);
+    assert.deepEqual(ids(await later(24)), [a]);
   });
 
   it("keeps following one from before the playlist was remembered", async () => {
