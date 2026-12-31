@@ -7,7 +7,7 @@ import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { available, finish, serve } from "./helpers.mts";
 
-const { pool, query } = await import("../lib/db");
+const { query } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { encrypt } = await import("../lib/crypto");
 const { updateConnection } = await import("../lib/connections");
@@ -31,7 +31,7 @@ async function withWorker(work: () => Promise<void>) {
 describe("the worker", { skip: !available && "no Postgres on localhost:5433" }, () => {
   let user: string;
   before(async () => { user = await auth.createAccount({ username: "Worker", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" }); });
-  after(() => finish(() => pool().end()));
+  after(finish);
 
   it("goes on looking at what plays while the past cannot be read, and after the clock is set back", async () => {
     let looks = 0, pages = 0, broken = true;

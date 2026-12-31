@@ -7,7 +7,7 @@ import { available, books, finish } from "./helpers.mts";
 import { ask } from "./ask.mts";
 import { BUBBLES, EPUB, mokuro, png, zip } from "./fixtures/books";
 
-const { pool, query, one, ready } = await import("../lib/db");
+const { query, one, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { backUp, listBackups, restoreBackup } = await import("../lib/backup");
 const { clearUploads } = await import("../lib/bookFiles");
@@ -35,7 +35,7 @@ describe("books", { skip: !available && "no Postgres on localhost:5433" }, () =>
     await query("INSERT INTO user_languages (user_id, language) VALUES ($1, 'ja')", [benId]);
     [ada, ben] = [await auth.startVerifiedSession(adaId, ""), await auth.startVerifiedSession(benId, "")];
   });
-  after(() => finish(() => pool().end()));
+  after(finish);
 
   it("takes an EPUB apart into chapters, and keeps its pictures under names of its own", async () => {
     const id = await added("x.epub", zip(EPUB));

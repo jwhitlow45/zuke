@@ -53,9 +53,11 @@ export async function standInFor(handler: (host: string, path: string, req: http
   return () => { https.request = real; };
 }
 
-export async function finish(closePool: () => Promise<void>) {
+/** Closes what a test file opened, the pool of lib/db included, and drops its database. */
+export async function finish() {
   servers.forEach((s) => { s.closeAllConnections(); s.close(); });
-  await closePool();
+  // Not at the top: lib/db may only load once DATABASE_URL is set.
+  await (await import("../lib/db")).pool().end();
   await root.query(`DROP DATABASE ${name} WITH (FORCE)`);
   await root.end();
   for (const folder of [backups, books]) await rm(folder, { recursive: true, force: true });

@@ -3,7 +3,7 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import { TAB_BODY, TAB_ICON } from "../components/tabIcon.ts";
 import { available, body, finish, serve } from "./helpers.mts";
 
-const { one, pool, query, ready } = await import("../lib/db");
+const { one, query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { createConnection } = await import("../lib/connections");
 const { askDue, askDueSoon, dueCount, dueDecks, keepDeckDue, keepDue } = await import("../lib/dueCounts");
@@ -35,7 +35,7 @@ describe("what the menu shows on its tabs", { skip: !available && "no Postgres o
     id = await createConnection(await person(), { type: "anki", config: { url, decks: { Core: "ja" } }, secret: "a key" });
     asked.length = 0;
   });
-  after(() => finish(() => pool().end()));
+  after(finish);
 
   it("asks an app only for a menu that has the number, and never has it sync", async () => {
     await askDue(await connection());

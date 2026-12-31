@@ -3,7 +3,7 @@ import { after, before, describe, it } from "node:test";
 import { gzipSync } from "node:zlib";
 import { available, finish } from "./helpers.mts";
 
-const { pool, query } = await import("../lib/db");
+const { query } = await import("../lib/db");
 const { dictionaryOutdated, dictionaryReady, loadDictionary, lookupAt } = await import("../lib/dictionary");
 const { sameWord } = await import("../lib/known");
 const { updateNextDictionary } = await import("../lib/dictionaryUpdates");
@@ -145,7 +145,7 @@ describe("the Japanese dictionary", { skip: !available && "no Postgres on localh
   });
   after(async () => {
     globalThis.fetch = real;
-    await finish(() => pool().end());
+    await finish();
   });
   const tap = async (line: string, at = 0) => (await lookupAt(line.slice(at), line.slice(0, at), "ja")).results[0]!;
   const said = async (line: string, at = 0) => { const r = await tap(line, at); return `${r.word}/${r.reading ?? ""}: ${cardMeaning(r.senses).replaceAll("\n", " | ")}`; };

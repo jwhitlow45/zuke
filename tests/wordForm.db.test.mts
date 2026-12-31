@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { available, body, finish, serve, standInFor } from "./helpers.mts";
 
-const { pool, query, ready } = await import("../lib/db");
+const { query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { encrypt } = await import("../lib/crypto");
 const { open } = await import("../lib/connections");
@@ -54,7 +54,7 @@ describe("forms on cards", { skip: !available && "no Postgres on localhost:5433"
       for (const term of [kanji, kana]) await query("INSERT INTO dictionary_terms (term, entry_id) VALUES ($1, $2)", [term, i + 1]);
     }
   });
-  after(() => finish(() => pool().end()));
+  after(finish);
 
   it("waits for the dictionary, and then goes on the cards that are there", async () => {
     const { notes, changed, c } = await app();

@@ -6,7 +6,7 @@ import { after, before, describe, it } from "node:test";
 import type { User } from "../lib/auth";
 import { available, finish, serve } from "./helpers.mts";
 
-const { one, pool, query, ready } = await import("../lib/db");
+const { one, query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { encrypt } = await import("../lib/crypto");
 const { viewing } = await import("../lib/media");
@@ -62,7 +62,7 @@ describe("playlists made in Zuke", { skip: !available && "no Postgres on localho
   after(async () => {
     process.env.PATH = path;
     await rm(folder, { recursive: true, force: true });
-    await finish(() => pool().end());
+    await finish();
   });
 
   it("holds videos from anywhere, in the order somebody wants", async () => {

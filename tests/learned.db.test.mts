@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { available, body, finish, serve } from "./helpers.mts";
-import { pool, query, one } from "../lib/db";
+import { query, one } from "../lib/db";
 import { plainWords, readLearned, wordsOnCards } from "../lib/learned";
 import { sayKnown, vocabulary, wordsSaid } from "../lib/vocabulary";
 import type { Connection } from "../lib/sources/types";
 
 const skip = available ? false : "Postgres is not running.";
-after(() => finish(() => pool().end()));
+after(finish);
 
 const ENTRIES: [id: number, common: boolean, kanji: string[], kana: string[], pos: string, gloss: string][] = [
   [1, true, ["食べる"], ["たべる"], "v1", "to eat"], [2, true, ["猫"], ["ねこ"], "n", "cat"], [3, true, ["生"], ["なま"], "n", "raw"], [4, true, ["生"], ["せい"], "n", "life"],

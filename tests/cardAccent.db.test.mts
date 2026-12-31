@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { available, body, finish, plainDecks, serve } from "./helpers.mts";
 
-const { pool, query, ready } = await import("../lib/db");
+const { query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { createConnection, updateConnection } = await import("../lib/connections");
 const { setDeckAccents, setDeckKana } = await import("../lib/deckAudio");
@@ -16,7 +16,7 @@ const WORDS: [id: number, kanji: string[], kana: string[], pos: string, gloss: s
 ];
 type Note = { kind: string; deck?: string; fields: Record<string, string>; tags?: string[] };
 
-after(() => finish(() => pool().end()));
+after(finish);
 
 describe("how words are said on flashcards", { skip: !available && "no Postgres on localhost:5433" }, () => {
   const me = { id: "", is_admin: true, languages: [{ language: "ja" }] }, other = { id: "", is_admin: false, languages: [{ language: "ja" }] };

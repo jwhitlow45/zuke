@@ -63,7 +63,7 @@ describe("a YouTube playlist", { skip: !available && "no Postgres on localhost:5
     globalThis.fetch = real;
     process.env.PATH = path;
     await rm(folder, { recursive: true, force: true });
-    await finish(() => pool().end());
+    await finish();
   });
 
   const saying = (answer: unknown) => writeFile(join(folder, "yt-dlp"), `#!/bin/sh\necho x >> ${folder}/programs\necho '${JSON.stringify(answer)}'\n`, { mode: 0o755 });

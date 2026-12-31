@@ -3,7 +3,7 @@ import { createHash, generateKeyPairSync, randomUUID, sign, type KeyObject } fro
 import { after, before, beforeEach, describe, it } from "node:test";
 import { available, body, finish, serve } from "./helpers.mts";
 
-const { pool, query } = await import("../lib/db");
+const { query } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const sso = await import("../lib/sso");
 const { EXTENSION_TOKEN } = await import("../lib/extension");
@@ -145,7 +145,7 @@ describe("single sign-on", { skip: !available && "no Postgres on localhost:5433"
     mock = fresh();
     configure();
   });
-  after(() => finish(() => pool().end()));
+  after(finish);
 
   it("asks with PKCE, state, and nonce, at the redirect address made from APP_URL", async () => {
     const { url } = await trip(SIGN_IN);

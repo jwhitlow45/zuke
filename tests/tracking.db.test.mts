@@ -44,7 +44,7 @@ describe("with a database", { skip: !available && "no Postgres on localhost:5433
     const [c] = await query<{ id: string }>("INSERT INTO connections (user_id, type, name) VALUES ($1, 'plex', 'Plex') RETURNING id", [userId]);
     connection = { id: c!.id, user_id: userId, type: "plex" };
   });
-  after(() => finish(() => pool().end()));
+  after(finish);
 
   /** Plays a script of [seconds from start, state] looks, then lets it finish. */
   const play = async (key: string, item: Observed, looks: [number, "play" | "pause" | "gone"][]) => {

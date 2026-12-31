@@ -3,7 +3,7 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import { available, body, finish, serve } from "./helpers.mts";
 import { ask } from "./ask.mts";
 
-const { pool, query, ready } = await import("../lib/db");
+const { query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { listCards, moreCards, openCard, readSearch, removeCard, suspendCard } = await import("../lib/deckCards");
 const { SOURCES } = await import("../lib/sources");
@@ -53,7 +53,7 @@ describe("the cards of a deck", { skip: !available && "no Postgres on localhost:
     connection = (await query<{ id: string }>("INSERT INTO connections (user_id, type, name, config, allow_private) VALUES ($1, 'anki', 'Anki', $2, true) RETURNING id", [id, JSON.stringify({ url })]))[0]!.id;
   });
   beforeEach(() => { asked = []; addon = false; });
-  after(() => finish(() => pool().end()));
+  after(finish);
   const list = (params: Parameters<typeof readSearch>[0] = {}, deck = "11") => listCards(user, connection, deck, readSearch(params));
 
   it("lists the newest first, some at a time, and says which are in a deck inside", async () => {

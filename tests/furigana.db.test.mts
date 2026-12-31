@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { available, finish } from "./helpers.mts";
 
-const { pool, query } = await import("../lib/db");
+const { query } = await import("../lib/db");
 const { furigana, furiganaOf } = await import("../lib/furigana");
 
 describe("furigana", { skip: !available && "no Postgres on localhost:5433" }, () => {
@@ -19,7 +19,7 @@ describe("furigana", { skip: !available && "no Postgres on localhost:5433" }, ()
       await query("INSERT INTO dictionary_terms (term, entry_id) VALUES ($1, $2)", [term, i]);
     }
   });
-  after(() => finish(() => pool().end()));
+  after(finish);
 
   const read = async (line: string) => (await furigana(line)).map(([at, length, kana]) => `${line.slice(at, at + length)} ${kana}`).join(", ");
 

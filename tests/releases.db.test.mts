@@ -3,7 +3,7 @@ import { after, before, describe, it } from "node:test";
 import { version } from "../package.json";
 import { available, finish, standInFor } from "./helpers.mts";
 
-const { pool, query, ready } = await import("../lib/db");
+const { query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { dismissRelease, isNewer, lookForRelease, newerRelease } = await import("../lib/releases");
 
@@ -22,7 +22,7 @@ describe("newer versions of Zuke", { skip: !available && "no Postgres on localho
     member.id = await person("Member", await auth.createInvite(admin.id, null));
     restore = await standInFor((host, path) => { asked.push(host + path); return { json: latest }; });
   });
-  after(() => finish(async () => { restore(); await pool().end(); }));
+  after(() => { restore(); return finish(); });
   const nextDay = () => query("UPDATE newest_release SET checked_at = now() - interval '1 day'");
 
   it("are looked for once a day, and shown to admins until they put the notice away", async () => {

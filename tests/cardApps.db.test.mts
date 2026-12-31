@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { available, finish, standInFor } from "./helpers.mts";
 
-const { pool, query, ready, transaction } = await import("../lib/db");
+const { query, ready, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { encrypt } = await import("../lib/crypto");
 const { open, updateConnection } = await import("../lib/connections");
@@ -27,7 +27,7 @@ describe("flash card apps on the web", { skip: !available && "no Postgres on loc
     restore = await standInFor((host, path, req, sent) => { calls.push(`${req.method} ${path} ${sent}`.trim()); return answer(host, path, req, sent); });
   });
   beforeEach(async () => { await query("DELETE FROM entries"); await query("DELETE FROM saved_words"); await query("DELETE FROM connections"); calls.length = 0; });
-  after(() => { restore(); return finish(() => pool().end()); });
+  after(() => { restore(); return finish(); });
 
   const row = async (id: string) => open((await query<Parameters<typeof open>[0]>("SELECT * FROM connections WHERE id = $1", [id]))[0]!);
   const connect = async (type: string, config: object) =>

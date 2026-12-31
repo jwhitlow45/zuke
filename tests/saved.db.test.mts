@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { available, finish } from "./helpers.mts";
 
-const { one, pool, query, ready } = await import("../lib/db");
+const { one, query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { isSaved, save, savedOf, unsave } = await import("../lib/saved");
 const { keptPlaylist, openPlaylist } = await import("../lib/playlists");
@@ -27,7 +27,7 @@ describe("what somebody saves", { skip: !available && "no Postgres on localhost:
   after(async () => {
     process.env.PATH = path;
     await rm(folder, { recursive: true, force: true });
-    await finish(() => pool().end());
+    await finish();
   });
 
   /** Stands in for yt-dlp, and writes down each time it was asked. */

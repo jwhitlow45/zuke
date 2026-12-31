@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { available, body, finish, serve } from "./helpers.mts";
 
-const { pool, query, ready, transaction } = await import("../lib/db");
+const { query, ready, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { open, updateConnection } = await import("../lib/connections");
 const { guessLanguage } = await import("../lib/deckGuess");
@@ -19,7 +19,7 @@ const many = (fields: string[], n = 12) => cards(...Array.from({ length: n }, ()
 
 describe("decks without a language", { skip: !available && "no Postgres on localhost:5433" }, () => {
   before(ready);
-  after(() => finish(() => pool().end()));
+  after(finish);
 
   describe("the guess", () => {
     before(async () => {

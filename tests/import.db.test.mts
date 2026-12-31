@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { available, finish, serve } from "./helpers.mts";
 
-const { pool, query, ready } = await import("../lib/db");
+const { query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
 
 describe("bringing in a history from YouTube", { skip: !available && "no Postgres on localhost:5433" }, () => {
@@ -32,7 +32,7 @@ describe("bringing in a history from YouTube", { skip: !available && "no Postgre
   after(async () => {
     worker.kill();
     await rm(folder, { recursive: true, force: true });
-    await finish(() => pool().end());
+    await finish();
   });
 
   it("keeps an import waiting while YouTube refuses to answer, however many tries that takes", async () => {

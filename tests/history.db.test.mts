@@ -31,7 +31,7 @@ describe("history with a database", { skip: !available && "no Postgres on localh
     await transaction(async (db) => { for (const e of entries) await insertEntry(db, user.id, e); });
     await setCounting(user.id, [{ place: "Spotify", way: "music", counts: false }]);
   });
-  after(() => finish(() => pool().end()));
+  after(finish);
 
   const titles = async (filter: Filter) => (await readHistory(user, filter, 1)).rows.map((r) => r.title);
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it, mock } from "node:test";
 import { available, finish } from "./helpers.mts";
 
-const { one, pool, query, transaction } = await import("../lib/db");
+const { one, query, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { InvalidInput, insertEntry } = await import("../lib/entries");
 const { deleteGoal, goalsFor, goalsOf, saveGoal, todayShare } = await import("../lib/goals");
@@ -36,7 +36,7 @@ describe("goals", { skip: !available && "no Postgres on localhost:5433" }, () =>
     await query("INSERT INTO user_languages (user_id, language, goal_minutes, position) VALUES ($1, 'ja', 60, 0), ($1, 'ko', 0, 1)", [id]);
     await query("UPDATE users SET today_sections = NULL WHERE id = $1", [id]);
   });
-  after(() => { mock.timers.reset(); return finish(() => pool().end()); });
+  after(() => { mock.timers.reset(); return finish(); });
 
   it("leaves the days before a new daily goal as they were", async () => {
     await did("2027-03-01", 1);

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { available, finish } from "./helpers.mts";
 
-const { pool, query, ready } = await import("../lib/db");
+const { query, ready } = await import("../lib/db");
 const { textKey } = await import("../lib/items");
 const { whereSaid } = await import("../lib/said");
 const { savedBesides } = await import("../lib/savedPlaces");
@@ -45,7 +45,7 @@ after(async () => {
   process.env.PATH = path;
   globalThis.fetch = real;
   if (folder) await rm(folder, { recursive: true, force: true });
-  await finish(() => pool().end());
+  await finish();
 });
 
 test("a word is found in everything else somebody watched", { skip }, async () => {

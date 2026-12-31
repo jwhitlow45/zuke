@@ -19,7 +19,7 @@ describe("study apps", { skip: !available && "no Postgres on localhost:5433" }, 
     await ready();
     userId = await auth.createAccount({ username: "Student", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
   });
-  after(() => finish(() => pool().end()));
+  after(finish);
 
   const connect = async (type: string, config: object) => (await query<{ id: string }>("INSERT INTO connections (user_id, type, name, config) VALUES ($1, $2, $2, $3) RETURNING id", [userId, type, JSON.stringify(config)]))[0]!.id;
   /** Looks once and stores the answer, the way the worker does. */

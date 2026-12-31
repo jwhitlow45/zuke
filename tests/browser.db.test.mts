@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { available, finish } from "./helpers.mts";
 
-const { pool, query, ready } = await import("../lib/db");
+const { query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { recordWatching } = await import("../lib/player");
 const { recordBrowsing, withoutSite } = await import("../lib/browser");
@@ -68,7 +68,7 @@ describe("time watched in a browser", { skip: !available && "no Postgres on loca
     const id = await auth.createAccount({ username: "Viewer", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
     user = { id, username: "Viewer" } as typeof user;
   });
-  after(() => finish(() => pool().end()));
+  after(finish);
 
   it("counts the original and not the dub", async () => {
     const netflix = (language: string, subtitles: string) => recordBrowsing(user, report({ url: "https://www.netflix.com/watch/80113037", page: "Netflix", playing: { title: "S1E4 Omelette Rice", series: "Midnight Diner", audio: { language, name: null }, subtitles } }));

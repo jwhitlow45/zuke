@@ -3,7 +3,7 @@ import type { IncomingMessage } from "node:http";
 import { after, afterEach, before, describe, it, mock } from "node:test";
 import { available, finish, standInFor } from "./helpers.mts";
 
-const { pool, query, ready, transaction } = await import("../lib/db");
+const { query, ready, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { insertEntry } = await import("../lib/entries");
 const { alreadyHeard, observe } = await import("../lib/live");
@@ -26,7 +26,7 @@ describe("listening on Spotify", { skip: !available && "no Postgres on localhost
     restore = await standInFor((host, path, req, text) => spotifySays(host + path, new URLSearchParams(text), req));
   });
   afterEach(() => mock.timers.reset());
-  after(async () => { restore(); await finish(() => pool().end()); });
+  after(async () => { restore(); await finish(); });
 
   const connect = async (config: object = {}): Promise<Connection> => {
     const [row] = await query<{ id: string }>("INSERT INTO connections (user_id, type, name) VALUES ($1, 'spotify', 'Spotify') RETURNING id", [userId]);

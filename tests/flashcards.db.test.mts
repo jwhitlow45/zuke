@@ -3,7 +3,7 @@ import type http from "node:http";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { available, body, finish, serve, standInFor } from "./helpers.mts";
 
-const { pool, query, ready } = await import("../lib/db");
+const { query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { createConnection, updateConnection } = await import("../lib/connections");
 const { setDeckPlay } = await import("../lib/deckAudio");
@@ -23,7 +23,7 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
     other.id = await person("Other", await auth.createInvite(me.id, null));
   });
   beforeEach(() => query("DELETE FROM connections"));
-  after(() => finish(() => pool().end()));
+  after(finish);
 
   describe("in Anki", () => {
     const asked: Record<string, unknown>[] = [];

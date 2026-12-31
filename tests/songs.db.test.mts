@@ -7,7 +7,7 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import type { User } from "../lib/auth";
 import { available, finish, standInFor } from "./helpers.mts";
 
-const { pool, query, ready } = await import("../lib/db");
+const { query, ready } = await import("../lib/db");
 const { decrypt, encrypt } = await import("../lib/crypto");
 const { whereSaid } = await import("../lib/said");
 const { jump, pasteLyrics, resetLyrics, shiftLyrics, songById, songLyrics, songNow, songPlaying, videoTranscript } = await import("../lib/songs");
@@ -56,7 +56,7 @@ describe("following a song on Spotify", { skip: !available && "no Postgres on lo
     });
   });
   beforeEach(() => { asked = []; shared = []; scope = SCOPES; spotifySays = () => ({ status: 204 }); });
-  after(async () => { restore(); globalThis.fetch = realFetch; process.env.PATH = path; await rm(folder, { recursive: true, force: true }); await finish(() => pool().end()); });
+  after(async () => { restore(); globalThis.fetch = realFetch; process.env.PATH = path; await rm(folder, { recursive: true, force: true }); await finish(); });
 
   it("knows what plays and how far it is", async () => {
     const user = await somebody();

@@ -3,7 +3,7 @@ import { after, before, describe, it } from "node:test";
 
 import { available, body, finish, serve } from "./helpers.mts";
 
-const { pool, query, transaction } = await import("../lib/db");
+const { query, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { countViewing, deleteEntry, insertEntry, parseEntry, takeOver } = await import("../lib/entries");
 const { anki } = await import("../lib/sources/anki");
@@ -72,7 +72,7 @@ describe("a connection that is removed and added again", { skip: !available && "
   let userId = "";
   before(async () => { userId = await auth.createAccount({ username: "Again", password: "a long password", invite: await auth.createInvite((await query<{ id: string }>("SELECT id FROM users LIMIT 1"))[0]!.id, null), languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" }); });
 
-  after(() => finish(() => pool().end()));
+  after(finish);
 
   const DAY = 86_400_000, start = Date.parse("2026-06-10T10:00:00Z");
   const add = async (type: "anki" | "audiobookshelf", config: object) => (await query<{ id: string }>("INSERT INTO connections (user_id, type, name, config) VALUES ($1, $2, $2, $3) RETURNING id", [userId, type, JSON.stringify(config)]))[0]!.id;

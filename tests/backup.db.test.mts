@@ -65,7 +65,7 @@ const handIn = async (content: string | Buffer) => {
 describe("backups", { skip: !available && "no Postgres on localhost:5433" }, () => {
   let people: Awaited<ReturnType<typeof fill>>;
   before(async () => { await ready(); people = await fill(); });
-  after(() => finish(() => pool().end()));
+  after(finish);
   beforeEach(async () => { for (const file of await readdir(backups)) await rm(path.join(backups, file)); });
 
   it("knows what to do with every table", async () => {

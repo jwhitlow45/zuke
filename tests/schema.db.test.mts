@@ -25,7 +25,7 @@ const { GET } = await import("../app/api/[[...route]]/route");
 
 describe("the database", { skip: !available && "no Postgres on localhost:5433" }, () => {
   before(ready);
-  after(() => finish(async () => { await pool().end(); between.close(); }));
+  after(async () => { await finish(); between.close(); });
 
   it("applies its schema without waiting for a dictionary that is being loaded", async () => {
     const [loading, starting] = await Promise.all([pool().connect(), pool().connect()]);

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { available, finish, serve } from "./helpers.mts";
 
-const { one, pool, query, ready } = await import("../lib/db");
+const { one, query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { encrypt } = await import("../lib/crypto");
 const { easiest, libraryPage } = await import("../lib/libraryPage");
@@ -80,7 +80,7 @@ describe("the Library page", { skip: !available && "no Postgres on localhost:543
     jellyfin = await connect("jellyfin", "Jellyfin");
     await query("UPDATE connections SET enabled = false WHERE id = $1", [jellyfin]);
   });
-  after(() => finish(() => pool().end()));
+  after(finish);
 
   it("starts with a page for everybody, and offers what each of them can have", async () => {
     const page = await libraryPage(me), bare = await libraryPage(other);

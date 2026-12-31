@@ -3,7 +3,7 @@ import { after, before, describe, it } from "node:test";
 import { available, finish } from "./helpers.mts";
 import { ask } from "./ask.mts";
 
-const { pool, query, ready } = await import("../lib/db");
+const { query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { EXTENSION_TOKEN } = await import("../lib/extension");
 
@@ -16,7 +16,7 @@ describe("keys", { skip: !available && "no Postgres on localhost:5433" }, () => 
     word = (await query<{ id: string }>("INSERT INTO saved_words (user_id, language, word) VALUES ($1, 'ja', '猫') RETURNING id", [ada]))[0]!.id;
     session = await auth.startVerifiedSession(ada, "");
   });
-  after(() => finish(() => pool().end()));
+  after(finish);
 
   it("lets every key log", async () => {
     for (const key of [phone, extension]) assert.equal((await ask("POST", "ingest", { key }, { title: "Something", seconds: 60, category: "watching", language: "ja" })).status, 201);

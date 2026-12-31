@@ -39,7 +39,7 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     await saveWord(userId, { language: "ja", word: "食べる", reading: "たべる", meaning: "to eat", sentence: "りんごを食べたい <b>。", matched: "食べたい", title: "Video", url: "https://www.youtube.com/watch?v=abc", image_url: "https://i.ytimg.com/vi/abc/mqdefault.jpg" });
     await saveWord(userId, { language: "es", word: "perro", meaning: "dog", sentence: "El perro" });
   });
-  after(() => finish(() => pool().end()));
+  after(finish);
 
   it("keeps one copy of a word from the same sentence", async () => {
     const twice = { language: "es", word: "gato", meaning: "cat", sentence: "Un gato" };

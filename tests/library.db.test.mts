@@ -5,7 +5,7 @@ import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { available, body, finish, plainDecks, serve, standInFor } from "./helpers.mts";
 
-const { pool, query, ready } = await import("../lib/db");
+const { query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { encrypt } = await import("../lib/crypto");
 const media = await import("../lib/media");
@@ -93,7 +93,7 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
     plexId = (await connect("plex", { url, account: "owner" }))[0]!.id;
     await connect("jimaku", {});
   });
-  after(() => finish(() => pool().end()));
+  after(finish);
 
   it("fetches the audio of a sentence from YouTube in line, and only where that is turned on", async () => {
     const bin = await mkdtemp(path.join(tmpdir(), "zuke-ffmpeg-"));

@@ -4,7 +4,7 @@ import { available, finish, serve } from "./helpers.mts";
 
 const auth = await import("../lib/auth");
 const { createConnection, testConnection, updateConnection } = await import("../lib/connections");
-const { one, pool, query, ready } = await import("../lib/db");
+const { one, query, ready } = await import("../lib/db");
 
 /** A media server under two addresses. The second one can be made to answer nothing. */
 async function server(type: "plex" | "jellyfin", id: string) {
@@ -31,7 +31,7 @@ describe("connections to media servers", { skip: !available && "no Postgres on l
     me = (await auth.userForApiToken(await auth.createApiToken(id, "Test")))!;
     other = (await one<{ id: string }>("INSERT INTO users (username, password_hash) VALUES ('Other', 'x') RETURNING id"))!.id;
   });
-  after(() => finish(() => pool().end()));
+  after(finish);
 
   for (const type of ["plex", "jellyfin"] as const) it(`takes the same person on the same ${type} once`, async () => {
     const mine = await server(type, "one"), second = await server(type, "two");

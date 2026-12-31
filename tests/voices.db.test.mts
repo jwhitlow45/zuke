@@ -7,7 +7,7 @@ import { after, before, describe, it } from "node:test";
 import { available, body, finish, plainDecks, serve, standInFor } from "./helpers.mts";
 import { ojadPageOf, ojadRow } from "./voiceFixtures.mts";
 
-const { pool, query, ready } = await import("../lib/db");
+const { query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { saysOnCards } = await import("../lib/cardWords");
 const { lookAtDecks, removeVoices, setVoices, voiceState, workOnCards } = await import("../lib/cardRecordings");
@@ -81,7 +81,7 @@ describe("voice recordings on cards", { skip: !available && "no Postgres on loca
   after(async () => {
     restore();
     process.env.PATH = PATH;
-    await finish(() => pool().end());
+    await finish();
   });
 
   const connect = async (type: string, config: object) => (await query<{ id: string }>("INSERT INTO connections (user_id, type, name, config, secret, allow_private, last_ok_at) VALUES ($1, $2, $2, $3, $4, true, now()) RETURNING id", [me.id, type, JSON.stringify(config), encrypt("key")]))[0]!.id;

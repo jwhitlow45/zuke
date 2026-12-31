@@ -4,7 +4,7 @@ import { after, before, beforeEach, describe, it, mock } from "node:test";
 
 import { available, finish } from "./helpers.mts";
 
-const { pool, query, transaction } = await import("../lib/db");
+const { query, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { CATEGORIES } = await import("../lib/categories");
 const { deleteEntry, insertEntry } = await import("../lib/entries");
@@ -37,7 +37,7 @@ describe("months in review with a database", { skip: !available && "no Postgres 
     nowIs("2026-12-10T12:00");
     for (const table of ["entries", "saved_words", "connections"]) await query(`DELETE FROM ${table} WHERE user_id = $1`, [user.id]);
   });
-  after(() => { mock.timers.reset(); return finish(() => pool().end()); });
+  after(() => { mock.timers.reset(); return finish(); });
 
   it("has no page for anything before the first entry, or for a month with nothing in it", async () => {
     assert.equal(await recap(user, null), null);

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { available, body, finish, serve } from "./helpers.mts";
 
-const { pool, query, ready } = await import("../lib/db");
+const { query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { ankiBeside, ankiServer, changeAnkiServer } = await import("../lib/ankiServer");
 const { createConnection, listConnections } = await import("../lib/connections");
@@ -43,7 +43,7 @@ describe("signing Anki in to AnkiWeb", { skip: !available && "no Postgres on loc
     says = signedOut;
     await query("DELETE FROM connections");
   });
-  after(() => finish(() => pool().end()));
+  after(finish);
 
   it("says in words why nothing syncs", async () => {
     const problem = async (over: object) => { says = { ...signedIn, ...over }; return (await findAnkiServer(connection()))!.problem; };
