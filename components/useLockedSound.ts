@@ -120,6 +120,7 @@ const getFeeder = () => import("hls.js/light").then((m) => m.default);
 function give(el: HTMLAudioElement, source: string, from: number, then: () => void) {
   take();
   given = source;
+  el.muted = false;
   if (isApple()) { el.src = source; return then(); }
   void getFeeder().then((Feeder) => {
     if (given !== source) return;
@@ -398,6 +399,8 @@ export function useLockedSound(screen: Screen, options: Options) {
         hush(playing && isApple() && Boolean(screen.framed));
         el.pause();
         take();
+        // Or the lock screen stays with it after a press there, stopped, while the video plays.
+        el.muted = true;
         el.removeAttribute("src");
         el.load();
         return { at: was.at, playing, over };
