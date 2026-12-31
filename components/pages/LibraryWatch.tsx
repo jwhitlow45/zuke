@@ -159,7 +159,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
   jump.current = move;
   setHeard.current = setPlaying;
   // Tapping a line while matching says "this is being spoken now", and moves every line by the difference.
-  match.current = matching ? (line) => { changeShift(video.current.currentTime - transcript!.lines[line]!.start); setMatching(false); } : null;
+  match.current = matching ? (line) => { changeShift((controls.time() ?? place()) - transcript!.lines[line]!.start); setMatching(false); } : null;
 
   // Put in by hand, because in a playlist it stays for the next video: iOS lets it start by itself after one tap long ago.
   useLayoutEffect(() => {

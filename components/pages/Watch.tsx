@@ -292,7 +292,7 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
   const ready = useTicking(position, () => haveSound.has(videoId));
   /** Or can still have it. */
   has.current = ready || (background && times < ASK_AT_MOST);
-  match.current = matching ? (line) => { changeShift((controls.time() ?? 0) - transcript!.lines[line]!.start); setMatching(false); } : null;
+  match.current = matching ? (line) => { changeShift((controls.time() ?? place()) - transcript!.lines[line]!.start); setMatching(false); } : null;
 
   useEffect(() => {
     if (!background || ready || (times > 0 && !playing) || times >= ASK_AT_MOST || !isPhone()) return;
