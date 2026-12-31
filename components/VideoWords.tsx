@@ -20,6 +20,9 @@ export type Vocabulary = ReturnType<typeof useVocabulary>;
 /** How long until the words of a book are asked for again, which the worker lists one chapter after another. */
 const ASK_AGAIN = 8000;
 
+/** Told about each word somebody ticks, since a video and a book can be open at the same time and share words. */
+const lists = new Set<(id: number, known: boolean) => void>();
+
 /** `video` is how the server finds it, as the address of its transcript has it. */
 export function useVocabulary(video: string | undefined, lines: Pick<Line, "text">[] | null | undefined, comesLater = false) {
   const [listed, setListed] = useState<{ of: string; words: VocabularyWord[] | null } | null>(null);
@@ -41,9 +44,14 @@ export function useVocabulary(video: string | undefined, lines: Pick<Line, "text
     return () => { gone = true; clearTimeout(again); };
   }, [video, text, comesLater]);
 
+  useEffect(() => {
+    const change = (id: number, known: boolean) => setListed((all) => all && { ...all, words: all.words && all.words.map((w) => (w.id === id ? { ...w, known } : w)) });
+    lists.add(change);
+    return () => { lists.delete(change); };
+  }, []);
   /** Shown at once, and put back if the server did not take it. */
   const say = useCallback(async (id: number, known: boolean) => {
-    const set = (to: boolean) => setListed((all) => all && { ...all, words: all.words && all.words.map((w) => (w.id === id ? { ...w, known: to } : w)) });
+    const set = (to: boolean) => { for (const change of lists) change(id, to); };
     setError(null);
     set(known);
     try {
