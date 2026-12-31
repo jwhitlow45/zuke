@@ -1,6 +1,6 @@
 "use client";
 
-import { isFresh, readKept } from "./kept";
+import { isFresh, keepText, readKept } from "./kept";
 
 /**
  * Where each video was left, so another tab in Zuke, or closing it, never loses
@@ -36,7 +36,7 @@ export function keepPlace(video: string, place: Place): void {
   const all = readKept<Record<string, Place>>(places()) ?? {};
   if ((all[video]?.at ?? 0) > place.at) return;
   const kept = Object.entries({ ...all, [video]: place }).sort((a, b) => b[1].at - a[1].at).slice(0, MOST);
-  localStorage.setItem(places(), JSON.stringify(Object.fromEntries(kept)));
+  keepText(places(), JSON.stringify(Object.fromEntries(kept)));
 }
 
 type Open = { video: string; at: number };
@@ -45,16 +45,16 @@ type OpenDeck = { href: string; at: number };
 const deck = () => `zuke-open-deck:${account}`;
 
 /** Kept apart from the place, which is also written on the way out, after the video was put away. */
-export const markOpen = (video: string) => localStorage.setItem(open(), JSON.stringify({ video, at: Date.now() } satisfies Open));
+export const markOpen = (video: string) => keepText(open(), JSON.stringify({ video, at: Date.now() } satisfies Open));
 
 /** Counts the time to come back from when its page was left, unless it has been put away. */
 export function stillOpen(video: string): void {
   if (readKept<Open>(open())?.video === video) markOpen(video);
 }
 
-export const markDeckOpen = (href: string) => localStorage.setItem(deck(), JSON.stringify({ href, at: Date.now() } satisfies OpenDeck));
+export const markDeckOpen = (href: string) => keepText(deck(), JSON.stringify({ href, at: Date.now() } satisfies OpenDeck));
 /** Done, or left for the list of decks. */
-export const putDeckAway = () => localStorage.removeItem(deck());
+export const putDeckAway = () => keepText(deck(), null);
 
 /** The deck that the Cards tab returns to. */
 export function openDeck(): string | null {
@@ -71,4 +71,4 @@ export function openVideo(withDecks: boolean): string | null {
 }
 
 /** Going back to the list of videos puts the open one away. Its place is still kept. */
-export const putAway = () => localStorage.removeItem(open());
+export const putAway = () => keepText(open(), null);

@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useId, useRef, useState, type Rea
 import { dayTotal } from "@/lib/categories";
 import { C } from "@/lib/theme";
 import { wordmark } from "@/lib/wordmark";
+import { keepText, textOf } from "./kept";
 import { DRAWINGS, floorOf, Pour, Vessel } from "./Vessel";
 
 /** The playful parts. All of it stops for people who ask their device for less motion. */
@@ -84,9 +85,9 @@ function useFirstSight(name: string, what: string | null, celebrate: () => void)
   const then = useRef(celebrate);
   then.current = celebrate;
   useEffect(() => {
-    if (what === null || localStorage.getItem(name) === what) return;
+    if (what === null || textOf(name) === what) return;
     // After the pour.
-    const wait = setTimeout(() => { localStorage.setItem(name, what); then.current(); }, 750);
+    const wait = setTimeout(() => { keepText(name, what); then.current(); }, 750);
     return () => clearTimeout(wait);
   }, [name, what]);
 }

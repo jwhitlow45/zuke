@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { breakdown, type Conjugation } from "@/lib/conjugationForms";
 import { ICON } from "./Icon";
+import { keepText, textOf } from "./kept";
 import { RowMark } from "./ui";
 import { Unfold } from "./Unfold";
 
@@ -15,9 +16,9 @@ const OPEN = "zuke-conjugation-steps";
  */
 export function Conjugated({ how, language }: { how: Conjugation; language: string }) {
   // Only drawn once a lookup has answered, so never on the server.
-  const [open, setOpen] = useState(() => localStorage.getItem(OPEN) === "1");
+  const [open, setOpen] = useState(() => textOf(OPEN) === "1");
   const { pieces, steps } = breakdown(how);
-  const toggle = () => { setOpen(!open); if (open) localStorage.removeItem(OPEN); else localStorage.setItem(OPEN, "1"); };
+  const toggle = () => { setOpen(!open); keepText(OPEN, open ? null : "1"); };
   return (
     <div className="conjugated">
       <button type="button" aria-expanded={open} onClick={toggle}>

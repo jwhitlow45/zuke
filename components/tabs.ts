@@ -1,7 +1,7 @@
 "use client";
 
 import { FIRST_TABS, PAGE_OF, TAB_IDS, type TabId } from "@/lib/bar";
-import { isFresh, readKept } from "./kept";
+import { isFresh, keepText, readKept } from "./kept";
 
 /**
  * Where each tab was left, so going to another one and back returns to the same
@@ -63,13 +63,13 @@ function read<T extends { at: number }>(name: string): T | null {
 export const leftAt = (account: string, tab: Tab) => read<Left>(key(account, tab));
 
 export function keepTab(account: string, tab: Tab | undefined, href: string, y: number): void {
-  if (isKept(tab)) localStorage.setItem(key(account, tab), JSON.stringify({ href, y, at: Date.now() } satisfies Left));
+  if (isKept(tab)) keepText(key(account, tab), JSON.stringify({ href, y, at: Date.now() } satisfies Left));
 }
 
 /** What was entered on Log and not logged yet. */
 export const formLeft = <T>(account: string) => read<{ form: T; at: number }>(formKey(account))?.form ?? null;
-export const keepForm = (account: string, form: unknown) => localStorage.setItem(formKey(account), JSON.stringify({ form, at: Date.now() }));
-export const forgetForm = (account: string) => localStorage.removeItem(formKey(account));
+export const keepForm = (account: string, form: unknown) => keepText(formKey(account), JSON.stringify({ form, at: Date.now() }));
+export const forgetForm = (account: string) => keepText(formKey(account), null);
 
 const START_OVER = "zuke-start-over";
 /** The tab of the page that is already open was tapped. What the link itself cannot undo, such as an open row or a half filled form, goes with this. */
@@ -83,7 +83,7 @@ export function onStartOver(then: () => void): () => void {
 }
 
 /** Forgotten on the way there, and kept again once it opens. A page that is gone is then only offered once. */
-const forgetTab = (account: string, tab: Tab) => localStorage.removeItem(key(account, tab));
+const forgetTab = (account: string, tab: Tab) => keepText(key(account, tab), null);
 
 let landing: Left | null = null;
 /** A tab was tapped that goes back to where it was left. */

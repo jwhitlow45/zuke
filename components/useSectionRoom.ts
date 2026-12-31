@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
-import { readKept } from "./kept";
+import { keepText, readKept } from "./kept";
 
 /**
  * How tall sections that are asked for by themselves were on this device, so
@@ -21,7 +21,7 @@ export function useSectionRoom<E extends HTMLElement>(id: string, ready: boolean
   useLayoutEffect(() => {
     if (!ready) return;
     const kept = roomsHere(), of = Object.entries(kept?.of ?? {}).filter(([, tall]) => tall === 0 || kept!.width === innerWidth);
-    localStorage.setItem(ROOM, JSON.stringify({ width: innerWidth, of: { ...Object.fromEntries(of), [id]: box.current?.offsetHeight ?? 0 } } satisfies Room));
+    keepText(ROOM, JSON.stringify({ width: innerWidth, of: { ...Object.fromEntries(of), [id]: box.current?.offsetHeight ?? 0 } } satisfies Room));
   });
   return { box, room };
 }

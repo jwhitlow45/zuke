@@ -10,6 +10,7 @@ import type { Line, Transcript } from "@/lib/transcripts";
 import { AboutVideo } from "../AboutVideo";
 import { api } from "../api";
 import { Back } from "../Back";
+import { keepText, textOf } from "../kept";
 import { LyricsOptions } from "../LyricsOptions";
 import { MissingLyrics, type Changed } from "../PasteLyrics";
 import { Reader } from "../Reader";
@@ -195,9 +196,9 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
 
   const silenced = useRef(false), unmutedAt = useRef(0);
   const unmute = () => {
-    if (!player.current?.unMute || !(silenced.current || localStorage.getItem(SILENCED_KEY))) return;
+    if (!player.current?.unMute || !(silenced.current || textOf(SILENCED_KEY))) return;
     silenced.current = false;
-    localStorage.removeItem(SILENCED_KEY);
+    keepText(SILENCED_KEY, null);
     unmutedAt.current = Date.now();
     player.current.unMute();
   };
@@ -220,7 +221,7 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
     front: (on) => {
       if (on) return unmute();
       silenced.current = true;
-      localStorage.setItem(SILENCED_KEY, "1");
+      keepText(SILENCED_KEY, "1");
       player.current?.mute?.();
       setTimeout(() => note(`YouTube ${player.current?.isMuted?.() ? "muted" : "not muted"}`), 1_000);
     },

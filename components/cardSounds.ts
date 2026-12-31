@@ -1,6 +1,7 @@
 "use client";
 
 import type { CardSound } from "@/lib/cardAudio";
+import { keepText, textOf } from "./kept";
 import { hush } from "./Stage";
 import { isApple, isPhone, quiet } from "./useLockedSound";
 
@@ -33,10 +34,10 @@ const KEY = "zuke-card-sound-in-silence";
 /** On an iPhone a page either plays along with the music of other apps, or is heard while the phone is on silent. Nothing does both. */
 export const hasSilence = () => isApple() && isPhone();
 /** Unless somebody chose otherwise, because a card that makes no sound seems broken. */
-export const playsInSilence = () => { try { return hasSilence() && localStorage.getItem(KEY) !== "0"; } catch { return hasSilence(); } };
+export const playsInSilence = () => hasSilence() && textOf(KEY) !== "0";
 /** Called inside the tap on the switch, since the other way of playing has to be started by one too. */
 export function playInSilence(on: boolean) {
-  localStorage.setItem(KEY, on ? "1" : "0");
+  keepText(KEY, on ? "1" : "0");
   end();
   allowed = false;
   allowSounds();

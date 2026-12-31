@@ -5,6 +5,7 @@ import { accentKind, HAS_MARKS, lettersOf } from "@/lib/accents";
 import type { LookupResult } from "@/lib/dictionary";
 import { heights } from "@/lib/pitch";
 import { syllables, TONE_LINES, type Syllable } from "@/lib/tones";
+import { keepText, textOf } from "./kept";
 import { Readings } from "./ui";
 
 /** How a word is said, drawn onto it or onto its reading: the lines of a pitch accent, a mark or a line where the stress is, or the contours of its tones. */
@@ -30,8 +31,8 @@ export function useAccentNote(results: LookupResult[] | null, language: string):
   const first = results?.[0];
   useEffect(() => {
     const told = `zuke-${accentKind(language)}-told`;
-    if (!first || !saidOf(first, language) || localStorage.getItem(told)) return;
-    localStorage.setItem(told, "1");
+    if (!first || !saidOf(first, language) || textOf(told)) return;
+    keepText(told, "1");
     setOf(first.id);
   }, [first, language]);
   return [of, (id) => setOf(of === id ? null : id)];

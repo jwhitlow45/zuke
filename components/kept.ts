@@ -15,13 +15,20 @@ export function parsed<T>(text: string | null): T | null {
     return null;
   }
 }
-/** Reading throws in a browser that is not allowed to keep anything. */
-function textOf(key: string): string | null {
+/** Reading and writing throw in a browser that is not allowed to keep anything. So nothing else touches its storage. */
+export function textOf(key: string): string | null {
   try {
     return localStorage.getItem(key);
   } catch {
     return null;
   }
+}
+/** Null forgets it. */
+export function keepText(key: string, to: string | null): void {
+  try {
+    if (to === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, to);
+  } catch { /* It is forgotten then. */ }
 }
 export const readKept = <T>(key: string) => parsed<T>(textOf(key));
 
@@ -32,7 +39,7 @@ export const readKept = <T>(key: string) => parsed<T>(textOf(key));
  */
 export function useKept(key: string) {
   const kept = useSyncExternalStore(listen, () => textOf(key), () => null);
-  const keep = useCallback((to: string) => { localStorage.setItem(key, to); tell(); }, [key]);
+  const keep = useCallback((to: string) => { keepText(key, to); tell(); }, [key]);
   return [kept, keep] as const;
 }
 

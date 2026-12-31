@@ -1,4 +1,4 @@
-import { readKept } from "./kept";
+import { keepText, readKept } from "./kept";
 
 /** The timer on Log. Kept in the browser's storage, so it survives closing the tab or locking the phone. */
 
@@ -6,7 +6,7 @@ const KEY = "zuke-timer";
 export type Timed = { started: number; stopped?: number };
 
 export const readTimer = () => readKept<Timed>(KEY);
-export const writeTimer = (timer: Timed | null) => (timer ? localStorage.setItem(KEY, JSON.stringify(timer)) : localStorage.removeItem(KEY));
+export const writeTimer = (timer: Timed | null) => keepText(KEY, timer && JSON.stringify(timer));
 export const isTimer = (key: string | null) => key === KEY || key === null;
 
 /** What a shortcut asks of Log: to fill in a time, or to start or stop the timer. */

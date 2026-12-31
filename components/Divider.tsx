@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { keepText, textOf } from "./kept";
 
 /**
  * Between the video and its transcript, on a screen wide enough to share. Dragged, it gives one what it takes from
@@ -39,13 +40,12 @@ export function Divider({ under, hold, restore }: {
   const keep = useCallback((to: number | null) => {
     show(to);
     const now = measured();
-    if (to === null) localStorage.removeItem(KEPT[way]);
-    else localStorage.setItem(KEPT[way], now.toFixed(2));
+    keepText(KEPT[way], to === null ? null : now.toFixed(2));
     setShare(now);
   }, [show, measured, way]);
 
   useLayoutEffect(() => {
-    const kept = Number(localStorage.getItem(KEPT[way]));
+    const kept = Number(textOf(KEPT[way]));
     if (kept > 0 && kept < 100) show(kept);
     setShare(measured());
   }, [way, show, measured]);

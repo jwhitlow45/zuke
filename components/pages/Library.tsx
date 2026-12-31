@@ -11,7 +11,7 @@ import { api } from "../api";
 import { Back } from "../Back";
 import { TabStrip } from "../Choice";
 import { Decoration } from "../Decoration";
-import { parsed, useKept } from "../kept";
+import { keepText, parsed, useKept } from "../kept";
 import { Filling, Quiet, Soon } from "../Lively";
 import { Share, useShares } from "../shares";
 import { SaveTool } from "../SaveTool";
@@ -102,7 +102,7 @@ export function Shelves({ search, several }: { search: string; several: boolean 
   useLayoutEffect(() => {
     if (search || !shelves || shelves.some((s) => s.error)) return;
     const cards = shelves.flatMap((s) => list.current.get(s.id)?.parentElement?.offsetHeight ?? []);
-    localStorage.setItem(ROOM, JSON.stringify({ width: innerWidth, cards } satisfies Room));
+    keepText(ROOM, JSON.stringify({ width: innerWidth, cards } satisfies Room));
   }, [search, shelves]);
   const videos = (shelves ?? []).flatMap((s) => s.items.filter((i) => i.kind === "video").map((i) => nameOf(s.id, i)));
   const shares = useShares(videos, search ? [] : videos);
