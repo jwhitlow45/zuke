@@ -195,8 +195,8 @@ export function unlockOnFirstTap() {
   }, { capture: true, once: true });
 }
 
-/** What comes after a sound: its address, and whether it has a player of its own. It starts at its beginning. */
-export type NextSound = { source: string; leaves: boolean };
+/** What comes after a sound: its address, or null where there is none to be had, and whether it has a player of its own. It starts at its beginning. */
+export type NextSound = { source: string | null; leaves: boolean };
 
 type Options = {
   /** The address of the stream from this second on, or null while there is none. */
@@ -259,18 +259,31 @@ export function useLockedSound(screen: Screen, options: Options) {
       // The stream names the second to start at, but Safari starts at the beginning of the piece that has it.
       el.addEventListener("loadedmetadata", () => { if (alone.current && Math.abs(el.currentTime - alone.current.at) > 0.3) el.currentTime = alone.current.at; }, { signal });
       el.addEventListener("timeupdate", () => {
-        if (!alone.current || !el.readyState) return;
+        // Without an address, what it has is still the one before.
+        if (!alone.current || !given || !el.readyState) return;
         alone.current.at = el.currentTime;
         // So that there is no gap before what comes next, in which a locked iPhone would not let it start.
         if (!el.paused && el.duration - el.currentTime < ENDING_S) hush(true);
       }, { signal });
       return el;
     };
-    const goOn = (el: HTMLAudioElement, next: NextSound) => {
-      endedAt.current = next.leaves ? alone.current!.at : null;
-      alone.current = next.leaves ? null : { at: 0 };
-      handedOver = next.leaves ? { at: 0 } : null;
-      give(el, next.source, 0, () => { if (!meant.current) start(el); });
+    const goOn = (el: HTMLAudioElement, { source, leaves }: NextSound) => {
+      endedAt.current = leaves ? alone.current!.at : null;
+      alone.current = leaves ? null : { at: 0 };
+      handedOver = leaves ? { at: 0 } : null;
+      if (source) return give(el, source, 0, () => { if (!meant.current) start(el); });
+      take();
+      if (!leaves) rest();
+    };
+    /** Stands still until somebody presses play, in silence. */
+    const rest = () => {
+      meant.current = true;
+      // In this order, because the lock screen is about the one that was touched last.
+      hush(true, note);
+      speaker!.pause();
+      latest.current.setPlaying(false);
+      clearTimeout(holding);
+      holding = setTimeout(() => hush(false), HELD_MS);
     };
     /** Goes on in silence until there is something to hear, for as long as nobody is back or has pressed pause. Only what was asked for last counts. */
     const until = async <T,>(ask: () => Promise<T | null>, then: (found: T) => void) => {
@@ -281,9 +294,8 @@ export function useLockedSound(screen: Screen, options: Options) {
       if (asked !== mine) return;
       waiting = false;
       note(found ? "sound there" : "no sound to be had");
-      if (found) return then(found);
-      hush(false);
-      latest.current.setPlaying(false);
+      if (found) then(found);
+      else rest();
     };
     /** Goes to another video while the phone is locked. */
     const skip = (to: () => Promise<NextSound | null>) => {
@@ -322,7 +334,7 @@ export function useLockedSound(screen: Screen, options: Options) {
     };
     const wait = () => {
       const mine = alone.current!;
-      void until(async () => ((await latest.current.coming!()) ? latest.current.source(mine.at) : null), put);
+      void until(async () => ((await (latest.current.coming?.() ?? true)) ? latest.current.source(mine.at) : null), put);
     };
     let waiting = false, asked = 0, holding: ReturnType<typeof setTimeout> | undefined;
     const begin = () => {
@@ -355,7 +367,8 @@ export function useLockedSound(screen: Screen, options: Options) {
         alone.current = handedOver;
         handedOver = null;
         if (isApple()) screen.front(false);
-        latest.current.setPlaying(!el.paused);
+        if (given) latest.current.setPlaying(!el.paused);
+        else rest();
       },
       /** The video says that it plays. False when it should not, and was stopped again. */
       started: () => {
@@ -370,12 +383,8 @@ export function useLockedSound(screen: Screen, options: Options) {
       play: () => { clearTimeout(holding); meant.current = false; if (!alone.current) begin(); else if (waiting) hush(true); else if (!given) wait(); else void speaker!.play().catch(() => {}); },
       pause: () => {
         meant.current = true;
-        if (!alone.current || waiting) return hush(false);
-        // In this order, because the lock screen is about the one that was touched last.
-        hush(true, note);
-        speaker!.pause();
-        clearTimeout(holding);
-        holding = setTimeout(() => { if (alone.current && meant.current) hush(false); }, HELD_MS);
+        if (!alone.current || waiting) hush(false);
+        else rest();
       },
       /** False while the page is open, where the player itself goes to another one. */
       skip: (to: () => Promise<NextSound | null>) => { if (alone.current) skip(to); return alone.current !== null; },
@@ -390,7 +399,7 @@ export function useLockedSound(screen: Screen, options: Options) {
       end: () => {
         const was = alone.current, el = speaker;
         if (!was || !el) return null;
-        const playing = waiting ? !meant.current : !el.paused && !el.ended, over = el.ended;
+        const playing = waiting ? !meant.current : !el.paused && !el.ended, over = el.ended && given !== "";
         alone.current = null;
         waiting = false;
         asked++;

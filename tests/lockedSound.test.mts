@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import { setMaxListeners } from "node:events";
+import { afterEach, beforeEach, mock, test } from "node:test";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+import type { NextSound, Screen } from "../components/useLockedSound";
+
+/** As much of a player as the sound needs. One that `starts` is heard as soon as it is asked to play. */
+class Player extends EventTarget {
+  static all: Player[] = [];
+  static starts = true;
+  src = ""; muted = false; paused = true; ended = false; currentTime = 0; duration = 600; readyState = 4; playbackRate = 1; defaultPlaybackRate = 1;
+  played: string[] = [];
+  constructor() { super(); setMaxListeners(0, this); Player.all.push(this); }
+  async play() {
+    this.played.push(this.src);
+    this.paused = false;
+    if (Player.starts) this.dispatchEvent(new Event("playing"));
+  }
+  pause() { if (this.paused) return; this.paused = true; this.dispatchEvent(new Event("pause")); }
+  load() {}
+  removeAttribute() { this.src = ""; }
+}
+
+const phone = (vendor: string, userAgent = "") => Object.defineProperty(globalThis, "navigator", { configurable: true, value: { vendor, userAgent, maxTouchPoints: 5 } });
+URL.createObjectURL = () => "blob:silence";
+Object.assign(globalThis, { Audio: Player, document: Object.assign(new EventTarget(), { visibilityState: "hidden" }) });
+const { useLockedSound } = await import("../components/useLockedSound");
+
+const screen: Screen = { leaves: () => true, heard: () => true, time: () => 300, rate: () => 1, over: () => false, stopped: () => true, stop() {}, front() {}, go() {}, onStop: () => () => {} };
+type Page = { video: string; ready: boolean; states: boolean[]; find?: () => void };
+/** What a component gets from the hook. `video` is the one on the page, and `find` has the server find its sound. */
+function soundOf(page: Page) {
+  let sound!: ReturnType<typeof useLockedSound>;
+  const Player = () => {
+    sound = useLockedSound(screen, {
+      source: (from) => (page.ready ? `${page.video}@${from}` : null),
+      coming: () => new Promise((r) => { page.find = () => { page.ready = true; r(true); }; }),
+      setPlaying: (playing) => { page.states.push(playing); }, resume() {},
+    });
+    return null;
+  };
+  renderToString(createElement(Player));
+  return (last = sound);
+}
+/** Locks the phone 300 seconds into video A. */
+function locked(ready = true) {
+  const page: Page = { video: "A", ready, states: [] }, sound = soundOf(page);
+  sound.begin();
+  // Both are made for the first one and stay for the others.
+  const isSilence = (p: Player) => p.src === "blob:silence" || p.played.includes("blob:silence");
+  return { page, sound, silence: Player.all.find(isSilence)!, speaker: Player.all.find((p) => !isSilence(p))! };
+}
+const soon = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
+/** What `Playing` answers once it knows whether the video has a sound. */
+const goes = (page: Page, to: string, source: string | null): NextSound => { page.video = to; page.ready = source !== null; return { source, leaves: false }; };
+
+let last: ReturnType<typeof useLockedSound> | undefined;
+beforeEach(() => { phone("Apple Computer, Inc."); Player.starts = true; for (const p of Player.all) p.played.length = 0; mock.timers.enable({ apis: ["setTimeout"] }); });
+afterEach(() => { last?.end(); mock.timers.reset(); });
+
+test("the next video is heard from its start, also when it was asked for twice", async () => {
+  const { page, sound, speaker } = locked();
+  assert.equal(speaker.src, "A@300");
+  let arrive!: (next: NextSound) => void;
+  const next = new Promise<NextSound>((r) => { arrive = r; });
+  sound.skip(() => next);
+  sound.skip(() => next);
+  assert.ok(speaker.paused);
+  arrive(goes(page, "B", "B@0"));
+  await soon();
+  assert.deepEqual(speaker.played, ["A@300", "B@0"]);
+  assert.equal(sound.time(), 0);
+});
+
+test("a next video without a sound does not play the one before it, and is asked for again by a press on play", async () => {
+  const { page, sound, speaker, silence } = locked();
+  sound.skip(async () => goes(page, "B", null));
+  await soon();
+  assert.equal(sound.time(), 0, "not where the one before it was");
+  assert.ok(speaker.paused);
+  assert.ok(!silence.paused, "or iOS would put the page to sleep before somebody can press play");
+  assert.equal(page.states.at(-1), false);
+  speaker.currentTime = 300;
+  speaker.dispatchEvent(new Event("timeupdate"));
+  assert.equal(sound.time(), 0, "what the player still says is about the one before");
+  sound.play();
+  assert.deepEqual(speaker.played, ["A@300"]);
+  page.find!();
+  await soon();
+  assert.deepEqual(speaker.played, ["A@300", "B@0"]);
+});
+
+test("a next video without a sound that has a player of its own waits there for a press on play", async () => {
+  const { sound, speaker, silence } = locked();
+  sound.skip(async () => ({ source: null, leaves: true }));
+  await soon();
+  assert.equal(sound.time(), 300, "the one before it is left where it was");
+  const other: Page = { video: "B", ready: true, states: [] }, next = soundOf(other);
+  next.adopt();
+  assert.equal(next.time(), 0);
+  assert.ok(!silence.paused);
+  assert.equal(other.states.at(-1), false);
+  next.play();
+  other.find!();
+  await soon();
+  assert.deepEqual(speaker.played, ["A@300", "B@0"]);
+});

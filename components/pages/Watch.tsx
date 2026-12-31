@@ -296,7 +296,8 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
     return () => clearTimeout(timer);
   }, [background, ready, playing, times, videoId, language]);
   const open = useWhere() !== "away";
-  useNowPlaying(open && (ready || (has.current && isPhone())), { title, artist: channel, picture: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`, playing }, { play: controls.play, pause: controls.pause, to: controls.go, clock: progress, rate: sound.rate, ...stepsWith(sound, inPlaylist) });
+  // Also for one without a sound that was gone to on the lock screen. Its buttons would be about the sound of the one before.
+  useNowPlaying(open && (ready || (has.current && isPhone()) || sound.element() !== null), { title, artist: channel, picture: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`, playing }, { play: controls.play, pause: controls.pause, to: controls.go, clock: progress, rate: sound.rate, ...stepsWith(sound, inPlaylist) });
 
   usePlayerKeys(useShown(), {
     toggle: () => { if (controls.wanted()) controls.pause(); else controls.play(); },
