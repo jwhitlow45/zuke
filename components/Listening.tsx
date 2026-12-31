@@ -25,7 +25,7 @@ export const turnWith = ({ turn }: Switch, sound: Sound, controls: VideoControls
   resizing(() => turn(to));
 };
 
-/** How often to look whether a sound that does not play is on its way, which nothing tells. */
+/** How often to look at a sound that does not play. Nothing tells when it is on its way, or that it is the one of the video before, at the speed of that one. */
 const LOOK_EVERY_MS = 250;
 
 /** In place of the picture and its buttons. */
@@ -37,12 +37,12 @@ export function ListenPlayer({ item, sound, controls, playing, position, length,
   const [rate, setRate] = useState(sound.rate);
   const [comes, setComes] = useState(false);
   useEffect(() => {
-    if (playing) return setComes(false);
-    const look = () => setComes(controls.wanted());
+    const look = () => { setComes(!playing && controls.wanted()); setRate(sound.rate()); };
     look();
+    if (playing) return;
     const timer = setInterval(look, LOOK_EVERY_MS);
     return () => clearInterval(timer);
-  }, [playing, controls]);
+  }, [playing, controls, sound]);
   const { dragged, skip, toShare, drags } = useSeeking(controls, position, total);
   const setSpeed = (to: number) => { sound.speed(to); setRate(to); };
   usePlayerKeys(useShown(), { toggle: () => toggle(controls), skip, to: toShare, mute: () => {}, speed: (by) => setSpeed(nextSpeed(rate, by)) });
