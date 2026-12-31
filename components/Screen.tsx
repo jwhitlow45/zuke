@@ -393,7 +393,6 @@ export function SubtitlesIcon({ on }: { on: boolean }) {
   );
 }
 
-/** For a player whose own buttons cannot have this one beside them. */
 export function FullScreenButton() {
   const screen = useScreen();
   if (!screen) return null;

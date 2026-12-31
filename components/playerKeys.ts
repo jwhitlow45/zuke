@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import type { Controls } from "./Reader";
 
 /** The keys of a video, the same for every player. They are the ones YouTube has, since those are what people know. */
 
@@ -18,6 +19,12 @@ export const nextSpeed = (rate: number, by: 1 | -1) => {
   const at = SPEEDS.indexOf(rate);
   return SPEEDS[Math.min(Math.max(0, (at < 0 ? SPEEDS.indexOf(1) : at) + by), SPEEDS.length - 1)]!;
 };
+
+/** The default rate too, or loading another part would go back to normal speed. */
+export const setSpeed = (el: HTMLMediaElement, to: number) => { el.defaultPlaybackRate = el.playbackRate = to; };
+
+/** Asked whether it is meant to play, since one that still loads does not play yet. */
+export const toggle = (of: Pick<Controls, "wanted" | "play" | "pause">) => { if (of.wanted()) of.pause(); else of.play(); };
 
 /** What answers a key by itself while it has the focus, and would answer twice. */
 const PRESSED_BY_SPACE = "button, a, summary, [role=button], [role=switch], [role=menuitemradio]";

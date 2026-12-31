@@ -5,13 +5,13 @@ import { clock } from "@/lib/format";
 import type { Chapter } from "@/lib/chapters";
 import { ChaptersMenu } from "./Chapters";
 import type { Switch } from "./kept";
-import type { Controls } from "./Reader";
+import type { VideoControls } from "./Reader";
 import { AirPlayButton, AutoplaySwitch, PlaybackMenu } from "./Playback";
 import { SubtitlesMenu } from "./PlayerMenu";
-import { nextSpeed, usePlayerKeys } from "./playerKeys";
-import { glyph, PlayButton, playGlyph, SeekBar, SkipButton, useDragged } from "./playerParts";
+import { nextSpeed, setSpeed, usePlayerKeys } from "./playerKeys";
+import { glyph, PlayButton, playGlyph, SeekBar, SkipButton, useSeeking } from "./playerParts";
 import type { ChosenQuality } from "./Quality";
-import { BigVideoButton, FullScreenIcon, HIDE_AFTER, onMouseMoved, useScreen } from "./Screen";
+import { BigVideoButton, FullScreenButton, HIDE_AFTER, onMouseMoved, useScreen } from "./Screen";
 import { useShown } from "./Stage";
 import { hasSystemWindow, toggleSystemWindow } from "./systemWindow";
 import { useTicking, type Ticking } from "./ticking";
@@ -35,8 +35,8 @@ function Time({ position, dragged, total }: { position: Ticking; dragged: number
   return <span className="player-time">{dragged === null ? at : clock(dragged)}<span style={{ opacity: 0.7 }}>{"\u00a0"}/{"\u00a0"}{clock(total)}</span></span>;
 }
 
-export function PlayerControls({ video, controls, playing, position, length, chapters, quality, autoplay, onSeek }: {
-  video: RefObject<HTMLVideoElement | null>; controls: Controls; playing: boolean;
+export function PlayerControls({ video, controls, playing, position, length, chapters, quality, autoplay }: {
+  video: RefObject<HTMLVideoElement | null>; controls: VideoControls; playing: boolean;
   /** Where it is, or will start, before it has loaded. */
   position: Ticking;
   /** From the server, until the video says. */
@@ -45,8 +45,6 @@ export function PlayerControls({ video, controls, playing, position, length, cha
   quality: ChosenQuality;
   /** Only in a playlist. */
   autoplay?: Switch;
-  /** Moves without starting or stopping it. */
-  onSeek: (to: number) => void;
 }) {
   const screen = useScreen(), full = Boolean(screen?.full);
   const [total, setTotal] = useState(length);
@@ -107,18 +105,16 @@ export function PlayerControls({ video, controls, playing, position, length, cha
   }, [video]);
 
   const toggle = useCallback(() => { if (video.current && !video.current.paused) controls.pause(); else controls.play(); }, [video, controls]);
-  const skip = useCallback((by: number) => { onSeek(Math.min(Math.max(0, position.now() + by), total || Infinity)); poke(); }, [onSeek, position, total, poke]);
-  // The default rate too, or loading another part of the video would go back to normal speed.
-  const setSpeed = useCallback((to: number) => { const el = video.current; if (el) { el.defaultPlaybackRate = to; el.playbackRate = to; } }, [video]);
+  const { dragged, seek, skip, toShare, drags } = useSeeking(controls, position, total, poke);
+  const changeSpeed = (to: number) => { if (video.current) setSpeed(video.current, to); poke(); };
   usePlayerKeys(useShown() && !screen?.lookingUp, {
     skip,
     toggle: () => { toggle(); poke(); },
-    to: (share) => { onSeek(share * total); poke(); },
+    to: toShare,
     mute: () => { if (video.current) video.current.muted = !video.current.muted; poke(); },
-    speed: (by) => { setSpeed(nextSpeed(video.current?.playbackRate ?? 1, by)); poke(); },
+    speed: (by) => changeSpeed(nextSpeed(video.current?.playbackRate ?? 1, by)),
   });
 
-  const { dragged, drags } = useDragged(onSeek, poke);
   const buffering = !paused && !playing;
   const visible = paused || awake || dragged !== null;
   // Subtitles move up out of the way of the buttons. A word opened from them
@@ -136,7 +132,7 @@ export function PlayerControls({ video, controls, playing, position, length, cha
     <>
       <SubtitlesMenu shown={visible} onOpen={onMenu} onChoose={poke} />
       <PlaybackMenu
-        rate={rate} quality={quality} autoplay={mouse ? autoplay : undefined} shown={visible} onOpen={onMenu} onSpeed={(to) => { setSpeed(to); poke(); }}
+        rate={rate} quality={quality} autoplay={mouse ? autoplay : undefined} shown={visible} onOpen={onMenu} onSpeed={changeSpeed}
         onAirPlay={mouse ? airPlay : undefined}
         onPictureInPicture={pip ? () => { if (video.current) toggleSystemWindow(video.current); } : undefined}
       />
@@ -183,12 +179,12 @@ export function PlayerControls({ video, controls, playing, position, length, cha
         <div className="player-row">
           {mouse && <Tool name={paused ? "Play" : "Pause"} keys="K" onClick={toggle}>{playGlyph(paused)}</Tool>}
           <Time position={position} dragged={dragged} total={total} />
-          {chapters.length > 0 && <ChaptersMenu chapters={chapters} position={position} dragged={dragged} shown={visible} onOpen={onMenu} onChoose={(start) => { onSeek(start); poke(); }} />}
+          {chapters.length > 0 && <ChaptersMenu chapters={chapters} position={position} dragged={dragged} shown={visible} onOpen={onMenu} onChoose={seek} />}
           <span style={{ flex: 1 }} />
           {mouse && settings}
           {mouse && <Tool name={muted ? "Sound on" : "Mute"} keys="M" onClick={() => { if (video.current) video.current.muted = !muted; }}>{glyph(muted ? SILENT : SOUND)}</Tool>}
           <BigVideoButton />
-          {screen && <Tool name={full ? "Leave full screen" : "Full screen"} keys="F" onClick={screen.toggle}><FullScreenIcon full={full} /></Tool>}
+          <FullScreenButton />
         </div>
         <SeekBar position={position} dragged={dragged} total={total} loaded={loaded} chapters={chapters} shown={visible} {...drags} />
       </div>

@@ -5,6 +5,7 @@ import { chapterAt, type Chapter } from "@/lib/chapters";
 import { clock } from "@/lib/format";
 import { PlayerMenu } from "./PlayerMenu";
 import { SPEEDS } from "./playerKeys";
+import type { VideoControls } from "./Reader";
 import { useTicking, type Ticking } from "./ticking";
 
 /** What a player has over the picture, in place of it while somebody only listens, or both. */
@@ -28,14 +29,21 @@ export const SpeedMenu = ({ rate, onChoose }: { rate: number; onChoose: (to: num
   <PlayerMenu name="Playback speed" says={`Speed: ${speedName(rate)}`} className="player-speed" value={rate} options={SPEEDS.map((value) => ({ value, name: speedName(value), face: speedName(value) }))} onChoose={onChoose}>{speedName(rate)}</PlayerMenu>
 );
 
-/** For the bar to be dragged without the video following each step. `dragged` is where the finger is, and null while there is none. */
-export function useDragged(onSeek: (to: number) => void, touched?: () => void) {
+/**
+ * Every way to move a video by hand: to a place, by some seconds, to a share of
+ * all of it, and with the bar, which the video does not follow while it is
+ * dragged. `dragged` is where the finger is, and null while there is none.
+ */
+export function useSeeking({ go }: VideoControls, position: Ticking, total: number, touched?: () => void) {
   const [dragged, setDragged] = useState<number | null>(null);
   const at = useRef<number | null>(null);
+  const seek = (to: number) => { go(to); touched?.(); };
   const move = (to: number | null) => { if ((at.current === null) !== (to === null)) touched?.(); at.current = to; setDragged(to); };
   return {
-    dragged,
-    drags: { onDrag: move, onDrop: () => { if (at.current !== null) onSeek(at.current); move(null); }, onStep: (to: number) => { onSeek(to); touched?.(); } },
+    dragged, seek,
+    skip: (by: number) => seek(Math.min(Math.max(0, position.now() + by), total || Infinity)),
+    toShare: (share: number) => seek(share * total),
+    drags: { onDrag: move, onDrop: () => { if (at.current !== null) go(at.current); move(null); }, onStep: seek },
   };
 }
 
@@ -48,7 +56,7 @@ export function useDragged(onSeek: (to: number) => void, touched?: () => void) {
  */
 export function SeekBar({ position, dragged, total, loaded, chapters, shown = true, onDrag, onDrop, onStep }: {
   position: Ticking; dragged: number | null; total: number; loaded: number; chapters: Chapter[]; shown?: boolean;
-} & ReturnType<typeof useDragged>["drags"]) {
+} & ReturnType<typeof useSeeking>["drags"]) {
   const at = useTicking(position, (now) => (shown ? now : Math.floor(now)));
   /** Where a mouse rests on it. */
   const [over, setOver] = useState<number | null>(null);

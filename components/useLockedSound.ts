@@ -2,6 +2,7 @@
 
 import type Hls from "hls.js/light";
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
+import { setSpeed } from "./playerKeys";
 import { endAtLastPiece } from "./streamEnd";
 import { inSystemWindow, toggleSystemWindow } from "./systemWindow";
 
@@ -69,8 +70,6 @@ export type Screen = {
 };
 
 const hidden = () => document.visibilityState === "hidden";
-/** The default rate too, or loading another part would go back to normal speed. */
-const setSpeed = (el: HTMLMediaElement, to: number) => { el.defaultPlaybackRate = el.playbackRate = to; };
 
 /** In a window of its own a video goes on by itself, and a second sound would double it. */
 export const screenOf = (video: RefObject<HTMLVideoElement | null>): Screen => ({

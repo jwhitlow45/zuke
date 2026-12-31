@@ -18,7 +18,7 @@ import { Filling, Quiet } from "./Lively";
 import { nearestWord, pieces, read, useHeldPlace, useInView, useLookup, useParts, useSheetFrame, Words, type Picked, type PickInLine, type Source } from "./Lookup";
 import { Divider } from "./Divider";
 import { useOwnKeys } from "./ownKeys";
-import { typing } from "./playerKeys";
+import { toggle, typing } from "./playerKeys";
 import { SideTools } from "./SideTools";
 import { ScreenContext, onItsSide, useFullScreen, type Listen, type ScreenState } from "./Screen";
 import { SaveSheet, useKeeping, type Keep } from "./SaveTool";
@@ -181,6 +181,8 @@ export type Controls = {
   /** Where the video is this moment, when the player can say. */
   time?(): number | null;
 };
+/** Of one that its own buttons can also move without starting or stopping it. */
+export type VideoControls = Controls & { go(seconds: number): void };
 
 export function Reader({ video, words: wordsOf, overlay, listening, drawOver: coverable = true, about, steps, listen = null, options, onOptionsClose, lines, missing, note, automatic = false, language, position, playing, controls, jumps = true, cite, heard, corner, keep, onReading }: {
   /** Left out for a song, which plays in an app of its own. */
@@ -498,7 +500,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
                 {drawOver && <Link href={corner.href} prefetch={false} className="corner-picture" aria-hidden tabIndex={-1} />}
                 <div className="corner-row">
                   <Link href={corner.href} prefetch={false} className="corner-title">{corner.title}</Link>
-                  <Tool name={playing ? "Pause" : "Play"} icon={playing ? ICON.pause : ICON.play} size={22} onClick={() => { if (controls.wanted()) controls.pause(); else controls.play(); }} />
+                  <Tool name={playing ? "Pause" : "Play"} icon={playing ? ICON.pause : ICON.play} size={22} onClick={() => toggle(controls)} />
                   <Tool name="Close" icon={ICON.cross} onClick={closeCorner} />
                 </div>
               </>

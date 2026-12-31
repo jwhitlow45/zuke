@@ -15,7 +15,7 @@ import { ListenPlayer, turnWith } from "../Listening";
 import { LyricsOptions } from "../LyricsOptions";
 import { MissingLyrics, type Changed } from "../PasteLyrics";
 import { Reader } from "../Reader";
-import { nextSpeed, usePlayerKeys } from "../playerKeys";
+import { nextSpeed, toggle, usePlayerKeys } from "../playerKeys";
 import { useListening, useShown, useTurn, useWhere } from "../Stage";
 import { useShift } from "../Timing";
 import { useTicking } from "../ticking";
@@ -307,7 +307,7 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
   useNowPlaying(open && (ready || (has.current && isPhone()) || sound.element() !== null), { title, artist: channel, picture: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`, playing }, { play: controls.play, pause: controls.pause, to: controls.go, clock: progress, rate: sound.rate, ...stepsWith(sound, inPlaylist) });
 
   usePlayerKeys(useShown() && !listening.on, {
-    toggle: () => { if (controls.wanted()) controls.pause(); else controls.play(); },
+    toggle: () => toggle(controls),
     skip: (by) => controls.go(Math.max(0, place() + by)),
     to: (share) => controls.go(share * (player.current?.getDuration?.() || video.seconds)),
     mute: () => { if (player.current?.isMuted?.()) player.current.unMute?.(); else player.current?.mute?.(); },
@@ -425,7 +425,7 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
     <Reader
       video={<div className="screen-video" ref={holder} />}
       drawOver={false}
-      listening={listening.on && <ListenPlayer item={item} sound={sound} controls={controls} playing={playing} position={position} length={length} onSeek={controls.go} />}
+      listening={listening.on && <ListenPlayer item={item} sound={sound} controls={controls} playing={playing} position={position} length={length} />}
       about={
         <AboutVideo
           title={title} back={<Back href={inPlaylist?.back ?? "/watch"} />} by={<span className="one-line">{channel}</span>}

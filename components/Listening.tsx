@@ -4,9 +4,9 @@ import { useEffect, useState } from "react";
 import type { Chapter } from "@/lib/chapters";
 import { clock } from "@/lib/format";
 import { Shot } from "./Pictures";
-import { nextSpeed, usePlayerKeys } from "./playerKeys";
-import { PlayButton, SeekBar, SkipButton, SpeedMenu, useDragged } from "./playerParts";
-import type { Controls } from "./Reader";
+import { nextSpeed, toggle, usePlayerKeys } from "./playerKeys";
+import { PlayButton, SeekBar, SkipButton, SpeedMenu, useSeeking } from "./playerParts";
+import type { VideoControls } from "./Reader";
 import { useShown, type Listening } from "./Stage";
 import { useTicking, type Ticking } from "./ticking";
 import type { useLockedSound } from "./useLockedSound";
@@ -17,7 +17,7 @@ import { resizing } from "./videoViews";
 type Sound = ReturnType<typeof useLockedSound>;
 
 /** What the button for it does. All in the tap, the only time iOS starts a player that has not been heard yet. */
-export const turnWith = ({ turn }: Listening, sound: Sound, controls: Controls) => (to: boolean) => {
+export const turnWith = ({ turn }: Listening, sound: Sound, controls: VideoControls) => (to: boolean) => {
   const plays = controls.wanted();
   sound.listen(to);
   if (plays) controls.play();
@@ -28,11 +28,9 @@ export const turnWith = ({ turn }: Listening, sound: Sound, controls: Controls) 
 const LOOK_EVERY_MS = 250;
 
 /** In place of the picture and its buttons. */
-export function ListenPlayer({ item, sound, controls, playing, position, length, chapters = [], onSeek }: {
-  item: string; sound: Sound; controls: Controls; playing: boolean; position: Ticking; length: () => number;
+export function ListenPlayer({ item, sound, controls, playing, position, length, chapters = [] }: {
+  item: string; sound: Sound; controls: VideoControls; playing: boolean; position: Ticking; length: () => number;
   chapters?: Chapter[];
-  /** Moves without starting or stopping it. */
-  onSeek: (to: number) => void;
 }) {
   const at = useTicking(position, clock), total = useTicking(position, length);
   const [rate, setRate] = useState(sound.rate);
@@ -44,18 +42,16 @@ export function ListenPlayer({ item, sound, controls, playing, position, length,
     const timer = setInterval(look, LOOK_EVERY_MS);
     return () => clearInterval(timer);
   }, [playing, controls]);
-  const toggle = () => { if (controls.wanted()) controls.pause(); else controls.play(); };
-  const skip = (by: number) => onSeek(Math.min(Math.max(0, position.now() + by), total || Infinity));
+  const { dragged, skip, toShare, drags } = useSeeking(controls, position, total);
   const setSpeed = (to: number) => { sound.speed(to); setRate(to); };
-  usePlayerKeys(useShown(), { toggle, skip, to: (share) => onSeek(share * total), mute: () => {}, speed: (by) => setSpeed(nextSpeed(rate, by)) });
-  const { dragged, drags } = useDragged(onSeek);
+  usePlayerKeys(useShown(), { toggle: () => toggle(controls), skip, to: toShare, mute: () => {}, speed: (by) => setSpeed(nextSpeed(rate, by)) });
   return (
     <div className="listen">
       <span className="listen-picture"><Shot of={item} /></span>
       <div className="listen-buttons">
         <SkipButton way={-1} skip={skip} />
         <span>
-          <PlayButton paused={!playing && !comes} onClick={toggle} />
+          <PlayButton paused={!playing && !comes} onClick={() => toggle(controls)} />
           {comes && <span className="player-waiting" role="status" aria-label="Loading" />}
         </span>
         <SkipButton way={1} skip={skip} />

@@ -374,10 +374,10 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
         <PlayerControls
           video={video} controls={controls} playing={playing} position={position} length={item.seconds ?? 0} chapters={chapters}
           quality={{ ...chosenQuality, pick: (to) => { if (to !== quality) startOver(); chosenQuality.pick(to); } }}
-          autoplay={inPlaylist?.autoplay} onSeek={controls.go}
+          autoplay={inPlaylist?.autoplay}
         />
       }
-      listening={listening.on && <ListenPlayer item={name} sound={sound} controls={controls} playing={playing} position={position} length={length} chapters={chapters} onSeek={controls.go} />}
+      listening={listening.on && <ListenPlayer item={name} sound={sound} controls={controls} playing={playing} position={position} length={length} chapters={chapters} />}
       about={
         <AboutVideo
           title={item.title} name={fullTitle} back={<Back href={inPlaylist?.back ?? (item.show ? addressOf(showItem(connection, item.show))! : "/watch")} />}
