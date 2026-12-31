@@ -14,7 +14,7 @@ import { BookPages, type PagesHandle } from "../BookPages";
 import { BookText, type TextHandle, type Where } from "../BookText";
 import { BottomSheet } from "../BottomSheet";
 import { ICON } from "../Icon";
-import { nearestWord, read, useHeldPlace, useInView, useLookup, useParts, useSheetFrame, Words } from "../Lookup";
+import { nearestWord, read, useHeldPlace, useInView, useLookup, useMarker, useParts, useSheetFrame, Words } from "../Lookup";
 import { putAway } from "../places";
 import { Action, Tool } from "../Tools";
 import { LettersIcon, TranscriptOptions, useFurigana, useTextSize } from "../TranscriptOptions";
@@ -68,7 +68,8 @@ export function Book({ book, first, asked, languages }: { book: OpenBook; first:
   // The server draws this too, where there is no address and nothing to save.
   const cite = useCallback((_: BookLine, number: number) => ({ title: book.title, url: `${globalThis.location?.origin ?? ""}/read?b=${book.id}&ch=${chapter.number}&p=${number}`, image_url: null }), [book, chapter]);
   const sentenceIn = useCallback((text: string, from: number, to: number) => (manga ? text : sentenceAround(text, from, to, language).text), [manga, language]);
-  const { canLookUp, picked, pick, close, matched, looking, word, error, marker, segmenter, saveFromList, isSaved, marks } = useLookup({ lines, language, cite, sentenceIn, rubies, words: vocabulary.words, address, frame });
+  const { canLookUp, picked, pick, close, matched, looking, word, error, segmenter, saveFromList, isSaved, saved, marks } = useLookup({ lines, language, cite, sentenceIn, rubies, frame });
+  const marker = useMarker({ lines, language, words: vocabulary.words, at: address }, saved);
 
   const chapters = useRef(new Map([[first.number, Promise.resolve(first)]]));
   const load = useCallback((number: number) => {

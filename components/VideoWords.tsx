@@ -6,6 +6,7 @@ import type { Line } from "@/lib/transcripts";
 import type { VocabularyWord } from "@/lib/vocabulary";
 import { api } from "./api";
 import { Icon, ICON } from "./Icon";
+import { askAboutText, type TextAt } from "./textWords";
 import { Tool } from "./Tools";
 import { Notice, Readings } from "./ui";
 import { More } from "./Unfold";
@@ -23,26 +24,26 @@ const ASK_AGAIN = 8000;
 /** Told about each word somebody ticks, since a video and a book can be open at the same time and share words. */
 const lists = new Set<(id: number, known: boolean) => void>();
 
-/** `video` is how the server finds it, as the address of its transcript has it. */
-export function useVocabulary(video: string | undefined, lines: Pick<Line, "text">[] | null | undefined, comesLater = false) {
+/** `at` is left out for a text whose words the server does not count. */
+export function useVocabulary(at: TextAt | undefined, lines: Pick<Line, "text">[] | null | undefined, comesLater = false) {
   const [listed, setListed] = useState<{ of: string; words: VocabularyWord[] | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Another file has other words. The same lines at other times have not.
-  const text = useMemo(() => (video && lines?.length ? [video, ...lines.map((l) => l.text)].join("\n") : null), [video, lines]);
+  const text = useMemo(() => (at !== undefined && lines?.length ? [at, ...lines.map((l) => l.text)].join("\n") : null), [at, lines]);
   // Never those of the text before, whose places mean nothing in this one.
   const words = listed && listed.of === text ? listed.words : null;
   useEffect(() => {
     if (!text) return;
     let gone = false, again: ReturnType<typeof setTimeout> | undefined;
     // The video plays and its lines can be read without this, so nothing is said when it fails.
-    const ask = () => void api<{ words: VocabularyWord[] | null }>(`vocabulary?${video}`).then((r) => {
+    const ask = () => void askAboutText<{ words: VocabularyWord[] | null }>("vocabulary", at!, lines!).then((r) => {
       if (gone) return;
       setListed({ of: text, words: r.words });
       if (!r.words && comesLater) again = setTimeout(ask, ASK_AGAIN);
     }, () => {});
     ask();
     return () => { gone = true; clearTimeout(again); };
-  }, [video, text, comesLater]);
+  }, [at, text, comesLater]);
 
   useEffect(() => {
     const change = (id: number, known: boolean) => setListed((all) => all && { ...all, words: all.words && all.words.map((w) => (w.id === id ? { ...w, known } : w)) });

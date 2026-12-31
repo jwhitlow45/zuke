@@ -13,6 +13,7 @@ import { AboutVideo } from "../AboutVideo";
 import { api, beacon, type ApiError } from "../api";
 import { Back } from "../Back";
 import { ListenPlayer, turnWith } from "../Listening";
+import { copyOf } from "../PictureText";
 import { placeIn } from "../places";
 import { AutoplayRow } from "../Playback";
 import { PlayerControls } from "../PlayerControls";
@@ -101,6 +102,8 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
   const jump = useRef<(to: number) => void>(() => {});
   const match = useRef<((line: number) => void) | null>(null);
   const start = useRef(() => {});
+  /** Closes the picture whose text is read. */
+  const moved = useRef(() => {});
   /** The sound broke off while somebody only listens. */
   const brokeOff = useRef(() => {});
   const setHeard = useRef<(playing: boolean) => void>(() => {});
@@ -115,6 +118,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
   const [recover] = useState(() => recovery());
   const controls = useMemo(() => {
     const play = () => {
+      moved.current();
       recover.here();
       const alone = sound.takes();
       if (alone && (loaded.current || sound.element())) return sound.play();
@@ -127,6 +131,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     start.current = play;
     /** Moves without starting or stopping it. */
     const go = (to: number) => {
+      moved.current();
       jump.current(to);
       if (sound.element()) sound.seek(to);
       else if (video.current && loaded.current) video.current.currentTime = to;
@@ -359,7 +364,14 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
   }, [connection, item.id, language]);
 
   const fullTitle = item.series ? `${item.series} ${item.title}` : item.title;
-  const cite = useCallback((line: Line) => ({ title: fullTitle, url: `${location.origin}${addressOf(name)}&t=${Math.floor(line.start)}`, image_url: null }), [name, fullTitle]);
+  const citeAt = useCallback((seconds: number) => ({ title: fullTitle, url: `${location.origin}${addressOf(name)}&t=${Math.floor(seconds)}`, image_url: null }), [name, fullTitle]);
+  const cite = useCallback((line: Line) => citeAt(line.start), [citeAt]);
+  const take = () => {
+    const el = video.current;
+    if (el.readyState < el.HAVE_CURRENT_DATA || !el.videoWidth) return null;
+    controls.pause();
+    return copyOf(el, el.videoWidth, el.videoHeight);
+  };
   const heard = useMemo(() => ({ connection, item: item.id, audio: track.id }), [connection, item.id, track.id]);
   const episode = (to: LibraryItem | null) => to && { title: to.title, go: addressOf(mediaItem(connection, to.id))! };
   const begun = useTicking(seconds, (now) => now > 0);
@@ -393,6 +405,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       steps={inPlaylist?.steps ?? <Steps previous={episode(viewing.previous)} next={episode(viewing.next)} />} listen={isPhone() ? { on: listening.on, ready: true, turn: turnWith(listening, sound, controls) } : null}
       lines={transcript === undefined ? undefined : lines}
       missing={(open) => <>{transcriptError ?? `This has no ${languageName(language)} subtitles.`} <button type="button" className="link" onClick={open}>Add{"\u00a0"}some</button></>}
+      pictures={language === "ja" && !listening.on ? { of: `${name}/${track.id}`, take, cite: citeAt, moved } : undefined}
       words={language === "ja" ? `c=${connection}&id=${item.id}` : undefined}
       options={<>
         {listening.on && inPlaylist && <AutoplayRow {...inPlaylist.autoplay} first={!lines} />}

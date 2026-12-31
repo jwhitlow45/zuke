@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { clock } from "@/lib/format";
 import type { Chapter } from "@/lib/chapters";
 import { ChaptersMenu } from "./Chapters";
-import { Icon } from "./Icon";
+import { Icon, ICON } from "./Icon";
 import type { Switch } from "./kept";
 import type { VideoControls } from "./Reader";
 import { AirPlayButton, AutoplaySwitch, PlaybackMenu } from "./Playback";
@@ -48,6 +48,8 @@ export function PlayerControls({ video, controls, playing, position, length, cha
   const [total, setTotal] = useState(length);
   const [loaded, setLoaded] = useState(0);
   const [paused, setPaused] = useState(true);
+  /** Whether there is a picture to read, which there is not yet while it loads or jumps. */
+  const [drawn, setDrawn] = useState(false);
   const [muted, setMuted] = useState(false);
   const [rate, setRate] = useState(1);
   const [airplay, setAirplay] = useState(false);
@@ -86,13 +88,14 @@ export function PlayerControls({ video, controls, playing, position, length, cha
     setPip(hasSystemWindow(el));
     const sync = () => {
       setPaused(el.paused);
+      setDrawn(el.readyState >= el.HAVE_CURRENT_DATA);
       setMuted(el.muted);
       setRate(el.playbackRate);
       if (Number.isFinite(el.duration) && el.duration > 0) setTotal(el.duration);
       setLoaded(el.buffered.length ? el.buffered.end(el.buffered.length - 1) : 0);
     };
     const target = (e: Event) => setAirplay((e as Event & { availability?: string }).availability === "available");
-    const events = ["play", "pause", "ended", "emptied", "volumechange", "ratechange", "durationchange", "progress", "loadedmetadata"];
+    const events = ["play", "pause", "ended", "emptied", "volumechange", "ratechange", "durationchange", "progress", "loadedmetadata", "loadeddata", "seeking", "seeked", "waiting"];
     for (const name of events) el.addEventListener(name, sync);
     el.addEventListener("webkitplaybacktargetavailabilitychanged", target);
     sync();
@@ -126,6 +129,7 @@ export function PlayerControls({ video, controls, playing, position, length, cha
   const pressable = visible && !away && dragged === null && (!mouse || paused);
 
   const airPlay = airplay ? () => (video.current as AppleVideo | null)?.webkitShowPlaybackTargetPicker?.() : undefined;
+  const reads = screen?.picture && <Tool name="Read text in the picture" keys="R" icon={ICON.readPicture} size={22} className="reads-picture" disabled={!drawn} onClick={screen.picture.read} />;
   const settings = (
     <>
       <SubtitlesMenu shown={visible} onOpen={onMenu} onChoose={poke} />
@@ -168,6 +172,7 @@ export function PlayerControls({ video, controls, playing, position, length, cha
       {/* On a small picture one row has no room for all of them, and these are pressed less than those at the bottom, near the thumb. */}
       {!mouse && (
         <div className="player-row player-top">
+          {reads}
           {autoplay && <AutoplaySwitch on={autoplay.on} turn={(to) => { autoplay.turn(to); poke(); }} />}
           {airPlay && <AirPlayButton onClick={airPlay} />}
           {settings}
@@ -179,6 +184,7 @@ export function PlayerControls({ video, controls, playing, position, length, cha
           <Time position={position} dragged={dragged} total={total} />
           {chapters.length > 0 && <ChaptersMenu chapters={chapters} position={position} dragged={dragged} shown={visible} onOpen={onMenu} onChoose={seek} />}
           <span style={{ flex: 1 }} />
+          {mouse && reads}
           {mouse && settings}
           {mouse && <Tool name={muted ? "Sound on" : "Mute"} keys="M" onClick={() => { if (video.current) video.current.muted = !muted; }}><Icon d={muted ? SILENT : SOUND} size={22} /></Tool>}
           <BigVideoButton />

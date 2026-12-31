@@ -1128,8 +1128,8 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
 [data-rooted] { overflow: hidden; }
 /* On its way between the page and the whole screen. What is drawn on the video waits until it is there. */
 .screen[data-moving] { z-index: 60; border-radius: 0; will-change: transform; }
-.screen[data-moving] > :not(.screen-video) { visibility: hidden; }
-.screen[data-moving="turn"], .screen[data-moving="turn"] > .screen-video { background: none; }
+.screen[data-moving] > :not(.screen-video, .screen-picture) { visibility: hidden; }
+.screen[data-moving="turn"], .screen[data-moving="turn"] > :is(.screen-video, .screen-picture) { background: none; }
 /* The page behind is cut to the screen as well. Taller, it would scroll out from under a swipe meant for the video. */
 html:has(.screen[data-full="window"]:not([data-turns]), .screen[data-moving]) { overflow: hidden; }
 html:has(.screen[data-full="window"]:not([data-turns])) body { height: 100dvh; overflow: hidden; }
@@ -1221,7 +1221,7 @@ html:has(.screen[data-full="window"]:not([data-moving], [data-turns])), html:has
  */
 .stage[data-corner] { position: fixed; inset: auto 0 0 auto; z-index: 9; width: 0; min-height: 0; padding: 0; }
 .stage[data-corner] :is(.watch, .watch-main, .screen-place) { display: contents; }
-.stage[data-corner] :is(.about, .sheet, .divider, .word-popup, .watch > section), .screen[data-corner] > .player { display: none; }
+.stage[data-corner] :is(.about, .sheet, .divider, .word-popup, .watch > section), .screen[data-corner] > :is(.player, .screen-picture) { display: none; }
 .screen[data-corner] {
   position: fixed; inset: auto 8px calc(var(--bar-top) + 2px); display: grid; grid-template-columns: 144px minmax(0, 1fr); align-items: center;
   border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); box-shadow: 0 6px 24px rgb(0 0 0 / .22);
@@ -1298,6 +1298,7 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 .player-choices > button { display: grid; flex: 1 0 auto; place-items: center; min-width: 42px; height: 38px; padding: 0 5px; border: 0; border-radius: 10px; background: none; color: inherit; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .player-choices > button[aria-checked="true"] { background: var(--accent); color: var(--on-accent); }
 .player:has(.player-menu) .player-middle { visibility: hidden; }
+.player-top > .reads-picture { margin-right: auto; }
 .player-top .player-menu { inset: calc(var(--top) + 2px) calc(8px + var(--inset-r)) auto auto; transform-origin: 80% 0; }
 .player-top .player-panel { max-height: calc(100cqh - var(--top) - 10px); }
 /* Stays usable after the buttons it was opened from are gone. */
@@ -1378,6 +1379,25 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 .subtitle-back > .subtitle-rows { background: #000; color: #000; pointer-events: none; }
 .subtitle-back .whole { white-space: nowrap; }
 .subtitle [data-saved] { padding: .3em 0; background: linear-gradient(transparent 62%, rgb(232 162 0 / .62) 62%, rgb(232 162 0 / .62) 80%, transparent 80%); }
+/*
+ * A picture whose text is read. The player stays built behind it, out of reach of a tap and of the focus. All of it but its
+ * text is dimmed, and the outlines are drawn in the shape of the picture, which can leave black beside it. See PictureText.tsx.
+ */
+.screen[data-picture] > :is(.player, .screen-tools), .screen[data-side][data-picture] > .screen-video { visibility: hidden; }
+.screen-picture { position: absolute; inset: 0; z-index: 2; border-radius: inherit; overflow: clip; background: #000; color: #fff; }
+.screen-picture > :is(div, svg), .screen-picture canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.screen-picture canvas { object-fit: contain; }
+.screen-picture > svg { overflow: visible; pointer-events: none; fill: none; stroke-width: 1.5px; stroke-linejoin: round; animation: appear .2s ease-out; }
+.screen-picture path { vector-effect: non-scaling-stroke; }
+.picture-dim { fill: rgb(0 0 0 / .45); }
+.picture-row { stroke: rgb(255 255 255 / .85); }
+.picture-word { fill: color-mix(in srgb, var(--takuan) 34%, transparent); stroke: var(--takuan); stroke-width: 2px; }
+.screen-picture g { outline: none; }
+.screen-picture g:focus-visible > .picture-row { stroke: var(--accent); stroke-width: 4px; }
+.picture-tools { position: absolute; top: calc(4px + var(--inset-t)); right: calc(6px + var(--inset-r)); display: flex; gap: 6px; }
+.picture-tools .round { background: rgb(0 0 0 / .55); color: #fff; }
+.picture-says { position: absolute; inset: auto 12px calc(14px + var(--inset-b)); width: fit-content; max-width: calc(100% - 24px); margin-inline: auto; padding: 8px 14px; border-radius: 14px; background: rgb(28 26 32 / .94); font-size: 15px; text-align: center; }
+.picture-says > .link { color: inherit; }
 .screen-dismiss { position: absolute; inset: 0; z-index: 2; }
 /* Behind another site's player, which starts again when it is tapped, and that closes the word too. */
 .screen:not([data-over]) > .screen-dismiss { z-index: -1; }
@@ -1394,6 +1414,10 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 }
 /* Under the line instead, where there is room there, as under subtitles held upright. */
 .screen-lookup[data-below] { top: calc(var(--under) + 10px); bottom: auto; max-height: calc(100% - var(--under) - 22px - var(--inset-b)); transform-origin: 50% 0; }
+/* Beside a column of text in a picture, as high as its word unless that leaves too little room under it. */
+.screen-lookup[data-beside] { --from: max(12px + var(--inset-t), min(var(--under), 100% - 280px)); top: var(--from); bottom: auto; max-height: calc(100% - var(--from) - 12px - var(--inset-b)); }
+.screen-lookup[data-beside="right"] { --w: min(400px, 100% - var(--x) - 22px - var(--inset-r)); left: calc(var(--x) + 10px); transform-origin: 0 30%; }
+.screen-lookup[data-beside="left"] { --w: min(400px, var(--x) - 22px - var(--inset-l)); left: auto; right: calc(100% - var(--x) + 10px); transform-origin: 100% 30%; }
 .screen-lookup-close { position: absolute; top: 6px; right: 6px; z-index: 1; width: 40px; height: 40px; background: var(--sunken); color: var(--text); }
 /* A tap beside the card closes it. The button is still there for a keyboard and a screen reader. */
 .screen-lookup-close:not(:focus-visible) { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -1500,7 +1524,11 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
   .screen[data-full="window"][data-turns] .screen-video { width: 100%; height: auto; aspect-ratio: 16 / 9; }
   .screen[data-full="window"][data-turns] > :is(.subtitles, .screen-tools, .screen-dismiss, .screen-lookup) { display: none; }
 }
+.lines { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .transcript { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+/* What was read in a picture goes over the transcript, which keeps its size and its place behind it. */
+.lines[data-picture] > :not(.lines-over) { visibility: hidden; }
+.lines-over { position: absolute; inset: 0; display: flex; flex-direction: column; }
 .transcript-head { display: flex; align-items: center; gap: 10px; padding-left: 8px; margin-bottom: 6px; }
 .transcript-title { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; min-width: 0; }
 /* Under the lines, all of them share what a small phone has. The number between the arrows goes before they get too small for a finger. */
@@ -2162,7 +2190,7 @@ button.place-row { cursor: pointer; border-radius: 6px; }
 @keyframes burst { from { transform: translate(-50%, -50%) scale(.2); } 55% { opacity: 1; } to { transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y) + 16px)) scale(.4); opacity: 0; } }
 
 .filling { display: grid; justify-items: center; gap: 12px; padding: 20px 12px; text-align: center; }
-:is(.transcript-head + .filling, .filling:has(+ .video-buttons)) { margin: auto; }
+:is(.transcript-head + .lines, .lines:has(+ .video-buttons), .lines-over) > .filling { margin: auto; }
 .filling-drawing { overflow: visible; transform-origin: 50% 100%; animation: swell 2.3s infinite; }
 .filling-liquid { animation: fill-up 2.3s infinite; }
 .filling-waves { animation: waves .9s linear infinite; }

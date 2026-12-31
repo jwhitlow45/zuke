@@ -57,6 +57,8 @@ export const ICON = {
   grip: "M5 9h14M5 15h14",
   /** The same screen with lines of text as the player's subtitles button, so the two read as related. */
   subtitles: "M6 5h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3zM7 12h3M13 12h4M7 15.5h6M15.5 15.5H17",
+  /** A frame around a letter, for reading the text in a picture. */
+  readPicture: "M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5M8.5 8.7h7M12 8.7v7",
   /** A marker over a line, for whether a saved word is highlighted. Struck through while it is not. */
   marker: "M9 11l7.5-7.5a1.8 1.8 0 0 1 2.5 0l1.5 1.5a1.8 1.8 0 0 1 0 2.5L13 15M9 11l4 4M9 11l-1.5 3.5 2 2L13 15M4 21h16",
   markerOff: "M9 11l7.5-7.5a1.8 1.8 0 0 1 2.5 0l1.5 1.5a1.8 1.8 0 0 1 0 2.5L13 15M9 11l4 4M9 11l-1.5 3.5 2 2L13 15M4 21h16M3 4l17 14",

@@ -1,15 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import type { Lookup, LookupResult, Name } from "@/lib/dictionary";
 import type { Ruby } from "@/lib/ruby";
 import { markerFor, markerIn, sameWord, splitWords, videoOf, writtenInKana, type KnownWord, type Marker, type Part, type Placed } from "@/lib/known";
 import { hasDictionary } from "@/lib/languages";
 import { cut, firstOf, lastOf, matchedRange } from "@/lib/matched";
+import { withBreaks } from "@/lib/pictureText";
 import { cardMeaning } from "@/lib/senses";
 import type { VocabularyWord } from "@/lib/vocabulary";
 import { api, type ApiError } from "./api";
 import { calm } from "./calm";
+import { askAboutText, SENT_ALONG, type TextAt } from "./textWords";
 import { Notice } from "./ui";
 import { DeckPicker, Definition, useKnownWords, useWordDecks } from "./WordCard";
 
@@ -25,24 +27,29 @@ function joined(parts: Part[], rubies: Ruby[] | undefined): Part[] {
   }, []);
 }
 
+/** Where the rows of a line end. A stretch with one reading over it stays whole, and its row ends after it. */
+export type RowEnds = ReadonlySet<number>;
+const IN_ONE_ROW: RowEnds = new Set();
+export const rowEnds = (breaks: number[] | undefined, rubies: Ruby[] | undefined): RowEnds =>
+  breaks?.length ? new Set(breaks.map((end) => { const over = rubies?.find(([at, length]) => at < end && at + length > end); return over ? over[0] + over[1] : end; })) : IN_ONE_ROW;
+
 /** A part of a line with the small kana over its kanji. A screen reader would say both, one after the other. */
-export function read({ text, index }: Pick<Part, "text" | "index">, rubies: Ruby[] | undefined): ReactNode {
-  const over = rubies?.filter(([at, length]) => at >= index && at + length <= index + text.length);
-  if (!over?.length) return text;
-  let done = 0;
-  const shown = over.flatMap(([at, length, kana]) => {
-    const [from, to] = [at - index, at - index + length], plain = text.slice(done, from);
-    done = to;
-    return [plain, <ruby key={at}>{text.slice(from, to)}<rt aria-hidden>{kana}</rt></ruby>];
+export function read({ text, index }: Pick<Part, "text" | "index">, rubies: Ruby[] | undefined, ends = IN_ONE_ROW): ReactNode {
+  const over = rubies?.filter(([at, length]) => at >= index && at + length <= index + text.length) ?? [];
+  const inside = [...ends].filter((end) => end > index && end < index + text.length);
+  if (!over.length && !inside.length) return text;
+  const cuts = [...new Set([index, ...over.flatMap(([at, length]) => [at, at + length]), ...inside, index + text.length])].sort((a, b) => a - b);
+  return cuts.slice(1).map((to, i) => {
+    const from = cuts[i]!, part = text.slice(from - index, to - index), reading = over.find(([at]) => at === from);
+    return <Fragment key={from}>{inside.includes(from) && <br />}{reading ? <ruby>{part}<rt aria-hidden>{reading[2]}</rt></ruby> : part}</Fragment>;
   });
-  return <>{shown}{text.slice(done)}</>;
 }
 
 /** `text` is the line as it was tapped, since another file can put a different one in its place. */
 export type Picked = { line: number; index: number; text: string };
 /** `from` is the word a key opened it from, where focus goes back to after. */
 type PickWord = (index: number, from?: HTMLElement) => void;
-export type PickInLine = (line: number, index: number, from?: HTMLElement) => void;
+export type PickInLine = (line: number, index: number, from?: HTMLElement | SVGElement) => void;
 
 /** The line after `line`, as far as a word tapped at the end of `line` can run on into it, when words run across lines at all. */
 const following = (lines: { text: string }[], line: number, across: boolean) => (across ? (lines[line + 1]?.text ?? "") : "");
@@ -82,9 +89,18 @@ function readAbove(text: string, [from, to]: [number, number], rubies: Ruby[] | 
   return /\p{Script=Han}/u.test(read) ? null : read;
 }
 
-/** The words of a line, with those that are saved marked. */
+/** The words of a line and what is between them. */
+export const partsOf = (text: string, rubies: Ruby[] | undefined, language: string, segmenter: Intl.Segmenter | null): Part[] => joined(splitWords(text, language, segmenter), rubies);
+
+/** The word at a place in a line, or the nearest one between `from` and `to`, where nothing else can be looked up. */
+export function wordAt<T extends Part>(parts: T[], place: number, [from, to]: [from: number, to: number]): T | null {
+  const away = (p: Part) => Math.max(p.index - place, 0, place + 1 - p.index - p.text.length);
+  return parts.filter((p) => p.isWord && p.index < to && p.index + p.text.length > from).reduce<T | null>((best, p) => (best && away(best) <= away(p) ? best : p), null);
+}
+
+/** The same, with those that are saved marked. */
 export function useParts(text: string, rubies: Ruby[] | undefined, language: string, segmenter: Intl.Segmenter | null, marker: Marker | null): ReturnType<Marker> {
-  const split = useMemo(() => joined(splitWords(text, language, segmenter), rubies), [text, rubies, language, segmenter]);
+  const split = useMemo(() => partsOf(text, rubies, language, segmenter), [text, rubies, language, segmenter]);
   return useMemo(() => (marker ? marker(text, split) : split) as ReturnType<Marker>, [text, split, marker]);
 }
 
@@ -93,43 +109,60 @@ export function useParts(text: string, rubies: Ruby[] | undefined, language: str
  * the part of the line the dictionary matched from the word picked, which is
  * often more or less than the browser takes for one word: どうしたの against どうし.
  */
-export function Words({ parts, rubies, picked, matched, veiled = false, inList = false, onPick }: {
-  parts: ReturnType<Marker>; rubies: Ruby[] | undefined; picked: number | null; matched: [number, number] | null; veiled?: boolean; onPick: PickWord;
+export function Words({ parts, rubies, ends = IN_ONE_ROW, picked, matched, veiled = false, inList = false, onPick }: {
+  parts: ReturnType<Marker>; rubies: Ruby[] | undefined; ends?: RowEnds; picked: number | null; matched: [number, number] | null; veiled?: boolean; onPick: PickWord;
   /** Among other lines, where the arrow keys go from word to word. See wordKeys.ts. */
   inList?: boolean;
 }) {
   const active = (p: Part) => picked !== null && (matched ? p.index >= matched[0] && p.index < matched[1] : p.index === picked);
-  return pieces(parts, picked, matched).map((p) =>
-    p.isWord ? (
+  return pieces(parts, picked, matched).map((p) => {
+    const shown = p.isWord ? (
       <span key={p.index} role={veiled ? undefined : "button"} tabIndex={veiled ? undefined : inList ? -1 : 0} className="word" data-saved={p.saved || undefined} data-index={p.index} data-active={active(p)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(p.index, e.currentTarget); } }}>
-        {read(p, rubies)}
+        {read(p, rubies, ends)}
       </span>
     ) : (
-      <span key={p.index} data-saved={p.saved || undefined} data-active={active(p) || undefined}>{read(p, rubies)}</span>
-    ),
-  );
+      <span key={p.index} data-saved={p.saved || undefined} data-active={active(p) || undefined}>{read(p, rubies, ends)}</span>
+    );
+    return p.index > 0 && ends.has(p.index) ? <Fragment key={p.index}><br />{shown}</Fragment> : shown;
+  });
 }
 
 /** What a saved word remembers about where it came from. */
 export type Source = { title: string; url: string | null; image_url: string | null };
 
+/** A text whose saved words are marked: its lines, the words the server found in them, and how it finds those. */
+export type MarkedText = { lines: { text: string }[] | null | undefined; language: string; words?: Placed[] | null; at?: TextAt };
+
 /** Where saved words are that the list of a text's words leaves out, such as 何か. Asked for again when another word is saved. */
-function useSavedBesides(address: string | undefined, listed: Placed[] | null, known: KnownWord[]): Placed[] {
+function useSavedBesides({ lines, words: listed = null, at }: MarkedText, known: KnownWord[]): Placed[] {
   const [places, setPlaces] = useState<Placed[]>([]);
   const ready = listed !== null, saved = useMemo(() => known.flatMap((k) => k.entries).sort((a, b) => a - b).join(), [known]);
-  useEffect(() => setPlaces([]), [address, ready]);
+  // Lines the server has can move in time, and are the same text.
+  const sent = at === SENT_ALONG ? lines : null;
+  useEffect(() => setPlaces([]), [at, sent, ready]);
   useEffect(() => {
-    if (!address || !ready || !saved) return;
+    if (at === undefined || !ready || !saved) return;
     let gone = false;
     // Only decoration depends on it, so a failure is not worth a message.
-    api<{ places: Placed[] | null }>(`vocabulary/saved?${address}`).then((r) => { if (!gone) setPlaces(r.places ?? []); }, () => {});
+    askAboutText<{ places: Placed[] | null }>("vocabulary/saved", at, sent ?? []).then((r) => { if (!gone) setPlaces(r.places ?? []); }, () => {});
     return () => { gone = true; };
-  }, [address, ready, saved]);
+  }, [at, sent, ready, saved]);
   return places;
 }
 
+/** Finds the saved words in a text to highlight. In Japanese, that is once the server has listed its words. */
+export function useMarker(text: MarkedText, { language, known, marked, marking }: Pick<ReturnType<typeof useLookup>["saved"], "language" | "known" | "marked" | "marking">): Marker | null {
+  const { lines, words: listed } = text, same = text.language === language;
+  const besides = useSavedBesides(text, known);
+  return useMemo(() => {
+    if (!same || marking === "off" || !marked.length) return null;
+    if (language !== "ja") return markerFor(marked, language);
+    return lines && listed ? markerIn(marked, lines, [...listed, ...besides]) : null;
+  }, [same, marking, marked, language, lines, listed, besides]);
+}
+
 /** The word that is open, and everything that can be done with it. */
-export function useLookup<L extends { text: string }>({ lines, language, across = false, cite, heardAt, sentenceIn, rubies, words: listed = null, address, frame, closeButton = ".sheet-close", onOpen, onClose }: {
+export function useLookup<L extends { text: string; breaks?: number[] }>({ lines, language, across = false, cite, heardAt, sentenceIn, rubies, frame, closeButton = ".sheet-close", onOpen, onClose }: {
   lines: L[] | null | undefined; language: string;
   /** Whether a word can begin on one line and end on the next. */
   across?: boolean;
@@ -140,8 +173,6 @@ export function useLookup<L extends { text: string }>({ lines, language, across 
   sentenceIn?: (text: string, from: number, to: number) => string;
   /** The kana above each line, which a name in the sheet has to be read by as well. */
   rubies?: (Ruby[] | undefined)[] | null;
-  /** The words of a Japanese text, and the address the server lists them at. Saved ones are highlighted once it has. */
-  words?: Placed[] | null; address?: string;
   /** Holds what opens, for a word opened with a key to move focus there. */
   frame: RefObject<HTMLElement | null>; closeButton?: string;
   /** `already` when another word was open. */
@@ -154,12 +185,6 @@ export function useLookup<L extends { text: string }>({ lines, language, across 
   const thisSource = useMemo(() => (lines?.[0] ? videoOf(cite(lines[0], 0).url) : null), [lines, cite]);
   const { known, change: changeKnown, load: loadKnown, marked, marking, mark } = useKnownWords(language, thisSource);
   const decks = useWordDecks(language, canLookUp);
-  const besides = useSavedBesides(address, listed, known);
-  const marker = useMemo(() => {
-    if (marking === "off" || !marked.length) return null;
-    if (language !== "ja") return markerFor(marked, language);
-    return lines && listed ? markerIn(marked, lines, [...listed, ...besides]) : null;
-  }, [marking, marked, language, lines, listed, besides]);
   const segmenter = useMemo(() => (typeof Intl.Segmenter === "function" ? new Intl.Segmenter(language, { granularity: "word" }) : null), [language]);
   const heard = useRef({ onOpen, onClose });
   heard.current = { onOpen, onClose };
@@ -167,15 +192,15 @@ export function useLookup<L extends { text: string }>({ lines, language, across 
   const latest = useRef(0);
   const isOpen = useRef(false);
   /** The word a key opened, so focus can go into what opened and come back to it after. */
-  const keyedFrom = useRef<{ word: HTMLElement; line: Element | null; index: number } | null>(null);
+  const keyedFrom = useRef<{ word: HTMLElement | SVGElement; line: Element | null; index: number } | null>(null);
   const askAbout = useCallback((line: number, index: number) => {
-    const text = lines![line]!.text;
+    const { text, breaks = [] } = lines![line]!;
     // What leads up to the tap, so a tap on the わ of 使わない finds 使う. Automatic
     // captions break lines mid-word, so the lines before and after count too, with a
-    // line break between, since that is often where a word ends as well.
+    // line break between, since that is often where a word ends as well. So is the end of a row in a picture.
     const after = following(lines!, line, across);
-    const words = firstOf(text.slice(index) + (after && `\n${after}`), 60);
-    const before = lastOf((across && line > 0 ? `${lines![line - 1]!.text}\n` : "") + text.slice(0, index), 20);
+    const words = firstOf(withBreaks(text, breaks, index) + (after && `\n${after}`), 60);
+    const before = lastOf((across && line > 0 ? `${lines![line - 1]!.text}\n` : "") + withBreaks(text, breaks, 0, index) + (breaks.includes(index) ? "\n" : ""), 20);
     return api<{ ready: boolean } & Lookup>(`lookup?language=${language}&text=${encodeURIComponent(words)}&before=${encodeURIComponent(before)}`);
   }, [lines, language, across]);
   const pick = useCallback<PickInLine>((line, index, from) => {
@@ -299,7 +324,9 @@ export function useLookup<L extends { text: string }>({ lines, language, across 
   );
   const isSaved = useCallback((w: { word: string; reading: string | null }) => known.some((k) => sameWord(k, w)), [known]);
   return {
-    canLookUp, picked, pick, close, isOpen, matched, looking, word, error, marker, segmenter, saveFromList, isSaved,
+    canLookUp, picked, pick, close, isOpen, matched, looking, word, error, segmenter, saveFromList, isSaved,
+    /** For `useMarker`. */
+    saved: { language, known, marked, marking },
     marks: known.some((k) => !k.plain) ? { mode: marking, choose: mark } : null,
   };
 }

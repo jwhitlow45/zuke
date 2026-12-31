@@ -9,12 +9,12 @@ export class ApiError extends Error {
 export const beacon = (path: string, body: object) => navigator.sendBeacon(`/api/${path}`, new Blob([JSON.stringify(body)], { type: "application/json" }));
 
 /** Calls this app's API and turns every kind of failure into one readable message. */
-export async function api<T = { ok: true }>(path: string, options: { method?: string; body?: unknown; raw?: string | Blob } = {}): Promise<T> {
+export async function api<T = { ok: true }>(path: string, options: { method?: string; body?: unknown; raw?: string | Blob; signal?: AbortSignal } = {}): Promise<T> {
   const method = options.method ?? (options.body !== undefined || options.raw !== undefined ? "POST" : "GET");
   let res: Response;
   try {
     res = await fetch(`/api/${path}`, {
-      method,
+      method, signal: options.signal,
       headers: options.raw !== undefined ? { "Content-Type": typeof options.raw === "string" ? "text/plain" : "application/octet-stream" } : options.body !== undefined ? { "Content-Type": "application/json" } : undefined,
       body: options.raw ?? (options.body !== undefined ? JSON.stringify(options.body) : undefined),
     });
