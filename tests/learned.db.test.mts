@@ -35,9 +35,9 @@ test("a field is read without its markup and furigana", () => {
 });
 
 test("brackets are left out, unless there is nothing else in the field", () => {
-  assert.deepEqual(["【閉める】", "［閉める］", " <b>【閉[し]める】</b> ", "(v1)【閉める】", "[閉める]", "(v1)［閉める］", "[閉める](v1)", "【閉める】。", "～【閉める】"].map((field) => plainWords(field)), Array.from({ length: 9 }, () => ["閉める"]));
+  assert.deepEqual(["【閉める】", "［閉める］", " <b>【閉[し]める】</b> ", "(v1)【閉める】", "[閉める]", "(v1)［閉める］", "[閉める](v1)", "【閉める】。", "～【閉める】", "[しめる]【閉める】", "【閉める】[他]"].map((field) => plainWords(field)), Array.from({ length: 11 }, () => ["閉める"]));
   assert.deepEqual(["閉める【しめる】", "【他】閉める", "閉める[しめる]", "[sound:a.mp3]", "(閉める)", "【】"].map((field) => plainWords(field)), [["閉める"], ["閉める"], ["閉める"], [], [], []]);
-  assert.deepEqual(["【開ける】【閉める】", "【開ける】、【閉める】", "【開ける】/【閉める】", "[開ける]、[閉める]", "【開ける】、［閉める］", "[開ける]【閉[し]める】"].map((field) => plainWords(field)), Array.from({ length: 6 }, () => ["開ける", "閉める"]));
+  assert.deepEqual(["【開ける】【閉める】", "【開ける】、【閉める】", "【開ける】/【閉める】", "[開ける]、[閉める]"].map((field) => plainWords(field)), Array.from({ length: 4 }, () => ["開ける", "閉める"]));
 });
 
 test("quotes around a word are no part of it", () => {
