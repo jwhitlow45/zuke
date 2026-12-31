@@ -117,10 +117,10 @@ let hushed = false, nothing = "";
 let holding: ReturnType<typeof setTimeout> | undefined;
 /** Tells the lock screen what is playing and where. */
 let tell = () => {};
-/** The address the speaker was given. Its own one does not tell, once hls.js feeds it. */
-let given = "";
+/** The address the speaker was given. Its own one does not tell, once hls.js feeds it. Null once there turned out to be none. */
+let given: string | null = "";
 /** The address whose sound has been heard. `paused` is no help: it turns false when the sound is asked for. */
-let heard = "";
+let heard: string | null = "";
 let feeder: Hls | null = null;
 const getFeeder = () => import("hls.js/light").then((m) => m.default);
 /**
@@ -309,7 +309,10 @@ export function useLockedSound(screen: Screen, options: Options) {
       handedOver = leaves ? { rests: meant.current || !source } : null;
       if (source) return give(el, source, 0, () => { if (!meant.current) start(el); });
       take();
-      if (!leaves) rest();
+      given = null;
+      if (leaves) return;
+      rest();
+      look();
     };
     /** Silence for as long as somebody may still want the sound. */
     const hold = () => {
@@ -335,9 +338,16 @@ export function useLockedSound(screen: Screen, options: Options) {
       if (asked !== mine) return;
       note(found ? "sound there" : "no sound to be had");
       if (!found && chosen.current && !hidden() && latest.current.none) return latest.current.none();
+      if (!found) given ||= null;
       waiting = false;
       if (found) then(found);
       else rest();
+    };
+    /** For somebody who only listens and is back: with nothing to hear the picture is, and a sound may have ended meanwhile. */
+    const look = () => {
+      if (!chosen.current || hidden() || waiting) return;
+      if (given === null) latest.current.none?.();
+      else if (given && speaker!.ended) latest.current.ended?.();
     };
     /** Goes to another video while the phone is locked. */
     const skip = (to: SkipTo) => {
@@ -399,7 +409,7 @@ export function useLockedSound(screen: Screen, options: Options) {
     const end = () => {
       const was = alone.current, el = speaker;
       if (!was || !el) return null;
-      const playing = wanted(), over = el.ended && given !== "";
+      const playing = wanted(), over = el.ended && Boolean(given);
       alone.current = null;
       waiting = false;
       asked++;
@@ -458,7 +468,7 @@ export function useLockedSound(screen: Screen, options: Options) {
         if (!chosen.current) return giveBack();
         if (!alone.current) return;
         if (!wanted()) hush(false);
-        if (speaker!.ended) latest.current.ended?.();
+        look();
       };
       const deaf = screen.onStop(pause);
       document.addEventListener("visibilitychange", change);
@@ -498,8 +508,9 @@ export function useLockedSound(screen: Screen, options: Options) {
         alone.current = { at: 0, of: latest.current.of };
         handedOver = null;
         if (isApple()) screen.front(false);
-        if (rests) rest();
-        else latest.current.setPlaying(!el.paused);
+        if (!rests) return latest.current.setPlaying(!el.paused);
+        rest();
+        look();
       },
       /** The video says that it plays. False when it should not, and was stopped again. */
       started: () => {

@@ -235,6 +235,47 @@ test("only listening, the picture is asked back when there is nothing to hear, b
   assert.deepEqual([unseen.page.did, unseen.sound.wanted()], [[], false]);
 });
 
+test("only listening, somebody who is back to a video without a sound gets its picture, and one paused by hand stays as it is", async () => {
+  const none = chosen(), { page } = none;
+  const leave = none.sound.attend();
+  see("hidden");
+  none.sound.skip(async () => goes(page, "B", null));
+  await soon();
+  assert.deepEqual(page.did, []);
+  see("visible");
+  document.dispatchEvent(new Event("visibilitychange"));
+  assert.deepEqual(page.did, ["none"], "and is not told that the one before it has ended");
+  leave();
+  // Back before it turned out that there is none.
+  const other: Page = { video: "B", ready: false, states: [], listens: true, did: [] }, early = chosen();
+  see("hidden");
+  early.sound.skip(async () => ({ of: "B", source: null, leaves: true }));
+  see("visible");
+  await soon();
+  soundOf(other).adopt();
+  assert.deepEqual([early.page.did, other.did], [[], ["none"]]);
+  last!.end();
+  const paused = chosen(), gone = paused.sound.attend();
+  see("hidden");
+  paused.sound.pause();
+  see("visible");
+  document.dispatchEvent(new Event("visibilitychange"));
+  assert.deepEqual(paused.page.did, []);
+  gone();
+});
+
+test("only listening, the end of a sound that somebody has gone on from is not told once they are back", async () => {
+  const { page, sound, speaker } = chosen(), leave = sound.attend();
+  see("hidden");
+  speaker.ended = true;
+  sound.skip(() => new Promise(() => {}));
+  see("visible");
+  document.dispatchEvent(new Event("visibilitychange"));
+  assert.deepEqual(page.did, []);
+  leave();
+  speaker.ended = false;
+});
+
 test("only listening, a sound that breaks off is left to the page, and without one to ask the next press on play looks again", () => {
   const plex = chosen();
   plex.speaker.dispatchEvent(new Event("error"));
