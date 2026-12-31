@@ -31,6 +31,8 @@ test("a chapter without length, and one at the end or after it, is left out", ()
 test("chapters that a server made up, one every few minutes, are left out", () => {
   assert.deepEqual(chaptersOf(starts(0, 300, 600, 900), 1000), []);
   assert.deepEqual(chaptersOf([0, 300, 600].map((start, i) => ({ title: `Kapitel ${i + 1}`, start })), 1000), []);
+  assert.deepEqual(chaptersOf(starts(0, 300), 580), [], "a short one has only two");
+  assert.equal(chaptersOf(starts(0, 312.4), 580).length, 2);
   assert.equal(chaptersOf(starts(0, 310, 600, 900), 1000).length, 4);
   assert.equal(chaptersOf([{ title: "Opening", start: 0 }, { title: "Part A", start: 300 }, { title: "Part B", start: 600 }], 1000).length, 3);
 });

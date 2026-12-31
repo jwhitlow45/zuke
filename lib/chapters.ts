@@ -15,8 +15,10 @@ const A_NUMBER = /^\D+\d+$/;
 
 /** One every few minutes is what Jellyfin and Emby make up for a file that has none. */
 function isMadeUp(chapters: Chapter[]): boolean {
-  const apart = chapters.slice(1).map((c, i) => c.start - chapters[i]!.start);
-  return apart.length > 1 && chapters.every((c) => A_NUMBER.test(c.title)) && apart.every((far) => Math.abs(far - apart[0]!) < 0.1);
+  const apart = chapters.slice(1).map((c, i) => c.start - chapters[i]!.start), [far = 0] = apart;
+  // Two have nothing to be as far apart as, so they are told by the full minutes that nobody cuts a film to.
+  const regular = apart.length === 1 ? chapters[0]!.start === 0 && far % 60 === 0 : apart.every((other) => Math.abs(other - far) < 0.1);
+  return apart.length > 0 && regular && chapters.every((c) => A_NUMBER.test(c.title));
 }
 
 /** What a file has, in order and from the very start. Only one is the whole video, which leaves nothing to choose. */
