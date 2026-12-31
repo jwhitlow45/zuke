@@ -23,7 +23,7 @@ import { closeCorner, inCorner, useWhere } from "../Stage";
 import { endAtLastPiece } from "../streamEnd";
 import { useShift } from "../Timing";
 import { inSystemWindow, onSystemWindow, toggleSystemWindow } from "../systemWindow";
-import { elementFor, isApple, isPhone, screenOf, useLockedSound, useNowPlaying } from "../useLockedSound";
+import { elementFor, isApple, isPhone, screenOf, stepsWith, useLockedSound, useNowPlaying } from "../useLockedSound";
 import { KEEP_HIDDEN, newSession, subtitlesOn, useViewing } from "../useViewing";
 import { ViewingStatus } from "../ViewingStatus";
 import type { InPlaylist } from "./Playing";
@@ -132,13 +132,14 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
   }, [sound, recover]);
   /** What the video itself says, which can be shorter than what the server said. */
   const length = () => { const { duration } = video.current; return Number.isFinite(duration) && duration > 0 ? duration : (item.seconds ?? 0); };
+  const progress = () => {
+    const alone = sound.time(), { readyState, currentTime } = video.current;
+    if (alone === null && !(loaded.current && readyState)) return null;
+    return { position: alone ?? currentTime, length: length() };
+  };
   const view = useViewing({
     id, href, startAt, fromStart: inPlaylist?.fromStart, elsewhere: { position: item.position, at: viewing.playedAt ?? 0 }, tracked: track.counted, audio: track.id, controls, keepsPlace: true,
-    clock: () => {
-      const alone = sound.time(), { readyState, currentTime } = video.current;
-      if (alone === null && !(loaded.current && readyState)) return null;
-      return { position: alone ?? currentTime, length: length() };
-    },
+    clock: progress,
     describe: () => ({ connection, item: item.id, audio: track.id, stream: stream.current, subtitles: subtitlesOn(transcript, transcriptError) }),
   });
   const { playing, setPlaying, seconds, position, move, place, restart } = view;
@@ -308,7 +309,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     };
   }, [connection, item.id, track.id, restarts, place, setPlaying, sound, recover, controls]);
 
-  useNowPlaying(open, { title: item.title, artist: item.series ?? "", picture: `/api/media/${connection}/image/video/${item.id}?large` }, { play: controls.play, pause: controls.pause, to: controls.go, time: controls.time });
+  useNowPlaying(open, { title: item.title, artist: item.series ?? "", picture: `/api/media/${connection}/image/video/${item.id}?large`, playing }, { play: controls.play, pause: controls.pause, to: controls.go, clock: progress, rate: sound.rate, ...stepsWith(sound, inPlaylist) });
   const hiddenAt = useRef(0);
   useEffect(() => {
     if (!open) { hiddenAt.current = Date.now(); return; }

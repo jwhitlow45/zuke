@@ -45,6 +45,8 @@ export type InPlaylist = {
   starts: RefObject<string | null>;
   /** Goes on to the next one with only its sound. */
   nextSound: () => NextSound | null;
+  /** Goes to the one after or before this one with only its sound, once that is there. */
+  soundTo: (way: "previous" | "next") => Promise<NextSound | null>;
   /** The stream whose sound plays already, for the video that it is of. */
   handed: RefObject<string | null>;
 };
@@ -199,13 +201,28 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
     it.soundAsked = true;
     about(next.item).then((v) => (v ? soundAhead(v, background) : null)).then((sound) => { it.sound = sound; if (ahead.current !== it) dropStream(it); }, () => {});
   };
+  const withSound = (to: ListVideo, sound: Sound, how: How): NextSound => {
+    handed.current = sound.stream ?? null;
+    go(to, how);
+    return { source: sound.source, leaves: !("video" in now && isYouTube(to.item)) };
+  };
   const nextSound = (): NextSound | null => {
     const it = ahead.current;
     if (!next || !it?.sound || it.item !== next.item || !known.current.has(next.item)) return null;
-    handed.current = it.sound.stream ?? null;
     ahead.current = null;
-    go(next, "itself");
-    return { source: it.sound.source, leaves: !("video" in now && isYouTube(next.item)) };
+    return withSound(next, it.sound, "itself");
+  };
+  const soundTo = async (way: "previous" | "next"): Promise<NextSound | null> => {
+    const to = way === "next" ? next : previous, prepared = way === "next" ? nextSound() : null;
+    if (prepared || !to) return prepared;
+    going.current = to.item;
+    const v = await about(to.item), sound = v && (await soundAhead(v, background).catch(() => null));
+    // Asked for another one meanwhile.
+    if (going.current !== to.item) { dropStream({ item: to.item, soundAsked: true, sound }); return null; }
+    if (sound && document.visibilityState === "hidden") return withSound(to, sound, "onward");
+    dropStream({ item: to.item, soundAsked: true, sound });
+    go(to, "onward");
+    return null;
   };
   useEffect(() => () => { dropStream(ahead.current); leaveRooted(); }, []);
 
@@ -228,7 +245,7 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
   const youtube = useRef<Playable | null>(null);
   if ("video" in now) youtube.current = now.video;
   const inPlaylist: InPlaylist = {
-    href, back: `/watch?list=${list}`, previous, next, place: number ? { number, of: each.length } : undefined, fromStart: onward === now.item, starts, handed, nextSound,
+    href, back: `/watch?list=${list}`, previous, next, place: number ? { number, of: each.length } : undefined, fromStart: onward === now.item, starts, handed, nextSound, soundTo,
     onPrevious: () => { if (previous) go(previous, "back"); }, onNext: () => { if (next) go(next, "onward"); }, onOver: setOver, onEnding: prepare, onReading: setReading,
   };
   const from = now.item === opened.item ? startAt : 0;

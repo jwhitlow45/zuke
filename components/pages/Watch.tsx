@@ -20,7 +20,7 @@ import { useShift } from "../Timing";
 import { useTicking } from "../ticking";
 import { Steps } from "../Tools";
 import { Notice } from "../ui";
-import { isPhone, useLockedSound, useNowPlaying, type Screen } from "../useLockedSound";
+import { isPhone, stepsWith, useLockedSound, useNowPlaying, type Screen } from "../useLockedSound";
 import { subtitlesOn, useViewing } from "../useViewing";
 import { ViewingStatus } from "../ViewingStatus";
 import { note, noteLeaving } from "../leaving";
@@ -269,14 +269,14 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
       time: () => sound.time() ?? (state() === UNSTARTED || state() === CUED ? null : now()),
     };
   }, [sound, screen]);
+  const progress = () => {
+    const alone = sound.time();
+    // Until it has played, the player says zero wherever it is about to start.
+    if (alone === null && (state() === UNSTARTED || state() === CUED)) return null;
+    return { position: alone ?? now(), length: (told.current === videoId && player.current?.getDuration?.()) || video.seconds };
+  };
   const viewing = useViewing({
-    id: videoId, href, startAt, fromStart: inPlaylist?.fromStart, tracked, controls,
-    clock: () => {
-      const alone = sound.time();
-      // Until it has played, the player says zero wherever it is about to start.
-      if (alone === null && (state() === UNSTARTED || state() === CUED)) return null;
-      return { position: alone ?? now(), length: (told.current === videoId && player.current?.getDuration?.()) || video.seconds };
-    },
+    id: videoId, href, startAt, fromStart: inPlaylist?.fromStart, tracked, controls, clock: progress,
     describe: () => ({ video: videoId, language, subtitles: subtitlesOn(transcript, transcriptError) }),
   });
   const { playing, setPlaying, position, move, place } = viewing;
@@ -297,7 +297,7 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
     return () => clearTimeout(timer);
   }, [background, ready, playing, times, videoId, language]);
   const open = useWhere() !== "away";
-  useNowPlaying(open && (ready || (has.current && isPhone())), { title, artist: channel, picture: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` }, { play: controls.play, pause: controls.pause, to: controls.go, time: controls.time });
+  useNowPlaying(open && (ready || (has.current && isPhone())), { title, artist: channel, picture: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`, playing }, { play: controls.play, pause: controls.pause, to: controls.go, clock: progress, rate: sound.rate, ...stepsWith(sound, inPlaylist) });
 
   usePlayerKeys(useShown(), {
     toggle: () => { if (controls.wanted()) controls.pause(); else controls.play(); },
