@@ -380,7 +380,6 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       listening={listening.on && <ListenPlayer item={name} sound={sound} controls={controls} playing={playing} position={position} length={length} onSeek={controls.go} />}
       about={
         <AboutVideo
-          listen={isPhone() ? { on: listening.on, ready: true, turn: turnWith(listening, sound, controls) } : null}
           title={item.title} name={fullTitle} back={<Back href={inPlaylist?.back ?? (item.show ? addressOf(showItem(connection, item.show))! : "/watch")} />}
           problem={problem && <Notice tone="error">{problem} <button type="button" className="link" onClick={controls.play}>Try{"\u00a0"}again</button></Notice>}
           by={
@@ -390,10 +389,10 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
               </select></span>
             ) : <span className="one-line">{item.series ?? (item.seconds ? duration(item.seconds) : "")}</span>
           }
-          steps={steps}
           status={<ViewingStatus viewing={view} title={track.reason} uncounted={track.counted ? null : "Not counted"} waiting={resumesAt && !begun ? `Continues at\u00a0${resumesAt}` : "Logs after\u00a030s"} />}
         />
       }
+      steps={steps} listen={isPhone() ? { on: listening.on, ready: true, turn: turnWith(listening, sound, controls) } : null}
       lines={transcript === undefined ? undefined : lines}
       missing={(open) => <>{transcriptError ?? `This has no ${languageName(language)} subtitles.`} <button type="button" className="link" onClick={open}>Add{"\u00a0"}some</button></>}
       words={language === "ja" ? `c=${connection}&id=${item.id}` : undefined}

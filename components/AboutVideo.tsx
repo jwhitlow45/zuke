@@ -5,7 +5,7 @@ import { Segmented } from "./Choice";
 import { ICON } from "./Icon";
 import { SubtitlesMenu } from "./PlayerMenu";
 import { SaveVideo } from "./SaveTool";
-import { FullScreenButton, useScreen } from "./Screen";
+import { BigVideoButton, FullScreenButton, useScreen } from "./Screen";
 import { Tool } from "./Tools";
 import type { View } from "./videoViews";
 
@@ -26,8 +26,13 @@ function Views() {
   );
 }
 
-/** What a video is called and what can be done with it: on two lines under it, or on one with the views of a computer. */
-export function AboutVideo({ problem, back, title, name = title, by, steps, status, listen, framed = false }: {
+function SoundOnly() {
+  const listen = useScreen()!.listen;
+  return listen && <Tool name="Sound only" icon={ICON.headphones} aria-pressed={listen.on} disabled={!listen.ready && !listen.on} onClick={() => listen.turn(!listen.on)} />;
+}
+
+/** What a video is called, over its picture, and a line under that. Where a computer has the room, that line also has all that can be done with the video. */
+export function AboutVideo({ problem, back, title, name = title, by, status }: {
   /** Why it does not play, when it does not. */
   problem: ReactNode;
   back: ReactNode; title: string;
@@ -35,47 +40,54 @@ export function AboutVideo({ problem, back, title, name = title, by, steps, stat
   name?: string;
   /** Who made it, or a choice between its languages. */
   by: ReactNode;
-  steps: ReactNode; status: ReactNode;
-  /** For its sound without the picture. Null where that has no use, as on a computer. */
-  listen: { on: boolean; ready: boolean; turn: (on: boolean) => void } | null;
-  /** The player is another site's, and has no buttons for subtitles and full screen that Zuke knows of. */
-  framed?: boolean;
+  status: ReactNode;
 }) {
-  const { views = null, tools } = useScreen()!;
-  const trouble = problem && <div style={{ marginBottom: 10 }}>{problem}</div>;
-  const headphones = listen && <Tool name="Sound only" icon={ICON.headphones} aria-pressed={listen.on} disabled={!listen.ready && !listen.on} onClick={() => listen.turn(!listen.on)} />;
-  const heading = <h1 className={views ? "one-line" : "clamp"} title={name} style={{ fontSize: 17, overflowWrap: "anywhere", flex: views ? undefined : 1 }}>{title}</h1>;
-  if (!views) return (
-    <>
-      {trouble}
-      <div style={{ display: "flex", alignItems: "center" }}>
-        {back}
-        {heading}
-        {headphones}
-        <SaveVideo />
-        {framed && !listen?.on && <><SubtitlesMenu /><FullScreenButton /></>}
-      </div>
-      <div className="under-title">{by}{steps}{status}</div>
-    </>
-  );
+  const { views, tools, steps, framed } = useScreen()!;
   return (
     <>
-      {trouble}
-      <div className="about-row">
+      {problem && <div style={{ marginBottom: 10 }}>{problem}</div>}
+      <div className="about-title">
         {back}
-        {heading}
-        {by}
-        <span className="about-tools">
-          {steps}
-          {status}
-          {tools}
-          {headphones}
-          <SaveVideo />
-          {framed && views.now === "line" && <SubtitlesMenu />}
-          <Views />
-          {framed && <FullScreenButton />}
-        </span>
+        <h1 className={views ? "one-line" : "clamp"} title={name}>{title}</h1>
+        <SaveVideo />
       </div>
+      {views ? (
+        <div className="about-row">
+          {by}
+          {status}
+          <span className="about-tools">
+            {steps}
+            {tools}
+            <SoundOnly />
+            {framed && views.now === "line" && <SubtitlesMenu />}
+            <Views />
+            {framed && <FullScreenButton />}
+          </span>
+        </div>
+      ) : <div className="under-title">{by}{status}</div>}
     </>
+  );
+}
+
+/**
+ * What can be done with a video on a phone, in one row under its lines, where a thumb reaches it. Zuke's own player has
+ * the buttons for the picture on it. Nothing may cover another site's, so for that one they are here too.
+ */
+export function VideoButtons({ note, children }: {
+  /** What kind of lines these are, said where the buttons leave room for it. */
+  note?: string;
+  /** Those of the transcript. */
+  children: ReactNode;
+}) {
+  const { steps, framed } = useScreen()!;
+  return (
+    <div className="video-buttons" data-framed={framed || undefined}>
+      {steps}
+      <span className="lines-note">{note && <span>{note}</span>}</span>
+      <SoundOnly />
+      {framed && <><SubtitlesMenu /><FullScreenButton /></>}
+      {children}
+      {framed && <BigVideoButton />}
+    </div>
   );
 }

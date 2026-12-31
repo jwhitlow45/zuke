@@ -11,6 +11,7 @@ import { isTimed, lineAt } from "@/lib/subtitles";
 import { C, R } from "@/lib/theme";
 import type { Line } from "@/lib/transcripts";
 import { whenSaid } from "@/lib/whenSaid";
+import { VideoButtons } from "./AboutVideo";
 import { BottomSheet } from "./BottomSheet";
 import { Icon, ICON } from "./Icon";
 import { Filling, Quiet } from "./Lively";
@@ -19,7 +20,7 @@ import { Divider } from "./Divider";
 import { useOwnKeys } from "./ownKeys";
 import { typing } from "./playerKeys";
 import { SideTools } from "./SideTools";
-import { ScreenContext, onItsSide, useFullScreen, type ScreenState } from "./Screen";
+import { ScreenContext, onItsSide, useFullScreen, type Listen, type ScreenState } from "./Screen";
 import { SaveSheet, useKeeping, type Keep } from "./SaveTool";
 import { closeCorner, useTurn, useWhere } from "./Stage";
 import { useTicking, type Ticking } from "./ticking";
@@ -28,7 +29,7 @@ import { LettersIcon, TranscriptOptions, useAfterLine, useFurigana, usePopup, us
 import { HAS_KEYS, useMedia } from "./useMedia";
 import { useSheetPlace } from "./useSheetPlace";
 import { ShareRing, useVocabulary, VideoWords } from "./VideoWords";
-import { BigVideoIcon, useBigVideo, useSubtitlePrefs, useViews } from "./videoViews";
+import { useBigVideo, useSubtitlePrefs, useViews } from "./videoViews";
 import { KEYS, useWordKeys } from "./wordKeys";
 import { KeyList } from "./KeyList";
 import { HAS_ROOM, WordPopup } from "./WordPopup";
@@ -181,7 +182,7 @@ export type Controls = {
   time?(): number | null;
 };
 
-export function Reader({ video, words: wordsOf, overlay, listening, drawOver: coverable = true, about, options, onOptionsClose, lines, missing, note, automatic = false, language, position, playing, controls, jumps = true, cite, heard, corner, keep, onReading }: {
+export function Reader({ video, words: wordsOf, overlay, listening, drawOver: coverable = true, about, steps, listen = null, options, onOptionsClose, lines, missing, note, automatic = false, language, position, playing, controls, jumps = true, cite, heard, corner, keep, onReading }: {
   /** Left out for a song, which plays in an app of its own. */
   video?: ReactNode;
   /** The player's own buttons, drawn over the video. */
@@ -190,7 +191,9 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
   listening?: ReactNode;
   /** Whether subtitles and words may go over the video. YouTube's terms forbid covering its player, so there they go beside it. */
   drawOver?: boolean;
+  /** What it is called, over the picture. For a song, all that stands beside its words. */
   about: ReactNode;
+  steps?: ReactNode; listen?: Listen | null;
   /** What this video has of its own among the options of the transcript, such as other subtitles. */
   options?: ReactNode;
   onOptionsClose?: () => void;
@@ -220,7 +223,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
 }) {
   const where = useWhere();
   const showing = where === "page";
-  const song = !video, only = Boolean(listening);
+  const song = !video, only = Boolean(listening), framed = !song && !only && !overlay;
   /** Nothing of another site's is in sight then. */
   const drawOver = coverable || only;
   const list = useRef<HTMLUListElement>(null);
@@ -400,7 +403,8 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
     {(lines || options) && <Tool name={song ? "Lyrics options" : "Transcript options"} aria-expanded={menu === "options"} onClick={() => { if (menu === "options") onOptionsClose?.(); setMenu(menu === "options" ? null : "options"); }}><LettersIcon /></Tool>}
   </>;
   const screenState: ScreenState = {
-    views: view && { now: view, line: lines === undefined || available, choose: views.choose }, tools: view === "below" ? tools : null,
+    views: view && { now: view, line: lines === undefined || available, choose: views.choose }, tools: view === "below" ? tools : null, steps, listen, framed,
+    big: song || only || view || full ? null : { on: bigVideo.big, pressed: bigVideo.pressed, toggle: bigVideo.toggle },
     full, toggle: toggleFull, lookingUp, subtitles: { on: on && available, size: subtitles.size, available, toggle: toggleSubtitles, choose: chooseSubtitles },
     keeping: keep ? { kept: keeping.kept, open: menu === "keep", toggle: () => { if (menu === "options") onOptionsClose?.(); if (menu === "keep") return setMenu(null); if (picked) close(); void keeping.look().then(() => setMenu("keep")); } } : null,
   };
@@ -476,10 +480,11 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
       style={(view === "line" ? { "--least": `${least}px`, "--line-share": share / 100, "--line-tall": furigana.rubies ? 2.05 : 1.5 } : view === "below" ? { "--text-size": `${text.size}px`, "--text-tall": furigana.rubies ? 2.2 : 1.65 } : undefined) as React.CSSProperties | undefined}
     >
       <div className="watch-main">
+        <div className="about">{about}</div>
         {/* Keeps the video's place in the page while it fills the screen, for it to come back to. */}
         {video && <div className="screen-place">
           <div
-            ref={screenFrame} tabIndex={-1} className="screen" data-full={full ?? undefined} data-over={drawOver || undefined} data-side={(!overlay && !only) || undefined} data-only={only || undefined} data-lines={(subtitles.on && available) || undefined} data-low={(playing || lookingUp) || undefined} data-corner={where === "corner" || undefined} data-elsewhere={corner.elsewhere || undefined}
+            ref={screenFrame} tabIndex={-1} className="screen" data-full={full ?? undefined} data-over={drawOver || undefined} data-side={framed || undefined} data-only={only || undefined} data-lines={(subtitles.on && available) || undefined} data-low={(playing || lookingUp) || undefined} data-corner={where === "corner" || undefined} data-elsewhere={corner.elsewhere || undefined}
             style={{ "--least": `${least}px`, "--subtitle": `${share}cqmin`, "--subtitle-on-page": `min(${(share * 9) / 16}cqi, ${share}cqb)`, ...(spot ? { "--x": `${spot.x}px`, "--above": `${spot.above}px`, "--under": `${spot.under}px` } : null) } as React.CSSProperties}
           >
             {video}
@@ -505,12 +510,11 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
             )}
           </div>
         </div>}
-        <div className="about">{about}</div>
         {!view && menus}
       </div>
       {!song && !only && view !== "line" && <Divider key={String(under)} under={under} hold={holdPlace} restore={restore} />}
       <Card style={{ padding: "var(--inside, 6px 4px 4px 8px)", borderWidth: "var(--border, 1px)", borderRadius: `var(--round, ${R.card}px)` }}>
-        {view !== "below" && <div className="transcript-head">
+        {(song || view === "beside") && <div className="transcript-head">
           {/* The note goes under the title when the buttons need the room. */}
           <div className="transcript-title">
             <h2 style={{ fontSize: 16 }}>{song ? "Lyrics" : "Transcript"}</h2>
@@ -518,9 +522,6 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
           </div>
           <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", flex: "none" }}>
             {tools}
-            {!song && !only && !view && <Tool name="Maximize video" className="sizes-video" aria-pressed={bigVideo.big} onClick={bigVideo.toggle}>
-              <span key={String(bigVideo.big)} className={bigVideo.pressed ? "pop-in" : undefined} style={{ display: "grid" }}><BigVideoIcon big={bigVideo.big} /></span>
-            </Tool>}
           </span>
         </div>}
         {lines === undefined ? <Filling label={song ? "Getting the lyrics" : "Getting the transcript"} /> : lines === null ? <div style={{ padding: "4px 8px 8px" }}><Quiet>{missing(() => setMenu("options"))}</Quiet></div> : (
@@ -531,6 +532,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
             />
           </ul>
         )}
+        {!song && !view && <VideoButtons note={note}>{tools}</VideoButtons>}
       </Card>
       {view && menus}
       {listed && showing && <KeyList lines={timed && jumps} views={Boolean(view)} onClose={() => setListed(false)} />}

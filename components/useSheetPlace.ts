@@ -26,11 +26,12 @@ export function useSheetPlace(frame: RefObject<HTMLElement | null>, view: "below
       if (el.dataset.place === "column") delete el.dataset.place;
       const all = el.getBoundingClientRect(), video = picture.getBoundingClientRect(), edge = document.documentElement.clientWidth - all.right - GAP - EDGE;
       const [where, tall] = edge >= NARROW ? ["edge", all.height]
-        : over ? ["over", Math.max(video.height - 2 * INSIDE, Math.min(ENOUGH, all.height - 2 * INSIDE))]
+        : over ? ["over", Math.max(video.height - 2 * INSIDE, Math.min(ENOUGH, all.bottom - video.top - 2 * INSIDE))]
         : view === "below" ? ["under", all.bottom - video.bottom - UNDER]
         : ["column", all.height];
       el.dataset.place = where;
       el.style.setProperty("--sheet-tall", `${tall}px`);
+      el.style.setProperty("--sheet-top", `${video.top - all.top + INSIDE}px`);
       el.style.setProperty("--sheet-wide", `${Math.min(WIDE, edge)}px`);
     };
     place();
@@ -42,8 +43,7 @@ export function useSheetPlace(frame: RefObject<HTMLElement | null>, view: "below
       resized.disconnect();
       window.removeEventListener("resize", place);
       delete el.dataset.place;
-      el.style.removeProperty("--sheet-tall");
-      el.style.removeProperty("--sheet-wide");
+      for (const name of ["--sheet-tall", "--sheet-top", "--sheet-wide"]) el.style.removeProperty(name);
     };
   }, [frame, view, over]);
 }

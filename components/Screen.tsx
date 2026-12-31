@@ -6,7 +6,7 @@ import { LAND, onSide, straighten, type Still } from "@/lib/turning";
 import { calm } from "./calm";
 import { Tool } from "./Tools";
 import { HAS_KEYS } from "./useMedia";
-import type { View } from "./videoViews";
+import { BigVideoIcon, type View } from "./videoViews";
 
 /**
  * Full screen for a video together with its subtitles and a word looked up.
@@ -360,7 +360,17 @@ export type ScreenState = {
   views: { now: View; line: boolean; choose: (view: View) => void } | null;
   /** The buttons of the transcript, while it has no title of its own to have them beside. */
   tools: ReactNode;
+  /** To the videos around this one. */
+  steps: ReactNode;
+  /** For its sound without the picture. Null where that has no use, as on a computer. */
+  listen: Listen | null;
+  /** The player is another site's, and has no buttons for subtitles and full screen that Zuke knows of. */
+  framed: boolean;
+  /** Null where the page has no bigger place for the picture, and while there is no picture. */
+  big: { on: boolean; pressed: boolean; toggle: () => void } | null;
 };
+
+export type Listen = { on: boolean; ready: boolean; turn: (on: boolean) => void };
 
 export const ScreenContext = createContext<ScreenState | null>(null);
 export const useScreen = () => useContext(ScreenContext);
@@ -389,8 +399,18 @@ export function FullScreenButton() {
   if (!screen) return null;
   const label = screen.full ? "Leave full screen" : "Full screen";
   return (
-    <Tool name={label} keys="F" onClick={screen.toggle} style={{ flex: "none" }}>
+    <Tool name={label} keys="F" onClick={screen.toggle}>
       <FullScreenIcon full={Boolean(screen.full)} />
+    </Tool>
+  );
+}
+
+export function BigVideoButton() {
+  const big = useScreen()?.big;
+  if (!big) return null;
+  return (
+    <Tool name="Maximize video" className="sizes-video" aria-pressed={big.on} onClick={big.toggle}>
+      <span key={String(big.on)} className={big.pressed ? "pop-in" : undefined} style={{ display: "grid" }}><BigVideoIcon big={big.on} /></span>
     </Tool>
   );
 }

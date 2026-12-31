@@ -428,13 +428,13 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
       listening={listening.on && <ListenPlayer item={item} sound={sound} controls={controls} playing={playing} position={position} length={length} onSeek={controls.go} />}
       about={
         <AboutVideo
-          listen={background && isPhone() ? { on: listening.on, ready, turn: turnListening } : null}
-          framed title={title} back={<Back href={inPlaylist?.back ?? "/watch"} />} by={<span className="one-line">{channel}</span>}
+          title={title} back={<Back href={inPlaylist?.back ?? "/watch"} />} by={<span className="one-line">{channel}</span>}
           problem={problem && <Notice tone="error">{problem} <Link href={`/log?url=${encodeURIComponent(`https://youtu.be/${videoId}`)}`}>Log it</Link></Notice>}
-          steps={inPlaylist && <Steps place={inPlaylist.place} previous={inPlaylist.previous && { title: inPlaylist.previous.title, go: inPlaylist.onPrevious }} next={next && { title: next.title, go: inPlaylist.onNext }} />}
           status={<ViewingStatus viewing={viewing} uncounted={tracked ? null : `${languageName(language)}, not\u00a0counted`} waiting={"Logs after\u00a030s"} />}
         />
       }
+      steps={inPlaylist && <Steps place={inPlaylist.place} previous={inPlaylist.previous && { title: inPlaylist.previous.title, go: inPlaylist.onPrevious }} next={next && { title: next.title, go: inPlaylist.onNext }} />}
+      listen={background && isPhone() ? { on: listening.on, ready, turn: turnListening } : null}
       lines={transcript === undefined ? undefined : lines}
       missing={(openField) => (takesLyrics ? <MissingLyrics key={videoId} of={of} language={language} problem={transcriptError} onChange={changed} openField={openField} /> : transcriptError ?? `This video has no ${languageName(language)} transcript.`)}
       note={transcript?.automatic ? "Automatic" : !transcript?.origin ? undefined : timed ? "Lyrics" : "Lyrics without\u00a0times"} automatic={transcript?.automatic}

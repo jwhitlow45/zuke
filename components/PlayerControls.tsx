@@ -7,7 +7,7 @@ import { SubtitlesMenu } from "./PlayerMenu";
 import { nextSpeed, usePlayerKeys } from "./playerKeys";
 import { glyph, PlayButton, playGlyph, SeekBar, SkipButton, SpeedMenu, useDragged } from "./playerParts";
 import { QualityMenu, type ChosenQuality } from "./Quality";
-import { FullScreenIcon, HIDE_AFTER, onMouseMoved, useScreen } from "./Screen";
+import { BigVideoButton, FullScreenIcon, HIDE_AFTER, onMouseMoved, useScreen } from "./Screen";
 import { useShown } from "./Stage";
 import { hasSystemWindow, toggleSystemWindow } from "./systemWindow";
 import { useTicking, type Ticking } from "./ticking";
@@ -168,6 +168,7 @@ export function PlayerControls({ video, controls, playing, position, length, qua
             <Tool name="Picture in picture" onClick={() => { if (video.current) toggleSystemWindow(video.current); }}>{glyph(PIP)}</Tool>
           )}
           {mouse && <Tool name={muted ? "Sound on" : "Mute"} keys="M" onClick={() => { if (video.current) video.current.muted = !muted; }}>{glyph(muted ? SILENT : SOUND)}</Tool>}
+          <BigVideoButton />
           {screen && <Tool name={full ? "Leave full screen" : "Full screen"} keys="F" onClick={screen.toggle}><FullScreenIcon full={full} /></Tool>}
         </div>
       </div>
