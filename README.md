@@ -54,6 +54,7 @@ The name means "pickled", as in 日本語漬け (*nihongo-zuke*): steeped in Jap
 ### Look up and save words
 
 - **Tap any word** in a transcript, a song, or a book to look it up. The dictionaries are on your own server.
+- **[Text in the picture](docs/watching-and-reading.md#text-in-the-picture)**: signs and title cards in Japanese videos, and manga pages, read by your own server.
 - **Japanese explained**: conjugated words piece by piece, a table of a word's other forms, pitch accent, and what a particle means in that sentence.
 - **Flashcards in context**: words go to Anki, jpdb, or Mochi with the sentence you found them in, and with the audio of the line where that is possible.
 - **What you know already**: the share of known words in a video, song, or book, and the ones you do not know, most frequent first.
@@ -115,7 +116,7 @@ Zuke listens only on the machine it runs on. To open it on your phone, follow [A
 | [Sources](docs/sources.md) | Everything Zuke can track, and the limits of each service |
 | [Browser extension](docs/browser-extension.md) | Installing it in Chrome, Edge, Brave, and Firefox, and looking up words on any page |
 | [Today and goals](docs/today-and-goals.md) | Arranging the Today page, the daily goal, and total hours by a date |
-| [Watching and reading](docs/watching-and-reading.md) | Transcripts, lyrics, books, manga, and dictionaries |
+| [Watching and reading](docs/watching-and-reading.md) | Transcripts, text in the picture, lyrics, books, manga, and dictionaries |
 | [Flashcards](docs/flashcards.md) | Studying inside Zuke, Anki on the server, audio on cards, and pitch accents, stress, and tones |
 
 [Releases](https://github.com/jwhitlow45/zuke/releases) lists what changed in each version.
@@ -126,4 +127,4 @@ Bug reports and ideas go in [Issues](https://github.com/jwhitlow45/zuke/issues).
 
 ## License
 
-Zuke is under the [GNU Affero General Public License v3.0](LICENSE) only. The dictionaries and recordings it downloads keep their own licenses, listed in [CREDITS.md](CREDITS.md). What the browser extension sends is in [PRIVACY.md](PRIVACY.md).
+Zuke is under the [GNU Affero General Public License v3.0](LICENSE) only. The dictionaries and recordings it downloads, and the model that reads text in pictures, keep their own licenses, listed in [CREDITS.md](CREDITS.md). What the browser extension sends is in [PRIVACY.md](PRIVACY.md).

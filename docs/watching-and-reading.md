@@ -4,6 +4,7 @@ Videos, songs, and books open on the Library page, with words you can tap.
 
 - [The Library page](#the-library-page)
 - [Transcripts](#transcripts)
+- [Text in the picture](#text-in-the-picture)
 - [Video quality](#video-quality)
 - [Keys](#keys)
 - [Playlists and saved videos](#playlists-and-saved-videos)
@@ -64,6 +65,14 @@ For Japanese, the ring shows how many of the words said you know, in percent. Ta
 
 Saved words opens from the number of words at the top of the Library page and of Flashcards. Tap a word there to find every other time it was said in what you watched, each a tap away from playing. For that, Zuke gets the transcripts of videos you watched elsewhere too, one YouTube video every few minutes so that YouTube does not turn it away. Pictures on the Library page show how much of a video you know.
 
+## Text in the picture
+
+Signs, title cards, and letters in a Japanese video can be looked up like its lines. On a video from Plex, Jellyfin, or Emby, the button with a T in a frame pauses it and reads what is on screen, horizontal and vertical. Each row gets an outline, and the text takes the place of the transcript. Tap a word in either one to look it up and save it. Its card has the sentence and a link to that second of the video. The X closes the picture, and the video goes on if it was playing.
+
+YouTube lets no other page see its picture, so Zuke reads a screenshot instead. **Read text in a screenshot** is the first row in the options of the transcript. The button with the clipboard takes what you copied last, and the one beside it a picture from your device. On a computer, Cmd+V or Ctrl+V on the page of the video works too. A screenshot of Zuke itself, pasted on the phone it is from, is cut to the video. Any other picture is read whole, and words saved from it link to the video that is open.
+
+Your server reads the text, usually in one to three seconds, and keeps neither the picture nor the text. Printed text and subtitles are nearly always right. Small, slanted, or handwritten letters are often wrong or left out, and furigana can turn up as a row of its own.
+
 ## Video quality
 
 Videos from Plex, Jellyfin, and Emby play in the quality of their file, called Source. The settings button on the picture, a gear, has the speed and the quality. It offers 1080p, 720p, 480p, and 360p, where the file is larger and takes more data than that, and says how much each takes in an hour. Your server converts the video for it, and it goes on at the same second. Emby sends 480p a little smaller, as 405p.
@@ -90,7 +99,8 @@ On a computer, a video answers these keys. **?** shows them in Zuke. They are th
 | C | Subtitles on or off. On the page they take the place of the transcript |
 | T | The transcript beside the video or below it |
 | F | Full screen |
-| Esc | Closes an open word, then leaves full screen |
+| R | Reads the [text in the picture](#text-in-the-picture), or goes back to the video. For YouTube, Cmd V or Ctrl V reads a screenshot |
+| Esc | Closes an open word, then the text in the picture, then leaves full screen |
 | Shift P, Shift N | The video before or after it in a playlist |
 
 A click in YouTube's player takes the keyboard for a moment, and then Zuke has it again.
@@ -126,7 +136,7 @@ Add a book on the Library page. Zuke remembers where you are in it on every devi
 
 - **EPUB**: books with copy protection (DRM) cannot be opened.
 - **Plain text**: files from [Aozora Bunko](https://www.aozora.gr.jp) keep their furigana and chapters.
-- **Manga**: a `.cbz` or `.zip` of pictures. Zuke does not find text in pictures itself. Run the volume through [Mokuro](https://github.com/kha-white/mokuro) first, then add the pictures with the `.mokuro` file inside, or choose the two files together. Tap a speech bubble to read its text and look up its words. Without that file, a manga can still be read, and its time and pages count.
+- **Manga**: a `.cbz` or `.zip` of pictures. Tap a speech bubble to read its text and look up its words. To have the bubbles of a whole volume, run it through [Mokuro](https://github.com/kha-white/mokuro) first, then add the pictures with the `.mokuro` file inside, or choose the two files together. On a page of a Japanese manga without any, the button with a T in a frame finds them, and they stay until you leave the book. Without the Mokuro file, the time and the pages count, and with it the characters.
 
 For Japanese, Zuke lists the words of each chapter in the background, which takes a few minutes for a novel. After that the ring shows how many of them you know.
 

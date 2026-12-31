@@ -59,6 +59,8 @@ These go in `.env`. Run `docker compose up -d` after changing one.
 | `EXPERIMENTAL_YOUTUBE_AUDIO` | `false` | [Audio from YouTube on cards](flashcards.md#audio-on-cards) |
 | `EXPERIMENTAL_YOUTUBE_BACKGROUND` | `false` | [YouTube's sound on a locked phone](watching-and-reading.md#sound-on-a-locked-phone) |
 
+Reading [text in the picture](watching-and-reading.md#text-in-the-picture) takes about 250 MB of memory from the first picture until five minutes after the last. The server reads one picture at a time.
+
 ## Updates
 
 ```sh

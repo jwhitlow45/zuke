@@ -21,6 +21,15 @@ JMdict and JMnedict are the property of the [Electronic Dictionary Research and 
 | [Wikidata](https://www.wikidata.org) | How common each reading of a name is, counted among 214,000 people by `scripts/names.mts` | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [Tanaka Corpus](https://www.edrdg.org/wiki/Tanaka_Corpus.html) of [Tatoeba](https://tatoeba.org) | Which word a sentence means | [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/) |
 
+## Text in pictures
+
+These are part of the Docker image and of the desktop app, with their licenses in `dist/ocr`.
+
+| What | Used for | License |
+| --- | --- | --- |
+| [PP-OCRv6_manga](https://huggingface.co/Kellenok/PP-OCRv6_manga) by Kellenok, trained further from PP-OCRv6 of [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) | Finding and reading the text | [Apache 2.0](https://github.com/PaddlePaddle/PaddleOCR/blob/main/LICENSE) |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Running that model | [MIT](https://github.com/microsoft/onnxruntime/blob/main/LICENSE), and [others for its parts](https://github.com/microsoft/onnxruntime/blob/main/ThirdPartyNotices.txt) |
+
 ## Programs in the desktop app
 
 The app comes with these, and their licenses are in its folder `licenses`. Versions are in `desktop/programs.json`.

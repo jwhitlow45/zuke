@@ -23,6 +23,7 @@ You need Node 24, pnpm, and Docker for Postgres.
 ```sh
 pnpm install
 echo "APP_SECRET=$(openssl rand -hex 32)" > .env.local
+pnpm build:ocr     # once, for text in pictures: gets the model, 23 MB
 pnpm dev:db        # Postgres and the site on :3939
 pnpm dev:worker    # in a second terminal: polling, imports, dictionary
 pnpm db:demo       # half a year of made-up data in an account named "demo"
@@ -56,6 +57,8 @@ The first two lines lay the packages out in plain folders, since the links that 
 | `lib/live.ts` | Turning "now playing" checks into watched time |
 | `lib/sources/` | One file per service. Add new ones in `index.ts` and `catalog.ts` |
 | `lib/media.ts`, `components/Stage.tsx` | Playing library videos, and keeping the open one across pages |
+| `lib/ocr.ts`, `lib/readPicture.ts` | Finding and reading the text in a picture, and the thread and the waiting line for it |
+| `components/PictureText.tsx`, `lib/pictureText.ts` | Showing that text over a video, and turning it into lines whose words can be tapped |
 | `lib/align.ts` | Fitting the timing of subtitles to a video |
 | `anki/`, `lib/sources/ankiServer.ts` | Anki in a container, with the add-on that signs it in, and how Zuke talks to it |
 | `lib/study.ts`, `components/CardFace.tsx` | Answering flashcards, and showing a card from a deck anyone could have made |
