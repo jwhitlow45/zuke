@@ -277,7 +277,7 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
     href, back: `/watch?list=${list}`, previous, next, follows, autoplay, fromStart: onward === now.item, starts, handed, nextSound, soundTo, onPrevious, onNext,
     // No number while the playlist loads, and once this one was taken out of it.
     steps: <Steps place={number ? { number, of: each.length } : undefined} previous={previous && { title: previous.title, go: onPrevious }} next={next && { title: next.title, go: onNext }} />,
-    onOver: (item) => setOver(follows ? item : null), onEnding: prepare, onReading: setReading,
+    onOver: (item) => setOver(autoplay.on ? item : null), onEnding: prepare, onReading: setReading,
   };
   const from = now.item === opened.item ? startAt : 0;
   return (
