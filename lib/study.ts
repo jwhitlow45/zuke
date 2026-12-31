@@ -1,5 +1,6 @@
 import { accentKind } from "./accents";
 import { accentsOf, type CardAccent } from "./cardAccent";
+import { ENOUGH, type WordFields } from "./cardText";
 import { open } from "./connections";
 import { canDecrypt } from "./crypto";
 import { one, query } from "./db";
@@ -13,7 +14,6 @@ import { total } from "./due";
 import { dueCount, keepDeckDue, keepDue, showsDue } from "./dueCounts";
 import { InvalidInput } from "./entries";
 import { inParts } from "./inParts";
-import { ENOUGH, type WordFields } from "./learned";
 import { isWay, type More, type Wish } from "./more";
 import { explainError } from "./net";
 import { SOURCES } from "./sources";

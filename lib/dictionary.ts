@@ -6,6 +6,7 @@ import { one, query } from "./db";
 import { replaceDictionary } from "./dictionaryStore";
 import { classMatches, deinflect, isJapanese, toHiragana } from "./japanese";
 import { fittingFirst, meantHere } from "./particles";
+import { entriesOf, type JapaneseEntry } from "./jmdict";
 import { downloadLatest, entriesIn } from "./jmdictRelease";
 import { lost, standsAlone, tokenize, tokenizeLines, units, type Token, type Unit } from "./japaneseWords";
 import { loadPitch } from "./pitchFile";
@@ -681,9 +682,6 @@ async function smoothed(line: string): Promise<Smoothed | null> {
   return out.line === line ? null : out;
 }
 
-/** For many more, Postgres reads the whole table instead of its index, which takes ten times as long. */
-const TERMS_AT_ONCE = 1000;
-type Row = { term: string; id: number; common: boolean; data: DictionaryData };
 /**
  * What the dictionary has for each term asked for so far, which for most is
  * nothing. One lookup asks for the same term a few times over, and a whole text
@@ -691,16 +689,16 @@ type Row = { term: string; id: number; common: boolean; data: DictionaryData };
  * together, since most of the time a question takes is its way there and back.
  */
 export class Terms {
-  #rows = new Map<string, Row[]>();
+  #entries = new Map<string, JapaneseEntry[]>();
   #wanted = new Set<string>();
   #asked: Promise<void> | null = null;
 
-  get size() { return this.#rows.size; }
+  get size() { return this.#entries.size; }
   /** Only what was read before. */
-  of(term: string): Row[] { return this.#rows.get(term) ?? []; }
+  of(term: string): JapaneseEntry[] { return this.#entries.get(term) ?? []; }
 
   async read(terms: string[]): Promise<void> {
-    const missing = terms.filter((t) => !this.#rows.has(t));
+    const missing = terms.filter((t) => !this.#entries.has(t));
     if (missing.length === 0) return;
     for (const term of missing) this.#wanted.add(term);
     await (this.#asked ??= new Promise(setImmediate).then(() => this.#ask()));
@@ -710,11 +708,8 @@ export class Terms {
     const wanted = [...this.#wanted];
     this.#wanted.clear();
     this.#asked = null;
-    for (let at = 0; at < wanted.length; at += TERMS_AT_ONCE) {
-      const some = wanted.slice(at, at + TERMS_AT_ONCE);
-      const found = Map.groupBy(await query<Row>("SELECT t.term, e.id, e.common, e.data FROM dictionary_terms t JOIN dictionary_entries e ON e.id = t.entry_id WHERE t.term = ANY($1::text[]) ORDER BY e.id", [some]), (r) => r.term);
-      for (const term of some) this.#rows.set(term, found.get(term) ?? []);
-    }
+    const found = await entriesOf(wanted);
+    for (const term of wanted) this.#entries.set(term, found.get(term) ?? []);
   }
 }
 

@@ -1,5 +1,6 @@
-import type { JapaneseEntry, Say } from "./cardWords";
+import type { Say } from "./cardWords";
 import { toHiragana } from "./japanese";
+import type { JapaneseEntry } from "./jmdict";
 
 /**
  * The University of Tokyo's accent dictionary, OJAD, where two professional

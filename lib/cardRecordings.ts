@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { WordFields } from "./cardText";
 import { saysOnCards, stillSays, type Say } from "./cardWords";
 import { onCommons } from "./commons";
 import { loadConnection, open } from "./connections";
@@ -7,7 +8,6 @@ import { deckKey, isOn, switchesOf, turnDeck, withInside } from "./deckSwitches"
 import { dictionaryReady } from "./dictionary";
 import { InvalidInput } from "./entries";
 import { hasDictionary } from "./languages";
-import type { WordFields } from "./learned";
 import { readKey, sayKey, UNASKED } from "./recordings";
 import { SOURCES } from "./sources";
 import { deckLanguage, deckMap } from "./sources/deckLanguages";

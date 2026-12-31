@@ -1,7 +1,7 @@
 import { accentKind } from "./accents";
 import { pitchesOf } from "./cardPitch";
+import type { WordFields } from "./cardText";
 import { plainReading, saysOnCards, SIMPLIFIED, wordsLike } from "./cardWords";
-import type { WordFields } from "./learned";
 import type { LearnedCard } from "./sources/types";
 import { lookupKey } from "./spelling";
 import { syllables } from "./tones";

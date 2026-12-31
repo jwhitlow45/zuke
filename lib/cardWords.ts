@@ -1,8 +1,9 @@
+import { canBeWord, ENOUGH, HAN, KANA_ONLY, plainWords, wordField, WORDS_IN_FIELD, type WordFields } from "./cardText";
 import { cut, withoutTags } from "./cut";
 import { query } from "./db";
 import type { DictionaryData } from "./dictionary";
 import { classMatches, deinflect, toHiragana } from "./japanese";
-import { canBeWord, ENOUGH, HAN, KANA_ONLY, plainWords, wordField, WORDS_IN_FIELD, type WordFields } from "./learned";
+import { entriesOf, type JapaneseEntry } from "./jmdict";
 import type { LearnedCard } from "./sources/types";
 import { lookupKey } from "./spelling";
 
@@ -24,17 +25,6 @@ export type Say = {
 };
 
 // ---------------------------------------------------------------- Japanese
-
-export type JapaneseEntry = { id: number; common: boolean; data: DictionaryData };
-
-export async function entriesOf(terms: string[]): Promise<Map<string, JapaneseEntry[]>> {
-  const rows = await query<JapaneseEntry & { term: string }>(
-    "SELECT t.term, e.id, e.common, e.data FROM dictionary_terms t JOIN dictionary_entries e ON e.id = t.entry_id WHERE t.term = ANY($1::text[]) ORDER BY e.id", [terms],
-  );
-  return Map.groupBy(rows, (r) => r.term);
-}
-
-export const entriesById = async (ids: number[]) => new Map((await query<JapaneseEntry>("SELECT id, common, data FROM dictionary_entries WHERE id = ANY($1::int[])", [[...new Set(ids)]])).map((e) => [e.id, e]));
 
 const posOf = (e: JapaneseEntry) => e.data.senses.flatMap((s) => s.pos);
 const same = (a: string, b: string) => toHiragana(a) === toHiragana(b);

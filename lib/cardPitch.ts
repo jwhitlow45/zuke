@@ -1,6 +1,7 @@
-import { entriesById, saysOnCards, type Say } from "./cardWords";
+import type { WordFields } from "./cardText";
+import { saysOnCards, type Say } from "./cardWords";
 import { deinflect } from "./japanese";
-import type { WordFields } from "./learned";
+import { entriesById } from "./jmdict";
 import { sounds } from "./pitch";
 import type { LearnedCard } from "./sources/types";
 

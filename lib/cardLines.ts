@@ -1,5 +1,5 @@
+import { HAN } from "./cardText";
 import { cut, withoutTags, withoutUnread } from "./cut";
-import { HAN } from "./learned";
 
 /** What a flashcard says in a few lines of plain text, whatever its deck has made of it. */
 

@@ -1,9 +1,10 @@
 import { gunzipSync } from "node:zlib";
-import { entriesById, entriesOf, inKana, oneSound, plainReading, readingsOf, SIMPLIFIED, usualEntries, waysToRead, wordsLike, type JapaneseEntry, type OtherWord, type Say } from "./cardWords";
+import { inKana, oneSound, plainReading, readingsOf, SIMPLIFIED, usualEntries, waysToRead, wordsLike, type OtherWord, type Say } from "./cardWords";
 import { aboutSpeaker, commonsSearch, fitting, isNative, MOST_FILES, onCommons, readCommons, type CommonsFile, type CommonsReply, type SpeakerReply } from "./commons";
 import { query } from "./db";
 import { evenOut, Unusable } from "./evenOut";
 import { toHiragana } from "./japanese";
+import { entriesById, entriesOf, type JapaneseEntry } from "./jmdict";
 import { requestBytes } from "./net";
 import { chooseOjad, inflects, isInflected, OJAD, ojadPage, ojadSound, readOjad } from "./ojad";
 import { lookupKey } from "./spelling";

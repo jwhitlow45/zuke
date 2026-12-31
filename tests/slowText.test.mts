@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { saysOnly } from "../lib/cards";
+import { plainWords } from "../lib/cardText";
 import { plainReading } from "../lib/cardWords";
 import { spread } from "../lib/ruby";
-import { plainWords } from "../lib/learned";
 import { placeFor } from "../lib/sources/ankiTemplates";
 import { readCard } from "../lib/sources/mochiCards";
 import { join, type Connection } from "../lib/sources/types";

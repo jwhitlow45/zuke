@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { ankiConnect, available, finish } from "./helpers.mts";
 import { query, one } from "../lib/db";
-import { plainWords, readLearned, wordsOnCards } from "../lib/learned";
+import { plainWords } from "../lib/cardText";
+import { readLearned, wordsOnCards } from "../lib/learned";
 import { sayKnown, vocabulary, wordsSaid } from "../lib/vocabulary";
 import type { Connection } from "../lib/sources/types";
 

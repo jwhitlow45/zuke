@@ -1,9 +1,9 @@
+import { plainWords } from "./cardText";
 import { canBeOther, inWords, means, spellings } from "./cardWords";
 import { cut, withoutTags } from "./cut";
 import { query } from "./db";
 import { dictionaryReady, type DictionaryData } from "./dictionary";
 import { hasDictionary, languageNamedIn, languageOfScript, LETTERS, usesLatinScript } from "./languages";
-import { plainWords } from "./learned";
 import type { LearnedCard } from "./sources/types";
 import { lookupKey } from "./spelling";
 
