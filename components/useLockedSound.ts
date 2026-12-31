@@ -271,21 +271,25 @@ export function useLockedSound(screen: Screen, options: Options) {
       handedOver = next.leaves ? { at: 0 } : null;
       give(el, next.source, 0, () => { if (!meant.current) start(el); });
     };
-    /** Goes to another video while the phone is locked, in silence until its sound is there. */
-    const skip = async (to: () => Promise<NextSound | null>) => {
-      const mine = alone.current!, el = player();
-      clearTimeout(holding);
-      meant.current = false;
+    /** Goes on in silence until there is something to hear, for as long as nobody is back or has pressed pause. */
+    const until = async <T,>(ask: () => Promise<T | null>, then: (found: T) => void) => {
+      const mine = alone.current;
       waiting = true;
       hush(true, note);
-      el.pause();
-      const next = await to().catch(() => null);
+      const found = await ask().catch(() => null);
       if (alone.current !== mine) return;
       waiting = false;
-      note(next ? "skipped" : "no sound to skip to");
-      if (next) return goOn(el, next);
+      note(found ? "sound there" : "no sound to be had");
+      if (found) return then(found);
       hush(false);
       latest.current.setPlaying(false);
+    };
+    /** Goes to another video while the phone is locked. */
+    const skip = (to: () => Promise<NextSound | null>) => {
+      const el = player();
+      clearTimeout(holding);
+      meant.current = false;
+      void until(() => { el.pause(); return to(); }, (next) => goOn(el, next));
     };
     /**
      * iOS draws its moving waveform from what is heard when it is told that
@@ -315,19 +319,9 @@ export function useLockedSound(screen: Screen, options: Options) {
         if (!meant.current) start(el);
       });
     };
-    /** Goes on in silence until there is a sound, for as long as nobody is back or has pressed pause. */
-    const wait = async () => {
+    const wait = () => {
       const mine = alone.current!;
-      waiting = true;
-      hush(true, note);
-      const there = await latest.current.coming!().catch(() => false);
-      if (alone.current !== mine) return;
-      waiting = false;
-      const source = there ? latest.current.source(mine.at) : null;
-      note(source ? "sound there" : "no sound to be had");
-      if (source) return put(source);
-      hush(false);
-      latest.current.setPlaying(false);
+      void until(async () => ((await latest.current.coming!()) ? latest.current.source(mine.at) : null), put);
     };
     let waiting = false, holding: ReturnType<typeof setTimeout> | undefined;
     const begin = () => {
@@ -341,7 +335,7 @@ export function useLockedSound(screen: Screen, options: Options) {
       screen.stop();
       if (isApple()) screen.front(false);
       player();
-      if (comes) return void wait();
+      if (comes) return wait();
       put(source!);
     };
     return {
@@ -372,7 +366,7 @@ export function useLockedSound(screen: Screen, options: Options) {
         else if (screen.framed && screen.heard()) hush(true, note);
         return true;
       },
-      play: () => { clearTimeout(holding); meant.current = false; if (!alone.current) begin(); else if (waiting) hush(true); else if (!given) void wait(); else void speaker!.play().catch(() => {}); },
+      play: () => { clearTimeout(holding); meant.current = false; if (!alone.current) begin(); else if (waiting) hush(true); else if (!given) wait(); else void speaker!.play().catch(() => {}); },
       pause: () => {
         meant.current = true;
         if (!alone.current || waiting) return hush(false);
@@ -383,7 +377,7 @@ export function useLockedSound(screen: Screen, options: Options) {
         holding = setTimeout(() => { if (alone.current && meant.current) hush(false); }, HELD_MS);
       },
       /** False while the page is open, where the player itself goes to another one. */
-      skip: (to: () => Promise<NextSound | null>) => { if (alone.current) void skip(to); return alone.current !== null; },
+      skip: (to: () => Promise<NextSound | null>) => { if (alone.current) skip(to); return alone.current !== null; },
       seek: (to: number) => { if (!alone.current) return; alone.current.at = to; if (!waiting) speaker!.currentTime = to; },
       /** Called in a tap, the only time iOS allows a player that has not been heard yet to be started later without one. */
       unlock: () => {
