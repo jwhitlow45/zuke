@@ -35,7 +35,7 @@ export function pool(): Pool {
   return cache.zukePool;
 }
 
-/** Safe to run again at any time, which is also how what an older backup held is brought up to date. */
+/** Safe to run again at any time. Restoring a backup runs it too, so that a step that changes data also reaches what an older backup held. */
 export const schema = () => readFile(path.join(process.cwd(), "db", "schema.sql"), "utf8");
 /** Whoever applies the schema holds this. */
 export const SCHEMA_LOCK = 7285001;
