@@ -19,7 +19,6 @@ export async function changeSettings(user: User, token: string, input: Record<st
   if (input.languages !== undefined) await setLanguages(user.id, parseLanguages(input.languages));
   if (input.changes !== undefined) await changeLanguages(user.id, input.changes);
   if (input.counting !== undefined) await setCounting(user.id, input.counting);
-  for (const name of SWITCHES) if (typeof input[name] === "boolean") await query(`UPDATE users SET ${name} = $2 WHERE id = $1`, [user.id, input[name]]);
   for (const page of LAYOUT_NAMES) if (input[page] !== undefined) await setLayout(user.id, page, input[page]);
   if (input.bar !== undefined) {
     const bar = readBar(input.bar);
@@ -44,4 +43,6 @@ export async function changeSettings(user: User, token: string, input: Record<st
     if (!Number.isInteger(hour) || hour < 0 || hour > 12) throw new InvalidInput("The day can start between midnight and noon.");
     await query("UPDATE users SET timezone = $2, day_start_hour = $3 WHERE id = $1", [user.id, input.timezone, hour]);
   }
+  // Last, since these are never refused. One that is sent along with something that is stays as it was.
+  for (const name of SWITCHES) if (typeof input[name] === "boolean") await query(`UPDATE users SET ${name} = $2 WHERE id = $1`, [user.id, input[name]]);
 }
