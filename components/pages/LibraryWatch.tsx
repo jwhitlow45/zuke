@@ -352,7 +352,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     ? <Steps place={inPlaylist.place} previous={inPlaylist.previous && { title: inPlaylist.previous.title, go: inPlaylist.onPrevious }} next={inPlaylist.next && { title: inPlaylist.next.title, go: inPlaylist.onNext }} />
     : <Steps previous={episode(viewing.previous)} next={episode(viewing.next)} />;
   /** The stream it needs after this goes on from the same second. */
-  const startOver = () => { recover.here(); carryOn.current ||= playing; };
+  const startOver = () => { recover.here(); carryOn.current = controls.wanted(); };
   const begun = useTicking(seconds, (now) => now > 0);
   const resumesAt = useTicking(position, (now) => (!playing && now > 5 ? clock(now) : null));
 
