@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import type http from "node:http";
 import { after, before, beforeEach, describe, it } from "node:test";
-import { ankiConnect, available, body, finish, person, standInFor } from "./helpers.mts";
+import { ankiConnect, available, finish, person, standInFor } from "./helpers.mts";
 
 const { query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");

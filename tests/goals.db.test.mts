@@ -9,7 +9,6 @@ const { deleteGoal, goalsFor, goalsOf, saveGoal, todayShare } = await import("..
 const { recap } = await import("../lib/recap");
 const { dashboard } = await import("../lib/today");
 const { setLayout } = await import("../lib/layouts");
-type User = import("../lib/auth").User;
 
 const HOUR = 3600, MINUTE = 60;
 
