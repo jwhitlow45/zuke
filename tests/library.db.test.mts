@@ -488,6 +488,23 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
     assert.deepEqual(await started("0", "1080"), await started("0"), "no fewer lines than the file has");
   });
 
+  it("plays the version of a video that its size and sound are taken from", async () => {
+    const played = async () => {
+      const before = asked.length;
+      await media.startStream(user, plexId, "7", new URLSearchParams({ stream: "one-of-two", exact: "0", quality: "720" }));
+      const { searchParams } = new URL(asked.slice(before).find((a) => a.includes("/start.m3u8"))!.split(" ")[1]!, "http://plex");
+      return [searchParams.get("mediaIndex"), searchParams.get("videoResolution")];
+    };
+    assert.deepEqual(await played(), ["0", null], "it takes less than 720p would");
+    const versions = item.Media as (typeof item.Media[number] & { selected?: boolean })[];
+    versions.push({ ...versions[0]!, bitrate: 20_000, selected: true });
+    try {
+      assert.deepEqual(await played(), ["1", "1280x720"]);
+    } finally {
+      versions.pop();
+    }
+  });
+
   it("tells a player whether its server is gone for now, or says no", async (t) => {
     const session = await auth.startVerifiedSession(user.id, "");
     const start = async () => { const { status, json } = await ask("GET", `media/${plexId}/play/7?stream=comes-back-soon`, session); return [status, json?.error ?? null]; };

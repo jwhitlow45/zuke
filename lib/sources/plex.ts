@@ -62,13 +62,16 @@ async function change(c: Connection, method: "POST" | "PUT" | "DELETE", path: st
   if (status < 200 || status >= 300) throw new Error(`Plex answered with status ${status}.`);
 }
 
+/** The version of it that plays, where there are several. */
+const mediaOf = (m: Metadata | undefined) => m?.Media?.find((x) => x.selected) ?? m?.Media?.[0];
 const partOf = (m: Metadata | undefined) => {
-  const media = m?.Media?.find((x) => x.selected) ?? m?.Media?.[0];
+  const media = mediaOf(m);
   return media?.Part?.find((x) => x.selected) ?? media?.Part?.[0];
 };
+const placeOf = <T,>(one: T | undefined, all: T[] = []) => String(one ? all.indexOf(one) : 0);
 const streams = (m: Metadata | undefined): Stream[] => partOf(m)?.Stream ?? [];
 const pictureIn = (m: Metadata | undefined) => {
-  const media = m?.Media?.find((x) => x.selected) ?? m?.Media?.[0], picture = pictureOf(media?.width, media?.height, media?.bitrate);
+  const media = mediaOf(m), picture = pictureOf(media?.width, media?.height, media?.bitrate);
   return { ...picture, ...(picture.rate ? { converted: convertedRate(picture.rate, picture.lines) } : {}) };
 };
 const oneItem = async (c: Connection, id: string) => (await get(c, `/library/metadata/${numeric(id)}`)).MediaContainer.Metadata?.[0];
@@ -246,7 +249,7 @@ const library: Library = {
     const rate = limits?.rate ?? picture.converted;
     const converted = exact || limits ? { directStream: "0", fastSeek: "0", ...(rate ? { maxVideoBitrate: String(rate) } : {}), ...(limits ? { videoResolution: `${limits.width}x${limits.height}` } : {}) } : {};
     const query = new URLSearchParams({
-      path: `/library/metadata/${id}`, mediaIndex: "0", partIndex: "0", protocol: "hls", fastSeek: "1", directPlay: "0", directStream: "1", directStreamAudio: "1", subtitles: "none", videoQuality: "100", ...converted,
+      path: `/library/metadata/${id}`, mediaIndex: placeOf(mediaOf(item), item?.Media), partIndex: placeOf(part, mediaOf(item)?.Part), protocol: "hls", fastSeek: "1", directPlay: "0", directStream: "1", directStreamAudio: "1", subtitles: "none", videoQuality: "100", ...converted,
       session, "X-Plex-Session-Identifier": session, "X-Plex-Client-Profile-Extra": `add-transcode-target(type=videoProfile&context=streaming&protocol=hls&${codecs}&audioCodec=aac&replace=true)`,
     });
     // Newer servers refuse a stream nobody asked about first. The answer also says why, when there can be none.
