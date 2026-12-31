@@ -108,7 +108,7 @@ A series, or a playlist from YouTube, Plex, Jellyfin, or Emby, goes in as a whol
 
 When a video ends, the next one starts, also from one site to another, in full screen, and while it plays in the corner of another page. It starts at its beginning. One you pick from the playlist, or go back to with the arrow, goes on where you left it. A video that is in the playlist twice plays once. Videos that cannot be played, because their owner does not let them play on other sites or because your server does not answer, are skipped. The page of the playlist shows what you have watched, which is when at least 80% of a video is in your log, and which one is next.
 
-With **Autoplay** turned off, the playlist stops after each video. The switch is at the top of the picture on a phone and behind the settings button on a computer. For a YouTube video it is in the options of the transcript. Each device remembers its own.
+With **Autoplay** turned off, the playlist stops after each video. The switch is at the top of the picture on a phone and behind the settings button on a computer. For a YouTube video, and while only the sound plays, it is in the options of the transcript. Each device remembers its own.
 
 To open a playlist from YouTube without saving it, paste its link on the Library page. It has to be public or unlisted. YouTube shows Watch later and liked videos to nobody but you, and makes up its mixes anew for each viewer. Zuke opens the first 1,000 videos of a playlist. A saved one opens even while YouTube does not answer, as it was when Zuke last looked at it.
 
@@ -140,7 +140,7 @@ On a phone or tablet, the headphones button under the transcript leaves only the
 
 On an iPhone, the play button on the lock screen works for ten minutes after a pause. After that iOS puts Zuke to sleep, and the video waits where it was until you open Zuke and press play. In a playlist, an iPhone shows the buttons for the video before and after it in place of the ones that jump 15 seconds.
 
-Experimental: `EXPERIMENTAL_YOUTUBE_BACKGROUND=true` in `.env` does the same for YouTube. Phones stop YouTube's own player, so Zuke then plays the sound itself. The server finds it with yt-dlp and passes it on, without an account or storing it. That takes about ten seconds from when you open a video. If you leave Zuke sooner, the sound starts as soon as it is found. The headphones button is there from then on. YouTube's terms do not allow this, and it can start to refuse at any time.
+Experimental: `EXPERIMENTAL_YOUTUBE_BACKGROUND=true` in `.env` does the same for YouTube. Phones stop YouTube's own player, so Zuke then plays the sound itself. The server finds it with yt-dlp and passes it on, without an account or storing it. That takes about ten seconds from when you open a video. If you leave Zuke sooner, the sound starts as soon as it is found. The headphones button works from then on. YouTube's terms do not allow this, and it can start to refuse at any time.
 
 ## Dictionaries
 
