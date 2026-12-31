@@ -203,10 +203,11 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     const exact = native || isPhone();
     const path = streamOf(connection, item.id, { stream: session, audio: track.id, hevc, exact });
     let later: ReturnType<typeof setTimeout> | undefined;
+    /** A paused video on a page that was left would have the server start a stream for nobody. */
+    const isWanted = () => isOpen.current || controls.wanted();
     const again = () => {
       clearTimeout(later);
-      // A paused video on a page that was left would have the server start a stream for nobody.
-      if (isOpen.current || controls.wanted()) setRestarts((n) => n + 1);
+      if (isWanted()) setRestarts((n) => n + 1);
       else putOff.current = again;
     };
     /** Leaves this stream. The next one continues from the same place. */
@@ -219,7 +220,8 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     const fail = (by: Broken = "server") => {
       if (gone) return;
       drop();
-      if (recover.failed(by)) return again();
+      // Asking for the reason has the server start a stream as well, so that waits for somebody too.
+      if (recover.failed(by) || !isWanted()) return again();
       // Asked once more, only to hear the reason, which a video element does not give.
       api(path).catch((err: ApiError) => {
         if (stream.current !== session) return;
