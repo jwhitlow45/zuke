@@ -6,14 +6,9 @@ import { isJapanese, toHiragana } from "@/lib/japanese";
 import { heights } from "@/lib/pitch";
 import { isLearnersMark, lookupKey } from "@/lib/spelling";
 import { syllables, TONE_LINES, type Tone } from "@/lib/tones";
-import { linesOf, wrap, type Line } from "./cardText";
+import { linesOf, SENTENCE, WORD, WORDS_MOST, wrap, type Line } from "./cardText";
 
 /** Draws how a word is said onto the answer of its card, wherever the deck has put the word. */
-
-/** Anything up to what stands between a word and its reading, or between two forms of a word. */
-const WORD = /[^\s/／|｜・·、,，;；:：()（）[\]【】「」〔〕<>＜＞~〜～=＝→\-\u2013\u2014]+/gu;
-/** With more words than this, or an end like this, it is a sentence. An accent belongs to the word alone. */
-const WORDS_MOST = 4, SENTENCE = /[。．？！?!]|…$/u;
 
 const part = (name: string, ...inside: (string | Node)[]) => { const el = document.createElement("span"); el.className = name; el.append(...inside); return el; };
 
@@ -52,7 +47,7 @@ function drawn(kana: string, fall: number): (string | Node)[] {
   return [low, line, after];
 }
 
-/** The words of a line that has only some, and where they are in it. */
+/** The words of a line that has only some, and where they are in it. None for a sentence, since an accent belongs to the word alone. */
 function wordsIn({ text }: Line): { text: string; at: number }[] {
   if (SENTENCE.test(text)) return [];
   const words = [...text.matchAll(WORD)].map((m) => ({ text: m[0], at: m.index }));

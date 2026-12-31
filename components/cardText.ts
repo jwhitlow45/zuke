@@ -11,6 +11,11 @@ const INLINE = /^(inline|ruby|contents|none)/;
 type Piece = { node: Text; from: number };
 export type Line = { text: string; block: Element; pieces: Piece[] };
 
+/** Anything up to what stands between a word and its reading, or between two forms of a word. */
+export const WORD = /[^\s/／|｜・·、,，;；:：()（）[\]【】［］「」『』〔〕<>＜＞~〜～=＝→\-\u2013\u2014]+/gu;
+/** With more words than this, or an end like this, a line is a sentence. */
+export const WORDS_MOST = 4, SENTENCE = /[。．？！?!]|…$/u;
+
 /** The lines of text on a card. One ends where a block, a line break, or the rule over the answer does, whatever tags are in it. */
 export function linesOf(body: HTMLElement): Line[] {
   const lines: Line[] = [];
