@@ -465,7 +465,7 @@ describe("voice recordings on cards", { skip: !available && "no Postgres on loca
     asked = [];
     assert.deepEqual(await fieldsFor(connection, "ja", few, false), { "ja/text d": -1 });
     for (let i = 0; i < 2; i++) await lookAgain(connection);
-    assert.deepEqual([asked, await kept(), connection.state.wordFields], [["d"], { "ja/text d": 1, "ja/text gone": -1 }, { "ja/text d": 1, "ja/text gone": -1 }]);
+    assert.deepEqual([asked, await kept(), connection.state.wordFields], [["d"], { "ja/text d": 1 }, { "ja/text d": 1 }], "nothing is kept about a deck that is gone");
     assert.deepEqual(await query("SELECT state FROM card_recordings WHERE connection_id = $1 AND card = 'n1'", [id]), [{ state: "unread" }]);
     elsewhere = () => ({ status: 404 });
   });

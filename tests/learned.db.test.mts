@@ -100,9 +100,8 @@ test("the field with the word is found once for all cards of a kind, and looked 
 
     // Too few to tell. Others of their kind are looked at, but not each time.
     add(201, "Slow", ...many(30, "魚を食べる。"));
-    await read();
+    for (let i = 0; i < 2; i++) await read();
     for (const n of Object.keys(notes).filter((n) => Number(n) > 205 && Number(n) < 231)) delete notes[Number(n)];
-    await read();
     add(301, "Slow", ...many(18, "食べる"));
     asked.length = 0;
     assert.equal((await read())[301], null);
@@ -120,6 +119,14 @@ test("the field with the word is found once for all cards of a kind, and looked 
     assert.deepEqual(await query("SELECT state FROM card_recordings WHERE card = '601'"), [{ state: "unread" }]);
     assert.equal((await read())[601], 1);
     await query("DELETE FROM card_recordings WHERE card = '601'");
+
+    // Of a kind without a field, few cards are left, and each has a word. Another kind is gone altogether.
+    add(701, "Shrinks", ...many(15, "食べる"), ...many(20, "魚を食べる。"));
+    add(751, "Goes", ...many(20, "雨の日。"));
+    assert.deepEqual([(await read())[701], (await kept())["ja/Shrinks"], (await kept())["ja/Goes"]], [null, -1, -1]);
+    for (let n = 716; n <= 770; n++) delete notes[n];
+    mock.timers.tick(3 * 3600_000 + 1);
+    assert.deepEqual([(await read())[701], (await kept())["ja/Shrinks"], (await kept())["ja/Goes"]], [1, undefined, undefined]);
 
     // Twenty would be enough to call it a deck of kanji, and these are ten.
     add(501, "Few", ...many(10, "猫", "魚", "雨"));
@@ -158,6 +165,10 @@ test("fields found by two at once are both kept, and those once kept for recordi
   await query("DELETE FROM learned_cards WHERE connection_id = $1", [id]);
   await save({ "ja/E": 1 });
   assert.equal((await learned()).length, 2);
+
+  await query("DELETE FROM learned_cards WHERE connection_id = $1", [id]);
+  await save({ "ja/E": 0 });
+  assert.equal((await learned()).length, 1, "too few to be sure of the field they were read with");
 
   // The other way around, what was found stays.
   late.state = {};

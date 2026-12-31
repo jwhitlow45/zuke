@@ -43,13 +43,14 @@ async function find(connection: Connection, language: string, kinds: Map<string,
 
 /** What is kept by now, which can be more than when the connection was loaded. It stays as it is until the transaction is over. */
 const lockFields = async (db: Queryable, id: string) => (await db.query<{ fields: WordFields | null }>("SELECT state->'wordFields' AS fields FROM connections WHERE id = $1 FOR UPDATE", [id])).rows[0]?.fields ?? {};
+const store = (db: Queryable, connection: Connection, fields: WordFields) => db.query("UPDATE connections SET state = state || jsonb_build_object('wordFields', $2::jsonb) WHERE id = $1", [connection.id, JSON.stringify(fields)]);
 
 /** A field another process found stays. */
 async function keep(connection: Connection, fields: WordFields): Promise<WordFields> {
   return connection.state.wordFields = await transaction(async (db) => {
     const before = await lockFields(db, connection.id), fresh = Object.keys(fields).filter((key) => isFound(fields[key]) && !isFound(before[key]));
     const now = { ...fields, ...before, ...pick(fields, fresh) };
-    await db.query("UPDATE connections SET state = state || jsonb_build_object('wordFields', $2::jsonb) WHERE id = $1", [connection.id, JSON.stringify(now)]);
+    await store(db, connection, now);
     if (fresh.length) await readAgain(db, connection);
     return now;
   });
@@ -61,12 +62,12 @@ async function readAgain(db: Queryable, connection: Connection): Promise<void> {
   await db.query("UPDATE card_recordings SET state = 'unread' WHERE connection_id = $1 AND state = 'waiting' AND says = '{}'", [connection.id]);
 }
 
-/** Saves what was found on cards with these fields. A field that another process found meanwhile was not looked at, so then they are read once more. */
+/** Saves what was found on cards with these fields. Where another process has kept another field meanwhile, they are read once more. */
 export async function saveRead(connection: Connection, fields: WordFields, save: (db: Queryable) => Promise<unknown>): Promise<void> {
   await transaction(async (db) => {
     const now = await lockFields(db, connection.id);
     await save(db);
-    if (Object.keys(fields).some((key) => !isFound(fields[key]) && isFound(now[key]))) await readAgain(db, connection);
+    if (Object.keys(fields).some((key) => isFound(now[key]) && fields[key] !== now[key])) await readAgain(db, connection);
     connection.state.wordFields = now;
   });
 }
@@ -82,17 +83,22 @@ export async function lookAgain(connection: Connection): Promise<void> {
   const main = await one<{ language: string }>("SELECT language FROM user_languages WHERE user_id = $1 ORDER BY position LIMIT 1", [connection.user_id]);
   for (const [language, keys] of Map.groupBy(due, (key) => key.slice(0, key.indexOf("/")))) {
     const cards = await alike(connection, keys.map((key) => key.slice(language.length + 1)), language, language === main?.language);
-    await find(connection, language, Map.groupBy(cards, (c) => c.kind));
+    const kinds = Map.groupBy(cards, (c) => c.kind), found = await find(connection, language, kinds);
+    // Most of its cards are gone, and what is left says too little to keep anything.
+    const few = keys.filter((key) => (kinds.get(key.slice(language.length + 1))?.length ?? 0) < ENOUGH);
+    if (few.length) await drop(connection, (key, field) => few.includes(key) && !isFound(field), few.some((key) => isFound(found[key])));
     for (const key of keys) lookedAt.set(name(key), Date.now());
   }
 }
 
 /** For when what counts as a word on a card has changed. */
-export async function forgetFields(connection: Connection, language: string): Promise<void> {
+export const forgetFields = (connection: Connection, language: string) => drop(connection, (key) => key.startsWith(kindKey(language, "")), true);
+
+async function drop(connection: Connection, goes: (key: string, field: number) => boolean, again: boolean): Promise<void> {
   connection.state.wordFields = await transaction(async (db) => {
-    const now = Object.fromEntries(Object.entries(await lockFields(db, connection.id)).filter(([key]) => !key.startsWith(kindKey(language, ""))));
-    await db.query("UPDATE connections SET state = state || jsonb_build_object('wordFields', $2::jsonb) WHERE id = $1", [connection.id, JSON.stringify(now)]);
-    await readAgain(db, connection);
+    const now = Object.fromEntries(Object.entries(await lockFields(db, connection.id)).filter(([key, field]) => !goes(key, field)));
+    await store(db, connection, now);
+    if (again) await readAgain(db, connection);
     return now;
   });
 }
