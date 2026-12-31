@@ -53,17 +53,18 @@ export function UsualQuality() {
 }
 export const UsualName = () => nameOf(useUsualQuality()[0]);
 
-/** What this video plays in, and whether that is what all of them do. */
-export function useQuality(video: string, picture: Picture) {
+/** What this video plays in, and whether that is what all of them do. `leaves` hears of it before it plays in another one. */
+export function useQuality(video: string, picture: Picture, leaves: () => void) {
   const [usual, keep] = useUsualQuality();
   // Read once, so that a new usual one does not interrupt a video that is open. `own` is what was picked for this one alone.
   // `before` is the usual one that the switch took the place of.
   const [{ now, own, before }, choose] = useState<{ now: Quality; own?: string; before: Quality }>(() => { const own = pickedQuality(video); return { own, now: fitting(own ? readQuality(own) : usual, picture), before: null }; });
   /** Which can be long after the video last moved. */
   const pickedAt = useRef(0);
-  const pick = (to: Quality) => { pickedAt.current = Date.now(); choose({ now: to, own: written(to), before }); };
+  const change = (to: Quality) => { if (to !== now) leaves(); return to; };
+  const pick = (to: Quality) => { pickedAt.current = Date.now(); choose({ now: change(to), own: written(to), before }); };
   const open = useWhere() !== "away", forget = useRef(() => {});
-  forget.current = () => { if (own && document.visibilityState === "visible" && !pickedQuality(video) && !isPickKept(pickedAt.current)) choose({ now: fitting(usual, picture), before: null }); };
+  forget.current = () => { if (own && document.visibilityState === "visible" && !pickedQuality(video) && !isPickKept(pickedAt.current)) choose({ now: change(fitting(usual, picture)), before: null }); };
   // For a page that stayed open, on another page of Zuke or in a tab nobody looked at. One that stays in sight keeps what was picked.
   useEffect(() => {
     if (!open) return;
