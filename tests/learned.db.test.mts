@@ -32,6 +32,12 @@ test("a field is read without its markup and furigana", () => {
   assert.equal(plainWords("&nbsp;雨、天気")[0], "雨");
 });
 
+test("brackets are left out, unless there is nothing else in the field", () => {
+  assert.deepEqual(["【閉める】", "［閉める］", " <b>【閉[し]める】</b> ", "(v1)【閉める】", "[閉める]"].map((field) => plainWords(field)), Array.from({ length: 5 }, () => ["閉める"]));
+  assert.deepEqual(["閉める【しめる】", "【他】閉める", "閉める[しめる]", "[sound:a.mp3]", "(閉める)", "【】"].map((field) => plainWords(field)), [["閉める"], ["閉める"], ["閉める"], [], [], []]);
+  assert.deepEqual(plainWords("【開ける】【閉める】"), ["開ける", "閉める"]);
+});
+
 test("the word on a card is found whichever field it is in", { skip }, async () => {
   const cards = await wordsOnCards([
     { card: "a", kind: "Core", fields: ["1", "猫が魚を食べる。", "to eat", "食べる", "たべる"] },
@@ -47,8 +53,9 @@ test("the word on a card is found whichever field it is in", { skip }, async () 
     { card: "m2", kind: "Polite", fields: ["勉強します", "べんきょうします", "to study"] },
     { card: "s", kind: "Suru", fields: ["勉強する", "to study"] },
     { card: "f", kind: "Furigana", fields: ["生[せい]", "life"] },
+    { card: "q", kind: "Quoted", fields: ["【生】", "せい", "life"] },
   ]);
-  assert.deepEqual(Object.fromEntries(cards), { a: 1, b: 3, c: 4, d: null, e: 2, k1: null, k2: null, p: 1, k3: null, m1: 1, m2: 7, s: 7, f: 4 });
+  assert.deepEqual(Object.fromEntries(cards), { a: 1, b: 3, c: 4, d: null, e: 2, k1: null, k2: null, p: 1, k3: null, m1: 1, m2: 7, s: 7, f: 4, q: 4 });
 });
 
 test("a field found once is kept for later cards", { skip }, async () => {

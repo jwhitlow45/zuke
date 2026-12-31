@@ -23,7 +23,7 @@ export async function wordsOnCards(cards: LearnedCard[], known: WordFields = {})
 }
 
 /** Goes up when the words of cards would come out differently, so that all of them are read again. */
-const RULES = 4;
+const RULES = 5;
 
 /** Reads the cards of one connection again. Those already read are only checked for being remembered still. */
 export async function readLearned(connection: Connection): Promise<void> {
