@@ -9,6 +9,7 @@ import { mediaItem, textKey } from "./items";
 import { languageNamedIn, normalizeLanguage } from "./languages";
 import { explainError, openStream, requestBytes } from "./net";
 import { SOURCES } from "./sources";
+import { MEDIA_SERVERS } from "./sources/catalog";
 import { join, str, type Begun, type Collection, type Connection, type Library, type LibraryItem, type LibraryVideo, type Newest, type Playback, type SubtitleFile } from "./sources/types";
 import { soundOnly } from "./soundOnly";
 import { steady } from "./steady";
@@ -24,16 +25,14 @@ import { savedTranscript, saveTranscript, type Line, type Transcript } from "./t
  * So playlists, video, and pictures all pass through here.
  */
 
-export const LIBRARY_TYPES = Object.entries(SOURCES).filter(([, s]) => s.library).map(([type]) => type);
-
 type Row = Parameters<typeof open>[0];
 type Opened = { connection: Connection; library: Library };
 
 export const listLibraries = (userId: string) =>
-  query<{ id: string; name: string }>("SELECT id, name FROM connections WHERE user_id = $1 AND enabled AND type = ANY($2) ORDER BY created_at, id", [userId, LIBRARY_TYPES]);
+  query<{ id: string; name: string }>("SELECT id, name FROM connections WHERE user_id = $1 AND enabled AND type = ANY($2) ORDER BY created_at, id", [userId, MEDIA_SERVERS]);
 
 export async function openLibrary(userId: string, id: string): Promise<Opened> {
-  const row = await one<Row>("SELECT * FROM connections WHERE id::text = $1 AND user_id = $2 AND type = ANY($3)", [id, userId, LIBRARY_TYPES]);
+  const row = await one<Row>("SELECT * FROM connections WHERE id::text = $1 AND user_id = $2 AND type = ANY($3)", [id, userId, MEDIA_SERVERS]);
   if (!row) throw new InvalidInput("That media server is not connected.");
   return { connection: open(row), library: SOURCES[row.type]!.library! };
 }

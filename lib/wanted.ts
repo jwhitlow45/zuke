@@ -1,9 +1,9 @@
 import type { User } from "./auth";
 import { aboutTheVideo } from "./clips";
 import { one, query } from "./db";
-import { InvalidInput } from "./entries";
+import { FROM_SERVER, InvalidInput, VIDEO_OF } from "./entries";
 import { partsOf, readBook, readItem, readTextKey, textKey } from "./items";
-import { LIBRARY_TYPES, mediaTranscript } from "./media";
+import { mediaTranscript } from "./media";
 import { explainError } from "./net";
 import { youtubeTranscript } from "./transcripts";
 import { shares } from "./vocabulary";
@@ -20,11 +20,9 @@ import { VIDEO_ID } from "./youtubeIds";
  */
 export const WATCHED = `
   SELECT * FROM (
-    SELECT CASE WHEN e.media_ref ? 'youtube' THEN 'youtube:' || (e.media_ref->>'youtube') || ':' || e.language
-                WHEN e.media_ref ? 'spotify' THEN 'spotify:' || (e.media_ref->>'spotify') || ':' || e.language
-                ELSE 'media:' || c.id || ':' || (e.media_ref->>c.type) || ':' || e.language END AS media_key,
+    SELECT CASE WHEN e.media_ref ? 'spotify' THEN 'spotify:' || (e.media_ref->>'spotify') ELSE ${VIDEO_OF} END || ':' || e.language AS media_key,
            e.user_id, e.language, e.title, e.series, e.occurred_at
-    FROM entries e LEFT JOIN connections c ON c.id = e.connection_id AND c.enabled AND c.type IN (${LIBRARY_TYPES.map((t) => `'${t}'`).join(", ")})
+    FROM entries e ${FROM_SERVER} AND c.enabled
     WHERE e.status = 'logged' AND EXISTS (SELECT 1 FROM user_languages l WHERE l.user_id = e.user_id AND l.language = e.language)
   ) each_time WHERE media_key IS NOT NULL`;
 

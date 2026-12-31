@@ -1,9 +1,9 @@
 import type { User } from "./auth";
 import { fromLibrary, fromYouTube, inside, youtubeList, type Block, type ListVideo } from "./blocks";
 import { one, query, transaction } from "./db";
-import { InvalidInput } from "./entries";
+import { FROM_SERVER, InvalidInput, VIDEO_OF } from "./entries";
 import { partsOf, playlistItem, readItem, showItem, youtubeItem } from "./items";
-import { browse, LIBRARY_TYPES, listLibraries, openLibrary } from "./media";
+import { browse, listLibraries, openLibrary } from "./media";
 import { explainError } from "./net";
 import { isKept, isSaved, keepList, notTheirs, OWN_SERVER, playlistsOf, readKept, savedOf } from "./saved";
 import { lookupVideo, namedVideo, type Playlist } from "./youtube";
@@ -39,11 +39,11 @@ async function watchedOf(userId: string, parts: Part[]): Promise<OpenPlaylist["w
   const names = parts.flatMap((p) => p.videos ?? [p]).map((v) => v.item), videos = names.map(partsOf);
   const rows = await query<{ item: string; seconds: number; at: Date }>(
     `SELECT item, sum(seconds)::int AS seconds, max(occurred_at) AS at FROM (
-       SELECT CASE WHEN media_ref ? 'youtube' THEN 'youtube:' || (media_ref->>'youtube') ELSE 'media:' || c.id || ':' || (media_ref->>c.type) END AS item, seconds, occurred_at
-       FROM entries e LEFT JOIN connections c ON c.id = e.connection_id AND c.type = ANY($3) WHERE e.user_id = $1
-         AND (media_ref->>'youtube' = ANY($4) OR (c.id IS NOT NULL AND media_ref->>c.type = ANY($5)))
+       SELECT ${VIDEO_OF} AS item, seconds, occurred_at
+       FROM entries e ${FROM_SERVER} WHERE e.user_id = $1
+         AND (media_ref->>'youtube' = ANY($3) OR (c.id IS NOT NULL AND media_ref->>c.type = ANY($4)))
      ) e WHERE item = ANY($2) GROUP BY 1`,
-    [userId, names, LIBRARY_TYPES, videos.filter((v) => !v.connection).map((v) => v.id), videos.filter((v) => v.connection).map((v) => v.id)],
+    [userId, names, videos.filter((v) => !v.connection).map((v) => v.id), videos.filter((v) => v.connection).map((v) => v.id)],
   );
   return Object.fromEntries(rows.map((r) => [r.item, { seconds: r.seconds, at: r.at.getTime() }]));
 }

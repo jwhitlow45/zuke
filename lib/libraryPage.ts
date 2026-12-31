@@ -2,10 +2,11 @@ import type { User } from "./auth";
 import type { ListVideo } from "./blocks";
 import { listBooks, type BookTile } from "./books";
 import { one, query } from "./db";
+import { FROM_SERVER, VIDEO_OF } from "./entries";
 import { plural } from "./format";
 import { partsOf, textKey } from "./items";
 import { languageName } from "./languages";
-import { LIBRARY_TYPES, listLibraries } from "./media";
+import { listLibraries } from "./media";
 import { SPOTIFY_MUSIC } from "./places";
 import { keptPlaylist, type OpenPlaylist } from "./playlists";
 import { savedOf, type Saved } from "./saved";
@@ -42,8 +43,8 @@ const KEPT = `
 /** Every video somebody watched, with how much of it and when last. */
 const WATCHED = `
   SELECT item, (array_agg(title ORDER BY occurred_at DESC))[1] AS title, (array_agg(series ORDER BY occurred_at DESC))[1] AS by, sum(seconds)::int AS watched, max(occurred_at) AS at FROM (
-    SELECT CASE WHEN e.media_ref ? 'youtube' THEN 'youtube:' || (e.media_ref->>'youtube') ELSE 'media:' || c.id || ':' || (e.media_ref->>c.type) END AS item, e.title, e.series, e.seconds, e.occurred_at
-    FROM entries e LEFT JOIN connections c ON c.id = e.connection_id AND c.enabled AND c.type IN (${LIBRARY_TYPES.map((t) => `'${t}'`).join(", ")}) WHERE e.user_id = $1 AND e.status = 'logged' AND e.category = 'watching'
+    SELECT ${VIDEO_OF} AS item, e.title, e.series, e.seconds, e.occurred_at
+    FROM entries e ${FROM_SERVER} AND c.enabled WHERE e.user_id = $1 AND e.status = 'logged' AND e.category = 'watching'
   ) times WHERE item IS NOT NULL GROUP BY item`;
 
 /** Whether most of it was watched. A length nobody noted down is known from where the last line of its transcript ends. */

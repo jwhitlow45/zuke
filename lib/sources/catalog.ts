@@ -133,6 +133,8 @@ const OTHER_LABELS: Record<string, string> = {
 
 export const sourceLabel = (type: string) => CATALOG.find((c) => c.type === type)?.label ?? OTHER_LABELS[type] ?? type;
 
+/** The servers whose videos play inside Zuke. */
+export const MEDIA_SERVERS = CATALOG.filter((c) => c.mediaServer).map((c) => c.type);
 /** The apps whose decks can be looked after in Zuke. */
 export const WITH_DECKS = CATALOG.filter((c) => c.words).map((c) => c.type);
 /** The apps whose cards can be looked through in Zuke. */

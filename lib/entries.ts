@@ -5,6 +5,7 @@ import { decideLanguage, pickRule, type AudioTrack, type Rule, type SubtitleRule
 import type { User } from "./auth";
 import { normalizeLanguage } from "./languages";
 import { placeNamed, siteAt, SPOTIFY_MUSIC } from "./places";
+import { MEDIA_SERVERS } from "./sources/catalog";
 import { localDay } from "./time";
 import { VIDEO_ID } from "./youtubeIds";
 
@@ -66,6 +67,11 @@ const clip = (value: string | null | undefined, max: number) => value?.replace(/
  * only adds what is new since the last one, which leaves the correction in place.
  */
 export type OnDuplicate = "ignore" | "set" | "grow" | "add";
+
+/** Which video the entry `e` is of, by its name in lib/items.ts. Goes with `FROM_SERVER`. */
+export const VIDEO_OF = "CASE WHEN e.media_ref ? 'youtube' THEN 'youtube:' || (e.media_ref->>'youtube') ELSE 'media:' || c.id || ':' || (e.media_ref->>c.type) END";
+/** The media server the entry `e` came from, as `c`. */
+export const FROM_SERVER = `LEFT JOIN connections c ON c.id = e.connection_id AND c.type IN ('${MEDIA_SERVERS.join("', '")}')`;
 
 /** Sources that would bring a deleted entry back: a player still open, or Spotify's recently played list. */
 const REPLAYED = ["player", "reader", "browser", "spotify"];

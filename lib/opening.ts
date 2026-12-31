@@ -1,5 +1,6 @@
 import { addressOf, bookItem, mediaItem, songItem, youtubeItem } from "./items";
 import { linkName, SPOTIFY_MUSIC, SPOTIFY_PODCASTS } from "./places";
+import { MEDIA_SERVERS } from "./sources/catalog";
 
 /** Where an entry opens again: in Zuke's own player, and in the site or app it came from. */
 export type Opening = { zuke: string | null; site: { name: string; url: string } | null };
@@ -12,9 +13,6 @@ export type OpenFrom = {
   media_ref: Record<string, string> | null;
   connection: { id: string; type: string; url: string | null; machine: string | null } | null;
 };
-
-/** Media servers whose videos play inside Zuke. */
-const LIBRARIES = ["plex", "jellyfin", "emby"];
 
 /** Reviews of a day have no page of their own there. */
 const CARD_SITES: Record<string, { name: string; url: string }> = {
@@ -53,7 +51,7 @@ export function opening(entry: OpenFrom): Opening {
     kind === "youtube" && id ? addressOf(youtubeItem(id))
     : kind === "spotify" && id && entry.library === SPOTIFY_MUSIC ? addressOf(songItem(id))
     : kind === "book" && id ? addressOf(bookItem(id))
-    : id && c && c.type === kind && LIBRARIES.includes(kind!) ? addressOf(mediaItem(c.id, id))
+    : id && c && c.type === kind && MEDIA_SERVERS.includes(kind!) ? addressOf(mediaItem(c.id, id))
     : null;
   const named = entry.url && linkName(entry.url);
   return { zuke, site: named ? { name: named, url: entry.url! } : atSource(entry) };

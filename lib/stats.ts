@@ -3,6 +3,7 @@ import { CATEGORIES, type Category } from "./categories";
 import type { User } from "./auth";
 import { addUpPlaces, NAMED_BY_LIBRARY, partOf, placeOf, samePart, SPOTIFY_MUSIC, SPOTIFY_PODCASTS, type Part, type Origin, type Totals, WAYS } from "./places";
 import { InvalidInput } from "./entries";
+import { MEDIA_SERVERS } from "./sources/catalog";
 import { addDays } from "./time";
 
 /** What the pages count, computed from the entries table on each request. */
@@ -14,7 +15,7 @@ export type Named = { name: string } & Totals;
 export const dayOf = (at: string) => `((${at} AT TIME ZONE $2) - make_interval(hours => $3::int))::date`;
 export const DAY = dayOf("occurred_at");
 /** For Zuke's own player: whose video it was. placeOf() takes it as `played`. */
-export const PLAYED = "CASE source WHEN 'player' THEN (SELECT k FROM jsonb_object_keys(media_ref) k WHERE k IN ('youtube', 'plex', 'jellyfin', 'emby') LIMIT 1) END";
+export const PLAYED = `CASE source WHEN 'player' THEN (SELECT k FROM jsonb_object_keys(media_ref) k WHERE k IN ('youtube', '${MEDIA_SERVERS.join("', '")}') LIMIT 1) END`;
 /** What placeOf() needs, cut down to what can be grouped. */
 const PARTS = { source: "source", site: "site", library: `CASE WHEN source IN ('${NAMED_BY_LIBRARY.join("', '")}') THEN library END`, url: "substring(url FROM '^https?://[^/?#]+')", played: PLAYED };
 const ORIGIN = Object.entries(PARTS).map(([name, value]) => `${value} AS ${name}`).join(", ");
