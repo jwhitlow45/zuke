@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
-import { available, body, finish, plainDecks, serve } from "./helpers.mts";
+import { available, body, finish, person, plainDecks, serve } from "./helpers.mts";
 
 const { query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -25,9 +25,8 @@ describe("how words are said on flashcards", { skip: !available && "no Postgres 
   const card = { stamp: "1", kind: "review", number: 1, front: "", back: "", css: "", waits: ["1m", "2d", "4d", "5d"], autoplay: true, replays: true };
   before(async () => {
     await ready();
-    const person = async (username: string, invite?: string) => auth.createAccount({ username, password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC", invite });
     me.id = await person("Me");
-    other.id = await person("Other", await auth.createInvite(me.id, null));
+    other.id = await person("Other", { invite: await auth.createInvite(me.id, null) });
     await query("INSERT INTO dictionary_versions (language, version, loaded_at) VALUES ('ja', '1', now())");
     for (const [entry, kanji, kana, pos, gloss, pitch] of WORDS) {
       await query("INSERT INTO dictionary_entries (id, common, data) VALUES ($1, true, $2)", [entry, JSON.stringify({ kanji, kana, pitch, senses: [{ pos: [pos], notes: [], glosses: [gloss] }] })]);
@@ -167,7 +166,7 @@ describe("the options of a deck", { skip: !available && "no Postgres on localhos
   before(async () => {
     await ready();
     await query("DELETE FROM users");
-    me.id = await auth.createAccount({ username: "Owner", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }, { language: "ru", goal_minutes: 60 }], timezone: "UTC" });
+    me.id = await person("Owner", { languages: [{ language: "ja", goal_minutes: 60 }, { language: "ru", goal_minutes: 60 }] });
     const card = { id: "1", stamp: "1", kind: "review", number: 1, front: "", back: "", css: "", waits: ["1m", "2d", "4d", "5d"], autoplay: true, replays: true };
     const url = await serve(
       async (req, res) => { const { action, params } = JSON.parse(await body(req)); const results: Record<string, () => unknown> = { deckNamesAndIds: () => Object.fromEntries(names.map((n, i) => [n, i + 2])), getDeckStats: () => ({}), multi: () => plainDecks(params.actions) }; res.end(JSON.stringify({ result: results[action]?.() ?? [], error: null })); },

@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it, mock } from "node:test";
-import { available, body, finish, serve } from "./helpers.mts";
+import { available, body, finish, person, serve } from "./helpers.mts";
 
 const { pool, query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -54,7 +54,7 @@ describe("a YouTube playlist", { skip: !available && "no Postgres on localhost:5
 
   before(async () => {
     await ready();
-    userId = await auth.createAccount({ username: "Saver", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
+    userId = await person("Saver");
     folder = await mkdtemp(join(tmpdir(), "zuke-"));
     process.env.PATH = `${folder}:${path}`;
     globalThis.fetch = async (url) => { asked++; return answer(new URL(String(url)).searchParams.get("v")!); };

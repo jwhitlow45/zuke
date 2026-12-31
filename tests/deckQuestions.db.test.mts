@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
-import { available, body, finish, serve } from "./helpers.mts";
+import { available, body, finish, person, serve } from "./helpers.mts";
 
 const { query, ready, transaction } = await import("../lib/db");
-const auth = await import("../lib/auth");
 const { open, updateConnection } = await import("../lib/connections");
 const { guessLanguage } = await import("../lib/deckGuess");
 const { answerDeck, deckQuestions, findNextUndecided, findUndecided, questionsOf } = await import("../lib/deckQuestions");
@@ -126,7 +125,7 @@ describe("decks without a language", { skip: !available && "no Postgres on local
       throw new Error(action);
     };
     before(async () => {
-      me = await auth.createAccount({ username: "Me", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
+      me = await person("Me");
       url = await serve(async (req, res) => {
         const { action, params } = JSON.parse(await body(req));
         try {

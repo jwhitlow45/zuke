@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import type http from "node:http";
 import { after, before, beforeEach, describe, it } from "node:test";
-import { available, body, finish, serve, standInFor } from "./helpers.mts";
+import { available, body, finish, person, serve, standInFor } from "./helpers.mts";
 
 const { query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -18,9 +18,8 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
   const me = { id: "", is_admin: true, languages: [{ language: "ko" }] }, other = { id: "", is_admin: false, languages: [{ language: "ja" }] };
   before(async () => {
     await ready();
-    const person = async (username: string, invite?: string) => auth.createAccount({ username, password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC", invite });
     me.id = await person("Me");
-    other.id = await person("Other", await auth.createInvite(me.id, null));
+    other.id = await person("Other", { invite: await auth.createInvite(me.id, null) });
   });
   beforeEach(() => query("DELETE FROM connections"));
   after(finish);

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { access, mkdir, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
-import { available, books, finish } from "./helpers.mts";
+import { available, books, finish, person } from "./helpers.mts";
 import { ask } from "./ask.mts";
 import { BUBBLES, EPUB, mokuro, png, zip } from "./fixtures/books";
 
@@ -30,7 +30,7 @@ describe("books", { skip: !available && "no Postgres on localhost:5433" }, () =>
 
   before(async () => {
     await ready();
-    adaId = await auth.createAccount({ username: "Ada", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
+    adaId = await person("Ada");
     benId = (await one<{ id: string }>("INSERT INTO users (username) VALUES ('Ben') RETURNING id"))!.id;
     await query("INSERT INTO user_languages (user_id, language) VALUES ($1, 'ja')", [benId]);
     [ada, ben] = [await auth.startVerifiedSession(adaId, ""), await auth.startVerifiedSession(benId, "")];

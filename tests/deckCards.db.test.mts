@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
-import { available, body, finish, serve } from "./helpers.mts";
+import { available, body, finish, person, serve } from "./helpers.mts";
 import { ask } from "./ask.mts";
 
 const { query, ready } = await import("../lib/db");
@@ -27,7 +27,7 @@ describe("the cards of a deck", { skip: !available && "no Postgres on localhost:
 
   before(async () => {
     await ready();
-    const id = await auth.createAccount({ username: "Looker", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
+    const id = await person("Looker");
     user = { id, languages: [{ language: "ja" }] };
     const url = await serve(async (req, res) => {
       const { action, params } = JSON.parse(await body(req));

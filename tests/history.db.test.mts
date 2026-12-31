@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
-import { available, finish } from "./helpers.mts";
+import { available, finish, person } from "./helpers.mts";
 
 const { pool, transaction } = await import("../lib/db");
-const auth = await import("../lib/auth");
 const { insertEntry } = await import("../lib/entries");
 const { logAgain, readHistory } = await import("../lib/history");
 const { partOf } = await import("../lib/places");
@@ -27,7 +26,7 @@ describe("history with a database", { skip: !available && "no Postgres on localh
   ];
 
   before(async () => {
-    user = { ...user, id: await auth.createAccount({ username: "History", password: "a long password", languages: user.languages, timezone: user.timezone }) };
+    user = { ...user, id: await person("History", { languages: user.languages, timezone: user.timezone }) };
     await transaction(async (db) => { for (const e of entries) await insertEntry(db, user.id, e); });
     await setCounting(user.id, [{ place: "Spotify", way: "music", counts: false }]);
   });

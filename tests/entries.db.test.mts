@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
-import { available, body, finish, serve } from "./helpers.mts";
+import { available, body, finish, person, serve } from "./helpers.mts";
 
 const { query, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -13,7 +13,7 @@ type NewEntry = import("../lib/entries").NewEntry;
 describe("deleted entries", { skip: !available && "no Postgres on localhost:5433" }, () => {
   let user: import("../lib/auth").User;
   before(async () => {
-    const id = await auth.createAccount({ username: "Entries", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
+    const id = await person("Entries");
     user = (await auth.userForSession((await auth.startVerifiedSession(id, ""))!))!;
   });
 
@@ -70,7 +70,7 @@ it("an entry says which video it is from only by a real id", () => {
 
 describe("a connection that is removed and added again", { skip: !available && "no Postgres on localhost:5433" }, () => {
   let userId = "";
-  before(async () => { userId = await auth.createAccount({ username: "Again", password: "a long password", invite: await auth.createInvite((await query<{ id: string }>("SELECT id FROM users LIMIT 1"))[0]!.id, null), languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" }); });
+  before(async () => { userId = await person("Again", { invite: await auth.createInvite((await query<{ id: string }>("SELECT id FROM users LIMIT 1"))[0]!.id, null) }); });
 
   after(finish);
 

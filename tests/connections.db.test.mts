@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { available, finish, serve } from "./helpers.mts";
+import { available, finish, person, serve } from "./helpers.mts";
 
 const auth = await import("../lib/auth");
 const { createConnection, testConnection, updateConnection } = await import("../lib/connections");
@@ -27,7 +27,7 @@ describe("connections to media servers", { skip: !available && "no Postgres on l
   let me: Parameters<typeof createConnection>[0], other = "";
   before(async () => {
     await ready();
-    const id = await auth.createAccount({ username: "Me", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
+    const id = await person("Me");
     me = (await auth.userForApiToken(await auth.createApiToken(id, "Test")))!;
     other = (await one<{ id: string }>("INSERT INTO users (username, password_hash) VALUES ('Other', 'x') RETURNING id"))!.id;
   });

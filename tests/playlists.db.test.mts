@@ -4,10 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import type { User } from "../lib/auth";
-import { available, finish, serve } from "./helpers.mts";
+import { available, finish, person, serve } from "./helpers.mts";
 
 const { one, query, ready } = await import("../lib/db");
-const auth = await import("../lib/auth");
 const { encrypt } = await import("../lib/crypto");
 const { viewing } = await import("../lib/media");
 const { isKept, savedOf, save } = await import("../lib/saved");
@@ -26,7 +25,7 @@ describe("playlists made in Zuke", { skip: !available && "no Postgres on localho
 
   before(async () => {
     await ready();
-    me = await auth.createAccount({ username: "Keeper", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
+    me = await person("Keeper");
     other = (await one<{ id: string }>("INSERT INTO users (username, password_hash) VALUES ('other', 'x') RETURNING id"))!.id;
     const plexUrl = await serve((req, res) => {
       if (holds.down) return void res.writeHead(500).end();

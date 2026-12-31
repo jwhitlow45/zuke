@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { available, body, finish, serve, standInFor } from "./helpers.mts";
+import { available, body, finish, person, serve, standInFor } from "./helpers.mts";
 
 const { query, ready } = await import("../lib/db");
-const auth = await import("../lib/auth");
 const { encrypt } = await import("../lib/crypto");
 const { open } = await import("../lib/connections");
 const { deliverWords, saveWord } = await import("../lib/words");
@@ -47,7 +46,7 @@ describe("forms on cards", { skip: !available && "no Postgres on localhost:5433"
 
   before(async () => {
     await ready();
-    userId = await auth.createAccount({ username: "Forms", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
+    userId = await person("Forms");
     const words: [string, string, string, string][] = [["食べる", "たべる", "v1", "to eat"], ["奢る", "おごる", "v5r", "to treat"], ["奢り", "おごり", "n", "treat"], ["魚", "さかな", "n", "fish"], ["私", "わたし", "pn", "I"]];
     for (const [i, [kanji, kana, pos, gloss]] of words.entries()) {
       await query("INSERT INTO dictionary_entries (id, common, data) VALUES ($1, $2, $3)", [i + 1, kanji !== "奢り", JSON.stringify({ kanji: [kanji], kana: [kana], senses: [{ pos: [pos], notes: [], glosses: [gloss] }] })]);

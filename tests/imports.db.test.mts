@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
-import { available, finish } from "./helpers.mts";
+import { available, finish, person } from "./helpers.mts";
 
 const { query, transaction } = await import("../lib/db");
-const auth = await import("../lib/auth");
 const { insertEntry, withoutExported, withoutHeard, withoutSeen } = await import("../lib/entries");
 const { readNetflixCsv, readSpotify, readZukeCsv, toCsv } = await import("../lib/imports");
 type NewEntry = import("../lib/entries").NewEntry;
@@ -12,7 +11,7 @@ type NewEntry = import("../lib/entries").NewEntry;
 describe("imports beside what is logged already", { skip: !available && "no Postgres on localhost:5433" }, () => {
   let userId = "";
   const user = () => ({ id: userId, timezone: "UTC", day_start_hour: 0 });
-  before(async () => { userId = await auth.createAccount({ username: "Imports", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" }); });
+  before(async () => { userId = await person("Imports"); });
   after(finish);
 
   const add = (...entries: NewEntry[]) => transaction(async (db) => { let added = 0; for (const e of entries) if (await insertEntry(db, userId, e)) added++; return added; });

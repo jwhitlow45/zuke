@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { TAB_BODY, TAB_ICON } from "../components/tabIcon.ts";
-import { available, body, finish, serve } from "./helpers.mts";
+import { available, body, finish, person, serve } from "./helpers.mts";
 
 const { one, query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -14,12 +14,12 @@ describe("what the menu shows on its tabs", { skip: !available && "no Postgres o
   let me = "", id = "", token = "";
   const asked: string[] = [];
   const deck = (id: string, name: string, review: number) => ({ id, name, new: 0, learning: 0, review });
-  const person = async () => (await auth.userForApiToken(token))!;
+  const user = async () => (await auth.userForApiToken(token))!;
   const connection = async () => (await one<Parameters<typeof askDue>[0] & { last_polled_at: Date | null }>("SELECT * FROM connections WHERE id::text = $1", [id]))!;
   const shows = (order: string[], more: object = {}) => query("UPDATE users SET bar = $2 WHERE id = $1", [me, JSON.stringify({ order, ...more })]);
   before(async () => {
     await ready();
-    me = await auth.createAccount({ username: "Me", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
+    me = await person("Me");
     token = await auth.createApiToken(me, "Test");
   });
   beforeEach(async () => {
@@ -32,7 +32,7 @@ describe("what the menu shows on its tabs", { skip: !available && "no Postgres o
       const stats = { "2": { deck_id: 2, name: "Core", new_count: 1, learn_count: 0, review_count: 4 }, "3": { deck_id: 3, name: "Nouns", new_count: 0, learn_count: 0, review_count: 3 }, "4": { deck_id: 4, name: "Zuke", new_count: 0, learn_count: 2, review_count: 0 }, "5": { deck_id: 5, name: "Done", new_count: 0, learn_count: 0, review_count: 0 } };
       res.end(JSON.stringify({ result: action === "deckNamesAndIds" ? { Core: 2, "Core::Nouns": 3, Zuke: 4, Done: 5 } : action === "getDeckStats" ? stats : [], error: null }));
     });
-    id = await createConnection(await person(), { type: "anki", config: { url, decks: { Core: "ja" } }, secret: "a key" });
+    id = await createConnection(await user(), { type: "anki", config: { url, decks: { Core: "ja" } }, secret: "a key" });
     asked.length = 0;
   });
   after(finish);
@@ -89,11 +89,11 @@ describe("what the menu shows on its tabs", { skip: !available && "no Postgres o
 
   it("says how much of today's goal is done, and no more than all of it", async () => {
     const log = (minutes: number) => query("INSERT INTO entries (user_id, language, category, title, seconds, occurred_at, source) VALUES ($1, 'ja', 'watching', 'x', $2, now(), 'manual')", [me, minutes * 60]);
-    assert.equal(await todayShare(await person()), 0);
+    assert.equal(await todayShare(await user()), 0);
     await log(15);
-    assert.equal(await todayShare(await person()), 0.25);
+    assert.equal(await todayShare(await user()), 0.25);
     await log(90);
-    assert.equal(await todayShare(await person()), 1);
+    assert.equal(await todayShare(await user()), 1);
   });
 });
 

@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { after, before, describe, it } from "node:test";
-import { available, finish } from "./helpers.mts";
+import { available, finish, person } from "./helpers.mts";
 
 const { query, ready } = await import("../lib/db");
-const auth = await import("../lib/auth");
 const { saveWord } = await import("../lib/words");
 const { fromPage, languageToStudy, linesSaying, settleSound, wordCard } = await import("../lib/wordCard");
 
@@ -59,7 +58,7 @@ describe("words saved from other pages", { skip: !available && "no Postgres on l
   let userId = "";
   before(async () => {
     await ready();
-    userId = await auth.createAccount({ username: "Elsewhere", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
+    userId = await person("Elsewhere");
   });
   after(finish);
   const sound = async (id: string) => (await query<{ size: number | null; waits: boolean }>("SELECT (SELECT length(audio) FROM word_audio WHERE word_id = w.id) AS size, card_after IS NOT NULL AS waits FROM saved_words w WHERE id = $1", [id]))[0]!;

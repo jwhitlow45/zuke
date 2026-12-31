@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { available, finish } from "./helpers.mts";
+import { available, finish, person } from "./helpers.mts";
 import { ask } from "./ask.mts";
 
 const { query, ready } = await import("../lib/db");
@@ -11,7 +11,7 @@ describe("keys", { skip: !available && "no Postgres on localhost:5433" }, () => 
   let phone: string, extension: string, word: string, session: string;
   before(async () => {
     await ready();
-    const ada = await auth.createAccount({ username: "Ada", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
+    const ada = await person("Ada");
     [phone, extension] = [await auth.createApiToken(ada, "iPhone shortcut"), await auth.createApiToken(ada, EXTENSION_TOKEN)];
     word = (await query<{ id: string }>("INSERT INTO saved_words (user_id, language, word) VALUES ($1, 'ja', '猫') RETURNING id", [ada]))[0]!.id;
     session = await auth.startVerifiedSession(ada, "");

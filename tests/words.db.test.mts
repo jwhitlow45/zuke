@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { gzipSync } from "node:zlib";
 import { after, before, describe, it } from "node:test";
-import { available, body, finish, plainDecks, serve, standInFor } from "./helpers.mts";
+import { available, body, finish, person, plainDecks, serve, standInFor } from "./helpers.mts";
 
 const { pool, query, ready, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -35,7 +35,7 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
 
   before(async () => {
     await ready();
-    userId = await auth.createAccount({ username: "Words", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
+    userId = await person("Words");
     await saveWord(userId, { language: "ja", word: "食べる", reading: "たべる", meaning: "to eat", sentence: "りんごを食べたい <b>。", matched: "食べたい", title: "Video", url: "https://www.youtube.com/watch?v=abc", image_url: "https://i.ytimg.com/vi/abc/mqdefault.jpg" });
     await saveWord(userId, { language: "es", word: "perro", meaning: "dog", sentence: "El perro" });
   });
@@ -60,7 +60,7 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     assert.deepEqual(await plain(), [["からい", 2]], "another reading is another word");
     await saveWord(userId, { ...hot, reading: "からい", sentence: "三" });
     assert.deepEqual([await plain(), (await listWords(userId)).filter((w) => w.word === "辛い").map((w) => w.highlighted).sort()], [[["からい", 3]], [false, false, false, true]]);
-    const other = await auth.createAccount({ username: "Somebody", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], invite: await auth.createInvite(userId, null) });
+    const other = await person("Somebody", { invite: await auth.createInvite(userId, null) });
     assert.deepEqual([await highlightWord(other, first, true), await highlightWord(userId, "no id", true)], [false, false]);
     assert.equal(await highlightWord(userId, first, true), true);
     assert.deepEqual(await plain(), []);
@@ -613,7 +613,7 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
 
   it("gives cards audio by deck and by word, and changes the cards that are there", async () => {
     const before = userId;
-    userId = await auth.createAccount({ username: "Listener", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], invite: await auth.createInvite(before, null) });
+    userId = await person("Listener", { invite: await auth.createInvite(before, null) });
     const decks: Record<string, number> = { Default: 1, "Zuke::Japanese": 2, "Zuke::Japanese::Verbs": 3, Korean: 4 };
     const notes = new Map<number, { deck: string; fields: Record<string, string> }>(), media = new Map<string, string>();
     let asked: string[] = [], next = 10;
@@ -712,7 +712,7 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     assert.deepEqual(await query("SELECT with_audio FROM word_deliveries WHERE word_id = $1", [first]), [{ with_audio: false }]);
 
     // Only one's own words and decks, and only apps that play audio.
-    const other = await auth.createAccount({ username: "Elsewhere", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], invite: await auth.createInvite(before, null) });
+    const other = await person("Elsewhere", { invite: await auth.createInvite(before, null) });
     assert.equal(await chooseAudio(other, first, true), false);
     await assert.rejects(setDeckAudio({ id: other, is_admin: false }, c.id, { deck: "Zuke::Japanese", on: false }), /does not exist/);
     await assert.rejects(setDeckAudio(me, c.id, { deck: "Nowhere", on: false }), /no longer there/);

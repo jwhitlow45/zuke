@@ -4,7 +4,7 @@ import { chmod, readdir, readFile, rm, stat, utimes, writeFile } from "node:fs/p
 import path from "node:path";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { available, backups, finish } from "./helpers.mts";
+import { available, backups, finish, person } from "./helpers.mts";
 import { ask } from "./ask.mts";
 
 const { pool, query, ready, transaction } = await import("../lib/db");
@@ -18,7 +18,7 @@ const day = 86_400_000;
 
 /** Something in every table a backup holds, and everything that is hard to write down. */
 async function fill() {
-  const ada = await auth.createAccount({ username: "Ada", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "Asia/Tokyo" });
+  const ada = await person("Ada", { timezone: "Asia/Tokyo" });
   const [other] = await query<{ id: string }>("INSERT INTO users (username, password_hash, totp_secret, totp_enabled_at) VALUES ('Ben', NULL, $1, now()) RETURNING id", [encrypt("JBSWY3DPEHPK3PXP")]);
   await query("INSERT INTO user_languages (user_id, language) VALUES ($1, 'ko')", [other!.id]);
   await query("INSERT INTO daily_goals VALUES ($1, 'ja', '2026-01-02', 45)", [ada]);

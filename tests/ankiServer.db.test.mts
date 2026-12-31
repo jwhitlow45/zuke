@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
-import { available, body, finish, serve } from "./helpers.mts";
+import { available, body, finish, person, serve } from "./helpers.mts";
 
 const { query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -23,9 +23,8 @@ describe("signing Anki in to AnkiWeb", { skip: !available && "no Postgres on loc
 
   before(async () => {
     await ready();
-    const person = async (username: string, invite?: string) => auth.createAccount({ username, password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC", invite });
     admin.id = await person("Admin");
-    member.id = await person("Member", await auth.createInvite(admin.id, null));
+    member.id = await person("Member", { invite: await auth.createInvite(admin.id, null) });
     url = await serve(
       async (req, res) => {
         const { action } = JSON.parse(await body(req));

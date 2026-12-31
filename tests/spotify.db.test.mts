@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import type { IncomingMessage } from "node:http";
 import { after, afterEach, before, describe, it, mock } from "node:test";
-import { available, finish, standInFor } from "./helpers.mts";
+import { available, finish, person, standInFor } from "./helpers.mts";
 
 const { query, ready, transaction } = await import("../lib/db");
-const auth = await import("../lib/auth");
 const { insertEntry } = await import("../lib/entries");
 const { alreadyHeard, observe } = await import("../lib/live");
 const { spotify } = await import("../lib/sources/spotify");
@@ -22,7 +21,7 @@ describe("listening on Spotify", { skip: !available && "no Postgres on localhost
 
   before(async () => {
     await ready();
-    userId = await auth.createAccount({ username: "Listener", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
+    userId = await person("Listener");
     restore = await standInFor((host, path, req, text) => spotifySays(host + path, new URLSearchParams(text), req));
   });
   afterEach(() => mock.timers.reset());

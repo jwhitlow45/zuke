@@ -2,10 +2,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it, mock } from "node:test";
 
-import { available, finish } from "./helpers.mts";
+import { available, finish, person } from "./helpers.mts";
 
 const { query, transaction } = await import("../lib/db");
-const auth = await import("../lib/auth");
 const { CATEGORIES } = await import("../lib/categories");
 const { deleteEntry, insertEntry } = await import("../lib/entries");
 const { readHistory } = await import("../lib/history");
@@ -29,7 +28,7 @@ describe("months in review with a database", { skip: !available && "no Postgres 
   const nowIs = (local: string) => mock.timers.setTime(at(local).getTime());
 
   before(async () => {
-    user = { ...user, id: await auth.createAccount({ username: "Recap", password: "a long password", languages: user.languages, timezone: user.timezone }) };
+    user = { ...user, id: await person("Recap", { languages: user.languages, timezone: user.timezone }) };
     await setCounting(user.id, [{ place: "Spotify", way: "music", counts: false }]);
     mock.timers.enable({ apis: ["Date"] });
   });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { available, finish, serve } from "./helpers.mts";
+import { available, finish, person, serve } from "./helpers.mts";
 
 const { one, query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -33,7 +33,7 @@ describe("the Library page", { skip: !available && "no Postgres on localhost:543
   let me: User, other: User, plex = "", jellyfin = "";
   const asked: string[] = [];
   const member = async (username: string, invite?: string) => {
-    const id = await auth.createAccount({ username, invite, password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
+    const id = await person(username, { invite });
     return { id, username, timezone: "UTC", day_start_hour: 0, languages: [{ language: "ja" }] } as unknown as User;
   };
   const video = (n: number) => String(n).padStart(11, "v");

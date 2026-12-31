@@ -3,21 +3,19 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { available, finish } from "./helpers.mts";
+import { available, finish, person } from "./helpers.mts";
 
 const { one, query, ready } = await import("../lib/db");
-const auth = await import("../lib/auth");
 const { isSaved, save, savedOf, unsave } = await import("../lib/saved");
 const { keptPlaylist, openPlaylist } = await import("../lib/playlists");
 
 describe("what somebody saves", { skip: !available && "no Postgres on localhost:5433" }, () => {
   const path = process.env.PATH;
   let folder = "", me = "", other = "", plex = "";
-  const account = (username: string) => auth.createAccount({ username, password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
 
   before(async () => {
     await ready();
-    me = await account("Keeper");
+    me = await person("Keeper");
     // Everybody after the first one needs an invitation.
     other = (await one<{ id: string }>("INSERT INTO users (username, password_hash) VALUES ('other', 'x') RETURNING id"))!.id;
     plex = (await one<{ id: string }>("INSERT INTO connections (user_id, type, name, secret) VALUES ($1, 'plex', 'Plex', '') RETURNING id", [me]))!.id;

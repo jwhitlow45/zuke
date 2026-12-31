@@ -3,7 +3,7 @@ import { chmod, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
-import { available, body, finish, plainDecks, serve, standInFor } from "./helpers.mts";
+import { available, body, finish, person, plainDecks, serve, standInFor } from "./helpers.mts";
 
 const { query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -35,7 +35,7 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
   let user: User, stranger: User, plexId = "";
   const asked: string[] = [];
   const member = async (username: string, invite?: string) => {
-    const id = await auth.createAccount({ username, invite, password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
+    const id = await person(username, { invite });
     return { id, username, timezone: "UTC", day_start_hour: 0, languages: [{ language: "ja" }] } as unknown as User;
   };
   const item = {

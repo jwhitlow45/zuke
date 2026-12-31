@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it, mock } from "node:test";
-import { available, finish } from "./helpers.mts";
+import { available, finish, person } from "./helpers.mts";
 
 const { one, query, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -24,7 +24,7 @@ describe("goals", { skip: !available && "no Postgres on localhost:5433" }, () =>
 
   before(async () => {
     const languages = [{ language: "ja", goal_minutes: 60 }, { language: "ko", goal_minutes: 0 }];
-    id = await auth.createAccount({ username: "Goals", password: "a long password", languages, timezone: "UTC" });
+    id = await person("Goals", { languages });
     [{ id: other }] = (await query<{ id: string }>("INSERT INTO users (username) VALUES ('Other') RETURNING id")) as [{ id: string }];
     await query("UPDATE users SET day_start_hour = 0 WHERE id = $1", [id]);
     token = await auth.createApiToken(id, "Test");

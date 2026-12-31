@@ -4,10 +4,9 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { available, finish, serve } from "./helpers.mts";
+import { available, finish, person, serve } from "./helpers.mts";
 
 const { query, ready } = await import("../lib/db");
-const auth = await import("../lib/auth");
 
 describe("bringing in a history from YouTube", { skip: !available && "no Postgres on localhost:5433" }, () => {
   let userId = "", folder = "";
@@ -16,7 +15,7 @@ describe("bringing in a history from YouTube", { skip: !available && "no Postgre
 
   before(async () => {
     await ready();
-    userId = await auth.createAccount({ username: "Importer", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
+    userId = await person("Importer");
     folder = await mkdtemp(join(tmpdir(), "zuke-"));
     const youtube = await serve((req, res) => {
       asked.push(new URL(req.url!, "http://x").searchParams.get("v")!);

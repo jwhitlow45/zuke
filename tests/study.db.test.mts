@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { available, body, finish, plainDecks, serve, standInFor } from "./helpers.mts";
+import { available, body, finish, person, plainDecks, serve, standInFor } from "./helpers.mts";
 
 const { pool, query, ready, transaction } = await import("../lib/db");
-const auth = await import("../lib/auth");
 const { followRename } = await import("../lib/decks");
 const { deleteEntry, insertEntry } = await import("../lib/entries");
 const { anki } = await import("../lib/sources/anki");
@@ -17,7 +16,7 @@ describe("study apps", { skip: !available && "no Postgres on localhost:5433" }, 
   let userId = "";
   before(async () => {
     await ready();
-    userId = await auth.createAccount({ username: "Student", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
+    userId = await person("Student");
   });
   after(finish);
 

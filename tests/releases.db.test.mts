@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { version } from "../package.json";
-import { available, finish, standInFor } from "./helpers.mts";
+import { available, finish, person, standInFor } from "./helpers.mts";
 
 const { query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -17,9 +17,8 @@ describe("newer versions of Zuke", { skip: !available && "no Postgres on localho
   let latest: object = {}, asked: string[] = [], restore = () => {};
   before(async () => {
     await ready();
-    const person = async (username: string, invite?: string) => auth.createAccount({ username, password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC", invite });
     admin.id = await person("Admin");
-    member.id = await person("Member", await auth.createInvite(admin.id, null));
+    member.id = await person("Member", { invite: await auth.createInvite(admin.id, null) });
     restore = await standInFor((host, path) => { asked.push(host + path); return { json: latest }; });
   });
   after(() => { restore(); return finish(); });

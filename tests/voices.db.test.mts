@@ -4,11 +4,10 @@ import type { IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
-import { available, body, finish, plainDecks, serve, standInFor } from "./helpers.mts";
+import { available, body, finish, person, plainDecks, serve, standInFor } from "./helpers.mts";
 import { ojadPageOf, ojadRow } from "./voiceFixtures.mts";
 
 const { query, ready } = await import("../lib/db");
-const auth = await import("../lib/auth");
 const { saysOnCards } = await import("../lib/cardWords");
 const { lookAtDecks, removeVoices, setVoices, voiceState, workOnCards } = await import("../lib/cardRecordings");
 const { encrypt } = await import("../lib/crypto");
@@ -45,7 +44,7 @@ describe("voice recordings on cards", { skip: !available && "no Postgres on loca
 
   before(async () => {
     await ready();
-    me.id = await auth.createAccount({ username: "Student", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
+    me.id = await person("Student");
     await query("INSERT INTO dictionary_versions (language, version, loaded_at) VALUES ('ja', '1', now()), ('de', '1', now())");
     for (const [id, common, kanji, kana, pos, gloss, pitch, notes = []] of WORDS) {
       await query("INSERT INTO dictionary_entries (id, common, data) VALUES ($1, $2, $3)", [id, common, JSON.stringify({ kanji, kana, pitch, senses: [{ pos: [pos], notes, glosses: [gloss] }] })]);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { available, finish } from "./helpers.mts";
+import { available, finish, person } from "./helpers.mts";
 
 const { query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -65,7 +65,7 @@ describe("time watched in a browser", { skip: !available && "no Postgres on loca
   const report = (over: Record<string, unknown>) => ({ session: `session-${count++}`, started: Date.now() - 600_000, seconds: 120, kind: "video", ...over });
   before(async () => {
     await ready();
-    const id = await auth.createAccount({ username: "Viewer", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC" });
+    const id = await person("Viewer");
     user = { id, username: "Viewer" } as typeof user;
   });
   after(finish);
@@ -86,7 +86,7 @@ describe("time watched in a browser", { skip: !available && "no Postgres on loca
   });
 
   it("tells sites apart in the stats, YouTube included", async () => {
-    const id = await auth.createAccount({ username: "sites", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC", invite: await auth.createInvite(user.id, null) });
+    const id = await person("sites", { invite: await auth.createInvite(user.id, null) });
     const other = { id, username: "sites", timezone: "UTC", day_start_hour: 0, languages: [{ language: "ja", goal_minutes: 60 }] } as typeof user;
     const youtube = `<script>var ytInitialPlayerResponse = ${JSON.stringify({ videoDetails: { videoId: "abcdefghijk", title: "朝の散歩", author: "散歩", lengthSeconds: "900" }, captions: { playerCaptionsTracklistRenderer: { captionTracks: [{ languageCode: "ja", kind: "asr" }] } } })};</script>`;
     const real = globalThis.fetch;

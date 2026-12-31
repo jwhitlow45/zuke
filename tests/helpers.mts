@@ -53,6 +53,10 @@ export async function standInFor(handler: (host: string, path: string, req: http
   return () => { https.request = real; };
 }
 
+/** Makes an account and gives its id. Everybody after the first one needs an `invite`. */
+export const person = async (username: string, more: { invite?: string; languages?: { language: string; goal_minutes: number }[]; timezone?: string } = {}): Promise<string> =>
+  (await import("../lib/auth")).createAccount({ username, password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }], timezone: "UTC", ...more });
+
 /** Closes what a test file opened, the pool of lib/db included, and drops its database. */
 export async function finish() {
   servers.forEach((s) => { s.closeAllConnections(); s.close(); });

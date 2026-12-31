@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
-import { available, finish, standInFor } from "./helpers.mts";
+import { available, finish, person, standInFor } from "./helpers.mts";
 
 const { query, ready, transaction } = await import("../lib/db");
-const auth = await import("../lib/auth");
 const { encrypt } = await import("../lib/crypto");
 const { open, updateConnection } = await import("../lib/connections");
 const { createDeck, listDecks, removeDeck, renameDeck, wordDeckChoices } = await import("../lib/decks");
@@ -23,7 +22,7 @@ describe("flash card apps on the web", { skip: !available && "no Postgres on loc
   const calls: string[] = [];
   before(async () => {
     await ready();
-    me.id = await auth.createAccount({ username: "Me", password: "a long password", languages: [{ language: "ja", goal_minutes: 60 }, { language: "ko", goal_minutes: 60 }], timezone: "Asia/Tokyo" });
+    me.id = await person("Me", { languages: [{ language: "ja", goal_minutes: 60 }, { language: "ko", goal_minutes: 60 }], timezone: "Asia/Tokyo" });
     restore = await standInFor((host, path, req, sent) => { calls.push(`${req.method} ${path} ${sent}`.trim()); return answer(host, path, req, sent); });
   });
   beforeEach(async () => { await query("DELETE FROM entries"); await query("DELETE FROM saved_words"); await query("DELETE FROM connections"); calls.length = 0; });
