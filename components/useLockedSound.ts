@@ -231,8 +231,8 @@ type Options = {
   resume: () => void;
   /** At the end of the sound: goes on to what comes after it. Null when nothing does. */
   next?: () => NextSound | null;
-  /** Back on the page after the sound had ended with nothing to go on to, or there all the time. */
-  ended?: () => void;
+  /** Back on the page after the sound had ended without going on, or there all the time. Says whether the page goes on. */
+  ended: () => boolean;
   /** The sound broke off while somebody only listens. */
   lost?: () => void;
   /** Somebody only wants to listen, and there is nothing to hear. */
@@ -295,7 +295,7 @@ export function useLockedSound(screen: Screen, options: Options) {
         if (next) return goOn(el, next);
         hush(false);
         latest.current.setPlaying(false);
-        if (!hidden()) latest.current.ended?.();
+        if (!hidden()) latest.current.ended();
       }, { signal });
       // The stream names the second to start at, but Safari starts at the beginning of the piece that has it.
       el.addEventListener("loadedmetadata", () => { if (alone.current && Math.abs(el.currentTime - alone.current.at) > 0.3) el.currentTime = alone.current.at; }, { signal });
@@ -352,7 +352,7 @@ export function useLockedSound(screen: Screen, options: Options) {
     const look = () => {
       if (!chosen.current || hidden() || waiting) return;
       if (given === null) latest.current.none?.();
-      else if (given && speaker!.ended) latest.current.ended?.();
+      else if (given && speaker!.ended) latest.current.ended();
     };
     /** Goes to another video while the phone is locked. */
     const skip = (to: SkipTo) => {
@@ -439,7 +439,7 @@ export function useLockedSound(screen: Screen, options: Options) {
       if (!was) return;
       backAt.current = Date.now();
       hushUnlessPlaying(STARTING_MS);
-      if (was.over && latest.current.ended) return latest.current.ended();
+      if (was.over && latest.current.ended()) return;
       screen.go(was.at);
       if (was.playing) latest.current.resume();
       else latest.current.setPlaying(false);

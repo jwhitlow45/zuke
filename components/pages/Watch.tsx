@@ -245,7 +245,7 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
     // YouTube often refuses once and then answers.
     coming: () => findSound(videoId, language).catch(() => findSound(videoId, language)),
     setPlaying: (playing) => { setHeard.current(playing); if (playing) inPlaylist?.onOver(null); }, resume: () => start.current(),
-    next: () => inPlaylist?.nextSound() ?? null, ended: inPlaylist?.follows && (() => inPlaylist.onOver(item)),
+    next: () => inPlaylist?.nextSound() ?? null, ended: () => inPlaylist?.onOver(item) ?? false,
     note: background ? note : undefined,
   });
   useEffect(() => (background && isPhone() ? noteLeaving(() => wanted.current) : undefined), [background]);

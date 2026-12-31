@@ -39,8 +39,8 @@ export type InPlaylist = {
   /** Somebody asks for another one. */
   onPrevious: () => void;
   onNext: () => void;
-  /** This one is over, or cannot be played. Null once it plays again. */
-  onOver: (item: string | null) => void;
+  /** This one is over, or cannot be played. Null once it plays again. Says whether it goes on to another one. */
+  onOver: (item: string | null) => boolean;
   /** This one is about to be over. `alone` is whether its sound can play without a picture, on a locked phone or for somebody who only listens, so that the next one has to as well. */
   onEnding: (alone: boolean) => void;
   /** Whether a word or a menu is open, which the next video should not take away. */
@@ -278,7 +278,7 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
     href, back: `/watch?list=${list}`, previous, next, follows, autoplay, fromStart: onward === now.item, starts, handed, nextSound, soundTo, onPrevious, onNext,
     // No number while the playlist loads, and once this one was taken out of it.
     steps: <Steps place={number ? { number, of: each.length } : undefined} previous={previous && { title: previous.title, go: onPrevious }} next={next && { title: next.title, go: onNext }} />,
-    onOver: (item) => setOver(autoplay.on ? item : null), onEnding: prepare, onReading: setReading,
+    onOver: (item) => { setOver(autoplay.on ? item : null); return item !== null && follows !== undefined; }, onEnding: prepare, onReading: setReading,
   };
   const from = now.item === opened.item ? startAt : 0;
   return (
