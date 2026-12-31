@@ -203,7 +203,12 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     const exact = native || isPhone();
     const path = streamOf(connection, item.id, { stream: session, audio: track.id, hevc, exact });
     let later: ReturnType<typeof setTimeout> | undefined;
-    const again = () => { clearTimeout(later); setRestarts((n) => n + 1); };
+    const again = () => {
+      clearTimeout(later);
+      // A paused video on a page that was left would have the server start a stream for nobody.
+      if (isOpen.current || controls.wanted()) setRestarts((n) => n + 1);
+      else putOff.current = again;
+    };
     /** Leaves this stream. The next one continues from the same place. */
     const drop = () => {
       gone = true;
@@ -219,8 +224,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       api(path).catch((err: ApiError) => {
         if (stream.current !== session) return;
         const next = recover.heard(err.status);
-        // A paused video on a page that was left would have the server start a stream for nobody.
-        if (next.again) later = setTimeout(() => { if (isOpen.current || controls.wanted()) again(); else putOff.current = again; }, 4000);
+        if (next.again) later = setTimeout(again, 4000);
         if (next.blamed) setProblem(next.blamed === "browser" ? "This browser could not play the video." : err.message);
       });
     };
