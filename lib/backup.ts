@@ -406,11 +406,6 @@ export async function restoreBackup(id: string, now = new Date()): Promise<void>
 
 async function replaceAll(db: PoolClient, file: string) {
   await db.query("CREATE TEMP TABLE signed_in ON COMMIT DROP AS SELECT * FROM sessions WHERE verified");
-  // An older backup can break a rule made since, such as one copy of each saved word. The schema clears that up as it makes these again.
-  const { rows: rules } = await db.query<{ name: string }>(
-    "SELECT indexrelid::regclass::text AS name FROM pg_index i WHERE indrelid = ANY($1::text[]::regclass[]) AND indisunique AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conindid = indexrelid)", [KEPT],
-  );
-  for (const { name } of rules) await db.query(`DROP INDEX ${name}`);
   await db.query(`TRUNCATE ${[...KEPT, "sessions", "invites"].join(", ")}`);
 
   const reader = new Reader(file);

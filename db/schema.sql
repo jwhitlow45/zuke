@@ -458,16 +458,8 @@ CREATE TABLE IF NOT EXISTS saved_words (
 );
 CREATE INDEX IF NOT EXISTS saved_words_user_idx ON saved_words (user_id, created_at DESC);
 -- One copy of a word from each sentence. 辛い read からい is another word than 辛い read つらい.
--- Copies from before this rule go first, keeping the oldest. A backup from that
--- time brings them back when it is restored, and this runs again then.
-DO $$ BEGIN
-  IF to_regclass('saved_words_each_idx') IS NULL THEN
-    DELETE FROM saved_words w USING saved_words o
-      WHERE (o.user_id, o.language, o.word, COALESCE(o.reading, ''), o.sentence) = (w.user_id, w.language, w.word, COALESCE(w.reading, ''), w.sentence) AND (o.created_at, o.id) < (w.created_at, w.id);
-    -- Hashed, because a sentence can be longer than an index allows.
-    CREATE UNIQUE INDEX saved_words_each_idx ON saved_words (user_id, language, word, COALESCE(reading, ''), md5(sentence));
-  END IF;
-END $$;
+-- Hashed, because a sentence can be longer than an index allows.
+CREATE UNIQUE INDEX IF NOT EXISTS saved_words_each_idx ON saved_words (user_id, language, word, COALESCE(reading, ''), md5(sentence));
 
 -- Which saved words each flashcard app already has.
 CREATE TABLE IF NOT EXISTS word_deliveries (
