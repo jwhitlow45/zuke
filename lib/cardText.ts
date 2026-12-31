@@ -2,8 +2,8 @@ import { cut, withoutTags, withoutUnread } from "./cut";
 
 /** What the fields of a flashcard say, and which of them has its word. */
 
-/** Without what is in brackets, unless there is nothing else, as in 【閉める】. */
-const besideBrackets = (text: string, open: RegExp, close: RegExp) => { const left = cut(text, open, close); return left.trim() ? left : cut(text, open, close, (inside) => `${inside}\n`); };
+/** Without what is in brackets, unless there is no other word, as in 【開ける】、【閉める】. */
+const besideBrackets = (text: string, open: RegExp, close: RegExp) => { const left = cut(text, open, close); return /[\p{L}\p{N}]/u.test(left) ? left : cut(text, open, close, (inside) => `${inside}\n`); };
 
 /** What a field says, without the markup, the furigana in brackets, and notes in parentheses. It can hold a few words, such as 読みます / 読む. */
 export function plainWords(field: string): string[] {
@@ -11,7 +11,7 @@ export function plainWords(field: string): string[] {
   const text = withoutTags(html.replace(/<br\s*\/?>|<\/div>/gi, "\n")).replace(/&nbsp;|\u3000/g, " ").replace(/&[a-z]+;|&#\d+;/gi, "").normalize("NFKC")
     // Thai writes น้ำ with one letter that this takes apart, and no dictionary has it in two.
     .replace(/\u0E4D\u0E32/g, "\u0E33");
-  return besideBrackets(cut(besideBrackets(text, /\[/, /\]/), /\(/, /\)/), /【/, /】/).trim()
+  return besideBrackets(besideBrackets(cut(text, /\(/, /\)/), /\[/, /\]/), /【/, /】/).trim()
     // Anki writes the furigana of a word in the middle of text as " 食[た]べ 物[もの]".
     .replace(/(?<=[\p{Script=Han}\p{Script=Hiragana}]) (?=[\p{Script=Han}])/gu, "")
     .split(/[\n、,/・;]/).map((word) => word.replace(/^[\s~〜～-]+/, "").replace(/(?<![\s~〜～。-])[\s~〜～。-]+$/, "").replace(/^(?:「([^「」]+)」|『([^『』]+)』)$/, "$1$2")).filter(Boolean);
