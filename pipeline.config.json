@@ -11,7 +11,7 @@
   },
   "mutation": { "command": "node_modules/.bin/tsx --test {file}" },
   "tests": { "pattern": "^tests/" },
-  "push": { "branches": ["ci/*", "try/*"], "public": true },
+  "push": { "branches": ["ci/*", "try/*"], "tags": ["v*", "extension-v*"], "public": true },
   "ci": { "workflow": "Test", "timeoutMin": 60 },
   "deploy": {
     "match": "(\\S*/)?zuke-tools/(ship(-github)?|finish-part\\.sh)\\b",
