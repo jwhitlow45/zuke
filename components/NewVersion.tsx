@@ -3,6 +3,7 @@
 import { useOffline } from "next/offline";
 import { useEffect, useSyncExternalStore } from "react";
 import { api } from "./api";
+import { hearers } from "./hearers";
 import { Icon, ICON } from "./Icon";
 import { reloadZuke } from "./reload";
 import { useAction } from "./useAction";
@@ -17,11 +18,7 @@ import { useAction } from "./useAction";
 /** The build this page came from, which stays the same for as long as it is open. */
 let mine: string | null = null;
 let outdated = false;
-let listeners: (() => void)[] = [];
-const subscribe = (listen: () => void) => {
-  listeners = [...listeners, listen];
-  return () => { listeners = listeners.filter((l) => l !== listen); };
-};
+const { listen, tell } = hearers();
 
 /** With another build on the server, Next answers a refresh by loading the whole page again, and a video in the corner would stop. */
 export const isOutdated = () => outdated;
@@ -32,7 +29,7 @@ export async function isUp(): Promise<boolean> {
   if (!running) return false;
   if (mine && running.version !== mine && !outdated) {
     outdated = true;
-    for (const listen of listeners) listen();
+    tell();
   }
   return true;
 }
@@ -40,7 +37,7 @@ export async function isUp(): Promise<boolean> {
 const EVERY = 5 * 60_000;
 
 export function NewVersion({ build }: { build: string }) {
-  const ready = useSyncExternalStore(subscribe, isOutdated, () => false), unreached = useOffline();
+  const ready = useSyncExternalStore(listen, isOutdated, () => false), unreached = useOffline();
   useEffect(() => {
     mine ??= build;
     if (ready) return;

@@ -3,6 +3,7 @@
 import { createContext, useContext, useLayoutEffect, useRef, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
 import { calm } from "./calm";
 import { isDrawer, useDrawer } from "./Drawer";
+import { hearers } from "./hearers";
 import { useVessel, VesselProvider } from "./Lively";
 
 /**
@@ -25,7 +26,7 @@ let where: Where = "away";
 let player: Player | null = null;
 /** Where the picture was on screen, for it to move from there. */
 let from: DOMRect | null = null;
-let listeners: (() => void)[] = [];
+const { listen, tell } = hearers();
 /** Not the one that waits its turn in a playlist. */
 const frameOnStage = () => [...document.querySelectorAll<HTMLElement>(".stage .screen")].find((el) => !el.closest(".turn[hidden]"));
 const change = (next: Show | null, to: Where) => {
@@ -34,11 +35,7 @@ const change = (next: Show | null, to: Where) => {
   from = (picture?.dataset.full === undefined ? picture?.querySelector(":scope > .screen-video") : null)?.getBoundingClientRect() ?? from;
   show = next;
   where = to;
-  for (const listen of listeners) listen();
-};
-const subscribe = (listen: () => void) => {
-  listeners = [...listeners, listen];
-  return () => { listeners = listeners.filter((l) => l !== listen); };
+  tell();
 };
 
 export const clearStage = () => change(null, "away");
@@ -50,7 +47,7 @@ export function holdPlayer(controls: Player): () => void {
 }
 
 export const inCorner = () => where === "corner";
-export const useInCorner = () => useSyncExternalStore(subscribe, inCorner, () => false);
+export const useInCorner = () => useSyncExternalStore(listen, inCorner, () => false);
 /** For one that starts while it is out of sight, such as from the keys of a headset. */
 export const showInCorner = () => { if (show && where === "away") change(show, "corner"); };
 export const closeCorner = () => {
@@ -105,8 +102,8 @@ function fly(from: DOMRect) {
 }
 
 export function Stage() {
-  const current = useSyncExternalStore(subscribe, () => show, () => null);
-  const at = useSyncExternalStore(subscribe, () => where, () => "away" as const);
+  const current = useSyncExternalStore(listen, () => show, () => null);
+  const at = useSyncExternalStore(listen, () => where, () => "away" as const);
   useLayoutEffect(() => {
     if (from) fly(from);
     from = null;

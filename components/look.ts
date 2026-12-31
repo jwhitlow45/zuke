@@ -4,21 +4,17 @@ import { useSyncExternalStore } from "react";
 import { barColors, themeCss, type SharedLook as Shared } from "@/lib/themes";
 import { api } from "./api";
 import { calm } from "./calm";
+import { hearers } from "./hearers";
 
 /** The theme of the open page: what was chosen here, and what another device chose for all of them. */
 
 let worn: Shared | null = null;
-let listeners: (() => void)[] = [];
-const subscribe = (listen: () => void) => {
-  listeners = [...listeners, listen];
-  return () => { listeners = listeners.filter((l) => l !== listen); };
-};
-const tell = () => { for (const listen of listeners) listen(); };
+const { listen, tell } = hearers();
 const differ = (a: Shared, b: Shared) => a.theme !== b.theme || a.appearance !== b.appearance || a.graph_colors !== b.graph_colors;
 
 let recolored = 0;
 /** For what works out colors from the ones around it, and has to again once those are others. */
-export const useRecolored = () => useSyncExternalStore(subscribe, () => recolored, () => 0);
+export const useRecolored = () => useSyncExternalStore(listen, () => recolored, () => 0);
 
 /** Changes the colors of the open page at once. The server sends the same with the next one. */
 function wear(next: Shared) {
@@ -45,7 +41,7 @@ function wear(next: Shared) {
 export const startIn = (look: Shared) => { worn ??= look; };
 
 /** `first` is what the server drew this page in. */
-export const useLook = (first: Shared) => useSyncExternalStore(subscribe, () => worn ?? first, () => first);
+export const useLook = (first: Shared) => useSyncExternalStore(listen, () => worn ?? first, () => first);
 
 let unsent: Partial<Shared> = {};
 let sending = 0;
