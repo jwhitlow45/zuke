@@ -151,7 +151,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     return { position: alone ?? currentTime, length: length() };
   };
   const view = useViewing({
-    id, href, startAt, fromStart: inPlaylist?.fromStart, elsewhere: { position: item.position, at: viewing.playedAt ?? 0 }, tracked: track.counted, audio: track.id, quality: chosenQuality.own, controls, keepsPlace: true,
+    id, href, startAt, fromStart: inPlaylist?.fromStart, elsewhere: { position: item.position, at: viewing.playedAt ?? 0 }, tracked: track.counted, audio: track.id, quality: chosenQuality.own, pickedAt: chosenQuality.pickedAt, controls, keepsPlace: true,
     clock: progress,
     describe: () => ({ connection, item: item.id, audio: track.id, stream: stream.current, subtitles: subtitlesOn(transcript, transcriptError) }),
   });

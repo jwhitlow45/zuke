@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { fitting, limitsOf, linesName, lowerThan, perHour, readQuality, type Picture, type Quality } from "@/lib/quality";
 import { Icon, ICON } from "./Icon";
 import { useKept } from "./kept";
-import { isPickKept, pickedQuality } from "./places";
+import { isPickKept, pickedQuality, placeIn } from "./places";
 import { useWhere } from "./Stage";
 import { SwitchRow } from "./Tools";
 import { Card } from "./ui";
@@ -57,14 +57,12 @@ export const UsualName = () => nameOf(useUsualQuality()[0]);
 export function useQuality(video: string, picture: Picture, leaves: () => void) {
   const [usual, keep] = useUsualQuality();
   // Read once, so that a new usual one does not interrupt a video that is open. `own` is what was picked for this one alone.
-  // `before` is the usual one that the switch took the place of.
-  const [{ now, own, before }, choose] = useState<{ now: Quality; own?: string; before: Quality }>(() => { const own = pickedQuality(video); return { own, now: fitting(own ? readQuality(own) : usual, picture), before: null }; });
-  /** Which can be long after the video last moved. */
-  const pickedAt = useRef(0);
+  // `at` is when, which not every place that is kept knows. `before` is the usual one that the switch took the place of.
+  const [{ now, own, at, before }, choose] = useState<{ now: Quality; own?: string; at?: number; before: Quality }>(() => { const own = pickedQuality(video); return { own, at: placeIn(video)?.pickedAt, now: fitting(own ? readQuality(own) : usual, picture), before: null }; });
   const change = (to: Quality) => { if (to !== now) leaves(); return to; };
-  const pick = (to: Quality) => { pickedAt.current = Date.now(); choose({ now: change(to), own: written(to), before }); };
+  const pick = (to: Quality) => choose({ now: change(to), own: written(to), at: Date.now(), before });
   const open = useWhere() !== "away", forget = useRef(() => {});
-  forget.current = () => { if (own && document.visibilityState === "visible" && !pickedQuality(video) && !isPickKept(pickedAt.current)) choose({ now: change(fitting(usual, picture)), before: null }); };
+  forget.current = () => { if (own && document.visibilityState === "visible" && !pickedQuality(video) && !isPickKept(at ?? 0)) choose({ now: change(fitting(usual, picture)), before: null }); };
   // For a page that stayed open, on another page of Zuke or in a tab nobody looked at. One that stays in sight keeps what was picked.
   useEffect(() => {
     if (!open) return;
@@ -76,10 +74,10 @@ export function useQuality(video: string, picture: Picture, leaves: () => void) 
   const on = usual === now;
   const onChange = (to: boolean) => {
     keep(to ? now : before);
-    choose({ now, own: to ? undefined : written(now), before: to ? usual : null });
+    choose({ now, own: to ? undefined : written(now), at: Date.now(), before: to ? usual : null });
   };
   // Without another one to go back to, the switch has nothing to turn off.
-  return { picture, now, own, pick, forAll: { on, disabled: on && now === before, onChange } };
+  return { picture, now, own, pickedAt: at, pick, forAll: { on, disabled: on && now === before, onChange } };
 }
 export type ChosenQuality = ReturnType<typeof useQuality>;
 

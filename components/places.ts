@@ -16,14 +16,14 @@ export type Place = {
   at: number;
   /** The audio it played with. */
   audio?: string;
-  /** The quality picked for it alone. */
-  quality?: string;
+  /** The quality picked for it alone, and when. */
+  quality?: string; pickedAt?: number;
   /** The viewing being logged, so coming back adds to it instead of starting a second entry. */
   session: string; started: number; played: number;
 };
 
 const MOST = 50;
-/** What was picked for one video alone counts this long after it last moved. Whoever comes back later gets what they usually have. */
+/** What was picked for one video alone counts this long after that, or after the video last moved. Whoever comes back later gets what they usually have. */
 const PICKED_MS = 60 * 60_000;
 
 // Two people can share a computer, and neither should continue the other's viewing.
@@ -36,7 +36,7 @@ export const placeIn = (video: string): Place | null => readKept<Record<string, 
 export const isPickKept = (at: number, now = Date.now()) => now - at < PICKED_MS;
 export function pickedQuality(video: string, now = Date.now()): string | undefined {
   const place = placeIn(video);
-  return place && isPickKept(place.at, now) ? place.quality : undefined;
+  return place && isPickKept(Math.max(place.at, place.pickedAt ?? 0), now) ? place.quality : undefined;
 }
 export const isSameViewing = (p: Pick<Place, "at">) => isFresh(p);
 
