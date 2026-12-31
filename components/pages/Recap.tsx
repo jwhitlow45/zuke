@@ -11,7 +11,7 @@ import { isYear, periodName, recapHref, shortName } from "@/lib/periods";
 import type { Recap as Data } from "@/lib/recap";
 import { C } from "@/lib/theme";
 import { vesselInfo } from "@/lib/vessels";
-import { BarList, PlaceList } from "../charts";
+import { BarList, PlaceList } from "../barLists";
 import { Segmented } from "../Choice";
 import { Icon, ICON } from "../Icon";
 import { KindIcon } from "../KindIcon";
