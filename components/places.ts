@@ -24,12 +24,7 @@ const MOST = 50;
 
 // Two people can share a computer, and neither should continue the other's viewing.
 let account = "";
-export function placesOf(user: string): void {
-  account = user;
-  // Places from before they were kept for each person.
-  const old = localStorage.getItem("zuke-places");
-  if (old) { localStorage.setItem(places(), old); localStorage.removeItem("zuke-places"); }
-}
+export const placesOf = (user: string) => { account = user; };
 const places = () => `zuke-places:${account}`;
 const open = () => `zuke-open-video:${account}`;
 

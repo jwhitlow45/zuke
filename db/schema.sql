@@ -152,9 +152,6 @@ CREATE TABLE IF NOT EXISTS sso_identities (
   PRIMARY KEY (issuer, subject),
   UNIQUE (user_id, issuer)
 );
--- At first written the way the provider does, some with a slash at the end, where Settings did not find them.
-UPDATE sso_identities s SET issuer = rtrim(issuer, '/') WHERE issuer LIKE '%/'
-  AND NOT EXISTS (SELECT 1 FROM sso_identities o WHERE o.issuer = rtrim(s.issuer, '/') AND (o.subject = s.subject OR o.user_id = s.user_id));
 
 CREATE TABLE IF NOT EXISTS api_tokens (
   id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -242,22 +239,6 @@ ALTER TABLE entries ADD COLUMN IF NOT EXISTS site TEXT;
 ALTER TABLE entries ADD COLUMN IF NOT EXISTS dub BOOLEAN;
 -- A video whose source did not say which subtitles were on, so Review asks. Off once somebody answered or dismissed it.
 ALTER TABLE entries ADD COLUMN IF NOT EXISTS asks_subtitles BOOLEAN NOT NULL DEFAULT false;
--- Links and the followed playlist used to share the name of an imported history.
-UPDATE entries SET source = CASE WHEN external_id LIKE 'youtube-playlist:%' THEN 'youtube-playlist' ELSE 'link' END
-  WHERE source = 'youtube' AND external_id IS DISTINCT FROM NULL AND external_id NOT LIKE 'youtube-import:%';
--- The browser extension names the site as the library. At first it left YouTube out.
-UPDATE entries SET library = CASE category WHEN 'listening' THEN 'YouTube Music' ELSE 'YouTube' END
-  WHERE source = 'browser' AND library IS NULL AND media_ref ? 'youtube';
--- Spotify's music and podcasts were not told apart at first.
-UPDATE entries SET library = CASE series WHEN 'Songs on Spotify' THEN 'Spotify (Music)' ELSE 'Spotify (Podcasts)' END WHERE source = 'spotify' AND library IS NULL;
--- Each entry keeps the reason it was given, so reasons reworded since then are reworded here too.
-UPDATE entries SET language_reason = CASE
-    WHEN language_reason = 'You decided this one.' THEN 'Set by hand.'
-    WHEN language_reason = 'You watched it in Zuke.' THEN 'Watched in Zuke.'
-    WHEN language_reason LIKE 'Your rule %' THEN 'A rule ' || substr(language_reason, 11)
-    ELSE regexp_replace(language_reason, '^You set the deck (.*) to this language\.$', 'The deck \1 is set to this language.')
-  END
-  WHERE language_reason IN ('You decided this one.', 'You watched it in Zuke.') OR language_reason LIKE 'Your rule %' OR language_reason LIKE 'You set the deck %';
 CREATE UNIQUE INDEX IF NOT EXISTS entries_external_idx ON entries (user_id, external_id) WHERE external_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS entries_timeline_idx ON entries (user_id, status, occurred_at DESC);
 
@@ -269,9 +250,6 @@ CREATE TABLE IF NOT EXISTS uncounted (
   way     TEXT NOT NULL,
   PRIMARY KEY (user_id, place, way)
 );
--- Reading in Zuke was once listed as only Zuke. Moved rather than renamed, since a restored backup can hold both.
-WITH old AS (DELETE FROM uncounted WHERE place = 'Zuke' AND way = 'app' RETURNING user_id)
-INSERT INTO uncounted (user_id, place, way) SELECT user_id, 'Books in Zuke', 'app' FROM old ON CONFLICT DO NOTHING;
 
 -- Viewings deleted while their page may still be open and reporting. Cleared out after a week.
 CREATE TABLE IF NOT EXISTS deleted_viewings (
@@ -409,12 +387,6 @@ CREATE TABLE IF NOT EXISTS dictionary_versions (
 ALTER TABLE dictionary_versions ADD COLUMN IF NOT EXISTS loader INTEGER NOT NULL DEFAULT 1;
 -- When the worker last looked for a newer one.
 ALTER TABLE dictionary_versions ADD COLUMN IF NOT EXISTS checked_at TIMESTAMPTZ NOT NULL DEFAULT now();
--- Japanese loaded before then lacks its first 9,516 words, lost by a bug in the
--- loader. Without its row, the worker loads it again, once.
-DELETE FROM dictionary_versions WHERE language = 'ja' AND loaded_at < '2026-12-21 22:00+00';
--- The others, loaded before then, name an unusual form for many words, and
--- Chinese lacks nearly every simplified character that stands alone.
-DELETE FROM dictionary_versions WHERE language <> 'ja' AND loaded_at < '2026-12-23 02:30+00';
 
 -- Every language other than Japanese, from Wiktionary. Loaded by the worker for
 -- the languages somebody studies. `key` is the spelling a lookup compares, with
@@ -494,8 +466,6 @@ DO $$ BEGIN
     CREATE UNIQUE INDEX saved_words_each_idx ON saved_words (user_id, language, word, COALESCE(reading, ''), md5(sentence));
   END IF;
 END $$;
--- The same rule from when it left out the reading.
-DROP INDEX IF EXISTS saved_words_once_idx;
 
 -- Which saved words each flashcard app already has.
 CREATE TABLE IF NOT EXISTS word_deliveries (

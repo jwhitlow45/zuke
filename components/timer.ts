@@ -5,10 +5,7 @@ import { readKept } from "./kept";
 const KEY = "zuke-timer";
 export type Timed = { started: number; stopped?: number };
 
-export function readTimer(): Timed | null {
-  const saved = readKept<Timed | number>(KEY);
-  return typeof saved === "number" ? { started: saved } : saved;
-}
+export const readTimer = () => readKept<Timed>(KEY);
 export const writeTimer = (timer: Timed | null) => (timer ? localStorage.setItem(KEY, JSON.stringify(timer)) : localStorage.removeItem(KEY));
 export const isTimer = (key: string | null) => key === KEY || key === null;
 
