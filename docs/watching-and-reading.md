@@ -130,7 +130,7 @@ A book can be up to 1 GB. The text is in the database, and the pictures are in a
 
 Videos from Plex, Jellyfin, and Emby go on as sound when an iPhone or Android phone is locked or shows another app, with the usual buttons on the lock screen. The picture comes back when you do. The time counts as usual.
 
-A pause on the lock screen holds for ten minutes. After that the phone puts Zuke to sleep, and the video goes on once Zuke is open again. In a playlist, an iPhone shows the buttons for the video before and after it in place of the ones that jump 15 seconds.
+On an iPhone, the play button on the lock screen works for ten minutes after a pause. After that iOS puts Zuke to sleep, and the video waits where it was until you open Zuke and press play. In a playlist, an iPhone shows the buttons for the video before and after it in place of the ones that jump 15 seconds.
 
 Experimental: `EXPERIMENTAL_YOUTUBE_BACKGROUND=true` in `.env` does the same for YouTube. Phones stop YouTube's own player, so Zuke then plays the sound itself. The server finds it with yt-dlp and passes it on, without an account or storing it. That takes about ten seconds from when you open a video. If you leave Zuke sooner, the sound starts as soon as it is found. YouTube's terms do not allow this, and it can start to refuse at any time.
 
