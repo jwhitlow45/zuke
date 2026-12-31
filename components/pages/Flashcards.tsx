@@ -9,10 +9,11 @@ import type { StudyDecks, StudyRef } from "@/lib/study";
 import { C } from "@/lib/theme";
 import { DeckRow, dueIn } from "../DeckRow";
 import { DecksEdit } from "../DecksEdit";
+import { EditTool } from "../arranging";
 import { ICON } from "../Icon";
 import { Filling, Quiet, Tiny } from "../Lively";
 import { putDeckAway } from "../places";
-import { Action, Tool } from "../Tools";
+import { Action } from "../Tools";
 import { Card, Notice, PageTitle } from "../ui";
 import { isDone, useDue, type Told } from "../useDue";
 import { useLayout } from "../useLayout";
@@ -53,7 +54,7 @@ export function Flashcards({ cards: { apps, groups }, words }: { cards: StudyDec
       <PageTitle back="/watch" aside={
         <span className="library-links">
           {words > 0 && !editing && <Action icon={ICON.words} href="/words?from=cards">{plural(words, "word")}</Action>}
-          {apps.length > 0 && <span className="tools title-tools"><Tool name={editing ? "Done" : "Edit groups"} icon={editing ? ICON.check : ICON.edit} aria-pressed={editing} onClick={() => setEditing(!editing)} /></span>}
+          {apps.length > 0 && <EditTool what="groups" editing={editing} onChange={setEditing} />}
         </span>
       }>Flashcards</PageTitle>
       {editing ? (

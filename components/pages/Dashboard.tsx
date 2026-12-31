@@ -20,12 +20,13 @@ import { Segmented } from "../Choice";
 import { DueDecks } from "../DueDecks";
 import { GoalCard } from "../GoalCard";
 import { GoalSheet } from "../GoalSheet";
+import { EditTool } from "../arranging";
 import { ICON } from "../Icon";
 import { KindIcon } from "../KindIcon";
 import { Cheer, LivelyVessel, Tiny } from "../Lively";
 import { isOutdated, isUp } from "../NewVersion";
 import { SectionsEdit } from "../SectionsEdit";
-import { Action, Tool } from "../Tools";
+import { Action } from "../Tools";
 import { Card, Chevron, Empty, Notice, PageTitle, Stat } from "../ui";
 import { Unfold } from "../Unfold";
 import { useSections } from "../useSections";
@@ -238,7 +239,7 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
         <span className="library-links">
           {/* On the 1st this is not the month that has just begun. */}
           {!editing && newest && <Action after={ICON.forward} href={recapHref(null, language)}>{shortName(newest.day.slice(0, 7))}</Action>}
-          <span className="tools title-tools"><Tool name={editing ? "Done" : "Edit sections"} icon={editing ? ICON.check : ICON.edit} aria-pressed={editing} onClick={() => setEditing(!editing)} /></span>
+          <EditTool what="sections" editing={editing} onChange={setEditing} />
         </span>
       }>Today</PageTitle>
       {editing ? (

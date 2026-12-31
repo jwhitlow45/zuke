@@ -9,12 +9,13 @@ import { USUAL, type SectionId } from "@/lib/sections";
 import { findLink, pageForLink } from "@/lib/youtubeIds";
 import { DueDecks } from "../DueDecks";
 import { GoField } from "../GoField";
+import { EditTool } from "../arranging";
 import { ICON } from "../Icon";
 import { putAway, putDeckAway } from "../places";
 import { SectionsEdit } from "../SectionsEdit";
 import { clearStage, inCorner, useInCorner } from "../Stage";
 import { useTabs } from "../TabBar";
-import { Action, Tool } from "../Tools";
+import { Action } from "../Tools";
 import { Card, Notice, PageTitle } from "../ui";
 import { useAction } from "../useAction";
 import { choose } from "../usePlaylist";
@@ -108,7 +109,7 @@ export function WatchList({ search, ...page }: Listed) {
     <>
       <PageTitle
         note={search || editing || words > 0 ? undefined : "Videos and books opened here are logged automatically. Tap a word to look it\u00a0up."} back={search ? "/watch" : undefined}
-        aside={<span className="library-links">{links}{!search && <span className="tools title-tools"><Tool name={editing ? "Done" : "Edit sections"} icon={editing ? ICON.check : ICON.edit} aria-pressed={editing} onClick={() => setEditing(!editing)} /></span>}</span>}
+        aside={<span className="library-links">{links}{!search && <EditTool what="sections" editing={editing} onChange={setEditing} />}</span>}
       >Library</PageTitle>
       {editing && <>{problem && <div style={{ marginBottom: 12 }}><Notice tone="error">{problem}</Notice></div>}<SectionsEdit order={on} sections={sections} usual={USUAL} empty="Only the search" own={{ title: "Playlists", of: "playlist:" }} onOrder={change} /></>}
       <Find search={search} titles={libraries.length > 0} away={editing}>

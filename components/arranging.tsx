@@ -6,7 +6,7 @@ import { calm } from "./calm";
 import { byKeys } from "./focus";
 import { Icon, ICON } from "./Icon";
 import { say } from "./say";
-import { RemoveTool } from "./Tools";
+import { RemoveTool, Tool } from "./Tools";
 import { Card, Facts } from "./ui";
 
 /** What the editors of pages are made of: rows that are on a page or could be, and slide from one card into another. Each has `data-section` with its id. */
@@ -36,6 +36,11 @@ export const Put = ({ is, name, onClick }: { is: "on" | "off"; name: string; onC
   <button type="button" className="put" data-is={is} aria-label={`${is === "on" ? "Remove" : "Add"} ${name}`} title={is === "on" ? "Remove" : "Add"} onClick={(e) => { if (e.timeStamp - tapped < SLIDE_MS) return; tapped = e.timeStamp; onClick(); }}>
     <span><Icon d={is === "on" ? ICON.minus : ICON.plus} size={14} weight={3.4} /></span>
   </button>
+);
+
+/** Beside the title of a page that can be arranged. */
+export const EditTool = ({ what, editing, onChange }: { what: "sections" | "groups"; editing: boolean; onChange: (editing: boolean) => void }) => (
+  <span className="tools title-tools"><Tool name={editing ? "Done" : `Edit ${what}`} icon={editing ? ICON.check : ICON.edit} aria-pressed={editing} onClick={() => onChange(!editing)} /></span>
 );
 
 /** Puts back what a page starts with. */
