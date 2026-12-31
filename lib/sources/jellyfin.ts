@@ -113,6 +113,8 @@ const pictureIn = ({ MediaStreams, MediaSources }: Item) => {
   return pictureOf(video?.Width, video?.Height, rate && rate / 1000);
 };
 const TICKS = 1e7;
+/** What the sound of a converted video takes, in bit/s. */
+const SOUND_RATE = 192_000;
 const FIELDS = "MediaStreams,MediaSources,OriginalTitle,ProductionLocations,Genres";
 type Page = { Items: Item[] };
 const PLAYABLE = ["Episode", "Movie", "Video", "MusicVideo"];
@@ -193,7 +195,7 @@ const library: Library = {
     const size: Record<string, string> = limits ? { MaxWidth: String(limits.width), MaxHeight: String(limits.height) } : {};
     return `/Videos/${id}/master.m3u8?${new URLSearchParams({
       MediaSourceId: item.MediaSources?.[0]?.Id ?? id, PlaySessionId: session, DeviceId: deviceOf(session), VideoCodec: keep ? "h264,hevc" : "h264", AudioCodec: "aac", ...(audio ? { AudioStreamIndex: audio } : {}),
-      SegmentContainer: keep ? "mp4" : "ts", TranscodingMaxAudioChannels: "2", VideoBitrate: limits ? String(limits.rate * 1000) : "20000000", AudioBitrate: "192000", MinSegments: "1", BreakOnNonKeyFrames: "true", ...converted, ...size,
+      SegmentContainer: keep ? "mp4" : "ts", TranscodingMaxAudioChannels: "2", VideoBitrate: String(limits ? limits.rate * 1000 - SOUND_RATE : 20_000_000), AudioBitrate: String(SOUND_RATE), MinSegments: "1", BreakOnNonKeyFrames: "true", ...converted, ...size,
     })}`;
   },
   async report(c, id, { session, state, position, seconds }) {

@@ -90,8 +90,8 @@ test("jellyfin and emby convert for safari's own player and copy for the rest", 
     assert.equal(other.get("AllowVideoStreamCopy"), null);
     assert.equal(other.get("AllowAudioStreamCopy"), null);
     assert.equal(other.get("VideoCodec"), "h264,hevc");
-    const sized = (q: URLSearchParams) => ["AllowVideoStreamCopy", "VideoCodec", "MaxWidth", "MaxHeight", "VideoBitrate"].map((k) => q.get(k));
-    assert.deepEqual(sized(await query(false, 720)), ["false", "h264", "1280", "720", "4000000"]);
+    const sized = (q: URLSearchParams) => ["AllowVideoStreamCopy", "VideoCodec", "MaxWidth", "MaxHeight", "VideoBitrate", "AudioBitrate"].map((k) => q.get(k));
+    assert.deepEqual(sized(await query(false, 720)), ["false", "h264", "1280", "720", "3808000", "192000"], "4000 kbit/s together");
     assert.deepEqual(sized(await query(false, 1080)), sized(other), "no fewer lines than the file has");
   } finally {
     server.close();
