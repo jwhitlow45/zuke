@@ -149,7 +149,7 @@ export function PlayerControls({ video, controls, playing, position, length, qua
         onDoubleClick={() => { if (mouse) screen?.toggle(); }}
       />
       {(buffering || pressable) && (
-        <div className="player-middle">
+        <div className="player-middle" data-comes-back>
           {!mouse && pressable && <SkipButton way={-1} skip={skip} />}
           {pressable && <PlayButton paused={paused} onClick={() => { toggle(); poke(); }} />}
           {buffering && <span className="player-waiting" role="status" aria-label="Loading" />}

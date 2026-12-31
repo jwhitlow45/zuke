@@ -65,12 +65,15 @@ function follow(el: Element) {
 const firstIn = (el: Element) =>
   [el, ...el.querySelectorAll(TAKES_FOCUS)].find((e): e is HTMLElement => e.matches(TAKES_FOCUS) && !e.matches(keys ? ".danger" : `.danger, ${A_FIELD}`) && !e.closest(AWAY) && isShown(e));
 
+/** Around what goes away after a moment and is there again, as a player's buttons are. Moving on from one to the buttons beside it would keep those up. */
+const COMES_BACK = "[data-comes-back]";
+
 /** Goes on to whatever is in the place of what is gone: the next row of a list, the question a button turned into, or the row that was folded together. */
 function goOn() {
   if (!last || !lost() || (last.isConnected && !last.closest(AWAY))) return;
+  const around = place, comesBack = around.some(({ parent }) => parent.matches(COMES_BACK));
   last = null;
-  const around = place;
-  if (!focusMatters()) return;
+  if (comesBack || !focusMatters()) return;
   // Not before whoever closed something had the chance to say where it goes.
   requestAnimationFrame(() => requestAnimationFrame(() => {
     if (!lost()) return;
