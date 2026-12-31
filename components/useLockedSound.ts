@@ -275,11 +275,11 @@ export function useLockedSound(screen: Screen, options: Options) {
       take();
       if (!leaves) rest();
     };
-    /** Stands still until somebody presses play, in silence. */
+    /** Stands still until somebody presses play. On an iPhone in silence, which Android would take for playing. */
     const rest = () => {
       meant.current = true;
       // In this order, because the lock screen is about the one that was touched last.
-      hush(true, note);
+      hush(isApple(), note);
       speaker!.pause();
       latest.current.setPlaying(false);
       clearTimeout(holding);
@@ -383,8 +383,8 @@ export function useLockedSound(screen: Screen, options: Options) {
       play: () => { clearTimeout(holding); meant.current = false; if (!alone.current) begin(); else if (waiting) hush(true); else if (!given) wait(); else void speaker!.play().catch(() => {}); },
       pause: () => {
         meant.current = true;
-        if (!alone.current || waiting) hush(false);
-        else rest();
+        if (alone.current) rest();
+        else hush(false);
       },
       /** False while the page is open, where the player itself goes to another one. */
       skip: (to: () => Promise<NextSound | null>) => { if (alone.current) skip(to); return alone.current !== null; },

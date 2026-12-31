@@ -106,3 +106,27 @@ test("a next video without a sound that has a player of its own waits there for 
   await soon();
   assert.deepEqual(speaker.played, ["A@300", "B@0"]);
 });
+
+test("a pause while the sound is on its way holds, and play starts it once it is there", async () => {
+  const { page, sound, speaker, silence } = locked(false);
+  sound.pause();
+  assert.ok(!silence.paused);
+  assert.equal(page.states.at(-1), false);
+  page.find!();
+  await soon();
+  assert.deepEqual([speaker.src, speaker.played], ["A@300", []]);
+  sound.play();
+  assert.deepEqual(speaker.played, ["A@300"]);
+});
+
+test("a pause on an iphone ends after ten minutes, and on android nothing plays at all", () => {
+  const { sound, silence } = locked();
+  sound.pause();
+  mock.timers.tick(9 * 60_000);
+  assert.ok(!silence.paused);
+  mock.timers.tick(60_000);
+  assert.ok(silence.paused);
+  phone("Google Inc.", "Android");
+  sound.pause();
+  assert.ok(silence.paused);
+});
