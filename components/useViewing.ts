@@ -51,6 +51,8 @@ type Options = {
   tracked: boolean;
   /** Which audio plays. Time with another one is another viewing. */
   audio?: string;
+  /** The quality picked for it alone. */
+  quality?: string;
   /** Null until the video has loaded and is where it should be. */
   clock: () => { position: number; length: number } | null;
   controls: Controls;
@@ -84,7 +86,7 @@ export function useViewing(options: Options) {
   const keep = useCallback(() => {
     if (!counts.current && placeIn(id)) return;
     const { session, started, position, played, at } = viewing.current;
-    if (session) keepPlace(id, { href: latest.current.href, audio: latest.current.audio, session, started, position, played, at });
+    if (session) keepPlace(id, { href: latest.current.href, audio: latest.current.audio, quality: latest.current.quality, session, started, position, played, at });
   }, [id]);
 
   useEffect(() => {

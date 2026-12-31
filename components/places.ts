@@ -16,6 +16,8 @@ export type Place = {
   at: number;
   /** The audio it played with. */
   audio?: string;
+  /** The quality picked for it alone. */
+  quality?: string;
   /** The viewing being logged, so coming back adds to it instead of starting a second entry. */
   session: string; started: number; played: number;
 };

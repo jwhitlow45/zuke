@@ -5,6 +5,7 @@ import { fitting, limitsOf, linesName, lowerThan, perHour, readQuality, type Pic
 import { BottomSheet } from "./BottomSheet";
 import { Icon, ICON } from "./Icon";
 import { useKept } from "./kept";
+import { placeIn } from "./places";
 import { PlayerMenu } from "./PlayerMenu";
 import { SwitchRow } from "./Tools";
 import { Card } from "./ui";
@@ -13,8 +14,10 @@ import { Card } from "./ui";
 
 export function useUsualQuality() {
   const [kept, keep] = useKept("zuke-quality");
-  return [readQuality(kept), useCallback((to: Quality) => keep(`${to ?? "source"}`), [keep])] as const;
+  return [readQuality(kept), useCallback((to: Quality) => keep(written(to)), [keep])] as const;
 }
+/** As `readQuality` reads it. */
+const written = (quality: Quality) => `${quality ?? "source"}`;
 
 const nameOf = (quality: Quality) => (quality === null ? "Source" : `${quality}p`);
 /** What the file has goes by its size like the others, with a small word that it is the file's own. */
@@ -52,18 +55,20 @@ export function UsualQuality() {
 export const UsualName = () => nameOf(useUsualQuality()[0]);
 
 /** What this video plays in, and whether that is what all of them do. */
-export function useQuality(picture: Picture) {
+export function useQuality(video: string, picture: Picture) {
   const [usual, keep] = useUsualQuality();
-  // Read once, so that a new usual one does not interrupt a video that is open.
-  const [now, pick] = useState(() => fitting(usual, picture));
+  // Read once, so that a new usual one does not interrupt a video that is open. `own` is what was picked for this one alone.
+  const [{ now, own }, choose] = useState(() => { const own = placeIn(video)?.quality; return { own, now: fitting(own ? readQuality(own) : usual, picture) }; });
+  const pick = (to: Quality) => choose({ now: to, own: written(to) });
   const before = useRef<Quality>(null);
   const on = usual === now;
   const onChange = (to: boolean) => {
     if (to) before.current = usual;
     keep(to ? now : before.current);
+    choose({ now, own: to ? undefined : written(now) });
   };
   // Without another one to go back to, the switch has nothing to turn off.
-  return { picture, now, pick, forAll: { on, disabled: on && now === null, onChange } };
+  return { picture, now, own, pick, forAll: { on, disabled: on && now === null, onChange } };
 }
 export type ChosenQuality = ReturnType<typeof useQuality>;
 

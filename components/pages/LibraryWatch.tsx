@@ -87,7 +87,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
   /** One for the language chosen before comes too late to count. */
   const changeTranscript = (to: Transcript | null) => { if (spoken.current !== language) return; setTranscript(to); setTranscriptError(null); };
   const [restarts, setRestarts] = useState(0);
-  const chosenQuality = useQuality(playedAs(viewing.picture, needsExact())), quality = chosenQuality.now;
+  const chosenQuality = useQuality(id, playedAs(viewing.picture, needsExact())), quality = chosenQuality.now;
 
   const { shift, lines, change: changeShift } = useShift(transcript, { c: connection, id: item.id });
   const [matching, setMatching] = useState(false);
@@ -145,7 +145,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     return { position: alone ?? currentTime, length: length() };
   };
   const view = useViewing({
-    id, href, startAt, fromStart: inPlaylist?.fromStart, elsewhere: { position: item.position, at: viewing.playedAt ?? 0 }, tracked: track.counted, audio: track.id, controls, keepsPlace: true,
+    id, href, startAt, fromStart: inPlaylist?.fromStart, elsewhere: { position: item.position, at: viewing.playedAt ?? 0 }, tracked: track.counted, audio: track.id, quality: chosenQuality.own, controls, keepsPlace: true,
     clock: progress,
     describe: () => ({ connection, item: item.id, audio: track.id, stream: stream.current, subtitles: subtitlesOn(transcript, transcriptError) }),
   });
