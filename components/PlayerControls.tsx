@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState, type ComponentProps, type RefObject } from "react";
 import { clock } from "@/lib/format";
-import type { Picture } from "@/lib/quality";
 import type { Controls } from "./Reader";
 import { PlayerMenu, SubtitlesMenu } from "./PlayerMenu";
 import { nextSpeed, SPEEDS, usePlayerKeys } from "./playerKeys";
@@ -55,13 +54,12 @@ function Time({ position, dragged, total }: { position: Ticking; dragged: number
   return <span className="player-time">{dragged === null ? at : clock(dragged)}<span style={{ opacity: 0.7 }}>{"\u00a0"}/{"\u00a0"}{clock(total)}</span></span>;
 }
 
-export function PlayerControls({ video, controls, playing, position, length, picture, quality, onSeek }: {
+export function PlayerControls({ video, controls, playing, position, length, quality, onSeek }: {
   video: RefObject<HTMLVideoElement | null>; controls: Controls; playing: boolean;
   /** Where it is, or will start, before it has loaded. */
   position: Ticking;
   /** From the server, until the video says. */
   length: number;
-  picture: Picture;
   quality: ChosenQuality;
   /** Moves without starting or stopping it. */
   onSeek: (to: number) => void;
@@ -197,7 +195,7 @@ export function PlayerControls({ video, controls, playing, position, length, pic
           {mouse && <Tool name={paused ? "Play" : "Pause"} keys="K" onClick={toggle}>{icon(paused ? PLAY : PAUSE, paused)}</Tool>}
           <Time position={position} dragged={dragged} total={total} />
           <span style={{ flex: 1 }} />
-          <QualityMenu picture={picture} quality={quality} shown={visible} onOpen={onMenu} />
+          <QualityMenu quality={quality} shown={visible} onOpen={onMenu} />
           <PlayerMenu name="Playback speed" says={`Speed: ${speedName(rate)}`} className="player-speed" value={rate} options={SPEEDS.map((value) => ({ value, name: speedName(value), face: speedName(value) }))} shown={visible} onOpen={onMenu} onChoose={(to) => { setSpeed(to); poke(); }}>{speedName(rate)}</PlayerMenu>
           <SubtitlesMenu shown={visible} onOpen={onMenu} onChoose={poke} />
           {airplay && <Tool name="AirPlay" onClick={() => (video.current as AppleVideo | null)?.webkitShowPlaybackTargetPicker?.()}>{icon(AIRPLAY)}</Tool>}

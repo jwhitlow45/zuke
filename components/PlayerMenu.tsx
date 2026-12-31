@@ -15,7 +15,7 @@ const UPRIGHT_PHONE = "(pointer: coarse) and (max-aspect-ratio: 999/1000)";
  * would not fit over the picture on a phone. Pressing the button, Escape, or
  * anything else closes it, and so does the player when it hides its buttons.
  */
-export function PlayerMenu<T extends string | number>({ name, keys: key, says, value, options, stays = false, shown = true, className, also, sheet, onChoose, onOpen, children }: {
+export function PlayerMenu<T extends string | number | null>({ name, keys: key, says, value, options, stays = false, shown = true, className, also, sheet, onChoose, onOpen, children }: {
   name: string; keys?: string; says: string; value: T; options: { value: T; name: string; face: ReactNode }[];
   /** Whether it stays open after a choice, to try the next one. */
   stays?: boolean; shown?: boolean; className?: string;
@@ -59,7 +59,7 @@ export function PlayerMenu<T extends string | number>({ name, keys: key, says, v
         <span className="player-menu" role="menu" aria-label={name} onKeyDown={keys}>
           <span className="player-choices">
             {options.map((o) => (
-              <button key={o.value} type="button" role="menuitemradio" aria-checked={o.value === value} aria-label={o.name} title={o.name} tabIndex={o.value === value ? 0 : -1} onClick={() => { onChoose(o.value); if (!stays) back(); }}>{o.face}</button>
+              <button key={o.name} type="button" role="menuitemradio" aria-checked={o.value === value} aria-label={o.name} title={o.name} tabIndex={o.value === value ? 0 : -1} onClick={() => { onChoose(o.value); if (!stays) back(); }}>{o.face}</button>
             ))}
           </span>
           {also && <button type="button" role="menuitemcheckbox" className="player-also" aria-checked={also.on} disabled={also.disabled} tabIndex={-1} onClick={() => also.onChange(!also.on)}>{also.name}<span className="switch" /></button>}

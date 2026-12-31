@@ -57,12 +57,13 @@ export function useQuality(picture: Picture) {
   // Read once, so that a new usual one does not interrupt a video that is open.
   const [now, pick] = useState(() => fitting(usual, picture));
   const before = useRef<Quality>(null);
-  const forAll = usual === now;
-  const useForAll = (on: boolean) => {
-    if (on) before.current = usual;
-    keep(on ? now : before.current);
+  const on = usual === now;
+  const onChange = (to: boolean) => {
+    if (to) before.current = usual;
+    keep(to ? now : before.current);
   };
-  return { now, pick, forAll, useForAll };
+  // Without another one to go back to, the switch has nothing to turn off.
+  return { picture, now, pick, forAll: { on, disabled: on && now === null, onChange } };
 }
 export type ChosenQuality = ReturnType<typeof useQuality>;
 
@@ -73,23 +74,21 @@ const HD = (
 );
 
 /** Among the buttons of a player. Not there for a file that is as small as they get. */
-export function QualityMenu({ picture, quality: { now, pick, forAll, useForAll }, shown, onOpen }: { picture: Picture; quality: ChosenQuality; shown: boolean; onOpen: (open: boolean) => void }) {
+export function QualityMenu({ quality: { picture, now, pick, forAll }, shown, onOpen }: { quality: ChosenQuality; shown: boolean; onOpen: (open: boolean) => void }) {
   const lower = lowerThan(picture);
   if (!lower.length) return null;
-  // Without another one to go back to, the switch has nothing to turn off.
-  const all = { on: forAll, disabled: forAll && now === null, onChange: useForAll };
   const called = (q: Quality) => (q === null && picture.lines ? `${linesName(picture.lines)}, source` : nameOf(q));
   const told = (q: Quality) => [called(q), dataOf(q, picture)].filter(Boolean).join(", ");
   return (
     <PlayerMenu
       name="Video quality" says={`Video quality: ${called(now)}`} className="player-quality" stays shown={shown} onOpen={onOpen}
-      value={nameOf(now)} options={[null, ...lower].map((q) => ({ value: nameOf(q), name: told(q), face: <Name quality={q} lines={picture.lines} /> }))} onChoose={(name) => pick(lower.find((q) => nameOf(q) === name) ?? null)}
-      also={{ name: "Use for all videos", ...all }}
+      value={now} options={[null, ...lower].map((q) => ({ value: q, name: told(q), face: <Name quality={q} lines={picture.lines} /> }))} onChoose={pick}
+      also={{ name: "Use for all videos", ...forAll }}
       sheet={(close) => (
         <BottomSheet modal label="Video quality" onClose={close}>
           <h2 tabIndex={-1} ref={(el) => el?.setAttribute("autofocus", "")} className="sheet-title">Video quality</h2>
           <QualityRows picture={picture} value={now} onChange={pick} />
-          <SwitchRow label="Use for all videos" {...all} style={{ borderTop: "1px solid var(--line-strong)", minHeight: 52 }} />
+          <SwitchRow label="Use for all videos" {...forAll} style={{ borderTop: "1px solid var(--line-strong)", minHeight: 52 }} />
         </BottomSheet>
       )}
     >
