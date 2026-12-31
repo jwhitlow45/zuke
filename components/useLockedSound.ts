@@ -271,13 +271,13 @@ export function useLockedSound(screen: Screen, options: Options) {
       handedOver = next.leaves ? { at: 0 } : null;
       give(el, next.source, 0, () => { if (!meant.current) start(el); });
     };
-    /** Goes on in silence until there is something to hear, for as long as nobody is back or has pressed pause. */
+    /** Goes on in silence until there is something to hear, for as long as nobody is back or has pressed pause. Only what was asked for last counts. */
     const until = async <T,>(ask: () => Promise<T | null>, then: (found: T) => void) => {
-      const mine = alone.current;
+      const mine = ++asked;
       waiting = true;
       hush(true, note);
       const found = await ask().catch(() => null);
-      if (alone.current !== mine) return;
+      if (asked !== mine) return;
       waiting = false;
       note(found ? "sound there" : "no sound to be had");
       if (found) return then(found);
@@ -323,7 +323,7 @@ export function useLockedSound(screen: Screen, options: Options) {
       const mine = alone.current!;
       void until(async () => ((await latest.current.coming!()) ? latest.current.source(mine.at) : null), put);
     };
-    let waiting = false, holding: ReturnType<typeof setTimeout> | undefined;
+    let waiting = false, asked = 0, holding: ReturnType<typeof setTimeout> | undefined;
     const begin = () => {
       const audible = screen.heard(), goes = audible && screen.leaves();
       const source = goes ? latest.current.source(screen.time()) : null;
@@ -392,6 +392,7 @@ export function useLockedSound(screen: Screen, options: Options) {
         const playing = waiting ? !meant.current : !el.paused && !el.ended, over = el.ended;
         alone.current = null;
         waiting = false;
+        asked++;
         clearTimeout(holding);
         // Goes on next to a video in a frame, also while that one is still starting, for whoever leaves again at once.
         hush(playing && isApple() && Boolean(screen.framed));
