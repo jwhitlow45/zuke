@@ -3,10 +3,10 @@ import { languagesOf } from "./cardRecordings";
 import { loadConnection, open } from "./connections";
 import { one, query, transaction } from "./db";
 import { audioIn } from "./deckAudio";
-import { accentsIn, accentMap, type AccentCards } from "./deckAccents";
-import { choiceOf, type Choice } from "./deckChoices";
-import { kanaMap, type Kana } from "./deckKana";
-import { playMap, type Play } from "./deckPlay";
+import type { AccentCards } from "./deckAccents";
+import { choiceOf, KEPT_BY_DECK, shownChoices, shownIn, type Choice } from "./deckChoices";
+import type { Kana } from "./deckKana";
+import type { Play } from "./deckPlay";
 import type { Undecided } from "./deckQuestions";
 import { InvalidInput } from "./entries";
 import { hasDictionary, normalizeLanguage } from "./languages";
@@ -79,7 +79,7 @@ export async function listDecks(actor: Actor, id: string): Promise<DeckView[]> {
     query<{ language: string }>("SELECT language FROM user_languages WHERE user_id = $1 ORDER BY position", [connection.user_id]),
   ]);
   const languages = deckMap(connection.config), audio = receivesWords(connection) ? await audioIn(connection, decks) : () => null, byDeck = BY_DECK.includes(connection.type);
-  const plays = playMap(connection.config), kana = kanaMap(connection.config), accents = accentMap(connection.config), studied = connection.type === "anki" && Boolean(connection.state.ankiweb);
+  const plays = shownChoices(connection.config, "play"), kana = shownChoices(connection.config, "kana"), accents = shownChoices(connection.config, "accents"), studied = connection.type === "anki" && Boolean(connection.state.ankiweb);
   // Kept where the ids do not say it, so that the list of saved words in a deck has those of the decks inside it.
   if (decks.some((d) => d.around)) await query("UPDATE connections SET state = state || jsonb_build_object('around', $2::jsonb) WHERE id = $1", [connection.id, JSON.stringify(Object.fromEntries(decks.map((d) => [d.id, d.around])))]);
   return decks.map((d) => {
@@ -97,7 +97,7 @@ export async function listDecks(actor: Actor, id: string): Promise<DeckView[]> {
       play: here ? choiceOf(d, plays) : null,
       kana: here && spoken.includes("ja") ? choiceOf(d, kana) : null,
       // Decks in languages of several kinds each have a choice of their own.
-      accents: here && kind && !another ? { kind, cards: accentsIn(d, accents) } : null,
+      accents: here && kind && !another ? { kind, cards: shownIn(d, accents, "accents") } : null,
       voices: !d.session && SOURCES[connection.type]!.voices !== undefined && [d, ...inside].some((o) => languagesOf(connection, o, mine.map((m) => m.language)).length > 0),
     };
   });
@@ -182,7 +182,7 @@ type Remembered = { config: Record<string, unknown>; state: Record<string, unkno
 const remember = (c: Connection, change: (name: string) => string | null, also?: (db: Parameters<Parameters<typeof transaction>[0]>[0]) => Promise<unknown>) =>
   transaction(async (db) => {
     const { config, state } = (await db.query<Remembered>("SELECT config, state FROM connections WHERE id = $1 FOR UPDATE", [c.id])).rows[0]!;
-    for (const key of ["decks", "play", "pitch", "kana"]) if (config[key]) config[key] = Object.fromEntries(Object.entries(config[key]).flatMap(([deck, choice]) => { const name = change(deck); return name === null ? [] : [[name, choice]]; }));
+    for (const key of KEPT_BY_DECK) if (config[key]) config[key] = Object.fromEntries(Object.entries(config[key]).flatMap(([deck, choice]) => { const name = change(deck); return name === null ? [] : [[name, choice]]; }));
     if (config.wordDeck) config.wordDeck = change(str(config, "wordDeck")) ?? "";
     if (Array.isArray(state.synced)) state.synced = (state.synced as string[]).map(change).filter((name) => name !== null);
     if (Array.isArray(state.undecided)) state.undecided = (state.undecided as Undecided[]).map((d) => ({ ...d, deck: change(d.deck) })).filter((d) => d.deck !== null);

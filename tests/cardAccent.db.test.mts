@@ -5,7 +5,7 @@ import { ankiConnect, available, finish, person, plainDecks } from "./helpers.mt
 const { query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { createConnection, updateConnection } = await import("../lib/connections");
-const { setDeckAccents, setDeckKana } = await import("../lib/deckAudio");
+const { setDeckAccents, setDeckKana } = await import("../lib/deckShown");
 const { followRename, listDecks } = await import("../lib/decks");
 const { open } = await import("../lib/connections");
 const { studyAccents, studyTurn } = await import("../lib/study");

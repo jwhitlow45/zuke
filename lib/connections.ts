@@ -1,5 +1,6 @@
 import { canDecrypt, decrypt, encrypt } from "./crypto";
 import { one, query, transaction } from "./db";
+import { KEPT_BY_DECK } from "./deckChoices";
 import { InvalidInput, languageContext } from "./entries";
 import { normalizeLanguage } from "./languages";
 import { explainError } from "./net";
@@ -74,7 +75,7 @@ export type ConnectionInput = {
   libraries?: unknown;
 };
 
-const ALLOWED_KEYS = ["url", "account", "decks", "secondsPerAnswer", "code", "screen", "history", "wordDeck", "noteType", "clientId", "songs", "play", "pitch", "kana", "subtitles"];
+const ALLOWED_KEYS = ["url", "account", "secondsPerAnswer", "code", "screen", "history", "wordDeck", "noteType", "clientId", "songs", "subtitles", ...KEPT_BY_DECK];
 
 function readConfig(type: string, input: unknown): Record<string, unknown> {
   const raw = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
@@ -83,7 +84,7 @@ function readConfig(type: string, input: unknown): Record<string, unknown> {
     const value = raw[key];
     if (typeof value === "string" && value.length <= 2000) config[key] = value.trim();
     else if (key === "secondsPerAnswer" && typeof value === "number") config[key] = value;
-    else if (["decks", "play", "pitch", "kana"].includes(key) && value && typeof value === "object") config[key] = value;
+    else if (KEPT_BY_DECK.includes(key) && value && typeof value === "object") config[key] = value;
   }
   const fields = CATALOG.find((c) => c.type === type)!.fields;
   if (fields.some((f) => f.key === "url")) {

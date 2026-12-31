@@ -8,7 +8,8 @@ import { addText, openPicture, receiveBook, removeFiles, unpackBook } from "@/li
 import { booksOf, deleteBook, openChapter, placeIn, printedIn, recordReading, setBookLanguage } from "@/lib/books";
 import { recordBrowsing } from "@/lib/browser";
 import { removeVoices, setVoices, voiceStateFor } from "@/lib/cardRecordings";
-import { setDeckAudio, setDeckAccents, setDeckKana, setDeckPlay } from "@/lib/deckAudio";
+import { setDeckAudio } from "@/lib/deckAudio";
+import { setDeckAccents, setDeckKana, setDeckPlay } from "@/lib/deckShown";
 import { ankiFile } from "@/lib/cards";
 import { beginSignIn, createConnection, deleteConnection, finishSignIn, forgetTranscripts, listConnections, testConnection, updateConnection } from "@/lib/connections";
 import { DatabaseUnavailable, one, query, ready, transaction } from "@/lib/db";

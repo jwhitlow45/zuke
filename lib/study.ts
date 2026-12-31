@@ -3,11 +3,11 @@ import { accentsOf, type CardAccent } from "./cardAccent";
 import { open } from "./connections";
 import { canDecrypt } from "./crypto";
 import { one, query } from "./db";
-import { accentsIn, accentMap, type AccentCards } from "./deckAccents";
-import { choiceOf } from "./deckChoices";
+import type { AccentCards } from "./deckAccents";
+import { shownChoices, shownIn } from "./deckChoices";
 import { readGroups, type DeckGroups } from "./deckGroups";
-import { kanaMap, showsKana, type Kana } from "./deckKana";
-import { playMap, playsWhen, type Play } from "./deckPlay";
+import type { Kana } from "./deckKana";
+import type { Play } from "./deckPlay";
 import { dictionaryReady } from "./dictionary";
 import { total } from "./due";
 import { dueCount, keepDeckDue, keepDue, showsDue } from "./dueCounts";
@@ -102,14 +102,14 @@ export async function studyTurn(user: Learner, id: string, input: Record<string,
   const step = readStep(input);
   const { connection, study } = await openStudy(user.id, id);
   const languages = user.languages.map((l) => l.language);
-  const { given, ...turn } = await inWords(study.turn(connection, step)), plays = playMap(connection.config), kana = kanaMap(connection.config), accents = accentMap(connection.config), chosen = connection.type === "anki";
+  const { given, ...turn } = await inWords(study.turn(connection, step)), plays = shownChoices(connection.config, "play"), kana = shownChoices(connection.config, "kana"), accents = shownChoices(connection.config, "accents"), chosen = connection.type === "anki";
   const spent = Math.min(LONGEST_ANSWER_MS, step.answer?.milliseconds ?? 0);
   if (given && spent) await keepTime(connection.id, { ...given, at: Date.now(), ms: spent });
   const shown = showsDue(user.bar);
   if (shown) await keepDeckDue(id, { id: step.deck, name: turn.name }, total(turn.due));
   return { ...turn, all: shown ? await dueCount(user.id) : null, taken: turn.taken ?? (given || turn.counted ? spent : 0), chosen, suspends: SOURCES[connection.type]!.cards !== undefined, cards: turn.cards.map((card) => {
-    const language = languageOf(connection, card.deck, languages);
-    return { ...card, language, play: playsWhen(choiceOf({ id: card.deck }, plays)), kana: chosen && language === "ja" ? showsKana(choiceOf({ id: card.deck }, kana)) : null, accents: study.notes && accentKind(language) ? accentsIn({ id: card.deck }, accents) : "none" };
+    const language = languageOf(connection, card.deck, languages), deck = { id: card.deck };
+    return { ...card, language, play: shownIn(deck, plays, "play"), kana: chosen && language === "ja" ? shownIn(deck, kana, "kana") : null, accents: study.notes && accentKind(language) ? shownIn(deck, accents, "accents") : "none" };
   }) };
 }
 

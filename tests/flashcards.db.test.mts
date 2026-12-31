@@ -6,7 +6,7 @@ import { ankiConnect, available, body, finish, person, standInFor } from "./help
 const { query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { createConnection, updateConnection } = await import("../lib/connections");
-const { setDeckPlay } = await import("../lib/deckAudio");
+const { setDeckPlay } = await import("../lib/deckShown");
 const { listDecks } = await import("../lib/decks");
 const { keptTimes } = await import("../lib/studyTime");
 const { studyBegin, studyDecks, studyDue, studyFile, studyMore, studyOver, studyTurn } = await import("../lib/study");
