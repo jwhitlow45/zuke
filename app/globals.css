@@ -121,6 +121,12 @@ select.field {
 /* Two lines fill the usual height, and would touch the lines between the rows. */
 .switch-row:has(.switch-note) { padding-block: 10px; }
 .switches > li + li { border-top: 1px solid var(--line); }
+.qualities .switch-row { justify-content: flex-start; min-height: 48px; cursor: pointer; }
+.qualities .switch-row > svg { flex: none; color: var(--accent); opacity: 0; }
+.qualities :checked + svg { opacity: 1; }
+.qualities small { margin-left: 8px; color: var(--muted); font-size: inherit; font-weight: 400; }
+.qualities .switch-row:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 10px; }
+.qualities .switch-row > :last-child { margin-left: auto; color: var(--muted); font-size: 14px; font-weight: 400; font-variant-numeric: tabular-nums; }
 .switches legend { font-weight: 600; line-height: 1.35; }
 .switches fieldset .switch-row { min-height: 38px; font-weight: 400; }
 input[type="checkbox"].switch { appearance: none; position: relative; width: 44px; height: 26px; border-radius: 999px; background: var(--line-strong); cursor: pointer; transition: background .16s; }
@@ -1217,21 +1223,35 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 .player-bar { position: absolute; inset: auto 0 0; padding: 0 calc(6px + var(--inset-r)) calc(2px + var(--inset-b)) calc(6px + var(--inset-l)); opacity: 0; pointer-events: none; transition: opacity .2s; }
 .player[data-shown] .player-bar { opacity: 1; pointer-events: auto; }
 .player-row { display: flex; align-items: center; height: 44px; }
-.player .round { color: #fff; }
+.player .round { flex: none; color: #fff; }
 .screen[data-full] .round { width: 44px; height: 44px; }
 .screen[data-full] .player-row { height: 48px; }
 .player-speed { width: auto; min-width: 48px; padding: 0 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
 /* The choices of a button, over the bar that shows how far the video is. Subtitles are what some of them change, so those move up to stay in sight. */
 .player-pick { display: contents; }
-.player-menu { position: absolute; right: calc(8px + var(--inset-r)); bottom: calc(100% - 4px); display: flex; padding: 4px; border-radius: 14px; background: rgb(28 26 32 / .96); color: #fff; box-shadow: 0 6px 20px rgb(0 0 0 / .4); transform-origin: 80% 100%; animation: pop-in .24s var(--spring); }
-.player-menu > button { display: grid; place-items: center; min-width: 42px; height: 38px; padding: 0 5px; border: 0; border-radius: 10px; background: none; color: inherit; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.player-menu > button[aria-checked="true"] { background: var(--accent); color: var(--on-accent); }
+.player-menu { position: absolute; right: calc(8px + var(--inset-r)); bottom: calc(100% - 4px); padding: 4px; border-radius: 14px; background: rgb(28 26 32 / .96); color: #fff; box-shadow: 0 6px 20px rgb(0 0 0 / .4); transform-origin: 80% 100%; animation: pop-in .24s var(--spring); }
+.player-choices { display: flex; }
+.player-choices > button { display: grid; flex: 1 0 auto; place-items: center; min-width: 42px; height: 38px; padding: 0 5px; border: 0; border-radius: 10px; background: none; color: inherit; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.player-choices > button[aria-checked="true"] { background: var(--accent); color: var(--on-accent); }
+/* The size stays on one line with the others, and the word fits in the room under it. */
+.player-choices .quality-source { position: relative; }
+.player-choices small { position: absolute; inset: 100% auto auto 50%; translate: -50% -3px; font-size: 9px; line-height: 1; opacity: .75; }
 .player:has(.player-menu) .player-middle { visibility: hidden; }
+.player-menu:has(> .player-also) .player-choices > button { padding-inline: 11px; }
+/* Stays usable after the buttons it was opened from are gone. */
+.player .over { pointer-events: auto; }
+.player-also { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; height: 42px; margin-top: 4px; padding: 0 7px 0 11px; border: 0; border-top: 1px solid rgb(255 255 255 / .16); background: none; color: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.player-also:disabled { cursor: default; opacity: .55; }
+.player-also > .switch { flex: none; position: relative; width: 38px; height: 22px; border-radius: 999px; background: rgb(255 255 255 / .28); transition: background .16s; }
+.player-also[aria-checked="true"] > .switch { background: var(--accent); }
+.player-also > .switch::before { width: 16px; }
+.player-also[aria-checked="true"] > .switch::before { translate: 16px 0; }
 /* Nothing may cover another site's player: in full screen the choices go beside their button, and on the page below it. */
 .screen-tools .player-menu { position: static; padding: 3px; transform-origin: 100% 50%; }
 .about .player-pick { position: relative; display: block; flex: none; }
 .about .player-menu { inset: calc(100% + 4px) -38px auto auto; z-index: 6; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); transform-origin: 70% 0; }
-.player-time { padding: 0 8px; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; text-shadow: 0 1px 2px rgb(0 0 0 / .6); }
+/* The length goes first where a long film and all buttons do not fit: it wraps to a line that is cut off. */
+.player-time { display: flex; flex-wrap: wrap; flex: 0 1 auto; min-width: 0; height: 20px; overflow: hidden; padding: 0 0 0 8px; line-height: 20px; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; text-shadow: 0 1px 2px rgb(0 0 0 / .6); }
 /* Gold where it has played, pale where it has loaded. */
 .player-seek { display: block; width: calc(100% - 16px); height: 24px; margin: 0 8px; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; }
 .player-seek::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, #f0b429 var(--played), rgb(255 255 255 / .5) var(--played) var(--loaded), rgb(255 255 255 / .22) var(--loaded)); }

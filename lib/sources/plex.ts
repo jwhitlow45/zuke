@@ -4,6 +4,7 @@ import { guessOriginalLanguage, trackLanguage } from "../languages";
 import { filmSeconds } from "../links";
 import { matroskaSubtitles, type RemoteFile } from "../matroska";
 import { Missing, openStream, requestBytes, requestJson } from "../net";
+import { asConverted, convertedRate, fitting, limitsOf, pictureOf } from "../quality";
 import { decodeSubtitles, readSubtitles } from "../subtitles";
 import { asShows, episodeTitle, join, str, wholeFirst, type Connection, type Library, type LibraryItem, type Source } from "./types";
 
@@ -42,7 +43,7 @@ type Metadata = {
   Genre?: Tag[];
   Country?: Tag[];
   Guid?: { id: string }[];
-  Media?: { selected?: boolean; bitrate?: number; Part?: { id: number; key: string; container?: string; selected?: boolean; Stream?: Stream[] }[] }[];
+  Media?: { selected?: boolean; bitrate?: number; width?: number; height?: number; Part?: { id: number; key: string; container?: string; selected?: boolean; Stream?: Stream[] }[] }[];
   User?: { id?: string; title?: string };
   Player?: { state?: string; machineIdentifier?: string };
 };
@@ -66,6 +67,10 @@ const partOf = (m: Metadata | undefined) => {
   return media?.Part?.find((x) => x.selected) ?? media?.Part?.[0];
 };
 const streams = (m: Metadata | undefined): Stream[] => partOf(m)?.Stream ?? [];
+const pictureIn = (m: Metadata | undefined) => {
+  const media = m?.Media?.find((x) => x.selected) ?? m?.Media?.[0], picture = pictureOf(media?.width, media?.height, media?.bitrate);
+  return { ...picture, ...(picture.rate ? { converted: convertedRate(picture.rate, picture.lines) } : {}) };
+};
 const oneItem = async (c: Connection, id: string) => (await get(c, `/library/metadata/${numeric(id)}`)).MediaContainer.Metadata?.[0];
 
 const idOn = (site: string, m: Metadata | undefined) => m?.Guid?.find((g) => g.id.startsWith(`${site}://`))?.id.slice(site.length + 3);
@@ -222,23 +227,24 @@ const library: Library = {
     const whole = item.type === "episode" ? show : item;
     const at = siblings.findIndex((m) => String(m.ratingKey) === id), previous = siblings[at - 1], next = at >= 0 && siblings[at + 1];
     return {
-      item: libraryItem(item), observed: observed(item, show), about: { names: [item.grandparentTitle ?? item.title, (show ?? item).originalTitle].filter((n) => n !== undefined), season: item.parentIndex ?? null, episode: item.type === "episode" ? (item.index ?? null) : null, aired: item.originallyAvailableAt ?? null, ids: { imdb: idOn("imdb", whole), tmdb: idOn("tmdb", whole) } }, playedAt: item.lastViewedAt ? item.lastViewedAt * 1000 : null, previous: previous ? libraryItem(previous) : null, next: next ? libraryItem(next) : null,
+      item: libraryItem(item), observed: observed(item, show), about: { names: [item.grandparentTitle ?? item.title, (show ?? item).originalTitle].filter((n) => n !== undefined), season: item.parentIndex ?? null, episode: item.type === "episode" ? (item.index ?? null) : null, aired: item.originallyAvailableAt ?? null, ids: { imdb: idOn("imdb", whole), tmdb: idOn("tmdb", whole) } }, picture: pictureIn(item), playedAt: item.lastViewedAt ? item.lastViewedAt * 1000 : null, previous: previous ? libraryItem(previous) : null, next: next ? libraryItem(next) : null,
       audio: streams(item).filter((x) => x.streamType === 2).map((x) => ({ id: String(x.id), label: x.title || x.displayTitle || "Audio" })),
     };
   },
-  async play(c, id, { audio, session, hevc, exact }) {
+  async play(c, id, { audio, session, hevc, exact, quality }) {
     const item = (await get(c, `/library/metadata/${numeric(id)}`)).MediaContainer.Metadata?.[0];
     const part = partOf(item);
     // Plex has no way to ask for a track just once. It remembers the choice, as it does in its own apps.
     if (audio && part && streams(item).some((x) => x.streamType === 2 && String(x.id) === audio && !x.selected))
       await requestBytes(address(c, `/library/parts/${part.id}?audioStreamID=${numeric(audio)}&allParts=1`), { allowPrivate: c.allow_private, headers: headers(c), method: "PUT" });
     // Everything else goes in the older container, which every browser plays without fuss.
-    const codecs = hevc && !exact && streams(item).some((x) => x.streamType === 1 && x.codec === "hevc") ? "container=mp4&videoCodec=h264,hevc" : "container=mpegts&videoCodec=h264";
+    const picture = exact ? asConverted(pictureIn(item)) : pictureIn(item), wanted = fitting(quality, picture), limits = wanted && limitsOf(wanted);
+    const codecs = hevc && !exact && !limits && streams(item).some((x) => x.streamType === 1 && x.codec === "hevc") ? "container=mp4&videoCodec=h264,hevc" : "container=mpegts&videoCodec=h264";
     // Video copied as it is can only be cut where the file has a keyframe, so a piece Plex starts after a jump begins
     // up to ten seconds before its place in the playlist. Converted video gets a keyframe at the start of every piece,
     // at about the bitrate it had. Plex's seek straight to a keyframe would undo that.
-    const bitrate = (item?.Media?.find((m) => m.selected) ?? item?.Media?.[0])?.bitrate;
-    const converted = exact ? { directStream: "0", fastSeek: "0", ...(bitrate ? { maxVideoBitrate: String(Math.min(20_000, Math.max(3000, Math.round(bitrate * 1.5)))) } : {}) } : {};
+    const rate = limits?.rate ?? picture.rate;
+    const converted = exact || limits ? { directStream: "0", fastSeek: "0", ...(rate ? { maxVideoBitrate: String(rate) } : {}), ...(limits ? { videoResolution: `${limits.width}x${limits.height}` } : {}) } : {};
     const query = new URLSearchParams({
       path: `/library/metadata/${id}`, mediaIndex: "0", partIndex: "0", protocol: "hls", fastSeek: "1", directPlay: "0", directStream: "1", directStreamAudio: "1", subtitles: "none", videoQuality: "100", ...converted,
       session, "X-Plex-Session-Identifier": session, "X-Plex-Client-Profile-Extra": `add-transcode-target(type=videoProfile&context=streaming&protocol=hls&${codecs}&audioCodec=aac&replace=true)`,

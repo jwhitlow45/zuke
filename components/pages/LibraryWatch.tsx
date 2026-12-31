@@ -6,6 +6,7 @@ import { clock, duration } from "@/lib/format";
 import { addressOf, mediaItem, showItem } from "@/lib/items";
 import { languageName } from "@/lib/languages";
 import type { Viewing } from "@/lib/media";
+import { asConverted, type Quality } from "@/lib/quality";
 import type { LibraryItem } from "@/lib/sources/types";
 import type { Line, Transcript } from "@/lib/transcripts";
 import { AboutVideo } from "../AboutVideo";
@@ -13,6 +14,7 @@ import { api, beacon, type ApiError } from "../api";
 import { Back } from "../Back";
 import { placeIn } from "../places";
 import { PlayerControls } from "../PlayerControls";
+import { useQuality } from "../Quality";
 import { Reader } from "../Reader";
 import { recovery, type Broken } from "../recovery";
 import { SubtitleOptions } from "../SubtitleOptions";
@@ -33,6 +35,10 @@ import type { InPlaylist } from "./Playing";
 const HEVC = 'video/mp4; codecs="hvc1.1.6.L120.90"';
 const NATIVE = "application/vnd.apple.mpegurl";
 
+const playsNatively = () => isApple() || !window.MediaSource;
+/** The sound for a locked phone starts in the middle of the stream, and has to know exactly where that is. */
+const needsExact = () => playsNatively() || isPhone();
+
 /** Seconds without any movement before a stream that should be playing is given up on. A server needs a while to start one, or to jump. */
 const PATIENCE = { playing: 10, jumping: 30, starting: 60 };
 /** Longer without a word from this page, and a server drops the stream. */
@@ -47,8 +53,8 @@ function secondsAhead({ buffered, currentTime }: HTMLVideoElement): number {
 }
 
 /** Safari plays these streams better by itself: only then do its full screen, picture in picture, and lock screen buttons work. `exact` is for that, and for the sound on a locked phone. */
-export const streamOf = (connection: string, item: string, { stream, audio, hevc, exact }: { stream: string; audio: string; hevc: boolean; exact: boolean }) =>
-  `media/${connection}/play/${encodeURIComponent(item)}?${new URLSearchParams({ stream, audio, hevc: hevc ? "1" : "0", exact: exact ? "1" : "0" })}`;
+export const streamOf = (connection: string, item: string, { stream, audio, hevc, exact, quality }: { stream: string; audio: string; hevc: boolean; exact: boolean; quality: Quality }) =>
+  `media/${connection}/play/${encodeURIComponent(item)}?${new URLSearchParams({ stream, audio, hevc: hevc ? "1" : "0", exact: exact ? "1" : "0", ...(quality ? { quality: String(quality) } : {}) })}`;
 /** The sound of a stream that was asked for already. Apple's players take the piece with its picture, which they may have loaded, and leave that out. */
 export const soundOfStream = (connection: string, stream: string, from: number) => `/api/media/${connection}/join?${new URLSearchParams({ stream, from: String(from), ...(isApple() ? {} : { only: "sound" }) })}`;
 /** Tells the server to stop converting, which it would otherwise keep doing for minutes. */
@@ -81,6 +87,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
   /** One for the language chosen before comes too late to count. */
   const changeTranscript = (to: Transcript | null) => { if (spoken.current !== language) return; setTranscript(to); setTranscriptError(null); };
   const [restarts, setRestarts] = useState(0);
+  const picture = needsExact() ? asConverted(viewing.picture) : viewing.picture, chosenQuality = useQuality(picture), quality = chosenQuality.now;
 
   const { shift, lines, change: changeShift } = useShift(transcript, { c: connection, id: item.id });
   const [matching, setMatching] = useState(false);
@@ -199,10 +206,8 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     let gone = false;
     let hls: Hls | null = null;
     const hevc = !recover.converts() && (el.canPlayType(HEVC) !== "" || (window.MediaSource?.isTypeSupported(HEVC) ?? false));
-    const native = isApple() || !window.MediaSource;
-    // The sound for a locked phone starts in the middle of the stream, and has to know exactly where that is.
-    const exact = native || isPhone();
-    const path = streamOf(connection, item.id, { stream: session, audio: track.id, hevc, exact });
+    const native = playsNatively(), exact = needsExact();
+    const path = streamOf(connection, item.id, { stream: session, audio: track.id, hevc, exact, quality });
     let later: ReturnType<typeof setTimeout> | undefined;
     /** A paused video on a page that was left would have the server start a stream for nobody. */
     const isWanted = () => isOpen.current || controls.wanted();
@@ -307,7 +312,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       el.load();
       stop();
     };
-  }, [connection, item.id, track.id, restarts, place, setPlaying, sound, recover, controls]);
+  }, [connection, item.id, track.id, quality, restarts, place, setPlaying, sound, recover, controls]);
 
   useNowPlaying(open, { title: item.title, artist: item.series ?? "", picture: `/api/media/${connection}/image/video/${item.id}?large`, playing }, { play: controls.play, pause: controls.pause, to: controls.go, clock: progress, rate: sound.rate, ...stepsWith(sound, inPlaylist) });
   const hiddenAt = useRef(0);
@@ -346,6 +351,8 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
   const steps = inPlaylist
     ? <Steps place={inPlaylist.place} previous={inPlaylist.previous && { title: inPlaylist.previous.title, go: inPlaylist.onPrevious }} next={inPlaylist.next && { title: inPlaylist.next.title, go: inPlaylist.onNext }} />
     : <Steps previous={episode(viewing.previous)} next={episode(viewing.next)} />;
+  /** The stream it needs after this goes on from the same second. */
+  const startOver = () => { recover.here(); carryOn.current ||= playing; };
   const begun = useTicking(seconds, (now) => now > 0);
   const resumesAt = useTicking(position, (now) => (!playing && now > 5 ? clock(now) : null));
 
@@ -355,6 +362,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       overlay={
         <PlayerControls
           video={video} controls={controls} playing={playing} position={position} length={item.seconds ?? 0}
+          picture={picture} quality={{ ...chosenQuality, pick: (to) => { if (to !== quality) startOver(); chosenQuality.pick(to); } }}
           onSeek={controls.go}
         />
       }
@@ -364,7 +372,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
           problem={problem && <Notice tone="error">{problem} <button type="button" className="link" onClick={controls.play}>Try{"\u00a0"}again</button></Notice>}
           by={
             audio.length > 1 ? (
-              <span className="plain-select"><select aria-label="Audio" value={chosen} onChange={(e) => { recover.here(); carryOn.current ||= playing; restart(); setChosen(Number(e.target.value)); }}>
+              <span className="plain-select"><select aria-label="Audio" value={chosen} onChange={(e) => { startOver(); restart(); setChosen(Number(e.target.value)); }}>
                 {audio.map((a, i) => <option key={a.id} value={i}>{a.label}</option>)}
               </select></span>
             ) : <span className="one-line">{item.series ?? (item.seconds ? duration(item.seconds) : "")}</span>

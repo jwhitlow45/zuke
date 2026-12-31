@@ -75,11 +75,11 @@ test("jellyfin and emby convert for safari's own player and copy for the rest", 
   const server = http.createServer((req, res) => {
     res.setHeader("Content-Type", "application/json");
     if (req.url === "/Users") return res.end(JSON.stringify([{ Id: "u1", Name: "aki" }]));
-    res.end(JSON.stringify({ Id: "18", Name: "Episode", Type: "Episode", MediaSources: [{ Id: "ms18" }], MediaStreams: [{ Index: 0, Type: "Video", Codec: "hevc" }] }));
+    res.end(JSON.stringify({ Id: "18", Name: "Episode", Type: "Episode", MediaSources: [{ Id: "ms18", Bitrate: 9_000_000 }], MediaStreams: [{ Index: 0, Type: "Video", Codec: "hevc", Width: 1920, Height: 1080 }] }));
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const c = { id: "jf-play", user_id: "u", type: "jellyfin", name: "Jellyfin", config: { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, account: "aki" }, secret: "s", state: {}, allow_private: true };
-  const query = async (exact: boolean) => new URL(await jellyfin.library!.play(c, "18", { audio: null, session: "s1", hevc: true, exact }), "http://x").searchParams;
+  const query = async (exact: boolean, quality: 720 | 1080 | null = null) => new URL(await jellyfin.library!.play(c, "18", { audio: null, session: "s1", hevc: true, exact, quality }), "http://x").searchParams;
   try {
     const safari = await query(true);
     assert.equal(safari.get("AllowVideoStreamCopy"), "false");
@@ -90,6 +90,9 @@ test("jellyfin and emby convert for safari's own player and copy for the rest", 
     assert.equal(other.get("AllowVideoStreamCopy"), null);
     assert.equal(other.get("AllowAudioStreamCopy"), null);
     assert.equal(other.get("VideoCodec"), "h264,hevc");
+    const sized = (q: URLSearchParams) => ["AllowVideoStreamCopy", "VideoCodec", "MaxWidth", "MaxHeight", "VideoBitrate"].map((k) => q.get(k));
+    assert.deepEqual(sized(await query(false, 720)), ["false", "h264", "1280", "720", "4000000"]);
+    assert.deepEqual(sized(await query(false, 1080)), sized(other), "no fewer lines than the file has");
   } finally {
     server.close();
   }
@@ -104,7 +107,7 @@ test("jellyfin is asked anew who has the name for an import, and for the library
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const c = { id: "jf-past", user_id: "u", type: "jellyfin", name: "Jellyfin", config: { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, account: "aki" }, secret: "s", state: {}, allow_private: true };
-  const play = () => jellyfin.library!.play(c, "18", { audio: null, session: "s1", hevc: false, exact: false });
+  const play = () => jellyfin.library!.play(c, "18", { audio: null, session: "s1", hevc: false, exact: false, quality: null });
   try {
     await play();
     id = second;

@@ -7,7 +7,7 @@ import { RANGE_LABELS } from "@/lib/categories";
 import { one } from "@/lib/db";
 import { inDesktopWindow } from "@/lib/desktop";
 import { dayLabel, plural } from "@/lib/format";
-import { WITH_DECKS } from "@/lib/sources/catalog";
+import { MEDIA_SERVERS, WITH_DECKS } from "@/lib/sources/catalog";
 import { newerRelease } from "@/lib/releases";
 import { reviewCount } from "@/lib/review";
 import { C } from "@/lib/theme";
@@ -17,10 +17,11 @@ import { APPEARANCE_LABELS, DEFAULT_GRAPH, graphName, themeName } from "@/lib/th
 import { Reload, SignOut } from "./pages/Settings";
 import { ICON, Icon } from "./Icon";
 import { NewRelease } from "./NewRelease";
+import { UsualName } from "./Quality";
 import { SaveFile } from "./SaveFile";
 import { Chevron, PageTitle } from "./ui";
 
-type Summary = { broken: string | null; choices: number; shortcuts: number; decks: string | null; people: number; uncounted: number; backups_failing: boolean };
+type Summary = { broken: string | null; choices: number; shortcuts: number; decks: string | null; people: number; uncounted: number; backups_failing: boolean; servers: boolean };
 
 const Row = ({ href, label, value, current }: { href: string; label: string; value?: ReactNode; current: boolean }) => (
   <li>
@@ -52,8 +53,9 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
             (SELECT string_agg(name, ', ' ORDER BY created_at) FROM connections WHERE user_id = $1 AND type = ANY($2::text[])) AS decks,
             (SELECT count(*)::int FROM uncounted WHERE user_id = $1) + (SELECT (NOT count_english_subtitles)::int FROM users WHERE id = $1) AS uncounted,
             (SELECT count(*)::int FROM users) AS people,
-            EXISTS (SELECT 1 FROM backup_trouble) AS backups_failing`,
-    [user.id, WITH_DECKS],
+            EXISTS (SELECT 1 FROM backup_trouble) AS backups_failing,
+            EXISTS (SELECT 1 FROM connections WHERE user_id = $1 AND type = ANY($3::text[])) AS servers`,
+    [user.id, WITH_DECKS, MEDIA_SERVERS],
   ))!;
   const newest = user.is_admin ? (await listBackups())[0] : undefined, release = await newerRelease(user);
   const bar = barOf(user.bar), hidden = hiddenPages(bar), waiting = hidden.includes("history") ? await reviewCount(user.id) : 0;
@@ -85,6 +87,7 @@ export async function SettingsFrame({ user, current, children }: { user: User; c
           {row("/settings/theme", "Theme", [themeName(user.theme), user.appearance !== "auto" && APPEARANCE_LABELS[user.appearance].toLowerCase(), user.graph_colors !== DEFAULT_GRAPH && `${graphName(user.graph_colors)} graphs`].filter(Boolean).join(", "))}
           {row("/settings/start", "Start page and bar", `${TAB_NAMES[bar.start]}, ${BAR_KINDS[bar.kind].toLowerCase()}`)}
           {row("/settings/today", "Today and recap", `${RANGE_LABELS[user.today_range]}${user.recaps ? "" : ", no recap"}`)}
+          {s.servers && row("/settings/quality", "Video quality", <UsualName />)}
         </Group>
         <Group title="Tracking">
           {row("/settings/counting", "What counts", s.uncounted ? `${s.uncounted} left out` : "Everything")}

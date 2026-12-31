@@ -8,6 +8,7 @@ import { countViewing, InvalidInput, judge, languageContext, readSubtitlesOn, ty
 import { mediaItem, textKey } from "./items";
 import { trackLanguage } from "./languages";
 import { Away, explainError, isAway, openStream, requestBytes, saysAway } from "./net";
+import { readQuality } from "./quality";
 import { SOURCES, typesWith } from "./sources";
 import { MEDIA_SERVERS } from "./sources/catalog";
 import { join, str, type Begun, type Collection, type Connection, type Library, type LibraryItem, type LibraryVideo, type Newest, type Playback, type SubtitleFile } from "./sources/types";
@@ -232,7 +233,7 @@ export async function startStream(user: User, id: string, itemId: string, search
   const session = search.get("stream") ?? "";
   if (!SESSION.test(session)) throw new InvalidInput("Missing session.");
   try {
-    const reply = await playlist(opened, await opened.library.play(opened.connection, itemId, { audio: search.get("audio") || null, session, hevc: search.get("hevc") === "1", exact: search.get("exact") === "1" }));
+    const reply = await playlist(opened, await opened.library.play(opened.connection, itemId, { audio: search.get("audio") || null, session, hevc: search.get("hevc") === "1", exact: search.get("exact") === "1", quality: readQuality(search.get("quality")) }));
     const text = await reply.text();
     if (started.size > 200) started.delete(started.keys().next().value!);
     started.set(`${id}:${session}`, text);

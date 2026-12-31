@@ -6,6 +6,7 @@ import { Decks } from "@/components/pages/Decks";
 import { Counting, NoPassword, Password, People, Rules, SignOut, SingleSignOn, Time, Today, Tokens, TwoFactor, type Member, type Rule, type SubtitleChoice, type Token } from "@/components/pages/Settings";
 import { StartAndBar } from "@/components/pages/StartAndBar";
 import { DesktopApp } from "@/components/Desktop";
+import { UsualQuality } from "@/components/Quality";
 import { SettingsFrame } from "@/components/SettingsFrame";
 import { Pane } from "@/components/Shell";
 import { shownName } from "@/components/ssoNotice";
@@ -42,6 +43,7 @@ const SECTIONS: Record<string, Section> = {
   },
   start: { title: "Start page and bar", show: () => <StartAndBar /> },
   today: { title: "Today and recap", show: (user) => <Today user={user} /> },
+  quality: { title: "Video quality", note: <>For videos from Plex, Jellyfin, and{"\u00a0"}Emby, on this{"\u00a0"}device.</>, show: () => <UsualQuality /> },
   theme: { title: "Theme", show: (user) => <ThemePicker vessel={user.vessel} first={lookOf(user)} /> },
   security: {
     title: "Signing in",

@@ -2,12 +2,13 @@ import { judge, type NewEntry, type Observed } from "../entries";
 import type { Playing } from "../live";
 import { guessOriginalLanguage, trackLanguage } from "../languages";
 import { requestBytes, requestJson } from "../net";
+import { asConverted, fitting, limitsOf, pictureOf } from "../quality";
 import { decodeSubtitles, readSubtitles } from "../subtitles";
 import { asShows, episodeTitle, join, str, wholeFirst, type Connection, type Library, type LibraryItem, type Source } from "./types";
 
 /** Jellyfin and Emby. Emby is the older relative and answers the same questions. */
 
-type Stream = { Index: number; Type: string; Codec?: string; Language?: string; Title?: string; DisplayTitle?: string; IsForced?: boolean; IsExternal?: boolean; IsTextSubtitleStream?: boolean };
+type Stream = { Index: number; Type: string; Codec?: string; Language?: string; Title?: string; DisplayTitle?: string; IsForced?: boolean; IsExternal?: boolean; IsTextSubtitleStream?: boolean; Width?: number; Height?: number };
 type Item = {
   Id: string;
   Name: string;
@@ -25,7 +26,7 @@ type Item = {
   Genres?: string[];
   MediaStreams?: Stream[];
   SeasonName?: string;
-  MediaSources?: { Id: string; DefaultAudioStreamIndex?: number }[];
+  MediaSources?: { Id: string; DefaultAudioStreamIndex?: number; Bitrate?: number }[];
   RunTimeTicks?: number;
   MediaType?: string;
   /** How many videos are in a playlist. */
@@ -107,6 +108,10 @@ const safe = (id: string) => {
 };
 /** A name per stream, because Emby stops everything a device is playing and not just the one asked for. */
 const deviceOf = (session: string) => `zuke-${session.slice(0, 16)}`;
+const pictureIn = ({ MediaStreams, MediaSources }: Item) => {
+  const video = MediaStreams?.find((x) => x.Type === "Video"), rate = MediaSources?.[0]?.Bitrate;
+  return pictureOf(video?.Width, video?.Height, rate && rate / 1000);
+};
 const TICKS = 1e7;
 const FIELDS = "MediaStreams,MediaSources,OriginalTitle,ProductionLocations,Genres";
 type Page = { Items: Item[] };
@@ -172,21 +177,23 @@ const library: Library = {
     const sound = (item.MediaStreams ?? []).filter((x) => x.Type === "Audio");
     const played = Date.parse(item.UserData?.LastPlayedDate ?? "");
     return {
-      item: libraryItem(item), about: { names: [item.SeriesName ?? item.Name, (show ?? item).OriginalTitle].filter((n) => n !== undefined && n !== null), season: item.ParentIndexNumber ?? null, episode: item.Type === "Episode" ? (item.IndexNumber ?? null) : null, aired: item.PremiereDate?.slice(0, 10) ?? null, ids: { imdb: whole?.ProviderIds?.Imdb, tmdb: whole?.ProviderIds?.Tmdb } }, observed: observed(c, item, show, name, item.MediaSources?.[0]?.DefaultAudioStreamIndex ?? sound[0]?.Index ?? null), playedAt: Number.isNaN(played) ? null : played,
+      item: libraryItem(item), about: { names: [item.SeriesName ?? item.Name, (show ?? item).OriginalTitle].filter((n) => n !== undefined && n !== null), season: item.ParentIndexNumber ?? null, episode: item.Type === "Episode" ? (item.IndexNumber ?? null) : null, aired: item.PremiereDate?.slice(0, 10) ?? null, ids: { imdb: whole?.ProviderIds?.Imdb, tmdb: whole?.ProviderIds?.Tmdb } }, observed: observed(c, item, show, name, item.MediaSources?.[0]?.DefaultAudioStreamIndex ?? sound[0]?.Index ?? null), picture: pictureIn(item), playedAt: Number.isNaN(played) ? null : played,
       previous: siblings[at - 1] ? libraryItem(siblings[at - 1]!) : null, next: at >= 0 && siblings[at + 1] ? libraryItem(siblings[at + 1]!) : null, audio: sound.map((x) => ({ id: String(x.Index), label: x.DisplayTitle || x.Title || "Audio" })),
     };
   },
-  async play(c, id, { audio, session, hevc, exact }) {
+  async play(c, id, { audio, session, hevc, exact, quality }) {
     const item = await get<Item>(c, `/Users/${await userId(c)}/Items/${safe(id)}`);
     // Everything else goes in the older container, which every browser plays without fuss.
-    const keep = hevc && !exact && (item.MediaStreams ?? []).some((x) => x.Type === "Video" && x.Codec === "hevc");
+    const picture = exact ? asConverted(pictureIn(item)) : pictureIn(item), wanted = fitting(quality, picture), limits = wanted && limitsOf(wanted);
+    const keep = hevc && !exact && !limits && (item.MediaStreams ?? []).some((x) => x.Type === "Video" && x.Codec === "hevc");
     // Copied video can only be cut at the file's keyframes, so after a jump both servers start a piece up to a
     // keyframe gap before its place in the playlist. Converted video starts on time. Emby still copies audio from
     // that earlier keyframe, so the audio is converted too.
-    const converted: Record<string, string> = exact ? { AllowVideoStreamCopy: "false", AllowAudioStreamCopy: "false" } : {};
+    const converted: Record<string, string> = exact || limits ? { AllowVideoStreamCopy: "false", AllowAudioStreamCopy: "false" } : {};
+    const size: Record<string, string> = limits ? { MaxWidth: String(limits.width), MaxHeight: String(limits.height) } : {};
     return `/Videos/${id}/master.m3u8?${new URLSearchParams({
       MediaSourceId: item.MediaSources?.[0]?.Id ?? id, PlaySessionId: session, DeviceId: deviceOf(session), VideoCodec: keep ? "h264,hevc" : "h264", AudioCodec: "aac", ...(audio ? { AudioStreamIndex: audio } : {}),
-      SegmentContainer: keep ? "mp4" : "ts", TranscodingMaxAudioChannels: "2", VideoBitrate: "20000000", AudioBitrate: "192000", MinSegments: "1", BreakOnNonKeyFrames: "true", ...converted,
+      SegmentContainer: keep ? "mp4" : "ts", TranscodingMaxAudioChannels: "2", VideoBitrate: limits ? String(limits.rate * 1000) : "20000000", AudioBitrate: "192000", MinSegments: "1", BreakOnNonKeyFrames: "true", ...converted, ...size,
     })}`;
   },
   async report(c, id, { session, state, position, seconds }) {

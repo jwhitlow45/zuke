@@ -41,7 +41,7 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
   };
   const item = {
     ratingKey: "7", type: "episode", title: "The Cafe", grandparentTitle: "Polar Bear Cafe", grandparentRatingKey: "1", parentIndex: 1, index: 3, duration: 760_000,
-    Media: [{ bitrate: 4000, Part: [{ id: 5, key: "/library/parts/5/file.mp4", container: "mp4", Stream: [
+    Media: [{ bitrate: 4000, width: 1920, height: 1080, Part: [{ id: 5, key: "/library/parts/5/file.mp4", container: "mp4", Stream: [
       { id: 50, streamType: 1, codec: "h264" }, { id: 51, streamType: 2, languageCode: "eng", selected: true, displayTitle: "English" }, { id: 52, streamType: 3, codec: "srt", key: "/library/streams/52", languageCode: "eng", title: "Signs" }, { id: 53, streamType: 3, codec: "srt", key: "/library/streams/53", languageCode: "eng" },
     ] }] }],
   };
@@ -474,16 +474,18 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
   });
 
   it("asks Plex for pieces that start on time for Safari's own player, and copies the video for the rest", async () => {
-    const started = async (exact: string) => {
+    const started = async (exact: string, quality = "") => {
       const before = asked.length;
-      const reply = await media.startStream(user, plexId, "7", new URLSearchParams({ stream: "pieces-on-time", audio: "", exact }));
+      const reply = await media.startStream(user, plexId, "7", new URLSearchParams({ stream: "pieces-on-time", audio: "", exact, quality }));
       assert.match(await reply.text(), /\/api\/media\/.+\/hls\/video\/:\/transcode\/universal\/session\/a\/base\/index\.m3u8/);
       const start = asked.slice(before).find((a) => a.includes("/start.m3u8"))!;
       const q = new URL(start.split(" ")[1]!, "http://plex").searchParams;
-      return [q.get("directStream"), q.get("fastSeek"), q.get("maxVideoBitrate")];
+      return [q.get("directStream"), q.get("fastSeek"), q.get("maxVideoBitrate"), q.get("videoResolution")];
     };
-    assert.deepEqual(await started("1"), ["0", "0", "6000"]);
-    assert.deepEqual(await started("0"), ["1", "1", null]);
+    assert.deepEqual(await started("1"), ["0", "0", "8000", null]);
+    assert.deepEqual(await started("0"), ["1", "1", null, null]);
+    for (const exact of ["0", "1"]) assert.deepEqual(await started(exact, "480"), ["0", "0", "1500", "854x480"]);
+    assert.deepEqual(await started("0", "1080"), await started("0"), "no fewer lines than the file has");
   });
 
   it("tells a player whether its server is gone for now, or says no", async (t) => {

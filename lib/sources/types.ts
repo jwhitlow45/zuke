@@ -3,6 +3,7 @@ import type { Rule, SubtitleRule } from "../decide";
 import type { NewEntry, Observed, OnDuplicate } from "../entries";
 import type { SavedWord } from "../cards";
 import type { More, Wish } from "../more";
+import type { Picture, Quality } from "../quality";
 import type { Line } from "../transcripts";
 import type { WordForm } from "../wordForm";
 import { languageName } from "../languages";
@@ -99,6 +100,7 @@ export type LibraryVideo = {
   audio: { id: string; label: string }[];
   /** What to look for elsewhere. */
   about: { names: string[]; season: number | null; episode: number | null; /** The day it was first shown, as YYYY-MM-DD. */ aired: string | null; /** Of the show or film on IMDb and TMDB, where the server knows them. */ ids?: { imdb?: string; tmdb?: string } };
+  picture: Picture;
   /** When the server last saw it played. */
   playedAt: number | null;
   /** The episodes around it. */
@@ -150,7 +152,7 @@ export type Library = {
    * `exact` asks for pieces that start exactly where the playlist says, for Safari's own player, which places
    * the first piece after a jump by the playlist rather than by the times inside it.
    */
-  play(connection: Connection, id: string, options: { audio: string | null; session: string; hevc: boolean; exact: boolean }): Promise<string>;
+  play(connection: Connection, id: string, options: { audio: string | null; session: string; hevc: boolean; exact: boolean; quality: Quality }): Promise<string>;
   /** The paths a playlist may lead to. Nothing else is ever passed through. */
   streamable: RegExp;
   headers(connection: Connection): Record<string, string>;

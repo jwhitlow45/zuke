@@ -7,18 +7,26 @@ import { rove } from "./rove";
 import { SubtitlesIcon, useScreen } from "./Screen";
 import { Tool } from "./Tools";
 
+/** Where the styles have a sheet come up from the bottom. */
+const UPRIGHT_PHONE = "(pointer: coarse) and (max-aspect-ratio: 999/1000)";
+
 /**
  * A button of a player with several choices, which open in one row: a list
  * would not fit over the picture on a phone. Pressing the button, Escape, or
  * anything else closes it, and so does the player when it hides its buttons.
  */
-export function PlayerMenu<T extends string | number>({ name, keys: key, says, value, options, stays = false, shown = true, className, onChoose, onOpen, children }: {
+export function PlayerMenu<T extends string | number>({ name, keys: key, says, value, options, stays = false, shown = true, className, also, sheet, onChoose, onOpen, children }: {
   name: string; keys?: string; says: string; value: T; options: { value: T; name: string; face: ReactNode }[];
   /** Whether it stays open after a choice, to try the next one. */
   stays?: boolean; shown?: boolean; className?: string;
+  /** A switch under the choices. */
+  also?: { name: string; on: boolean; disabled: boolean; onChange: (on: boolean) => void };
+  /** Opens instead on a phone held upright, which has room for it below the video. */
+  sheet?: (close: () => void) => ReactNode;
   onChoose: (value: T) => void; onOpen?: (open: boolean) => void; children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false), [inSheet, setInSheet] = useState(false);
+  const full = Boolean(useScreen()?.full);
   const root = useRef<HTMLSpanElement>(null), told = useRef(onOpen);
   told.current = onOpen;
   const turn = useCallback((to: boolean) => { setOpen(to); told.current?.(to); }, []);
@@ -49,12 +57,16 @@ export function PlayerMenu<T extends string | number>({ name, keys: key, says, v
     <span ref={root} className="player-pick">
       {open && (
         <span className="player-menu" role="menu" aria-label={name} onKeyDown={keys}>
-          {options.map((o) => (
-            <button key={o.value} type="button" role="menuitemradio" aria-checked={o.value === value} aria-label={o.name} title={o.name} tabIndex={o.value === value ? 0 : -1} onClick={() => { onChoose(o.value); if (!stays) back(); }}>{o.face}</button>
-          ))}
+          <span className="player-choices">
+            {options.map((o) => (
+              <button key={o.value} type="button" role="menuitemradio" aria-checked={o.value === value} aria-label={o.name} title={o.name} tabIndex={o.value === value ? 0 : -1} onClick={() => { onChoose(o.value); if (!stays) back(); }}>{o.face}</button>
+            ))}
+          </span>
+          {also && <button type="button" role="menuitemcheckbox" className="player-also" aria-checked={also.on} disabled={also.disabled} tabIndex={-1} onClick={() => also.onChange(!also.on)}>{also.name}<span className="switch" /></button>}
         </span>
       )}
-      <Tool name={name} keys={key} className={className} aria-label={says} aria-haspopup="menu" aria-expanded={open} onClick={() => turn(!open)}>{children}</Tool>
+      {inSheet && sheet?.(() => setInSheet(false))}
+      <Tool name={name} keys={key} className={className} aria-label={says} aria-haspopup="menu" aria-expanded={open || inSheet} onClick={() => { if (sheet && !full && matchMedia(UPRIGHT_PHONE).matches) setInSheet(true); else turn(!open); }}>{children}</Tool>
     </span>
   );
 }

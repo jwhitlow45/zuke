@@ -64,6 +64,9 @@ const isYouTube = (item: string) => serverOf(item) === null;
 /** A server that failed this often in a row is not asked for the rest of its videos. */
 const ENOUGH = 2;
 
+/** Only the sound of it is heard. An iPhone loads the picture along with it. */
+const SMALLEST = 360;
+
 /** Asks for the sound of a video ahead of its turn, since a locked phone can only go on with what is there. */
 async function soundAhead(v: Known, background: boolean): Promise<Sound | null> {
   if ("video" in v) {
@@ -72,7 +75,7 @@ async function soundAhead(v: Known, background: boolean): Promise<Sound | null> 
     return { source: soundOf(id, language, 0) };
   }
   const { connection, viewing } = v, stream = newSession();
-  await api(streamOf(connection, viewing.item.id, { stream, audio: viewing.audio[audioOf(connection, viewing)]!.id, hevc: true, exact: true })).catch((err: ApiError) => { if (err.status !== 200) throw err; });
+  await api(streamOf(connection, viewing.item.id, { stream, audio: viewing.audio[audioOf(connection, viewing)]!.id, hevc: true, exact: true, quality: SMALLEST })).catch((err: ApiError) => { if (err.status !== 200) throw err; });
   return { source: soundOfStream(connection, stream, 0), stream };
 }
 
