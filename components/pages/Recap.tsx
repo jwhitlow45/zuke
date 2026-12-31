@@ -52,7 +52,6 @@ function PeriodPicker({ data: { period, periods }, language, onPlay }: { data: D
   );
 }
 
-
 /**
  * Every day of the month as what it filled, or every month of the year. As in
  * the graphs on Today, a tap or a resting mouse says which one it is, and a
