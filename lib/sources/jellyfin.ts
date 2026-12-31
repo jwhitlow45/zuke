@@ -1,9 +1,9 @@
 import { judge, type NewEntry, type Observed } from "../entries";
 import type { Playing } from "../live";
-import { guessOriginalLanguage, languageNamedIn, normalizeLanguage } from "../languages";
+import { guessOriginalLanguage, trackLanguage } from "../languages";
 import { requestBytes, requestJson } from "../net";
 import { decodeSubtitles, readSubtitles } from "../subtitles";
-import { asShows, join, str, type Connection, type Library, type LibraryItem, type Source } from "./types";
+import { asShows, episodeTitle, join, str, type Connection, type Library, type LibraryItem, type Source } from "./types";
 
 /** Jellyfin and Emby. Emby is the older relative and answers the same questions. */
 
@@ -67,17 +67,17 @@ async function describe(c: Connection, userId: string, item: Item) {
   return found;
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
+const titleOf = (i: Item) => (i.Type === "Episode" && i.ParentIndexNumber != null && i.IndexNumber != null ? episodeTitle(i.ParentIndexNumber, i.IndexNumber, i.Name) : i.Name);
+const trackOf = (x: Stream) => ({ language: x.Language ?? null, title: x.Title ?? null });
 
 function observed(c: Connection, item: Item, show: Item | undefined, library: string | null, audioIndex: number | null): Observed {
-  const numbered = item.Type === "Episode" && item.ParentIndexNumber != null && item.IndexNumber != null;
   return {
     category: item.Type === "Audio" || item.Type === "AudioBook" ? "listening" : "watching",
-    title: numbered ? `S${pad(item.ParentIndexNumber!)}E${pad(item.IndexNumber!)} ${item.Name}` : item.Name,
+    title: titleOf(item),
     series: item.SeriesName ?? item.Album ?? null,
     library,
     url: null,
-    tracks: (item.MediaStreams ?? []).filter((x) => x.Type === "Audio").map((x) => ({ language: x.Language ?? null, title: x.Title ?? null, selected: x.Index === audioIndex })),
+    tracks: (item.MediaStreams ?? []).filter((x) => x.Type === "Audio").map((x) => ({ ...trackOf(x), selected: x.Index === audioIndex })),
     originalLanguage: guessOriginalLanguage({ language: show?.OriginalLanguage, titles: [show?.OriginalTitle], countries: show?.ProductionLocations, genres: show?.Genres }),
     subtitleLanguage: null,
     mediaRef: { [c.type]: item.Id },
@@ -110,7 +110,7 @@ const PLAYABLE = ["Episode", "Movie", "Video", "MusicVideo"];
 
 const libraryItem = (i: Item): LibraryItem => ({
   id: i.Id, kind: i.Type === "Series" ? "show" : "video", series: i.SeriesName ?? null, season: i.SeasonName ?? null, show: i.SeriesId ?? null,
-  title: i.Type === "Episode" && i.ParentIndexNumber != null && i.IndexNumber != null ? `S${pad(i.ParentIndexNumber)}E${pad(i.IndexNumber)} ${i.Name}` : i.Name,
+  title: titleOf(i),
   seconds: i.RunTimeTicks ? i.RunTimeTicks / TICKS : null, position: (i.UserData?.PlaybackPositionTicks ?? 0) / TICKS, watched: i.UserData?.Played ?? false,
 });
 
@@ -204,7 +204,7 @@ const library: Library = {
   async subtitles(c, id, language) {
     const item = await get<Item>(c, `/Users/${await userId(c)}/Items/${safe(id)}`);
     const found = (item.MediaStreams ?? [])
-      .filter((x) => x.Type === "Subtitle" && x.IsTextSubtitleStream && (language === null || (languageNamedIn(x.Title ?? null) ?? normalizeLanguage(x.Language)) === language))
+      .filter((x) => x.Type === "Subtitle" && x.IsTextSubtitleStream && (language === null || trackLanguage(trackOf(x)) === language))
       .sort((a, b) => Number(a.IsForced || /sign|song/i.test(a.Title ?? "")) - Number(b.IsForced || /sign|song/i.test(b.Title ?? "")))[0];
     if (!found) return null;
     // The server takes it out of the video the first time, which can take a minute.
@@ -250,7 +250,7 @@ export const jellyfin: Source = {
         item: {
           ...observed(c, item, show, library, chosen),
           // Not every client reports a subtitle choice, so absent means unknown and -1 means off.
-          subtitleLanguage: subtitle ? languageNamedIn(subtitle.Title ?? null) ?? normalizeLanguage(subtitle.Language) : subtitleIndex === -1 ? "none" : null,
+          subtitleLanguage: subtitle ? trackLanguage(trackOf(subtitle)) : subtitleIndex === -1 ? "none" : null,
         },
       });
     }
@@ -260,15 +260,13 @@ export const jellyfin: Source = {
   /** Only the latest viewing of each item is dated, so something watched twice counts once. */
   async history(c, context, { since, before, cursor }) {
     const start = typeof cursor === "number" ? cursor : 0;
-    const wanted = str(c.config, "account");
-    const user = (await get<{ Id: string; Name: string }[]>(c, "/Users")).find((u) => u.Name === wanted);
-    if (!user) throw new Error(`There is no person named ${wanted || "that"} on the server.`);
+    const user = await userId(c);
     const query = new URLSearchParams({
       Recursive: "true", IncludeItemTypes: "Episode,Movie", Filters: "IsPlayed", SortBy: "DatePlayed", SortOrder: "Descending", StartIndex: String(start), Limit: String(HISTORY_PAGE),
       // Emby gives the date watched only when asked. Jellyfin ignores the name.
       Fields: "MediaStreams,MediaSources,OriginalTitle,ProductionLocations,Genres,UserDataLastPlayedDate",
     });
-    const { Items: items } = await get<{ Items: Item[] }>(c, `/Users/${encodeURIComponent(user.Id)}/Items?${query}`);
+    const { Items: items } = await get<{ Items: Item[] }>(c, `/Users/${encodeURIComponent(user)}/Items?${query}`);
 
     const entries: NewEntry[] = [];
     let reachedStart = false;
@@ -278,7 +276,7 @@ export const jellyfin: Source = {
       // Marked as watched by hand, without a date.
       if (Number.isNaN(finished.getTime()) || seconds < 1 || finished >= before) continue;
       if (since && finished < since) { reachedStart = true; break; }
-      const { show, library } = await describe(c, user.Id, item);
+      const { show, library } = await describe(c, user, item);
       entries.push({
         ...judge(observed(c, item, show, library, item.MediaSources?.[0]?.DefaultAudioStreamIndex ?? null), context),
         source: c.type, occurred_at: new Date(finished.getTime() - seconds * 1000), seconds, estimated: true, connection_id: c.id,

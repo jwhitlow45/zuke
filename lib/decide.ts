@@ -1,4 +1,4 @@
-import { languageName, languageNamedIn, normalizeLanguage } from "./languages";
+import { languageName, languageNamedIn, normalizeLanguage, trackLanguage } from "./languages";
 
 /**
  * Decides whether something that was played counts as immersion.
@@ -36,8 +36,6 @@ export type Decision = {
   /** Another language was picked in a file that has one the user learns, or the track says so by name. No wrong tag, then. */
   dub?: boolean;
 };
-
-const trackLanguage = (t: AudioTrack) => languageNamedIn(t.title) ?? normalizeLanguage(t.language);
 
 export function decideLanguage({ tracks, originalLanguage, targets, rule }: Evidence): Decision {
   const playing = tracks.find((t) => t.selected) ?? (tracks.length === 1 ? tracks[0]! : null);

@@ -123,6 +123,9 @@ export function asShows<T>(videos: T[], showOf: (video: T) => string | null | un
   return [...groups.values()];
 }
 
+/** What an episode from a media server is called. */
+export const episodeTitle = (season: number, episode: number, name: string) => `S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")} ${name}`;
+
 /** A media server whose videos can be played inside Zuke. Paths are on that server, which only Zuke itself talks to. */
 export type Library = {
   /** What the person is in the middle of, in every language. */

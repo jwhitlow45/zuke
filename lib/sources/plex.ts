@@ -1,11 +1,11 @@
 import { judge, type NewEntry } from "../entries";
 import type { Playing } from "../live";
-import { guessOriginalLanguage, languageNamedIn, normalizeLanguage } from "../languages";
+import { guessOriginalLanguage, trackLanguage } from "../languages";
 import { filmSeconds } from "../links";
 import { matroskaSubtitles, type RemoteFile } from "../matroska";
 import { Missing, openStream, requestBytes, requestJson } from "../net";
 import { decodeSubtitles, readSubtitles } from "../subtitles";
-import { asShows, join, str, type Connection, type Library, type LibraryItem, type Source } from "./types";
+import { asShows, episodeTitle, join, str, type Connection, type Library, type LibraryItem, type Source } from "./types";
 
 /**
  * Plex, by asking the server what is playing.
@@ -93,14 +93,9 @@ async function describe(c: Connection, session: Metadata) {
   return { item, show };
 }
 
-const episodeTitle = (m: Metadata) =>
-  m.type === "episode" && m.parentIndex !== undefined && m.index !== undefined
-    ? `S${String(m.parentIndex).padStart(2, "0")}E${String(m.index).padStart(2, "0")} ${m.title}`
-    : m.title;
+const titleOf = (m: Metadata) => (m.type === "episode" && m.parentIndex !== undefined && m.index !== undefined ? episodeTitle(m.parentIndex, m.index, m.title) : m.title);
 
-const trackOf = (x: Stream, selected: boolean) => ({ language: x.languageTag ?? x.languageCode ?? null, title: x.title ?? null, selected });
-
-const subtitleLanguageOf = (x: Stream) => languageNamedIn(x.title ?? null) ?? normalizeLanguage(x.languageTag ?? x.languageCode);
+const trackOf = (x: Stream) => ({ language: x.languageTag ?? x.languageCode ?? null, title: x.title ?? null, selected: x.selected === true });
 
 const originalLanguageOf = (parent: Metadata | undefined, item?: Metadata) =>
   guessOriginalLanguage({
@@ -148,7 +143,7 @@ const numeric = (id: string) => {
 };
 
 const libraryItem = (m: Metadata): LibraryItem => ({
-  id: String(m.ratingKey), kind: m.type === "show" ? "show" : "video", title: episodeTitle(m), series: m.grandparentTitle ?? null, season: m.parentTitle ?? null, show: m.grandparentRatingKey ? String(m.grandparentRatingKey) : null,
+  id: String(m.ratingKey), kind: m.type === "show" ? "show" : "video", title: titleOf(m), series: m.grandparentTitle ?? null, season: m.parentTitle ?? null, show: m.grandparentRatingKey ? String(m.grandparentRatingKey) : null,
   seconds: m.duration ? m.duration / 1000 : null, position: (m.viewOffset ?? 0) / 1000, watched: (m.viewCount ?? 0) > 0,
 });
 
@@ -157,8 +152,8 @@ const MOST_BEGUN = 60;
 const showItem = (episode: Metadata): LibraryItem => ({ id: String(episode.grandparentRatingKey), kind: "show", title: episode.grandparentTitle ?? episode.title, series: null, season: null, show: null, seconds: null, position: 0, watched: false });
 
 const observed = (item: Metadata, show: Metadata | undefined) => ({
-  category: "watching" as const, title: episodeTitle(item), series: item.grandparentTitle ?? null, library: item.librarySectionTitle ?? null, url: null,
-  tracks: streams(item).filter((x) => x.streamType === 2).map((x) => trackOf(x, x.selected === true)),
+  category: "watching" as const, title: titleOf(item), series: item.grandparentTitle ?? null, library: item.librarySectionTitle ?? null, url: null,
+  tracks: streams(item).filter((x) => x.streamType === 2).map(trackOf),
   originalLanguage: originalLanguageOf(show ?? item, item), subtitleLanguage: null, mediaRef: { plex: String(item.ratingKey) },
 });
 
@@ -275,15 +270,15 @@ const library: Library = {
   },
   async subtitles(c, id, language) {
     const item = (await get(c, `/library/metadata/${numeric(id)}`)).MediaContainer.Metadata?.[0];
-    const spoken = (x: { title?: string | null; tag: string | null | undefined }) => language === null || (languageNamedIn(x.title ?? null) ?? normalizeLanguage(x.tag)) === language;
+    const spoken = (track: Parameters<typeof trackLanguage>[0]) => language === null || trackLanguage(track) === language;
     const beside = streams(item)
       // Fitted by Zuke before, so there is nothing to learn from them about the timing of the video.
-      .filter((x) => x.streamType === 3 && x.key && !(language === null && isOurs(x)) && spoken({ title: x.title, tag: x.languageTag ?? x.languageCode }) && !/pgs|vobsub|dvd|dvb/i.test(x.codec ?? ""))
+      .filter((x) => x.streamType === 3 && x.key && !(language === null && isOurs(x)) && spoken(trackOf(x)) && !/pgs|vobsub|dvd|dvb/i.test(x.codec ?? ""))
       .sort((a, b) => Number(isOurs(a)) - Number(isOurs(b)) || Number(partial(a.title, a.forced)) - Number(partial(b.title, b.forced)))[0];
     if (beside) return readSubtitles(decodeSubtitles((await requestBytes(address(c, beside.key!), { allowPrivate: c.allow_private, headers: headers(c) })).bytes));
     const part = partOf(item);
     if (!part || !/mkv|matroska|webm/i.test(part.container ?? part.key)) return null;
-    return matroskaSubtitles(remoteFile(c, part.key), (tracks) => tracks.filter((t) => spoken({ title: t.name, tag: t.language })).sort((a, b) => Number(partial(a.name, a.forced)) - Number(partial(b.name, b.forced)))[0]);
+    return matroskaSubtitles(remoteFile(c, part.key), (tracks) => tracks.filter((t) => spoken({ title: t.name, language: t.language })).sort((a, b) => Number(partial(a.name, a.forced)) - Number(partial(b.name, b.forced)))[0]);
   },
   async addSubtitles(c, id, { language, srt, instead }) {
     const before = await oneItem(c, id), chosen = streams(before).find((x) => x.streamType === 3 && x.selected);
@@ -341,13 +336,13 @@ export const plex: Source = {
         playing: s.Player?.state !== "paused",
         item: {
           category: s.type === "track" ? "listening" : "watching",
-          title: episodeTitle(s),
+          title: titleOf(s),
           series: s.grandparentTitle ?? null,
           library: s.librarySectionTitle ?? null,
           url: null,
-          tracks: list.map((x) => trackOf(x, x.selected === true)),
+          tracks: list.map(trackOf),
           originalLanguage: originalLanguageOf(parent, s),
-          subtitleLanguage: subtitle ? subtitleLanguageOf(subtitle) : "none",
+          subtitleLanguage: subtitle ? trackLanguage(trackOf(subtitle)) : "none",
           mediaRef: { plex: s.ratingKey },
         },
       });
@@ -398,10 +393,10 @@ export const plex: Source = {
       entries.push({
         ...judge(
           {
-            category: "watching", title: episodeTitle(named), series: named.grandparentTitle ?? null, library: item?.librarySectionTitle ?? null, url: null,
-            tracks: all.filter((x) => x.streamType === 2).map((x) => trackOf(x, x.selected === true)),
+            category: "watching", title: titleOf(named), series: named.grandparentTitle ?? null, library: item?.librarySectionTitle ?? null, url: null,
+            tracks: all.filter((x) => x.streamType === 2).map(trackOf),
             originalLanguage: originalLanguageOf(shows.get(showKey(r) ?? "") ?? item, item),
-            subtitleLanguage: subtitle ? subtitleLanguageOf(subtitle) : null,
+            subtitleLanguage: subtitle ? trackLanguage(trackOf(subtitle)) : null,
             // Plex leaves the key out of what was deleted. A made-up one would make everything deleted look like one thing, watched over and over.
             mediaRef: r.ratingKey ? { plex: String(r.ratingKey) } : {},
           },

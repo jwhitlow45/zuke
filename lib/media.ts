@@ -6,7 +6,7 @@ import { one, query } from "./db";
 import { decideLanguage, pickRule, type AudioTrack } from "./decide";
 import { countViewing, InvalidInput, judge, languageContext, readSubtitlesOn, type Counted, type Report } from "./entries";
 import { mediaItem, textKey } from "./items";
-import { languageNamedIn, normalizeLanguage } from "./languages";
+import { trackLanguage } from "./languages";
 import { explainError, openStream, requestBytes } from "./net";
 import { SOURCES } from "./sources";
 import { MEDIA_SERVERS } from "./sources/catalog";
@@ -90,8 +90,6 @@ export async function episodes(userId: string, id: string, showId: string): Prom
   const { connection, library } = await openLibrary(userId, id);
   return library.episodes(connection, showId);
 }
-
-const trackLanguage = (t: AudioTrack) => languageNamedIn(t.title) ?? normalizeLanguage(t.language);
 
 export type Track = { id: string; label: string; language: string; counted: boolean; reason: string };
 export type Viewing = Omit<LibraryVideo, "observed" | "audio"> & { audio: Track[]; chosen: number };

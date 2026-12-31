@@ -95,6 +95,9 @@ export function languageNamedIn(text: string | null | undefined): string | null 
   return found.size === 1 ? [...found][0]! : null;
 }
 
+/** The language of a track or of subtitles: the one their title names, or else their tag. */
+export const trackLanguage = (track: { title?: string | null; language?: string | null }) => languageNamedIn(track.title) ?? normalizeLanguage(track.language);
+
 /** Only the scripts that belong to a single language. Han alone could be Chinese or Japanese. */
 export function languageOfScript(text: string | null | undefined): string | null {
   if (!text) return null;
