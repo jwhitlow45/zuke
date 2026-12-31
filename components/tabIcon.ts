@@ -1,5 +1,6 @@
 import type { TabId } from "@/lib/bar";
 import type { VesselId } from "@/lib/vessels";
+import { ICON } from "./Icon";
 
 /**
  * Each drawing as thin lines on a 24 by 24 canvas, for the Today tab. The full
@@ -54,9 +55,9 @@ export const TAB_BODY: Record<VesselId, { body: string; from: number; to: number
 /** The other tabs. Every icon is drawn as thin as these. */
 export const PAGE_ICON: Record<Exclude<TabId, "today">, string> = {
   library: "M4 4.5h4v15H4zM8 7.5h4v12H8zM13.6 6.4l3.8-1 3.6 13.4-3.8 1z",
-  cards: "M4.5 9.5h15v10h-15zM6.5 6.5h11M8.5 3.5h7",
+  cards: ICON.deck,
   words: "M6 3.5h12v17H6zM9 8h6M9 12h6M9 16h3.5",
-  log: "M12 5v14M5 12h14",
+  log: ICON.plus,
   history: "M5 6h14M5 12h14M5 18h9",
   months: "M4.5 6h15v14h-15zM4.5 10.5h15M8.5 3.5V6M15.5 3.5V6",
   settings: "M4 8h9M17 8h3M4 16h3M11 16h9M15 6v4M9 14v4",

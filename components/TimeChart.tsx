@@ -8,6 +8,7 @@ import { CATEGORIES, CATEGORY_LABELS, dayTotal, type Category } from "@/lib/cate
 import { dayLabel, duration, kindTimes } from "@/lib/format";
 import { C, CATEGORY_COLOR, muted } from "@/lib/theme";
 import { Segmented } from "./Choice";
+import { Icon, ICON } from "./Icon";
 import { KindIcon } from "./KindIcon";
 import { rove } from "./rove";
 import { Chevron } from "./ui";
@@ -77,12 +78,10 @@ function buckets(days: Day[]): Bucket[] {
   });
 }
 
-const BARS = "M5 20v-7M12 20V5M19 20v-10";
-const ROWS = "M4 6h16M4 12h16M4 18h16M10 6v12";
 /** An icon for a segment, named for screen readers and for a pointer resting on it. */
 const ViewIcon = ({ d, name }: { d: string; name: string }) => (
   <span title={name} style={{ display: "grid", placeItems: "center" }}>
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
+    <Icon d={d} />
     <span className="sr-only">{name}</span>
   </span>
 );
@@ -186,7 +185,7 @@ export function TimeChart({ title, days, goals, hrefFor, onPick }: { title: stri
         </span>
         <Segmented
           label="Show as" value={table} onChange={(t) => { setTable(t); unpick.current(); }} style={{ flex: "none" }}
-          options={[{ value: false, label: <ViewIcon d={BARS} name="Graph" /> }, { value: true, label: <ViewIcon d={ROWS} name="Table" /> }]}
+          options={[{ value: false, label: <ViewIcon d={ICON.graph} name="Graph" /> }, { value: true, label: <ViewIcon d={ICON.table} name="Table" /> }]}
         />
       </div>
       {table ? (

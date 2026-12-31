@@ -36,7 +36,6 @@ button { cursor: pointer; }
 button:disabled { cursor: default; opacity: 0.55; }
 /* Avoids one word alone on the last line. */
 p, li, label, dd { text-wrap: pretty; }
-h1, h2, h3 { text-wrap: balance; }
 .button { white-space: nowrap; }
 table { border-collapse: collapse; width: 100%; }
 
@@ -46,7 +45,7 @@ table { border-collapse: collapse; width: 100%; }
  * the finger. Turned off for everything, then back on for words worth copying.
  */
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-p, h1, h2, h3, dd, td, pre, code, input, textarea, .sheet-body li, .selectable { -webkit-user-select: text; user-select: text; }
+p, h1, h2, h3, dd, td, pre, code, input, textarea, .sheet-body li { -webkit-user-select: text; user-select: text; }
 p a { -webkit-touch-callout: default; }
 button, .button, .token, label, select, svg, img { -webkit-user-select: none; user-select: none; }
 img, svg { -webkit-user-drag: none; }
@@ -234,8 +233,7 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .topbar { position: relative; }
 .topbar .nav-link { position: relative; border-radius: 999px; }
 /* No bolder than the others, since a wider word would push its neighbors along. */
-.topbar .nav-link[data-on] { font-weight: 600; }
-.topbar .nav-link[data-on] { color: var(--on-accent); }
+.topbar .nav-link[data-on] { font-weight: 600; color: var(--on-accent); }
 .topbar > .mark, .topbar:not([data-ready]) .nav-link[data-on] { border-radius: 999px; background: var(--accent); }
 .topbar > .mark { position: absolute; left: 0; inset-block: 0; height: calc(1lh + 12px); margin-block: auto; pointer-events: none; }
 .topbar[data-ready] > .mark { transition: translate .4s var(--settle), width .4s var(--settle); }
@@ -362,7 +360,6 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .deck-mark[data-on] { background: var(--accent-wash); color: var(--accent); }
 /* How a language is confirmed. Skip is quiet and sits at the end, level with the time above it. */
 .answers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
-/* Beside a drawing. On the narrowest screens hours and minutes still fit there on one line, or on two from ten hours on. */
 /* A small number at the end of its line. */
 .field.short { flex: none; width: 92px; min-height: 36px; padding: 5px 11px; border-radius: 11px; background: var(--sunken); font-weight: 400; text-align: right; }
 .goal-sheet { gap: 6px; }
@@ -1081,7 +1078,7 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
 [data-resizing] .watch .screen { view-transition-name: watch-video; }
 [data-resizing] .watch > section { view-transition-name: watch-lines; }
 [data-resizing] .watch .about { view-transition-name: watch-about; }
-::view-transition-group(watch-video), ::view-transition-group(watch-lines), ::view-transition-group(watch-about) { animation-duration: .34s; animation-timing-function: cubic-bezier(.3, 1.25, .5, 1); }
+::view-transition-group(watch-video), ::view-transition-group(watch-lines), ::view-transition-group(watch-about) { animation-duration: .34s; animation-timing-function: var(--settle); }
 ::view-transition-group(watch-lines) { overflow: clip; }
 /* The transcript's lines slide with it instead of being stretched to its new size. */
 ::view-transition-old(watch-lines), ::view-transition-new(watch-lines) { height: 100%; object-fit: none; object-position: 50% 0; }
@@ -1216,8 +1213,7 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 .player-big svg { width: 30px; height: 30px; }
 .player-skip { width: 50px; height: 50px; font-size: 11px; font-weight: 700; line-height: 1; }
 .player-skip svg { width: 18px; height: 18px; }
-.player-waiting { position: absolute; inset: 0; width: 76px; height: 76px; margin: auto; pointer-events: none; border: 4px solid rgb(255 255 255 / .28); border-top-color: #fff; border-radius: 50%; animation: player-spin .8s linear infinite; }
-@keyframes player-spin { to { transform: rotate(1turn); } }
+.player-waiting { position: absolute; inset: 0; width: 76px; height: 76px; margin: auto; pointer-events: none; border: 4px solid rgb(255 255 255 / .28); border-top-color: #fff; border-radius: 50%; animation: turn .8s linear infinite; }
 .player-bar { position: absolute; inset: auto 0 0; padding: 0 calc(6px + var(--inset-r)) calc(2px + var(--inset-b)) calc(6px + var(--inset-l)); opacity: 0; pointer-events: none; transition: opacity .2s; }
 .player[data-shown] .player-bar { opacity: 1; pointer-events: auto; }
 .player-row { display: flex; align-items: center; height: 44px; }
@@ -1993,7 +1989,7 @@ button.place-row { cursor: pointer; border-radius: 6px; }
 .go-field > .field { flex: 1; min-width: 0; }
 .go-field > .field:placeholder-shown { text-overflow: ellipsis; }
 .go-field > .icon-button { width: 46px; padding-inline: 0; }
-.icon-button .ring { width: 18px; height: 18px; border: 2.5px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; border-radius: 50%; animation: player-spin .8s linear infinite; }
+.icon-button .ring { width: 18px; height: 18px; border: 2.5px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; border-radius: 50%; animation: turn .8s linear infinite; }
 .icon-button[data-on] { border-color: var(--accent); background: var(--accent-wash); color: var(--accent); }
 .filters { display: grid; gap: 14px; }
 .filters fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }

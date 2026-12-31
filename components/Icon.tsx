@@ -50,6 +50,8 @@ export const ICON = {
   /** Lyrics, and a song without a cover. */
   song: "M9 17.5V6l10-2v11.5M9 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 15.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z",
   plus: "M12 5v14M5 12h14",
+  graph: "M5 20v-7M12 20V5M19 20v-10",
+  table: "M4 6h16M4 12h16M4 18h16M10 6v12",
   minus: "M5 12h14",
   /** A row that can be pulled to another place. */
   grip: "M5 9h14M5 15h14",

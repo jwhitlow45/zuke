@@ -4,6 +4,7 @@ import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, 
 import { PAGE_OF, type Bar } from "@/lib/bar";
 import { calm } from "./calm";
 import { FIRST, type Tab } from "./tabs";
+import { SETTLE } from "./useBarSlide";
 
 const Shown = createContext<{ bar: Bar; show: (bar: Bar) => void } | null>(null);
 
@@ -21,7 +22,7 @@ export function useTabs(): readonly Tab[] {
   return useMemo(() => bar?.order.map((id) => PAGE_OF[id]) ?? FIRST, [bar]);
 }
 
-const SLIDES = { duration: 420, easing: "cubic-bezier(.3, 1.25, .5, 1)" };
+const SLIDES = { duration: 420, easing: SETTLE };
 
 /** Tabs that changed places slide there from where they were, unless `placed` says that a finger has already put them there. A new one comes up among them. */
 export function useSwaps(box: RefObject<HTMLElement | null>, order: readonly string[], placed?: RefObject<boolean>) {
