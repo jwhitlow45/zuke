@@ -25,7 +25,7 @@ export function useSubtitlePrefs() {
 const BIG_KEY = "zuke-video-big";
 
 /** Lets the video and its lines grow and slide to where `change` puts them, instead of jumping there. */
-function resizing(change: () => void) {
+export function resizing(change: () => void) {
   const root = document.documentElement;
   if (!document.startViewTransition || calm()) return change();
   // They have names only for this.

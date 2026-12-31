@@ -154,8 +154,9 @@ export const leaveRooted = () => { if (isRooted()) letGo(); };
  * `foreign` is for a player from another site.
  * `followTurns` fills the screen when a phone turns sideways and leaves when it turns upright again.
  * `inPlaylist` keeps the screen filled from one video to the next.
+ * `seen` is false while only its sound plays, with nothing to fill the screen with.
  */
-export function useFullScreen(frame: RefObject<HTMLElement | null>, foreign: boolean, followTurns: boolean, inPlaylist: boolean) {
+export function useFullScreen(frame: RefObject<HTMLElement | null>, foreign: boolean, followTurns: boolean, inPlaylist: boolean, seen: boolean) {
   const [full, setFull] = useState<Full>(null);
   useLayoutEffect(() => {
     if (!followTurns || !carried) return;
@@ -284,12 +285,12 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, foreign: boo
   // alone lay out the video for how the phone is held, and this catches up unseen. `data-turns` tells them they may:
   // not once somebody chose the other way with the button, which holds until the phone is turned.
   const mark = useCallback((upright: boolean) => {
-    frame.current?.toggleAttribute("data-turns", followTurns && onPhone() && Boolean(fullNow.current) !== upright);
-  }, [frame, followTurns]);
+    frame.current?.toggleAttribute("data-turns", followTurns && seen && onPhone() && Boolean(fullNow.current) !== upright);
+  }, [frame, followTurns, seen]);
   useLayoutEffect(() => { if (screen.orientation) mark(heldUpright()); }, [full, mark]);
   useEffect(() => {
     const orientation = screen.orientation as ScreenOrientation | undefined;
-    if (!followTurns || !orientation || !onPhone()) return;
+    if (!followTurns || !seen || !orientation || !onPhone()) return;
     // Read from the screen rather than the page's shape, which a keyboard coming up also changes.
     const turned = () => {
       const upright = heldUpright();
@@ -327,7 +328,7 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, foreign: boo
     });
     if (lines) sized.observe(lines);
     return () => { orientation.removeEventListener("change", turned); shape.removeEventListener("change", swung); removeEventListener("orientationchange", swung); watched.disconnect(); sized.disconnect(); };
-  }, [frame, followTurns, enter, exit, mark, run, look]);
+  }, [frame, followTurns, seen, enter, exit, mark, run, look]);
 
   const toggle = useCallback(() => { if (full) exit(); else void enter(); }, [full, enter, exit]);
   /** For one whose turn in a playlist is over: what fills the screen now is the next one. */

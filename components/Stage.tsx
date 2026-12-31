@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useLayoutEffect, useRef, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
 import { calm } from "./calm";
 import { isDrawer, useDrawer } from "./Drawer";
 import { hearers } from "./hearers";
@@ -86,6 +86,15 @@ const TurnContext = createContext<"on" | "waits" | null>(null);
 /** Null for a video that is not part of a playlist. */
 export const useTurn = () => useContext(TurnContext);
 
+export type Listening = { on: boolean; turn: (on: boolean) => void };
+const ListeningContext = createContext<Listening>({ on: false, turn: () => {} });
+/** Whether somebody only listens to what is on the stage. That goes on through a playlist, and the next video opened has its picture again. */
+export const useListening = () => useContext(ListeningContext);
+function ListeningRoom({ children }: { children: ReactNode }) {
+  const [on, turn] = useState(false);
+  return <ListeningContext value={useMemo(() => ({ on, turn }), [on])}>{children}</ListeningContext>;
+}
+
 /** Moves the picture over from where it was, between its page and the corner. */
 function fly(from: DOMRect) {
   const frame = frameOnStage();
@@ -116,7 +125,7 @@ export function Stage() {
       <WhereContext value={at}>
         <div ref={stage} className="shell stage" role={at === "page" ? "main" : "region"} aria-label={at === "page" ? undefined : "Player"} hidden={at === "away"} data-corner={at === "corner" || undefined} data-phone={isDrawer() || undefined} key={current.id}>
           <div className="above" aria-hidden>{Array.from({ length: 8 }, (_, i) => <i key={i} />)}</div>
-          <div className="drawer"><div className="pull" aria-hidden />{current.element}</div>
+          <div className="drawer"><div className="pull" aria-hidden /><ListeningRoom>{current.element}</ListeningRoom></div>
         </div>
       </WhereContext>
     </VesselProvider>

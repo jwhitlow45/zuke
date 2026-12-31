@@ -1123,6 +1123,25 @@ html:has(.screen[data-full="window"]:not([data-moving], [data-turns])), html:has
 /* With subtitles under the picture it is taller, which a box with a shape of its own does not follow in Safari. */
 .screen-place:has(> .screen:not([data-full], [data-over]) > .subtitles) { aspect-ratio: auto; }
 
+/* Without the picture there is a card in its place, with what plays and its buttons on two rows. The player behind it stays built. */
+.screen[data-only] { overflow: visible; border: 1px solid var(--line); background: var(--surface); }
+.screen[data-only] > .screen-video { display: none; }
+.screen-place:has(> .screen[data-only]) { aspect-ratio: auto; }
+.listen { display: grid; grid-template: "picture buttons speed" auto "place place place" auto / minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 11px 8px; padding: 10px 12px 9px; color: var(--text); }
+.listen-picture { width: min(92px, 100%); aspect-ratio: 16 / 9; border-radius: 9px; overflow: hidden; background: var(--sunken); }
+.listen-picture > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.listen-buttons { display: flex; align-items: center; gap: 8px; }
+.listen-buttons > span { position: relative; }
+.listen .player-skip { width: 44px; height: 44px; background: none; color: inherit; }
+.listen .player-big { width: 50px; height: 50px; background: var(--accent); color: var(--on-accent); }
+.listen .player-big svg { width: 24px; height: 24px; }
+.listen .player-waiting { inset: -5px; width: 60px; height: 60px; border-width: 3px; border-color: var(--line-strong); border-top-color: var(--accent); }
+.listen .player-pick { position: relative; display: block; justify-self: end; }
+.listen .player-speed { height: 44px; font-size: 15px; font-weight: 600; }
+.listen .player-menu { inset: calc(100% + 4px) 0 auto auto; z-index: 6; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); transform-origin: 90% 0; }
+.listen-place { grid-area: place; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.listen .player-seek { --rest: color-mix(in srgb, var(--text) 22%, transparent); --thumb: var(--text); flex: 1; width: auto; }
+
 /* Not inherited, or every step of a finger would style all of the page beneath again. */
 @property --uncovered { syntax: "<number>"; inherits: false; initial-value: 0; }
 
@@ -1180,6 +1199,9 @@ html:has(.screen[data-full="window"]:not([data-moving], [data-turns])), html:has
   border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); box-shadow: 0 6px 24px rgb(0 0 0 / .22);
 }
 .screen[data-corner] > .screen-video, .corner-picture { grid-area: 1 / 1; align-self: stretch; }
+.screen[data-corner] > .listen { display: contents; }
+.screen[data-corner] > .listen > :not(.listen-picture) { display: none; }
+.screen[data-corner] .listen-picture { grid-area: 1 / 1; width: 100%; border-radius: 13px 0 0 13px; }
 .corner-row { position: relative; align-self: stretch; display: flex; align-items: center; min-width: 0; padding: 2px 4px 2px 12px; }
 /* The room around the title leads to the video as well. A tap on it would reach the page behind, as at the rim of the bar. */
 .corner-title::after { content: ""; position: absolute; inset: 0; }
@@ -1253,11 +1275,11 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 /* The length goes first where a long film and all buttons do not fit: it wraps to a line that is cut off. */
 .player-time { display: flex; flex-wrap: wrap; flex: 0 1 auto; min-width: 0; height: 20px; overflow: hidden; padding: 0 0 0 8px; line-height: 20px; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; text-shadow: 0 1px 2px rgb(0 0 0 / .6); }
 /* Gold where it has played, pale where it has loaded. */
-.player-seek { display: block; width: calc(100% - 16px); height: 24px; margin: 0 8px; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; }
-.player-seek::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, #f0b429 var(--played), rgb(255 255 255 / .5) var(--played) var(--loaded), rgb(255 255 255 / .22) var(--loaded)); }
-.player-seek::-moz-range-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, #f0b429 var(--played), rgb(255 255 255 / .5) var(--played) var(--loaded), rgb(255 255 255 / .22) var(--loaded)); }
-.player-seek::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .4); transition: transform .2s var(--spring); }
-.player-seek::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: #fff; }
+.player-seek { --ahead: rgb(255 255 255 / .5); --rest: rgb(255 255 255 / .22); --thumb: #fff; display: block; width: calc(100% - 16px); height: 24px; margin: 0 8px; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; }
+.player-seek::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, #f0b429 var(--played), var(--ahead) var(--played) var(--loaded), var(--rest) var(--loaded)); }
+.player-seek::-moz-range-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, #f0b429 var(--played), var(--ahead) var(--played) var(--loaded), var(--rest) var(--loaded)); }
+.player-seek::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border: 0; border-radius: 50%; background: var(--thumb); box-shadow: 0 1px 4px rgb(0 0 0 / .4); transition: transform .2s var(--spring); }
+.player-seek::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--thumb); }
 .player-seek:active::-webkit-slider-thumb { transform: scale(1.35); }
 @media (pointer: coarse) { .player-seek::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -8px; } }
 
@@ -1425,7 +1447,7 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 .transcript-head { display: flex; align-items: center; gap: 10px; padding-left: 8px; margin-bottom: 6px; }
 .transcript-title { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; min-width: 0; }
 /* Pressed or open shows as a filled circle, drawn inside the button so it stays clear of the line below. */
-:is(.transcript-head, .book-tools) .round:is([aria-pressed="true"], [aria-expanded="true"]) { padding: 2px; background: var(--accent-wash) content-box; color: var(--accent); }
+:is(.transcript-head, .book-tools) .round:is([aria-pressed="true"], [aria-expanded="true"]), .about .round[aria-pressed="true"] { padding: 2px; background: var(--accent-wash) content-box; color: var(--accent); }
 .text-size { display: inline-flex; align-items: center; height: 36px; margin: 0 4px; border: 1px solid var(--line-strong); border-radius: 999px; }
 .text-size > button { display: grid; place-items: center; width: 40px; height: 100%; padding: 0; border: 0; background: none; color: var(--text); font-weight: 700; }
 .text-size > button { position: relative; border-radius: 999px 0 0 999px; }
@@ -1849,7 +1871,7 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
   .sheet > .sheet-body { position: relative; }
   .grabber { height: 8px; visibility: hidden; }
   /* Nothing to look at beside the lyrics but what song it is, and a word looked up. */
-  .watch[data-song] { grid-template-columns: 340px minmax(0, 1fr); }
+  .watch:is([data-song], [data-only]) { grid-template-columns: 340px minmax(0, 1fr); }
   .watch[data-song] > .watch-main { grid-template-rows: auto minmax(0, 1fr); }
   .sheet .sheet-close { top: 8px; }
   /* Filters in the middle of a computer screen have no grabber to swipe, so they get a way out. Clear moves aside for it. */

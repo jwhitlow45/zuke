@@ -2,9 +2,11 @@
 
 import type { ReactNode } from "react";
 import { Segmented } from "./Choice";
+import { ICON } from "./Icon";
 import { SubtitlesMenu } from "./PlayerMenu";
 import { SaveVideo } from "./SaveTool";
 import { FullScreenButton, useScreen } from "./Screen";
+import { Tool } from "./Tools";
 import type { View } from "./videoViews";
 
 /** The page as it looks in each view: where the picture is, and where the lines are. */
@@ -25,7 +27,7 @@ function Views() {
 }
 
 /** What a video is called and what can be done with it: on two lines under it, or on one with the views of a computer. */
-export function AboutVideo({ problem, back, title, name = title, by, steps, status, framed = false }: {
+export function AboutVideo({ problem, back, title, name = title, by, steps, status, listen, framed = false }: {
   /** Why it does not play, when it does not. */
   problem: ReactNode;
   back: ReactNode; title: string;
@@ -34,11 +36,14 @@ export function AboutVideo({ problem, back, title, name = title, by, steps, stat
   /** Who made it, or a choice between its languages. */
   by: ReactNode;
   steps: ReactNode; status: ReactNode;
+  /** For its sound without the picture. Null where that has no use, as on a computer. */
+  listen: { on: boolean; ready: boolean; turn: (on: boolean) => void } | null;
   /** The player is another site's, and has no buttons for subtitles and full screen that Zuke knows of. */
   framed?: boolean;
 }) {
   const { views = null, tools } = useScreen()!;
   const trouble = problem && <div style={{ marginBottom: 10 }}>{problem}</div>;
+  const headphones = listen && <Tool name="Sound only" icon={ICON.headphones} aria-pressed={listen.on} disabled={!listen.ready && !listen.on} onClick={() => listen.turn(!listen.on)} />;
   const heading = <h1 className={views ? "one-line" : "clamp"} title={name} style={{ fontSize: 17, overflowWrap: "anywhere", flex: views ? undefined : 1 }}>{title}</h1>;
   if (!views) return (
     <>
@@ -46,8 +51,9 @@ export function AboutVideo({ problem, back, title, name = title, by, steps, stat
       <div style={{ display: "flex", alignItems: "center" }}>
         {back}
         {heading}
+        {headphones}
         <SaveVideo />
-        {framed && <><SubtitlesMenu /><FullScreenButton /></>}
+        {framed && !listen?.on && <><SubtitlesMenu /><FullScreenButton /></>}
       </div>
       <div className="under-title">{by}{steps}{status}</div>
     </>
@@ -63,6 +69,7 @@ export function AboutVideo({ problem, back, title, name = title, by, steps, stat
           {steps}
           {status}
           {tools}
+          {headphones}
           <SaveVideo />
           {framed && views.now === "line" && <SubtitlesMenu />}
           <Views />

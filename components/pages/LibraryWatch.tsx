@@ -12,6 +12,7 @@ import type { Line, Transcript } from "@/lib/transcripts";
 import { AboutVideo } from "../AboutVideo";
 import { api, beacon, type ApiError } from "../api";
 import { Back } from "../Back";
+import { ListenPlayer, turnWith } from "../Listening";
 import { placeIn } from "../places";
 import { PlayerControls } from "../PlayerControls";
 import { useQuality } from "../Quality";
@@ -21,7 +22,7 @@ import { SubtitleOptions } from "../SubtitleOptions";
 import { useTicking } from "../ticking";
 import { Steps } from "../Tools";
 import { Notice } from "../ui";
-import { closeCorner, inCorner, useWhere } from "../Stage";
+import { closeCorner, inCorner, useListening, useWhere } from "../Stage";
 import { endAtLastPiece } from "../streamEnd";
 import { useShift } from "../Timing";
 import { inSystemWindow, onSystemWindow, toggleSystemWindow } from "../systemWindow";
@@ -99,22 +100,27 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
   const jump = useRef<(to: number) => void>(() => {});
   const match = useRef<((line: number) => void) | null>(null);
   const start = useRef(() => {});
+  /** The sound broke off while somebody only listens. */
+  const brokeOff = useRef(() => {});
   const setHeard = useRef<(playing: boolean) => void>(() => {});
   const screen = useMemo(() => screenOf(video), []);
+  const listening = useListening();
   const sound = useLockedSound(screen, {
+    of: name, listens: listening.on, place: () => place(), lost: () => brokeOff.current(),
     source: (from) => (loaded.current ? soundOfStream(connection, stream.current, from) : null),
     setPlaying: (now) => setHeard.current(now), resume: () => start.current(),
-    next: () => inPlaylist?.nextSound() ?? null, ended: inPlaylist && (() => inPlaylist.onOver(name)),
+    next: () => inPlaylist?.nextSound() ?? null, ended: inPlaylist?.next && (() => inPlaylist.onOver(name)),
   });
   const [recover] = useState(() => recovery());
   const controls = useMemo(() => {
     const play = () => {
       recover.here();
-      if (sound.takes()) return sound.play();
+      const alone = sound.takes();
+      if (alone && (loaded.current || sound.element())) return sound.play();
       sound.unlock();
       carryOn.current = !loaded.current;
       // Asked even before it has loaded, because a phone only allows sound that starts from a tap.
-      void video.current?.play().catch(() => {});
+      if (!alone) void video.current?.play().catch(() => {});
       revive.current();
     };
     start.current = play;
@@ -133,7 +139,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       },
       play,
       pause: () => { carryOn.current = false; sound.pause(); video.current?.pause(); },
-      wanted: () => { const el = sound.element() ?? video.current; return carryOn.current || (el ? !el.paused && !el.ended : false); },
+      wanted: () => { const el = video.current; return carryOn.current || (sound.wanted() ?? (el ? !el.paused && !el.ended : false)); },
       time: () => sound.time() ?? (loaded.current ? video.current.currentTime : null),
     };
   }, [sound, recover]);
@@ -193,6 +199,8 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     return () => { tracks.removeEventListener("addtrack", off); tracks.removeEventListener("change", off); };
   }, []);
 
+  /** The stream it needs after this goes on from the same second. */
+  const startOver = () => { recover.here(); carryOn.current = controls.wanted(); sound.leave(); };
   const open = useWhere() !== "away", isOpen = useRef(open);
   isOpen.current = open;
   /** Put off until somebody is back at the player. */
@@ -219,7 +227,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     /** Leaves this stream. The next one continues from the same place. */
     const drop = () => {
       gone = true;
-      carryOn.current ||= !el.paused && !el.ended;
+      carryOn.current ||= sound.leave() ?? (!el.paused && !el.ended);
       loaded.current = false;
       setPlaying(false);
     };
@@ -237,7 +245,9 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       });
     };
     revive.current = () => { if (gone) { recover.forget(); setProblem(null); again(); } };
-    const stop = () => { revive.current = () => {}; stopStream(connection, item.id, session); };
+    // One that came from the video before has nothing but its sound.
+    brokeOff.current = () => { if (!gone) return fail(); drop(); again(); };
+    const stop = () => { revive.current = brokeOff.current = () => {}; stopStream(connection, item.id, session); };
     // Its sound went on from the video before while the phone was locked. The picture gets a stream of its own once somebody can see it.
     if (handed) { gone = true; return stop; }
     const ready = () => {
@@ -248,13 +258,15 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       loaded.current = true;
       if (recover.loads()) carryOn.current = false;
       setProblem(null);
-      if (carryOn.current) { carryOn.current = false; void el.play().catch(() => {}); }
+      if (!carryOn.current) return;
+      carryOn.current = false;
+      if (sound.takes()) sound.play(); else void el.play().catch(() => {});
     };
 
     /** What went missing of a stream that still has some seconds loaded. Those play first. */
     let lost: "stream" | "connection" | null = null;
     let spot = -1, still = 0, last = Date.now();
-    const patience = () => (!loaded.current ? PATIENCE.starting : el.seeking ? PATIENCE.jumping : PATIENCE.playing);
+    const patience = () => (!loaded.current ? PATIENCE.starting : el.seeking || sound.element() ? PATIENCE.jumping : PATIENCE.playing);
     // What was asked for while the connection was gone is not asked for again, so little is left to wait for.
     const online = () => { revive.current(); if (still > 2) still = patience() - 3; };
     window.addEventListener("online", online);
@@ -262,12 +274,13 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       const now = Date.now();
       const slept = now - last > ASLEEP;
       last = now;
-      if (gone || sound.element()) return;
-      if (slept && el.paused && loaded.current) { drop(); return again(); }
-      still = el.currentTime !== spot || el.paused || el.ended || document.visibilityState === "hidden" ? 0 : still + 1;
-      spot = el.currentTime;
+      const alone = sound.element(), heard = alone ?? el;
+      if (gone || (alone && !sound.listens())) return;
+      if (slept && heard.paused && loaded.current) { drop(); return again(); }
+      still = heard.currentTime !== spot || heard.paused || heard.ended || document.visibilityState === "hidden" ? 0 : still + 1;
+      spot = heard.currentTime;
       const ahead = secondsAhead(el);
-      if (still >= patience()) return fail(ahead >= 1 ? "browser" : "server");
+      if (still >= patience()) return fail(!alone && ahead >= 1 ? "browser" : "server");
       if (!lost || el.paused) return;
       // Forgotten once tried, because asking again would cut short a slow answer. Another failure brings it back.
       if (lost === "connection") { lost = null; return hls?.startLoad(); }
@@ -320,7 +333,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     if (!open) { hiddenAt.current = Date.now(); return; }
     putOff.current?.();
     // Nobody kept the stream alive for this long, so what is left of it would stop after a few seconds.
-    if (hiddenAt.current && Date.now() - hiddenAt.current > KEEP_HIDDEN) { carryOn.current ||= !video.current.paused; setRestarts((n) => n + 1); }
+    if (hiddenAt.current && Date.now() - hiddenAt.current > KEEP_HIDDEN) { startOver(); setRestarts((n) => n + 1); }
   }, [open]);
 
   const [elsewhere, setElsewhere] = useState(false);
@@ -351,8 +364,6 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
   const steps = inPlaylist
     ? <Steps place={inPlaylist.place} previous={inPlaylist.previous && { title: inPlaylist.previous.title, go: inPlaylist.onPrevious }} next={inPlaylist.next && { title: inPlaylist.next.title, go: inPlaylist.onNext }} />
     : <Steps previous={episode(viewing.previous)} next={episode(viewing.next)} />;
-  /** The stream it needs after this goes on from the same second. */
-  const startOver = () => { recover.here(); carryOn.current = controls.wanted(); };
   const begun = useTicking(seconds, (now) => now > 0);
   const resumesAt = useTicking(position, (now) => (!playing && now > 5 ? clock(now) : null));
 
@@ -366,8 +377,10 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
           onSeek={controls.go}
         />
       }
+      listening={listening.on && <ListenPlayer item={name} sound={sound} controls={controls} playing={playing} position={position} length={length} onSeek={controls.go} />}
       about={
         <AboutVideo
+          listen={isPhone() ? { on: listening.on, ready: true, turn: turnWith(listening, sound, controls) } : null}
           title={item.title} name={fullTitle} back={<Back href={inPlaylist?.back ?? (item.show ? addressOf(showItem(connection, item.show))! : "/watch")} />}
           problem={problem && <Notice tone="error">{problem} <button type="button" className="link" onClick={controls.play}>Try{"\u00a0"}again</button></Notice>}
           by={

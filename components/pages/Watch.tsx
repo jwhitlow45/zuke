@@ -11,11 +11,12 @@ import { AboutVideo } from "../AboutVideo";
 import { api } from "../api";
 import { Back } from "../Back";
 import { keepText, textOf } from "../kept";
+import { ListenPlayer, turnWith } from "../Listening";
 import { LyricsOptions } from "../LyricsOptions";
 import { MissingLyrics, type Changed } from "../PasteLyrics";
 import { Reader } from "../Reader";
 import { nextSpeed, usePlayerKeys } from "../playerKeys";
-import { useShown, useTurn, useWhere } from "../Stage";
+import { useListening, useShown, useTurn, useWhere } from "../Stage";
 import { useShift } from "../Timing";
 import { useTicking } from "../ticking";
 import { Steps } from "../Tools";
@@ -209,12 +210,15 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
   const stops = useRef(() => {});
   const setHeard = useRef<(playing: boolean) => void>(() => {});
   const start = useRef(() => {});
+  const listening = useListening(), listens = useRef(false);
+  listens.current = listening.on;
   const screen = useMemo<Screen>(() => ({
     framed: true,
     leaves: () => has.current,
     heard: () => (Date.now() - unmutedAt.current < UNMUTING_MS || !player.current?.isMuted?.()) && ![UNSTARTED, CUED, ENDED].includes(state()),
     time: now,
     rate: () => player.current?.getPlaybackRate?.() ?? 1,
+    speed: (to) => player.current?.setPlaybackRate?.(to),
     over: () => state() === ENDED,
     stopped: () => state() !== PLAYING && state() !== BUFFERING,
     stop: () => player.current?.pauseVideo?.(),
@@ -228,25 +232,26 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
     go: (to) => {
       unmute();
       landing.current = { to, until: Date.now() + 5_000 };
-      // The sound went on to another video while the phone was locked.
-      if (told.current !== wanted.current) player.current?.cueVideoById?.({ videoId: told.current = wanted.current, startSeconds: to });
+      // The sound went on to another video while the phone was locked. And one that never played starts when it is told where to go.
+      if (told.current !== wanted.current || (listens.current && [UNSTARTED, CUED].includes(state()))) player.current?.cueVideoById?.({ videoId: told.current = wanted.current, startSeconds: to });
       else player.current?.seekTo?.(to, true);
       jump.current(to);
     },
     onStop: (then) => { stops.current = then; return () => { stops.current = () => {}; }; },
   }), []);
   const sound = useLockedSound(screen, {
+    of: item, listens: listening.on, place: () => place(), none: () => turnListening(false),
     source: (from) => (haveSound.has(videoId) ? soundOf(videoId, language, from) : null),
     // YouTube often refuses once and then answers.
     coming: () => findSound(videoId, language).catch(() => findSound(videoId, language)),
     setPlaying: (playing) => setHeard.current(playing), resume: () => start.current(),
-    next: () => inPlaylist?.nextSound() ?? null, ended: inPlaylist && (() => inPlaylist.onOver(item)),
+    next: () => inPlaylist?.nextSound() ?? null, ended: next && (() => inPlaylist!.onOver(item)),
     note: background ? note : undefined,
   });
   useEffect(() => (background && isPhone() ? noteLeaving(() => wanted.current) : undefined), [background]);
   const controls = useMemo(() => {
     const play = () => {
-      if (sound.takes()) return sound.play();
+      if (sound.takes()) { starting.current = false; return sound.play(); }
       sound.unlock();
       starting.current = true;
       player.current?.playVideo?.();
@@ -265,14 +270,16 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
       },
       play,
       pause: () => { starting.current = false; sound.pause(); player.current?.pauseVideo?.(); },
-      wanted: () => { const el = sound.element(); return el ? !el.paused && !el.ended : starting.current || state() === PLAYING || state() === BUFFERING; },
+      wanted: () => sound.wanted() ?? (starting.current || state() === PLAYING || state() === BUFFERING),
       // Until it has played, the player says zero wherever it is about to start.
       time: () => sound.time() ?? (state() === UNSTARTED || state() === CUED ? null : now()),
     };
   }, [sound, screen]);
+  const turnListening = turnWith(listening, sound, controls);
+  const length = () => (told.current === videoId && player.current?.getDuration?.()) || video.seconds;
   const progress = () => {
     const position = controls.time();
-    return position === null ? null : { position, length: (told.current === videoId && player.current?.getDuration?.()) || video.seconds };
+    return position === null ? null : { position, length: length() };
   };
   const viewing = useViewing({
     id: videoId, href, startAt, fromStart: inPlaylist?.fromStart, tracked, controls, clock: progress,
@@ -299,7 +306,7 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
   // Also for one without a sound that was gone to on the lock screen. Its buttons would be about the sound of the one before.
   useNowPlaying(open && (ready || (has.current && isPhone()) || sound.element() !== null), { title, artist: channel, picture: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`, playing }, { play: controls.play, pause: controls.pause, to: controls.go, clock: progress, rate: sound.rate, ...stepsWith(sound, inPlaylist) });
 
-  usePlayerKeys(useShown(), {
+  usePlayerKeys(useShown() && !listening.on, {
     toggle: () => { if (controls.wanted()) controls.pause(); else controls.play(); },
     skip: (by) => controls.go(Math.max(0, place() + by)),
     to: (share) => controls.go(share * (player.current?.getDuration?.() || video.seconds)),
@@ -331,15 +338,16 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
     const plays = starts || controls.wanted();
     const what = { videoId: told.current = wanted.current, startSeconds: Math.floor(place()) };
     landing.current = null;
-    starting.current = plays;
-    if (plays) player.current.loadVideoById(what);
+    starting.current = plays && !sound.listens();
+    if (starting.current) player.current.loadVideoById(what);
     else player.current.cueVideoById!(what);
+    if (plays && sound.listens()) controls.play();
   }, [waits, sound, controls, place, startsNow]);
   const latestShow = useRef(show);
   latestShow.current = show;
   // After the viewing has found the place of this one.
   useEffect(() => {
-    if (!waits) sound.adopt();
+    if (waits) sound.end(); else sound.adopt();
     if (sound.element()) startsNow();
     show();
   }, [videoId, waits, sound, show, startsNow]);
@@ -358,7 +366,7 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
           playerVars: { playsinline: 1, rel: 0, cc_load_policy: 0, fs: 0, origin: location.origin, start: Math.floor(place()) || undefined },
           events: {
             // A line tapped while the player was loading, or another video.
-            onReady: () => { unmute(); if (told.current !== wanted.current) latestShow.current(); else if (startsNow() || starting.current) controls.seek(place()); },
+            onReady: () => { unmute(); if (told.current !== wanted.current) latestShow.current(); else if ((startsNow() || starting.current) && !sound.element()) controls.seek(place()); },
             onStateChange: (e: { data: number }) => {
               note(`YouTube ${e.data}`);
               if ([ENDED, PLAYING, PAUSED].includes(e.data)) starting.current = false;
@@ -417,8 +425,10 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
     <Reader
       video={<div className="screen-video" ref={holder} />}
       drawOver={false}
+      listening={listening.on && <ListenPlayer item={item} sound={sound} controls={controls} playing={playing} position={position} length={length} onSeek={controls.go} />}
       about={
         <AboutVideo
+          listen={background && isPhone() ? { on: listening.on, ready, turn: turnListening } : null}
           framed title={title} back={<Back href={inPlaylist?.back ?? "/watch"} />} by={<span className="one-line">{channel}</span>}
           problem={problem && <Notice tone="error">{problem} <Link href={`/log?url=${encodeURIComponent(`https://youtu.be/${videoId}`)}`}>Log it</Link></Notice>}
           steps={inPlaylist && <Steps place={inPlaylist.place} previous={inPlaylist.previous && { title: inPlaylist.previous.title, go: inPlaylist.onPrevious }} next={next && { title: next.title, go: inPlaylist.onNext }} />}

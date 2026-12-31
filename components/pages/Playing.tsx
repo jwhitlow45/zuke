@@ -9,7 +9,7 @@ import type { Playable } from "@/lib/player";
 import { api, type ApiError } from "../api";
 import { say } from "../say";
 import { carryFull, leaveRooted } from "../Screen";
-import { Turn, useWhere } from "../Stage";
+import { Turn, useListening, useWhere } from "../Stage";
 import { choiceOf, forgetChoice, usePlaylist, videosOf } from "../usePlaylist";
 import type { Place } from "../Tools";
 import type { NextSound } from "../useLockedSound";
@@ -95,7 +95,7 @@ const wordsOf = (v: Known) => ("video" in v ? `video=${v.video.id}&language=${v.
  * while one from somewhere else has its turn.
  */
 export function Playing({ opened, list, startAt, background }: { opened: Known; list: string; startAt: number; background: boolean }) {
-  const onPage = useWhere() === "page";
+  const onPage = useWhere() === "page", listening = useListening().on;
   const [now, setNow] = useState<Known>(opened);
   /** The one it went on to. */
   const [onward, setOnward] = useState<string | null>(null);
@@ -207,10 +207,12 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
   const withSound = (to: ListVideo, sound: Sound | null): NextSound => {
     handed.current = sound?.stream ?? null;
     go(to, "itself");
-    return { source: sound?.source ?? null, leaves: !("video" in now && isYouTube(to.item)) };
+    return { of: to.item, source: sound?.source ?? null, leaves: !("video" in now && isYouTube(to.item)) };
   };
   const nextSound = (): NextSound | null => {
     const it = ahead.current;
+    // The page goes along with it, and takes away the word that somebody who only listens has open.
+    if (reading && document.visibilityState === "visible") return null;
     if (!next || !it?.sound || it.item !== next.item || !known.current.has(next.item)) return null;
     ahead.current = null;
     return withSound(next, it.sound);
@@ -232,11 +234,11 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
       return null;
     })());
   };
-  /** Somebody can be back before there was anything to hear. The page goes there then, and its sound alone is not wanted anymore. */
+  /** Somebody can be back before there was anything to hear. The page goes there then, and its sound alone is not wanted anymore, unless they only listen. */
   const back = useRef(() => {});
   back.current = () => {
     const it = going.current;
-    if (document.visibilityState === "visible" && it?.sound) go(it.to, "onward", { paused: it.paused?.() });
+    if (document.visibilityState === "visible" && it?.sound && !listening) go(it.to, "onward", { paused: it.paused?.() });
   };
   useEffect(() => {
     const change = () => back.current();

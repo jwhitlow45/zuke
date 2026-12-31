@@ -181,11 +181,13 @@ export type Controls = {
   time?(): number | null;
 };
 
-export function Reader({ video, words: wordsOf, overlay, drawOver = true, about, options, onOptionsClose, lines, missing, note, automatic = false, language, position, playing, controls, jumps = true, cite, heard, corner, keep, onReading }: {
+export function Reader({ video, words: wordsOf, overlay, listening, drawOver: coverable = true, about, options, onOptionsClose, lines, missing, note, automatic = false, language, position, playing, controls, jumps = true, cite, heard, corner, keep, onReading }: {
   /** Left out for a song, which plays in an app of its own. */
   video?: ReactNode;
   /** The player's own buttons, drawn over the video. */
   overlay?: ReactNode;
+  /** Takes the place of the picture and of what is drawn over it, while somebody only listens. */
+  listening?: ReactNode;
   /** Whether subtitles and words may go over the video. YouTube's terms forbid covering its player, so there they go beside it. */
   drawOver?: boolean;
   about: ReactNode;
@@ -218,7 +220,9 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
 }) {
   const where = useWhere();
   const showing = where === "page";
-  const song = !video;
+  const song = !video, only = Boolean(listening);
+  /** Nothing of another site's is in sight then. */
+  const drawOver = coverable || only;
   const list = useRef<HTMLUListElement>(null);
   const text = useTextSize();
   /** Which menu is open under the video. A word opened from the list of words goes over it, and closed, the list is there again. */
@@ -237,7 +241,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   const screenFrame = useRef<HTMLDivElement>(null);
   const hasKeys = useMedia(HAS_KEYS);
   const turn = useTurn(), waits = turn === "waits";
-  const { full: filled, toggle: toggleFull, exit: exitFull, drop: dropFull } = useFullScreen(screenFrame, !drawOver, showing, turn !== null);
+  const { full: filled, toggle: toggleFull, exit: exitFull, drop: dropFull } = useFullScreen(screenFrame, !coverable, showing, turn !== null, !only);
   const full = showing ? filled : null;
   useEffect(() => { if (waits) dropFull(); else if (!showing) exitFull(); }, [showing, waits, exitFull, dropFull]);
   const pressedInside = useRef(() => {});
@@ -257,7 +261,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   const [frame, followSheet] = useSheetFrame(list);
   const views = useViews(), hasRoom = useMedia(HAS_ROOM);
   /** Without a line that has a time, the transcript is there to say so. */
-  const view = song || !hasRoom ? null : views.chosen === "line" && lines !== undefined && !timed ? views.lines : views.chosen;
+  const view = song || only || !hasRoom ? null : views.chosen === "line" && lines !== undefined && !timed ? views.lines : views.chosen;
   const pauses = useWordPauses(), popup = usePopup(), [low, setLow] = useState(false), popsUp = popup.on && hasRoom && !song && view !== "line" && !low;
   /** Whether a word opens over the picture, at its line. */
   const overPicture = Boolean(full || (view === "line" && drawOver));
@@ -327,7 +331,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   const [sizing, setSizing] = useState(0);
   useEffect(() => { if (!sizing) return; const timer = setTimeout(() => setSizing(0), 1500); return () => clearTimeout(timer); }, [sizing]);
   const chooseSubtitles = (size: number | null) => { setOn(size !== null); if (size === null) return; subtitles.resize(size); setSizing(Date.now()); };
-  const subtitlesUp = !song && showing && on && available;
+  const subtitlesUp = !song && !only && showing && on && available;
   /** Tells the styles how tall they are, for the play button to stay clear of them. */
   const measureSubtitles = useCallback((el: HTMLDivElement | null) => {
     if (!el) return;
@@ -367,7 +371,8 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   const toLine = (by: number) => { const line = Math.max(0, current + by), to = lines?.[line]; if (to && current + by >= -1) seek(to.start, line); };
   const answers: Record<string, () => void> = {
     ...((full || lookingUp) && { escape: () => { if (picked) close(); else exitFull(); } }),
-    ...(!song && { f: toggleFull, c: toggleSubtitles, "?": () => setListed(true) }),
+    ...(!song && !only && { f: toggleFull, c: toggleSubtitles }),
+    ...(!song && { "?": () => setListed(true) }),
     // The key YouTube has for its wide picture.
     ...(view && !full && { t: () => views.choose(view === "below" ? "beside" : "below") }),
     // As in Language Reactor, where many know them from.
@@ -467,18 +472,18 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
 
   return (
     <ScreenContext.Provider value={screenState}>
-    <div ref={frame} className="watch" data-lookup={opened || undefined} data-big={(!song && !view && bigVideo.big) || undefined} data-view={view ?? undefined} data-over={drawOver || undefined} data-song={song || undefined}
+    <div ref={frame} className="watch" data-lookup={opened || undefined} data-big={(!song && !only && !view && bigVideo.big) || undefined} data-view={view ?? undefined} data-only={only || undefined} data-over={drawOver || undefined} data-song={song || undefined}
       style={(view === "line" ? { "--least": `${least}px`, "--line-share": share / 100, "--line-tall": furigana.rubies ? 2.05 : 1.5 } : view === "below" ? { "--text-size": `${text.size}px`, "--text-tall": furigana.rubies ? 2.2 : 1.65 } : undefined) as React.CSSProperties | undefined}
     >
       <div className="watch-main">
         {/* Keeps the video's place in the page while it fills the screen, for it to come back to. */}
         {video && <div className="screen-place">
           <div
-            ref={screenFrame} tabIndex={-1} className="screen" data-full={full ?? undefined} data-over={drawOver || undefined} data-side={!overlay || undefined} data-lines={(subtitles.on && available) || undefined} data-low={(playing || lookingUp) || undefined} data-corner={where === "corner" || undefined} data-elsewhere={corner.elsewhere || undefined}
+            ref={screenFrame} tabIndex={-1} className="screen" data-full={full ?? undefined} data-over={drawOver || undefined} data-side={(!overlay && !only) || undefined} data-only={only || undefined} data-lines={(subtitles.on && available) || undefined} data-low={(playing || lookingUp) || undefined} data-corner={where === "corner" || undefined} data-elsewhere={corner.elsewhere || undefined}
             style={{ "--least": `${least}px`, "--subtitle": `${share}cqmin`, "--subtitle-on-page": `min(${(share * 9) / 16}cqi, ${share}cqb)`, ...(spot ? { "--x": `${spot.x}px`, "--above": `${spot.above}px`, "--under": `${spot.under}px` } : null) } as React.CSSProperties}
           >
             {video}
-            {overlay}
+            {listening || overlay}
             {lookingUp && <div className="screen-dismiss" onClick={close} />}
             {(full || subtitlesUp) && (drawOver ? subtitleText : subtitlesUp || explaining) && <div ref={measureSubtitles} className="subtitles" data-note={(!drawOver && !subtitlesUp) || undefined}>{subtitleText}</div>}
             {where === "corner" && (
@@ -503,7 +508,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
         <div className="about">{about}</div>
         {!view && menus}
       </div>
-      {!song && view !== "line" && <Divider key={String(under)} under={under} hold={holdPlace} restore={restore} />}
+      {!song && !only && view !== "line" && <Divider key={String(under)} under={under} hold={holdPlace} restore={restore} />}
       <Card style={{ padding: "var(--inside, 6px 4px 4px 8px)", borderWidth: "var(--border, 1px)", borderRadius: `var(--round, ${R.card}px)` }}>
         {view !== "below" && <div className="transcript-head">
           {/* The note goes under the title when the buttons need the room. */}
@@ -513,7 +518,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
           </div>
           <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", flex: "none" }}>
             {tools}
-            {!song && !view && <Tool name="Maximize video" className="sizes-video" aria-pressed={bigVideo.big} onClick={bigVideo.toggle}>
+            {!song && !only && !view && <Tool name="Maximize video" className="sizes-video" aria-pressed={bigVideo.big} onClick={bigVideo.toggle}>
               <span key={String(bigVideo.big)} className={bigVideo.pressed ? "pop-in" : undefined} style={{ display: "grid" }}><BigVideoIcon big={bigVideo.big} /></span>
             </Tool>}
           </span>
