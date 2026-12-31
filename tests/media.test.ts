@@ -95,6 +95,27 @@ test("jellyfin and emby convert for safari's own player and copy for the rest", 
   }
 });
 
+test("an import from jellyfin is of whoever has the name by now", async () => {
+  const first = "u1", second = "u2", asked: string[] = [];
+  let id = first;
+  const server = http.createServer((req, res) => {
+    asked.push(req.url!.split("?")[0]!);
+    res.end(JSON.stringify(req.url === "/Users" ? [{ Id: id, Name: "aki" }] : { Id: "18", Items: [] }));
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const c = { id: "jf-past", user_id: "u", type: "jellyfin", name: "Jellyfin", config: { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, account: "aki" }, secret: "s", state: {}, allow_private: true };
+  const play = () => jellyfin.library!.play(c, "18", { audio: null, session: "s1", hevc: false, exact: false });
+  try {
+    await play();
+    id = second;
+    await jellyfin.history!(c, { targets: ["ja"], rules: [], countSubtitles: true } as unknown as Parameters<NonNullable<typeof jellyfin.history>>[1], { since: null, before: new Date(), cursor: null });
+    await play();
+    assert.deepEqual(asked, ["/Users", `/Users/${first}/Items/18`, "/Users", `/Users/${second}/Items`, `/Users/${second}/Items/18`]);
+  } finally {
+    server.close();
+  }
+});
+
 /** A small MKV with one Japanese subtitle in each of its clusters, two seconds long and five apart. */
 function mkv({ indexed, indexFirst = false, packed }: { indexed: boolean; indexFirst?: boolean; packed?: (text: string) => Buffer }): Buffer {
   const id = (n: number) => { const hex = n.toString(16); return Buffer.from(hex.padStart(hex.length + (hex.length % 2), "0"), "hex"); };

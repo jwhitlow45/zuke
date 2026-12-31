@@ -85,17 +85,17 @@ function observed(c: Connection, item: Item, show: Item | undefined, library: st
 }
 
 const users = new Map<string, string>();
+const personOf = (c: Connection) => JSON.stringify([c.id, c.config.url, c.config.account]);
 
-async function userId(c: Connection): Promise<string> {
+/** Asks the server, since a name can have gone to somebody else there. */
+async function findUser(c: Connection): Promise<string> {
   const wanted = str(c.config, "account");
-  const key = `${c.id}:${wanted}`;
-  const known = users.get(key);
-  if (known) return known;
   const user = (await get<{ Id: string; Name: string }[]>(c, "/Users")).find((u) => u.Name === wanted);
   if (!user) throw new Error(`There is no person named ${wanted || "that"} on the server.`);
-  users.set(key, user.Id);
+  users.set(personOf(c), user.Id);
   return user.Id;
 }
+const userId = async (c: Connection) => users.get(personOf(c)) ?? findUser(c);
 
 const safe = (id: string) => {
   if (!/^[\w-]+$/.test(id)) throw new Error("That is not in this library.");
@@ -260,7 +260,7 @@ export const jellyfin: Source = {
   /** Only the latest viewing of each item is dated, so something watched twice counts once. */
   async history(c, context, { since, before, cursor }) {
     const start = typeof cursor === "number" ? cursor : 0;
-    const user = await userId(c);
+    const user = await findUser(c);
     const query = new URLSearchParams({
       Recursive: "true", IncludeItemTypes: "Episode,Movie", Filters: "IsPlayed", SortBy: "DatePlayed", SortOrder: "Descending", StartIndex: String(start), Limit: String(HISTORY_PAGE),
       // Emby gives the date watched only when asked. Jellyfin ignores the name.
