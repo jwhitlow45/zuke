@@ -6,7 +6,7 @@ import type { Chapter } from "@/lib/chapters";
 import { ChaptersMenu } from "./Chapters";
 import type { Switch } from "./kept";
 import type { Controls } from "./Reader";
-import { PlaybackMenu } from "./Playback";
+import { AirPlayButton, AutoplaySwitch, PlaybackMenu } from "./Playback";
 import { SubtitlesMenu } from "./PlayerMenu";
 import { nextSpeed, usePlayerKeys } from "./playerKeys";
 import { glyph, PlayButton, playGlyph, SeekBar, SkipButton, useDragged } from "./playerParts";
@@ -56,7 +56,8 @@ export function PlayerControls({ video, controls, playing, position, length, cha
   const [rate, setRate] = useState(1);
   const [airplay, setAirplay] = useState(false);
   const [pip, setPip] = useState(false);
-  const [mouse, setMouse] = useState(false);
+  // Read while drawing, which is safe because the player only exists in the browser.
+  const [mouse] = useState(() => matchMedia("(hover: hover) and (pointer: fine)").matches);
   const [awake, setAwake] = useState(false);
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** Whether a menu of one of the buttons is open. */
@@ -84,7 +85,6 @@ export function PlayerControls({ video, controls, playing, position, length, cha
   useEffect(() => (video.current ? onMouseMoved(video.current.closest(".screen")!, poke) : undefined), [video, poke]);
 
   useEffect(() => {
-    setMouse(matchMedia("(hover: hover) and (pointer: fine)").matches);
     const el = video.current as AppleVideo | null;
     if (!el) return;
     setPip(hasSystemWindow(el));
@@ -131,6 +131,18 @@ export function PlayerControls({ video, controls, playing, position, length, cha
   // Also while it loads: a jump can take a server half a minute, and somebody may want to stop it or jump elsewhere.
   const pressable = visible && !away && dragged === null && (!mouse || paused);
 
+  const airPlay = airplay ? () => (video.current as AppleVideo | null)?.webkitShowPlaybackTargetPicker?.() : undefined;
+  const settings = (
+    <>
+      <SubtitlesMenu shown={visible} onOpen={onMenu} onChoose={poke} />
+      <PlaybackMenu
+        rate={rate} quality={quality} autoplay={mouse ? autoplay : undefined} shown={visible} onOpen={onMenu} onSpeed={(to) => { setSpeed(to); poke(); }}
+        onAirPlay={mouse ? airPlay : undefined}
+        onPictureInPicture={pip ? () => { if (video.current) toggleSystemWindow(video.current); } : undefined}
+      />
+    </>
+  );
+
   return (
     <div
       className="player" data-shown={(visible && !away) || undefined} data-lift={lifted || undefined} data-resting={(!visible && !away) || undefined}
@@ -159,18 +171,21 @@ export function PlayerControls({ video, controls, playing, position, length, cha
           {!mouse && pressable && <SkipButton way={1} skip={skip} />}
         </div>
       )}
+      {/* On a small picture one row has no room for all of them, and these are pressed less than those at the bottom, near the thumb. */}
+      {!mouse && (
+        <div className="player-row player-top">
+          {autoplay && <AutoplaySwitch on={autoplay.on} turn={(to) => { autoplay.turn(to); poke(); }} />}
+          {airPlay && <AirPlayButton onClick={airPlay} />}
+          {settings}
+        </div>
+      )}
       <div className="player-bar">
         <div className="player-row">
           {mouse && <Tool name={paused ? "Play" : "Pause"} keys="K" onClick={toggle}>{playGlyph(paused)}</Tool>}
           <Time position={position} dragged={dragged} total={total} />
           {chapters.length > 0 && <ChaptersMenu chapters={chapters} position={position} dragged={dragged} shown={visible} onOpen={onMenu} onChoose={(start) => { onSeek(start); poke(); }} />}
           <span style={{ flex: 1 }} />
-          <SubtitlesMenu shown={visible} onOpen={onMenu} onChoose={poke} />
-          <PlaybackMenu
-            rate={rate} quality={quality} autoplay={autoplay} shown={visible} onOpen={onMenu} onSpeed={(to) => { setSpeed(to); poke(); }}
-            onAirPlay={airplay ? () => (video.current as AppleVideo | null)?.webkitShowPlaybackTargetPicker?.() : undefined}
-            onPictureInPicture={pip ? () => { if (video.current) toggleSystemWindow(video.current); } : undefined}
-          />
+          {mouse && settings}
           {mouse && <Tool name={muted ? "Sound on" : "Mute"} keys="M" onClick={() => { if (video.current) video.current.muted = !muted; }}>{glyph(muted ? SILENT : SOUND)}</Tool>}
           <BigVideoButton />
           {screen && <Tool name={full ? "Leave full screen" : "Full screen"} keys="F" onClick={screen.toggle}><FullScreenIcon full={full} /></Tool>}
