@@ -108,6 +108,8 @@ const fillsDisplay = () => Boolean(document.fullscreenEnabled || (document as Do
 
 /** How long a player's buttons, and the mouse in full screen, stay after the last move. */
 export const HIDE_AFTER = 3000;
+/** The same while a menu of one of them is open, for its choices to be read. */
+export const HIDE_MENU_AFTER = 8000;
 
 /** Calls back when a mouse moves over it. Browsers also report a move when something changes under a mouse that rests, which would keep it awake forever. */
 export function onMouseMoved(frame: Element, moved: () => void): () => void {

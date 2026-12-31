@@ -3,11 +3,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { byKeys } from "./focus";
 import { SubtitlesMenu } from "./PlayerMenu";
-import { FullScreenIcon, HIDE_AFTER, onMouseMoved, useScreen } from "./Screen";
+import { FullScreenIcon, HIDE_AFTER, HIDE_MENU_AFTER, onMouseMoved, useScreen } from "./Screen";
 import { Tool } from "./Tools";
-
-/** How long they stay while a menu is open, for its choices to be read. */
-const HIDE_MENU_AFTER = 8000;
 
 const ROOM = ["--up", "--shrunk", "--lifted"];
 

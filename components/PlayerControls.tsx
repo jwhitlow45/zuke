@@ -12,7 +12,7 @@ import { SubtitlesMenu } from "./PlayerMenu";
 import { nextSpeed, setSpeed, usePlayerKeys } from "./playerKeys";
 import { PlayButton, playGlyph, SeekBar, SkipButton, useSeeking } from "./playerParts";
 import type { ChosenQuality } from "./Quality";
-import { BigVideoButton, FullScreenButton, HIDE_AFTER, onMouseMoved, useScreen } from "./Screen";
+import { BigVideoButton, FullScreenButton, HIDE_AFTER, HIDE_MENU_AFTER, onMouseMoved, useScreen } from "./Screen";
 import { useShown } from "./Stage";
 import { hasSystemWindow, toggleSystemWindow } from "./systemWindow";
 import { useTicking, type Ticking } from "./ticking";
@@ -27,9 +27,6 @@ type AppleVideo = HTMLVideoElement & { webkitShowPlaybackTargetPicker?: () => vo
 
 const SOUND = "M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7";
 const SILENT = "M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6";
-
-/** How long the buttons stay after the last move while a menu of one is open, for its choices to be read. */
-const HIDE_MENU_AFTER = 8000;
 
 function Time({ position, dragged, total }: { position: Ticking; dragged: number | null; total: number }) {
   const at = useTicking(position, clock);
