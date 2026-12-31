@@ -3,7 +3,7 @@ import { align } from "./align";
 import type { User } from "./auth";
 import { open } from "./connections";
 import { one, query } from "./db";
-import { decideLanguage, pickRule, type AudioTrack } from "./decide";
+import { decideLanguage, pickRule } from "./decide";
 import { countViewing, InvalidInput, judge, languageContext, readSubtitlesOn, type Counted, type Report } from "./entries";
 import { mediaItem, textKey } from "./items";
 import { trackLanguage } from "./languages";

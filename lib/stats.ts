@@ -1,5 +1,5 @@
 import { one, query } from "./db";
-import { type Category } from "./categories";
+import type { Category } from "./categories";
 import type { User } from "./auth";
 import { addUpPlaces, NAMED_BY_LIBRARY, partOf, placeOf, samePart, SPOTIFY_MUSIC, SPOTIFY_PODCASTS, type Part, type Origin, type Totals, WAYS } from "./places";
 import { InvalidInput } from "./entries";

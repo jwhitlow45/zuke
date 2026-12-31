@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { songItem } from "@/lib/items";
 import type { Song } from "@/lib/songs";
 import { isTimed } from "@/lib/subtitles";
-import { C } from "@/lib/theme";
 import type { Line, Transcript } from "@/lib/transcripts";
 import { api } from "../api";
 import { Back } from "../Back";

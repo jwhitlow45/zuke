@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { plural } from "@/lib/format";
 import { youtubeItem } from "@/lib/items";
 import type { LibraryPage } from "@/lib/libraryPage";

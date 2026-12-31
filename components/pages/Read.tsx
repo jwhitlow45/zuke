@@ -6,7 +6,6 @@ import { chapterName, lettersIn, sentenceAround, type BookLine } from "@/lib/boo
 import type { OpenBook, OpenChapter } from "@/lib/books";
 import type { Ruby } from "@/lib/ruby";
 import { languageName } from "@/lib/languages";
-import { C } from "@/lib/theme";
 import type { VocabularyWord } from "@/lib/vocabulary";
 import { api } from "../api";
 import { Back } from "../Back";

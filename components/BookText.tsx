@@ -23,7 +23,7 @@ function Piece({ line, number, rubies, chosen, drawing: { language, segmenter, m
 const Paragraph = memo(function Paragraph({ lines, from, rubies, near, chosen, found, drawing }: {
   lines: BookLine[]; from: number; rubies: (Ruby[] | undefined)[]; near: boolean; chosen: Chosen | null; found: number | null; drawing: Drawing;
 }) {
-  const first = lines[0]!, { book, pictures, lookup, language, onPick } = drawing;
+  const first = lines[0]!, { book, pictures, lookup, onPick } = drawing;
   if (first.picture !== undefined) {
     const [width, height] = pictures[first.picture] ?? [4, 3];
     return <div data-line={from} className="book-figure"><BookPicture book={book} number={first.picture} width={width} height={height} /></div>;

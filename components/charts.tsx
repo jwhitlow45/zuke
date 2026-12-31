@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyPress, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyPress, type MouseEvent, type PointerEvent, type RefObject } from "react";
 import { bars } from "@/lib/bars";
 import { CATEGORIES, CATEGORY_LABELS, dayTotal, type Category } from "@/lib/categories";
 import { dayLabel, duration, kindTimes, plural } from "@/lib/format";
