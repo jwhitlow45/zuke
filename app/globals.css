@@ -1077,7 +1077,7 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
 @media (orientation: portrait) {
   .watch[data-big] { --below: calc(var(--bar-top) - 3px); gap: 0; }
   .stage:has(.watch[data-big]) { padding-inline: 0; padding-bottom: 0; }
-  .watch[data-big] .screen { border-radius: 0; }
+  .watch[data-big] .screen { --corner: 0px; }
   /* The lines stay where they were, though their card now meets both edges. */
   .watch[data-big] > section { --inside: 6px 19px 4px 23px; --border: 0; --round: 0px; }
   .watch[data-big] .about { padding-inline: 14px; }
@@ -1101,7 +1101,14 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
  * on an iPhone, it fills the page instead, turned on its side while the phone is
  * upright so the video still fills the screen.
  */
-.screen { outline: none; --inset-l: 0px; --inset-r: 0px; --inset-t: 0px; --inset-b: 0px; position: relative; overflow: hidden; border-radius: 18px; background: #000; transition: border-radius .18s; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+/*
+ * `--controls` is how much of the picture the buttons at its lower edge take, and `--line-up` how far above that edge the line
+ * under them is. In full screen that is far enough for a phone's own bar, and for the knob on the line to be whole.
+ */
+.screen { --corner: 18px; --controls: 54px; --line-up: 0px; --line-in: 0px; outline: none; --inset-l: 0px; --inset-r: 0px; --inset-t: 0px; --inset-b: 0px; position: relative; overflow: hidden; border-radius: var(--corner); background: #000; transition: border-radius .18s; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+/* The knob on the line hangs over the edge. What is inside is cut to the round corners instead. */
+.screen:has(> .player):not([data-full], [data-corner], [data-moving], [data-flying]) { overflow: visible; }
+.screen:has(> .player) > .screen-video, .player-shade { border-radius: inherit; overflow: clip; }
 .screen-video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
 /* YouTube puts an inline frame here, which would leave a strip of black under the picture for the line it sits on. */
 .screen-video > iframe { display: block; }
@@ -1111,7 +1118,8 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
 .turn[hidden] { display: none; }
 .screen[data-full] {
   --inset-l: env(safe-area-inset-left, 0px); --inset-r: env(safe-area-inset-right, 0px); --inset-t: env(safe-area-inset-top, 0px); --inset-b: env(safe-area-inset-bottom, 0px);
-  container-type: size; display: flex; flex-direction: column; justify-content: center; width: 100%; height: 100%; border-radius: 0; color: var(--text);
+  --corner: 0px; --controls: calc(58px + var(--line-up)); --line-up: max(var(--inset-b), 12px); --line-in: 14px;
+  container-type: size; display: flex; flex-direction: column; justify-content: center; width: 100%; height: 100%; color: var(--text);
 }
 .screen[data-full] .screen-video { flex: 1 1 0; min-height: 0; height: 100%; aspect-ratio: auto; object-fit: contain; }
 .screen[data-full="window"]:not([data-turns]), [data-rooted] .screen[data-full="screen"] { position: fixed; inset: 0; z-index: 60; width: 100vw; height: 100dvh; }
@@ -1146,7 +1154,10 @@ html:has(.screen[data-full="window"]:not([data-moving], [data-turns])), html:has
 .listen .player-speed { height: 44px; font-size: 15px; font-weight: 600; }
 .listen .player-menu { inset: calc(100% + 4px) 0 auto auto; z-index: 6; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); transform-origin: 90% 0; }
 .listen-place { grid-area: place; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
-.listen .player-seek { --rest: color-mix(in srgb, var(--text) 22%, transparent); --thumb: var(--text); flex: 1; width: auto; }
+.listen .player-seek { --rest: color-mix(in srgb, var(--text) 22%, transparent); --thumb: var(--text); position: relative; inset: auto; flex: 1; }
+.listen .seek-line { border-radius: 4px; clip-path: none; }
+/* The time is beside it already. */
+.listen .seek-says { display: none; }
 
 /* Not inherited, or every step of a finger would style all of the page beneath again. */
 @property --uncovered { syntax: "<number>"; inherits: false; initial-value: 0; }
@@ -1165,7 +1176,6 @@ html:has(.screen[data-full="window"]:not([data-moving], [data-turns])), html:has
 .above > i { display: block; height: 120px; scroll-snap-align: start; }
 .stage[data-phone]:not([data-corner]) > .drawer { display: block; position: relative; min-height: 100dvh; padding: 14px 14px calc(var(--bar-top) + 17px); background: var(--ground); scroll-snap-align: start; }
 .stage[data-phone]:is([data-leaving], :has(.screen[data-full], .screen[data-moving], .watch[data-lookup])) { overflow-y: hidden; }
-.stage[data-phone] .player-seek { touch-action: none; }
 @media (orientation: portrait) {
   .stage[data-phone]:not([data-corner]) { scroll-snap-type: y mandatory; }
   .stage[data-phone]:has(.watch[data-big]) > .drawer { padding-inline: 0; padding-bottom: 0; }
@@ -1237,7 +1247,7 @@ html:has(.screen[data-corner]:not([data-elsewhere])) .update { bottom: calc(var(
 html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar-top) + max(200px, (100vw - 18px) * 9 / 16) + 60px); }
 
 /* The player's own buttons. They fade away while it plays, and stay while it is paused. */
-.player { position: absolute; inset: 0; z-index: 1; color: #fff; }
+.player { position: absolute; inset: 0; z-index: 1; border-radius: inherit; color: #fff; }
 /* What can be clicked inside has a cursor of its own, so it takes this one by name. A rule that ends in * would be tried on every word of a transcript each time the page is styled. */
 .screen { --hand: pointer; }
 .screen :is(button, a, input, .word, [data-veiled]) { cursor: var(--hand); }
@@ -1249,8 +1259,8 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 .player-middle > * { pointer-events: auto; }
 /* In the middle of the screen, and higher only by what two lines of raised subtitles would take from the buttons. */
 @container (orientation: landscape) {
-  .screen[data-full]:has(> .player .player-choices) > .subtitles { bottom: calc(136px + var(--inset-b)); }
-  .screen[data-full] .player-middle { bottom: max(0px, 2 * (86px + var(--inset-b) + var(--subtitles-height, 0px) + 40px) - 100cqh); transition: bottom .2s ease; }
+  .screen[data-full]:has(> .player .player-choices) > .subtitles { bottom: calc(var(--controls) + 54px); }
+  .screen[data-full] .player-middle { bottom: max(0px, 2 * (var(--controls) + 8px + var(--subtitles-height, 0px) + 40px) - 100cqh); transition: bottom .2s ease; }
 }
 .player-big, .player-skip { display: grid; place-items: center; align-content: center; padding: 0; border: 0; border-radius: 999px; background: rgb(0 0 0 / .45); color: #fff; }
 .player-big { width: 64px; height: 64px; }
@@ -1258,9 +1268,10 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 .player-skip { width: 50px; height: 50px; font-size: 11px; font-weight: 700; line-height: 1; }
 .player-skip svg { width: 18px; height: 18px; }
 .player-waiting { position: absolute; inset: 0; width: 76px; height: 76px; margin: auto; pointer-events: none; border: 4px solid rgb(255 255 255 / .28); border-top-color: #fff; border-radius: 50%; animation: turn .8s linear infinite; }
-.player-bar { position: absolute; inset: auto 0 0; padding: 0 calc(6px + var(--inset-r)) calc(2px + var(--inset-b)) calc(6px + var(--inset-l)); opacity: 0; pointer-events: none; transition: opacity .2s; }
-.player[data-shown] .player-bar { opacity: 1; pointer-events: auto; }
-.player-row { display: flex; align-items: center; height: 44px; }
+.player-bar { position: absolute; inset: auto 0 var(--line-up); pointer-events: none; }
+.player[data-shown] .player-bar { pointer-events: auto; }
+.player-row { display: flex; align-items: center; box-sizing: content-box; height: 44px; padding: 0 calc(6px + var(--inset-r)) 10px calc(6px + var(--inset-l)); opacity: 0; transition: opacity .2s; }
+.player[data-shown] .player-row { opacity: 1; }
 .player .round { flex: none; color: #fff; }
 /* These get narrower before the time next to them gives anything up. */
 .player-row .round { flex: 0 99 auto; min-width: 32px; }
@@ -1269,7 +1280,7 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 .player-speed { width: auto; min-width: 48px; padding: 0 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
 /* The choices of a button, over the bar that shows how far the video is. Subtitles are what some of them change, so those move up to stay in sight. */
 .player-pick { display: contents; }
-.player-menu { position: absolute; right: calc(8px + var(--inset-r)); bottom: calc(100% - 4px); padding: 4px; border-radius: 14px; background: rgb(28 26 32 / .96); color: #fff; box-shadow: 0 6px 20px rgb(0 0 0 / .4); transform-origin: 80% 100%; animation: pop-in .24s var(--spring); }
+.player-menu { position: absolute; right: calc(8px + var(--inset-r)); bottom: 100%; padding: 4px; border-radius: 14px; background: rgb(28 26 32 / .96); color: #fff; box-shadow: 0 6px 20px rgb(0 0 0 / .4); transform-origin: 80% 100%; animation: pop-in .24s var(--spring); }
 .player-choices { display: flex; }
 .player-choices > button { display: grid; flex: 1 0 auto; place-items: center; min-width: 42px; height: 38px; padding: 0 5px; border: 0; border-radius: 10px; background: none; color: inherit; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .player-choices > button[aria-checked="true"] { background: var(--accent); color: var(--on-accent); }
@@ -1277,7 +1288,7 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 /* Stays usable after the buttons it was opened from are gone. */
 .player .over { pointer-events: auto; }
 /* Rows as in a drawer, on what is dark in both themes. In a low window they scroll. */
-.player-panel { width: 280px; max-height: calc(100cqh - 68px - var(--inset-t) - var(--inset-b)); overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px; font-size: 14px; }
+.player-panel { width: 280px; max-height: calc(100cqh - var(--controls) - 8px - var(--inset-t)); overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px; font-size: 14px; }
 .player-panel .switch-row { min-height: 40px; }
 .player-panel .qualities .switch-row { min-height: 34px; }
 .player-panel .qualities .switch-row > :last-child { font-size: 13px; }
@@ -1291,14 +1302,27 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 .video-buttons .player-menu { inset: auto 0 calc(100% + 5px) auto; transform-origin: 60% 100%; }
 /* The length goes first where a long film and all buttons do not fit: it wraps to a line that is cut off. */
 .player-time { display: flex; flex-wrap: wrap; flex: 0 1 auto; min-width: min-content; height: 20px; overflow: hidden; padding: 0 0 0 8px; line-height: 20px; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; text-shadow: 0 1px 2px rgb(0 0 0 / .6); }
-/* Gold where it has played, pale where it has loaded. */
-.player-seek { --ahead: rgb(255 255 255 / .5); --rest: rgb(255 255 255 / .22); --thumb: #fff; display: block; width: calc(100% - 16px); height: 24px; margin: 0 8px; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; }
-.player-seek::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, #f0b429 var(--played), var(--ahead) var(--played) var(--loaded), var(--rest) var(--loaded)); }
-.player-seek::-moz-range-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, #f0b429 var(--played), var(--ahead) var(--played) var(--loaded), var(--rest) var(--loaded)); }
-.player-seek::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border: 0; border-radius: 50%; background: var(--thumb); box-shadow: 0 1px 4px rgb(0 0 0 / .4); transition: transform .2s var(--spring); }
-.player-seek::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--thumb); }
-.player-seek:active::-webkit-slider-thumb { transform: scale(1.35); }
-@media (pointer: coarse) { .player-seek::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -8px; } }
+/*
+ * How far it is, along the lower edge of the picture: gold where it has played, pale where it has loaded. `--edge` is how
+ * far a finger may miss it below. While the buttons are away a thin line stays, except in full screen.
+ */
+.player-seek { --edge: 12px; --ahead: rgb(255 255 255 / .5); --rest: rgb(255 255 255 / .22); --thumb: #fff; position: absolute; inset: auto calc(var(--line-in) + var(--inset-r, 0px)) calc(-1 * var(--edge)) calc(var(--line-in) + var(--inset-l, 0px)); height: 28px; cursor: pointer; touch-action: none; forced-color-adjust: none; }
+.player-seek > * { position: absolute; pointer-events: none; }
+.player-seek > input { inset: 0; height: 100%; opacity: 0; }
+.seek-line { inset: auto 0 var(--edge); height: 4px; background: linear-gradient(to right, #f0b429 var(--played), var(--ahead) var(--played) var(--loaded), var(--rest) var(--loaded)); clip-path: inset(-20px 0 0 round 0 0 var(--corner) var(--corner)); transform-origin: 50% 100%; transition: scale .2s; }
+/* Moved from the left, where a box that sticks out does not make the page wider. */
+.seek-at { inset: 0; translate: calc(var(--played) - 100%) 0; }
+.seek-at::before { content: ""; position: absolute; right: -8px; bottom: calc(var(--edge) - 6px); width: 16px; height: 16px; border-radius: 50%; background: var(--thumb); box-shadow: 0 1px 4px rgb(0 0 0 / .4); transition: scale .2s var(--spring); }
+.player-seek[data-dragged] > .seek-at::before { scale: 1.4; }
+.player-seek:has(:focus-visible) > .seek-at::before { outline: 3px solid var(--accent); outline-offset: 2px; }
+.seek-says { left: clamp(36px, var(--says), 100% - 36px); bottom: calc(var(--edge) + var(--controls) - var(--line-up) + 4px); translate: -50% 0; padding: 4px 10px; border-radius: 10px; background: rgb(28 26 32 / .94); color: #fff; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.35; text-align: center; white-space: nowrap; }
+.screen[data-full] .seek-line { border-radius: 4px; clip-path: none; }
+/* A mouse is exact, and right under the picture can be the bar that divides it from the lines. */
+@media (pointer: fine) { .player-seek { --edge: 4px; height: 18px; } }
+.player:not([data-shown]) .seek-line { scale: 1 .75; }
+.player:not([data-shown]) .seek-at::before { scale: 0; }
+.screen[data-full] > .player .player-seek { transition: opacity .2s; }
+.screen[data-full] > .player:not([data-shown]) .player-seek { opacity: 0; }
 
 /*
  * Subtitles sit low on the picture, and move up only to clear the buttons. They
@@ -1309,7 +1333,7 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
   --low: calc(max(0px, (100cqh - 100cqw * 9 / 16) / 2) + max(14px, 5cqmin) + var(--inset-b));
   position: absolute; z-index: 3; inset: auto calc(4% + var(--inset-r)) var(--low) calc(4% + var(--inset-l)); display: flex; justify-content: center; pointer-events: none; transition: bottom .2s ease;
 }
-.screen:has(> .player[data-lift]) .subtitles { bottom: max(calc(86px + var(--inset-b)), var(--low)); }
+.screen:has(> .player[data-lift]) .subtitles { bottom: max(var(--controls) + 8px, var(--low)); }
 /* Held upright, the picture is a strip across the middle, too small to cover. They go under it. */
 @container (orientation: portrait) {
   .screen[data-over] > .subtitles, .screen:has(> .player[data-lift]) > .subtitles { top: calc(50% + 100cqw * 9 / 32 + 10px); bottom: auto; transition: none; }
@@ -1321,10 +1345,10 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
  * right over its buttons. The play button moves up when two lines of them would cover it.
  */
 .screen:not([data-full]) > .subtitles { container-type: inline-size; inset: auto 3% 8px; }
-.screen:not([data-full]):has(> .player[data-lift]) > .subtitles { bottom: 72px; }
-.screen:not([data-full]):has(> .player .player-choices) > .subtitles { bottom: min(124px, 100% - var(--subtitles-height, 0px) - 5px); }
+.screen:not([data-full]):has(> .player[data-lift]) > .subtitles { bottom: var(--controls); }
+.screen:not([data-full]):has(> .player .player-choices) > .subtitles { bottom: min(var(--controls) + 54px, 100% - var(--subtitles-height, 0px) - 5px); }
 .screen:not([data-full]) > .player { container-type: size; }
-.screen:not([data-full]) .player-middle { bottom: max(0px, 2 * (72px + var(--subtitles-height, 0px) + 38px) - 100cqh); transition: bottom .2s ease; }
+.screen:not([data-full]) .player-middle { bottom: max(0px, 2 * (var(--controls) + var(--subtitles-height, 0px) + 38px) - 100cqh); transition: bottom .2s ease; }
 /* auto-phrase keeps a word and its particles on one line, where the browser knows how. */
 .subtitle { position: relative; isolation: isolate; max-width: 100%; padding: .15em 0; color: #fff; font-size: clamp(var(--least), var(--subtitle), 64px); line-height: 1.5; text-align: center; word-break: auto-phrase; line-break: strict; white-space: pre-line; -webkit-user-select: none; user-select: none; }
 .screen:not([data-full]) .subtitle { padding: 0; font-size: clamp(var(--least), var(--subtitle-on-page), 40px); line-height: 1.4; }
@@ -2361,5 +2385,5 @@ button[aria-expanded="true"] > .row-mark { rotate: 180deg; }
   .stepper { height: 44px; }
   .switch-row, .switches fieldset .switch-row { min-height: 44px; }
   .more { min-height: 44px; margin-block: -6px; }
-  .plain-select select, input[type="range"]:not(.player-seek) { height: 44px; margin-block: -6px; }
+  .plain-select select, input[type="range"]:not(.player-seek > *) { height: 44px; margin-block: -6px; }
 }

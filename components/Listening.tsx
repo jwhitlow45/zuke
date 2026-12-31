@@ -46,7 +46,7 @@ export function ListenPlayer({ item, sound, controls, playing, position, length,
   const skip = (by: number) => onSeek(Math.min(Math.max(0, position.now() + by), total || Infinity));
   const setSpeed = (to: number) => { sound.speed(to); setRate(to); };
   usePlayerKeys(useShown(), { toggle, skip, to: (share) => onSeek(share * total), mute: () => {}, speed: (by) => setSpeed(nextSpeed(rate, by)) });
-  const { dragged, drags } = useDragged(position, onSeek);
+  const { dragged, drags } = useDragged(onSeek);
   return (
     <div className="listen">
       <span className="listen-picture"><Shot of={item} /></span>

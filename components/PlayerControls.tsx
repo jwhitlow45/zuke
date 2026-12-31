@@ -115,7 +115,7 @@ export function PlayerControls({ video, controls, playing, position, length, qua
     speed: (by) => { setSpeed(nextSpeed(video.current?.playbackRate ?? 1, by)); poke(); },
   });
 
-  const { dragged, drags } = useDragged(position, onSeek, poke);
+  const { dragged, drags } = useDragged(onSeek, poke);
   const buffering = !paused && !playing;
   const visible = paused || awake || dragged !== null;
   // Subtitles move up out of the way of the buttons. A word opened from them
@@ -126,7 +126,7 @@ export function PlayerControls({ video, controls, playing, position, length, qua
   const lifted = screen?.lookingUp ? liftedBefore.current : visible;
   const away = Boolean(screen?.lookingUp);
   // Also while it loads: a jump can take a server half a minute, and somebody may want to stop it or jump elsewhere.
-  const pressable = visible && !away && (!mouse || paused);
+  const pressable = visible && !away && dragged === null && (!mouse || paused);
 
   return (
     <div
@@ -157,7 +157,6 @@ export function PlayerControls({ video, controls, playing, position, length, qua
         </div>
       )}
       <div className="player-bar">
-        <SeekBar position={position} dragged={dragged} total={total} loaded={loaded} shown={visible} {...drags} />
         <div className="player-row">
           {mouse && <Tool name={paused ? "Play" : "Pause"} keys="K" onClick={toggle}>{playGlyph(paused)}</Tool>}
           <Time position={position} dragged={dragged} total={total} />
@@ -172,6 +171,7 @@ export function PlayerControls({ video, controls, playing, position, length, qua
           <BigVideoButton />
           {screen && <Tool name={full ? "Leave full screen" : "Full screen"} keys="F" onClick={screen.toggle}><FullScreenIcon full={full} /></Tool>}
         </div>
+        <SeekBar position={position} dragged={dragged} total={total} loaded={loaded} shown={visible} {...drags} />
       </div>
     </div>
   );

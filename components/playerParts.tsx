@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ComponentProps } from "react";
+import { useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { clock } from "@/lib/format";
 import { PlayerMenu } from "./PlayerMenu";
 import { SPEEDS } from "./playerKeys";
@@ -28,34 +28,44 @@ export const SpeedMenu = ({ rate, onChoose }: { rate: number; onChoose: (to: num
 );
 
 /** For the bar to be dragged without the video following each step. `dragged` is where the finger is, and null while there is none. */
-export function useDragged(position: Ticking, onSeek: (to: number) => void, touched?: () => void) {
+export function useDragged(onSeek: (to: number) => void, touched?: () => void) {
   const [dragged, setDragged] = useState<number | null>(null);
-  const dragging = useRef(false);
-  const commit = () => {
-    if (!dragging.current) return;
-    dragging.current = false;
-    if (dragged !== null) onSeek(dragged);
-    setDragged(null);
-    touched?.();
+  const at = useRef<number | null>(null);
+  const move = (to: number | null) => { if ((at.current === null) !== (to === null)) touched?.(); at.current = to; setDragged(to); };
+  return {
+    dragged,
+    drags: { onDrag: move, onDrop: () => { if (at.current !== null) onSeek(at.current); move(null); }, onStep: (to: number) => { onSeek(to); touched?.(); } },
   };
-  const drags: ComponentProps<"input"> = {
-    onPointerDown: () => { dragging.current = true; setDragged(position.now()); touched?.(); },
-    onChange: (e) => { const to = Number(e.target.value); if (dragging.current) setDragged(to); else { onSeek(to); touched?.(); } },
-    onPointerUp: commit, onPointerCancel: commit, onBlur: commit,
-  };
-  return { dragged, drags };
 }
 
-/** The bar moves with the video, apart from the buttons, which do not. While nobody sees it, it goes by the second, because each step costs a layout. */
-export function SeekBar({ position, dragged, total, loaded, shown = true, ...rest }: { position: Ticking; dragged: number | null; total: number; loaded: number; shown?: boolean } & ComponentProps<"input">) {
+/**
+ * How far the video is. It moves apart from the buttons, which do not. While
+ * they are away it goes by the second, because each step costs a layout. The
+ * browser's own slider is there for the keyboard and for screen readers. A
+ * finger needs more room than the line has, on both sides of the edge of the
+ * picture that it lies on, so where that is gets measured here.
+ */
+export function SeekBar({ position, dragged, total, loaded, shown = true, onDrag, onDrop, onStep }: {
+  position: Ticking; dragged: number | null; total: number; loaded: number; shown?: boolean;
+} & ReturnType<typeof useDragged>["drags"]) {
   const at = useTicking(position, (now) => (shown ? now : Math.floor(now)));
-  const now = dragged ?? at;
+  /** Where a mouse rests on it. */
+  const [over, setOver] = useState<number | null>(null);
+  const now = dragged ?? at, says = dragged ?? over;
   const percent = (seconds: number) => `${total ? Math.min(100, (seconds / total) * 100) : 0}%`;
+  // Its own measure, which is right also where the page is turned on its side.
+  const under = (e: PointerEvent<HTMLElement>) => Math.min(1, Math.max(0, e.nativeEvent.offsetX / e.currentTarget.offsetWidth)) * total;
   return (
-    <input
-      type="range" className="player-seek" min={0} max={total || 1} step="any" value={Math.min(now, total || 1)} aria-label="Position" aria-valuetext={`${clock(now)} of ${clock(total)}`}
-      style={{ "--played": percent(now), "--loaded": percent(Math.max(loaded, now)) } as React.CSSProperties}
-      {...rest}
-    />
+    <div
+      className="player-seek" data-dragged={dragged !== null || undefined} style={{ "--played": percent(now), "--loaded": percent(Math.max(loaded, now)), "--says": percent(says ?? 0) } as CSSProperties}
+      onPointerDown={(e) => { if (e.button || !total) return; e.currentTarget.setPointerCapture(e.pointerId); setOver(null); onDrag(under(e)); }}
+      onPointerMove={(e) => { if (dragged !== null) onDrag(under(e)); else if (e.pointerType === "mouse") setOver(under(e)); }}
+      onPointerUp={onDrop} onPointerCancel={() => onDrag(null)} onPointerLeave={() => setOver(null)}
+    >
+      <input type="range" min={0} max={total || 1} step="any" value={Math.min(now, total || 1)} aria-label="Position" aria-valuetext={`${clock(now)} of ${clock(total)}`} onChange={(e) => onStep(Number(e.target.value))} />
+      <span className="seek-line" />
+      <span className="seek-at" />
+      {says !== null && <span className="seek-says">{clock(says)}</span>}
+    </div>
   );
 }
