@@ -4,7 +4,7 @@ import type { User } from "./auth";
 import { open } from "./connections";
 import { one, query } from "./db";
 import { decideLanguage, pickRule, type AudioTrack } from "./decide";
-import { countViewing, InvalidInput, judge, languageContext, readSubtitlesOn, type Counted } from "./entries";
+import { countViewing, InvalidInput, judge, languageContext, readSubtitlesOn, type Counted, type Report } from "./entries";
 import { mediaItem, textKey } from "./items";
 import { languageNamedIn, normalizeLanguage } from "./languages";
 import { explainError, openStream, requestBytes } from "./net";
@@ -411,8 +411,6 @@ export async function shiftSubtitles(user: User, id: string, itemId: string, lan
 
 const STATES = ["playing", "paused", "stopped"] as const;
 type State = Playback["state"];
-
-export type Report = { started: Date; seconds: number; session: string };
 
 /**
  * Logs time watched and passes the place on to the server. Called every few

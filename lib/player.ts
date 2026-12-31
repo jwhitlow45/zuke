@@ -1,8 +1,8 @@
 import type { User } from "./auth";
-import { answeredSubtitles, countViewing, InvalidInput, languageContext, readSubtitlesOn, type Counted } from "./entries";
+import { answeredSubtitles, countViewing, InvalidInput, languageContext, readReport, readSubtitlesOn, type Counted, type Report } from "./entries";
 import { youtubeItem } from "./items";
 import { languageName, normalizeLanguage } from "./languages";
-import { recordPlayback, type Report } from "./media";
+import { recordPlayback } from "./media";
 import { explainError } from "./net";
 import { isKept } from "./saved";
 import { knownVideo, lookupOpened, lookupPlaying, lookupVideo, namedVideo, videoUrl, YoutubeRefused, type Video } from "./youtube";
@@ -16,18 +16,6 @@ import { knownVideo, lookupOpened, lookupPlaying, lookupVideo, namedVideo, video
 export async function recordWatching(user: User, input: Record<string, unknown>): Promise<Counted> {
   const report = readReport(input);
   return input.connection ? recordPlayback(user, report, input) : recordYouTube(user, report, input);
-}
-
-/** What a page says about the time spent on it. Also for a book, which is read and not watched. */
-export function readReport(input: Record<string, unknown>): Report {
-  const session = String(input.session ?? "");
-  if (!/^[a-z0-9-]{8,64}$/i.test(session)) throw new InvalidInput("Missing session.");
-  const started = new Date(Number(input.started));
-  const elapsed = (Date.now() - started.getTime()) / 1000;
-  // Days, because a page that could not reach the server keeps its total until it can.
-  if (!(elapsed >= -60 && elapsed < 7 * 86_400)) throw new InvalidInput("Bad start time.");
-  // A page cannot have played for longer than it has been open.
-  return { session, started, seconds: Math.min(Math.max(0, Number(input.seconds) || 0), elapsed + 5) };
 }
 
 /** What is known about a video that plays in Zuke. Its name is enough to count the time by. */

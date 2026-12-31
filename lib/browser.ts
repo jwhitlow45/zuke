@@ -1,5 +1,5 @@
 import type { User } from "./auth";
-import { countViewing, InvalidInput, judge, languageContext, LIMITS, webUrl, type Observed } from "./entries";
+import { countViewing, InvalidInput, judge, languageContext, LIMITS, readReport, webUrl, type Observed } from "./entries";
 import { languageOfScript, normalizeLanguage } from "./languages";
 import { knownSite, siteAt } from "./places";
 import { lookupPlaying, videoItem, youtubeIds, YoutubeRefused, type Video } from "./youtube";
@@ -29,13 +29,8 @@ export function withoutSite(title: string, site: string): string {
 export type Watched = { tracked: boolean; title: string | null; reason?: string; renew?: boolean };
 
 export async function recordBrowsing(user: User, input: Record<string, unknown>): Promise<Watched> {
-  const session = String(input.session ?? "");
-  if (!/^[a-z0-9-]{8,64}$/i.test(session)) throw new InvalidInput("Missing session.");
-  const started = new Date(Number(input.started));
-  const elapsed = (Date.now() - started.getTime()) / 1000;
   // Reports wait in the browser while Zuke cannot be reached, so an old one is fine.
-  if (!(elapsed >= -60 && elapsed < 30 * 86_400)) throw new InvalidInput("Bad start time.");
-  const seconds = Math.min(Math.max(0, Number(input.seconds) || 0), elapsed + 5);
+  const { session, started, seconds } = readReport(input, 30);
   const url = webUrl(input.url);
   if (!url) throw new InvalidInput("Missing address.");
 

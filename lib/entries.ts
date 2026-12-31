@@ -132,6 +132,19 @@ export async function insertEntry(db: Queryable, userId: string, entry: NewEntry
 /** What a player hears back. `renew` asks it to count from here as a new viewing. */
 export type Counted = { tracked: boolean; reason?: string; renew?: boolean };
 
+export type Report = { started: Date; seconds: number; session: string };
+/** What a page says about the time spent on it. Also for a book, which is read and not watched. */
+export function readReport(input: Record<string, unknown>, days = 7): Report {
+  const session = String(input.session ?? "");
+  if (!/^[a-z0-9-]{8,64}$/i.test(session)) throw new InvalidInput("Missing session.");
+  const started = new Date(Number(input.started));
+  const elapsed = (Date.now() - started.getTime()) / 1000;
+  // Days, because a page that could not reach the server keeps its total until it can.
+  if (!(elapsed >= -60 && elapsed < days * 86_400)) throw new InvalidInput("Bad start time.");
+  // A page cannot have played for longer than it has been open.
+  return { session, started, seconds: Math.min(Math.max(0, Number(input.seconds) || 0), elapsed + 5) };
+}
+
 /** Logs the running total of a player, which goes on reporting whatever the person does with the entry meanwhile. `amount` works out its units in the same transaction. */
 export async function countViewing(user: User, entry: NewEntry & { external_id: string }, amount?: (db: Queryable) => Promise<number | null>): Promise<Counted> {
   const status = await transaction(async (db) => {
