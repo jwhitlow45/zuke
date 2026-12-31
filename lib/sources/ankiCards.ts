@@ -1,7 +1,8 @@
 import { escapeHtml } from "../cards";
 import { cut, withoutTags } from "../cut";
-import { filledIn, inOrder, type Call, type Note, type Templates } from "./ankiVoices";
-import type { Connection, DeckCard, DeckCards } from "./types";
+import { call, exactly, inDeck, notesOf, templatesOf, type Note, type Templates } from "./ankiApi";
+import { filledIn, inOrder } from "./ankiTemplates";
+import type { DeckCard, DeckCards } from "./types";
 
 /**
  * Every card of an Anki deck, through AnkiConnect alone, so that it works with
@@ -9,7 +10,7 @@ import type { Connection, DeckCard, DeckCards } from "./types";
  * does, except that it leaves out which sounds are on it.
  */
 
-type Info = Note & { cardId?: number; note: number; ord: number; deckName: string; question: string; answer: string; queue: number; reps: number };
+type Info = Pick<Note, "modelName" | "fields"> & { cardId?: number; note: number; ord: number; deckName: string; question: string; answer: string; queue: number; reps: number };
 
 const PLAY = /\[anki:play:([qa]):(\d+)\]/g;
 const SUSPENDED = -1;
@@ -48,24 +49,22 @@ function drawn(info: Info, templates: Templates): DeckCard {
   };
 }
 
-export function ankiCards(call: Call, templatesOf: (c: Connection, kind: string) => Promise<Templates>, inDeck: (deck: string) => string, exactly: (text: string) => string): DeckCards {
-  return {
-    async find(c, deck, { words, show, order }) {
-      const name = Object.entries(await call<Record<string, number>>(c, "deckNamesAndIds")).find(([, id]) => String(id) === deck)?.[0];
-      if (name === undefined) return null;
-      const found = await call<number[]>(c, "findCards", { query: [inDeck(name), ...words.map((word) => `"${exactly(word)}"`), ...(show ? [`is:${show}`] : [])].join(" ") });
-      // The number of a card is the moment it was made.
-      return { name, cards: found.sort((a, b) => (order === "newest" ? b - a : a - b)).map(String) };
-    },
-    async read(c, cards) {
-      const found = (await call<Info[]>(c, "cardsInfo", { cards: cards.map(Number) })).filter((info) => info?.cardId);
-      return Promise.all(found.map(async (info) => drawn(info, await templatesOf(c, info.modelName))));
-    },
-    async together(c, { id, note }) {
-      const [found] = await call<Note[]>(c, "notesInfo", { notes: [Number(note)] });
-      return found?.cards?.map(String) ?? [id];
-    },
-    remove: (c, { note }) => call(c, "deleteNotes", { notes: [Number(note)] }),
-    suspend: (c, card, on) => call(c, on ? "suspend" : "unsuspend", { cards: [Number(card)] }),
-  };
-}
+export const ankiCards: DeckCards = {
+  async find(c, deck, { words, show, order }) {
+    const name = Object.entries(await call<Record<string, number>>(c, "deckNamesAndIds")).find(([, id]) => String(id) === deck)?.[0];
+    if (name === undefined) return null;
+    const found = await call<number[]>(c, "findCards", { query: [inDeck(name), ...words.map((word) => `"${exactly(word)}"`), ...(show ? [`is:${show}`] : [])].join(" ") });
+    // The number of a card is the moment it was made.
+    return { name, cards: found.sort((a, b) => (order === "newest" ? b - a : a - b)).map(String) };
+  },
+  async read(c, cards) {
+    const found = (await call<Info[]>(c, "cardsInfo", { cards: cards.map(Number) })).filter((info) => info?.cardId);
+    return Promise.all(found.map(async (info) => drawn(info, await templatesOf(c, info.modelName))));
+  },
+  async together(c, { id, note }) {
+    const [found] = await notesOf(c, [note]);
+    return found?.cards?.map(String) ?? [id];
+  },
+  remove: (c, { note }) => call(c, "deleteNotes", { notes: [Number(note)] }),
+  suspend: (c, card, on) => call(c, on ? "suspend" : "unsuspend", { cards: [Number(card)] }),
+};

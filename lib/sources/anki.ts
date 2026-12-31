@@ -1,16 +1,17 @@
 import { decksWithChoices } from "../deckChoices";
 import type { NewEntry } from "../entries";
 import { plural } from "../format";
-import { requestJson } from "../net";
 import { dayStart, localDay } from "../time";
 import { cardFields, escapeHtml, played, saysOnly, sentenceHtml, swapAudio, type CardField, type SavedWord } from "../cards";
-import { formHtml, hasForm, withoutForm } from "../wordForm";
-import { ankiStudy, findAnkiServer } from "./ankiServer";
+import { formHtml, hasForm } from "../wordForm";
+import { call, exactly, findNotes, inDeck, NOTE_TYPE, notesOf, ofEach, ofNoteType, onlyInDeck, renameDeck, templatesNow } from "./ankiApi";
 import { ankiCards } from "./ankiCards";
-import { ankiNotes, templatesKept } from "./ankiNotes";
-import { ankiVoices, placeForText, type Templates } from "./ankiVoices";
+import { ankiNotes } from "./ankiNotes";
+import { ankiStudy, findAnkiServer } from "./ankiServer";
+import { inOrder, placeForText, plainName, textOf } from "./ankiTemplates";
+import { ankiVoices } from "./ankiVoices";
 import { decidedDecks, deckMap, isDecided, isInside } from "./deckLanguages";
-import { AUTOMATIC, join, str, WordRefused, type Connection, type DeckShelf, type LearnedCard, type PollResult, type Source, type StudyDeck, type StudyFile, type UndecidedDeck } from "./types";
+import { AUTOMATIC, str, WordRefused, type Connection, type DeckShelf, type LearnedCard, type PollResult, type Source, type StudyDeck, type StudyFile, type UndecidedDeck } from "./types";
 
 /**
  * Anki, through the AnkiConnect add-on.
@@ -20,35 +21,6 @@ import { AUTOMATIC, join, str, WordRefused, type Connection, type DeckShelf, typ
  * desktop app opens. Nothing is lost in between. An Anki on a server is always
  * open: see `ankiServer.ts`.
  */
-
-async function call<T>(c: Connection, action: string, params: Record<string, unknown> = {}): Promise<T> {
-  const reply = await requestJson<{ result: T; error: string | null }>(str(c.config, "url"), {
-    allowPrivate: c.allow_private,
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action, version: 6, params, ...(c.secret ? { key: c.secret } : {}) }),
-    timeoutMs: 30_000,
-  });
-  if (reply.error) throw new Error(`Anki: ${reply.error}`);
-  return reply.result;
-}
-
-/** Only newer versions of the add-on can rename a deck, through a second, stricter way of asking. */
-async function renameDeck(c: Connection, from: string, to: string): Promise<void> {
-  const reply = await requestJson<{ jsonrpc?: string; error?: { message: string } | null }>(join(str(c.config, "url"), "/api/v1"), {
-    allowPrivate: c.allow_private,
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...(c.secret ? { Authorization: `Bearer ${c.secret}` } : {}) },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "decks.update", params: { deck: { name: from }, name: to } }),
-  });
-  // An older one ignores the address and answers in its usual way.
-  if (!reply.jsonrpc) throw new Error("This version of AnkiConnect cannot rename decks. Update the add-on, or rename it in Anki.");
-  if (reply.error) throw new Error(`Anki: ${reply.error.message}`);
-}
-
-/** The same question about many decks at once. */
-const ofEach = <T>(c: Connection, action: string, decks: string[]) =>
-  call<({ result?: T | null; error?: string | null } | null)[]>(c, "multi", { actions: decks.map((deck) => ({ action, version: 6, params: { deck }, ...(c.secret ? { key: c.secret } : {}) })) });
 
 type Stats = { deck_id: number; total_in_deck?: number; new_count: number; learn_count: number; review_count: number };
 
@@ -87,7 +59,7 @@ type Answer = { at: number; ms: number };
 /** Every answer to the cards of one deck, without the decks inside it. Anki also notes there when a card was reset or put on another day, with no button and no time. `away` says that some deck holds cards of others, which AnkiConnect leaves out of their own. */
 async function answersIn(c: Connection, deck: string, after: number, away: boolean): Promise<Answer[]> {
   const here = (await call<Review[]>(c, "cardReviews", { deck, startID: after })).filter((r) => r[3] > 0).map((r) => ({ at: r[0], ms: r[7] }));
-  const cards = away ? await call<number[]>(c, "findCards", { query: `deck:filtered ${inDeck(deck)} -${inDeck(`${deck}::`).slice(0, -1)}*"` }) : [];
+  const cards = away ? await call<number[]>(c, "findCards", { query: `deck:filtered ${onlyInDeck(deck)}` }) : [];
   if (!cards.length) return here;
   const elsewhere = Object.values(await call<Record<string, { id: number; time: number; ease: number }[]>>(c, "getReviewsOfCards", { cards })).flat();
   return [...here, ...elsewhere.filter((r) => r.id > after && r.ease > 0).map((r) => ({ at: r.id, ms: r.time }))];
@@ -115,7 +87,6 @@ function renamedDecks(c: Connection, chosen: string[], ids: Record<string, numbe
     .map((name) => ({ from: name, to: names.get(before[name]!)! }));
 }
 
-const NOTE_TYPE = "Zuke";
 const NOTE_FIELDS = ["Word", "Reading", "Meaning", "Sentence", "Source", "Picture", "Audio"];
 
 /** The sentence is the question, because that is how the word was met. */
@@ -144,7 +115,7 @@ export function fillFields(names: string[], word: SavedWord, audio = ""): Record
   const filled: Record<string, string> = {};
   const placed = new Set<CardField>();
   for (const name of names) {
-    const role = (Object.keys(FIELD_NAMES) as CardField[]).find((r) => !placed.has(r) && FIELD_NAMES[r].test(name.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]/g, " ").trim()));
+    const role = (Object.keys(FIELD_NAMES) as CardField[]).find((r) => !placed.has(r) && FIELD_NAMES[r].test(plainName(name)));
     if (!role) continue;
     placed.add(role);
     filled[name] = values[role];
@@ -160,37 +131,14 @@ export function fillFields(names: string[], word: SavedWord, audio = ""): Record
   return filled;
 }
 
-/** Text in the way Anki searches for it, letter by letter. */
-const exactly = (text: string) => text.replace(/([\\"*_:])/g, "\\$1");
-/** The colons between a deck and the one inside it stay as they are. */
-const inDeck = (deck: string) => `"deck:${deck.replace(/([\\"*_])/g, "\\$1")}"`;
-/** Only decks of that language, and with `rest` those nobody has chosen one for. The note type Basic is in decks of every language, and each fills it in differently. */
-function amongDecksOf(c: Connection, language: string, rest: boolean): string {
-  const decks = Object.entries(deckMap(c.config)), of = (is: boolean) => decks.filter(([, l]) => (l === language) === is).map(([deck]) => deck), own = of(true), others = of(false);
-  const without = (some: string[]) => some.map((d) => `-${inDeck(d)}`).join(" ");
-  if (!rest) return own.length ? ` (${own.map(inDeck).join(" OR ")}) ${without(others.filter((d) => own.some((o) => isInside(d, o))))}`.trimEnd() : "";
-  return others.length ? ` (${[without(others), ...own.filter((d) => others.some((o) => isInside(d, o))).map(inDeck)].join(" OR ")})` : "";
-}
-
 /** Anki leaves this long or longer until it asks again, which it does once somebody remembered a word overnight. */
 const REMEMBERED_DAYS = 3;
-const NOTES_AT_ONCE = 250;
-
-/** What is on these notes. Those that were deleted come back empty. */
-async function readNotes(c: Connection, ids: string[]): Promise<LearnedCard[]> {
-  const read: LearnedCard[] = [];
-  for (let i = 0; i < ids.length; i += NOTES_AT_ONCE) {
-    const notes = await call<{ noteId?: number; modelName: string; fields: Record<string, { value: string; order: number }> }[]>(c, "notesInfo", { notes: ids.slice(i, i + NOTES_AT_ONCE).map(Number) });
-    for (const n of notes) if (n.noteId) read.push({ card: String(n.noteId), kind: n.modelName, fields: Object.values(n.fields).sort((a, b) => a.order - b.order).map((f) => withoutForm(f.value)) });
-  }
-  return read;
-}
 
 /** Enough to tell which language a deck is in. Taken from all over it, since the first cards of a deck are often about something else, such as its letters. */
 const SAMPLE = 40;
 async function sampleOf(c: Connection, deck: string, reviewed: boolean): Promise<LearnedCard[]> {
-  const notes = [...new Set(await call<number[]>(c, "findNotes", { query: `${inDeck(deck)} -${inDeck(`${deck}::`).slice(0, -1)}*"${reviewed ? " -is:new" : ""}` }))].map(String);
-  return readNotes(c, notes.filter((_, i) => i % Math.ceil(notes.length / SAMPLE) === 0));
+  const notes = await findNotes(c, `${onlyInDeck(deck)}${reviewed ? " -is:new" : ""}`);
+  return (await notesOf(c, notes.filter((_, i) => i % Math.ceil(notes.length / SAMPLE) === 0))).map(textOf);
 }
 
 /** Notes Zuke made for a word. Its tag keeps apart the ones somebody made on their own. */
@@ -198,7 +146,7 @@ async function notesFor(c: Connection, noteType: string, word: string): Promise<
   // A note type that was deleted took its notes along.
   if (!(await call<string[]>(c, "modelNames")).includes(noteType)) return [];
   const [first] = await call<string[]>(c, "modelFieldNames", { modelName: noteType });
-  return call<number[]>(c, "findNotes", { query: `tag:zuke "note:${exactly(noteType)}" "${exactly(first ?? "")}:${exactly(word)}"` });
+  return call<number[]>(c, "findNotes", { query: `tag:zuke ${ofNoteType(noteType)} "${exactly(first ?? "")}:${exactly(word)}"` });
 }
 
 /** What is due in every deck, asked of Anki itself. The Zuke add-on would look for changes from other devices first. */
@@ -216,14 +164,12 @@ async function fileOf(c: Connection, name: string, had: string | null): Promise<
   return found ? { bytes: Buffer.from(found, "base64"), version: null } : null;
 }
 
-const templatesOf = templatesKept(call);
-
 export const anki: Source = {
   intervalSeconds: 300,
   decks: shelf,
-  cards: ankiCards(call, templatesOf, inDeck, exactly),
-  study: { ...ankiStudy, file: fileOf, waiting: waitingIn, notes: ankiNotes(call, templatesOf, (noteType) => `"note:${exactly(noteType)}"`, amongDecksOf, NOTE_TYPE) },
-  voices: ankiVoices(call, inDeck),
+  cards: ankiCards,
+  study: { ...ankiStudy, file: fileOf, waiting: waitingIn, notes: ankiNotes },
+  voices: ankiVoices,
 
   async test(c) {
     const [names, noteTypes] = await Promise.all([call<string[]>(c, "deckNames"), call<string[]>(c, "modelNames")]);
@@ -304,8 +250,8 @@ export const anki: Source = {
     // A search for a deck finds the ones inside it too, which can have another language.
     const others = Object.keys(decks).filter((d) => !wanted.includes(d) && wanted.some((w) => isInside(d, w)));
     const query = `(${wanted.map(inDeck).join(" OR ")}) ${others.map((d) => `-${inDeck(d)}`).join(" ")} prop:ivl>=${REMEMBERED_DAYS}`;
-    const cards = [...new Set(await call<number[]>(c, "findNotes", { query }))].map(String);
-    return { cards, added: await readNotes(c, cards.filter((id) => !had.has(id))) };
+    const cards = await findNotes(c, query);
+    return { cards, added: (await notesOf(c, cards.filter((id) => !had.has(id)))).map(textOf) };
   },
 
   async undecided(c, known) {
@@ -353,14 +299,12 @@ export const anki: Source = {
   },
 
   async changeAudio(c, word, card, sound) {
-    type Note = { noteId?: number; fields: Record<string, { value: string; order: number }> };
     const change = async () => {
-      const [note] = await call<Note[]>(c, "notesInfo", { notes: [Number(card)] });
-      // A deleted one comes back empty.
-      if (!note?.noteId) return null;
-      const names = Object.keys(note.fields).sort((a, b) => note.fields[a]!.order - note.fields[b]!.order), mark = "\0";
+      const [note] = await notesOf(c, [card]);
+      if (!note) return null;
+      const fields = inOrder(note), names = fields.map((f) => f.name), mark = "\0";
       const filled = fillFields(names, word, mark), place = names.find((n) => filled?.[n]?.includes(mark)) ?? null;
-      return swapAudio(Object.fromEntries(names.map((n) => [n, note.fields[n]!.value])), word, sound !== null, place);
+      return swapAudio(Object.fromEntries(fields.map((f) => [f.name, f.value])), word, sound !== null, place);
     };
     if (!(await change())) return;
     const file = `zuke-${word.id}.mp3`;
@@ -368,19 +312,17 @@ export const anki: Source = {
     // Read again, so that nothing somebody wrote in the meantime is lost.
     const fields = await change();
     if (fields) await call(c, "updateNoteFields", { note: { id: Number(card), fields } });
-    if (!sound && !(await call<number[]>(c, "findNotes", { query: `"${file}"` })).length) await call(c, "deleteMediaFile", { filename: file });
+    if (!sound && !(await findNotes(c, `"${file}"`)).length) await call(c, "deleteMediaFile", { filename: file });
   },
 
   async addForm(c, word, card, form) {
-    type Note = { noteId?: number; modelName: string; fields: Record<string, { value: string; order: number }> };
-    const read = async () => { const [note] = await call<Note[]>(c, "notesInfo", { notes: [Number(card)] }); return note?.noteId ? note : null; };
-    const kind = (await read())?.modelName;
-    if (!kind) return;
-    const templates = await call<Templates>(c, "modelTemplates", { modelName: kind });
+    const [before] = await notesOf(c, [card]);
+    if (!before) return;
+    const templates = await templatesNow(c, before.modelName);
     // Read again, so that nothing somebody wrote in the meantime is lost.
-    const note = await read();
-    if (note?.modelName !== kind) return;
-    const fields = Object.entries(note.fields).sort((a, b) => a[1].order - b[1].order).map(([name, { value }]) => ({ name, value }));
+    const [note] = await notesOf(c, [card]);
+    if (note?.modelName !== before.modelName) return;
+    const fields = inOrder(note);
     if (fields.some((f) => hasForm(f.value))) return;
     // Two sentences of a word can share a card, which has the first one.
     const sentence = sentenceHtml(word), hasSentence = Object.values(fillFields(fields.map((f) => f.name), word) ?? {}).some((value) => sentence && value.includes(sentence));

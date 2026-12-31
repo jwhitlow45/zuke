@@ -5,7 +5,7 @@ import { commonsSearch, fitting, isNative, readCommons, searchFor } from "../lib
 import { evenOut, Unusable } from "../lib/evenOut";
 import { chooseOjad, ojadSound, readOjad } from "../lib/ojad";
 import { filesFor, type Wanted } from "../lib/recordings";
-import { placeFor } from "../lib/sources/ankiVoices";
+import { placeFor } from "../lib/sources/ankiTemplates";
 import { voicesOf } from "../lib/voiceCounts";
 import { ojadPageOf, ojadRow } from "./voiceFixtures.mts";
 
