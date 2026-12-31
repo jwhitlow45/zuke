@@ -6,13 +6,14 @@ import { isJapanese, toHiragana } from "@/lib/japanese";
 import { heights } from "@/lib/pitch";
 import { isLearnersMark, lookupKey } from "@/lib/spelling";
 import { syllables, TONE_LINES, type Tone } from "@/lib/tones";
+import { isFolded } from "./cardFolds";
 import { linesOf, SENTENCE, WORDS_MOST, wordsOf, wrap, type Line, type Word } from "./cardText";
 
 /** Draws how a word is said onto the answer of its card, wherever the deck has put the word. */
 
 const part = (name: string, ...inside: (string | Node)[]) => { const el = document.createElement("span"); el.className = name; el.append(...inside); return el; };
 
-const isShown = (line: Line) => { const el = line.pieces[0]!.node.parentElement!; return el.getClientRects().length > 0 && !el.closest("details:not([open])"); };
+const isShown = (line: Line) => { const el = line.pieces[0]!.node.parentElement!; return el.getClientRects().length > 0 && !isFolded(el); };
 
 /** The end of a line in the block it is in, with the line break that ends it. */
 function endOf({ block, pieces }: Line): ChildNode {

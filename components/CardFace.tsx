@@ -8,6 +8,7 @@ import { calm } from "./calm";
 import { applyCss, blend, readCard, rgb, type FileUrl } from "./cardHtml";
 import { drawAccent } from "./cardAccent";
 import { placeSounds } from "./cardButtons";
+import { isFolded, turnFold } from "./cardFolds";
 import { addKana, cover, coverKana, type LineReadings } from "./cardKana";
 import { markWords, showMatch } from "./cardText";
 import { closestOf } from "./Lookup";
@@ -30,6 +31,9 @@ hr { height: 0; border: 0; border-top: 1px solid var(--line-strong); margin: 1em
 a[href] { color: var(--accent); }
 rt { line-height: 1.1; }
 summary { cursor: pointer; -webkit-user-select: none; user-select: none; }
+/* Anki's own link and what it shows take a line each, wherever the card has them. */
+details[data-hint] { display: inline-block; max-width: 100%; vertical-align: top; }
+details[data-hint] > summary { color: var(--accent); }
 `;
 /** After the styles of the card, which are not meant for these. */
 const OWN = `
@@ -170,12 +174,15 @@ export function CardFace({ card, side, accent: said, readings, bared, size, file
   const tap = (e: TapEvent) => {
     const path = e.nativeEvent.composedPath().filter((t): t is HTMLElement => t instanceof HTMLElement);
     const inside = path.slice(0, path.indexOf(host.current!));
-    if (inside.some((t) => t.matches("a, button, summary, audio, video"))) return;
-    if (!bared && [...host.current!.shadowRoot!.querySelectorAll<HTMLElement>("[data-covered]")].some((el) => isNear(el, e.nativeEvent))) return onBare();
+    const pressed = inside.find((t) => t.matches("a, button, summary, audio, video")), fold = pressed?.parentElement;
+    if (pressed?.localName === "summary" && fold instanceof HTMLDetailsElement && !calm()) { e.preventDefault(); turnFold(fold); }
+    if (pressed) return;
+    const seen = (what: string) => [...host.current!.shadowRoot!.querySelectorAll<HTMLElement>(what)].filter((el) => !isFolded(el));
+    if (!bared && seen("[data-covered]").some((el) => isNear(el, e.nativeEvent))) return onBare();
     if (side === "front") return onTap();
     // Somebody marked a part of it to copy.
     if (getSelection()?.toString()) return;
-    const word = inside.find((t) => t.localName === "zuke-word") ?? closestOf(host.current!.shadowRoot!.querySelectorAll<HTMLElement>("zuke-word"), e);
+    const word = inside.find((t) => t.localName === "zuke-word") ?? closestOf(seen("zuke-word"), e);
     if (word) onWord(Number(word.dataset.line), Number(word.dataset.index));
     else onTap();
   };

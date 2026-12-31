@@ -1,5 +1,7 @@
 "use client";
 
+import { foldHints } from "./cardFolds";
+
 /**
  * Turns the HTML of a flashcard into something that is safe to show. Decks are
  * shared between strangers, and a card could bring a script along that acts as
@@ -48,6 +50,7 @@ export const cssFiles = (css: string, file: FileUrl) =>
 export function readCard(html: string, file: FileUrl): { content: DocumentFragment; css: string } {
   // A document made this way runs nothing and loads nothing.
   const read = new DOMParser().parseFromString(`<body>${html}`, "text/html");
+  foldHints(read);
   const styles: string[] = [];
   const copy = (from: Node, to: Node) => {
     for (const node of from.childNodes) {

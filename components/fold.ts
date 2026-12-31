@@ -23,7 +23,7 @@ const isSame = (a: number, b: number) => Math.abs(a - b) < 0.5;
 const isMoving = (el: Element) => el.getAnimations().some((a) => a.id === ID);
 /** A sheet that ends where the screen does only comes up further when it grows. */
 const endsBelow = ({ bottom }: DOMRect) => bottom > innerHeight - 1;
-const timingOf = (style: CSSStyleDeclaration) => ({ duration: parseFloat(style.getPropertyValue("--fold-time")), easing: style.getPropertyValue("--fold-easing").trim(), fill: "both" as const, id: ID });
+export const timingOf = (style: CSSStyleDeclaration) => ({ duration: parseFloat(style.getPropertyValue("--fold-time")), easing: style.getPropertyValue("--fold-easing").trim(), fill: "both" as const, id: ID });
 type Timing = ReturnType<typeof timingOf>;
 
 // Something else can move the same thing at the same time, such as another box that closes. Then it goes as far as both say.
