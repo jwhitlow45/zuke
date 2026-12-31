@@ -21,6 +21,8 @@ export function endAtLastPiece({ Events }: Pick<typeof Hls, "Events">, hls: Hls,
       over = true;
       return void hls.trigger(Events.BUFFER_EOS, { type: null });
     }
+    // Not even its start has anything. Whoever watches over the player gives up on it after a while.
+    if (!el.currentTime) return;
     // Somebody jumped past the end, and nothing says how far.
     el.currentTime = Math.max(0, el.currentTime - back);
     back *= 2;

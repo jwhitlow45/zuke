@@ -49,3 +49,9 @@ test("a jump past the end goes back until there is something, and starts small a
   loads(0);
   assert.equal(el.currentTime, 118);
 });
+
+test("nothing more is asked for once not even the start has anything", () => {
+  const { asked, over, el, loads } = player(400, 500, 3);
+  for (let i = 0; i < 3; i++) loads(0);
+  assert.deepEqual([over(), el.currentTime, asked], [false, 0, ["stop", "from 1", "stop", "from 0", "stop"]]);
+});
