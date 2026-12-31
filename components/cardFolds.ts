@@ -16,7 +16,7 @@ export function foldHints(read: Document): void {
 }
 
 /** Whether something is in a fold that is shut. It has a place on the page all the same. */
-export const isFolded = (el: Element) => el.closest("details:not([open])") !== null && !el.closest("summary");
+export const isFolded = (el: Element) => el.matches("details:not([open])") || el.closest("details:not([open]) > :not(summary)") !== null;
 
 /** Opens or shuts a fold. What is under it slides, moved by transforms for the same reason as in `fold.ts`. */
 export function turnFold(fold: HTMLDetailsElement): void {
