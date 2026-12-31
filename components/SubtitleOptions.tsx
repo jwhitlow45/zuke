@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import { languageName } from "@/lib/languages";
 import type { Choices } from "@/lib/media";
 import { CATALOG } from "@/lib/sources/catalog";
@@ -15,6 +15,7 @@ import { Timing } from "./Timing";
 import { Action, Actions, RemoveTool } from "./Tools";
 import { Notice } from "./ui";
 import { useAction } from "./useAction";
+import { useAsked } from "./useAsked";
 
 /** Fixing the timing of a transcript, or using another file. */
 export function SubtitleOptions({ connection, item, language, transcript, shift, matching, onShift, onMatch, onChange }: {
@@ -23,15 +24,10 @@ export function SubtitleOptions({ connection, item, language, transcript, shift,
   matching: boolean;
   onShift: (shift: number) => void; onMatch: (on: boolean) => void; onChange: (transcript: Transcript | null) => void;
 }) {
-  const [choices, setChoices] = useState<Choices | null>();
-  const [choicesError, setChoicesError] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const { busy, error, run } = useAction();
   const target = `c=${connection}&id=${item}&language=${language}`;
-
-  useEffect(() => {
-    api<{ choices: Choices | null }>(`subtitles?${target}`).then((r) => setChoices(r.choices), (err: Error) => { setChoices([]); setChoicesError(err.message); });
-  }, [target]);
+  const { answer, error: choicesError } = useAsked<{ choices: Choices | null }>(`subtitles?${target}`), choices = answer?.choices;
 
   const reset = () => void run(async () => onChange((await api<{ transcript: Transcript | null }>("transcript/reset", { body: { c: connection, id: item, language } })).transcript));
   const upload = (file: File) => void run(async () => onChange((await api<{ transcript: Transcript }>(`transcript/file?${target}&name=${encodeURIComponent(file.name)}`, { raw: file })).transcript));
