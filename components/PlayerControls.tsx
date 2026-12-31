@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { clock } from "@/lib/format";
+import type { Switch } from "./kept";
 import type { Controls } from "./Reader";
 import { PlaybackMenu } from "./Playback";
 import { SubtitlesMenu } from "./PlayerMenu";
@@ -32,13 +33,15 @@ function Time({ position, dragged, total }: { position: Ticking; dragged: number
   return <span className="player-time">{dragged === null ? at : clock(dragged)}<span style={{ opacity: 0.7 }}>{"\u00a0"}/{"\u00a0"}{clock(total)}</span></span>;
 }
 
-export function PlayerControls({ video, controls, playing, position, length, quality, onSeek }: {
+export function PlayerControls({ video, controls, playing, position, length, quality, autoplay, onSeek }: {
   video: RefObject<HTMLVideoElement | null>; controls: Controls; playing: boolean;
   /** Where it is, or will start, before it has loaded. */
   position: Ticking;
   /** From the server, until the video says. */
   length: number;
   quality: ChosenQuality;
+  /** Only in a playlist. */
+  autoplay?: Switch;
   /** Moves without starting or stopping it. */
   onSeek: (to: number) => void;
 }) {
@@ -161,7 +164,7 @@ export function PlayerControls({ video, controls, playing, position, length, qua
           <span style={{ flex: 1 }} />
           <SubtitlesMenu shown={visible} onOpen={onMenu} onChoose={poke} />
           <PlaybackMenu
-            rate={rate} quality={quality} shown={visible} onOpen={onMenu} onSpeed={(to) => { setSpeed(to); poke(); }}
+            rate={rate} quality={quality} autoplay={autoplay} shown={visible} onOpen={onMenu} onSpeed={(to) => { setSpeed(to); poke(); }}
             onAirPlay={airplay ? () => (video.current as AppleVideo | null)?.webkitShowPlaybackTargetPicker?.() : undefined}
             onPictureInPicture={pip ? () => { if (video.current) toggleSystemWindow(video.current); } : undefined}
           />

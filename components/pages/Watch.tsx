@@ -19,7 +19,7 @@ import { nextSpeed, usePlayerKeys } from "../playerKeys";
 import { useListening, useShown, useTurn, useWhere } from "../Stage";
 import { useShift } from "../Timing";
 import { useTicking } from "../ticking";
-import { Steps } from "../Tools";
+import { Steps, SwitchRow } from "../Tools";
 import { Notice } from "../ui";
 import { isPhone, stepsWith, useLockedSound, useNowPlaying, type Screen } from "../useLockedSound";
 import { subtitlesOn, useViewing } from "../useViewing";
@@ -245,7 +245,7 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
     // YouTube often refuses once and then answers.
     coming: () => findSound(videoId, language).catch(() => findSound(videoId, language)),
     setPlaying: (playing) => setHeard.current(playing), resume: () => start.current(),
-    next: () => inPlaylist?.nextSound() ?? null, ended: next && (() => inPlaylist!.onOver(item)),
+    next: () => inPlaylist?.nextSound() ?? null, ended: inPlaylist?.follows && (() => inPlaylist.onOver(item)),
     note: background ? note : undefined,
   });
   useEffect(() => (background && isPhone() ? noteLeaving(() => wanted.current) : undefined), [background]);
@@ -315,7 +315,7 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
   });
 
   const nearsEnd = useTicking(position, (now) => video.seconds > AHEAD && now > video.seconds - AHEAD);
-  const ending = playing && next !== undefined && nearsEnd;
+  const ending = playing && inPlaylist?.follows !== undefined && nearsEnd;
   useEffect(() => { if (ending) around.current?.onEnding(ready); }, [ending, next?.item, ready]);
   /** The one that started by itself, after another. */
   const byItself = useRef<string | null>(null);
@@ -439,7 +439,10 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
       missing={(openField) => (takesLyrics ? <MissingLyrics key={videoId} of={of} language={language} problem={transcriptError} onChange={changed} openField={openField} /> : transcriptError ?? `This video has no ${languageName(language)} transcript.`)}
       note={transcript?.automatic ? "Automatic" : !transcript?.origin ? undefined : timed ? "Lyrics" : "Lyrics without\u00a0times"} automatic={transcript?.automatic}
       words={textLanguage === "ja" ? `video=${videoId}` : undefined}
-      options={(takesLyrics || transcript?.origin) && <LyricsOptions key={videoId} of={of} language={language} transcript={transcript ?? null} onChange={changed} shift={shift} onShift={changeShift} matching={matching} onMatch={setMatching} hint={"Play the video, and tap a line's time as it\u00a0starts."} />}
+      options={(inPlaylist || takesLyrics || transcript?.origin) && <>
+        {inPlaylist && <SwitchRow label="Autoplay" on={inPlaylist.autoplay.on} onChange={inPlaylist.autoplay.turn} style={lines ? undefined : { paddingRight: "var(--close-room, 46px)" }} />}
+        {(takesLyrics || transcript?.origin) && <LyricsOptions key={videoId} of={of} language={language} transcript={transcript ?? null} onChange={changed} shift={shift} onShift={changeShift} matching={matching} onMatch={setMatching} hint={"Play the video, and tap a line's time as it\u00a0starts."} />}
+      </>}
       onOptionsClose={() => setMatching(false)} onReading={inPlaylist?.onReading} keep={{ item, title, by: channel, seconds: video.seconds, kept: video.kept }}
       language={textLanguage} position={position} playing={playing} controls={controls} cite={cite} heard={heard} corner={{ title, href }}
     />

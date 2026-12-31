@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { ListVideo } from "@/lib/blocks";
 import type { OpenPlaylist, Part } from "@/lib/playlists";
 import { api } from "./api";
+import { useKeptSwitch } from "./kept";
 import { isWanted } from "./Stage";
 
 /** What is in a playlist. `kept` is how it was when it was last seen, to show until its platforms have answered. */
@@ -34,6 +35,9 @@ let chosen: { item: string; at?: number; plays: boolean } | null = null;
 export const choose = (item: string, at?: number) => { chosen = { item, at, plays: isWanted() }; };
 export const choiceOf = (item: string) => (chosen?.item === item ? chosen : null);
 export const forgetChoice = () => { chosen = null; };
+
+/** Whether the next video starts by itself. For each device, like the other switches of a player. */
+export const useAutoplay = () => useKeptSwitch("zuke-autoplay", true);
 
 /** Few people sit through the credits. */
 export const WATCHED = 0.8;

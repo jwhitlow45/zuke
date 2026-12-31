@@ -109,7 +109,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     of: name, listens: listening.on, place: () => place(), lost: () => brokeOff.current(),
     source: (from) => (loaded.current ? soundOfStream(connection, stream.current, from) : null),
     setPlaying: (now) => setHeard.current(now), resume: () => start.current(),
-    next: () => inPlaylist?.nextSound() ?? null, ended: inPlaylist?.next && (() => inPlaylist.onOver(name)),
+    next: () => inPlaylist?.nextSound() ?? null, ended: inPlaylist?.follows && (() => inPlaylist.onOver(name)),
   });
   const [recover] = useState(() => recovery());
   const controls = useMemo(() => {
@@ -184,7 +184,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     carryOn.current = !sound.element();
   }, [sound, name]);
   const nearsEnd = useTicking(position, (now) => length() > AHEAD && now > length() - AHEAD);
-  const ending = playing && inPlaylist?.next !== undefined && nearsEnd;
+  const ending = playing && inPlaylist?.follows !== undefined && nearsEnd;
   useEffect(() => { if (ending) around.current?.onEnding(isPhone()); }, [ending, inPlaylist?.next?.item]);
 
   // iOS writes its own subtitles from the sound when a video's language differs from the phone's, and a stream
@@ -374,7 +374,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
         <PlayerControls
           video={video} controls={controls} playing={playing} position={position} length={item.seconds ?? 0}
           quality={{ ...chosenQuality, pick: (to) => { if (to !== quality) startOver(); chosenQuality.pick(to); } }}
-          onSeek={controls.go}
+          autoplay={inPlaylist?.autoplay} onSeek={controls.go}
         />
       }
       listening={listening.on && <ListenPlayer item={name} sound={sound} controls={controls} playing={playing} position={position} length={length} onSeek={controls.go} />}

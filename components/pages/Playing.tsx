@@ -7,10 +7,11 @@ import { addressOf, partsOf } from "@/lib/items";
 import type { Viewing } from "@/lib/media";
 import type { Playable } from "@/lib/player";
 import { api, type ApiError } from "../api";
+import type { Switch } from "../kept";
 import { say } from "../say";
 import { carryFull, leaveRooted } from "../Screen";
 import { Turn, useListening, useWhere } from "../Stage";
-import { choiceOf, forgetChoice, usePlaylist, videosOf } from "../usePlaylist";
+import { choiceOf, forgetChoice, useAutoplay, usePlaylist, videosOf } from "../usePlaylist";
 import type { Place } from "../Tools";
 import type { NextSound } from "../useLockedSound";
 import { newSession } from "../useViewing";
@@ -28,6 +29,9 @@ export type InPlaylist = {
   href: string; back: string;
   previous: ListVideo | undefined;
   next: ListVideo | undefined;
+  /** The one that starts by itself once this is over. None with that turned off, when the next one waits for somebody to ask for it. */
+  follows: ListVideo | undefined;
+  autoplay: Switch;
   /** Which one of how many this is. Missing while the playlist loads, and once this one was taken out of it. */
   place: Place | undefined;
   /** The playlist went on to this one. One that somebody picks or goes back to goes on where it was left. */
@@ -190,7 +194,10 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
       if (rest) go(rest, how, { failed: count });
     });
   };
-  useEffect(() => { if (over === now.item && next && !reading) go(next, "itself"); }, [over, now.item, next?.item, reading]);
+  const autoplay = useAutoplay(), follows = autoplay.on ? next : undefined;
+  useEffect(() => { if (over === now.item && follows && !reading) go(follows, "itself"); }, [over, now.item, follows?.item, reading]);
+  // A server would go on converting what nobody is going to.
+  useEffect(() => { if (autoplay.on) return; dropStream(ahead.current); ahead.current = null; }, [autoplay.on]);
 
   const prepare = (locks: boolean) => {
     if (!next) return;
@@ -213,7 +220,7 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
     const it = ahead.current;
     // The page goes along with it, and takes away the word that somebody who only listens has open.
     if (reading && document.visibilityState === "visible") return null;
-    if (!next || !it?.sound || it.item !== next.item || !known.current.has(next.item)) return null;
+    if (!follows || !next || !it?.sound || it.item !== next.item || !known.current.has(next.item)) return null;
     ahead.current = null;
     return withSound(next, it.sound);
   };
@@ -266,8 +273,8 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
   const youtube = useRef<Playable | null>(null);
   if ("video" in now) youtube.current = now.video;
   const inPlaylist: InPlaylist = {
-    href, back: `/watch?list=${list}`, previous, next, place: number ? { number, of: each.length } : undefined, fromStart: onward === now.item, starts, handed, nextSound, soundTo,
-    onPrevious: () => { if (previous) go(previous, "back"); }, onNext: () => { if (next) go(next, "onward"); }, onOver: setOver, onEnding: prepare, onReading: setReading,
+    href, back: `/watch?list=${list}`, previous, next, follows, autoplay, place: number ? { number, of: each.length } : undefined, fromStart: onward === now.item, starts, handed, nextSound, soundTo,
+    onPrevious: () => { if (previous) go(previous, "back"); }, onNext: () => { if (next) go(next, "onward"); }, onOver: (item) => setOver(follows ? item : null), onEnding: prepare, onReading: setReading,
   };
   const from = now.item === opened.item ? startAt : 0;
   return (
