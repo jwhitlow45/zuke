@@ -1,9 +1,8 @@
-import { canBeWord, ENOUGH, KANA_ONLY, plainWords, wordField, WORDS_IN_FIELD, type WordFields } from "./cardText";
+import type { WordFields } from "./cardText";
+import { japaneseCards, narrow, readingShown } from "./cardWords";
 import { open } from "./connections";
 import { query, transaction } from "./db";
 import { dictionaryReady, lookupAt } from "./dictionary";
-import { toHiragana } from "./japanese";
-import { entriesOf } from "./jmdict";
 import { SOURCES, typesWith } from "./sources";
 import type { Connection, LearnedCard } from "./sources/types";
 
@@ -13,29 +12,18 @@ const LANGUAGES = ["ja"];
 
 /** The dictionary's number for the word of each card, or null for one it does not have. `known` has the fields found earlier, and gets the new ones. */
 export async function wordsOnCards(cards: LearnedCard[], known: WordFields = {}): Promise<Map<string, number | null>> {
-  const written = cards.map((c) => ({ ...c, all: c.fields.map((f) => plainWords(f).filter(canBeWord).slice(0, WORDS_IN_FIELD)) }));
-  const entries = await entriesOf([...new Set(written.flatMap((c) => c.all.flat()))]);
-  // The first the dictionary has, since it does not list polite forms.
-  const plain = written.map(({ card, kind, all }) => ({ card, kind, all, fields: all.map((words) => words.find((w) => entries.has(w)) ?? "") }));
   const found = new Map<string, number | null>(cards.map((c) => [c.card, null]));
-  for (const [kind, alike] of Map.groupBy(plain, (c) => c.kind)) {
-    const field = known[kind] ?? wordField(alike.map((c) => c.fields), (w) => entries.has(w));
-    if (alike.length >= ENOUGH) known[kind] = field;
-    for (const { card, fields, all } of alike) {
-      const word = fields[field] ?? "", possible = entries.get(word) ?? [];
-      const said = new Set(all.flat().filter((w) => w !== word && KANA_ONLY.test(w)).map(toHiragana));
-      // 生 is several words, and the kana elsewhere on the card tells which.
-      const read = possible.filter((e) => e.data.kana.some((k) => said.has(toHiragana(k))));
-      const left = read.length ? read : possible;
-      const chosen = left.length > 1 ? (await lookupAt(word, "", "ja")).results.find((r) => left.some((e) => e.id === r.id))?.id : undefined;
-      found.set(card, chosen ?? (left.find((e) => e.common) ?? left[0])?.id ?? null);
-    }
+  for (const on of await japaneseCards(cards, known)) {
+    // 生 is several words, and the kana elsewhere on the card tells which.
+    const left = narrow([...on.rootOf.keys()], (e) => readingShown(on, e) !== undefined);
+    const chosen = left.length > 1 ? (await lookupAt(on.from, "", "ja")).results.find((r) => left.some((e) => e.id === r.id))?.id : undefined;
+    found.set(on.card.card, chosen ?? (left.find((e) => e.common) ?? left[0]!).id);
   }
   return found;
 }
 
 /** Goes up when the words of cards would come out differently, so that all of them are read again. */
-const RULES = 3;
+const RULES = 4;
 
 /** Reads the cards of one connection again. Those already read are only checked for being remembered still. */
 export async function readLearned(connection: Connection): Promise<void> {

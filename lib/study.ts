@@ -120,11 +120,10 @@ export async function studyAccents(user: Learner, id: string, language: string, 
   const { connection, study } = await openStudy(user.id, id), cards = [...new Set([...all, ...made])].filter((card) => /^\d{1,15}$/.test(card)).slice(0, MOST_AT_ONCE);
   if (!study.notes || !cards.length || !accentKind(language) || !(await dictionaryReady(language))) return {};
   const notes = [...(await inWords(study.notes.read(connection, cards)))].filter(([card, note]) => !note.pitched && (note.made || all.includes(card)));
-  const learned = (language === "ja" ? connection.state.wordFields ?? {} : {}) as WordFields, known: WordFields = {}, alike: LearnedCard[] = [];
+  const learned = (connection.state.wordFields ?? {}) as WordFields, known: WordFields = {}, alike: LearnedCard[] = [];
   const nameOf = (kind: string) => JSON.stringify([connection.id, language, kind]);
   for (const kind of new Set(notes.map(([, note]) => note.kind))) {
-    // The worker looks for dictionary forms only, and finds none on cards with verbs in their polite form.
-    const field = wordFields.get(nameOf(kind)) ?? (learned[kind]! >= 0 ? learned[kind] : undefined);
+    const field = wordFields.get(nameOf(kind)) ?? learned[`${language}/${kind}`];
     if (field !== undefined) known[`${language}/${kind}`] = field;
     else alike.push(...(await inWords(study.notes.alike(connection, kind, language, user.languages[0]?.language === language))));
   }

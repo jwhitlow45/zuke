@@ -103,30 +103,55 @@ export const means = (e: { data: Pick<DictionaryData, "senses"> }, card: string)
 }));
 
 /** Keeps the entries that pass, unless none does. */
-const narrow = (entries: JapaneseEntry[], passes: (e: JapaneseEntry) => boolean) => { const left = entries.filter(passes); return left.length ? left : entries; };
+export const narrow = (entries: JapaneseEntry[], passes: (e: JapaneseEntry) => boolean) => { const left = entries.filter(passes); return left.length ? left : entries; };
 
-function sayJapanese(card: LearnedCard, texts: string[], entries: Map<string, JapaneseEntry[]>, all: string[]): Say[] {
-  const isWord = (text: string) => roots(text).some((r) => entries.get(r.term)?.some((e) => allows(e, text, r)));
-  const words = texts.filter(isWord);
-  // The dictionary form where the card has it, and otherwise whatever its polite form can come from.
-  const from = words.find((w) => !roots(w).some((r) => r.polite && entries.get(r.term)?.some((e) => allows(e, w, r)))) ?? words[0];
-  if (!from) return [];
-  const direct = entries.has(from) ? [{ term: from, polite: false, suru: false }] : roots(from).filter((r) => entries.has(r.term));
-  const kana = new Set([...all.filter((t) => KANA_ONLY.test(t)), ...card.fields.flatMap(readingsShown)].map(toHiragana));
-  const polite = [...new Set([...all, ...kana])].filter((t) => t.endsWith("ます"));
-  const about = inWords(card.fields.join(" "));
+/** What each field of a flashcard says, as far as it can be a word. */
+type Written = { card: LearnedCard; fields: string[][] };
+const writtenOn = (cards: LearnedCard[], canBe: (text: string) => boolean): Written[] =>
+  cards.map((card) => ({ card, fields: card.fields.map((f) => plainWords(f).filter(canBe).slice(0, WORDS_IN_FIELD)) }));
+const everyText = (written: Written[]) => [...new Set(written.flatMap((w) => w.fields.flat()))];
 
-  const can = direct.flatMap((root) => entries.get(root.term)!.filter((e) => allows(e, from, root)).map((entry) => ({ entry, root })));
-  if (!can.length) return [];
-  /** How an entry is read by what the card says, or undefined when it says nothing about it. */
-  const shown = ({ entry, root }: (typeof can)[number]) => readingsOf(entry, root.term).find((r) => {
+/** The words in the field that has them, which is the same for all cards of a kind. `known` has the fields found earlier, and gets the new ones. */
+function inWordField(written: Written[], language: string, isWord: (text: string) => boolean, known: WordFields): (Written & { words: string[] })[] {
+  return [...Map.groupBy(written, (w) => `${language}/${w.card.kind}`)].flatMap(([kind, alike]) => {
+    const field = known[kind] ?? wordField(alike.map((w) => w.fields.map((texts) => texts.find(isWord) ?? "")), isWord);
+    if (alike.length >= ENOUGH) known[kind] = field;
+    return alike.map((w) => ({ ...w, words: (w.fields[field] ?? []).filter(isWord) }));
+  });
+}
+
+/** What a card says about its word: the text it is found by, what that can be, and the kana on the card. */
+export type JapaneseCard = { card: LearnedCard; all: string[]; from: string; rootOf: Map<JapaneseEntry, Root>; kana: Set<string> };
+
+/** Cards with a word that the dictionary has, also where they show only its polite form. */
+export async function japaneseCards(cards: LearnedCard[], known: WordFields = {}): Promise<JapaneseCard[]> {
+  const written = writtenOn(cards, canBeWord), entries = await entriesOf([...new Set(everyText(written).flatMap((t) => roots(t).map((r) => r.term)))]);
+  const can = (text: string) => roots(text).flatMap((root) => (entries.get(root.term) ?? []).filter((e) => allows(e, text, root)).map((entry) => ({ entry, root })));
+  return inWordField(written, "ja", (text) => can(text).length > 0, known).flatMap(({ card, fields, words }) => {
+    // The dictionary form where the card has it, and otherwise whatever its polite form can come from.
+    const from = words.find((w) => !can(w).some((c) => c.root.polite)) ?? words[0];
+    if (!from) return [];
+    const all = fields.flat(), kana = new Set([...all.filter((t) => KANA_ONLY.test(t)), ...card.fields.flatMap(readingsShown)].map(toHiragana));
+    return { card, all, from, rootOf: new Map(can(from).filter((c) => !entries.has(from) || c.root.term === from).map((c) => [c.entry, c.root])), kana };
+  });
+}
+
+/** How an entry is read by what the card says, or undefined when it says nothing about it. */
+export function readingShown({ rootOf, kana }: JapaneseCard, entry: JapaneseEntry): string | undefined {
+  const root = rootOf.get(entry)!;
+  return readingsOf(entry, root.term).find((r) => {
     const whole = toHiragana(root.suru ? `${r}する` : r);
     return kana.has(whole) || kana.has(toHiragana(r)) || [...kana].some((k) => k.endsWith("ます") && roots(k).some((o) => o.polite && allows(entry, k, o) && toHiragana(o.term) === toHiragana(r)));
   });
-  const rootOf = new Map(can.map((c) => [c.entry, c.root]));
+}
+
+function sayJapanese(on: JapaneseCard): Say[] {
+  const { card, all, rootOf, kana } = on;
+  const polite = [...new Set([...all, ...kana])].filter((t) => t.endsWith("ます"));
+  const about = inWords(card.fields.join(" "));
   let left = [...rootOf.keys()];
   const spelled = [...rootOf.values()].some((r) => HAN.test(r.term));
-  const isShown = (e: JapaneseEntry) => shown({ entry: e, root: rootOf.get(e)! }) !== undefined;
+  const isShown = (e: JapaneseEntry) => readingShown(on, e) !== undefined;
   // A field with a reading that the dictionary does not know for this word: one of the two is mistaken.
   if (spelled && !left.some(isShown) && card.fields.map((f) => plainWords(f)).some((f) => f.length === 1 && f[0]!.length > 1 && KANA_ONLY.test(f[0]!))) return [];
   if (spelled) left = narrow(left, isShown);
@@ -137,7 +162,7 @@ function sayJapanese(card: LearnedCard, texts: string[], entries: Map<string, Ja
   if (!settled()) return [];
 
   const entry = left.find((e) => e.common) ?? left[0]!, root = rootOf.get(entry)!;
-  const known = shown({ entry, root }), ways = readingsOf(entry, root.term), read = known ?? ways[0];
+  const known = readingShown(on, entry), ways = readingsOf(entry, root.term), read = known ?? ways[0];
   if (!read || (!known && EITHER_WAY.has(root.term))) return [];
   const end = root.suru ? "する" : "";
   const say = { word: root.term + end, reading: read + end, entry: entry.id };
@@ -220,25 +245,17 @@ function sayOther(card: LearnedCard, text: string, language: string, like: Map<s
 
 // ------------------------------------------------------------------- cards
 
-/** What to say for each card. None for one whose word is not found, or could be read in more than one way. `known` has the fields found earlier, and gets the new ones. */
+/** What to say for each card. None for one whose word is not found, or could be read in more than one way. */
 export async function saysOnCards(cards: LearnedCard[], language: string, known: WordFields = {}): Promise<Map<string, Say[]>> {
-  const japanese = language === "ja";
-  const written = cards.map((card) => ({ card, all: card.fields.map((f) => plainWords(f).filter(japanese ? canBeWord : canBeOther).slice(0, WORDS_IN_FIELD)) }));
-  const texts = [...new Set(written.flatMap((c) => c.all.flat()))];
-  const entries = japanese ? await entriesOf([...new Set(texts.flatMap((t) => roots(t).map((r) => r.term)))]) : new Map<string, JapaneseEntry[]>();
-  const like = japanese ? new Map<string, OtherWord[]>() : Map.groupBy(await wordsLike([...new Set(texts.flatMap((t) => spellings(t, language).map((s) => lookupKey(s, language))))], language), (w) => w.key);
-  const isWord = japanese
-    ? (text: string) => roots(text).some((r) => entries.get(r.term)?.some((e) => allows(e, text, r)))
-    : (text: string) => spellings(text, language).some((s) => like.has(lookupKey(s, language)));
-  const found = new Map<string, Say[]>();
-  for (const [kind, alike] of Map.groupBy(written, (c) => `${language}/${c.card.kind}`)) {
-    const field = known[kind] ?? wordField(alike.map((c) => c.all.map((words) => words.find(isWord) ?? "")), isWord);
-    if (alike.length >= ENOUGH) known[kind] = field;
-    for (const { card, all } of alike) {
-      const words = all[field] ?? [], word = words.find(isWord);
-      found.set(card.card, !word ? [] : japanese ? sayJapanese(card, words, entries, all.flat()) : sayOther(card, word, language, like));
-    }
+  const found = new Map<string, Say[]>(cards.map((c) => [c.card, []]));
+  if (language === "ja") {
+    for (const on of await japaneseCards(cards, known)) found.set(on.card.card, sayJapanese(on));
+    return found;
   }
+  const written = writtenOn(cards, canBeOther);
+  const like = Map.groupBy(await wordsLike([...new Set(everyText(written).flatMap((t) => spellings(t, language).map((s) => lookupKey(s, language))))], language), (w) => w.key);
+  const isWord = (text: string) => spellings(text, language).some((s) => like.has(lookupKey(s, language)));
+  for (const { card, words: [word] } of inWordField(written, language, isWord, known)) if (word) found.set(card.card, sayOther(card, word, language, like));
   return found;
 }
 

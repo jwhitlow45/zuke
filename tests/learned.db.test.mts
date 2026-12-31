@@ -43,8 +43,12 @@ test("the word on a card is found whichever field it is in", { skip }, async () 
     { card: "k2", kind: "Kana", fields: ["あ", "a"] },
     { card: "p", kind: "Verbs", fields: ["<div>食べます&nbsp; /&nbsp;食べる</div><div>たべます / たべる</div>", "tabemasu / taberu<br>to eat"] },
     { card: "k3", kind: "Kana", fields: ["ちょ", "cho"] },
+    { card: "m1", kind: "Polite", fields: ["食べます", "たべます", "to eat"] },
+    { card: "m2", kind: "Polite", fields: ["勉強します", "べんきょうします", "to study"] },
+    { card: "s", kind: "Suru", fields: ["勉強する", "to study"] },
+    { card: "f", kind: "Furigana", fields: ["生[せい]", "life"] },
   ]);
-  assert.deepEqual(Object.fromEntries(cards), { a: 1, b: 3, c: 4, d: null, e: 2, k1: null, k2: null, p: 1, k3: null });
+  assert.deepEqual(Object.fromEntries(cards), { a: 1, b: 3, c: 4, d: null, e: 2, k1: null, k2: null, p: 1, k3: null, m1: 1, m2: 7, s: 7, f: 4 });
 });
 
 test("a field found once is kept for later cards", { skip }, async () => {
@@ -52,7 +56,7 @@ test("a field found once is kept for later cards", { skip }, async () => {
   const fields = {};
   assert.deepEqual([...new Set((await wordsOnCards(kanji(0, 30), fields)).values())], [null]);
   assert.deepEqual([...(await wordsOnCards(kanji(90, 1), fields)).values()], [null]);
-  assert.deepEqual(fields, { Kanji: -1 });
+  assert.deepEqual(fields, { "ja/Kanji": -1 });
 });
 
 test("words of a video are known from cards and from what somebody says", { skip }, async () => {
