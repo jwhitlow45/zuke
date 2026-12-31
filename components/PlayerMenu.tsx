@@ -37,13 +37,17 @@ export function PlayerPopup({ name, keys, says, role, shown = true, className, s
     if (byKeys()) focusOn(root.current?.querySelector<HTMLElement>('[aria-checked="true"], [aria-current="true"], :checked') ?? null);
     const outside = (e: Event) => !root.current?.contains(e.target as Node);
     let pressed = false;
-    // The press that closes it does not also start or stop the video.
-    const press = (e: PointerEvent) => { pressed = outside(e); if (pressed) turn(false); };
+    // The press that closes it does not also start or stop the video. One on another button closes it with its click:
+    // on an iPhone that click never came when the menu was already gone.
+    const press = (e: PointerEvent) => { pressed = outside(e) && !(e.target as Element).closest("button, a"); if (pressed) turn(false); };
+    const click = (e: MouseEvent) => { if (outside(e)) turn(false); };
     const key = (e: globalThis.KeyboardEvent) => { if (e.key !== "Escape") return; e.preventDefault(); e.stopPropagation(); back(); };
     window.addEventListener("pointerdown", press, true);
+    window.addEventListener("click", click, true);
     window.addEventListener("keydown", key, true);
     return () => {
       window.removeEventListener("pointerdown", press, true);
+      window.removeEventListener("click", click, true);
       window.removeEventListener("keydown", key, true);
       if (!pressed) return;
       const swallow = (e: MouseEvent) => { if ((e.target as Element).closest(".player-surface")) e.stopPropagation(); };
