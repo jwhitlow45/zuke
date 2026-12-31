@@ -143,38 +143,33 @@ async function handle(work: () => Promise<Response>): Promise<Response> {
 
 // ------------------------------------------------------------ before sign in
 
-async function publicPost(path: string, req: NextRequest): Promise<Response | null> {
-  const client = await clientInfo();
-  switch (path) {
-    case "login": {
-      const body = await readBody(req);
-      const { token, needsCode } = await auth.signIn(String(body.username ?? ""), String(body.password ?? ""), client);
-      await setSessionCookie(token);
-      return json({ needsCode });
-    }
-    case "login/code": {
-      const body = await readBody(req);
-      const pending = await sessionToken();
-      if (!pending) throw new InvalidInput("That took too long. Sign in again.");
-      await setSessionCookie(await auth.submitCode(pending, String(body.code ?? "").slice(0, 40), client.userAgent));
-      return ok();
-    }
-    case "signup": {
-      const origin = req.headers.get("origin")!;
-      if (!isOwnAddress(origin) && !(await auth.hasUsers())) throw new InvalidInput(`The first account can only be created at an address Zuke knows. Set APP_URL in .env to ${new URL(origin).origin}, run docker compose up -d, and try again.`);
-      const id = await auth.createAccount(await readBody(req));
-      await setSessionCookie(await auth.startVerifiedSession(id, client.userAgent));
-      return ok();
-    }
-    case "reset-password": {
-      const body = await readBody(req);
-      await auth.resetPassword(String(body.token ?? ""), String(body.password ?? ""));
-      return ok();
-    }
-    default:
-      return null;
-  }
-}
+const PUBLIC_POSTS: Record<string, (req: NextRequest) => Promise<Response>> = {
+  async login(req) {
+    const body = await readBody(req);
+    const { token, needsCode } = await auth.signIn(String(body.username ?? ""), String(body.password ?? ""), await clientInfo());
+    await setSessionCookie(token);
+    return json({ needsCode });
+  },
+  async "login/code"(req) {
+    const body = await readBody(req);
+    const pending = await sessionToken();
+    if (!pending) throw new InvalidInput("That took too long. Sign in again.");
+    await setSessionCookie(await auth.submitCode(pending, String(body.code ?? "").slice(0, 40), (await clientInfo()).userAgent));
+    return ok();
+  },
+  async signup(req) {
+    const origin = req.headers.get("origin")!;
+    if (!isOwnAddress(origin) && !(await auth.hasUsers())) throw new InvalidInput(`The first account can only be created at an address Zuke knows. Set APP_URL in .env to ${new URL(origin).origin}, run docker compose up -d, and try again.`);
+    const id = await auth.createAccount(await readBody(req));
+    await setSessionCookie(await auth.startVerifiedSession(id, (await clientInfo()).userAgent));
+    return ok();
+  },
+  async "reset-password"(req) {
+    const body = await readBody(req);
+    await auth.resetPassword(String(body.token ?? ""), String(body.password ?? ""));
+    return ok();
+  },
+};
 
 // ----------------------------------------------------------------- signed in
 
@@ -541,7 +536,6 @@ async function ssoStep(step: "login" | "callback", req: NextRequest): Promise<Re
 
 // -------------------------------------------------------------------- routes
 
-/** Until a required second factor is set up, an account can do nothing else. */
 const bearer = (req: NextRequest) => /^Bearer (zuke_\S+)$/.exec(req.headers.get("authorization") ?? "")?.[1];
 
 /** What the key of the browser extension is for besides reporting: it looks words up, saves them, and takes one back. Every other key only logs, as a phone shortcut is told. */
@@ -553,7 +547,17 @@ async function userByKey(req: NextRequest, [area]: string[]): Promise<auth.User 
   return key ? auth.userForApiToken(key, EXTENSION_TOKEN) : null;
 }
 
-const mayProceed = (user: auth.User, area: string | undefined) => !auth.needsMfaSetup(user) || area === "mfa" || area === "logout";
+const fromElsewhere = () => fail("This request came from another site.", 403);
+
+/** Who is asking, or the answer for somebody who may not. `writes` is for what changes something, which no other site may start. */
+async function signedIn(req: NextRequest, route: string[], { writes }: { writes: boolean }): Promise<auth.User | Response> {
+  const byKey = await userByKey(req, route);
+  if (writes && !byKey && !sameOrigin(req)) return fromElsewhere();
+  const user = byKey ?? (await currentUser());
+  if (!user) return fail("Sign in first.", 401);
+  // Until a required second factor is set up, an account can do nothing else.
+  return auth.needsMfaSetup(user) && route[0] !== "mfa" && route[0] !== "logout" ? fail("Set up two-factor codes first.", 403) : user;
+}
 
 export async function POST(req: NextRequest, { params }: Context) {
   return handle(async () => {
@@ -575,14 +579,10 @@ export async function POST(req: NextRequest, { params }: Context) {
       }
     }
 
-    const byKey = await userByKey(req, route);
-    if (!byKey && !sameOrigin(req)) return fail("This request came from another site.", 403);
-    const open = byKey ? null : await publicPost(route.join("/"), req);
-    if (open) return open;
-    const user = byKey ?? (await currentUser());
-    if (!user) return fail("Sign in first.", 401);
-    if (!mayProceed(user, route[0])) return fail("Set up two-factor codes first.", 403);
-    return privatePost(route, req, user);
+    const path = route.join("/");
+    if (Object.hasOwn(PUBLIC_POSTS, path)) return sameOrigin(req) ? PUBLIC_POSTS[path]!(req) : fromElsewhere();
+    const user = await signedIn(req, route, { writes: true });
+    return user instanceof Response ? user : privatePost(route, req, user);
   });
 }
 
@@ -617,9 +617,8 @@ export async function GET(req: NextRequest, { params }: Context) {
     }
     // Nobody is signed in yet on the way to the provider, nor on the way back.
     if (route[0] === "sso" && (route.join("/") === "sso/login" || route.join("/") === "sso/callback")) return ssoStep(route[1] as "login" | "callback", req);
-    const user = (await userByKey(req, route)) ?? (await currentUser());
-    if (!user) return fail("Sign in first.", 401);
-    if (!mayProceed(user, route[0])) return fail("Set up two-factor codes first.", 403);
+    const user = await signedIn(req, route, { writes: false });
+    if (user instanceof Response) return user;
     const search = req.nextUrl.searchParams;
     switch (route[0]) {
       case "anki":
@@ -771,12 +770,8 @@ export async function GET(req: NextRequest, { params }: Context) {
 async function change(req: NextRequest, { params }: Context, work: (route: string[], user: auth.User) => Promise<Response>) {
   return handle(async () => {
     const route = (await params).route ?? [];
-    const byKey = await userByKey(req, route);
-    if (!byKey && !sameOrigin(req)) return fail("This request came from another site.", 403);
-    const user = byKey ?? (await currentUser());
-    if (!user) return fail("Sign in first.", 401);
-    if (!mayProceed(user, route[0])) return fail("Set up two-factor codes first.", 403);
-    return work(route, user);
+    const user = await signedIn(req, route, { writes: true });
+    return user instanceof Response ? user : work(route, user);
   });
 }
 
