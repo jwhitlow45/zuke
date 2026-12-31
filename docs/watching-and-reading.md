@@ -44,11 +44,15 @@ Zuke fits the timing of the subtitles to your copy by comparing them with any ot
 
 Plex can show these subtitles too. Under Sources, **Change** on Plex, then **Test connection**, has the switch "Add subtitles to Plex", which is off at first. Zuke then adds what it found, or what you added, to the video in Plex under the name Zuke, usually within a minute, and replaces it when the timing changes. Plex keeps these subtitles in its own database, so the folder of the video stays as it is. Turned off, Zuke removes them again.
 
+On a phone, the buttons for the transcript and for a YouTube video are in one row under the lines. A video from Plex, Jellyfin, or Emby has its own on the picture: subtitles and settings at the top, a wider picture and full screen at the bottom. On a computer they are all at the bottom.
+
+The timeline of such a video is the lower edge of its picture. It has a gap wherever a chapter begins, and the name of the current one is beside the time. Tap the name to see all of them and to go to one. Chapters come from the file. For a file without any, the intro and credits that Plex or Emby found divide the video instead. The chapters of a YouTube video are in YouTube's own player.
+
 The subtitles button puts the current line on the video, in one of five sizes. Under a YouTube video it has its own strip, because YouTube allows nothing over its picture. In full screen the buttons are under the video too, and go away after three seconds. Zuke remembers the choice for full screen and for the page separately, on each device.
 
 The button with two letters holds the options: text size, furigana over the kanji, highlighted words, lines that stay blurred until you tap them, whether the video pauses while a word is open, and what happens after each line. There the video can go on, pause, or repeat the line until you tap the arrow beside it. A name that is read in more than one way, such as 翔, has no furigana. Tapping it lists the readings, the most common first.
 
-On a computer, three buttons under the video choose how its lines are shown:
+On a computer, three buttons above the video choose how its lines are shown:
 
 - **Transcript beside the video.** Drag the bar between them to give one of them more room. A double click puts it back.
 - **Transcript below the video**, as wide as the picture. Here the bar moves up and down, and the transcript can be as low as two lines. Its options and lists open without moving the video or the transcript: in the empty edge of a wide window, over the right side of a video from Plex, Jellyfin, or Emby, and under a video from YouTube, which allows nothing on top of its picture.
@@ -62,9 +66,9 @@ Saved words opens from the number of words at the top of the Library page and of
 
 ## Video quality
 
-Videos from Plex, Jellyfin, and Emby play in the quality of their file, called Source. The HD button on the picture offers 1080p, 720p, 480p, and 360p, where the file is larger and takes more data than that, and says how much each takes in an hour. Your server converts the video for it, and it goes on at the same second. Emby sends 480p a little smaller, as 405p.
+Videos from Plex, Jellyfin, and Emby play in the quality of their file, called Source. The settings button on the picture, a gear, has the speed and the quality. It offers 1080p, 720p, 480p, and 360p, where the file is larger and takes more data than that, and says how much each takes in an hour. Your server converts the video for it, and it goes on at the same second. Emby sends 480p a little smaller, as 405p.
 
-The choice is for that video, and still there when you come back to it. **Use for all videos** makes it the usual quality on that device, and so does **Settings > Video quality**. A file that takes less data than the usual quality plays as it is.
+The choice is for that video. It is still there when you come back to it within an hour, and after that the video plays in the usual quality again. **Use for all videos** makes it the usual quality on that device, and so does **Settings > Video quality**. A file that takes less data than the usual quality plays as it is.
 
 On a phone, and in Safari on a computer, your server converts Source too, at the size of the file, because only converted videos can be cut exactly where the player asks.
 
@@ -104,6 +108,8 @@ A series, or a playlist from YouTube, Plex, Jellyfin, or Emby, goes in as a whol
 
 When a video ends, the next one starts, also from one site to another, in full screen, and while it plays in the corner of another page. It starts at its beginning. One you pick from the playlist, or go back to with the arrow, goes on where you left it. A video that is in the playlist twice plays once. Videos that cannot be played, because their owner does not let them play on other sites or because your server does not answer, are skipped. The page of the playlist shows what you have watched, which is when at least 80% of a video is in your log, and which one is next.
 
+With **Autoplay** turned off, the playlist stops after each video. The switch is at the top of the picture on a phone and behind the settings button on a computer. For a YouTube video it is in the options of the transcript. Each device remembers its own.
+
 To open a playlist from YouTube without saving it, paste its link on the Library page. It has to be public or unlisted. YouTube shows Watch later and liked videos to nobody but you, and makes up its mixes anew for each viewer. Zuke opens the first 1,000 videos of a playlist. A saved one opens even while YouTube does not answer, as it was when Zuke last looked at it.
 
 ## Lyrics
@@ -130,9 +136,11 @@ A book can be up to 1 GB. The text is in the database, and the pictures are in a
 
 Videos from Plex, Jellyfin, and Emby go on as sound when an iPhone or Android phone is locked or shows another app, with the usual buttons on the lock screen. The picture comes back when you do. The time counts as usual.
 
+On a phone or tablet, the headphones button under the transcript leaves only the sound of a video. The transcript takes the place of the picture, and the video goes on when the phone is locked. It stays that way for the rest of a playlist. The next video opened from elsewhere has its picture again.
+
 On an iPhone, the play button on the lock screen works for ten minutes after a pause. After that iOS puts Zuke to sleep, and the video waits where it was until you open Zuke and press play. In a playlist, an iPhone shows the buttons for the video before and after it in place of the ones that jump 15 seconds.
 
-Experimental: `EXPERIMENTAL_YOUTUBE_BACKGROUND=true` in `.env` does the same for YouTube. Phones stop YouTube's own player, so Zuke then plays the sound itself. The server finds it with yt-dlp and passes it on, without an account or storing it. That takes about ten seconds from when you open a video. If you leave Zuke sooner, the sound starts as soon as it is found. YouTube's terms do not allow this, and it can start to refuse at any time.
+Experimental: `EXPERIMENTAL_YOUTUBE_BACKGROUND=true` in `.env` does the same for YouTube. Phones stop YouTube's own player, so Zuke then plays the sound itself. The server finds it with yt-dlp and passes it on, without an account or storing it. That takes about ten seconds from when you open a video. If you leave Zuke sooner, the sound starts as soon as it is found. The headphones button is there from then on. YouTube's terms do not allow this, and it can start to refuse at any time.
 
 ## Dictionaries
 
