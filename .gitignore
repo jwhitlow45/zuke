@@ -10,9 +10,8 @@ dist/
 next-env.d.ts
 *.tsbuildinfo
 
-.env
-.env.local
-.env.*.local
+.env*
+!.env.example
 pipeline.local.json
 
 *.log
