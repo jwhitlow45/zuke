@@ -14,7 +14,7 @@ import { choiceOf, forgetChoice, usePlaylist, videosOf } from "../usePlaylist";
 import type { Place } from "../Tools";
 import type { NextSound } from "../useLockedSound";
 import { newSession } from "../useViewing";
-import { audioOf, LibraryWatch, soundOfStream, stopStream, streamOf } from "./Library";
+import { audioOf, LibraryWatch, soundOfStream, stopStream, streamOf } from "./LibraryWatch";
 import { findSound, soundOf, Watch } from "./Watch";
 
 /** A video with all that its player needs. */

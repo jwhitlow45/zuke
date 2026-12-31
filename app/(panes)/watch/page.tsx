@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
-import { Episodes, LibraryWatch } from "@/components/pages/Library";
+import { Episodes } from "@/components/pages/Library";
+import { LibraryWatch } from "@/components/pages/LibraryWatch";
 import { WatchHome, WatchList } from "@/components/pages/LibraryHome";
 import { Playing } from "@/components/pages/Playing";
 import { Playlist } from "@/components/pages/Playlist";

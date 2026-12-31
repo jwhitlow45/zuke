@@ -1,0 +1,363 @@
+"use client";
+
+import type Hls from "hls.js";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { clock, duration } from "@/lib/format";
+import { addressOf, mediaItem, showItem } from "@/lib/items";
+import { languageName } from "@/lib/languages";
+import type { Viewing } from "@/lib/media";
+import type { LibraryItem } from "@/lib/sources/types";
+import type { Line, Transcript } from "@/lib/transcripts";
+import { AboutVideo } from "../AboutVideo";
+import { api, beacon, type ApiError } from "../api";
+import { Back } from "../Back";
+import { placeIn } from "../places";
+import { PlayerControls } from "../PlayerControls";
+import { Reader } from "../Reader";
+import { SubtitleOptions } from "../SubtitleOptions";
+import { useTicking } from "../ticking";
+import { Steps } from "../Tools";
+import { Notice } from "../ui";
+import { closeCorner, inCorner, useWhere } from "../Stage";
+import { endAtLastPiece } from "../streamEnd";
+import { useShift } from "../Timing";
+import { inSystemWindow, onSystemWindow, toggleSystemWindow } from "../systemWindow";
+import { elementFor, isApple, isPhone, screenOf, useLockedSound, useNowPlaying } from "../useLockedSound";
+import { KEEP_HIDDEN, newSession, subtitlesOn, useViewing } from "../useViewing";
+import { ViewingStatus } from "../ViewingStatus";
+import type { InPlaylist } from "./Playing";
+
+/** Plays a video from Plex, Jellyfin, or Emby. */
+
+const HEVC = 'video/mp4; codecs="hvc1.1.6.L120.90"';
+const NATIVE = "application/vnd.apple.mpegurl";
+
+/** Seconds without any movement before a stream that should be playing is given up on. A server needs a while to start one, or to jump. */
+const PATIENCE = { playing: 10, jumping: 30, starting: 60 };
+/** Longer without a word from this page, and a server drops the stream. */
+const ASLEEP = 2 * 60_000;
+/** Seconds before the end at which the next video of a playlist is got ready. */
+const AHEAD = 60;
+
+/** Safari plays these streams better by itself: only then do its full screen, picture in picture, and lock screen buttons work. `exact` is for that, and for the sound on a locked phone. */
+export const streamOf = (connection: string, item: string, { stream, audio, hevc, exact }: { stream: string; audio: string; hevc: boolean; exact: boolean }) =>
+  `media/${connection}/play/${encodeURIComponent(item)}?${new URLSearchParams({ stream, audio, hevc: hevc ? "1" : "0", exact: exact ? "1" : "0" })}`;
+/** The sound of a stream that was asked for already. Apple's players take the piece with its picture, which they may have loaded, and leave that out. */
+export const soundOfStream = (connection: string, stream: string, from: number) => `/api/media/${connection}/join?${new URLSearchParams({ stream, from: String(from), ...(isApple() ? {} : { only: "sound" }) })}`;
+/** Tells the server to stop converting, which it would otherwise keep doing for minutes. */
+export const stopStream = (connection: string, item: string, stream: string) => beacon("watch", { connection, item, stream, session: stream, started: Date.now(), seconds: 0, state: "stopped" });
+/** The audio it was last watched with, on this device or on the server. */
+export function audioOf(connection: string, { item, audio, chosen }: Viewing): number {
+  const kept = audio.findIndex((a) => a.id === placeIn(`${connection}:${item.id}`)?.audio);
+  return kept >= 0 ? kept : chosen;
+}
+
+export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }: { connection: string; viewing: Viewing; kept: boolean; startAt: number; inPlaylist?: InPlaylist }) {
+  const { item, audio } = viewing;
+  const id = `${connection}:${item.id}`, name = mediaItem(connection, item.id);
+  const href = inPlaylist?.href ?? addressOf(name)!;
+  const around = useRef(inPlaylist);
+  around.current = inPlaylist;
+  // Read while drawing, which is safe because the stage only exists in the browser.
+  const [chosen, setChosen] = useState(() => audioOf(connection, viewing));
+  const track = audio[chosen]!, language = track.language;
+  const holder = useRef<HTMLDivElement>(null);
+  const [element] = useState(() => elementFor(inPlaylist !== undefined));
+  const video = useRef<HTMLVideoElement>(element);
+  const stream = useRef("");
+  const loaded = useRef(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [transcript, setTranscript] = useState<Transcript | null | undefined>(undefined);
+  const [transcriptError, setTranscriptError] = useState<string | null>(null);
+  const [restarts, setRestarts] = useState(0);
+
+  const { shift, lines, change: changeShift } = useShift(transcript, { c: connection, id: item.id });
+  const [matching, setMatching] = useState(false);
+
+  // Whether to carry on playing once a new stream is ready, after changing the audio or losing the old one.
+  const carryOn = useRef(false);
+  /** Asks for the stream again after it was given up on. Does nothing while it works. */
+  const revive = useRef(() => {});
+  const jump = useRef<(to: number) => void>(() => {});
+  const match = useRef<((line: number) => void) | null>(null);
+  const start = useRef(() => {});
+  const setHeard = useRef<(playing: boolean) => void>(() => {});
+  const screen = useMemo(() => screenOf(video), []);
+  const sound = useLockedSound(screen, {
+    source: (from) => (loaded.current ? soundOfStream(connection, stream.current, from) : null),
+    setPlaying: (now) => setHeard.current(now), resume: () => start.current(),
+    next: () => inPlaylist?.nextSound() ?? null, ended: inPlaylist && (() => inPlaylist.onOver(name)),
+  });
+  const controls = useMemo(() => {
+    const play = () => {
+      if (sound.takes()) return sound.play();
+      sound.unlock();
+      carryOn.current = !loaded.current;
+      // Asked even before it has loaded, because a phone only allows sound that starts from a tap.
+      void video.current?.play().catch(() => {});
+      revive.current();
+    };
+    start.current = play;
+    /** Moves without starting or stopping it. */
+    const go = (to: number) => {
+      jump.current(to);
+      if (sound.element()) sound.seek(to);
+      else if (video.current && loaded.current) video.current.currentTime = to;
+    };
+    return {
+      go,
+      seek: (to: number, line?: number) => {
+        if (match.current && line !== undefined) return match.current(line);
+        go(to);
+        play();
+      },
+      play,
+      pause: () => { carryOn.current = false; sound.pause(); video.current?.pause(); },
+      wanted: () => { const el = sound.element() ?? video.current; return carryOn.current || (el ? !el.paused && !el.ended : false); },
+      time: () => sound.time() ?? (loaded.current ? video.current.currentTime : null),
+    };
+  }, [sound]);
+  /** What the video itself says, which can be shorter than what the server said. */
+  const length = () => { const { duration } = video.current; return Number.isFinite(duration) && duration > 0 ? duration : (item.seconds ?? 0); };
+  const view = useViewing({
+    id, href, startAt, fromStart: inPlaylist?.fromStart, elsewhere: { position: item.position, at: viewing.playedAt ?? 0 }, tracked: track.counted, audio: track.id, controls, keepsPlace: true,
+    clock: () => {
+      const alone = sound.time(), { readyState, currentTime } = video.current;
+      if (alone === null && !(loaded.current && readyState)) return null;
+      return { position: alone ?? currentTime, length: length() };
+    },
+    describe: () => ({ connection, item: item.id, audio: track.id, stream: stream.current, subtitles: subtitlesOn(transcript, transcriptError) }),
+  });
+  const { playing, setPlaying, seconds, position, move, place, restart } = view;
+  jump.current = move;
+  setHeard.current = setPlaying;
+  // Tapping a line while matching says "this is being spoken now", and moves every line by the difference.
+  match.current = matching ? (line) => { changeShift(video.current.currentTime - transcript!.lines[line]!.start); setMatching(false); } : null;
+
+  // Put in by hand, because in a playlist it stays for the next video: iOS lets it start by itself after one tap long ago.
+  useLayoutEffect(() => {
+    const el = element, heard = new AbortController();
+    const says = (event: string, playing: boolean, over?: string | null) => el.addEventListener(event, () => { if (event === "playing" && !sound.started()) return; setHeard.current(playing); if (over !== undefined) around.current?.onOver(over); }, { signal: heard.signal });
+    says("playing", true, null);
+    for (const event of ["pause", "waiting", "emptied"]) says(event, false);
+    says("ended", false, name);
+    el.playsInline = true;
+    el.preload = "metadata";
+    el.poster = `/api/media/${connection}/image/video/${item.id}?large`;
+    // As the sound left it when it took over for the last time.
+    el.muted = false;
+    holder.current!.replaceChildren(el);
+    return () => heard.abort();
+  }, [element, connection, item.id, name, sound]);
+  useEffect(() => {
+    sound.adopt();
+    const { starts } = around.current ?? {};
+    if (starts?.current !== name) return;
+    starts.current = null;
+    carryOn.current = !sound.element();
+  }, [sound, name]);
+  const nearsEnd = useTicking(position, (now) => length() > AHEAD && now > length() - AHEAD);
+  const ending = playing && inPlaylist?.next !== undefined && nearsEnd;
+  useEffect(() => { if (ending) around.current?.onEnding(isPhone()); }, [ending, inPlaylist?.next?.item]);
+
+  // iOS writes its own subtitles from the sound when a video's language differs from the phone's, and a stream
+  // that names no language gets English ones. The transcript and Zuke's subtitles already show the lines, and
+  // Zuke adds no tracks of its own, so any track that turns up is switched off.
+  useEffect(() => {
+    const tracks = video.current.textTracks;
+    const off = () => { for (const t of Array.from(tracks)) if (t.mode !== "disabled") t.mode = "disabled"; };
+    off();
+    tracks.addEventListener("addtrack", off);
+    tracks.addEventListener("change", off);
+    return () => { tracks.removeEventListener("addtrack", off); tracks.removeEventListener("change", off); };
+  }, []);
+
+  const failures = useRef<number[]>([]);
+  useEffect(() => {
+    const el = video.current;
+    const handed = sound.element() && stream.current === "" ? around.current?.handed.current : null;
+    const session = handed ?? newSession();
+    stream.current = session;
+    loaded.current = false;
+    let gone = false;
+    let hls: Hls | null = null;
+    // A video this browser said it could play and then could not is converted instead.
+    const hevc = failures.current.length === 0 && (el.canPlayType(HEVC) !== "" || (window.MediaSource?.isTypeSupported(HEVC) ?? false));
+    const native = isApple() || !window.MediaSource;
+    // The sound for a locked phone starts in the middle of the stream, and has to know exactly where that is.
+    const exact = native || isPhone();
+    const path = streamOf(connection, item.id, { stream: session, audio: track.id, hevc, exact });
+    let later: ReturnType<typeof setTimeout> | undefined;
+    const again = () => { clearTimeout(later); setRestarts((n) => n + 1); };
+    /** Leaves this stream. The next one continues from the same place. */
+    const drop = () => {
+      gone = true;
+      carryOn.current ||= !el.paused && !el.ended;
+      loaded.current = false;
+      setPlaying(false);
+    };
+    const fail = () => {
+      if (gone) return;
+      drop();
+      const now = Date.now();
+      failures.current = [...failures.current.filter((t) => now - t < 60_000), now];
+      // Servers drop a stream that was paused for long, so a fresh one is the usual cure.
+      if (failures.current.length <= 2) return again();
+      // Asked once more, only to hear the reason, which a video element does not give.
+      api(path).catch((err: ApiError) => {
+        if (stream.current !== session) return;
+        const playable = err.status === 200;
+        const lost = err.status === undefined;
+        // It may have come back just now, so one that answers gets another chance before the browser is blamed.
+        if (lost || (playable && failures.current.length < 5)) later = setTimeout(again, 4000);
+        if (!playable || failures.current.length >= 5) setProblem(playable ? "This browser could not play the video." : err.message);
+      });
+    };
+    revive.current = () => { if (gone) { failures.current = []; setProblem(null); again(); } };
+    const stop = () => { revive.current = () => {}; stopStream(connection, item.id, session); };
+    // Its sound went on from the video before while the phone was locked. The picture gets a stream of its own once somebody can see it.
+    if (handed) { gone = true; return stop; }
+    const ready = () => {
+      if (gone || loaded.current) return;
+      // Read now, because a line may have been tapped since the stream was asked for.
+      const to = place();
+      if (Math.abs(el.currentTime - to) > 1) el.currentTime = to;
+      loaded.current = true;
+      setProblem(null);
+      if (carryOn.current) { carryOn.current = false; void el.play().catch(() => {}); }
+    };
+
+    /** What went missing of a stream that still has some seconds loaded. Those play first. */
+    let lost: "stream" | "connection" | null = null;
+    let spot = -1, still = 0, last = Date.now();
+    const patience = () => (!loaded.current ? PATIENCE.starting : el.seeking ? PATIENCE.jumping : PATIENCE.playing);
+    // What was asked for while the connection was gone is not asked for again, so little is left to wait for.
+    const online = () => { revive.current(); if (still > 2) still = patience() - 3; };
+    window.addEventListener("online", online);
+    const watch = setInterval(() => {
+      const now = Date.now();
+      const slept = now - last > ASLEEP;
+      last = now;
+      if (gone || sound.element()) return;
+      if (slept && el.paused && loaded.current) { drop(); return again(); }
+      still = el.currentTime !== spot || el.paused || el.ended || document.visibilityState === "hidden" ? 0 : still + 1;
+      spot = el.currentTime;
+      if (still >= patience()) return fail();
+      if (!lost || el.paused) return;
+      // Forgotten once tried, because asking again would cut short a slow answer. Another failure brings it back.
+      if (lost === "connection") { lost = null; return hls?.startLoad(); }
+      const ahead = el.buffered.length ? el.buffered.end(el.buffered.length - 1) - el.currentTime : 0;
+      if (ahead < 1) fail();
+    }, 1000);
+    el.addEventListener("loadedmetadata", ready);
+    el.addEventListener("error", fail);
+    if (native) {
+      if (el.canPlayType(NATIVE)) el.src = `/api/${path}`;
+      else setProblem("This browser cannot play streams.");
+    } else {
+      import("hls.js/light").then(({ default: Light }) => {
+        if (gone) return;
+        // Always from the start, and `ready` moves on to the place after. hls.js sets its clock by the first
+        // piece it reads, and a piece Plex makes after a jump starts at the keyframe before its listed time,
+        // which put the transcript seconds ahead for the whole session.
+        hls = new Light({ startPosition: -1, maxBufferLength: 40, fragLoadPolicy: { default: { maxTimeToFirstByteMs: 30_000, maxLoadTimeMs: 120_000, timeoutRetry: null, errorRetry: { maxNumRetry: 2, retryDelayMs: 1000, maxRetryDelayMs: 4000 } } } });
+        const over = endAtLastPiece(Light, hls, el);
+        hls.on(Light.Events.ERROR, (_, data) => {
+          if (!data.fatal || over()) return;
+          if (!loaded.current || data.type !== Light.ErrorTypes.NETWORK_ERROR) return fail();
+          lost = data.response?.code === 404 ? "stream" : "connection";
+        });
+        hls.on(Light.Events.FRAG_LOADED, () => { lost = null; });
+        hls.loadSource(`/api/${path}`);
+        hls.attachMedia(el);
+      }, () => setProblem("The player could not be loaded. Reload the page."));
+    }
+    return () => {
+      gone = true;
+      loaded.current = false;
+      clearInterval(watch);
+      clearTimeout(later);
+      window.removeEventListener("online", online);
+      el.removeEventListener("loadedmetadata", ready);
+      el.removeEventListener("error", fail);
+      hls?.destroy();
+      el.removeAttribute("src");
+      el.load();
+      stop();
+    };
+  }, [connection, item.id, track.id, restarts, place, setPlaying, sound]);
+
+  // Nobody kept the stream alive for this long, so what is left of it would stop after a few seconds.
+  const open = useWhere() !== "away";
+  useNowPlaying(open, { title: item.title, artist: item.series ?? "", picture: `/api/media/${connection}/image/video/${item.id}?large` }, { play: controls.play, pause: controls.pause, to: controls.go, time: controls.time });
+  const hiddenAt = useRef(0);
+  useEffect(() => {
+    if (!open) hiddenAt.current = Date.now();
+    else if (hiddenAt.current && Date.now() - hiddenAt.current > KEEP_HIDDEN) { carryOn.current ||= !video.current.paused; setRestarts((n) => n + 1); }
+  }, [open]);
+
+  const [elsewhere, setElsewhere] = useState(false);
+  useEffect(() => {
+    const el = video.current;
+    let closing: ReturnType<typeof setTimeout> | undefined;
+    const stop = onSystemWindow(el, (inside) => {
+      setElsewhere(inside);
+      clearTimeout(closing);
+      // Closing that window pauses the video a moment later. Nobody asked for it in the corner then.
+      if (!inside) closing = setTimeout(() => { if (inCorner() && !controls.wanted()) closeCorner(); }, 300);
+    });
+    return () => { stop(); clearTimeout(closing); if (inSystemWindow(el)) toggleSystemWindow(el); };
+  }, [controls]);
+
+  useEffect(() => {
+    setTranscript(undefined);
+    setTranscriptError(null);
+    let gone = false;
+    api<{ transcript: Transcript | null }>(`transcript?c=${connection}&id=${item.id}&language=${language}`).then((r) => { if (!gone) setTranscript(r.transcript); }, (err: Error) => { if (!gone) { setTranscript(null); setTranscriptError(err.message); } });
+    return () => { gone = true; };
+  }, [connection, item.id, language]);
+
+  const fullTitle = item.series ? `${item.series} ${item.title}` : item.title;
+  const cite = useCallback((line: Line) => ({ title: fullTitle, url: `${location.origin}${addressOf(name)}&t=${Math.floor(line.start)}`, image_url: null }), [name, fullTitle]);
+  const heard = useMemo(() => ({ connection, item: item.id, audio: track.id }), [connection, item.id, track.id]);
+  const episode = (to: LibraryItem | null) => to && { title: to.title, go: addressOf(mediaItem(connection, to.id))! };
+  const steps = inPlaylist
+    ? <Steps place={inPlaylist.place} previous={inPlaylist.previous && { title: inPlaylist.previous.title, go: inPlaylist.onPrevious }} next={inPlaylist.next && { title: inPlaylist.next.title, go: inPlaylist.onNext }} />
+    : <Steps previous={episode(viewing.previous)} next={episode(viewing.next)} />;
+  const begun = useTicking(seconds, (now) => now > 0);
+  const resumesAt = useTicking(position, (now) => (!playing && now > 5 ? clock(now) : null));
+
+  return (
+    <Reader
+      video={<div className="screen-video" ref={holder} />}
+      overlay={
+        <PlayerControls
+          video={video} controls={controls} playing={playing} position={position} length={item.seconds ?? 0}
+          onSeek={controls.go}
+        />
+      }
+      about={
+        <AboutVideo
+          title={item.title} name={fullTitle} back={<Back href={inPlaylist?.back ?? (item.show ? addressOf(showItem(connection, item.show))! : "/watch")} />}
+          problem={problem && <Notice tone="error">{problem} <button type="button" className="link" onClick={controls.play}>Try{"\u00a0"}again</button></Notice>}
+          by={
+            audio.length > 1 ? (
+              <span className="plain-select"><select aria-label="Audio" value={chosen} onChange={(e) => { carryOn.current ||= playing; restart(); setChosen(Number(e.target.value)); }}>
+                {audio.map((a, i) => <option key={a.id} value={i}>{a.label}</option>)}
+              </select></span>
+            ) : <span className="one-line">{item.series ?? (item.seconds ? duration(item.seconds) : "")}</span>
+          }
+          steps={steps}
+          status={<ViewingStatus viewing={view} title={track.reason} uncounted={track.counted ? null : "Not counted"} waiting={resumesAt && !begun ? `Continues at\u00a0${resumesAt}` : "Logs after\u00a030s"} />}
+        />
+      }
+      lines={transcript === undefined ? undefined : lines}
+      missing={(open) => <>{transcriptError ?? `This has no ${languageName(language)} subtitles.`} <button type="button" className="link" onClick={open}>Add{"\u00a0"}some</button></>}
+      words={language === "ja" ? `c=${connection}&id=${item.id}` : undefined}
+      options={<SubtitleOptions connection={connection} item={item.id} language={language} transcript={transcript ?? null} shift={shift} matching={matching} onShift={changeShift} onMatch={setMatching} onChange={(t) => { setTranscript(t); setTranscriptError(null); }} />}
+      onOptionsClose={() => setMatching(false)}
+      language={language} position={position} playing={playing} controls={controls} cite={cite} heard={heard} corner={{ title: fullTitle, href, elsewhere }}
+      onReading={inPlaylist?.onReading} keep={{ item: name, title: item.title, by: item.series, seconds: item.seconds, kept }}
+    />
+  );
+}
