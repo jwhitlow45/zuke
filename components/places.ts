@@ -23,6 +23,8 @@ export type Place = {
 };
 
 const MOST = 50;
+/** What was picked for one video alone counts this long after it last moved. Whoever comes back later gets what they usually have. */
+const PICKED_MS = 60 * 60_000;
 
 // Two people can share a computer, and neither should continue the other's viewing.
 let account = "";
@@ -31,6 +33,11 @@ const places = () => `zuke-places:${account}`;
 const open = () => `zuke-open-video:${account}`;
 
 export const placeIn = (video: string): Place | null => readKept<Record<string, Place>>(places())?.[video] ?? null;
+export const isPickKept = (at: number, now = Date.now()) => now - at < PICKED_MS;
+export function pickedQuality(video: string, now = Date.now()): string | undefined {
+  const place = placeIn(video);
+  return place && isPickKept(place.at, now) ? place.quality : undefined;
+}
 export const isSameViewing = (p: Pick<Place, "at">) => isFresh(p);
 
 /** Leaves alone what another tab has moved on since. */

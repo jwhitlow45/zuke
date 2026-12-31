@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { fitting, limitsOf, linesName, lowerThan, perHour, readQuality, type Picture, type Quality } from "@/lib/quality";
 import { BottomSheet } from "./BottomSheet";
 import { Icon, ICON } from "./Icon";
 import { useKept } from "./kept";
-import { placeIn } from "./places";
+import { isPickKept, pickedQuality } from "./places";
 import { PlayerMenu } from "./PlayerMenu";
+import { useWhere } from "./Stage";
 import { SwitchRow } from "./Tools";
 import { Card } from "./ui";
 
@@ -59,8 +60,20 @@ export function useQuality(video: string, picture: Picture) {
   const [usual, keep] = useUsualQuality();
   // Read once, so that a new usual one does not interrupt a video that is open. `own` is what was picked for this one alone.
   // `before` is the usual one that the switch took the place of.
-  const [{ now, own, before }, choose] = useState<{ now: Quality; own?: string; before: Quality }>(() => { const own = placeIn(video)?.quality; return { own, now: fitting(own ? readQuality(own) : usual, picture), before: null }; });
-  const pick = (to: Quality) => choose({ now: to, own: written(to), before });
+  const [{ now, own, before }, choose] = useState<{ now: Quality; own?: string; before: Quality }>(() => { const own = pickedQuality(video); return { own, now: fitting(own ? readQuality(own) : usual, picture), before: null }; });
+  /** Which can be long after the video last moved. */
+  const pickedAt = useRef(0);
+  const pick = (to: Quality) => { pickedAt.current = Date.now(); choose({ now: to, own: written(to), before }); };
+  const open = useWhere() !== "away", forget = useRef(() => {});
+  forget.current = () => { if (own && document.visibilityState === "visible" && !pickedQuality(video) && !isPickKept(pickedAt.current)) choose({ now: fitting(usual, picture), before: null }); };
+  // For a page that stayed open, on another page of Zuke or in a tab nobody looked at. One that stays in sight keeps what was picked.
+  useEffect(() => {
+    if (!open) return;
+    const back = () => forget.current();
+    back();
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [open]);
   const on = usual === now;
   const onChange = (to: boolean) => {
     keep(to ? now : before);
