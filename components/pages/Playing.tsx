@@ -45,8 +45,8 @@ export type InPlaylist = {
   starts: RefObject<string | null>;
   /** Goes on to the next one with only its sound. */
   nextSound: () => NextSound | null;
-  /** Goes to the one after or before this one with only its sound, once that is there. */
-  soundTo: (way: "previous" | "next") => Promise<NextSound | null>;
+  /** Goes to the one after or before this one with only its sound, once that is there. `paused` says whether somebody has pressed pause since. */
+  soundTo: (way: "previous" | "next", paused: () => boolean) => Promise<NextSound | null>;
   /** The stream whose sound plays already, for the video that it is of. */
   handed: RefObject<string | null>;
 };
@@ -155,39 +155,39 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
   const [reading, setReading] = useState(false);
   const ahead = useRef<Ahead | null>(null);
   /** What it is on the way to, while the server still has to say what that is. With its sound, where only that goes there. */
-  const going = useRef<{ to: ListVideo; sound?: Promise<NextSound | null> } | null>(null);
+  const going = useRef<{ to: ListVideo; paused?: () => boolean; sound?: Promise<NextSound | null> } | null>(null);
   const router = useRouter();
 
-  const show = (v: Known, how: How) => {
+  const show = (v: Known, how: How, paused: boolean) => {
     going.current = null;
     known.current.delete(v.item);
     passed.current.add(now.item);
     passed.current.delete(v.item);
-    starts.current = v.item;
+    starts.current = paused ? null : v.item;
     if (!("video" in v && "video" in now)) carryFull();
     setOver(null);
     setOnward(how === "back" ? null : v.item);
     setNow(v);
   };
-  const go = (to: ListVideo, how: How, failed: Record<string, number> = {}) => {
+  const go = (to: ListVideo, how: How, { failed = {}, paused = false }: { failed?: Record<string, number>; paused?: boolean } = {}) => {
     const mine = (going.current = { to });
     dropStream(ahead.current);
     ahead.current = null;
     const found = known.current.get(to.item);
-    if (found) { say(to.title); return show(found, how); }
+    if (found) { say(to.title); return show(found, how, paused); }
     if (isYouTube(to.item)) {
       // The one before is the best guess at what else is in the same playlist.
       const like = "video" in now ? now.video : { language: now.viewing.audio[now.viewing.chosen]!.language, music: false, tracked: true };
       say(to.title);
-      return show({ item: to.item, video: { ...like, id: partsOf(to.item).id, title: to.title, channel: to.by ?? "", seconds: to.seconds ?? 0, kept: false, guessed: true } }, how);
+      return show({ item: to.item, video: { ...like, id: partsOf(to.item).id, title: to.title, channel: to.by ?? "", seconds: to.seconds ?? 0, kept: false, guessed: true } }, how, paused);
     }
-    about(to.item).then((v) => { if (!v || going.current !== mine) return; say(to.title); show(v, how); }, () => {
+    about(to.item).then((v) => { if (!v || going.current !== mine) return; say(to.title); show(v, how, paused); }, () => {
       if (going.current !== mine) return;
       // Its own page says what is wrong.
       if (how !== "itself") return router.push(addressOf(to.item, list)!);
       const server = serverOf(to.item)!, count = { ...failed, [server]: (failed[server] ?? 0) + 1 };
       const rest = after(videos.findIndex((v) => v.item === to.item)).find((v) => (count[serverOf(v.item) ?? ""] ?? 0) < ENOUGH);
-      if (rest) go(rest, how, count);
+      if (rest) go(rest, how, { failed: count });
     });
   };
   useEffect(() => { if (over === now.item && next && !reading) go(next, "itself"); }, [over, now.item, next?.item, reading]);
@@ -215,12 +215,12 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
     ahead.current = null;
     return withSound(next, it.sound);
   };
-  const soundTo = (way: "previous" | "next"): Promise<NextSound | null> => {
+  const soundTo = (way: "previous" | "next", paused: () => boolean): Promise<NextSound | null> => {
     const to = way === "next" ? next : previous, prepared = way === "next" ? nextSound() : null;
     if (prepared || !to) return Promise.resolve(prepared);
     // Pressed again before there was anything to hear.
     if (going.current?.sound && going.current.to.item === to.item) return going.current.sound;
-    const mine: NonNullable<typeof going.current> = (going.current = { to });
+    const mine: NonNullable<typeof going.current> = (going.current = { to, paused });
     return (mine.sound = (async () => {
       const v = await about(to.item).catch(() => null), sound = v && (await soundAhead(v, background).catch(() => null));
       // Another one can have been asked for meanwhile.
@@ -234,7 +234,10 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
   };
   /** Somebody can be back before there was anything to hear. The page goes there then, and its sound alone is not wanted anymore. */
   const back = useRef(() => {});
-  back.current = () => { if (document.visibilityState === "visible" && going.current?.sound) go(going.current.to, "onward"); };
+  back.current = () => {
+    const it = going.current;
+    if (document.visibilityState === "visible" && it?.sound) go(it.to, "onward", { paused: it.paused?.() });
+  };
   useEffect(() => {
     const change = () => back.current();
     document.addEventListener("visibilitychange", change);

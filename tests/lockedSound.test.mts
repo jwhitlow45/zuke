@@ -164,3 +164,14 @@ test("a pause on the way to a video with a player of its own goes on there, for 
   mock.timers.tick(10 * 60_000);
   assert.ok(silence.paused);
 });
+
+test("the page is told of a pause while the next sound is on its way, for somebody who is back before it", () => {
+  const { sound } = locked();
+  let paused = () => false;
+  sound.skip((so) => { paused = so; return new Promise(() => {}); });
+  assert.equal(paused(), false);
+  sound.pause();
+  assert.equal(paused(), true);
+  sound.play();
+  assert.equal(paused(), false);
+});

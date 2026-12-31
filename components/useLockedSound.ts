@@ -199,6 +199,8 @@ export function unlockOnFirstTap() {
 
 /** What comes after a sound: its address, or null where there is none to be had, and whether it has a player of its own. It starts at its beginning. */
 export type NextSound = { source: string | null; leaves: boolean };
+/** Asks for the sound of another video. `paused` says whether somebody has pressed pause since. */
+type SkipTo = (paused: () => boolean) => Promise<NextSound | null>;
 
 type Options = {
   /** The address of the stream from this second on, or null while there is none. */
@@ -300,11 +302,11 @@ export function useLockedSound(screen: Screen, options: Options) {
       else rest();
     };
     /** Goes to another video while the phone is locked. */
-    const skip = (to: () => Promise<NextSound | null>) => {
+    const skip = (to: SkipTo) => {
       const el = player();
       clearTimeout(holding);
       meant.current = false;
-      void until(() => { el.pause(); return to(); }, (next) => goOn(el, next));
+      void until(() => { el.pause(); return to(() => meant.current); }, (next) => goOn(el, next));
     };
     /**
      * iOS draws its moving waveform from what is heard when it is told that
@@ -390,7 +392,7 @@ export function useLockedSound(screen: Screen, options: Options) {
         else hush(false);
       },
       /** False while the page is open, where the player itself goes to another one. */
-      skip: (to: () => Promise<NextSound | null>) => { if (alone.current) skip(to); return alone.current !== null; },
+      skip: (to: SkipTo) => { if (alone.current) skip(to); return alone.current !== null; },
       seek: (to: number) => { if (!alone.current) return; alone.current.at = to; if (!waiting) speaker!.currentTime = to; },
       /** Called in a tap, the only time iOS allows a player that has not been heard yet to be started later without one. */
       unlock: () => {
@@ -464,11 +466,11 @@ export function useLockedSound(screen: Screen, options: Options) {
   return sound;
 }
 
-type Around = { previous?: unknown; next?: unknown; onPrevious: () => void; onNext: () => void; soundTo: (way: "previous" | "next") => Promise<NextSound | null> };
+type Around = { previous?: unknown; next?: unknown; onPrevious: () => void; onNext: () => void; soundTo: (way: "previous" | "next", paused: () => boolean) => Promise<NextSound | null> };
 /** The lock screen's buttons for the videos of a playlist around this one. While the phone is locked, only the sound goes there. */
 export const stepsWith = (sound: ReturnType<typeof useLockedSound>, around: Around | undefined) => ({
-  previous: around?.previous ? () => { if (!sound.skip(() => around.soundTo("previous"))) around.onPrevious(); } : undefined,
-  next: around?.next ? () => { if (!sound.skip(() => around.soundTo("next"))) around.onNext(); } : undefined,
+  previous: around?.previous ? () => { if (!sound.skip((paused) => around.soundTo("previous", paused))) around.onPrevious(); } : undefined,
+  next: around?.next ? () => { if (!sound.skip((paused) => around.soundTo("next", paused))) around.onNext(); } : undefined,
 });
 
 type Act = {
