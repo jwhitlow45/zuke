@@ -321,7 +321,6 @@ export async function deliverWords(connection: Connection): Promise<number> {
   return sent;
 }
 
-/** Oldest first, a few at a time. */
 /** Tries at once, so a card is there, or gone, when the person looks. The worker does whatever could not be done now, and reports why. */
 export async function sendWordsNow(userId: string) {
   const rows = await query<Parameters<typeof open>[0]>(`SELECT * FROM connections c WHERE user_id = $1 AND enabled AND (COALESCE(config->>'wordDeck', '') <> '' OR EXISTS (SELECT 1 FROM card_removals r WHERE r.connection_id = c.id)
@@ -330,6 +329,7 @@ export async function sendWordsNow(userId: string) {
   await Promise.allSettled(rows.map(async (r) => deliverWords(open(r))));
 }
 
+/** Oldest first, a few at a time. */
 async function deliverRound(connection: Connection, stillMine: StillMine): Promise<number> {
   await removeCards(connection, stillMine);
   await changeAudio(connection, stillMine);
