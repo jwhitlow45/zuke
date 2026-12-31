@@ -199,8 +199,9 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     return () => { tracks.removeEventListener("addtrack", off); tracks.removeEventListener("change", off); };
   }, []);
 
-  /** The stream it needs after this goes on from the same second. */
-  const startOver = () => { recover.here(); carryOn.current = controls.wanted(); sound.leave(); };
+  /** Leaves the stream. The next one goes on from the same second, and plays if this one did. */
+  const letGo = useCallback(() => { carryOn.current = controls.wanted(); sound.leave(); }, [controls, sound]);
+  const startOver = () => { recover.here(); letGo(); };
   const open = useWhere() !== "away", isOpen = useRef(open);
   isOpen.current = open;
   /** Put off until somebody is back at the player. */
@@ -224,10 +225,9 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       if (isWanted()) setRestarts((n) => n + 1);
       else putOff.current = again;
     };
-    /** Leaves this stream. The next one continues from the same place. */
     const drop = () => {
       gone = true;
-      carryOn.current ||= sound.leave() ?? (!el.paused && !el.ended);
+      letGo();
       loaded.current = false;
       setPlaying(false);
     };
@@ -325,7 +325,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       el.load();
       stop();
     };
-  }, [connection, item.id, track.id, quality, restarts, place, setPlaying, sound, recover, controls]);
+  }, [connection, item.id, track.id, quality, restarts, place, setPlaying, sound, recover, controls, letGo]);
 
   useNowPlaying(open, { title: item.title, artist: item.series ?? "", picture: `/api/media/${connection}/image/video/${item.id}?large`, playing }, { play: controls.play, pause: controls.pause, to: controls.go, clock: progress, rate: sound.rate, ...stepsWith(sound, inPlaylist) });
   const hiddenAt = useRef(0);

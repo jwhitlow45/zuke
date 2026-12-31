@@ -474,15 +474,13 @@ export function useLockedSound(screen: Screen, options: Options) {
       wanted: () => (alone.current ? wanted() : null),
       /**
        * Lets go of the sound because its stream is about to end. It goes on from
-       * the same second once it is asked to play again. Says whether it played,
-       * and null while the video itself is what plays.
+       * the same second once it is asked to play again.
        */
       leave: () => {
         const was = end();
-        if (!was) return null;
+        if (!was) return;
         screen.go(was.at);
         if (was.playing && isApple() && hidden()) hold();
-        return was.playing;
       },
       /** Null until the sound itself has a place to tell, so a jump is not measured from zero. */
       time: () => alone.current?.at ?? endedAt.current,
