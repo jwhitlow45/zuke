@@ -130,3 +130,17 @@ test("a pause on an iphone ends after ten minutes, and on android nothing plays 
   sound.pause();
   assert.ok(silence.paused);
 });
+
+test("a sound that has not started is not asked for again once another video is", async () => {
+  Player.starts = false;
+  const { page, sound, speaker } = locked();
+  mock.timers.tick(1_500);
+  assert.deepEqual(speaker.played, ["A@300", "A@300"]);
+  let arrive!: (next: NextSound) => void;
+  sound.skip(() => new Promise<NextSound>((r) => { arrive = r; }));
+  mock.timers.tick(10_000);
+  assert.equal(speaker.played.length, 2);
+  arrive(goes(page, "B", "B@0"));
+  await soon();
+  assert.equal(speaker.played.at(-1), "B@0");
+});

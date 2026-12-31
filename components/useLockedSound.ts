@@ -319,7 +319,7 @@ export function useLockedSound(screen: Screen, options: Options) {
       hush(true, note);
       void el.play().catch((err: Error) => note(`sound refused: ${err.name}`));
       setTimeout(() => {
-        if (given !== source || heard === source || meant.current) return;
+        if (waiting || given !== source || heard === source || meant.current) return;
         if (times < ASK_AT_MOST) return start(el, times + 1);
         hush(false);
         latest.current.setPlaying(false);
