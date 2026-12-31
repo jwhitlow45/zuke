@@ -160,17 +160,17 @@ export async function studyOver(userId: string, id: string): Promise<void> {
 }
 
 /** Files that cards show or play. No others are passed on, since a deck from somebody else can bring anything along. */
-const FILES: Record<string, string> = {
+const FILES = new Map(Object.entries({
   png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif", bmp: "image/bmp", svg: "image/svg+xml",
   mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", ogg: "audio/ogg", oga: "audio/ogg", opus: "audio/ogg", flac: "audio/flac", wav: "audio/wav", weba: "audio/webm",
   mp4: "video/mp4", webm: "video/webm",
   ttf: "font/ttf", otf: "font/otf", woff: "font/woff", woff2: "font/woff2",
-};
+}));
 /** What WaniKani's pictures and sounds are, whose names here have no ending. */
-const KINDS: Record<string, string> = { picture: FILES.svg!, sound: FILES.mp3! };
+const KINDS = new Map([["picture", FILES.get("svg")!], ["sound", FILES.get("mp3")!]]);
 
 export async function studyFile(userId: string, id: string, name: string, req: Request): Promise<Response | null> {
-  const type = FILES[/\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? ""] ?? KINDS[name.split("-")[0]!];
+  const type = FILES.get(/\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? "") ?? KINDS.get(name.split("-")[0]!);
   if (!type) return null;
   const { connection, study } = await openStudy(userId, id);
   const file = await inWords(study.file(connection, name, req.headers.get("range") ? null : req.headers.get("if-none-match")));

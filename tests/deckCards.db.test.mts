@@ -111,6 +111,11 @@ describe("the cards of a deck", { skip: !available && "no Postgres on localhost:
     assert.match((await step({ suspend: { card: "9", on: true } })).error, /no longer there/);
   });
 
+  it("knows nothing of a change to a deck that there is not", async () => {
+    const session = await auth.startVerifiedSession(user.id, "");
+    for (const change of ["constructor", "toString", "polish"]) assert.equal((await ask("POST", `decks/${connection}/${change}`, session, { deck: "Core" })).status, 404, change);
+  });
+
   it("removes a card with the others of its note, and the saved word it was made for", async () => {
     cards = [card(1), card(2, { note: 1, ord: 1 }), card(3)];
     const word = await saveWord(user.id, { language: "ja", word: "食べる", sentence: "食べる。" }), kept = await saveWord(user.id, { language: "ja", word: "飲む", sentence: "飲む。" });

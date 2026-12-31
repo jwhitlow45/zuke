@@ -159,7 +159,7 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
       const part = (await file("a.mp3", { range: "bytes=2-4" }))!;
       assert.deepEqual([part.status, part.headers.get("content-range"), await part.text()], [206, "bytes 2-4/10", "234"]);
       const before = asked.length;
-      for (const name of ["page.html", "code.js", "collection.anki2", "none", "a.png.exe", ""]) assert.equal(await file(name), null, name);
+      for (const name of ["page.html", "code.js", "collection.anki2", "none", "a.png.exe", "a.constructor", "constructor-1", ""]) assert.equal(await file(name), null, name);
       assert.equal(asked.length, before);
 
       says = (res) => res.writeHead(304).end();

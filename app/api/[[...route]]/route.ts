@@ -239,6 +239,8 @@ function requireAdmin(user: auth.User) {
   if (!user.is_admin) throw new InvalidInput("Only an admin can do that.");
 }
 
+const DECK_CHANGES: Record<string, (user: auth.User, id: string, body: Body) => Promise<void>> = { create: createDeck, rename: renameDeck, remove: removeDeck, audio: setDeckAudio, play: setDeckPlay, kana: setDeckKana, accents: setDeckAccents, voices: setVoices, "remove-voices": removeVoices };
+
 async function privatePost(route: string[], req: NextRequest, user: auth.User): Promise<Response> {
   const [area, id, action] = route;
   if (area === "import") return runImport(id, req, user);
@@ -314,9 +316,8 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       return json({ id: saved, audio: canCut(body.heard_at) }, 201);
     }
     case "decks": {
-      const work = { create: createDeck, rename: renameDeck, remove: removeDeck, audio: setDeckAudio, play: setDeckPlay, kana: setDeckKana, accents: setDeckAccents, voices: setVoices, "remove-voices": removeVoices }[action ?? ""];
-      if (!id || !work) return notFound();
-      await fromOutside(work(user, id, body));
+      if (!id || !action || !Object.hasOwn(DECK_CHANGES, action)) return notFound();
+      await fromOutside(DECK_CHANGES[action]!(user, id, body));
       return ok();
     }
     case "study":
