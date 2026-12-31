@@ -84,18 +84,22 @@ function observed(c: Connection, item: Item, show: Item | undefined, library: st
   };
 }
 
-const users = new Map<string, string>();
+/** A name can go to somebody else there, and an import and the library are asked for by two programs, so neither hears of what the other found. */
+const KNOWN_MS = 10 * 60_000;
+const users = new Map<string, { id: string; until: number }>();
 const personOf = (c: Connection) => JSON.stringify([c.id, c.config.url, c.config.account]);
 
-/** Asks the server, since a name can have gone to somebody else there. */
 async function findUser(c: Connection): Promise<string> {
   const wanted = str(c.config, "account");
   const user = (await get<{ Id: string; Name: string }[]>(c, "/Users")).find((u) => u.Name === wanted);
   if (!user) throw new Error(`There is no person named ${wanted || "that"} on the server.`);
-  users.set(personOf(c), user.Id);
+  users.set(personOf(c), { id: user.Id, until: Date.now() + KNOWN_MS });
   return user.Id;
 }
-const userId = async (c: Connection) => users.get(personOf(c)) ?? findUser(c);
+async function userId(c: Connection): Promise<string> {
+  const known = users.get(personOf(c));
+  return known && known.until > Date.now() ? known.id : findUser(c);
+}
 
 const safe = (id: string) => {
   if (!/^[\w-]+$/.test(id)) throw new Error("That is not in this library.");

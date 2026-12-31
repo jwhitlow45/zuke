@@ -95,7 +95,7 @@ test("jellyfin and emby convert for safari's own player and copy for the rest", 
   }
 });
 
-test("an import from jellyfin is of whoever has the name by now", async () => {
+test("jellyfin is asked anew who has the name for an import, and for the library after a while", async (t) => {
   const first = "u1", second = "u2", asked: string[] = [];
   let id = first;
   const server = http.createServer((req, res) => {
@@ -111,6 +111,12 @@ test("an import from jellyfin is of whoever has the name by now", async () => {
     await jellyfin.history!(c, { targets: ["ja"], rules: [], countSubtitles: true } as unknown as Parameters<NonNullable<typeof jellyfin.history>>[1], { since: null, before: new Date(), cursor: null });
     await play();
     assert.deepEqual(asked, ["/Users", `/Users/${first}/Items/18`, "/Users", `/Users/${second}/Items`, `/Users/${second}/Items/18`]);
+    id = first;
+    t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 11 * 60_000 });
+    asked.length = 0;
+    await play();
+    await play();
+    assert.deepEqual(asked, ["/Users", `/Users/${first}/Items/18`, `/Users/${first}/Items/18`]);
   } finally {
     server.close();
   }
