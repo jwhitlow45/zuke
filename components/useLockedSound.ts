@@ -2,6 +2,7 @@
 
 import type Hls from "hls.js/light";
 import { useEffect, useMemo, useRef, type RefObject } from "react";
+import { endAtLastPiece } from "./streamEnd";
 import { inSystemWindow } from "./systemWindow";
 
 /** Safari, and every browser on an iPhone. */
@@ -118,7 +119,8 @@ function give(el: HTMLAudioElement, source: string, from: number, then: () => vo
   void getFeeder().then((Feeder) => {
     if (given !== source) return;
     feeder = new Feeder({ startPosition: from, maxBufferLength: FEED_AHEAD_S });
-    feeder.on(Feeder.Events.ERROR, (_, { fatal }) => { if (fatal) el.dispatchEvent(new Event("error")); });
+    const over = endAtLastPiece(Feeder, feeder, el);
+    feeder.on(Feeder.Events.ERROR, (_, { fatal }) => { if (fatal && !over()) el.dispatchEvent(new Event("error")); });
     feeder.loadSource(source);
     feeder.attachMedia(el);
     then();

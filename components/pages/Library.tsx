@@ -25,6 +25,7 @@ import { useTicking } from "../ticking";
 import { Steps } from "../Tools";
 import { Card, Notice } from "../ui";
 import { closeCorner, inCorner, useWhere } from "../Stage";
+import { endAtLastPiece } from "../streamEnd";
 import { useShift } from "../Timing";
 import { inSystemWindow, onSystemWindow, toggleSystemWindow } from "../systemWindow";
 import { elementFor, isApple, isPhone, screenOf, useLockedSound, useNowPlaying } from "../useLockedSound";
@@ -274,12 +275,14 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       time: () => sound.time() ?? (loaded.current ? video.current.currentTime : null),
     };
   }, [sound]);
+  /** What the video itself says, which can be shorter than what the server said. */
+  const length = () => { const { duration } = video.current; return Number.isFinite(duration) && duration > 0 ? duration : (item.seconds ?? 0); };
   const view = useViewing({
     id, href, startAt, fromStart: inPlaylist?.fromStart, elsewhere: { position: item.position, at: viewing.playedAt ?? 0 }, tracked: track.counted, audio: track.id, controls, keepsPlace: true,
     clock: () => {
-      const alone = sound.time(), { readyState, currentTime, duration } = video.current;
+      const alone = sound.time(), { readyState, currentTime } = video.current;
       if (alone === null && !(loaded.current && readyState)) return null;
-      return { position: alone ?? currentTime, length: Number.isFinite(duration) ? duration : (item.seconds ?? 0) };
+      return { position: alone ?? currentTime, length: length() };
     },
     describe: () => ({ connection, item: item.id, audio: track.id, stream: stream.current, subtitles: subtitlesOn(transcript, transcriptError) }),
   });
@@ -311,7 +314,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     starts.current = null;
     carryOn.current = !sound.element();
   }, [sound, name]);
-  const nearsEnd = useTicking(position, (now) => item.seconds !== null && item.seconds > AHEAD && now > item.seconds - AHEAD);
+  const nearsEnd = useTicking(position, (now) => length() > AHEAD && now > length() - AHEAD);
   const ending = playing && inPlaylist?.next !== undefined && nearsEnd;
   useEffect(() => { if (ending) around.current?.onEnding(isPhone()); }, [ending, inPlaylist?.next?.item]);
 
@@ -416,8 +419,9 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
         // piece it reads, and a piece Plex makes after a jump starts at the keyframe before its listed time,
         // which put the transcript seconds ahead for the whole session.
         hls = new Light({ startPosition: -1, maxBufferLength: 40, fragLoadPolicy: { default: { maxTimeToFirstByteMs: 30_000, maxLoadTimeMs: 120_000, timeoutRetry: null, errorRetry: { maxNumRetry: 2, retryDelayMs: 1000, maxRetryDelayMs: 4000 } } } });
+        const over = endAtLastPiece(Light, hls, el);
         hls.on(Light.Events.ERROR, (_, data) => {
-          if (!data.fatal) return;
+          if (!data.fatal || over()) return;
           if (!loaded.current || data.type !== Light.ErrorTypes.NETWORK_ERROR) return fail();
           lost = data.response?.code === 404 ? "stream" : "connection";
         });
