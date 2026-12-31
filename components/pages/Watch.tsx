@@ -232,8 +232,8 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
     go: (to) => {
       unmute();
       landing.current = { to, until: Date.now() + 5_000 };
-      // The sound went on to another video while the phone was locked. And one that never played starts when it is told where to go.
-      if (told.current !== wanted.current || (listens.current && [UNSTARTED, CUED].includes(state()))) player.current?.cueVideoById?.({ videoId: told.current = wanted.current, startSeconds: to });
+      // The sound went on to another video while the phone was locked. And one that never played, or is over, starts when it is told where to go.
+      if (told.current !== wanted.current || (listens.current && [UNSTARTED, CUED, ENDED].includes(state()))) player.current?.cueVideoById?.({ videoId: told.current = wanted.current, startSeconds: to });
       else player.current?.seekTo?.(to, true);
       jump.current(to);
     },
