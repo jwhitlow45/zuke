@@ -12,7 +12,7 @@ const { insertEntry } = await import("../lib/entries");
 const { aboutVideo, openVideo } = await import("../lib/player");
 const { youtubePlaylist } = await import("../lib/sources/youtubePlaylist");
 const { TvListener } = await import("../lib/sources/youtubeTv");
-const { knownVideo, lookupPlaying, lookupVideo, namedVideo, videoInfo } = await import("../lib/youtube");
+const { knownVideo, lookupPlaying, lookupPlaylist, lookupVideo, namedVideo, videoInfo } = await import("../lib/youtube");
 const { forgetOld } = await import("../lib/youtubeAnswers");
 const { youtubeList } = await import("../lib/blocks");
 const { youtubeTranscript } = await import("../lib/transcripts");
@@ -161,8 +161,7 @@ describe("a YouTube playlist", { skip: !available && "no Postgres on localhost:5
     assert.deepEqual([again!.media_ref!.youtube, again!.title, again!.language, again!.seconds, more.length, asked], [b, `動画 ${b}です`, "ja", 600, 0, 0]);
     // One that is not in the log is still asked about.
     await listing([a, d, b, video(4, "w")]);
-    await assert.rejects(look());
-    assert.ok(asked > 0);
+    assert.deepEqual([await look(), asked], [[], 1]);
     answer = (id) => new Response(page(id, 600));
   });
 
@@ -211,10 +210,69 @@ describe("a YouTube playlist", { skip: !available && "no Postgres on localhost:5
     await holding([video(1, "d")]);
     for (const refusal of [() => new Response("", { status: 429 }), () => new Response(refusing("LOGIN_REQUIRED", "Sign in to confirm you’re not a bot")), () => new Response("<html>Before you continue</html>")]) {
       answer = refusal;
-      await assert.rejects(look(c), /YouTube/);
+      assert.deepEqual(await look(c), []);
+      assert.ok(youtubePlaylist.wait!(c.state, 0) <= 1200);
     }
     answer = (id) => new Response(page(id, 600));
     assert.deepEqual(await look(c), [video(1, "d")]);
+    assert.deepEqual(c.state.waiting, {});
+  });
+
+  it("logs the other new ones when YouTube refuses to talk about one, and in the end that one too", async () => {
+    const c = following("t"), one = (n: number, channel: string, duration: number | null = 600) => ({ id: video(n, "t"), title: `動画 ${n}です`, channel, duration });
+    const listing = (entries: object[]) => saying({ title: "List", entries });
+    const find = async () => { const { entries = [], state } = await youtubePlaylist.poll(c, { ...context, rules: [{ action: "assume", language: "ja", scope: "series", value: "Known" }] }); c.state = { ...c.state, ...state }; return entries.map(({ entry: e }) => [e.media_ref!.youtube, e.status, e.series, e.occurred_at.getTime()]); };
+    await listing([]);
+    await find();
+    answer = () => new Response(refusing("LOGIN_REQUIRED", "Sign in to confirm you're not a bot"));
+    asked = 0;
+    await listing([one(1, "New"), one(2, "New"), one(3, "Known"), one(4, "New", null)]);
+    // What somebody said about the channel is enough, and the first refusal is enough for one look.
+    assert.deepEqual((await find()).map((e) => e.slice(0, 3)), [[video(3, "t"), "logged", "Known"]]);
+    assert.equal(asked, 1);
+    assert.deepEqual(Object.keys(c.state.waiting as object), [video(1, "t"), video(2, "t"), video(4, "t")]);
+    const first = Date.now() - 3 * 3600_000;
+    c.state.waiting = Object.fromEntries(Object.keys(c.state.waiting as object).map((id) => [id, new Date(first).toISOString()]));
+    // Asked about in History, at the time it was saved. One without a length has to wait.
+    assert.deepEqual(await find(), [[video(1, "t"), "review", "New", first], [video(2, "t"), "review", "New", first]]);
+    assert.deepEqual(Object.keys(c.state.waiting as object), [video(4, "t")]);
+    answer = (id) => new Response(page(id, 600));
+    assert.deepEqual(await find(), [[video(4, "t"), "logged", "Ch", first]]);
+  });
+
+  it("is read from Google's API with a key, and from its page when that does not answer", async () => {
+    const list = `PL${"u".repeat(16)}`, ids = Array.from({ length: 60 }, (_, i) => video(i + 1, "u")), questions: string[] = [], { warn } = console, warned: string[] = [];
+    let status = 200;
+    const outside = globalThis.fetch;
+    process.env.YOUTUBE_API_KEY = "secret-key";
+    console.warn = (text: string) => void warned.push(text);
+    globalThis.fetch = (async (url: string) => {
+      const { hostname, pathname, searchParams: about } = new URL(url), what = pathname.split("/").pop()!, from = Number(about.get("pageToken") ?? 0);
+      assert.deepEqual([hostname, about.get("key")], ["www.googleapis.com", "secret-key"]);
+      questions.push(what);
+      if (status !== 200) return new Response("{}", { status });
+      if (what === "playlists") return Response.json({ items: [{ snippet: { title: "Mine", channelTitle: "Me" } }] });
+      if (what === "playlistItems") return Response.json({ items: ids.slice(from, from + 50).map((id) => ({ snippet: { title: `T ${id}`, channelTitle: "Me", videoOwnerChannelTitle: "Ch" }, contentDetails: { videoId: id } })), ...(from + 50 < ids.length && { nextPageToken: String(from + 50) }) });
+      return Response.json({ items: about.get("id")!.split(",").slice(1).map((id) => ({ id, contentDetails: { duration: "PT10M1S" } })) });
+    }) as typeof fetch;
+    try {
+      assert.equal(await programs(async () => {
+        const found = await lookupPlaylist(list, { maxAge: 0 });
+        assert.deepEqual([found.title, found.channel, found.videos.map((v) => v.id)], ["Mine", "Me", ids]);
+        // The API leaves out the length of one that is gone.
+        assert.deepEqual(found.videos.slice(0, 2), [{ id: ids[0], title: `T ${ids[0]}`, channel: "Ch", seconds: null }, { id: ids[1], title: `T ${ids[1]}`, channel: "Ch", seconds: 601 }]);
+        assert.equal((await lookupPlaylist(list, { most: 3, maxAge: 0 })).videos.length, 3);
+      }), 0);
+      assert.deepEqual(questions, ["playlists", "playlistItems", "playlistItems", "videos", "videos", "playlists", "playlistItems", "videos"]);
+      status = 403;
+      await holding([video(1, "u")]);
+      assert.equal(await programs(async () => assert.equal((await lookupPlaylist(list, { maxAge: 0 })).title, "List")), 1);
+      assert.ok(warned.length === 1 && !warned[0]!.includes("secret-key"), warned.join());
+    } finally {
+      delete process.env.YOUTUBE_API_KEY;
+      globalThis.fetch = outside;
+      console.warn = warn;
+    }
   });
 
   it("waits for a live stream to end, since it has no length before", async () => {

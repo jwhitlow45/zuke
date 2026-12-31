@@ -89,6 +89,16 @@ export function readPlayerResponse(html: string): Video | null {
   };
 }
 
+/** Whether whoever runs the server has a key for Google's official API, which answers a server like anybody else. */
+export const youtubeApi = () => process.env.YOUTUBE_API_KEY?.trim() || null;
+
+/** One question to it. The address holds the key, so it must not end up in a message. */
+async function askApi<T>(what: string, about: Record<string, string>): Promise<T> {
+  const res = await fetch(`https://www.googleapis.com/youtube/v3/${what}?${new URLSearchParams({ ...about, key: youtubeApi()! })}`, { signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) throw new Error(`YouTube's API answered with status ${res.status}.`);
+  return (await res.json()) as T;
+}
+
 type ApiVideo = { snippet: { title: string; channelTitle: string; defaultAudioLanguage?: string; categoryId?: string }; contentDetails: { duration?: string } };
 
 export function isoDurationSeconds(value: string | undefined): number {
@@ -98,12 +108,10 @@ export function isoDurationSeconds(value: string | undefined): number {
 
 /** The official API, used only when a key is configured and the page did not work. Undefined when it was not asked or did not answer. */
 async function viaApi(id: string): Promise<Video | null | undefined> {
-  const key = process.env.YOUTUBE_API_KEY;
-  if (!key) return undefined;
-  const url = `https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails&id=${id}&key=${encodeURIComponent(key)}`;
-  const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
-  if (!res.ok) return undefined;
-  const item = ((await res.json()) as { items?: ApiVideo[] }).items?.[0];
+  if (!youtubeApi()) return undefined;
+  const found = await askApi<{ items?: ApiVideo[] }>("videos", { part: "snippet,contentDetails", id }).catch((err: Error) => { console.warn(err.message); });
+  if (!found) return undefined;
+  const item = found.items?.[0];
   if (!item) return null;
   return {
     id,
@@ -239,14 +247,53 @@ export function videoItem(video: Video, subtitleLanguage: string | null = null):
 
 export type Playlist = { id: string; title: string; channel: string | null; videos: { id: string; title: string; channel: string | null; seconds: number | null }[] };
 
+/** All that a playlist says about a video. Null for one that is live, private, or gone, which has no length there. */
+export function listedVideo({ id, title, channel, seconds }: Playlist["videos"][number]): Video | null {
+  if (!seconds) return null;
+  return { id, title, channel: channel ?? "", seconds, language: null, likelyLanguage: languageOfScript(title) ?? languageOfScript(channel ?? "") };
+}
+
+type ApiItem = { snippet: { title: string; videoOwnerChannelTitle?: string }; contentDetails: { videoId: string } };
+/** As many as Google's API gives at once, and more than any playlist has. */
+const PAGE = 50, LONGEST = 5000;
+
+/** Null when there is no key, and for what the API does not have, such as a mix. */
+async function playlistViaApi(id: string, most = LONGEST): Promise<Playlist | null> {
+  if (!youtubeApi()) return null;
+  try {
+    const list = (await askApi<{ items?: { snippet: { title: string; channelTitle?: string } }[] }>("playlists", { part: "snippet", id })).items?.[0];
+    if (!list) return null;
+    const items: ApiItem[] = [], lengths = new Map<string, number>();
+    for (let page: string | undefined = ""; page !== undefined && items.length < most; ) {
+      const found: { items?: ApiItem[]; nextPageToken?: string } = await askApi("playlistItems", { part: "snippet,contentDetails", playlistId: id, maxResults: String(PAGE), ...(page && { pageToken: page }) });
+      items.push(...(found.items ?? []));
+      page = found.nextPageToken;
+    }
+    const wanted = items.slice(0, most);
+    for (let at = 0; at < wanted.length; at += PAGE) {
+      const found = await askApi<{ items?: { id: string; contentDetails: { duration?: string } }[] }>("videos", { part: "contentDetails", id: wanted.slice(at, at + PAGE).map((i) => i.contentDetails.videoId).join(",") });
+      for (const v of found.items ?? []) lengths.set(v.id, isoDurationSeconds(v.contentDetails.duration));
+    }
+    return {
+      id, title: list.snippet.title, channel: list.snippet.channelTitle ?? null,
+      videos: wanted.map(({ snippet, contentDetails: { videoId } }) => ({ id: videoId, title: snippet.title, channel: snippet.videoOwnerChannelTitle ?? null, seconds: lengths.get(videoId) || null })),
+    };
+  } catch (err) {
+    console.warn(`${(err as Error).message} The playlist is read from its page.`);
+    return null;
+  }
+}
+
 /** How long a page can show what was in a playlist. The poll of one that is followed is also an answer, and comes sooner. */
 export const LIST_MS = 15 * MINUTE_MS;
 
-/** Lists a public or unlisted playlist, or its first `most` videos, as it was at most `maxAge` milliseconds ago. yt-dlp needs no API key and is in the Docker image. */
+/** Lists a public or unlisted playlist, or its first `most` videos, as it was at most `maxAge` milliseconds ago. Without an API key it takes yt-dlp, which is in the Docker image. */
 export async function lookupPlaylist(id: string, { most, maxAge = 5 * MINUTE_MS }: { most?: number; maxAge?: number } = {}): Promise<Playlist> {
   const whole = most ? await known<Playlist>(`playlist:${id}`, maxAge) : null;
   if (whole) return whole.answer;
   return ask(`playlist:${id}${most ? `:${most}` : ""}`, async () => {
+    const official = await playlistViaApi(id, most);
+    if (official) return { answer: official, until: Date.now() + LIST_MS };
     const out = await ytDlp(["--flat-playlist", "-J", ...(most ? ["--playlist-end", String(most)] : []), "--", `https://www.youtube.com/playlist?list=${id}`]);
     const list = JSON.parse(out) as { title?: string; channel?: string; entries?: { id: string; title?: string; channel?: string; duration?: number }[] };
     const answer = {

@@ -1,6 +1,6 @@
 import { judge, lastLogged, videoAlreadyLogged, type Entry } from "../entries";
 import { between } from "../shuffle";
-import { lookupPlaylist, lookupVideo, videoItem, youtubeIds, type Video } from "../youtube";
+import { knownVideo, listedVideo, lookupPlaylist, lookupVideo, videoItem, youtubeApi, youtubeIds, YoutubeRefused, type Video } from "../youtube";
 import { str, type PollResult, type Source } from "./types";
 
 /**
@@ -27,9 +27,12 @@ const BUSY = [600, 1200] as const, QUIET = [2100, HOUR] as const, BUSY_FOR = 2 *
 export const SOON = 900;
 export const soon = () => Math.round(between(600, SOON));
 
-/** When it is looked at next. `added` is when something new was last found in it. */
+/** In milliseconds. A video YouTube refuses to talk about is asked about again for this long, and then logged with what the playlist says. */
+const PATIENCE = 2 * HOUR * 1000;
+
+/** When it is looked at next. `added` is when something new was last found in it. Google's API has no bot check, so there is nothing to spare then. */
 function next(added: unknown) {
-  const busy = typeof added === "string" && Date.now() - Date.parse(added) < BUSY_FOR * 1000;
+  const busy = youtubeApi() || (typeof added === "string" && Date.now() - Date.parse(added) < BUSY_FOR * 1000);
   const [least, most] = busy ? BUSY : QUIET;
   return { wait: Math.round(between(least, most)) };
 }
@@ -86,14 +89,17 @@ export const youtubePlaylist: Source = {
 
     const entries: NonNullable<PollResult["entries"]> = [];
     let lookups = 0;
-    const log = (video: Video, key: string, last?: Entry | null) => entries.push({
+    /** Those YouTube refused to talk about, and when each was first seen here. */
+    const before = (sameList && c.state.waiting) as Record<string, string> | undefined, waiting: Record<string, string> = {};
+    let refused = false;
+    const log = (video: Video, key: string, last?: Entry | null, at = new Date()) => entries.push({
       onDuplicate: "ignore",
       entry: {
         ...judge(videoItem(video), context),
         // What somebody answered or corrected the last time holds for this time.
         ...(last && { status: last.status, language: last.language, language_reason: last.language_reason, dub: last.dub, category: last.category, title: last.title, series: last.series, subtitle_language: last.subtitle_language, asks_subtitles: last.asks_subtitles }),
         source: "youtube-playlist",
-        occurred_at: new Date(),
+        occurred_at: at,
         seconds: video.seconds,
         estimated: true,
         connection_id: c.id,
@@ -101,9 +107,9 @@ export const youtubePlaylist: Source = {
       },
     });
     for (const videoId of again) {
-      const last = await lastLogged(c.user_id, videoId), listed = list.videos.find((v) => v.id === videoId)!;
+      const last = await lastLogged(c.user_id, videoId), listed = listedVideo(list.videos.find((v) => v.id === videoId)!);
       // The log and the playlist say all there is to know about one that was logged before, which spares YouTube a question.
-      const video = last && listed.seconds ? { id: videoId, title: listed.title, channel: listed.channel ?? "", seconds: listed.seconds, language: null, likelyLanguage: null } : await lookupVideo(videoId);
+      const video = last && listed ? listed : await lookupVideo(videoId).catch((err: unknown) => { if (err instanceof YoutubeRefused) return listed; throw err; });
       if (!video?.seconds || last?.status === "skipped") continue;
       const since = last ? (Date.now() - last.occurred_at.getTime()) / 1000 : Infinity;
       // Nobody has seen it twice in less time than it takes. Another source that has it from today was there for the same viewing.
@@ -112,15 +118,28 @@ export const youtubePlaylist: Source = {
     }
     for (const videoId of now.filter((v) => !seen.has(v))) {
       if (lookups >= MAX_LOOKUPS_PER_POLL) break;
-      const video = await lookupVideo(videoId);
+      const first = before?.[videoId] ?? new Date().toISOString(), listed = listedVideo(list.videos.find((v) => v.id === videoId)!);
+      // Somebody said before what this channel is in, or the wait is over, so the playlist says enough.
+      const enough = listed && !(await knownVideo(videoId)) && (judge(videoItem(listed), context).status === "logged" || Date.now() - Date.parse(first) > PATIENCE);
+      let video: Video | null;
+      try {
+        // One refusal is enough for one look. It takes nothing away from the others that are new.
+        if (refused && !enough) throw new YoutubeRefused("");
+        video = enough ? listed : await lookupVideo(videoId);
+      } catch (err) {
+        if (!(err instanceof YoutubeRefused)) throw err;
+        refused = true;
+        waiting[videoId] = first;
+        continue;
+      }
       // A live stream has no length until it ends. Not counted as a lookup, or a few that never end would keep the rest waiting.
       if (video && !video.seconds) continue;
       lookups++;
       seen.add(videoId);
-      if (!video || (await videoAlreadyLogged(c.user_id, videoId, new Date()))) continue;
-      log(video, videoId);
+      if (!video || (await videoAlreadyLogged(c.user_id, videoId, new Date(first)))) continue;
+      log(video, videoId, null, new Date(first));
     }
-    const added = entries.length ? new Date().toISOString() : c.state.added;
-    return { name: list.title, entries, state: { playlist: id, seen: [...seen], order: now, top, added, ...next(added) } };
+    const added = entries.length || Object.keys(waiting).length ? new Date().toISOString() : c.state.added;
+    return { name: list.title, entries, state: { playlist: id, seen: [...seen], order: now, top, added, waiting, ...next(added) } };
   },
 };
