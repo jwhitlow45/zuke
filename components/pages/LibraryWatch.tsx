@@ -14,6 +14,7 @@ import { Back } from "../Back";
 import { placeIn } from "../places";
 import { PlayerControls } from "../PlayerControls";
 import { Reader } from "../Reader";
+import { recovery } from "../recovery";
 import { SubtitleOptions } from "../SubtitleOptions";
 import { useTicking } from "../ticking";
 import { Steps } from "../Tools";
@@ -38,6 +39,12 @@ const PATIENCE = { playing: 10, jumping: 30, starting: 60 };
 const ASLEEP = 2 * 60_000;
 /** Seconds before the end at which the next video of a playlist is got ready. */
 const AHEAD = 60;
+
+/** How much is loaded from where it stands on, without a gap. */
+function secondsAhead({ buffered, currentTime }: HTMLVideoElement): number {
+  for (let i = 0; i < buffered.length; i++) if (buffered.start(i) - 0.5 <= currentTime && currentTime < buffered.end(i)) return buffered.end(i) - currentTime;
+  return 0;
+}
 
 /** Safari plays these streams better by itself: only then do its full screen, picture in picture, and lock screen buttons work. `exact` is for that, and for the sound on a locked phone. */
 export const streamOf = (connection: string, item: string, { stream, audio, hevc, exact }: { stream: string; audio: string; hevc: boolean; exact: boolean }) =>
@@ -176,7 +183,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     return () => { tracks.removeEventListener("addtrack", off); tracks.removeEventListener("change", off); };
   }, []);
 
-  const failures = useRef<number[]>([]);
+  const [recover] = useState(() => recovery());
   useEffect(() => {
     const el = video.current;
     const handed = sound.element() && stream.current === "" ? around.current?.handed.current : null;
@@ -185,8 +192,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     loaded.current = false;
     let gone = false;
     let hls: Hls | null = null;
-    // A video this browser said it could play and then could not is converted instead.
-    const hevc = failures.current.length === 0 && (el.canPlayType(HEVC) !== "" || (window.MediaSource?.isTypeSupported(HEVC) ?? false));
+    const hevc = !recover.converts() && (el.canPlayType(HEVC) !== "" || (window.MediaSource?.isTypeSupported(HEVC) ?? false));
     const native = isApple() || !window.MediaSource;
     // The sound for a locked phone starts in the middle of the stream, and has to know exactly where that is.
     const exact = native || isPhone();
@@ -200,25 +206,19 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       loaded.current = false;
       setPlaying(false);
     };
-    const fail = () => {
+    const fail = (unplayable = false) => {
       if (gone) return;
       drop();
-      const now = Date.now();
-      failures.current = [...failures.current.filter((t) => now - t < 60_000), now];
-      // Servers drop a stream that was paused for long, so a fresh one is the usual cure.
-      if (failures.current.length <= 2) return again();
+      if (recover.failed(unplayable)) return again();
       // Asked once more, only to hear the reason, which a video element does not give.
       api(path).catch((err: ApiError) => {
         if (stream.current !== session) return;
-        const playable = err.status === 200;
-        // Zuke is not reached, or it or the media server starts again. Whichever it is, it can be back at any moment.
-        const lost = err.status === undefined || err.status >= 502;
-        // It may have come back just now, so one that answers gets another chance before the browser is blamed.
-        if (lost || (playable && failures.current.length < 5)) later = setTimeout(again, 4000);
-        if (!playable || failures.current.length >= 5) setProblem(playable ? "This browser could not play the video." : err.message);
+        const next = recover.heard(err.status);
+        if (next.again) later = setTimeout(again, 4000);
+        if (next.blamed) setProblem(next.blamed === "browser" ? "This browser could not play the video." : err.message);
       });
     };
-    revive.current = () => { if (gone) { failures.current = []; setProblem(null); again(); } };
+    revive.current = () => { if (gone) { recover.forget(); setProblem(null); again(); } };
     const stop = () => { revive.current = () => {}; stopStream(connection, item.id, session); };
     // Its sound went on from the video before while the phone was locked. The picture gets a stream of its own once somebody can see it.
     if (handed) { gone = true; return stop; }
@@ -247,15 +247,16 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       if (slept && el.paused && loaded.current) { drop(); return again(); }
       still = el.currentTime !== spot || el.paused || el.ended || document.visibilityState === "hidden" ? 0 : still + 1;
       spot = el.currentTime;
-      if (still >= patience()) return fail();
+      const ahead = secondsAhead(el);
+      if (still >= patience()) return fail(ahead >= 1);
       if (!lost || el.paused) return;
       // Forgotten once tried, because asking again would cut short a slow answer. Another failure brings it back.
       if (lost === "connection") { lost = null; return hls?.startLoad(); }
-      const ahead = el.buffered.length ? el.buffered.end(el.buffered.length - 1) - el.currentTime : 0;
       if (ahead < 1) fail();
     }, 1000);
     el.addEventListener("loadedmetadata", ready);
-    el.addEventListener("error", fail);
+    const broke = () => { const code = el.error?.code; fail(code === MediaError.MEDIA_ERR_DECODE || code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED); };
+    el.addEventListener("error", broke);
     if (native) {
       if (el.canPlayType(NATIVE)) el.src = `/api/${path}`;
       else setProblem("This browser cannot play streams.");
@@ -269,7 +270,8 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
         const over = endAtLastPiece(Light, hls, el);
         hls.on(Light.Events.ERROR, (_, data) => {
           if (!data.fatal || over()) return;
-          if (!loaded.current || data.type !== Light.ErrorTypes.NETWORK_ERROR) return fail();
+          const unplayable = data.type !== Light.ErrorTypes.NETWORK_ERROR;
+          if (!loaded.current || unplayable) return fail(unplayable);
           lost = data.response?.code === 404 ? "stream" : "connection";
         });
         hls.on(Light.Events.FRAG_LOADED, () => { lost = null; });
@@ -284,13 +286,13 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       clearTimeout(later);
       window.removeEventListener("online", online);
       el.removeEventListener("loadedmetadata", ready);
-      el.removeEventListener("error", fail);
+      el.removeEventListener("error", broke);
       hls?.destroy();
       el.removeAttribute("src");
       el.load();
       stop();
     };
-  }, [connection, item.id, track.id, restarts, place, setPlaying, sound]);
+  }, [connection, item.id, track.id, restarts, place, setPlaying, sound, recover]);
 
   // Nobody kept the stream alive for this long, so what is left of it would stop after a few seconds.
   const open = useWhere() !== "away";
