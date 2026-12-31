@@ -1,3 +1,5 @@
+import { isInside } from "./sources/deckLanguages";
+
 /** What the page about decks shows of the recordings on their cards. In a file of its own, since the page counts again every few seconds without asking the apps for their decks. */
 
 export type VoiceDeck = { name: string; key: string };
@@ -17,8 +19,6 @@ export type VoiceState = {
   /** The cards are about to be looked through for the first time since that. */
   looking: boolean;
 };
-
-const isInside = (deck: string, parent: string) => deck.startsWith(`${parent}::`);
 
 /** A deck follows the nearest one around it, until it is changed itself. `nested` is for apps that put decks inside others by name, and `otherwise` for where nobody chose anything. */
 export function isWanted(deck: VoiceDeck, decks: VoiceDeck[], wanted: VoiceState["wanted"], nested: boolean, otherwise = false): boolean {

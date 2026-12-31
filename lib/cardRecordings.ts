@@ -3,16 +3,16 @@ import { saysOnCards, stillSays, type Say } from "./cardWords";
 import { onCommons } from "./commons";
 import { loadConnection, open } from "./connections";
 import { one, query, transaction } from "./db";
+import { deckKey, isOn, switchesOf, turnDeck, withInside } from "./deckSwitches";
 import { dictionaryReady } from "./dictionary";
 import { InvalidInput } from "./entries";
 import { hasDictionary } from "./languages";
 import type { WordFields } from "./learned";
 import { readKey, sayKey, UNASKED } from "./recordings";
 import { SOURCES } from "./sources";
-import { NESTED } from "./sources/catalog";
-import { deckLanguage, deckMap, isInside } from "./sources/deckLanguages";
+import { deckLanguage, deckMap } from "./sources/deckLanguages";
 import type { CardText, Connection, Deck, Voices } from "./sources/types";
-import { isWanted, type VoiceState } from "./voiceCounts";
+import type { VoiceState } from "./voiceCounts";
 
 /**
  * Voice recordings on flashcards that are there already: which decks get them,
@@ -22,10 +22,6 @@ import { isWanted, type VoiceState } from "./voiceCounts";
 
 type Actor = { id: string; is_admin: boolean };
 
-export const deckKey = (deck: Deck) => deck.key ?? deck.id;
-const keyed = (decks: Deck[]) => decks.map((d) => ({ name: d.name, key: deckKey(d) }));
-const isNested = (connection: Connection) => NESTED.includes(connection.type);
-
 /** The languages a deck can be in, as far as recordings can be found in them. It can be set to one. */
 export function languagesOf(connection: Connection, deck: Deck, mine: string[]): string[] {
   const { language } = deckLanguage(deck, deckMap(connection.config));
@@ -33,8 +29,6 @@ export function languagesOf(connection: Connection, deck: Deck, mine: string[]):
 }
 
 const mineOf = async (userId: string) => (await query<{ language: string }>("SELECT language FROM user_languages WHERE user_id = $1 ORDER BY position", [userId])).map((r) => r.language);
-
-const wantedOf = async (id: string) => Object.fromEntries((await query<{ deck: string; wanted: boolean }>("SELECT deck, wanted FROM recorded_decks WHERE connection_id = $1", [id])).map((r) => [r.deck, r.wanted]));
 
 /** Waiting for nothing but its turn: every recording has been looked for, and there is one. */
 const READY = `c.state = 'waiting' AND EXISTS (SELECT 1 FROM recordings r WHERE r.say = ANY(c.says) AND r.audio IS NOT NULL)
@@ -44,7 +38,7 @@ const READY = `c.state = 'waiting' AND EXISTS (SELECT 1 FROM recordings r WHERE 
 export async function voiceState(connection: Connection): Promise<VoiceState | null> {
   if (!SOURCES[connection.type]?.voices) return null;
   const [wanted, rows, state] = await Promise.all([
-    wantedOf(connection.id),
+    switchesOf("recorded_decks", connection.id),
     query<{ deck: string; cards: number; done: number; ours: number; busy: boolean }>(
       `SELECT deck, sum(cards)::int AS cards, COALESCE(sum(cards) FILTER (WHERE state IN ('had', 'added')), 0)::int AS done, COALESCE(sum(cards) FILTER (WHERE state IN ('added', 'leaving')), 0)::int AS ours,
          bool_or(state IN ('unread', 'leaving') OR (${READY}) OR (state = 'waiting' AND EXISTS (SELECT 1 FROM unnest(c.says) s(say) LEFT JOIN recordings r ON r.say = s.say WHERE ${UNASKED}))) AS busy
@@ -56,39 +50,33 @@ export async function voiceState(connection: Connection): Promise<VoiceState | n
 
 export const voiceStateFor = async (actor: Actor, id: string) => voiceState(await loadConnection(actor, id));
 
-/** The deck asked for, with what is needed to know which others follow it. */
+/** The deck asked for, and with `all` everything inside it too. */
 async function deckOf(actor: Actor, id: string, asked: unknown) {
   const connection = await loadConnection(actor, id), source = SOURCES[connection.type];
   if (!source?.voices || !source.decks) throw new InvalidInput("This app takes no recordings.");
   const decks = await source.decks.list(connection), deck = decks.find((d) => d.id === asked);
   if (!deck) throw new InvalidInput("That deck is no longer there.");
-  const inside = isNested(connection) ? decks.filter((d) => isInside(d.name, deck.name)) : [];
-  return { connection, decks, deck, inside };
+  return { connection, decks, deck, all: withInside(connection, deck, decks) };
 }
 
 /** Turns a deck on or off, together with everything inside it. */
 export async function setVoices(actor: Actor, id: string, input: { deck?: unknown; on?: unknown }): Promise<void> {
-  const { connection, decks, deck, inside } = await deckOf(actor, id, input.deck);
-  const on = input.on === true, all = [deck, ...inside], mine = await mineOf(connection.user_id);
+  const { connection, decks, deck, all } = await deckOf(actor, id, input.deck);
+  const on = input.on === true, keys = all.map(deckKey), mine = await mineOf(connection.user_id);
   if (on && !all.some((d) => languagesOf(connection, d, mine).length)) throw new InvalidInput("There are no recordings for that language.");
-  const { [deckKey(deck)]: _, ...others } = await wantedOf(connection.id);
-  for (const d of inside) delete others[deckKey(d)];
-  // Nothing to keep where it would be the same anyway.
-  const follows = isWanted({ name: deck.name, key: deckKey(deck) }, keyed(decks), others, isNested(connection)) === on;
   await transaction(async (db) => {
-    await db.query("DELETE FROM recorded_decks WHERE connection_id = $1 AND deck = ANY($2::text[])", [connection.id, all.map(deckKey)]);
-    if (!follows) await db.query("INSERT INTO recorded_decks (connection_id, deck, wanted) VALUES ($1, $2, $3)", [connection.id, deckKey(deck), on]);
+    await turnDeck(db, "recorded_decks", connection, deck, decks, on);
     if (on) {
-      await db.query("UPDATE card_recordings SET state = 'added' WHERE connection_id = $1 AND deck = ANY($2::text[]) AND state = 'leaving'", [connection.id, all.map(deckKey)]);
+      await db.query("UPDATE card_recordings SET state = 'added' WHERE connection_id = $1 AND deck = ANY($2::text[]) AND state = 'leaving'", [connection.id, keys]);
       await db.query("UPDATE connections SET state = state - 'voicesAt' WHERE id = $1", [connection.id]);
-    } else await db.query("DELETE FROM card_recordings WHERE connection_id = $1 AND deck = ANY($2::text[]) AND state NOT IN ('added', 'leaving', 'refused')", [connection.id, all.map(deckKey)]);
+    } else await db.query("DELETE FROM card_recordings WHERE connection_id = $1 AND deck = ANY($2::text[]) AND state NOT IN ('added', 'leaving', 'refused')", [connection.id, keys]);
   });
 }
 
 /** Takes what Zuke added off the cards of a deck that is off, and of those inside it that are off too. */
 export async function removeVoices(actor: Actor, id: string, input: { deck?: unknown }): Promise<void> {
-  const { connection, decks, deck, inside } = await deckOf(actor, id, input.deck);
-  const wanted = await wantedOf(connection.id), off = [deck, ...inside].filter((d) => !isWanted({ name: d.name, key: deckKey(d) }, keyed(decks), wanted, isNested(connection)));
+  const { connection, decks, deck, all } = await deckOf(actor, id, input.deck);
+  const wanted = await switchesOf("recorded_decks", connection.id), off = all.filter((d) => !isOn(connection, d, decks, wanted));
   if (!off.includes(deck)) throw new InvalidInput("Turn voice recordings off first.");
   await query("UPDATE card_recordings SET state = 'leaving', since = now() WHERE connection_id = $1 AND deck = ANY($2::text[]) AND state = 'added'", [connection.id, off.map(deckKey)]);
 }
@@ -175,9 +163,9 @@ async function readAnew(connection: Connection, key: string, languages: string[]
  */
 export async function lookAtDecks(connection: Connection): Promise<boolean> {
   const source = SOURCES[connection.type]!, voices = source.voices!;
-  const [decks, wanted, mine] = [await source.decks!.list(connection), await wantedOf(connection.id), await mineOf(connection.user_id)];
+  const [decks, wanted, mine] = [await source.decks!.list(connection), await switchesOf("recorded_decks", connection.id), await mineOf(connection.user_id)];
   const loaded = new Set((await query<{ language: string }>("SELECT language FROM dictionary_versions")).map((r) => r.language));
-  const all = decks.filter((d) => isWanted({ name: d.name, key: deckKey(d) }, keyed(decks), wanted, isNested(connection)) && languagesOf(connection, d, mine).length);
+  const all = decks.filter((d) => isOn(connection, d, decks, wanted) && languagesOf(connection, d, mine).length);
   const on = all.filter((d) => languagesOf(connection, d, mine).every((l) => loaded.has(l))), complete = on.length === all.length;
   const languages = Object.fromEntries(on.map((d) => [deckKey(d), languagesOf(connection, d, mine)]));
   for (const [key, now] of Object.entries(languages)) await readAnew(connection, key, now, (connection.state.voiceLanguages as Record<string, string> | undefined)?.[key]);
