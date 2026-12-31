@@ -2,7 +2,8 @@ name: Test
 
 on:
   push:
-    branches: [main]
+    # A commit is tested on a ci branch first, and main moves to it once that is green.
+    branches: [main, "ci/**"]
   pull_request:
 
 permissions:

@@ -1,0 +1,25 @@
+{
+  "//": "How a change gets from a request to a release: the settings of the agent-pipeline tool. Private values are in pipeline.local.json, which is not committed.",
+  "project": "zuke",
+  "checks": {
+    "parallel": [
+      { "name": "typecheck", "run": "pnpm -s typecheck" },
+      { "name": "build", "run": "pnpm -s build" }
+    ],
+    "integration": [{ "name": "unit", "run": "pnpm -s test" }],
+    "keepAwake": false
+  },
+  "mutation": { "command": "node_modules/.bin/tsx --test {file}" },
+  "tests": { "pattern": "^tests/" },
+  "push": { "branches": ["ci/*", "try/*"], "public": true },
+  "ci": { "workflow": "Test", "timeoutMin": 60 },
+  "deploy": {
+    "match": "(\\S*/)?zuke-tools/(ship(-github)?|finish-part\\.sh)\\b",
+    "tipArg": 1,
+    "runBy": "agent",
+    "requiredChecks": ["health", "restarts"],
+    "deployWorkflows": "deploy|release|extension"
+  },
+  "signoffs": { "build": ["scope", "quality-pass"] },
+  "notify": { "command": ["agent-notify", "{message}"] }
+}
