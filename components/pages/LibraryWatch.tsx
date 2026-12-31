@@ -249,7 +249,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     brokeOff.current = () => { if (!gone) return fail(); drop(); again(); };
     const stop = () => { revive.current = brokeOff.current = () => {}; stopStream(connection, item.id, session); };
     // Its sound began right after the video before, with nobody watching. The picture gets a stream of its own once somebody can see it.
-    if (handed) { gone = true; return stop; }
+    if (handed) gone = true;
     const ready = () => {
       if (gone || loaded.current) return;
       // Read now, because a line may have been tapped since the stream was asked for.
@@ -266,26 +266,28 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     /** What went missing of a stream that still has some seconds loaded. Those play first. */
     let lost: "stream" | "connection" | null = null;
     let spot = -1, still = 0, last = Date.now();
-    const patience = () => (!loaded.current ? PATIENCE.starting : el.seeking || sound.element() ? PATIENCE.jumping : PATIENCE.playing);
+    const patience = () => (!loaded.current && !handed ? PATIENCE.starting : el.seeking || sound.element() ? PATIENCE.jumping : PATIENCE.playing);
     // What was asked for while the connection was gone is not asked for again, so little is left to wait for.
-    const online = () => { revive.current(); if (still > 2) still = patience() - 3; };
+    const online = () => { if (!handed) revive.current(); if (still > 2) still = patience() - 3; };
     window.addEventListener("online", online);
     const watch = setInterval(() => {
       const now = Date.now();
       const slept = now - last > ASLEEP;
       last = now;
       const alone = sound.element(), heard = alone ?? el;
-      if (gone || (alone && !sound.listens())) return;
+      if ((gone && !(handed && alone)) || (alone && !sound.listens())) return;
       if (slept && heard.paused && loaded.current) { drop(); return again(); }
       still = heard.currentTime !== spot || heard.paused || heard.ended || document.visibilityState === "hidden" ? 0 : still + 1;
       spot = heard.currentTime;
       const ahead = secondsAhead(el);
-      if (still >= patience()) return fail(!alone && ahead >= 1 ? "browser" : "server");
+      if (still >= patience()) return alone ? brokeOff.current() : fail(ahead >= 1 ? "browser" : "server");
       if (!lost || el.paused) return;
       // Forgotten once tried, because asking again would cut short a slow answer. Another failure brings it back.
       if (lost === "connection") { lost = null; return hls?.startLoad(); }
       if (ahead < 1) fail();
     }, 1000);
+    const stopWatching = () => { clearInterval(watch); clearTimeout(later); window.removeEventListener("online", online); };
+    if (handed) return () => { stopWatching(); stop(); };
     el.addEventListener("loadedmetadata", ready);
     const broke = () => { const code = el.error?.code; fail(code === MediaError.MEDIA_ERR_DECODE ? "browser" : code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED ? "unclear" : "server"); };
     el.addEventListener("error", broke);
@@ -314,10 +316,8 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     return () => {
       gone = true;
       loaded.current = false;
-      clearInterval(watch);
-      clearTimeout(later);
+      stopWatching();
       putOff.current = null;
-      window.removeEventListener("online", online);
       el.removeEventListener("loadedmetadata", ready);
       el.removeEventListener("error", broke);
       hls?.destroy();
