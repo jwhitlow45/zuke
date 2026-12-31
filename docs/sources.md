@@ -33,9 +33,14 @@ Once Zuke runs again, it looks up what you watched meanwhile on Plex, Jellyfin, 
 
 Google's official API answers a server that YouTube takes for a bot. The key is free, and 10,000 questions a day are included. One look at a playlist takes about three.
 
-1. Open the [YouTube Data API](https://console.cloud.google.com/apis/library/youtube.googleapis.com) in the Google Cloud console, create a project if there is none, and turn the API on.
-2. Under **Credentials**, create an API key, and restrict it to the YouTube Data API v3.
-3. Set `YOUTUBE_API_KEY` in `.env`, and start Zuke again with `docker compose up -d`.
+Only whoever runs the server needs one. It works for everybody on it, and Zuke works without one too.
+
+1. Open the [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com) in the Google Cloud console and sign in. Google asks for a project if there is none, and any name works.
+2. Press **Enable**, then **Create credentials**.
+3. Under **Which API are you using?**, choose **YouTube Data API v3**. Under **What data will you be accessing?**, choose **Public data**, which makes an API key. **User data** makes an OAuth client, which Zuke does not use.
+4. Press **Next** and copy the key.
+5. Open [Credentials](https://console.cloud.google.com/apis/credentials), select the key, and under **API restrictions** choose **YouTube Data API v3**. A key that gets into the wrong hands is then good for nothing else.
+6. Set `YOUTUBE_API_KEY` in `.env`, and start Zuke again with `docker compose up -d`.
 
 Playlists then come from the API, and one that is followed is looked at every 10 to 20 minutes. So do the titles and lengths of videos when their own pages are refused. The API does not hand out transcripts of other people's videos, nor the sound for a locked phone.
 

@@ -67,7 +67,7 @@ export const CATALOG: CatalogEntry[] = [
   },
   {
     type: "youtube-playlist", label: "YouTube playlist", summary: "For the YouTube app on a phone. Logs each video you add to a playlist, at full\u00a0length.",
-    fields: [{ key: "url", label: "Playlist link", placeholder: "https://www.youtube.com/playlist?list=...", inputMode: "url", help: "The playlist must be public or unlisted. New videos are logged within an\u00a0hour." }],
+    fields: [{ key: "url", label: "Playlist link", placeholder: "https://www.youtube.com/playlist?list=...", inputMode: "url", help: "The playlist must be public or\u00a0unlisted." }],
   },
   {
     type: "audiobookshelf", label: "Audiobookshelf", summary: "Logs audiobooks and podcasts, including past\u00a0sessions.",

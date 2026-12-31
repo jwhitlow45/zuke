@@ -11,6 +11,7 @@ import { catalogFor, type CatalogEntry } from "@/lib/sources/catalog";
 import { UNCOUNTED } from "@/lib/sources/deckLanguages";
 import { automaticDeck, type Discovery } from "@/lib/sources/types";
 import { C } from "@/lib/theme";
+import type { YoutubeKey } from "@/lib/youtubeKey";
 import { AnkiAccount, AnkiWeb } from "../AnkiWeb";
 import { api } from "../api";
 import { calm } from "../calm";
@@ -27,7 +28,11 @@ import { useAction } from "../useAction";
 import { useFocusFirst } from "../useFocusFirst";
 
 type Member = { id: string; username: string };
-type Props = { connections: ConnectionView[]; languages: string[]; members: Member[]; me: string; desktop: boolean };
+type Props = { connections: ConnectionView[]; languages: string[]; members: Member[]; me: string; desktop: boolean; youtubeKey: YoutubeKey };
+
+const keyGuide = (text: string) => <a href="https://github.com/jwhitlow45/zuke/blob/main/docs/sources.md#a-key-for-youtube" target="_blank" rel="noreferrer">{text}</a>;
+/** How soon a video saved to a playlist is in the log. */
+const howSoon = (key: YoutubeKey) => <> New videos are logged within {key === "used" ? "20\u00a0minutes" : "an\u00a0hour"}{key === "possible" && <>, or within 20{"\u00a0"}minutes with {keyGuide("a\u00a0key from\u00a0Google")}</>}.</>;
 
 /** The end of a form can be more than a screen below what it was about, which is out of sight once the form is gone. */
 const backTo = (el: Element | null | undefined) => el?.scrollIntoView({ block: "nearest", behavior: calm() ? "instant" : "smooth" });
@@ -38,7 +43,7 @@ const CLOSED_MS = 340;
 const suggest = (library: string, languages: string[]) => (languages.includes("ja") && /anime|アニメ|j-?drama|japan/i.test(library) ? "ja" : languages.includes("ko") && /k-?drama|korea/i.test(library) ? "ko" : "tag");
 
 type FormProps = {
-  entry: CatalogEntry; existing?: ConnectionView; languages: string[]; members: Member[]; me: string; /** With what it made, unless nothing is new. */ onDone: (made?: string) => void;
+  entry: CatalogEntry; existing?: ConnectionView; languages: string[]; members: Member[]; me: string; youtubeKey: YoutubeKey; /** With what it made, unless nothing is new. */ onDone: (made?: string) => void;
   /** An address that needs no typing, so there are no fields. What it offers is looked up right away. */
   address?: string;
   /** Goes above the fields, or in their place. */
@@ -46,7 +51,7 @@ type FormProps = {
   note?: ReactNode;
 };
 
-function ConnectionForm({ entry, existing, languages, members, me, onDone, address, account: signedIn, note }: FormProps) {
+function ConnectionForm({ entry, existing, languages, members, me, youtubeKey, onDone, address, account: signedIn, note }: FormProps) {
   const config: Record<string, unknown> = existing?.config ?? { url: address };
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(entry.fields.map((f) => [f.key, f.secret ? "" : String(config[f.key] ?? f.start ?? "")])));
   const [owner, setOwner] = useState(me);
@@ -100,7 +105,7 @@ function ConnectionForm({ entry, existing, languages, members, me, onDone, addre
       {entry.signIn && redirect.startsWith("http:") && !redirect.includes("//127.0.0.1") && <Notice tone="error">Spotify only works with an https address. Open Zuke at its https address first.</Notice>}
       {signedIn}
       {!address && entry.fields.filter((f) => !existing || f.key !== "code").map((f) => (
-        <Field key={f.key} label={f.optional ? `${f.label} (optional)` : f.label} help={f.help}>
+        <Field key={f.key} label={f.optional ? `${f.label} (optional)` : f.label} help={entry.type === "youtube-playlist" ? <>{f.help}{howSoon(youtubeKey)}</> : f.help}>
           {f.options ? (
             <select className="field" value={values[f.key] ?? ""} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}>
               {f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -278,7 +283,7 @@ function ConnectionCard({ connection: c, isNew, ...rest }: { connection: Connect
       </div>
       {/* That form says it too, beside the way out. */}
       {!fixed && !(editing && signedIn) && about}
-      {c.enabled && c.last_error && <div style={{ marginTop: 12 }}><Notice tone="error">{c.last_error} Zuke keeps trying.</Notice></div>}
+      {c.enabled && c.last_error && <div style={{ marginTop: 12 }}><Notice tone="error">{c.last_error} Zuke keeps trying.{c.type === "youtube-playlist" && rest.youtubeKey === "possible" && <> {keyGuide("A\u00a0key from\u00a0Google")} avoids{"\u00a0"}this.</>}</Notice></div>}
       {error && <div style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></div>}
       {unsynced && !unsynced.signedIn && !signing && <div style={{ marginTop: 12 }}><Notice tone="error">{unsynced.problem}</Notice></div>}
       {unsynced && !editing && (unsynced.signedIn || signing) && (
