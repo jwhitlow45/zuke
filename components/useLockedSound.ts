@@ -500,12 +500,13 @@ export function useNowPlaying(open: boolean, { title, artist, picture, playing }
     session.metadata = new MediaMetadata({ title, artist, artwork: [{ src: picture }] });
     const to = (seconds: number) => { latest.current.to(seconds); tell(); };
     const by = (seconds: number) => { const now = latest.current.clock(); if (now) to(Math.max(0, now.position + seconds)); };
-    const actions: [MediaSessionAction, MediaSessionActionHandler][] = [
+    // The iPhone has room for one pair of buttons, and would show those that jump.
+    const jumps = !(isApple() && (previous || next));
+    const actions: [MediaSessionAction, MediaSessionActionHandler | null][] = [
       ["play", () => latest.current.play()], ["pause", () => latest.current.pause()],
       ["seekto", (d) => { if (d.seekTime !== undefined) to(d.seekTime); }],
-      // The iPhone has room for one pair of buttons, and would show these.
-      ...(isApple() && (previous || next) ? [] : [["seekbackward", (d) => by(-(d.seekOffset || jump()))], ["seekforward", (d) => by(d.seekOffset || jump())]] as [MediaSessionAction, MediaSessionActionHandler][]),
-      ...(previous ? [["previoustrack", () => latest.current.previous?.()] as [MediaSessionAction, MediaSessionActionHandler]] : []), ...(next ? [["nexttrack", () => latest.current.next?.()] as [MediaSessionAction, MediaSessionActionHandler]] : []),
+      ["seekbackward", jumps ? (d) => by(-(d.seekOffset || jump())) : null], ["seekforward", jumps ? (d) => by(d.seekOffset || jump()) : null],
+      ["previoustrack", previous ? () => latest.current.previous?.() : null], ["nexttrack", next ? () => latest.current.next?.() : null],
     ];
     const set = (name: MediaSessionAction, handler: MediaSessionActionHandler | null) => { try { session.setActionHandler(name, handler); } catch { /* A browser that does not know this one. */ } };
     offer.current = () => { for (const [name, handler] of actions) set(name, handler); };
