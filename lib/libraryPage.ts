@@ -3,6 +3,7 @@ import type { ListVideo } from "./blocks";
 import { listBooks, type BookTile } from "./books";
 import { one, query } from "./db";
 import { plural } from "./format";
+import { partsOf, textKey } from "./items";
 import { languageName } from "./languages";
 import { LIBRARY_TYPES, listLibraries } from "./media";
 import { SPOTIFY_MUSIC } from "./places";
@@ -12,7 +13,6 @@ import { readSections, USUAL, type Section, type SectionId } from "./sections";
 import { songPlaying, type Song } from "./songs";
 import { studyDecks, type StudyDecks } from "./study";
 import { shares } from "./vocabulary";
-import { keyOf } from "./wanted";
 import { countWords } from "./words";
 
 /** What is on the Library page. Only what somebody has on theirs is looked up. */
@@ -84,7 +84,7 @@ export async function easiest(user: Pick<User, "id" | "languages">): Promise<(Li
   );
   // One that was begun, and has no length anybody knows, may well be over.
   const open = rows.filter((r) => r.finished !== true);
-  const known = await shares(user.id, open.map((r) => keyOf(r.item, "ja")), open.map((r) => r.item));
+  const known = await shares(user.id, open.map((r) => textKey(r.item, "ja")), open.map((r) => r.item));
   return open.filter((r) => known.has(r.item)).sort((a, b) => known.get(b.item)! - known.get(a.item)!).slice(0, MOST).map(({ item, title, by, seconds }) => ({ item, title, by, seconds, known: known.get(item)! }));
 }
 
@@ -97,7 +97,7 @@ export async function libraryPage(user: User): Promise<LibraryPage> {
   ]);
   const order = Array.isArray(chosen?.library_sections) ? readSections(chosen.library_sections) : [...USUAL];
   const servers = both(libraries.map((l) => l.name)), languages = both(user.languages.map((l) => languageName(l.language)));
-  const lists = [...saved.mine.map((p) => ({ id: p.id, name: p.name, count: p.count })), ...saved.lists.flatMap((l) => (/^playlist:[^:]+$/.test(l.item) ? [{ id: l.item.slice("playlist:".length), name: l.title, count: l.count ?? 0 }] : []))];
+  const lists = [...saved.mine.map((p) => ({ id: p.id, name: p.name, count: p.count })), ...saved.lists.flatMap((l) => { const { kind, id } = partsOf(l.item); return kind === "playlist" ? [{ id, name: l.title, count: l.count ?? 0 }] : []; })];
   const sections = ([
     libraries.length > 0 && { id: "continue", name: "Continue watching", about: `Begun on ${servers}${languages && ` in ${languages}`}` },
     cards.apps.length > 0 && { id: "flashcards", name: "Flashcards", about: "Decks with cards due" },

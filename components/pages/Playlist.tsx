@@ -5,13 +5,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ListVideo } from "@/lib/blocks";
 import { duration, plural } from "@/lib/format";
+import { addressOf, playlistItem } from "@/lib/items";
 import type { OpenPlaylist, Part } from "@/lib/playlists";
 import { C } from "@/lib/theme";
 import { AddToPlaylist } from "../AddToPlaylist";
 import { api } from "../api";
 import { Back } from "../Back";
 import { ICON } from "../Icon";
-import { addressOf } from "../items";
 import { Filling, Quiet, Soon } from "../Lively";
 import { NameField } from "../NameField";
 import { Count, Shot, Small } from "../Pictures";
@@ -129,7 +129,7 @@ export function Playlist({ id, kept }: { id: string; kept: OpenPlaylist | null }
         <div style={{ display: "flex", alignItems: "center" }}>
           <Back href="/watch" />
           <h1 className="clamp" style={{ fontSize: 22, overflowWrap: "anywhere", flex: 1 }}>{list?.title ?? "Playlist"}</h1>
-          {list && !list.mine && <SaveTool item={`playlist:${id}`} title={list.title} by={list.by} kept={list.kept} />}
+          {list && !list.mine && <SaveTool item={playlistItem(id)} title={list.title} by={list.by} kept={list.kept} />}
           {list?.mine && (
             <span className="tools title-tools">
               <Tool name="Add videos" icon={ICON.plus} aria-expanded={doing === "adding"} onClick={() => toggle("adding")} />

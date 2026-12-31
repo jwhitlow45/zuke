@@ -3,12 +3,13 @@ import { open } from "./connections";
 import { encrypt } from "./crypto";
 import { one, query } from "./db";
 import { InvalidInput, languageContext } from "./entries";
+import { songItem, textKey, youtubeItem } from "./items";
 import { findLyrics, findVideoLyrics, LYRICS, PASTED, readPasted, type Found } from "./lyrics";
 import { explainError } from "./net";
 import { SPOTIFY_MUSIC } from "./places";
 import { jumpTo, playingNow, songLanguage, songOf, SpotifyTrouble, trackById, type Song, type Track } from "./sources/spotify";
 import type { Connection } from "./sources/types";
-import { saveTranscript, youtubeTranscript, type Transcript } from "./transcripts";
+import { saveTranscript, TRANSCRIPT, youtubeTranscript, type Transcript } from "./transcripts";
 import { lookupPlaying } from "./youtube";
 import { VIDEO_ID } from "./youtubeIds";
 
@@ -23,10 +24,9 @@ export type { Song };
 
 /** As Spotify writes them. */
 export const SONG_ID = /^[A-Za-z0-9]{22}$/;
-export const songKey = (id: string, language: string) => `spotify:${id}:${language}`;
 /** What lyrics belong to. */
 export type Sung = { song: string } | { video: string };
-const lyricsKey = (of: Sung, language: string) => ("song" in of ? songKey(of.song, language) : `youtube:${of.video}:${language}`);
+const lyricsKey = (of: Sung, language: string) => textKey("song" in of ? songItem(of.song) : youtubeItem(of.video), language);
 
 type Row = Parameters<typeof open>[0];
 
@@ -126,7 +126,7 @@ async function languagesOf(userId: string, id: string, track: Track | null): Pro
 
 /** What somebody pasted last, or else the first of these there is. */
 const saved = (keys: string[]) => one<Transcript>(
-  `SELECT language, automatic, lines, origin, picked, shift FROM transcripts WHERE media_key = ANY($1)
+  `SELECT ${TRANSCRIPT} FROM transcripts WHERE media_key = ANY($1)
    ORDER BY CASE WHEN origin = $2 THEN fetched_at END DESC NULLS LAST, array_position($1, media_key) LIMIT 1`, [keys, PASTED],
 );
 
@@ -144,12 +144,12 @@ async function sought(keys: string[], find: () => Promise<Found | null>, keyIn: 
 export async function songLyrics(userId: string, id: string): Promise<{ language: string; transcript: Transcript | null }> {
   if (!SONG_ID.test(id)) throw new InvalidInput("That is not a song on Spotify.");
   const track = await trackOf(userId, id).catch(() => null);
-  const languages = await languagesOf(userId, id, track), keys = languages.map((l) => songKey(id, l));
+  const languages = await languagesOf(userId, id, track), keys = languages.map((l) => lyricsKey({ song: id }, l));
   const has = await saved(keys);
   if (has) return { language: has.language, transcript: has };
   // Without its length nothing tells the song from a live version.
   if (!track?.duration_ms) throw new InvalidInput("Spotify has to be connected to look for the words of a song.");
-  const transcript = await sought(keys, () => findLyrics({ title: track.name, artists: track.artists.map((a) => a.name), seconds: track.duration_ms! / 1000 }, languages), (l) => songKey(id, l));
+  const transcript = await sought(keys, () => findLyrics({ title: track.name, artists: track.artists.map((a) => a.name), seconds: track.duration_ms! / 1000 }, languages), (l) => lyricsKey({ song: id }, l));
   return { language: transcript?.language ?? languages[0]!, transcript };
 }
 

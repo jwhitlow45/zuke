@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { addressOf, youtubeItem } from "@/lib/items";
 import type { Playable } from "@/lib/player";
 import { languageName } from "@/lib/languages";
 import { isTimed } from "@/lib/subtitles";
@@ -104,7 +105,7 @@ function useDetails(video: Playable): Playable {
 export function Watch({ video: opened, startAt, background, inPlaylist }: { video: Playable; startAt: number; background: boolean; inPlaylist?: InPlaylist }) {
   const video = useDetails(opened);
   const { id: videoId, title, channel, language, music, tracked } = video;
-  const item = `youtube:${videoId}`, href = inPlaylist?.href ?? `/watch?v=${videoId}`, next = inPlaylist?.next;
+  const item = youtubeItem(videoId), href = inPlaylist?.href ?? addressOf(item)!, next = inPlaylist?.next;
   const around = useRef(inPlaylist);
   around.current = inPlaylist;
   const holder = useRef<HTMLDivElement>(null);
@@ -314,7 +315,7 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
   /** Whether it is this one that starts by itself. Asked once, so that it does not start again later. */
   const startsNow = useCallback(() => {
     const starts = around.current?.starts;
-    if (!starts?.current || starts.current !== `youtube:${wanted.current}`) return false;
+    if (!starts?.current || starts.current !== youtubeItem(wanted.current)) return false;
     starts.current = null;
     byItself.current = wanted.current;
     return true;
@@ -371,12 +372,12 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
               if (sound.element()) return;
               setHeard.current(e.data === PLAYING);
               if (e.data === PAUSED || e.data === ENDED) stops.current();
-              if (e.data === ENDED || e.data === PLAYING) around.current?.onOver(e.data === ENDED ? `youtube:${told.current}` : null);
+              if (e.data === ENDED || e.data === PLAYING) around.current?.onOver(e.data === ENDED ? youtubeItem(told.current) : null);
             },
             onError: (e: { data: number }) => {
               const withheld = WITHHELD.includes(e.data);
               fail(withheld ? "The owner of this video does not allow it to play on other sites. Watch it on YouTube and log the link instead." : "YouTube could not play this video.");
-              if (withheld && byItself.current === told.current) around.current?.onOver(`youtube:${told.current}`);
+              if (withheld && byItself.current === told.current) around.current?.onOver(youtubeItem(told.current));
             },
           },
         });

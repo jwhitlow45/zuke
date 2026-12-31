@@ -4,11 +4,12 @@ import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/p
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { chapterKey, lettersIn, type Pictures } from "./bookText";
+import { lettersIn, type Pictures } from "./bookText";
 import { one, transaction } from "./db";
 import { TOO_LARGE } from "./effort";
 import { InvalidInput } from "./entries";
 import { readEpub, type Book, type Files } from "./epub";
+import { chapterKey } from "./items";
 import { languageOfScript, usesLatinScript } from "./languages";
 import { bubbleLines, readMokuro } from "./mokuro";
 import { pictureFacts, pictureType } from "./pictures";

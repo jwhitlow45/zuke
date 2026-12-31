@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
 import type { OpenBook } from "@/lib/books";
 import { asRanges } from "@/lib/bookText";
 import type { Counted } from "@/lib/entries";
+import { bookItem } from "@/lib/items";
 import { api, beacon, type ApiError } from "./api";
 import { isSameViewing, keepPlace, markOpen, placeIn, stillOpen } from "./places";
 import { ticking } from "./ticking";
@@ -34,7 +35,7 @@ export function placeToGoOn(book: Pick<OpenBook, "id" | "chapter" | "place" | "a
 
 /** How much of a line was past the top of the screen when it was left on this device. The server keeps only the line, and one can fill a phone. */
 export function passedOf(book: string, chapter: number, line: number): number {
-  const kept = placeIn(`book:${book}`);
+  const kept = placeIn(bookItem(book));
   return kept?.chapter === chapter && Math.floor(kept.position) === line ? kept.position - line : 0;
 }
 
@@ -48,7 +49,7 @@ export function useReading({ book, chapter, tracked, visiting, screen, onMoved }
   /** Somebody read on elsewhere while this page was away. */
   onMoved: (to: BookPlace) => void;
 }) {
-  const { id } = book, name = `book:${id}`;
+  const { id } = book, name = bookItem(id);
   const latest = useRef({ chapter, tracked, visiting, onMoved });
   latest.current = { chapter, tracked, visiting, onMoved };
   const reading = useRef({ session: "", started: 0, seconds: 0, saved: 0, last: 0, at: book.at, sent: "", here: 0 });

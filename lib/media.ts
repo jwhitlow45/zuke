@@ -5,6 +5,7 @@ import { open } from "./connections";
 import { one, query } from "./db";
 import { decideLanguage, pickRule, type AudioTrack } from "./decide";
 import { countViewing, InvalidInput, judge, languageContext, readSubtitlesOn, type Counted } from "./entries";
+import { mediaItem, textKey } from "./items";
 import { languageNamedIn, normalizeLanguage } from "./languages";
 import { explainError, openStream, requestBytes } from "./net";
 import { SOURCES } from "./sources";
@@ -13,7 +14,7 @@ import { soundOnly } from "./soundOnly";
 import { steady } from "./steady";
 import { decodeSubtitles, readSubtitles } from "./subtitles";
 import type { Sent } from "./sentSubtitles";
-import { saveTranscript, type Line, type Transcript } from "./transcripts";
+import { savedTranscript, saveTranscript, type Line, type Transcript } from "./transcripts";
 
 /**
  * Videos from a media server, played inside Zuke.
@@ -278,13 +279,12 @@ export async function streamPart(user: User, id: string, path: string, req: Requ
 
 // ------------------------------------------------------------------- transcripts
 
-export const transcriptKey = (id: string, itemId: string, language: string) => `media:${id}:${itemId}:${language}`;
 const reading = new Map<string, Promise<Transcript | null>>();
 
 export async function mediaTranscript(user: Pick<User, "id">, id: string, itemId: string, language: string): Promise<Transcript | null> {
   const opened = await openLibrary(user.id, id);
-  const key = transcriptKey(id, itemId, language);
-  const saved = await one<Transcript>("SELECT language, automatic, lines, origin, picked, shift FROM transcripts WHERE media_key = $1", [key]);
+  const key = textKey(mediaItem(id, itemId), language);
+  const saved = await savedTranscript(key);
   if (saved) return saved;
   // Reading a long film can take a while, and a page opened twice should not do it twice.
   let work = reading.get(key);
@@ -389,12 +389,12 @@ export async function applySubtitles(user: User, id: string, itemId: string, lan
   const lines = readSubtitles(decodeSubtitles("bytes" in file ? file.bytes : await downloadShared(user.id, language, file.url)));
   if (lines.length === 0) throw new InvalidInput("There are no subtitles in that file. Use an SRT, ASS, or VTT file.");
   const reference = await library.subtitles(connection, itemId, null).catch(() => null);
-  return saveTranscript(transcriptKey(id, itemId, language), language, { lines: (reference && align(reference, lines)) ?? lines, origin: file.name, picked: true });
+  return saveTranscript(textKey(mediaItem(id, itemId), language), language, { lines: (reference && align(reference, lines)) ?? lines, origin: file.name, picked: true });
 }
 
 /** Forgets a chosen file, and reads again what the video itself or a shared collection has. */
 export async function resetSubtitles(user: User, id: string, itemId: string, language: string): Promise<Transcript | null> {
-  const { connection, library } = await openLibrary(user.id, id), key = transcriptKey(id, itemId, language);
+  const { connection, library } = await openLibrary(user.id, id), key = textKey(mediaItem(id, itemId), language);
   // First, or the video would seem to have come with them.
   const added = (await one<{ sent: Sent | null }>("SELECT sent FROM transcripts WHERE media_key = $1", [key]))?.sent?.added;
   if (added) await library.removeSubtitles?.(connection, itemId, added);
@@ -405,7 +405,7 @@ export async function resetSubtitles(user: User, id: string, itemId: string, lan
 export async function shiftSubtitles(user: User, id: string, itemId: string, language: string, shift: number): Promise<void> {
   await openLibrary(user.id, id);
   if (!Number.isFinite(shift) || Math.abs(shift) > 3600) throw new InvalidInput("That is too far.");
-  await query("UPDATE transcripts SET shift = $2 WHERE media_key = $1", [transcriptKey(id, itemId, language), shift]);
+  await query("UPDATE transcripts SET shift = $2 WHERE media_key = $1", [textKey(mediaItem(id, itemId), language), shift]);
 }
 
 // ------------------------------------------------------------------- time and place

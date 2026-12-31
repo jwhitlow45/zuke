@@ -5,7 +5,7 @@ import { api } from "./api";
 
 /** How much of a video somebody knows, on its picture in a list. */
 
-/** By `youtube:<id>` or `media:<connection>:<item>`. `soon` are the ones worth having ready before anybody opens them. */
+/** By their names, as in lib/items.ts. `soon` are the ones worth having ready before anybody opens them. */
 export function useShares(videos: string[], soon: string[] = []): Map<string, number> {
   const [shares, setShares] = useState<Map<string, number>>(() => new Map());
   const asked = JSON.stringify({ videos, soon });

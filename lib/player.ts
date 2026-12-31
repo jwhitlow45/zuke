@@ -1,5 +1,6 @@
 import type { User } from "./auth";
 import { answeredSubtitles, countViewing, InvalidInput, languageContext, readSubtitlesOn, type Counted } from "./entries";
+import { youtubeItem } from "./items";
 import { languageName, normalizeLanguage } from "./languages";
 import { recordPlayback, type Report } from "./media";
 import { explainError } from "./net";
@@ -53,7 +54,7 @@ export type Playable = {
 async function playable(user: User, { id, title, channel, seconds, music = false, ...of }: Video): Promise<Playable> {
   const languages = user.languages.map((l) => l.language);
   const language = of.language ?? of.likelyLanguage ?? languages[0]!;
-  return { id, title, channel, seconds, language, music, tracked: languages.includes(language), kept: await isKept(user.id, `youtube:${id}`) };
+  return { id, title, channel, seconds, language, music, tracked: languages.includes(language), kept: await isKept(user.id, youtubeItem(id)) };
 }
 
 /**

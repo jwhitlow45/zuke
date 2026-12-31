@@ -1,8 +1,10 @@
 import { one, query } from "./db";
 import { InvalidInput } from "./entries";
+import { textKey, youtubeItem } from "./items";
 import { normalizeLanguage } from "./languages";
 import { languageBefore, videoInfo, type CaptionFiles } from "./youtube";
 import { keep, known } from "./youtubeAnswers";
+import { VIDEO_ID } from "./youtubeIds";
 
 /** Timed subtitles for a video, fetched once and kept. */
 
@@ -51,6 +53,10 @@ export function chooseTrack(written: CaptionFiles, automatic: CaptionFiles, lang
   return spoken ? { url: spoken, automatic: true } : null;
 }
 
+/** The columns of a `Transcript`. */
+export const TRANSCRIPT = "language, automatic, lines, origin, picked, shift";
+export const savedTranscript = (key: string) => one<Transcript>(`SELECT ${TRANSCRIPT} FROM transcripts WHERE media_key = $1`, [key]);
+
 /** Keeps lines that did not come with the video, in place of any it had. */
 export async function saveTranscript(key: string, language: string, { lines, origin, picked = false }: { lines: Line[]; origin: string | null; picked?: boolean }): Promise<Transcript> {
   await query(
@@ -66,9 +72,8 @@ const NONE_MS = 3600_000;
 
 /** `waited` is false when nobody has the video open. */
 export async function youtubeTranscript(videoId: string, language: string, waited = true): Promise<Transcript | null> {
-  if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) throw new InvalidInput("That is not a YouTube video.");
-  const key = `youtube:${videoId}:${language}`;
-  const saved = await one<Transcript>("SELECT language, automatic, lines, origin, picked, shift FROM transcripts WHERE media_key = $1", [key]);
+  if (!VIDEO_ID.test(videoId)) throw new InvalidInput("That is not a YouTube video.");
+  const key = textKey(youtubeItem(videoId), language), saved = await savedTranscript(key);
   if (saved) return saved;
 
   const none = `no-transcript:${videoId}:${language}`;

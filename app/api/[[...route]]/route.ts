@@ -25,6 +25,7 @@ import { deleteGoal, goalsFor, saveGoal } from "@/lib/goals";
 import { logAgain } from "@/lib/history";
 import { isDay } from "@/lib/historyFilter";
 import { readNetflixCsv, readSpotify, readTakeout, readZukeCsv, toCsv, unpack } from "@/lib/imports";
+import { mediaItem } from "@/lib/items";
 import { hasDictionary, languageName, normalizeLanguage } from "@/lib/languages";
 import { LAYOUT_NAMES, setLayout } from "@/lib/layouts";
 import { easiest, lastWatched } from "@/lib/libraryPage";
@@ -751,7 +752,7 @@ export async function GET(req: NextRequest, { params }: Context) {
       }
       case "media": {
         const [, connection = "", what, ...rest] = route;
-        if (what === "about") return json({ viewing: await fromOutside(viewing(user, connection, rest[0] ?? "")), kept: await isKept(user.id, `media:${connection}:${rest[0] ?? ""}`) });
+        if (what === "about") return json({ viewing: await fromOutside(viewing(user, connection, rest[0] ?? "")), kept: await isKept(user.id, mediaItem(connection, rest[0] ?? "")) });
         if (what === "image") return picture(user, connection, rest[0] ?? "", rest[1] ?? "", req);
         if (what === "play") return startStream(user, connection, rest[0] ?? "", search);
         if (what === "join") return joinStream(user, connection, search);

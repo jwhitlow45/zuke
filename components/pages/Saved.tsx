@@ -3,10 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { duration } from "@/lib/format";
+import { addressOf } from "@/lib/items";
 import type { Saved } from "@/lib/saved";
 import { api } from "../api";
 import { ICON } from "../Icon";
-import { addressOf } from "../items";
 import { VideoTile } from "../Pictures";
 import { NameForm } from "../SaveTool";
 import { useShares } from "../shares";

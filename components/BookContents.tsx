@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { chapterName } from "@/lib/bookText";
 import type { OpenBook } from "@/lib/books";
 import { plural } from "@/lib/format";
+import { chapterKey } from "@/lib/items";
 import { languageName } from "@/lib/languages";
 import { C } from "@/lib/theme";
 import { api } from "./api";
@@ -21,7 +22,7 @@ export function BookContents({ book, chapter, page, rightToLeft, language, langu
   onChapter: (number: number) => void; onPage: (page: number) => void; onLanguage: (language: string) => void; onDeleted: () => void;
 }) {
   const several = page === null && book.chapters.length > 1;
-  const key = (n: number) => `book:${book.id}:${n}`;
+  const key = (n: number) => chapterKey(book.id, n);
   const shares = useShares(several && language === "ja" ? book.chapters.map((_, n) => key(n)) : []);
   const { busy, error, run } = useAction();
   const [asking, setAsking] = useState(false);

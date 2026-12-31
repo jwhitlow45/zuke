@@ -23,8 +23,6 @@ export type Pictures = [width: number, height: number, name?: string][];
 /** Letters and digits, which is what people who count what they read go by. */
 export const lettersIn = (text: string) => text.match(/[\p{L}\p{N}]/gu)?.length ?? 0;
 
-export const chapterKey = (book: string, chapter: number) => `book:${book}:${chapter}`;
-
 /** Where the place moves along: a line of text, or a page of a manga. */
 export const placeOfLine = (line: BookLine, index: number) => line.page ?? index;
 

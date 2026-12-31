@@ -3,10 +3,11 @@ import { one, query } from "./db";
 import { tokenize, units } from "./japaneseWords";
 import { markerFor, mayHold, splitWords } from "./known";
 import { placesBesides } from "./savedPlaces";
+import { addressOf, bookItem, readBook, readTextKey } from "./items";
 import { isTimed } from "./subtitles";
 import type { Line } from "./transcripts";
 import { TEXTS } from "./vocabulary";
-import { readKey, WATCHED } from "./wanted";
+import { WATCHED } from "./wanted";
 import { knownWords } from "./words";
 
 /** Where a saved word comes up again in what somebody watched or read. */
@@ -68,14 +69,6 @@ async function read(userId: string, language: string, wordId: string): Promise<F
   return found;
 }
 
-const addressOf = (key: string) => {
-  const [kind, book, chapter] = key.split(":");
-  if (kind === "book") return `/read?${new URLSearchParams({ b: book!, ch: chapter! })}`;
-  const video = readKey(key);
-  if ("song" in video) return `/watch?s=${video.song}`;
-  return "youtube" in video ? `/watch?v=${video.youtube}` : `/watch?${new URLSearchParams({ c: video.connection!, id: video.item! })}`;
-};
-
 const letters = (text: string) => text.replace(/\s+/g, "");
 
 /** One line with the word in it. In a book it is only the sentence, and nothing further on than somebody has read. */
@@ -100,10 +93,10 @@ export async function whereSaid(userId: string, wordId: string): Promise<{ video
     const all = lines.flatMap((line, i) => sayingOf(line, spots[i * 3]!, spots[i * 3 + 1]!, spots[i * 3 + 2]!, read, shift, word.language) ?? [])
       // The sentence it was saved from is above already. A line that holds the word twice is still one line.
       .filter((l, i, others) => letters(l.text) && !saved.includes(letters(l.text)) && !(others[i - 1]?.at === l.at && others[i - 1]?.text === l.text));
-    const written = media_key.startsWith("book:");
+    const written = readBook(media_key);
     // A manga has no chapters, and only its own title.
-    const named = !written ? { title: title!, series } : lines.some((l) => "page" in l) ? { title: series!, series: null } : { title: chapterName(title, Number(media_key.split(":")[2])), series };
-    return { ...named, url: addressOf(media_key), ...(written && { written: true as const }), ...(!written && !isTimed(lines as Line[]) && { timeless: true as const }), times: all.length, lines: all.slice(0, LINES) };
+    const named = !written ? { title: title!, series } : lines.some((l) => "page" in l) ? { title: series!, series: null } : { title: chapterName(title, written.chapter!), series };
+    return { ...named, url: written ? `${addressOf(bookItem(written.book))}&ch=${written.chapter}` : addressOf(readTextKey(media_key).item)!, ...(written && { written: true as const }), ...(!written && !isTimed(lines as Line[]) && { timeless: true as const }), times: all.length, lines: all.slice(0, LINES) };
   });
   return { videos: videos.filter((v) => v.times > 0), waiting: waiting?.n ?? 0 };
 }

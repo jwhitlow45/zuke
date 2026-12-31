@@ -1,37 +1,19 @@
 import { InvalidInput } from "./entries";
 import { openLibrary } from "./media";
+import { mediaItem, readItem, youtubeItem } from "./items";
 import type { LibraryItem } from "./sources/types";
 import { LIST_MS, lookupPlaylist, type Playlist } from "./youtube";
 import { PLAYLIST_ID } from "./youtubeIds";
 
-/**
- * What videos and whatever holds several of them are called, everywhere they
- * are kept: `youtube:<video>`, `media:<connection>:<id>`, and for the ones that
- * hold others `playlist:<YouTube's id>`, `playlist:<connection>:<id>`, and
- * `show:<connection>:<id>`.
- */
+/** What is in a playlist or a show, wherever it is. */
 
-const CONNECTION = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
-const VIDEO = new RegExp(`^(?:youtube:[A-Za-z0-9_-]{11}|media:(${CONNECTION}):[^:]{1,100})$`);
-const BLOCK = new RegExp(`^(playlist|show):(${CONNECTION}):([^:]{1,100})$`);
-const YOUTUBE_LIST = "playlist:";
-
-/** What a name is of, and the server it is on. Null for anything else. */
-export function readItem(item: string): { block: boolean; connection: string | null } | null {
-  const video = VIDEO.exec(item);
-  if (video) return { block: false, connection: video[1] ?? null };
-  const block = BLOCK.exec(item);
-  if (block) return { block: true, connection: block[2]! };
-  return item.startsWith(YOUTUBE_LIST) && PLAYLIST_ID.test(item.slice(YOUTUBE_LIST.length)) ? { block: true, connection: null } : null;
-}
-
-/** `by` is the channel or the show. */
+/** `item` is its name, as in lib/items.ts, and `by` is the channel or the show. */
 export type ListVideo = { item: string; title: string; by: string | null; seconds: number | null };
 /** Several videos that belong together somewhere else: a playlist from there, or a show. */
 export type Block = { title: string | null; by: string | null; videos: ListVideo[] };
 
-export const fromYouTube = (v: Playlist["videos"][number]): ListVideo => ({ item: `youtube:${v.id}`, title: v.title, by: v.channel, seconds: v.seconds });
-export const fromLibrary = (connection: string, i: LibraryItem): ListVideo => ({ item: `media:${connection}:${i.id}`, title: i.title, by: i.series, seconds: i.seconds && Math.round(i.seconds) });
+export const fromYouTube = (v: Playlist["videos"][number]): ListVideo => ({ item: youtubeItem(v.id), title: v.title, by: v.channel, seconds: v.seconds });
+export const fromLibrary = (connection: string, i: LibraryItem): ListVideo => ({ item: mediaItem(connection, i.id), title: i.title, by: i.series, seconds: i.seconds && Math.round(i.seconds) });
 
 /** A channel's uploads can be thousands, and each hundred is another question to YouTube. */
 const MOST = 1000;
@@ -67,9 +49,9 @@ export async function youtubeList(id: string): Promise<Playlist> {
 
 /** What is in one now. Fails when its platform does not say. */
 export async function inside(userId: string, item: string): Promise<Block> {
-  const [, kind, connection, id] = BLOCK.exec(item) ?? [];
-  if (!connection || !id) {
-    const { title, channel, videos } = await youtubeList(item.startsWith(YOUTUBE_LIST) ? item.slice(YOUTUBE_LIST.length) : "");
+  const { block, kind, connection, id } = readItem(item) ?? {};
+  if (!block || !connection || !id) {
+    const { title, channel, videos } = await youtubeList(block && id ? id : "");
     return { title, by: channel, videos: videos.map(fromYouTube) };
   }
   // First, because only this knows whose server it is.

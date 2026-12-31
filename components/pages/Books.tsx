@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import type { BookTile } from "@/lib/books";
+import { bookItem } from "@/lib/items";
 import { C } from "@/lib/theme";
 import { api, ApiError } from "../api";
 import { BookCover } from "../BookPicture";
@@ -49,7 +50,7 @@ export function Books({ books }: { books: BookTile[] }) {
   const input = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<string | null>(null);
   const { busy, error, run } = useAction();
-  const shares = useShares(books.map((b) => `book:${b.id}`));
+  const shares = useShares(books.map((b) => bookItem(b.id)));
   const add = (chosen: File[]) => void run(async () => {
     const all = pairs(chosen);
     let last = "";
@@ -81,7 +82,7 @@ export function Books({ books }: { books: BookTile[] }) {
       <Link href={`/read?b=${b.id}`} className="row-link">
         <span className="picture cover">
           {b.cover !== null && <BookCover book={b.id} number={b.cover} />}
-          <Share of={shares.get(`book:${b.id}`)} />
+          <Share of={shares.get(bookItem(b.id))} />
           {b.begun && <span className="picture-place" style={{ width: `${Math.max(2, b.progress * 100)}%` }} />}
         </span>
         <span className="clamp" style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.35, marginTop: 6, overflowWrap: "anywhere" }}>{b.title}</span>

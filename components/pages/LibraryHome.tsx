@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { plural } from "@/lib/format";
+import { youtubeItem } from "@/lib/items";
 import type { LibraryPage } from "@/lib/libraryPage";
 import { USUAL, type SectionId } from "@/lib/sections";
 import { findLink, pageForLink } from "@/lib/youtubeIds";
@@ -56,7 +57,7 @@ function Find({ search, titles, away, children }: {
     const opens = page?.startsWith("/watch?") ? page : null;
     if (!opens && (link || !titles)) throw new Error("Paste a link to a YouTube video or\u00a0playlist.");
     const video = opens && new URLSearchParams(opens.slice("/watch".length)).get("v");
-    if (video) choose(`youtube:${video}`);
+    if (video) choose(youtubeItem(video));
     router.push(opens ?? `/watch?q=${encodeURIComponent(text.trim())}`);
   });
   if (away) return null;

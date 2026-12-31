@@ -11,6 +11,7 @@ import { Pane } from "@/components/Shell";
 import { SaveTool } from "@/components/SaveTool";
 import { OnStage } from "@/components/Stage";
 import { Card, Empty, PageTitle } from "@/components/ui";
+import { mediaItem, showItem, youtubeItem } from "@/lib/items";
 import { libraryPage } from "@/lib/libraryPage";
 import { episodes as episodesOf, viewing as viewingOf } from "@/lib/media";
 import { explainError } from "@/lib/net";
@@ -62,17 +63,17 @@ export default async function Page({ searchParams }: Props) {
   if (linked) redirect(linked);
   if (c && (item || show)) {
     try {
-      if (show) return <Pane user={user}><Episodes connection={c} show={show} items={await episodes(user.id, c, show)} kept={await isKept(user.id, `show:${c}:${show}`)} /></Pane>;
-      const opened = { connection: c, viewing: await viewing(user, c, item!), kept: await isKept(user.id, `media:${c}:${item}`) };
+      if (show) return <Pane user={user}><Episodes connection={c} show={show} items={await episodes(user.id, c, show)} kept={await isKept(user.id, showItem(c, show))} /></Pane>;
+      const opened = { connection: c, viewing: await viewing(user, c, item!), kept: await isKept(user.id, mediaItem(c, item!)) };
       return (
         <Pane user={user} beneath={<WatchList {...await libraryPage(user)} search="" />}>
           {list
-            ? <OnStage id={`list:${list}`}><Playing opened={{ item: `media:${c}:${item}`, ...opened }} list={list} startAt={startSeconds(t)} background={youtubeBackground()} /></OnStage>
+            ? <OnStage id={`list:${list}`}><Playing opened={{ item: mediaItem(c, item!), ...opened }} list={list} startAt={startSeconds(t)} background={youtubeBackground()} /></OnStage>
             : <OnStage id={`${c}:${item}`}><LibraryWatch {...opened} startAt={startSeconds(t)} /></OnStage>}
         </Pane>
       );
     } catch (err) {
-      const name = show ? `show:${c}:${show}` : `media:${c}:${item}`, kept = await keptAs(user.id, name);
+      const name = show ? showItem(c, show) : mediaItem(c, item!), kept = await keptAs(user.id, name);
       return (
         <Pane user={user}>
           <PageTitle back={back} aside={kept && <SaveTool item={name} {...kept} kept />}>Library</PageTitle>
@@ -97,10 +98,10 @@ export default async function Page({ searchParams }: Props) {
   const { video, refused } = await videoById(user, id);
   if (!video) {
     // One that is gone for good can still be taken off the Library page.
-    const kept = await keptAs(user.id, `youtube:${id}`);
+    const kept = await keptAs(user.id, youtubeItem(id));
     return (
       <Pane user={user}>
-        <PageTitle back={back} aside={kept && <SaveTool item={`youtube:${id}`} {...kept} kept />}>Library</PageTitle>
+        <PageTitle back={back} aside={kept && <SaveTool item={youtubeItem(id)} {...kept} kept />}>Library</PageTitle>
         <Card>{refused ? <Unanswered key={id} /> : <Empty>YouTube has no details for that video. It may be private or{"\u00a0"}removed.</Empty>}</Card>
       </Pane>
     );
@@ -109,7 +110,7 @@ export default async function Page({ searchParams }: Props) {
     <Pane user={user} beneath={<WatchList {...await libraryPage(user)} search="" />}>
       {/* One stage for all of a playlist, so that going on with the next video keeps the player. */}
       {list
-        ? <OnStage id={`list:${list}`}><Playing opened={{ item: `youtube:${id}`, video }} list={list} startAt={startSeconds(t)} background={youtubeBackground()} /></OnStage>
+        ? <OnStage id={`list:${list}`}><Playing opened={{ item: youtubeItem(id), video }} list={list} startAt={startSeconds(t)} background={youtubeBackground()} /></OnStage>
         : <OnStage id={video.id}><Watch video={video} startAt={startSeconds(t)} background={youtubeBackground()} /></OnStage>}
     </Pane>
   );

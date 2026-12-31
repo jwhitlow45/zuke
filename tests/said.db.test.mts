@@ -6,10 +6,11 @@ import { after, before, test } from "node:test";
 import { available, finish } from "./helpers.mts";
 
 const { pool, query, ready } = await import("../lib/db");
+const { textKey } = await import("../lib/items");
 const { whereSaid } = await import("../lib/said");
 const { savedBesides } = await import("../lib/savedPlaces");
 const { forgetVocabularies, prepareNextVocabulary, prepareVocabulary, sayKnown, vocabulary } = await import("../lib/vocabulary");
-const { fetchNextWanted, forgetWanted, keyOf, sharesOf, wantWatched } = await import("../lib/wanted");
+const { fetchNextWanted, forgetWanted, sharesOf, wantWatched } = await import("../lib/wanted");
 type User = import("../lib/auth").User;
 
 const skip = !available && "no Postgres on localhost:5433";
@@ -161,7 +162,7 @@ test("missing transcripts are fetched one at a time, and YouTube's slowly", { sk
   await query("DELETE FROM connections");
   await forgetWanted();
   assert.deepEqual(await wanted(), ["youtube:fffffffffff:ja", "youtube:ggggggggggg:ja"]);
-  assert.equal(keyOf(`media:${plex}:7`, "ja"), `media:${plex}:7:ja`);
+  assert.equal(textKey(`media:${plex}:7`, "ja"), `media:${plex}:7:ja`);
 });
 
 test("saved words are found where they are, not where their letters are", { skip }, async () => {

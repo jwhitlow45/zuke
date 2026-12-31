@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { plural } from "@/lib/format";
+import { pictureOf } from "@/lib/items";
 import { C } from "@/lib/theme";
 import { Decoration } from "./Decoration";
 import { Icon, ICON } from "./Icon";
-import { pictureOf } from "./items";
 import { Share } from "./shares";
 
 /** Pictures of videos in lists. */

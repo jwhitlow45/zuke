@@ -2,7 +2,8 @@ import type { User } from "./auth";
 import { aboutTheVideo } from "./clips";
 import { one, query } from "./db";
 import { InvalidInput } from "./entries";
-import { LIBRARY_TYPES, mediaTranscript, transcriptKey } from "./media";
+import { partsOf, readBook, readItem, readTextKey, textKey } from "./items";
+import { LIBRARY_TYPES, mediaTranscript } from "./media";
 import { explainError } from "./net";
 import { youtubeTranscript } from "./transcripts";
 import { shares } from "./vocabulary";
@@ -51,13 +52,6 @@ const pace = { next: 0, refusals: 0 };
 
 type Wanted = { media_key: string; user_id: string; tries: number };
 
-/** A key as `transcriptKey`, `youtubeTranscript`, and `songKey` write it. */
-export function readKey(key: string) {
-  const [kind, ...rest] = key.split(":"), language = rest.pop()!;
-  if (kind === "spotify") return { song: rest[0]!, language };
-  return kind === "youtube" ? { youtube: rest.join(":"), language } : { connection: rest[0]!, item: rest.slice(1).join(":"), language };
-}
-
 const later = (key: string, after: string) => query("UPDATE wanted_transcripts SET tries = tries + 1, retry_at = now() + $2::interval WHERE media_key = $1", [key, after]);
 const done = (key: string) => query("DELETE FROM wanted_transcripts WHERE media_key = $1", [key]);
 
@@ -68,13 +62,12 @@ export async function fetchNextWanted(now = Date.now()): Promise<boolean> {
      ORDER BY starts_with(media_key, 'youtube:'), tries, wanted_at DESC LIMIT 1`, [now >= pace.next],
   );
   if (!next) return false;
-  const video = readKey(next.media_key), fromYoutube = "youtube" in video;
+  const { item, language } = readTextKey(next.media_key), { kind, connection, id } = partsOf(item), fromYoutube = kind === "youtube";
   // Not asked about: the answer would look as if YouTube turned Zuke away.
-  if ("youtube" in video && !VIDEO_ID.test(video.youtube!)) { await done(next.media_key); return true; }
+  if (kind === "spotify" || (fromYoutube && !VIDEO_ID.test(id))) { await done(next.media_key); return true; }
   if (fromYoutube) pace.next = now + YOUTUBE_GAP_MS;
-  if ("song" in video) { await done(next.media_key); return true; }
   try {
-    const found = "youtube" in video ? await youtubeTranscript(video.youtube!, video.language, false) : await mediaTranscript({ id: next.user_id }, video.connection!, video.item!, video.language);
+    const found = fromYoutube ? await youtubeTranscript(id, language, false) : await mediaTranscript({ id: next.user_id }, connection!, id, language);
     if (fromYoutube) pace.refusals = 0;
     // Somebody can still write subtitles for it, and YouTube takes a while to make its own.
     await (found ? done(next.media_key) : later(next.media_key, next.tries ? "30 days" : "3 days"));
@@ -97,29 +90,21 @@ export const forgetWanted = () => query(
    OR (starts_with(media_key, 'media:') AND NOT EXISTS (SELECT 1 FROM connections c WHERE c.id::text = split_part(w.media_key, ':', 2)))`,
 );
 
-/** A video as pages name it: `youtube:<id>`, or `media:<connection>:<item>`. */
-export const keyOf = (video: string, language: string) => {
-  const [, connection, ...item] = /^media:/.test(video) ? video.split(":") : [];
-  return connection ? transcriptKey(connection, item.join(":"), language) : `${video}:${language}`;
-};
-
 const AT_ONCE = 300, SOON = 24;
-
-const BOOK = /^book:([0-9a-f-]{36})(?::(\d{1,4}))?$/;
 
 /** For the pictures of videos and books on a page: how much of each somebody knows. `soon` are the ones to have ready next. Only Japanese has lists of words. */
 export async function sharesOf(user: Pick<User, "id" | "languages">, videos: unknown, soon: unknown): Promise<Record<string, number>> {
   if (!user.languages.some((l) => l.language === "ja") || !Array.isArray(videos)) return {};
   const own = new Set((await query<{ id: string }>("SELECT id FROM connections WHERE user_id = $1", [user.id])).map((c) => c.id));
   // What is on somebody else's server is nobody's business here.
-  const theirs = (list: unknown[]) => list.map(String).filter((v) => /^youtube:[A-Za-z0-9_-]{11}$/.test(v) || (/^media:[^:]+:[^:]{1,100}$/.test(v) && own.has(v.split(":")[1]!)));
-  const keys = new Map(theirs(videos.slice(0, AT_ONCE)).map((v) => [keyOf(v, "ja"), v]));
-  if (Array.isArray(soon) && soon.length) await wantSoon(user.id, theirs(soon.slice(0, SOON)).map((v) => keyOf(v, "ja")));
+  const theirs = (list: unknown[]) => list.map(String).filter((v) => { const of = readItem(v); return of && !of.block && (!of.connection || own.has(of.connection)); });
+  const keys = new Map(theirs(videos.slice(0, AT_ONCE)).map((v) => [textKey(v, "ja"), v]));
+  if (Array.isArray(soon) && soon.length) await wantSoon(user.id, theirs(soon.slice(0, SOON)).map((v) => textKey(v, "ja")));
   // A whole book, or one chapter of it.
-  const books = videos.slice(0, AT_ONCE).map(String).filter((v) => BOOK.test(v));
+  const books = videos.slice(0, AT_ONCE).map(String).flatMap((name) => { const of = readBook(name); return of ? [{ name, ...of }] : []; });
   const chapters = books.length === 0 ? [] : await query<{ media_key: string; name: string }>(
     `SELECT c.media_key, n.name FROM unnest($2::text[], $3::text[], $4::int[]) n(name, book, chapter) JOIN books b ON b.id::text = n.book AND b.user_id = $1
-     JOIN book_chapters c ON c.book_id = b.id AND c.number = COALESCE(n.chapter, c.number)`, [user.id, books, books.map((b) => BOOK.exec(b)![1]), books.map((b) => BOOK.exec(b)![2] ?? null)],
+     JOIN book_chapters c ON c.book_id = b.id AND c.number = COALESCE(n.chapter, c.number)`, [user.id, books.map((b) => b.name), books.map((b) => b.book), books.map((b) => b.chapter)],
   );
   const found = await shares(user.id, [...keys.keys(), ...chapters.map((c) => c.media_key)], [...keys.values(), ...chapters.map((c) => c.name)]);
   return Object.fromEntries(found);

@@ -1,6 +1,7 @@
-import { readItem, youtubeList, type ListVideo } from "./blocks";
+import { youtubeList, type ListVideo } from "./blocks";
 import { one, query } from "./db";
 import { InvalidInput } from "./entries";
+import { holdsOthers, playlistItem, readItem } from "./items";
 import { explainError } from "./net";
 import type { Playlist } from "./youtube";
 
@@ -24,7 +25,6 @@ export async function savedOf(userId: string): Promise<Saved> {
   const [mine, rows] = await Promise.all([playlistsOf(userId), query<ListVideo & { count: number | null; first: string | null }>(
     `SELECT item, title, series AS by, seconds, jsonb_array_length(videos) AS count, 'youtube:' || (videos->0->>'id') AS first FROM saved WHERE user_id = $1 ORDER BY saved_at DESC`, [userId],
   )]);
-  const holdsOthers = (item: string) => readItem(item)?.block;
   return {
     mine,
     lists: rows.filter((r) => holdsOthers(r.item)).map(({ item, title, by, count, first }) => ({ item, title, by, count, first: item.startsWith("show:") ? item : first })),
@@ -54,14 +54,14 @@ export const OWN_SERVER = (connection: string, user: string) => `(${connection}:
 export const notTheirs = () => new InvalidInput("That is not on one of your servers.");
 
 export async function save(userId: string, input: Record<string, unknown>): Promise<void> {
-  const { item, block, connection, title, by, seconds } = readKept(input);
+  const { item, kind, id, block, connection, title, by, seconds } = readKept(input);
   if (block && !connection) {
-    const list = await youtubeList(item.slice("playlist:".length)).catch((err: unknown) => { throw new InvalidInput(explainError(err)); });
+    const list = await youtubeList(id).catch((err: unknown) => { throw new InvalidInput(explainError(err)); });
     await keepList(userId, list, "add");
     return;
   }
   // The Library page has no page of its own for these to open.
-  if (block && !item.startsWith("show:")) throw new InvalidInput("That can only go in a playlist.");
+  if (kind === "playlist") throw new InvalidInput("That can only go in a playlist.");
   const rows = await query(
     `INSERT INTO saved (user_id, item, connection_id, title, series, seconds) SELECT $1, $2, $3::uuid, $4, $5, $6 WHERE ${OWN_SERVER("$3", "$1")}
      ON CONFLICT (user_id, item) DO UPDATE SET title = excluded.title, series = excluded.series, seconds = excluded.seconds RETURNING item`,
@@ -78,5 +78,5 @@ export const keepList = (userId: string, list: Playlist, how: "add" | "update") 
     ? `INSERT INTO saved (user_id, item, title, series, videos, looked_at) VALUES ($1, $2, $3, $4, $5, now())
        ON CONFLICT (user_id, item) DO UPDATE SET title = excluded.title, series = excluded.series, videos = excluded.videos, looked_at = now()`
     : "UPDATE saved SET title = $3, series = $4, videos = $5, looked_at = now() WHERE user_id = $1 AND item = $2",
-  [userId, `playlist:${list.id}`, list.title, list.channel, JSON.stringify(list.videos)],
+  [userId, playlistItem(list.id), list.title, list.channel, JSON.stringify(list.videos)],
 );

@@ -1,4 +1,5 @@
 import { query } from "./db";
+import { mediaItem, partsOf, readTextKey } from "./items";
 import { Missing } from "./net";
 import { SOURCES } from "./sources";
 import type { Connection } from "./sources/types";
@@ -24,7 +25,7 @@ type Waiting = { media_key: string; language: string; lines: Line[]; shift: numb
 export async function deliverSubtitles(connection: Connection): Promise<void> {
   const library = SOURCES[connection.type]?.library;
   if (!library?.addSubtitles || !library.removeSubtitles) return;
-  const start = `media:${connection.id}:`;
+  const start = mediaItem(connection.id, "");
   // Without an origin, they are the server's own.
   const waiting = await query<Waiting>(
     `SELECT media_key, language, lines, shift, sent, ${MARK} AS mark, $2 AND origin IS NOT NULL AS wanted FROM transcripts
@@ -34,7 +35,7 @@ export async function deliverSubtitles(connection: Connection): Promise<void> {
   );
   let failure: unknown = null;
   for (const { media_key: key, language, lines, shift, sent, mark, wanted } of waiting) {
-    const item = key.slice(start.length, -language.length - 1), before = sent?.added ?? null;
+    const { id: item } = partsOf(readTextKey(key).item), before = sent?.added ?? null;
     try {
       let added: string | null = null;
       try {

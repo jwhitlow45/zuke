@@ -1,3 +1,4 @@
+import { addressOf, bookItem, mediaItem, songItem, youtubeItem } from "./items";
 import { linkName, SPOTIFY_MUSIC, SPOTIFY_PODCASTS } from "./places";
 
 /** Where an entry opens again: in Zuke's own player, and in the site or app it came from. */
@@ -49,10 +50,10 @@ export function opening(entry: OpenFrom): Opening {
   const [kind, id] = Object.entries(entry.media_ref ?? {})[0] ?? [];
   const c = entry.connection;
   const zuke =
-    kind === "youtube" && id ? `/watch?v=${encodeURIComponent(id)}`
-    : kind === "spotify" && id && entry.library === SPOTIFY_MUSIC ? `/watch?s=${encodeURIComponent(id)}`
-    : kind === "book" && id ? `/read?b=${encodeURIComponent(id)}`
-    : id && c && c.type === kind && LIBRARIES.includes(kind!) ? `/watch?${new URLSearchParams({ c: c.id, id })}`
+    kind === "youtube" && id ? addressOf(youtubeItem(id))
+    : kind === "spotify" && id && entry.library === SPOTIFY_MUSIC ? addressOf(songItem(id))
+    : kind === "book" && id ? addressOf(bookItem(id))
+    : id && c && c.type === kind && LIBRARIES.includes(kind!) ? addressOf(mediaItem(c.id, id))
     : null;
   const named = entry.url && linkName(entry.url);
   return { zuke, site: named ? { name: named, url: entry.url! } : atSource(entry) };

@@ -4,6 +4,7 @@ import type Hls from "hls.js";
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { clock, duration } from "@/lib/format";
+import { addressOf, mediaItem, pictureOf, showItem } from "@/lib/items";
 import { languageName } from "@/lib/languages";
 import type { Shelf, Viewing } from "@/lib/media";
 import type { LibraryItem } from "@/lib/sources/types";
@@ -35,21 +36,20 @@ import type { InPlaylist } from "./Playing";
 
 /** Videos from Plex, Jellyfin, and Emby: finding one, and playing it. */
 
-const link = (connection: string, item: LibraryItem) => `/watch?c=${connection}&${item.kind === "show" ? "show" : "id"}=${item.id}`;
+/** Its name, as in lib/items.ts. */
+export const nameOf = (connection: string, item: LibraryItem) => (item.kind === "show" ? showItem : mediaItem)(connection, item.id);
+const link = (connection: string, item: LibraryItem) => addressOf(nameOf(connection, item))!;
 
 function Picture({ connection, item, known }: { connection: string; item: LibraryItem; known?: number }) {
   const share = item.seconds && !item.watched ? Math.min(1, item.position / item.seconds) : 0;
   return (
     <span className="picture">
-      <Decoration src={`/api/media/${connection}/image/${item.kind}/${item.id}`} width={320} height={180} />
+      <Decoration src={pictureOf(nameOf(connection, item))!} width={320} height={180} />
       {share > 0 && <span className="picture-place" style={{ width: `${Math.max(4, share * 100)}%` }} />}
       <Share of={known} />
     </span>
   );
 }
-
-/** As `useShares` names it. */
-export const nameOf = (connection: string, item: LibraryItem) => `media:${connection}:${item.id}`;
 
 export function Tile({ connection, item, known, line }: { connection: string; item: LibraryItem; known?: number; /** Under the title, in place of what it usually says there. */ line?: string }) {
   return (
@@ -172,7 +172,7 @@ export function Episodes({ connection, show, items, kept }: { connection: string
       <div style={{ display: "flex", alignItems: "center", marginBottom: 10 }}>
         <Back href="/watch" />
         <h1 className="clamp" style={{ fontSize: 22, overflowWrap: "anywhere", flex: 1 }}>{items[0]!.series}</h1>
-        <SaveTool item={`show:${connection}:${show}`} title={items[0]!.series ?? items[0]!.title} by="Series" kept={kept} />
+        <SaveTool item={showItem(connection, show)} title={items[0]!.series ?? items[0]!.title} by="Series" kept={kept} />
       </div>
       <div className="columns">
         {next && next !== items[0] && <Card title="Up next"><ul className="episodes"><li><Row connection={connection} item={next} known={known(next)} /></li></ul></Card>}
@@ -212,8 +212,8 @@ export function audioOf(connection: string, { item, audio, chosen }: Viewing): n
 
 export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }: { connection: string; viewing: Viewing; kept: boolean; startAt: number; inPlaylist?: InPlaylist }) {
   const { item, audio } = viewing;
-  const id = `${connection}:${item.id}`, name = `media:${id}`;
-  const href = inPlaylist?.href ?? `/watch?c=${connection}&id=${item.id}`;
+  const id = `${connection}:${item.id}`, name = mediaItem(connection, item.id);
+  const href = inPlaylist?.href ?? addressOf(name)!;
   const around = useRef(inPlaylist);
   around.current = inPlaylist;
   // Read while drawing, which is safe because the stage only exists in the browser.
@@ -476,7 +476,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
   }, [connection, item.id, language]);
 
   const fullTitle = item.series ? `${item.series} ${item.title}` : item.title;
-  const cite = useCallback((line: Line) => ({ title: fullTitle, url: `${location.origin}/watch?c=${connection}&id=${item.id}&t=${Math.floor(line.start)}`, image_url: null }), [connection, item.id, fullTitle]);
+  const cite = useCallback((line: Line) => ({ title: fullTitle, url: `${location.origin}${addressOf(name)}&t=${Math.floor(line.start)}`, image_url: null }), [name, fullTitle]);
   const heard = useMemo(() => ({ connection, item: item.id, audio: track.id }), [connection, item.id, track.id]);
   const episode = (to: LibraryItem | null) => to && { title: to.title, go: link(connection, to) };
   const steps = inPlaylist
@@ -496,7 +496,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       }
       about={
         <AboutVideo
-          title={item.title} name={fullTitle} back={<Back href={inPlaylist?.back ?? (item.show ? `/watch?c=${connection}&show=${item.show}` : "/watch")} />}
+          title={item.title} name={fullTitle} back={<Back href={inPlaylist?.back ?? (item.show ? addressOf(showItem(connection, item.show))! : "/watch")} />}
           problem={problem && <Notice tone="error">{problem} <button type="button" className="link" onClick={controls.play}>Try{"\u00a0"}again</button></Notice>}
           by={
             audio.length > 1 ? (

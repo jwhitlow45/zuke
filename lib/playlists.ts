@@ -1,7 +1,8 @@
 import type { User } from "./auth";
-import { fromLibrary, fromYouTube, inside, readItem, youtubeList, type Block, type ListVideo } from "./blocks";
+import { fromLibrary, fromYouTube, inside, youtubeList, type Block, type ListVideo } from "./blocks";
 import { one, query, transaction } from "./db";
 import { InvalidInput } from "./entries";
+import { partsOf, playlistItem, readItem, showItem, youtubeItem } from "./items";
 import { browse, LIBRARY_TYPES, listLibraries, openLibrary } from "./media";
 import { explainError } from "./net";
 import { isKept, isSaved, keepList, notTheirs, OWN_SERVER, playlistsOf, readKept, savedOf } from "./saved";
@@ -35,14 +36,14 @@ export const isOwn = (id: string) => OWN.test(id);
 export const isPlaylist = (id: string) => isOwn(id) || PLAYLIST_ID.test(id);
 
 async function watchedOf(userId: string, parts: Part[]): Promise<OpenPlaylist["watched"]> {
-  const names = parts.flatMap((p) => p.videos ?? [p]).map((v) => v.item);
+  const names = parts.flatMap((p) => p.videos ?? [p]).map((v) => v.item), videos = names.map(partsOf);
   const rows = await query<{ item: string; seconds: number; at: Date }>(
     `SELECT item, sum(seconds)::int AS seconds, max(occurred_at) AS at FROM (
        SELECT CASE WHEN media_ref ? 'youtube' THEN 'youtube:' || (media_ref->>'youtube') ELSE 'media:' || c.id || ':' || (media_ref->>c.type) END AS item, seconds, occurred_at
        FROM entries e LEFT JOIN connections c ON c.id = e.connection_id AND c.type = ANY($3) WHERE e.user_id = $1
          AND (media_ref->>'youtube' = ANY($4) OR (c.id IS NOT NULL AND media_ref->>c.type = ANY($5)))
      ) e WHERE item = ANY($2) GROUP BY 1`,
-    [userId, names, LIBRARY_TYPES, names.flatMap((n) => (n.startsWith("youtube:") ? n.slice(8) : [])), names.flatMap((n) => (n.startsWith("media:") ? n.split(":")[2]! : []))],
+    [userId, names, LIBRARY_TYPES, videos.filter((v) => !v.connection).map((v) => v.id), videos.filter((v) => v.connection).map((v) => v.id)],
   );
   return Object.fromEntries(rows.map((r) => [r.item, { seconds: r.seconds, at: r.at.getTime() }]));
 }
@@ -55,7 +56,7 @@ const open = async (userId: string, list: Playlist, kept: boolean, since: number
 };
 
 async function savedCopy(userId: string, id: string): Promise<OpenPlaylist | null> {
-  const copy = await one<{ title: string; series: string | null; videos: Playlist["videos"]; looked_at: Date }>("SELECT title, series, videos, looked_at FROM saved WHERE user_id = $1 AND item = $2", [userId, `playlist:${id}`]);
+  const copy = await one<{ title: string; series: string | null; videos: Playlist["videos"]; looked_at: Date }>("SELECT title, series, videos, looked_at FROM saved WHERE user_id = $1 AND item = $2", [userId, playlistItem(id)]);
   return copy && open(userId, { id, title: copy.title, channel: copy.series, videos: copy.videos }, true, copy.looked_at.getTime());
 }
 
@@ -63,8 +64,8 @@ async function savedCopy(userId: string, id: string): Promise<OpenPlaylist | nul
 async function openYouTube(userId: string, id: string): Promise<OpenPlaylist> {
   try {
     const list = await youtubeList(id);
-    if (await isSaved(userId, `playlist:${id}`)) await keepList(userId, list, "update");
-    return await open(userId, list, await isKept(userId, `playlist:${id}`), null);
+    if (await isSaved(userId, playlistItem(id))) await keepList(userId, list, "update");
+    return await open(userId, list, await isKept(userId, playlistItem(id)), null);
   } catch (err) {
     const copy = await savedCopy(userId, id);
     // yt-dlp puts the id first.
@@ -212,7 +213,7 @@ const watchedVideos = (userId: string, text: string) => query<Found>(
 /** A server that is slow or down hides nothing else. */
 const serverPlaylists = async (userId: string) => (await Promise.all((await listLibraries(userId)).map(async ({ id, name }) => {
   const lists = await openLibrary(userId, id).then(({ connection, library }) => library.playlists(connection)).catch((err: unknown) => { console.warn(`Playlists of ${name}: ${explainError(err)}`); return []; });
-  return lists.map((l): Found => ({ item: `playlist:${id}:${l.id}`, title: l.title, by: name, seconds: null, count: l.count || null }));
+  return lists.map((l): Found => ({ item: playlistItem(id, l.id), title: l.title, by: name, seconds: null, count: l.count || null }));
 }))).flat();
 
 async function behindLink(link: string): Promise<FoundGroup[]> {
@@ -225,8 +226,8 @@ async function behindLink(link: string): Promise<FoundGroup[]> {
   ]);
   if (ids.video && !video && !list) throw new InvalidInput("YouTube has no details for that video. It may be private or\u00a0removed.");
   return [{ title: null, found: [
-    ...(video ? [{ item: `youtube:${video.id}`, title: video.title, by: video.channel, seconds: video.seconds }] : []),
-    ...(list ? [{ item: `playlist:${list.id}`, title: list.title, by: list.channel, seconds: null, count: list.videos.length, first: list.videos[0] ? `youtube:${list.videos[0].id}` : null }] : []),
+    ...(video ? [{ item: youtubeItem(video.id), title: video.title, by: video.channel, seconds: video.seconds }] : []),
+    ...(list ? [{ item: playlistItem(list.id), title: list.title, by: list.channel, seconds: null, count: list.videos.length, first: list.videos[0] ? youtubeItem(list.videos[0].id) : null }] : []),
   ] }];
 }
 
@@ -242,7 +243,7 @@ export async function findToAdd(user: Pick<User, "id">, text: string): Promise<{
   if (!text) return { groups: [{ title: "Saved", found: saved }, { title: "Playlists", found: elsewhere }, { title: "Watched recently", found: rest }].filter((g) => g.found.length), problem: null };
   const shelves = await browse(user.id, text);
   const groups = [
-    ...shelves.map((s) => ({ title: s.name, found: s.items.map((i): Found => (i.kind === "show" ? { item: `show:${s.id}:${i.id}`, title: i.title, by: "Series", seconds: null, first: `show:${s.id}:${i.id}` } : fromLibrary(s.id, i))).filter((f) => !known.has(f.item)) })),
+    ...shelves.map((s) => ({ title: s.name, found: s.items.map((i): Found => (i.kind === "show" ? { item: showItem(s.id, i.id), title: i.title, by: "Series", seconds: null, first: showItem(s.id, i.id) } : fromLibrary(s.id, i))).filter((f) => !known.has(f.item)) })),
     { title: "Playlists", found: elsewhere.filter(matches) },
     { title: "Saved", found: saved },
     { title: "YouTube", found: rest },

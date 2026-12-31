@@ -3,10 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { ListVideo } from "@/lib/blocks";
+import { addressOf, partsOf } from "@/lib/items";
 import type { Viewing } from "@/lib/media";
 import type { Playable } from "@/lib/player";
 import { api, type ApiError } from "../api";
-import { addressOf } from "../items";
 import { say } from "../say";
 import { carryFull, leaveRooted } from "../Screen";
 import { Turn, useWhere } from "../Stage";
@@ -56,10 +56,9 @@ type Ahead = { item: string; soundAsked: boolean; sound: Sound | null };
 /** Why another one is shown: somebody asked for the one after or before, or this one is over. */
 type How = "onward" | "back" | "itself";
 
-const YOUTUBE = "youtube:";
-const isYouTube = (item: string) => item.startsWith(YOUTUBE);
 /** Null for YouTube. */
-const serverOf = (item: string) => (isYouTube(item) ? null : item.split(":")[1]!);
+const serverOf = (item: string) => partsOf(item).connection;
+const isYouTube = (item: string) => serverOf(item) === null;
 /** A server that failed this often in a row is not asked for the rest of its videos. */
 const ENOUGH = 2;
 
@@ -77,8 +76,9 @@ async function soundAhead(v: Known, background: boolean): Promise<Sound | null> 
 
 /** Has a server stop with a stream that nobody is going to watch. */
 function dropStream(ahead: Ahead | null) {
-  const [, connection, item] = ahead?.item.split(":") ?? [], stream = ahead?.sound?.stream;
-  if (stream) stopStream(connection!, item!, stream);
+  if (!ahead?.sound?.stream) return;
+  const { connection, id } = partsOf(ahead.item);
+  stopStream(connection!, id, ahead.sound.stream);
 }
 
 const wordsOf = (v: Known) => ("video" in v ? `video=${v.video.id}&language=${v.video.language}` : `c=${v.connection}&id=${v.viewing.item.id}&language=${v.viewing.audio[audioOf(v.connection, v.viewing)]!.language}`);
@@ -135,13 +135,13 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
   const about = useCallback(async (item: string): Promise<Known | null> => {
     const before = known.current.get(item);
     if (before) return before;
-    const [, id = "", inner = ""] = item.split(":");
+    const { connection, id } = partsOf(item);
     let answer: Known;
-    if (isYouTube(item)) {
+    if (connection === null) {
       const { video } = await api<{ video: Playable | null }>(`youtube/${id}/about`);
       if (!video) return null;
       answer = { item, video };
-    } else answer = { item, connection: id, ...(await api<{ viewing: Viewing; kept: boolean }>(`media/${id}/about/${encodeURIComponent(inner)}`)) };
+    } else answer = { item, connection, ...(await api<{ viewing: Viewing; kept: boolean }>(`media/${connection}/about/${encodeURIComponent(id)}`)) };
     known.current.set(item, answer);
     return answer;
   }, []);
@@ -174,7 +174,7 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
       // The one before is the best guess at what else is in the same playlist.
       const like = "video" in now ? now.video : { language: now.viewing.audio[now.viewing.chosen]!.language, music: false, tracked: true };
       say(to.title);
-      return show({ item: to.item, video: { ...like, id: to.item.slice(YOUTUBE.length), title: to.title, channel: to.by ?? "", seconds: to.seconds ?? 0, kept: false, guessed: true } }, how);
+      return show({ item: to.item, video: { ...like, id: partsOf(to.item).id, title: to.title, channel: to.by ?? "", seconds: to.seconds ?? 0, kept: false, guessed: true } }, how);
     }
     about(to.item).then((v) => { if (!v || going.current !== to.item) return; say(to.title); show(v, how); }, () => {
       if (going.current !== to.item) return;

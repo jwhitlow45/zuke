@@ -1,9 +1,9 @@
-import { chapterKey } from "./bookText";
 import { InvalidInput } from "./entries";
 import { one, query, transaction } from "./db";
 import { dictionaryReady, Terms, wordsAt, type LookupResult } from "./dictionary";
 import { tokenize, units, type Token, type Unit } from "./japaneseWords";
-import { openLibrary, transcriptKey } from "./media";
+import { chapterKey, mediaItem, readBook, songItem, textKey, youtubeItem } from "./items";
+import { openLibrary } from "./media";
 import type { Line } from "./transcripts";
 
 /**
@@ -131,10 +131,10 @@ export async function prepareVocabulary(key: string): Promise<void> {
 /** A book uses the same words in each of its chapters, which makes all after the first take a fraction of the time. */
 let sameBook: { id: string; met: Met } | null = null;
 function metBefore(key: string): Met | undefined {
-  const [kind, id] = key.split(":");
-  if (kind !== "book") return undefined;
-  if (sameBook?.id !== id) sameBook = { id: id!, met: new Map() };
-  return sameBook!.met;
+  const book = readBook(key)?.book;
+  if (!book) return undefined;
+  if (sameBook?.id !== book) sameBook = { id: book, met: new Map() };
+  return sameBook.met;
 }
 
 async function make(key: string) {
@@ -194,7 +194,7 @@ export async function listedText(userId: string, video: Text): Promise<string | 
   // Whoever cannot open the server cannot see what is on it either.
   if ("connection" in video) await openLibrary(userId, video.connection);
   if ("book" in video && !(await one("SELECT 1 FROM books WHERE id::text = $1 AND user_id = $2 AND language = 'ja'", [video.book, userId]))) return null;
-  const key = "youtube" in video ? `youtube:${video.youtube}:ja` : "song" in video ? `spotify:${video.song}:ja` : "book" in video ? chapterKey(video.book, video.chapter) : transcriptKey(video.connection, video.item, "ja");
+  const key = "book" in video ? chapterKey(video.book, video.chapter) : textKey("youtube" in video ? youtubeItem(video.youtube) : "song" in video ? songItem(video.song) : mediaItem(video.connection, video.item), "ja");
   if (!(await dictionaryReady("ja"))) return null;
   if (!("book" in video)) await prepareVocabulary(key);
   return (await isMade(key)) ? key : null;

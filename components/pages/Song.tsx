@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { songItem } from "@/lib/items";
 import type { Song } from "@/lib/songs";
 import { isTimed } from "@/lib/subtitles";
 import { C } from "@/lib/theme";
@@ -90,7 +91,7 @@ export function SongReader({ song: opened, follows, language: first, startAt }: 
   }), [jump, time]);
   const viewing = useViewing({
     // Songs log themselves through the connection to Spotify, so nothing is counted here.
-    id: `spotify:${song.id}`, href, startAt, tracked: false, controls,
+    id: songItem(song.id), href, startAt, tracked: false, controls,
     clock: () => (latest.current.isOn && latest.current.open ? { position: time(), length: song.seconds } : null),
     describe: () => ({}),
   });
