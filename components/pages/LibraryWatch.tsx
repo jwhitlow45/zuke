@@ -108,7 +108,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
   const sound = useLockedSound(screen, {
     of: name, listens: listening.on, place: () => (screen.over() ? null : controls.time()) ?? place(), lost: () => brokeOff.current(),
     source: (from) => (loaded.current ? soundOfStream(connection, stream.current, from) : null),
-    setPlaying: (now) => setHeard.current(now), resume: () => start.current(),
+    setPlaying: (now) => { setHeard.current(now); if (now) inPlaylist?.onOver(null); }, resume: () => start.current(),
     next: () => inPlaylist?.nextSound() ?? null, ended: inPlaylist?.follows && (() => inPlaylist.onOver(name)),
   });
   const [recover] = useState(() => recovery());

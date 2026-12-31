@@ -244,7 +244,7 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
     source: (from) => (haveSound.has(videoId) ? soundOf(videoId, language, from) : null),
     // YouTube often refuses once and then answers.
     coming: () => findSound(videoId, language).catch(() => findSound(videoId, language)),
-    setPlaying: (playing) => setHeard.current(playing), resume: () => start.current(),
+    setPlaying: (playing) => { setHeard.current(playing); if (playing) inPlaylist?.onOver(null); }, resume: () => start.current(),
     next: () => inPlaylist?.nextSound() ?? null, ended: inPlaylist?.follows && (() => inPlaylist.onOver(item)),
     note: background ? note : undefined,
   });
