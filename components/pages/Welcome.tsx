@@ -8,6 +8,7 @@ import { together } from "@/lib/format";
 import type { Goal as ByDate } from "@/lib/goalMath";
 import { languageName } from "@/lib/languages";
 import { C } from "@/lib/theme";
+import { dayStartName } from "@/lib/timeOfDay";
 import type { YoutubeKey } from "@/lib/youtubeKey";
 import { api } from "../api";
 import { DailyGoal, saveTotal, totalOf, type Total } from "../DailyGoal";
@@ -102,7 +103,7 @@ export function Welcome({ user, timezones, connections, members, desktop, youtub
             </Field>
             <Field label="New day starts at">
               <select className="field" value={hour} onChange={(e) => setHour(Number(e.target.value))}>
-                {Array.from({ length: 7 }, (_, h) => <option key={h} value={h}>{h === 0 ? "Midnight" : `${h} am`}</option>)}
+                {Array.from({ length: 7 }, (_, h) => <option key={h} value={h}>{dayStartName(h)}</option>)}
               </select>
             </Field>
           </div>

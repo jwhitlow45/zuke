@@ -7,7 +7,7 @@ import type { HistoryFilter } from "./historyFilter";
 import { opening, type OpenFrom, type Opening } from "./opening";
 import { addUpPlaces, partOf, placeOf, type Origin, type Way } from "./places";
 import { countsWithout, DAY, leftOut, ORIGIN_KEY, originsOf, PLAYED, placesUsed } from "./stats";
-import { timeOfDay } from "./time";
+import { timeOfDay } from "./timeOfDay";
 
 /** History's part of the database: a page of entries narrowed by a filter, and what there is to narrow by. */
 

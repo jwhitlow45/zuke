@@ -10,6 +10,7 @@ import { languageName } from "@/lib/languages";
 import { samePart, WAYS } from "@/lib/places";
 import type { Choice } from "@/lib/stats";
 import { C } from "@/lib/theme";
+import { dayStartName } from "@/lib/timeOfDay";
 import { Aloud } from "../Aloud";
 import { api } from "../api";
 import { canSave, DailyGoal, saveTotal, totalOf, type Total } from "../DailyGoal";
@@ -152,8 +153,6 @@ export function Counting({ choices, show, english }: { choices: Choice[]; show: 
   );
 }
 
-const startOf = (hour: number) => (hour === 0 ? "Midnight" : together(`${hour} am`));
-
 export function Time({ user, timezones }: { user: User; timezones: string[] }) {
   const [timezone, setTimezone] = useState(user.timezone);
   const [hour, setHour] = useState(user.day_start_hour);
@@ -167,12 +166,12 @@ export function Time({ user, timezones }: { user: User; timezones: string[] }) {
     <Card style={{ paddingBlock: 4 }}>
       <Pick label="Time zone" value={zoneLabel(timezone)}><TimezoneSelect className="" zones={timezones} value={timezone} onChange={(zone) => save(zone, hour)} /></Pick>
       <div style={{ borderTop: `1px solid ${C.line}`, paddingBottom: 12 }}>
-        <Pick label="New day starts at" value={startOf(hour)}>
+        <Pick label="New day starts at" value={dayStartName(hour)}>
           <select value={hour} aria-describedby={hour > 0 ? "day-start" : undefined} onChange={(e) => save(timezone, Number(e.target.value))}>
-            {Array.from({ length: 7 }, (_, h) => <option key={h} value={h}>{startOf(h)}</option>)}
+            {Array.from({ length: 7 }, (_, h) => <option key={h} value={h}>{dayStartName(h)}</option>)}
           </select>
         </Pick>
-        {hour > 0 && <p id="day-start" style={{ fontSize: 13, color: C.muted, textWrap: "pretty" }}>Time before {startOf(hour)} counts for the day{"\u00a0"}before.</p>}
+        {hour > 0 && <p id="day-start" style={{ fontSize: 13, color: C.muted, textWrap: "pretty" }}>Time before {dayStartName(hour)} counts for the day{"\u00a0"}before.</p>}
       </div>
     </Card>
     <Unsaved>{error}</Unsaved>
