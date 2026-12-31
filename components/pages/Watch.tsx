@@ -390,10 +390,16 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
     setMatching(false);
     // Asked for once it is known in which language.
     if (video.guessed) return;
-    let gone = false;
+    let gone = false, again: ReturnType<typeof setTimeout> | undefined;
     setFound(null);
-    api<{ transcript: Transcript | null }>(`transcript?video=${videoId}&language=${language}`).then((r) => { if (!gone) setFound({ video: videoId, transcript: r.transcript, error: null }); }, (err: Error) => { if (!gone) setFound({ video: videoId, transcript: null, error: err.message }); });
-    return () => { gone = true; };
+    const look = (times: number) => api<{ transcript: Transcript | null }>(`transcript?video=${videoId}&language=${language}`).then((r) => { if (!gone) setFound({ video: videoId, transcript: r.transcript, error: null }); }, (err: Error) => {
+      if (gone) return;
+      setFound({ video: videoId, transcript: null, error: err.message });
+      // At the same times as the sound for a locked phone, so that both come from one question.
+      if (times < ASK_AT_MOST) again = setTimeout(() => look(times + 1), ASK_AGAIN_MS * 3 ** (times - 1));
+    });
+    void look(1);
+    return () => { gone = true; clearTimeout(again); };
   }, [videoId, language, video.guessed]);
 
   const cite = useCallback((line: Line) => ({ title, url: `https://www.youtube.com/watch?v=${videoId}${timed ? `&t=${Math.floor(line.start)}s` : ""}`, image_url: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg` }), [title, videoId, timed]);
