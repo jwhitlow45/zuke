@@ -53,3 +53,23 @@ export function useSaver<T>(send: (value: T) => Promise<unknown>, wait = 0) {
   };
   return { save, saved, error };
 }
+
+/**
+ * For settings that change one by one. Only what changed is sent, so a page
+ * left open cannot undo what was chosen on another device. What did not arrive
+ * goes along with the next change. `join` says what two changes come to.
+ */
+export function useChanges<T extends object>(send: (changed: T) => Promise<unknown>, wait = 0, join = (before: T, after: T): T => ({ ...before, ...after })) {
+  const unsent = useRef({} as T);
+  const { save, error } = useSaver(async () => {
+    const sent = unsent.current;
+    unsent.current = {} as T;
+    try {
+      await send(sent);
+    } catch (err) {
+      unsent.current = join(sent, unsent.current);
+      throw err;
+    }
+  }, wait);
+  return { change: (to: T) => { unsent.current = join(unsent.current, to); save(undefined); }, error };
+}

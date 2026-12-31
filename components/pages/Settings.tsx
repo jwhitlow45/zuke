@@ -27,7 +27,7 @@ import { ssoNotice } from "../ssoNotice";
 import { Unfold } from "../Unfold";
 import { useAction } from "../useAction";
 import { HomeScreenNote } from "../HomeScreenNote";
-import { useSaver } from "../useSaver";
+import { useChanges, useSaver } from "../useSaver";
 import { VesselPicker } from "../Vessel";
 
 export type Token = { id: string; name: string; last_used: string | null };
@@ -67,14 +67,8 @@ export function Learning({ user, goals, today }: { user: User; goals: Goal[]; to
   const [languages, setLanguages] = useState(user.languages);
   const [totals, setTotals] = useState<Record<string, Total>>({});
   const totalFor = (language: string) => totals[language] ?? totalOf(language, goals, today);
-  // Only what changed is sent, so this page cannot undo what another one did meanwhile. Null removes a language.
-  const unsent = useRef(new Map<string, number | null>());
-  const { save, error } = useSaver(async () => {
-    const changes = [...unsent.current];
-    if (changes.length === 0) return;
-    await api("settings", { body: { changes: changes.map(([language, goal_minutes]) => ({ language, goal_minutes })) } });
-    for (const [language, goal] of changes) if (unsent.current.get(language) === goal) unsent.current.delete(language);
-  }, SAVE_AFTER);
+  /** The minutes by language. Null removes a language. */
+  const { change: save, error } = useChanges<Record<string, number | null>>((goals) => api("settings", { body: { changes: Object.entries(goals).map(([language, goal_minutes]) => ({ language, goal_minutes })) } }), SAVE_AFTER);
   const unsentTotals = useRef(new Map<string, Total>()), made = useRef(new Map<string, string>());
   const idOf = ({ id, language }: Total) => id || (made.current.get(language) ?? "");
   const { save: saveTotals, error: totalError } = useSaver(async () => {
@@ -92,8 +86,7 @@ export function Learning({ user, goals, today }: { user: User; goals: Goal[]; to
   };
   const change = (language: string, goal: number | null) => {
     setLanguages((old) => (goal === null ? old.filter((l) => l.language !== language) : old.some((l) => l.language === language) ? old.map((l) => (l.language === language ? { ...l, goal_minutes: goal } : l)) : [...old, { language, goal_minutes: goal }]));
-    unsent.current.set(language, goal);
-    save(undefined);
+    save({ [language]: goal });
   };
   return (
     <Card title="Daily goal">
@@ -112,30 +105,18 @@ export function Learning({ user, goals, today }: { user: User; goals: Goal[]; to
   );
 }
 
+type Counted = { counting?: Choice[]; show_uncounted?: boolean; count_english_subtitles?: boolean };
+const joinCounted = (before: Counted, after: Counted): Counted => ({ ...before, ...after, counting: [...(before.counting ?? []).filter((c) => !after.counting?.some((a) => samePart(a, c))), ...(after.counting ?? [])] });
+
 /** Which places add to the time, down to the way they are used, so that music can be left out while podcasts from the same app stay. */
 export function Counting({ choices, show, english }: { choices: Choice[]; show: boolean; english: boolean }) {
   const [list, setList] = useState(choices);
   const [shown, setShown] = useState(show);
   const [englishCounts, setEnglishCounts] = useState(english);
-  // Only what changed is sent, so a page left open cannot undo what was chosen on another device.
-  const unsent = useRef<Choice[]>([]);
-  const unsentRest = useRef<{ show_uncounted?: boolean; count_english_subtitles?: boolean }>({});
-  const { save, error } = useSaver(async () => {
-    const counting = unsent.current, rest = unsentRest.current;
-    unsent.current = [];
-    unsentRest.current = {};
-    try {
-      await api("settings", { body: { ...rest, counting } });
-    } catch (err) {
-      unsent.current = [...counting.filter((c) => !unsent.current.some((u) => samePart(u, c))), ...unsent.current];
-      unsentRest.current = { ...rest, ...unsentRest.current };
-      throw err;
-    }
-  });
+  const { change: save, error } = useChanges((body: Counted) => api("settings", { body }), 0, joinCounted);
   const change = (choice: Choice) => {
     setList((old) => old.map((c) => (samePart(c, choice) ? choice : c)));
-    unsent.current = [...unsent.current.filter((c) => !samePart(c, choice)), choice];
-    save(undefined);
+    save({ counting: [choice] });
   };
   const toggle = (c: Choice, label: ReactNode) => (
     <label className="switch-row">
@@ -164,13 +145,13 @@ export function Counting({ choices, show, english }: { choices: Choice[]; show: 
       <Card style={{ padding: "6px 16px" }}>
         <label className="switch-row">
           <span>Videos with English{"\u00a0"}subtitles</span>
-          <input type="checkbox" role="switch" className="switch" checked={englishCounts} onChange={(e) => { setEnglishCounts(e.target.checked); unsentRest.current.count_english_subtitles = e.target.checked; save(undefined); }} />
+          <input type="checkbox" role="switch" className="switch" checked={englishCounts} onChange={(e) => { setEnglishCounts(e.target.checked); save({ count_english_subtitles: e.target.checked }); }} />
         </label>
         {/* Says nothing while everything counts. */}
         <Unfold open={!englishCounts || list.some((c) => !c.counts)}>
           <label className="switch-row" style={{ borderTop: `1px solid ${C.line}` }}>
             <span>Show uncounted time on{"\u00a0"}Today<span className="switch-note">In muted colors, never in{"\u00a0"}totals</span></span>
-            <input type="checkbox" role="switch" className="switch" checked={shown} onChange={(e) => { setShown(e.target.checked); unsentRest.current.show_uncounted = e.target.checked; save(undefined); }} />
+            <input type="checkbox" role="switch" className="switch" checked={shown} onChange={(e) => { setShown(e.target.checked); save({ show_uncounted: e.target.checked }); }} />
           </label>
         </Unfold>
       </Card>

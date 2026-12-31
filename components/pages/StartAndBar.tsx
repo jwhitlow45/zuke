@@ -9,7 +9,7 @@ import { barLook, barStyle, TabFace, tabLook, useTabIcons } from "../Nav";
 import { Reorder } from "../Reorder";
 import { useBar, useSwaps } from "../TabBar";
 import { Card, Unsaved } from "../ui";
-import { useSaver } from "../useSaver";
+import { useChanges } from "../useSaver";
 import { countAgain, useToday } from "../waiting";
 
 /** What Zuke opens with, and under it the bar of a phone, whose tabs are pulled to their places in a small copy of it. */
@@ -40,18 +40,13 @@ const Drawing = ({ kind, bar }: { kind: BarKind; bar: Bar }) => (
 
 export function StartAndBar() {
   const { bar, show } = useBar(), today = useToday(), icons = useTabIcons(isOn(bar, "level") ? today : null);
-  // Everything chosen since the last answer goes along, as only the newest request is sent.
-  const unsent = useRef<ChosenBar>({});
-  const { save, error } = useSaver(async () => {
-    const sent = unsent.current;
-    await api("settings", { body: { bar: sent } });
-    if (unsent.current === sent) unsent.current = {};
-    if (sent.order || sent.level || sent.due) countAgain();
+  const { change: save, error } = useChanges(async (chosen: ChosenBar) => {
+    await api("settings", { body: { bar: chosen } });
+    if (chosen.order || chosen.level || chosen.due) countAgain();
   }, 250);
   const change = (to: Partial<Bar>) => {
     show({ ...bar, ...to });
-    unsent.current = { ...unsent.current, ...to };
-    save(undefined);
+    save(to);
   };
   const sample = useRef<HTMLUListElement>(null), placed = useRef(false);
   useSwaps(sample, bar.order, placed);
