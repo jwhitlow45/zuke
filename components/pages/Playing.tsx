@@ -158,6 +158,7 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
   const [over, setOver] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   const ahead = useRef<Ahead | null>(null);
+  const forgetAhead = () => { dropStream(ahead.current); ahead.current = null; };
   /** What it is on the way to, while the server still has to say what that is. With its sound, where only that goes there. */
   const going = useRef<{ to: ListVideo; paused?: () => boolean; sound?: Promise<NextSound | null> } | null>(null);
   const router = useRouter();
@@ -175,8 +176,7 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
   };
   const go = (to: ListVideo, how: How, { failed = {}, paused = false }: { failed?: Record<string, number>; paused?: boolean } = {}) => {
     const mine = (going.current = { to });
-    dropStream(ahead.current);
-    ahead.current = null;
+    forgetAhead();
     const found = known.current.get(to.item);
     if (found) { say(to.title); return show(found, how, paused); }
     if (isYouTube(to.item)) {
@@ -197,7 +197,7 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
   const autoplay = useAutoplay(), follows = autoplay.on ? next : undefined;
   useEffect(() => { if (over === now.item && follows && !reading) go(follows, "itself"); }, [over, now.item, follows?.item, reading]);
   // A server would go on converting what nobody is going to.
-  useEffect(() => { if (autoplay.on) return; dropStream(ahead.current); ahead.current = null; }, [autoplay.on]);
+  useEffect(() => { if (!autoplay.on) forgetAhead(); }, [autoplay.on]);
 
   const prepare = (locks: boolean) => {
     if (!next) return;
@@ -220,9 +220,9 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
     const it = ahead.current;
     // The page goes along with it, and takes away the word that somebody who only listens has open.
     if (reading && document.visibilityState === "visible") return null;
-    if (!follows || !next || !it?.sound || it.item !== next.item || !known.current.has(next.item)) return null;
+    if (!follows || !it?.sound || it.item !== follows.item || !known.current.has(follows.item)) return null;
     ahead.current = null;
-    return withSound(next, it.sound);
+    return withSound(follows, it.sound);
   };
   const soundTo = (way: "previous" | "next", paused: () => boolean): Promise<NextSound | null> => {
     const to = way === "next" ? next : previous, prepared = way === "next" ? nextSound() : null;
