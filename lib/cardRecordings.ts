@@ -9,9 +9,9 @@ import { dictionaryReady } from "./dictionary";
 import { InvalidInput } from "./entries";
 import { hasDictionary } from "./languages";
 import { readKey, sayKey, UNASKED } from "./recordings";
-import { SOURCES } from "./sources";
+import { SOURCES, typesWith } from "./sources";
 import { deckLanguage, deckMap } from "./sources/deckLanguages";
-import type { CardText, Connection, Deck, Voices } from "./sources/types";
+import type { CardText, Connection, Deck } from "./sources/types";
 import type { VoiceState } from "./voiceCounts";
 
 /**
@@ -198,7 +198,7 @@ export async function lookAtDecks(connection: Connection): Promise<boolean> {
   return complete;
 }
 
-const TYPES = Object.entries(SOURCES).filter(([, s]) => s.voices).map(([type]) => type);
+const TYPES = typesWith((s) => s.voices);
 type Stored = Parameters<typeof open>[0];
 /** Anki only answers while it is open. A failed poll says that it is not, and the next good one that it is again. */
 const REACHABLE = "a.enabled AND a.last_error IS NULL AND a.last_ok_at IS NOT NULL";

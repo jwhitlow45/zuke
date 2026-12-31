@@ -4,7 +4,7 @@ import { query, transaction } from "./db";
 import { dictionaryReady, lookupAt } from "./dictionary";
 import { toHiragana } from "./japanese";
 import { entriesOf } from "./jmdict";
-import { SOURCES } from "./sources";
+import { SOURCES, typesWith } from "./sources";
 import type { Connection, LearnedCard } from "./sources/types";
 
 /** Which words somebody remembers already, read from their flashcards in other apps. */
@@ -52,7 +52,7 @@ export async function readLearned(connection: Connection): Promise<void> {
 }
 
 const HOURS = 3;
-const TYPES = Object.entries(SOURCES).filter(([, s]) => s.learned).map(([type]) => type);
+const TYPES = typesWith((s) => s.learned);
 /** Nobody is told when this fails, since the reviews are counted all the same, and whatever is wrong shows there too. */
 const retryAt = new Map<string, number>();
 

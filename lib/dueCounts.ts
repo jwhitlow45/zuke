@@ -2,7 +2,7 @@ import { barOf, isOn } from "./bar";
 import { one, query } from "./db";
 import { onPage, outermost, readGroups } from "./deckGroups";
 import { total } from "./due";
-import { SOURCES } from "./sources";
+import { SOURCES, typesWith } from "./sources";
 import { isInside } from "./sources/deckLanguages";
 import type { Connection, StudyDeck } from "./sources/types";
 
@@ -11,6 +11,9 @@ import type { Connection, StudyDeck } from "./sources/types";
  * page and cannot wait for the apps. The worker asks them along with its other
  * questions, and the numbers are kept until the next time.
  */
+
+/** Also those that only say what is due, and take no answers from here. */
+export const DUE_TYPES = typesWith((s) => s.study || s.due);
 
 type Kept = { at: string; decks: { id: string; name: string; count: number; session?: boolean }[] };
 
@@ -47,7 +50,7 @@ export async function askDue(connection: Connection): Promise<void> {
 }
 
 /** Has the worker ask within seconds, for a tab that was just added. */
-export const askDueSoon = (userId: string) => query("UPDATE connections SET last_polled_at = NULL WHERE user_id = $1 AND enabled AND type = ANY($2) AND NOT state ? 'due'", [userId, Object.entries(SOURCES).filter(([, s]) => s.study || s.due).map(([type]) => type)]);
+export const askDueSoon = (userId: string) => query("UPDATE connections SET last_polled_at = NULL WHERE user_id = $1 AND enabled AND type = ANY($2) AND NOT state ? 'due'", [userId, DUE_TYPES]);
 
 /** What is due in each app, in the decks this person has on Flashcards. The numbers of a deck include those of the decks inside it. */
 async function waitingIn(userId: string): Promise<{ id: string; type: string; decks: Kept["decks"] }[]> {

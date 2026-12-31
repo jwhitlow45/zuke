@@ -1,14 +1,14 @@
 import { cardLines, type CardLines } from "./cardLines";
 import { query } from "./db";
 import { InvalidInput } from "./entries";
-import { SOURCES } from "./sources";
+import { SOURCES, typesWith } from "./sources";
 import { CARD_STATES, CARDS_AT_ONCE, type CardSearch, type Connection, type DeckCard, type DeckCards } from "./sources/types";
 import { inWords, languageOf, openOwn } from "./study";
 import { noteRemoval, removeWord } from "./words";
 
 /** Looking through every card of a deck in a flash card app. Like all of its cards, they stay in the app, and Zuke keeps none. */
 
-const TYPES = Object.entries(SOURCES).filter(([, s]) => s.cards).map(([type]) => type);
+const TYPES = typesWith((s) => s.cards);
 type Learner = { id: string; languages: { language: string }[] };
 
 async function openCards(userId: string, id: string): Promise<{ connection: Connection; cards: DeckCards }> {

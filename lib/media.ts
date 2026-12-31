@@ -8,7 +8,7 @@ import { countViewing, InvalidInput, judge, languageContext, readSubtitlesOn, ty
 import { mediaItem, textKey } from "./items";
 import { trackLanguage } from "./languages";
 import { explainError, openStream, requestBytes } from "./net";
-import { SOURCES } from "./sources";
+import { SOURCES, typesWith } from "./sources";
 import { MEDIA_SERVERS } from "./sources/catalog";
 import { join, str, type Begun, type Collection, type Connection, type Library, type LibraryItem, type LibraryVideo, type Newest, type Playback, type SubtitleFile } from "./sources/types";
 import { soundOnly } from "./soundOnly";
@@ -325,7 +325,7 @@ async function readTranscript(user: Pick<User, "id">, { connection, library }: O
   return null;
 }
 
-const COLLECTIONS = Object.entries(SOURCES).filter(([, s]) => s.collection).map(([type]) => type);
+const COLLECTIONS = typesWith((s) => s.collection);
 
 /** Those somebody has connected that have files in a language, the one made for it first. */
 async function openCollections(userId: string, language: string): Promise<Shared[]> {

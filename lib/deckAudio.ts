@@ -3,7 +3,7 @@ import { transaction } from "./db";
 import { isZukes } from "./deckAccents";
 import { isOn, switchesOf, turnDeck } from "./deckSwitches";
 import { InvalidInput } from "./entries";
-import { SOURCES } from "./sources";
+import { SOURCES, typesWith } from "./sources";
 import type { Connection, Deck } from "./sources/types";
 
 /** Which decks get cards that play the sentence out of its video. Where nobody chose anything, only the decks Zuke makes for saved words have it. */
@@ -11,7 +11,7 @@ import type { Connection, Deck } from "./sources/types";
 type Actor = { id: string; is_admin: boolean };
 
 /** The apps whose cards can play something Zuke gives them. */
-export const WITH_AUDIO = Object.entries(SOURCES).filter(([, s]) => s.changeAudio).map(([type]) => type);
+export const WITH_AUDIO = typesWith((s) => s.changeAudio);
 
 /** Answers for any deck of an app, by its id, or by its name while it is not there yet. Null for an app whose cards play nothing. `list` spares asking the app again. */
 export async function audioIn(connection: Connection, list?: Deck[]): Promise<(deck: string) => boolean | null> {

@@ -11,12 +11,12 @@ import type { Kana } from "./deckKana";
 import type { Play } from "./deckPlay";
 import { dictionaryReady } from "./dictionary";
 import { total } from "./due";
-import { dueCount, keepDeckDue, keepDue, showsDue } from "./dueCounts";
+import { DUE_TYPES, dueCount, keepDeckDue, keepDue, showsDue } from "./dueCounts";
 import { InvalidInput } from "./entries";
 import { inParts } from "./inParts";
 import { isWay, type More, type Wish } from "./more";
 import { explainError } from "./net";
-import { SOURCES } from "./sources";
+import { SOURCES, typesWith } from "./sources";
 import { CATALOG } from "./sources/catalog";
 import { deckLanguage, deckMap } from "./sources/deckLanguages";
 import { keepTime, LONGEST_ANSWER_MS } from "./studyTime";
@@ -24,9 +24,7 @@ import { StudyProblem, type Connection, type LearnedCard, type Study, type Study
 
 /** Answering the cards of connected flash card apps inside Zuke. The apps keep the cards and the answers. Zuke stores neither. */
 
-const STUDY_TYPES = Object.entries(SOURCES).filter(([, s]) => s.study).map(([type]) => type);
-/** Those that only say what is due, too. */
-const DUE_TYPES = Object.entries(SOURCES).filter(([, s]) => s.study || s.due).map(([type]) => type);
+const STUDY_TYPES = typesWith((s) => s.study);
 
 type Row = Parameters<typeof open>[0];
 type Learner = { id: string; languages: { language: string }[]; bar?: unknown };

@@ -4,7 +4,7 @@ import { guessLanguage, type Guess } from "./deckGuess";
 import { dictionaryReady } from "./dictionary";
 import { InvalidInput } from "./entries";
 import { normalizeLanguage } from "./languages";
-import { SOURCES } from "./sources";
+import { SOURCES, typesWith } from "./sources";
 import { decidedDecks, isDecided, isInside, UNCOUNTED } from "./sources/deckLanguages";
 import type { Connection } from "./sources/types";
 
@@ -89,7 +89,7 @@ export async function findUndecided(connection: Connection): Promise<void> {
   await query("UPDATE connections SET state = state || $2::jsonb || jsonb_build_object('undecidedAt', clock_timestamp()) WHERE id = $1", [connection.id, JSON.stringify({ undecided, undecidedBy: by })]);
 }
 
-const TYPES = Object.entries(SOURCES).filter(([, s]) => s.undecided).map(([type]) => type);
+const TYPES = typesWith((s) => s.undecided);
 /** Nobody is told when this fails, since the reviews of all other decks are counted all the same, and whatever is wrong shows there too. */
 const retryAt = new Map<string, number>();
 const RETRY_MS = 15 * 60_000;
