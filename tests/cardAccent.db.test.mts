@@ -96,6 +96,18 @@ describe("how words are said on flashcards", { skip: !available && "no Postgres 
     assert.deepEqual(asked, ["cardsToNotes", "notesInfo"]);
   });
 
+  it("looks again where the first cards of a kind had no field with a word, and takes one that is found later", async () => {
+    const keeps = (fields: object) => query("UPDATE connections SET state = state || jsonb_build_object('wordFields', $2::jsonb) WHERE id = $1", [id, JSON.stringify(fields)]);
+    const of = (kind: string, words: string[]) => Object.fromEntries(Array.from({ length: 40 }, (_, i) => [i + 1, { kind, fields: { Index: String(i), Word: i === 6 ? "閉める" : words[i % words.length]! } }]));
+    notes = of("Mixed", ["橋", "箸", "飲む"]);
+    await keeps({ "ja/Mixed": -1 });
+    assert.deepEqual(await found([7]), { 7: "閉める しめる 2" });
+    notes = of("Sentences", ["橋を渡ってください。", "水を飲んでください。"]);
+    assert.deepEqual(await found([7]), {});
+    await keeps({ "ja/Sentences": 1 });
+    assert.deepEqual(await found([7]), { 7: "閉める しめる 2" });
+  });
+
   it("looks for the field in decks of the same language only", async () => {
     const of = (deck: string, from: number, fields: Note["fields"]) => Array.from({ length: 30 }, (_, i) => [from + i, { kind: "Plain", deck, fields }] as const);
     notes = Object.fromEntries([...of("Mine", 1, { One: "to close", Two: "閉める" }), ...of("French", 101, { One: "はな", Two: "nose" })]);

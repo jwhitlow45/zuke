@@ -123,7 +123,9 @@ export async function studyAccents(user: Learner, id: string, language: string, 
   const learned = (connection.state.wordFields ?? {}) as WordFields, known: WordFields = {}, alike: LearnedCard[] = [];
   const nameOf = (kind: string) => JSON.stringify([connection.id, language, kind]);
   for (const kind of new Set(notes.map(([, note]) => note.kind))) {
-    const field = wordFields.get(nameOf(kind)) ?? learned[`${language}/${kind}`];
+    const kept = learned[`${language}/${kind}`];
+    // The worker keeps -1 when the first cards of a kind have no word, such as those of a deck of kana. The field is looked for here then, until the worker finds one.
+    const field = kept !== undefined && kept >= 0 ? kept : wordFields.get(nameOf(kind));
     if (field !== undefined) known[`${language}/${kind}`] = field;
     else alike.push(...(await inWords(study.notes.alike(connection, kind, language, user.languages[0]?.language === language))));
   }
