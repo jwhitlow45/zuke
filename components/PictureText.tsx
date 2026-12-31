@@ -27,12 +27,15 @@ export function copyOf(what: CanvasImageSource, width: number, height: number): 
   return canvas;
 }
 
-async function readText(canvas: HTMLCanvasElement, signal: AbortSignal): Promise<PictureRow[]> {
+export async function readText(canvas: HTMLCanvasElement, signal: AbortSignal): Promise<PictureRow[]> {
   const jpeg = (sharp: number) => new Promise<Blob>((done, fail) => canvas.toBlob((made) => (made ? done(made) : fail(new Error("This browser could not copy the picture."))), "image/jpeg", sharp));
   let sent = await jpeg(SHARP);
   if (sent.size > MOST_BYTES) sent = await jpeg(LESS_SHARP);
   return (await api<{ rows: PictureRow[] }>("picture", { raw: sent, signal })).rows;
 }
+
+/** How the browser splits Japanese into words, where it can. */
+export const wordsOf = () => (typeof Intl.Segmenter === "function" ? new Intl.Segmenter("ja", { granularity: "word" }) : null);
 
 type Taken = {
   /** The video and the sound it was taken from. It ends with either. */
@@ -62,9 +65,8 @@ export function usePicture(of: string | undefined) {
     const asked: Picture = { ...taken, text: null, trouble: null, asking: new AbortController() };
     /** Too late once it was closed, or asked for again. */
     const settle = (found: Partial<Picture>) => { if (now.current === asked) show({ ...asked, ...found }); };
-    const words = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("ja", { granularity: "word" }) : null;
     show(asked);
-    readText(taken.canvas, asked.asking.signal).then((rows) => settle({ text: { rows, ...linesOf(rows, words) } }), (err: Error) => settle({ trouble: err.message }));
+    readText(taken.canvas, asked.asking.signal).then((rows) => settle({ text: { rows, ...linesOf(rows, wordsOf()) } }), (err: Error) => settle({ trouble: err.message }));
   }, [show]);
   useEffect(() => close, [of, close]);
   return { picture: kept?.of === of ? kept : null, now, open, close };

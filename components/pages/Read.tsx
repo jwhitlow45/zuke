@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { chapterName, lettersIn, sentenceAround, type BookLine } from "@/lib/bookText";
+import { chapterName, lettersIn, sentenceAround, type BookLine, type linkedPlace } from "@/lib/bookText";
 import type { OpenBook, OpenChapter } from "@/lib/books";
 import type { Ruby } from "@/lib/ruby";
 import { languageName } from "@/lib/languages";
@@ -17,8 +17,10 @@ import { ICON } from "../Icon";
 import { nearestWord, read, useHeldPlace, useInView, useLookup, useMarker, useParts, useSheetFrame, Words } from "../Lookup";
 import { putAway } from "../places";
 import { Action, Tool } from "../Tools";
+import { SENT_ALONG } from "../textWords";
 import { LettersIcon, TranscriptOptions, useFurigana, useTextSize } from "../TranscriptOptions";
 import { Card, Notice } from "../ui";
+import { useFoundBubbles } from "../useFoundBubbles";
 import { useMedia } from "../useMedia";
 import { placeToGoOn, useReading, type BookPlace, type OnScreen } from "../useReading";
 import { ShareRing, useVocabulary, VideoWords } from "../VideoWords";
@@ -36,16 +38,19 @@ function withOwn(line: BookLine, ours: Ruby[] | undefined): Ruby[] | undefined {
 
 type Start = BookPlace & Where;
 
-/** A book or a manga with a dictionary behind every word. `asked` is the line a link led to, and otherwise it goes on where it was left. */
-export function Book({ book, first, asked, languages }: { book: OpenBook; first: OpenChapter; asked: number | null; languages: string[] }) {
+/** A book or a manga with a dictionary behind every word. `asked` is where a link led to, and otherwise it goes on where it was left. */
+export function Book({ book, first, asked, languages }: { book: OpenBook; first: OpenChapter; asked: ReturnType<typeof linkedPlace> | null; languages: string[] }) {
   const router = useRouter();
   const manga = book.kind === "manga";
   const [language, setLanguage] = useState(book.language);
-  const [open, setOpen] = useState<{ chapter: OpenChapter; start: Start }>({ chapter: first, start: asked === null ? { chapter: book.chapter, place: book.place, resume: true } : { chapter: first.number, place: asked, found: true } });
-  const { chapter, start } = open, { lines } = chapter;
+  const [open, setOpen] = useState<{ chapter: OpenChapter; start: Start }>({ chapter: first, start: asked === null ? { chapter: book.chapter, place: book.place, resume: true } : { chapter: first.number, place: asked.place, found: true } });
+  const { chapter, start } = open, { lines: own } = chapter;
+  const { bubbles: found, asked: askedPages, read: readPages } = useFoundBubbles(book.id);
+  /** What Zuke read comes after what the book has. Only that is counted, and is what the list of words is about. */
+  const lines = useMemo(() => (found.length ? [...own, ...found] : own), [own, found]);
   const [visiting, setVisiting] = useState(asked !== null && book.at > 0);
   const [menu, setMenu] = useState<"contents" | "words" | "options" | null>(null);
-  const [bubble, setBubble] = useState<number | null>(manga ? asked : null);
+  const [bubble, setBubble] = useState<number | null>(asked?.bubble ?? null);
   const [pages, setPages] = useState<number[]>([]);
   const [trouble, setTrouble] = useState<{ message: string; to: Start } | null>(null);
   // The address only leads there once, or loading the page again would jump back to it.
@@ -58,18 +63,25 @@ export function Book({ book, first, asked, languages }: { book: OpenBook; first:
 
   const text = useTextSize();
   const address = language === "ja" ? `book=${book.id}&chapter=${chapter.number}` : undefined;
-  const vocabulary = useVocabulary(address, lines, true);
+  const vocabulary = useVocabulary(address, own, true);
+  /** Those on the pages that are on screen, whose words come along with every turn of a page. A whole volume could be too much at once. */
+  const here = useMemo(() => found.filter((b) => pages.includes(b.page)), [found, pages]);
+  const foundWords = useVocabulary(language === "ja" ? SENT_ALONG : undefined, here);
   const { hold, restore } = useHeldPlace(list, () => list.current?.querySelector<HTMLElement>(`[data-line="${screen.current()?.place}"]`));
   // The pages of a manga have theirs in the picture.
-  const furigana = useFurigana(lines, language, hold, vocabulary.known, manga ? undefined : { book: book.id, chapter: chapter.number });
-  const rubies = useMemo(() => lines.map((l, i) => (language === "ja" && furigana.mode === "off" ? undefined : withOwn(l, furigana.rubies?.[i]))), [lines, language, furigana.mode, furigana.rubies]);
+  const furigana = useFurigana(own, language, hold, vocabulary.known, manga ? undefined : { book: book.id, chapter: chapter.number });
+  const foundKana = useFurigana(here, language, hold, foundWords.known).rubies;
+  const rubies = useMemo(() => [
+    ...own.map((l, i) => (language === "ja" && furigana.mode === "off" ? undefined : withOwn(l, furigana.rubies?.[i]))),
+    ...found.map((b) => foundKana?.[here.indexOf(b)]),
+  ], [own, language, furigana.mode, furigana.rubies, found, here, foundKana]);
   useLayoutEffect(restore, [restore, text.size, rubies]);
 
   // The server draws this too, where there is no address and nothing to save.
-  const cite = useCallback((_: BookLine, number: number) => ({ title: book.title, url: `${globalThis.location?.origin ?? ""}/read?b=${book.id}&ch=${chapter.number}&p=${number}`, image_url: null }), [book, chapter]);
+  const cite = useCallback((line: BookLine, number: number) => ({ title: book.title, url: `${globalThis.location?.origin ?? ""}/read?b=${book.id}&ch=${chapter.number}&${number < own.length ? `p=${number}` : `page=${line.page}`}`, image_url: null }), [book, chapter, own]);
   const sentenceIn = useCallback((text: string, from: number, to: number) => (manga ? text : sentenceAround(text, from, to, language).text), [manga, language]);
   const { canLookUp, picked, pick, close, matched, looking, word, error, segmenter, saveFromList, isSaved, saved, marks } = useLookup({ lines, language, cite, sentenceIn, rubies, frame });
-  const marker = useMarker({ lines, language, words: vocabulary.words, at: address }, saved);
+  const marker = useMarker({ lines: own, language, words: vocabulary.words, at: address }, saved), foundMarker = useMarker({ lines: here, language, words: foundWords.words, at: SENT_ALONG }, saved);
 
   const chapters = useRef(new Map([[first.number, Promise.resolve(first)]]));
   const load = useCallback((number: number) => {
@@ -109,12 +121,12 @@ export function Book({ book, first, asked, languages }: { book: OpenBook; first:
   const away = visiting && !reading.settled;
 
   const place = reading.place ?? start.place;
-  const before = useMemo(() => { let sum = 0; return [...lines.map((l) => { const at = sum; sum += lettersIn(l.text); return at; }), sum]; }, [lines]);
+  const before = useMemo(() => { let sum = 0; return [...own.map((l) => { const at = sum; sum += lettersIn(l.text); return at; }), sum]; }, [own]);
   const whole = Math.max(1, book.letters), earlier = useMemo(() => book.chapters.slice(0, chapter.number).reduce((sum, c) => sum + c.letters, 0), [book, chapter]);
   const percent = Math.floor(((earlier + (before[place] ?? 0)) / whole) * 100);
   const next = manga ? undefined : book.chapters[chapter.number + 1];
   // Ready before somebody gets to the end, so the next chapter opens at once.
-  const soon = Boolean(next) && place > lines.length * 0.6;
+  const soon = Boolean(next) && place > own.length * 0.6;
   useEffect(() => { if (soon) load(chapter.number + 1).catch(() => {}); }, [soon, load, chapter]);
 
   useInView(list, picked, (box) => { const row = box.querySelector<HTMLElement>(`[data-line="${picked!.line}"]`); return row?.querySelector<HTMLElement>('[data-active="true"]') ?? row; });
@@ -122,6 +134,16 @@ export function Book({ book, first, asked, languages }: { book: OpenBook; first:
   const drawing = useMemo(() => ({ book: book.id, pictures: book.pictures, language, segmenter, marker, lookup: canLookUp, onPick }), [book, language, segmenter, marker, canLookUp, onPick]);
   const onBubble = useCallback((line: number | null) => { close(); setBubble(line); if (line !== null) setMenu(null); }, [close]);
   const rightToLeft = language === "ja";
+  const blank = useMemo(() => { const written = new Set(lines.map((l) => l.page)); return manga && language === "ja" ? pages.filter((p) => !written.has(p)) : []; }, [manga, language, lines, pages]);
+  const how = blank.map((p) => askedPages.get(p)), reads = how.includes("reads"), failed = how.find((h) => typeof h === "object");
+  // For a moment, in the place of what is said about the page otherwise, for the page itself to stay where it is.
+  const nothing = blank.length > 0 && how.every((h) => h === "nothing"), [saysNothing, setSaysNothing] = useState(false);
+  useEffect(() => {
+    setSaysNothing(nothing);
+    if (!nothing) return;
+    const timer = setTimeout(() => setSaysNothing(false), 4000);
+    return () => clearTimeout(timer);
+  }, [nothing]);
 
   /** A word of the list opens over it, and once it is closed the list is there again, unless it is a bubble that opened. */
   const wordsPlace = useRef({ top: 0, all: false });
@@ -147,7 +169,7 @@ export function Book({ book, first, asked, languages }: { book: OpenBook; first:
   // Each has a key, because how far one was pulled up is not for the next.
   const sheet = bubble !== null && lines[bubble] ? (
     <BottomSheet key="bubble" label="Dictionary" about={`${bubble}`} grows={{ top }} onSlide={followSheet} onClose={() => onBubble(null)}>
-      <Bubble line={lines[bubble]!} rubies={rubies[bubble]} size={text.size} picked={picked?.line === bubble ? picked.index : null} matched={matched} looking={looking} drawing={drawing} onPick={(index, from) => pick(bubble, index, from)} />
+      <Bubble line={lines[bubble]!} rubies={rubies[bubble]} size={text.size} picked={picked?.line === bubble ? picked.index : null} matched={matched} looking={looking} drawing={bubble < own.length ? drawing : { ...drawing, marker: foundMarker }} onPick={(index, from) => pick(bubble, index, from)} />
       {word}
     </BottomSheet>
   ) : picked && !manga ? (
@@ -173,12 +195,13 @@ export function Book({ book, first, asked, languages }: { book: OpenBook; first:
           <h1 className="one-line" title={book.title} lang={language} style={{ fontSize: 17, flex: 1 }}>{book.title}</h1>
           <span className="book-tools">
             {vocabulary.share !== null && <Tool name={`${vocabulary.share}% known`} className="pop-in" aria-expanded={menu === "words"} onClick={() => toggle("words")}><ShareRing share={vocabulary.share} /></Tool>}
+            {blank.length > 0 && <Tool name={reads ? "Reading the picture" : "Read text in the picture"} icon={reads ? undefined : ICON.readPicture} aria-busy={reads || undefined} onClick={() => readPages(blank)}><span className="ring" /></Tool>}
             {!beside && <Tool name="Contents" icon={ICON.contents} aria-expanded={menu === "contents"} onClick={() => toggle("contents")} />}
-            {book.letters > 0 && <Tool name="Text options" aria-expanded={menu === "options"} onClick={() => toggle("options")}><LettersIcon /></Tool>}
+            {(book.letters > 0 || found.length > 0) && <Tool name="Text options" aria-expanded={menu === "options"} onClick={() => toggle("options")}><LettersIcon /></Tool>}
           </span>
         </div>
         <div className="book-facts">
-          {away ? <Action icon={ICON.back} style={{ marginBlock: -10 }} onClick={() => { setVisiting(false); void turnTo({ ...placeToGoOn(book), resume: true }); }}>Back to your{"\u00a0"}place</Action> : (
+          {saysNothing ? <span role="status">No text found on {blank.length > 1 ? "these" : "this"}{"\u00a0"}page{blank.length > 1 && "s"}.</span> : away ? <Action icon={ICON.back} style={{ marginBlock: -10 }} onClick={() => { setVisiting(false); void turnTo({ ...placeToGoOn(book), resume: true }); }}>Back to your{"\u00a0"}place</Action> : (
             <>
               {manga ? <span>{pages.length > 1 ? "Pages" : "Page"}{"\u00a0"}{pages.length ? pages.map((p) => p + 1).join("\u2013") : start.place + 1} of{"\u00a0"}{book.pictures.length}</span> : (
                 <>
@@ -194,11 +217,12 @@ export function Book({ book, first, asked, languages }: { book: OpenBook; first:
       </header>
       <Card style={{ padding: 0, borderWidth: "var(--border)", borderRadius: "var(--round)", overflow: "hidden" }}>
         {trouble && <div style={{ padding: "0 14px 8px" }}><Notice tone="error">{trouble.message} <button type="button" className="link" onClick={() => void turnTo(trouble.to)}>Try{"\u00a0"}again</button></Notice></div>}
+        {failed && <div style={{ padding: "0 14px 8px" }}><Notice tone="error">{failed.trouble} <button type="button" className="link" onClick={() => readPages(blank)}>Try{"\u00a0"}again</button></Notice></div>}
         {manga ? (
-          <BookPages key={book.id} book={book.id} lines={lines} pictures={book.pictures} title={book.title} language={language} rightToLeft={rightToLeft} start={asked !== null ? (lines[asked]?.page ?? 0) : start.place} bubble={bubble} onBubble={onBubble} onPage={setPages} screen={screen} handle={pagesHandle} ruler={ruler} />
+          <BookPages key={book.id} book={book.id} lines={lines} counted={own.length} pictures={book.pictures} title={book.title} language={language} rightToLeft={rightToLeft} start={start.place} bubble={bubble} onBubble={onBubble} onPage={setPages} screen={screen} handle={pagesHandle} ruler={ruler} />
         ) : (
           <BookText
-            key={chapter.number} chapter={chapter.number} lines={lines} rubies={rubies} size={text.size} chosen={{ picked, matched, looking }} screen={screen} list={list} handle={textHandle} start={start} drawing={drawing}
+            key={chapter.number} chapter={chapter.number} lines={own} rubies={rubies} size={text.size} chosen={{ picked, matched, looking }} screen={screen} list={list} handle={textHandle} start={start} drawing={drawing}
             after={
               <footer lang="en" className="book-end">
                 {next ? (

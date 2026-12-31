@@ -1788,6 +1788,8 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 .bubble { position: absolute; padding: 0; border: 0; border-radius: 10px; background: none; }
 /* A finger is wider than most bubbles. */
 .bubble::after { content: ""; position: absolute; inset: -6px; }
+/* Nobody drew the edges of text on a sign, and nothing else tells that it was read. */
+.bubble[data-found]:not([aria-pressed="true"])::before { content: ""; position: absolute; inset: -4px; border: 1.5px solid var(--accent); border-radius: inherit; }
 .bubble[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--takuan); }
 /*
  * Studying flashcards. The frame is that of a video once more: a card that
@@ -2133,7 +2135,7 @@ button.place-row { cursor: pointer; border-radius: 6px; }
 .go-field > .field { flex: 1; min-width: 0; }
 .go-field > .field:placeholder-shown { text-overflow: ellipsis; }
 .go-field > .icon-button { width: 46px; padding-inline: 0; }
-.icon-button .ring { width: 18px; height: 18px; border: 2.5px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; border-radius: 50%; animation: turn .8s linear infinite; }
+:is(.icon-button, .book-tools) .ring { width: 18px; height: 18px; border: 2.5px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; border-radius: 50%; animation: turn .8s linear infinite; }
 .icon-button[data-on] { border-color: var(--accent); background: var(--accent-wash); color: var(--accent); }
 .filters { display: grid; gap: 14px; }
 .filters fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }

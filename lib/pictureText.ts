@@ -1,3 +1,5 @@
+import type { BookLine } from "./bookText";
+
 /** Text that was read in a picture. No server code, so the browser can import it. */
 
 type Share = [x: number, y: number];
@@ -102,4 +104,15 @@ export function cornersOf({ from, along, across, ends }: PictureRow, first = 0, 
   const at = (share: number, side: number): Share => [from[0] + along[0] * share + across[0] * side, from[1] + along[1] * share + across[1] * side];
   const [start, end] = [first ? ends[first - 1]! : 0, ends[last - 1]!];
   return [at(start, 0), at(end, 0), at(end, 1), at(start, 1)];
+}
+
+/** A speech bubble that was read on a page of a manga. Those a volume comes with know nothing of their rows. */
+export type FoundBubble = BookLine & Pick<PictureLine, "breaks"> & { page: number };
+
+export function bubblesOf(rows: PictureRow[], page: number, words: Intl.Segmenter | null): FoundBubble[] {
+  const { lines, spots } = linesOf(rows, words), share = (value: number) => Math.min(1, Math.max(0, value));
+  return lines.map((line, number) => {
+    const corners = rows.flatMap((row, i) => (spots[i]!.line === number ? cornersOf(row) : [])), xs = corners.map(([x]) => share(x)), ys = corners.map(([, y]) => share(y));
+    return { ...line, page, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+  });
 }

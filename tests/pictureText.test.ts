@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { sentenceAround } from "../lib/bookText";
-import { characterAt, cornersOf, linesOf, rowsUnder, withBreaks, type PictureRow } from "../lib/pictureText";
+import { linkedPlace, sentenceAround, type BookLine, type Pictures } from "../lib/bookText";
+import { bubblesOf, characterAt, cornersOf, linesOf, rowsUnder, withBreaks, type PictureRow } from "../lib/pictureText";
 
 const WIDE = 1280, HIGH = 720;
 const words = new Intl.Segmenter("ja", { granularity: "word" });
@@ -146,5 +146,52 @@ describe("where a word is in a picture", () => {
     assert.deepEqual(px(cornersOf(row("古い写真", 100, 100), 1, 3)), [[140, 100], [220, 100], [220, 140], [140, 140]]);
     assert.deepEqual(px(cornersOf(row("古い写真", 100, 100, { upright: true }), 1, 3)), [[100, 140], [100, 220], [140, 220], [140, 140]]);
     assert.deepEqual(px(cornersOf(row("古い写真", 100, 100, { turned: 90 }))), [[100, 100], [100, 260], [60, 260], [60, 100]]);
+  });
+});
+
+describe("bubbles from what was read on a page", () => {
+  const round = (box: number[] | undefined) => box!.map((n) => Math.round(n * 1000) / 1000);
+
+  it("puts one around the rows that belong together", () => {
+    const found = bubblesOf([row("今日は", 640, 72, { upright: true }), row("寒いね", 600, 72, { upright: true }), row("駅前", 128, 360, { block: 1 })], 4, words);
+    assert.deepEqual(found.map(({ text, breaks, page }) => ({ text, breaks, page })), [{ text: "今日は寒いね", breaks: [3], page: 4 }, { text: "駅前", breaks: [], page: 4 }]);
+    // Across a column is to its right in these rows.
+    assert.deepEqual(round(found[0]!.box), [600, 72, 680, 192].map((n, i) => Math.round((n / (i % 2 ? HIGH : WIDE)) * 1000) / 1000));
+    assert.deepEqual(round(found[1]!.box), [0.1, 0.5, round([208 / WIDE])[0], round([400 / HIGH])[0]]);
+  });
+
+  it("goes around a slanted row, and never over the edge of the page", () => {
+    const [slanted, over] = bubblesOf([row("年末大売り出し", 300, 300, { turned: -20 }), row("はみ出した", 1200, 700, { block: 1 })], 0, words);
+    const [left, top, right, bottom] = slanted!.box!;
+    assert.ok(top < 0.3 && bottom > 300 / HIGH && left < right);
+    for (const [x, y] of cornersOf(row("年末大売り出し", 300, 300, { turned: -20 }))) assert.ok(x >= left - 1e-9 && x <= right + 1e-9 && y >= top - 1e-9 && y <= bottom + 1e-9);
+    assert.deepEqual(over!.box!.slice(2), [1, 1]);
+  });
+
+  it("makes several of a block that is too long for one, each around its own rows", () => {
+    const rows = Array.from({ length: 16 }, (_, i) => row(`${"あ".repeat(39)}。`, 0, i * 40, { size: 20 })), found = bubblesOf(rows, 0, words);
+    assert.ok(found.length > 1);
+    for (const [i, { box }] of found.slice(1).entries()) assert.ok(box![1] >= found[i]!.box![3] - 40 / HIGH);
+    assert.equal(found.map((b) => b.text).join(""), rows.map((r) => r.text).join(""));
+  });
+});
+
+describe("where a link from a saved word leads", () => {
+  const pictures: Pictures = [[700, 1000], [700, 1000], [700, 1000]], lines: BookLine[] = [{ text: "一", page: 1, box: [0, 0, 1, 1] }, { text: "二", page: 2, box: [0, 0, 1, 1] }];
+
+  it("is a line in a book", () => {
+    const book = { kind: "text", pictures: [] };
+    assert.deepEqual(linkedPlace(book, lines, { p: "1" }), { place: 1 });
+    for (const [p, place] of [["9", 1], ["-3", 0], ["x", 0], [undefined, 0]] as const) assert.deepEqual(linkedPlace(book, lines, { p }), { place });
+    assert.deepEqual(linkedPlace(book, [], { p: "4" }), { place: 0 });
+  });
+
+  it("is a bubble of a manga, or a page whose text was read", () => {
+    const manga = { kind: "manga", pictures };
+    assert.deepEqual(linkedPlace(manga, lines, { p: "1" }), { place: 2, bubble: 1 });
+    for (const [page, place] of [["1", 1], ["0", 0], ["99", 2], ["-1", 0], ["x", 0]] as const) assert.deepEqual(linkedPlace(manga, lines, { page }), { place });
+    // Without any text there is no bubble to open.
+    assert.deepEqual(linkedPlace(manga, [], { page: "2" }), { place: 2 });
+    assert.deepEqual(linkedPlace(manga, [], { p: "3" }), { place: 0 });
   });
 });

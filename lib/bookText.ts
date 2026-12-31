@@ -26,6 +26,17 @@ export const lettersIn = (text: string) => text.match(/[\p{L}\p{N}]/gu)?.length 
 /** Where the place moves along: a line of text, or a page of a manga. */
 export const placeOfLine = (line: BookLine, index: number) => line.page ?? index;
 
+/**
+ * Where a link from a saved word leads: `p` is the line it is in, and `page` the page of a manga whose text Zuke read, since
+ * that line is gone the next time. Both count from 0. `bubble` is the line that opens with it.
+ */
+export function linkedPlace({ kind, pictures }: { kind: string; pictures: Pictures }, lines: BookLine[], { p, page }: { p?: string; page?: string }): { place: number; bubble?: number } {
+  const within = (value: string | undefined, count: number) => Math.min(Math.max(0, Math.floor(Number(value)) || 0), Math.max(0, count - 1));
+  const line = within(p, lines.length);
+  if (kind !== "manga") return { place: line };
+  return page === undefined && lines[line] ? { place: lines[line].page ?? 0, bubble: line } : { place: within(page, pictures.length) };
+}
+
 /** Longer paragraphs are cut, so the place and what was read are known well enough inside them, and one request can carry each piece. */
 const LONG = 260, LONGEST = 420;
 const SENTENCE_END = /[。！？!?.…]+[」』）)"”’\]]*\s*/gu;
