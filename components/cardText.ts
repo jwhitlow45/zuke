@@ -12,9 +12,11 @@ type Piece = { node: Text; from: number };
 export type Line = { text: string; block: Element; pieces: Piece[] };
 
 /** Anything up to what stands between a word and its reading, or between two forms of a word. */
-export const WORD = /[^\s/／|｜・·、,，;；:：()（）[\]【】［］「」『』〔〕<>＜＞~〜～=＝→\-\u2013\u2014]+/gu;
+const WORD = /[^\s/／|｜・·、,，;；:：()（）[\]【】［］「」『』〔〕<>＜＞~〜～=＝→\-\u2013\u2014]+/gu;
 /** With more words than this, or an end like this, a line is a sentence. */
 export const WORDS_MOST = 4, SENTENCE = /[。．？！?!]|…$/u;
+export type Word = { text: string; at: number };
+export const wordsOf = (text: string): Word[] => [...text.matchAll(WORD)].map((m) => ({ text: m[0], at: m.index }));
 
 /** The lines of text on a card. One ends where a block, a line break, or the rule over the answer does, whatever tags are in it. */
 export function linesOf(body: HTMLElement): Line[] {

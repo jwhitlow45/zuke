@@ -1,15 +1,13 @@
 "use client";
 
 import { KANJI, readsAs, spread, type Ruby } from "@/lib/ruby";
-import { linesOf, SENTENCE, WORD, WORDS_MOST, wrap, type Line } from "./cardText";
+import { linesOf, SENTENCE, WORDS_MOST, wordsOf, wrap, type Line, type Word } from "./cardText";
 
 /** Kana that say how the kanji on a card are read: adding them where a deck has none, and covering those it has until they are wanted. */
 
 const KANA = /^[ぁ-ゖァ-ヺー゛゜]+$/;
 const OPENS = /^\s*[(（[【［〔「『<＜]\s*$/;
 
-type Word = { text: string; at: number };
-const wordsOf = (text: string): Word[] => [...text.matchAll(WORD)].map((m) => ({ text: m[0], at: m.index }));
 const lettersIn = (text: string) => wordsOf(text).map((w) => w.text).join("");
 /** The words of a sentence are not put beside their readings. */
 const isList = (text: string, words: Word[]) => words.length <= WORDS_MOST && !SENTENCE.test(text);

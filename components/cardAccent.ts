@@ -6,7 +6,7 @@ import { isJapanese, toHiragana } from "@/lib/japanese";
 import { heights } from "@/lib/pitch";
 import { isLearnersMark, lookupKey } from "@/lib/spelling";
 import { syllables, TONE_LINES, type Tone } from "@/lib/tones";
-import { linesOf, SENTENCE, WORD, WORDS_MOST, wrap, type Line } from "./cardText";
+import { linesOf, SENTENCE, WORDS_MOST, wordsOf, wrap, type Line, type Word } from "./cardText";
 
 /** Draws how a word is said onto the answer of its card, wherever the deck has put the word. */
 
@@ -48,9 +48,9 @@ function drawn(kana: string, fall: number): (string | Node)[] {
 }
 
 /** The words of a line that has only some, and where they are in it. None for a sentence, since an accent belongs to the word alone. */
-function wordsIn({ text }: Line): { text: string; at: number }[] {
+function wordsIn({ text }: Line): Word[] {
   if (SENTENCE.test(text)) return [];
-  const words = [...text.matchAll(WORD)].map((m) => ({ text: m[0], at: m.index }));
+  const words = wordsOf(text);
   return words.filter((w) => isJapanese(w.text)).length > WORDS_MOST ? [] : words;
 }
 
@@ -80,7 +80,7 @@ const BETWEEN = /^[\s'’ʼ\-\u2010-\u2013]$/u;
 type Place = { text: string; at: number };
 const lettersAt = (text: string): Place[] => [...text.matchAll(/\P{M}\p{M}*/gu)].map((m) => ({ text: m[0], at: m.index }));
 const isLetter = (letter: Place | undefined) => letter !== undefined && /^[^\P{L}\p{Script=Han}]/u.test(letter.text);
-const isAlone = ({ text }: Line, phrase: string) => !SENTENCE.test(text) && [...text.matchAll(WORD)].length <= WORDS_MOST + phrase.split(/[\s-]+/).length;
+const isAlone = ({ text }: Line, phrase: string) => !SENTENCE.test(text) && wordsOf(text).length <= WORDS_MOST + phrase.split(/[\s-]+/).length;
 
 /** Where these letters stand together on a line, and are not a part of a longer word. */
 function find(line: Line, count: number, isSame: (letter: string, i: number) => boolean): Place[] | null {
