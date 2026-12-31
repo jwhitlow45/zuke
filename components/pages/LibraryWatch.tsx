@@ -99,8 +99,10 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     setPlaying: (now) => setHeard.current(now), resume: () => start.current(),
     next: () => inPlaylist?.nextSound() ?? null, ended: inPlaylist && (() => inPlaylist.onOver(name)),
   });
+  const [recover] = useState(() => recovery());
   const controls = useMemo(() => {
     const play = () => {
+      recover.here();
       if (sound.takes()) return sound.play();
       sound.unlock();
       carryOn.current = !loaded.current;
@@ -127,7 +129,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       wanted: () => { const el = sound.element() ?? video.current; return carryOn.current || (el ? !el.paused && !el.ended : false); },
       time: () => sound.time() ?? (loaded.current ? video.current.currentTime : null),
     };
-  }, [sound]);
+  }, [sound, recover]);
   /** What the video itself says, which can be shorter than what the server said. */
   const length = () => { const { duration } = video.current; return Number.isFinite(duration) && duration > 0 ? duration : (item.seconds ?? 0); };
   const view = useViewing({
@@ -183,7 +185,6 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     return () => { tracks.removeEventListener("addtrack", off); tracks.removeEventListener("change", off); };
   }, []);
 
-  const [recover] = useState(() => recovery());
   const open = useWhere() !== "away", isOpen = useRef(open);
   isOpen.current = open;
   /** Put off until somebody is back at the player. */
@@ -218,7 +219,6 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       api(path).catch((err: ApiError) => {
         if (stream.current !== session) return;
         const next = recover.heard(err.status);
-        if (next.long) carryOn.current = false;
         // A paused video on a page that was left would have the server start a stream for nobody.
         if (next.again) later = setTimeout(() => { if (isOpen.current || controls.wanted()) again(); else putOff.current = again; }, 4000);
         if (next.blamed) setProblem(next.blamed === "browser" ? "This browser could not play the video." : err.message);
@@ -234,7 +234,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       const to = place();
       if (Math.abs(el.currentTime - to) > 1) el.currentTime = to;
       loaded.current = true;
-      recover.works();
+      if (recover.loads()) carryOn.current = false;
       setProblem(null);
       if (carryOn.current) { carryOn.current = false; void el.play().catch(() => {}); }
     };
@@ -357,7 +357,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
           problem={problem && <Notice tone="error">{problem} <button type="button" className="link" onClick={controls.play}>Try{"\u00a0"}again</button></Notice>}
           by={
             audio.length > 1 ? (
-              <span className="plain-select"><select aria-label="Audio" value={chosen} onChange={(e) => { carryOn.current ||= playing; restart(); setChosen(Number(e.target.value)); }}>
+              <span className="plain-select"><select aria-label="Audio" value={chosen} onChange={(e) => { recover.here(); carryOn.current ||= playing; restart(); setChosen(Number(e.target.value)); }}>
                 {audio.map((a, i) => <option key={a.id} value={i}>{a.label}</option>)}
               </select></span>
             ) : <span className="one-line">{item.series ?? (item.seconds ? duration(item.seconds) : "")}</span>

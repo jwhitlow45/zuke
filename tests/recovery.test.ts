@@ -2,66 +2,83 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { recovery } from "../components/recovery";
 
-/** A player whose streams break until `back`, and which asks again as LibraryWatch does. `breaks` is how many more break after that. */
-function outage(back: number, breaks = 0, answer: number | undefined = 502) {
-  let time = 0, asked = 0;
+type Outage = { back: number; breaks?: number; answer?: number | "none"; takes?: number; reason?: number };
+/**
+ * A player that asks for streams as LibraryWatch does. They break until `back`,
+ * each after it `takes` that long, and so do some more after that. `reason` is
+ * how long it takes to hear why.
+ */
+function outage({ back, breaks = 0, answer = 502, takes = 50, reason = 50 }: Outage) {
+  let time = 0, streams = 0, reasons = 0;
   const recover = recovery(() => time);
-  for (let left = breaks; ; asked++) {
-    if (time >= back && left-- <= 0) return { asked, time, converts: recover.converts(), blamed: null };
-    // Safari takes an answer without a stream for one that it cannot play.
-    if (recover.failed(time > 0)) { time += 50; continue; }
-    const { again, blamed } = recover.heard(time >= back ? 200 : answer);
-    if (!again) return { asked, time, converts: recover.converts(), blamed };
+  // The one that was playing.
+  recover.loads();
+  time = 1;
+  for (;; streams++) {
+    const at = time > back;
+    if (streams && at && breaks-- <= 0) return { streams, reasons, time, long: recover.loads(), converts: recover.converts(), blamed: null };
+    if (streams) time += takes;
+    if (recover.failed(streams > 0)) continue;
+    time += reason;
+    reasons++;
+    const { again, blamed } = recover.heard(time > back ? 200 : answer === "none" ? undefined : answer);
+    if (!again) return { streams, reasons, time, long: false, converts: recover.converts(), blamed };
     time += 4000;
   }
 }
 
 test("a video goes on whenever its server is back, and the browser is not blamed for the time without it", () => {
-  for (const answer of [502, 503, 504, undefined]) for (let back = 1000; back < 130_000; back += 500) for (const breaks of [0, 1]) {
-    const { asked, time, blamed } = outage(back, breaks, answer);
-    assert.equal(blamed, null, `back after ${back}, ${breaks} more broke`);
-    assert.ok(time <= back + 4000 * (breaks + 1), `on again at ${time} after ${back}`);
-    assert.ok(asked <= back / 4000 + 4 + breaks, `${asked} asked for in ${back}`);
+  for (const answer of [502, 503, 504, "none"] as const) for (const [takes, reason] of [[50, 50], [7000, 3000], [31_000, 15_000], [60_000, 20_000]] as const) for (let back = 1000; back < 400_000; back += 1500) for (const breaks of [0, 1]) {
+    const got = outage({ back, breaks, answer, takes, reason }), round = takes + reason + 4000;
+    assert.equal(got.blamed, null, `back after ${back}, ${breaks} more broke, ${takes}`);
+    assert.ok(got.time <= back + round * (breaks + 1), `on again at ${got.time} after ${back}`);
+    assert.ok(got.streams <= back / round + 4 + breaks, `${got.streams} asked for in ${back}`);
+    // However slowly each one breaks, somebody hears why after the third.
+    assert.ok(back < 3 * takes || got.reasons > 0, `no reason in ${back} at ${takes}`);
   }
 });
 
-test("a server that was gone does not have to convert the video from then on", () => {
-  for (let back = 1000; back < 130_000; back += 500) assert.equal(outage(back).converts, false);
+test("after ten minutes without its server a video waits to be started", () => {
+  for (const [takes, reason] of [[50, 50], [31_000, 15_000], [60_000, 20_000]] as const) for (const minutes of [1, 5, 8, 11, 60]) assert.equal(outage({ back: minutes * 60_000, takes, reason }).long, minutes > 10, `${minutes} minutes, ${takes}`);
+});
+
+test("a computer that slept meanwhile does not start it either, unless somebody pressed play", () => {
+  for (const pressed of [false, true]) {
+    let time = 0;
+    const recover = recovery(() => time);
+    for (let i = 0; i < 3; i++) recover.failed(false);
+    recover.heard(502);
+    time += 11 * 60_000;
+    recover.forget();
+    if (pressed) recover.here();
+    assert.equal(recover.loads(), !pressed);
+    assert.equal(recover.loads(), false);
+  }
 });
 
 test("a browser that cannot play what is there gets it converted, and is blamed when that does not help", () => {
   let time = 0;
   const recover = recovery(() => time), answers: unknown[] = [];
-  assert.equal(recover.converts(), false);
   for (let i = 0; i < 5; i++, time += 4000) {
-    if (recover.failed(true)) { answers.push("at once"); continue; }
+    if (recover.failed(true)) { answers.push(["at once", recover.converts()]); continue; }
     const { again, blamed } = recover.heard(200);
-    answers.push([again, blamed]);
-    assert.equal(recover.converts(), true);
+    answers.push([again, blamed, recover.converts()]);
   }
-  assert.deepEqual(answers, ["at once", "at once", [true, null], [true, null], [false, "browser"]]);
+  assert.deepEqual(answers, [["at once", true], ["at once", true], [true, null, true], [true, null, true], [false, "browser", true]]);
 });
 
 test("a stream that the server dropped is only asked for anew", () => {
   let time = 0;
   const recover = recovery(() => time);
-  for (let i = 0; i < 5; i++, time += 3600_000) assert.deepEqual([recover.failed(false), recover.converts()], [true, false]);
+  for (let i = 0; i < 5; i++, time += 3600_000) {
+    recover.loads();
+    time += 1000;
+    assert.deepEqual([recover.failed(false), recover.converts()], [true, false]);
+  }
 });
 
 test("a server that refuses is not asked again", () => {
   const recover = recovery();
   for (let i = 0; i < 3; i++) recover.failed(false);
-  assert.deepEqual(recover.heard(404), { again: false, blamed: "server", long: false });
-});
-
-test("after a long time without the server, somebody has to start the video", () => {
-  let time = 0;
-  const recover = recovery(() => time), lost = () => recover.heard(502).long;
-  assert.equal(lost(), false);
-  time += 9 * 60_000;
-  assert.equal(lost(), false);
-  time += 2 * 60_000;
-  assert.equal(lost(), true);
-  recover.works();
-  assert.equal(lost(), false);
+  assert.deepEqual(recover.heard(404), { again: false, blamed: "server" });
 });
