@@ -75,6 +75,7 @@ On a computer, a video answers these keys. **?** shows them in Zuke. They are th
 | C | Subtitles on or off. On the page they take the place of the transcript |
 | T | The transcript beside the video or below it |
 | F | Full screen |
+| Esc | Closes an open word, then leaves full screen |
 | Shift P, Shift N | The video before or after it in a playlist |
 
 A click in YouTube's player takes the keyboard for a moment, and then Zuke has it again.

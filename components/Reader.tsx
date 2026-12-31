@@ -380,6 +380,8 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
       const answer = typing(e) || (e.target as Element).closest?.("dialog") ? undefined : answersNow.current[e.key.toLowerCase()];
       if (!answer) return;
       e.preventDefault();
+      // Held down a little too long, Escape would close the word and leave full screen as well.
+      if (e.repeat && e.key === "Escape") return;
       answer();
     };
     document.addEventListener("keydown", key);

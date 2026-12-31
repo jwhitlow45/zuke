@@ -6,6 +6,7 @@ import { keptSize, SUBTITLE_SIZES } from "@/lib/subtitleSize";
 import { LAND, onSide, straighten, type Still } from "@/lib/turning";
 import { calm } from "./calm";
 import { Tool } from "./Tools";
+import { HAS_KEYS } from "./useMedia";
 
 /**
  * Full screen for a video together with its subtitles and a word looked up.
@@ -123,6 +124,18 @@ export function onMouseMoved(frame: Element, moved: () => void): () => void {
 const fullscreenElement = () => document.fullscreenElement ?? (document as Doc).webkitFullscreenElement ?? null;
 const keyboard = () => (navigator as Navigator & { keyboard?: Keyboard }).keyboard;
 
+/**
+ * Has a browser fill the display, and send Escape to the page, which closes an open word before it leaves. Held down,
+ * Escape still leaves at once. Firefox and Safari take that along with the request, Chrome only afterward.
+ */
+async function fillDisplay(el: HTMLElement) {
+  const plain: FullscreenOptions = { navigationUI: "hide" };
+  // Safari can say no to it, as on some iPads, or leave again when there is no keyboard.
+  if (matchMedia(HAS_KEYS).matches) await el.requestFullscreen({ ...plain, keyboardLock: "browser" } as FullscreenOptions).catch((e: DOMException) => { if (e.name !== "NotSupportedError") throw e; return el.requestFullscreen(plain); });
+  else await el.requestFullscreen(plain);
+  keyboard()?.lock?.(["Escape"]).catch(() => {});
+}
+
 /** How a video fills the screen now, and how the next one of a playlist is to do that, in a frame of its own. */
 let filling: Full = null, carried: Full = null;
 export const carryFull = () => { carried = filling; };
@@ -138,7 +151,7 @@ const letGo = () => {
 export const leaveRooted = () => { if (isRooted()) letGo(); };
 
 /**
- * `foreign` is for a player from another site. It gets the keys itself, so Escape is only held for closing a word first without one.
+ * `foreign` is for a player from another site.
  * `followTurns` fills the screen when a phone turns sideways and leaves when it turns upright again.
  * `inPlaylist` keeps the screen filled from one video to the next.
  */
@@ -214,7 +227,7 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, foreign: boo
     if (!el) return;
     const doc = document as Doc, target = inPlaylist ? (document.documentElement as typeof el) : el;
     try {
-      if (document.fullscreenEnabled) await target.requestFullscreen({ navigationUI: "hide" });
+      if (document.fullscreenEnabled) await fillDisplay(target);
       else if (doc.webkitFullscreenEnabled && target.webkitRequestFullscreen) await target.webkitRequestFullscreen();
       else return fill(byTurning);
     } catch {
@@ -224,8 +237,7 @@ export function useFullScreen(frame: RefObject<HTMLElement | null>, foreign: boo
     // A phone held upright turns sideways. One already sideways is left free, so turning it upright leaves again.
     // A computer refuses, which changes nothing.
     if (!byTurning && matchMedia(UPRIGHT).matches) (screen.orientation as Lockable | undefined)?.lock?.("landscape").catch(() => {});
-    if (!foreign) keyboard()?.lock?.(["Escape"]).catch(() => {});
-  }, [frame, foreign, fill, inPlaylist]);
+  }, [frame, fill, inPlaylist]);
 
   const exit = useCallback((byTurning = false) => {
     const el = frame.current;
