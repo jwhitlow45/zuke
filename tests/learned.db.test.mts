@@ -40,6 +40,12 @@ test("brackets are left out, unless there is nothing else in the field", () => {
   assert.deepEqual(plainWords("【開ける】【閉める】"), ["開ける", "閉める"]);
 });
 
+test("quotes around a word are no part of it", () => {
+  assert.deepEqual(["『閉める』", "<b>「閉[し]める」</b>", "~「閉める」。"].map((field) => plainWords(field)), Array.from({ length: 3 }, () => ["閉める"]));
+  assert.deepEqual(plainWords("『開ける』、「閉める」"), ["開ける", "閉める"]);
+  assert.deepEqual(["「はい」と「いいえ」", "彼は「はい」", "「」"].map((field) => plainWords(field)), [["「はい」と「いいえ」"], ["彼は「はい」"], ["「」"]]);
+});
+
 test("the word on a card is found whichever field it is in", { skip }, async () => {
   const cards = [
     { card: "a", kind: "Core", fields: ["1", "猫が魚を食べる。", "to eat", "食べる", "たべる"] },

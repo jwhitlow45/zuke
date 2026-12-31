@@ -14,7 +14,7 @@ export function plainWords(field: string): string[] {
   return besideBrackets(cut(besideBrackets(text, /\[/, /\]/), /\(/, /\)/), /【/, /】/).trim()
     // Anki writes the furigana of a word in the middle of text as " 食[た]べ 物[もの]".
     .replace(/(?<=[\p{Script=Han}\p{Script=Hiragana}]) (?=[\p{Script=Han}])/gu, "")
-    .split(/[\n、,/・;]/).map((word) => word.replace(/^[\s~〜～-]+/, "").replace(/(?<![\s~〜～。-])[\s~〜～。-]+$/, "")).filter(Boolean);
+    .split(/[\n、,/・;]/).map((word) => word.replace(/^[\s~〜～-]+/, "").replace(/(?<![\s~〜～。-])[\s~〜～。-]+$/, "").replace(/^(?:「([^「」]+)」|『([^『』]+)』)$/, "$1$2")).filter(Boolean);
 }
 
 export const HAN = /\p{Script=Han}/u;
