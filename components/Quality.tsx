@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useId, useRef, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import { fitting, limitsOf, linesName, lowerThan, perHour, readQuality, type Picture, type Quality } from "@/lib/quality";
 import { BottomSheet } from "./BottomSheet";
 import { Icon, ICON } from "./Icon";
@@ -58,17 +58,16 @@ export const UsualName = () => nameOf(useUsualQuality()[0]);
 export function useQuality(video: string, picture: Picture) {
   const [usual, keep] = useUsualQuality();
   // Read once, so that a new usual one does not interrupt a video that is open. `own` is what was picked for this one alone.
-  const [{ now, own }, choose] = useState(() => { const own = placeIn(video)?.quality; return { own, now: fitting(own ? readQuality(own) : usual, picture) }; });
-  const pick = (to: Quality) => choose({ now: to, own: written(to) });
-  const before = useRef<Quality>(null);
+  // `before` is the usual one that the switch took the place of.
+  const [{ now, own, before }, choose] = useState<{ now: Quality; own?: string; before: Quality }>(() => { const own = placeIn(video)?.quality; return { own, now: fitting(own ? readQuality(own) : usual, picture), before: null }; });
+  const pick = (to: Quality) => choose({ now: to, own: written(to), before });
   const on = usual === now;
   const onChange = (to: boolean) => {
-    if (to) before.current = usual;
-    keep(to ? now : before.current);
-    choose({ now, own: to ? undefined : written(now) });
+    keep(to ? now : before);
+    choose({ now, own: to ? undefined : written(now), before: to ? usual : null });
   };
   // Without another one to go back to, the switch has nothing to turn off.
-  return { picture, now, own, pick, forAll: { on, disabled: on && now === null, onChange } };
+  return { picture, now, own, pick, forAll: { on, disabled: on && now === before, onChange } };
 }
 export type ChosenQuality = ReturnType<typeof useQuality>;
 
