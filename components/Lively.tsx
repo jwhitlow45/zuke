@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useId, useRef, useState, type Rea
 import { CATEGORIES } from "@/lib/categories";
 import { C } from "@/lib/theme";
 import { wordmark } from "@/lib/wordmark";
-import { DRAWINGS, line, Pour, Vessel } from "./Vessel";
+import { DRAWINGS, floorOf, Pour, Vessel } from "./Vessel";
 
 /** The playful parts. All of it stops for people who ask their device for less motion. */
 
@@ -42,8 +42,8 @@ export function Logo({ width }: { width: number }) {
   const jar = DRAWINGS.jar;
   const scale = width / 160;
   // The bottom layer runs from its top to the outline: the first of FULL's three, out of 50.
-  const size = (((jar.bottom - jar.top) * 26) / 50 - line.strokeWidth / 2) * scale / Z_TALL;
-  const outlineAboveBottom = (208 - (jar.bottom - line.strokeWidth / 2)) * scale;
+  const size = (((floorOf(jar) - jar.top) * 26) / 50) * scale / Z_TALL;
+  const outlineAboveBottom = (208 - floorOf(jar)) * scale;
   return (
     // Lined up by baseline, which for the jar is its bottom edge, and then the word raised from there.
     <span style={{ display: "inline-flex", alignItems: "baseline" }}>

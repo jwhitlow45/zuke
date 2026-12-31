@@ -142,35 +142,51 @@ const viewOf = (id: string) => DRAWINGS[vesselInfo(id).id].view ?? [0, 208];
 /** How tall one is drawn, for each unit of its width. */
 export const tallness = (id: string) => viewOf(id)[1] / 160;
 
+/** Where filling starts. The outline covers what is below, which would hide the first minutes of a day. */
+export const floorOf = ({ bottom }: { bottom: number }) => bottom - line.strokeWidth / 2;
+
+/** A wave reaches this far down. */
+const DIP = 6;
+/** Waves on top of something deep enough to still cover `DIP` once the styles have pressed them flat, to a hundredth. Deeper ones cost a browser a lot of memory. */
+const RIPPLE = `M-80 0${"q20 -11 40 0t40 0".repeat(4)}V${DIP * 110}H-80Z`;
+
 /**
  * Today as something being filled. Each kind of immersion is a layer, and the
  * top is the daily goal, so "is it full yet" is the whole question.
  *
  * `lively` pours the layers in and lets the surface settle. A new number does it again.
+ * `still` only pours, for where there are many of them.
  */
-export function Vessel({ id, today, goalSeconds, label, lively }: { id: string; today: Totals; goalSeconds: number; label?: string; lively?: number }) {
+export function Vessel({ id, today, goalSeconds, label, lively, still }: { id: string; today: Totals; goalSeconds: number; label?: string; lively?: number; still?: boolean }) {
   const clip = useId();
   const drawing = DRAWINGS[vesselInfo(id).id];
   const total = CATEGORIES.reduce((sum, c) => sum + today[c], 0);
   // With no goal set, an hour fills it, so there is still something to see.
   const share = Math.min(1, total / (goalSeconds || 3600));
   const [viewTop, viewHeight] = viewOf(id);
-  const GAP = 2;
-  let y = drawing.bottom;
+  let y = floorOf(drawing);
   const layers = CATEGORIES.filter((c) => today[c] > 0).map((c) => {
-    const h = (today[c] / total) * share * (drawing.bottom - drawing.top);
+    const h = (today[c] / total) * share * (floorOf(drawing) - drawing.top);
     y -= h;
-    return { category: c, y, h: Math.max(1, h - GAP) };
+    // A thin one gives up less of itself for the line under it, or a small start would be nothing but lines.
+    return { category: c, y, h: h - Math.min(2, h / 4) };
   });
+  // A little of it moves a little. Otherwise it would leap higher than it is deep.
+  const depth = floorOf(drawing) - y, calm = Math.min(1, depth / 16);
+  const ripples = lively && !still;
+  const surface = (key: string, at: number, color: string) => (
+    <g key={key} style={{ translate: `0 ${at}px`, transition: "translate .5s" }}><rect width="160" y={ripples ? DIP : 0} height="208" fill={color} />{ripples && <path className="ripple" d={RIPPLE} fill={color} />}</g>
+  );
   return (
     <svg viewBox={`0 ${viewTop} 160 ${viewHeight}`} role="img" aria-label={label ?? `Today: ${duration(total)}${goalSeconds ? ` of a ${duration(goalSeconds)} goal` : ""}.`} style={{ width: "100%", maxWidth: 168, display: "block" }}>
       <clipPath id={clip}><path d={drawing.body} /></clipPath>
       <g clipPath={`url(#${clip})`}>
         <rect width="160" height="208" fill={C.sunken} />
-        <g className={lively ? "pour" : undefined} style={lively ? ({ "--drop": `${drawing.bottom - y}px` } as React.CSSProperties) : undefined}>
-          {/* Reaches below the drawing, so the bounce at the end of the pour never shows a gap. */}
-          {layers.map((l, i) => <rect key={l.category} width="160" y={l.y} height={l.h + (i ? 0 : 60)} fill={CATEGORY_COLOR[l.category]} style={{ transition: "y .5s, height .5s" }} />)}
-          {lively && layers.length > 0 && share < 1 && <path key={lively} className="slosh" d={`M-80 ${y + 1}${"q20 -14 40 0t40 0".repeat(4)}Z`} fill={CATEGORY_COLOR[layers.at(-1)!.category]} style={{ transformOrigin: `80px ${y + 1}px` }} />}
+        <g className={lively ? "pour" : undefined} style={lively ? ({ "--drop": `${drawing.bottom - y}px`, "--leap": `${-7 * calm}px`, "--tilt": `${4.5 * calm}deg`, "--swell": calm } as React.CSSProperties) : undefined}>
+          <g key={lively} className={ripples ? "slosh" : undefined} style={ripples ? { transformOrigin: `80px ${y}px` } : undefined}>
+            {/* From the top down, each over the one before and on past the bottom, so their edges ripple together and no movement ever shows a gap. */}
+            {layers.toReversed().flatMap((l, i) => [surface(l.category, l.y, CATEGORY_COLOR[l.category]), i < layers.length - 1 && surface(`under ${l.category}`, l.y + l.h, C.sunken)])}
+          </g>
         </g>
         {drawing.inside}
       </g>

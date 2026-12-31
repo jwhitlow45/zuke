@@ -725,7 +725,6 @@ legend { padding: 0; }
 .shelf > [data-empty]::before { content: ""; position: absolute; top: 50%; left: 50%; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; background: var(--line-strong); }
 /* One after another, so the month fills up the way it did. */
 .shelf .pour { animation-delay: calc(var(--i) * 22ms); }
-.shelf .slosh { display: none; }
 /* A month told one thing at a time, over the whole screen, and in the shape of a phone on a wide one. Everything in it is sized by `--u`, a hundredth of its width, or of its height where that is what runs out. */
 .story { --pulled: 0px; container-type: size; position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; color: var(--text); background: color-mix(in oklab, var(--tint) 24%, var(--ground)); transition: background .5s, translate .3s var(--settle); translate: 0 var(--pulled); touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; animation: story-in .36s var(--fold-easing); }
 .story::backdrop { background: rgb(0 0 0 / .45); animation: appear .18s ease-out; }
@@ -758,7 +757,7 @@ legend { padding: 0; }
 /* Each slide has its own way in. Only the first one comes down from the top. */
 [data-does="lands"] > .story-body { animation: story-drop .95s backwards, story-hop 3.6s 2.4s infinite; }
 [data-does="lands"]::before, [data-does="lands"]::after, [data-does="cheers"]::before, [data-does="cheers"]::after { animation: story-dust .55s .4s ease-out; }
-[data-does="lands"] .pour, [data-does="cheers"] .pour { animation-delay: .45s; }
+[data-does="lands"] :is(.pour, .slosh, .ripple), [data-does="cheers"] :is(.pour, .slosh, .ripple) { animation-delay: .45s; }
 @keyframes story-drop {
   0% { transform: translateY(-85cqh) scale(.88, 1.14); animation-timing-function: cubic-bezier(.6, .1, .9, .7); }
   42% { transform: scale(.92, 1.1); animation-timing-function: ease-out; }
@@ -771,7 +770,7 @@ legend { padding: 0; }
 /* Rolls in empty, rocks until it stands, and fills up as the time next to it is counted. */
 [data-does="fills"] { animation: story-roll 1.15s backwards; }
 [data-does="fills"] > .story-body { animation: story-hop 3.6s 3s infinite; }
-[data-does="fills"] .pour { animation-delay: var(--stands); }
+[data-does="fills"] :is(.pour, .slosh, .ripple) { animation-delay: var(--stands); }
 @keyframes story-roll {
   0% { translate: -76cqw 0; rotate: -400deg; animation-timing-function: cubic-bezier(.3, .5, .55, 1); }
   62% { translate: 0 0; rotate: 15deg; animation-timing-function: ease-in-out; }
@@ -2031,10 +2030,20 @@ button.place-row { cursor: pointer; border-radius: 6px; }
 
 .poke { position: relative; display: block; max-width: 168px; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .pour { animation: pour .95s ease-out backwards; }
-@keyframes pour { from { transform: translateY(var(--drop)); } 66% { transform: translateY(-7px); } 84% { transform: translateY(3px); } }
+@keyframes pour { from { transform: translateY(var(--drop)); } 66% { transform: translateY(var(--leap)); } 84% { transform: translateY(calc(var(--leap) * -.4)); } }
 /* The surface swings from side to side, less each time, until it lies flat. */
-.slosh { animation: slosh 2.4s ease-out both; }
-@keyframes slosh { from { transform: scaleY(1.2); } to { transform: translateX(80px) scaleY(0); } }
+.slosh { animation: slosh 2.4s ease-in-out; }
+@keyframes slosh {
+  from, to { transform: skewY(0deg); }
+  14% { transform: skewY(var(--tilt)); }
+  32% { transform: skewY(calc(var(--tilt) * -.85)); }
+  50% { transform: skewY(calc(var(--tilt) * .55)); }
+  67% { transform: skewY(calc(var(--tilt) * -.3)); }
+  83% { transform: skewY(calc(var(--tilt) * .12)); }
+}
+/* Not all the way to nothing: a browser has no way to get to a height of zero but to jump there. */
+.ripple { transform: scaleY(.01); animation: ripple 2.4s ease-out; }
+@keyframes ripple { from { transform: translateX(0) scaleY(.01); } 9% { transform: translateX(12px) scaleY(var(--swell)); } to { transform: translateX(80px) scaleY(.01); } }
 .burst { position: absolute; inset: 0; pointer-events: none; }
 .burst i { position: absolute; left: 50%; top: 40%; border-radius: 50%; animation: burst .95s cubic-bezier(.15, .8, .35, 1) both; }
 /* Beside a line of text, where the whole of it would cover the lines around. */

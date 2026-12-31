@@ -104,7 +104,7 @@ function Shelf({ data, language }: { data: Data; language: string | null }) {
               else setPicked({ key: f.key, poked: true });
             }}
           >
-            <span aria-hidden className={picked?.key === f.key && picked.poked ? "wobble" : undefined}><Vessel id={id} today={f} goalSeconds={f.goalSeconds} label="" lively={1} /></span>
+            <span aria-hidden className={picked?.key === f.key && picked.poked ? "wobble" : undefined}><Vessel id={id} today={f} goalSeconds={f.goalSeconds} label="" lively={1} still /></span>
             {months && <span aria-hidden>{dayLabel(`${f.key}-01`, { month: "short" })}</span>}
           </button>
         ))}
