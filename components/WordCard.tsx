@@ -118,20 +118,42 @@ const MARKS_KEY = "zuke-mark-saved";
 /** Which saved words are highlighted: none, those saved from what is open, or all. */
 export type Marking = "off" | "here" | "all";
 
+/**
+ * A state of its own for each language. Two of them can write a word the same,
+ * and an answer about one can come, or fail to, after the other was chosen.
+ */
+function useByLanguage<T>(language: string, none: T) {
+  const [all, setAll] = useState<Partial<Record<string, T>>>({});
+  const change = useCallback((to: (before: T) => T) => setAll((now) => ({ ...now, [language]: to(now[language] ?? none) })), [language, none]);
+  return [all[language] ?? none, change] as const;
+}
+
+const NO_WORDS: KnownWord[] = [];
+
 /** Every saved word of this language, and which of them to mark in this video. */
 export function useKnownWords(language: string, video: string | null) {
-  const [known, setKnown] = useState<KnownWord[]>([]);
+  const [known, changeKnown] = useByLanguage(language, NO_WORDS);
   const [everywhere, setEverywhere] = useState(true);
   const { on: marks, turn } = useKeptSwitch(MARKS_KEY, true);
   const marking: Marking = !marks ? "off" : everywhere ? "all" : "here";
-  const latest = useRef(0);
-  /** Changes the list here at once. An answer still on its way would bring the old one back, so it no longer counts. */
-  const change = useCallback((to: (known: KnownWord[]) => KnownWord[]) => { latest.current++; setKnown(to); }, []);
+  /** The last request for each language, and which of them had an answer. */
+  const asked = useRef<Record<string, number>>({}), answered = useRef(new Set<string>());
   const load = useCallback(() => {
-    const request = ++latest.current;
+    const request = asked.current[language] = (asked.current[language] ?? 0) + 1;
     // Only decoration depends on it, so a failure is not worth a message.
-    api<{ words: KnownWord[]; everywhere: boolean }>(`words?language=${language}`).then((r) => { if (request === latest.current) { setKnown(r.words); setEverywhere(r.everywhere); } }, () => {});
-  }, [language]);
+    api<{ words: KnownWord[]; everywhere: boolean }>(`words?language=${language}`).then((r) => {
+      if (request !== asked.current[language]) return;
+      answered.current.add(language);
+      changeKnown(() => r.words);
+      setEverywhere(r.everywhere);
+    }, () => {});
+  }, [language, changeKnown]);
+  /** Changes the list here at once. An answer still on its way would bring the old one back, so it no longer counts. The first one is asked for again. */
+  const change = useCallback((to: (known: KnownWord[]) => KnownWord[]) => {
+    asked.current[language] = (asked.current[language] ?? 0) + 1;
+    changeKnown(to);
+    if (!answered.current.has(language)) load();
+  }, [language, changeKnown, load]);
   // Again on every return to the video, because words can be removed on another page meanwhile.
   const shown = useShown();
   useEffect(() => { if (shown && hasDictionary(language)) load(); }, [shown, language, load]);
@@ -146,6 +168,8 @@ export function useKnownWords(language: string, video: string | null) {
   return { known, change, load, marked, marking, mark };
 }
 
+const NO_DECKS: { apps: DeckChoice[]; chosen: string | null } = { apps: [], chosen: null };
+
 /** Says which app and deck, in a select's value. */
 const deckKey = (connection: string, deck: string) => `${connection}\n${deck}`;
 
@@ -155,8 +179,7 @@ const deckKey = (connection: string, deck: string) => `${connection}\n${deck}`;
  * show lands together without picking each time.
  */
 export function useWordDecks(language: string, wanted: boolean) {
-  const [apps, setApps] = useState<DeckChoice[]>([]);
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [{ apps, chosen }, change] = useByLanguage(language, NO_DECKS);
   const shown = useShown();
   useEffect(() => {
     if (!shown || !wanted) return;
@@ -164,18 +187,18 @@ export function useWordDecks(language: string, wanted: boolean) {
     // Saving still works without it, into each app's usual deck, so a failure is not worth a message.
     api<{ apps: DeckChoice[]; last: { connection: string; deck: string } | null }>(`word-decks?language=${language}`).then((r) => {
       if (!current) return;
-      setApps(r.apps);
       const keys = r.apps.flatMap((a) => a.decks.map((d) => deckKey(a.connection, d.id)));
-      setChosen((before) => (before && keys.includes(before) ? before : [r.last && deckKey(r.last.connection, r.last.deck), r.apps[0] && deckKey(r.apps[0].connection, r.apps[0].usual)].find((k) => k && keys.includes(k)) ?? null));
+      change(({ chosen: before }) => ({ apps: r.apps, chosen: before && keys.includes(before) ? before : [r.last && deckKey(r.last.connection, r.last.deck), r.apps[0] && deckKey(r.apps[0].connection, r.apps[0].usual)].find((k) => k && keys.includes(k)) ?? null }));
     }, () => {});
     return () => { current = false; };
-  }, [language, wanted, shown]);
+  }, [language, wanted, shown, change]);
+  const choose = useCallback((to: string) => change((now) => ({ ...now, chosen: to })), [change]);
   const many = apps.reduce((n, a) => n + a.decks.length, 0) > 1;
   const [connection, deck] = chosen?.split("\n") ?? [];
   // In every app but the one of the chosen deck, the card goes to the usual one.
   const audio = apps.flatMap((a) => a.decks.find((d) => d.id === (a.connection === connection ? deck : a.usual))?.audio ?? []);
   return {
-    apps, chosen: many ? chosen : null, choose: setChosen, deck: many && connection && deck ? { connection, deck } : null,
+    apps, chosen: many ? chosen : null, choose, deck: many && connection && deck ? { connection, deck } : null,
     /** Whether the next card gets audio from the video, where there is some. Null without an app that plays any. */
     audio: audio.length ? audio.includes(true) : null,
   };
