@@ -2,7 +2,7 @@ import { judge, type NewEntry, type Observed } from "../entries";
 import type { Playing } from "../live";
 import { guessOriginalLanguage, trackLanguage } from "../languages";
 import { requestBytes, requestJson } from "../net";
-import { asConverted, fitting, limitsOf, pictureOf } from "../quality";
+import { limitsFor, pictureOf } from "../quality";
 import { decodeSubtitles, readSubtitles } from "../subtitles";
 import { asShows, episodeTitle, join, str, wholeFirst, type Connection, type Library, type LibraryItem, type Source } from "./types";
 
@@ -184,7 +184,7 @@ const library: Library = {
   async play(c, id, { audio, session, hevc, exact, quality }) {
     const item = await get<Item>(c, `/Users/${await userId(c)}/Items/${safe(id)}`);
     // Everything else goes in the older container, which every browser plays without fuss.
-    const picture = exact ? asConverted(pictureIn(item)) : pictureIn(item), wanted = fitting(quality, picture), limits = wanted && limitsOf(wanted);
+    const limits = limitsFor(quality, pictureIn(item), exact);
     const keep = hevc && !exact && !limits && (item.MediaStreams ?? []).some((x) => x.Type === "Video" && x.Codec === "hevc");
     // Copied video can only be cut at the file's keyframes, so after a jump both servers start a piece up to a
     // keyframe gap before its place in the playlist. Converted video starts on time. Emby still copies audio from

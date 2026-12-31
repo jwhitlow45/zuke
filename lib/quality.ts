@@ -8,8 +8,8 @@ export const QUALITIES: readonly Lines[] = [1080, 720, 480, 360];
 export type Quality = Lines | null;
 /** The picture in a file, as far as its server knows it. Rates are in kbit/s, with the sound, and `converted` is the most it takes once converted at its own size. */
 export type Picture = { lines: number | null; rate: number | null; atMost?: boolean; converted?: number };
-/** The same for a player that needs even the file as it is converted. */
-export const asConverted = ({ lines, converted }: Picture): Picture => ({ lines, rate: converted ?? null, atMost: true });
+/** The same as a player gets it. One that needs exact pieces has even the file converted. */
+export const playedAs = (picture: Picture, exact: boolean): Picture => (exact ? { lines: picture.lines, rate: picture.converted ?? null, atMost: true } : picture);
 
 export const readQuality = (text: unknown): Quality => QUALITIES.find((lines) => String(lines) === text) ?? null;
 
@@ -22,8 +22,12 @@ export function pictureOf(width?: number | null, height?: number | null, rate?: 
 export const lowerThan = ({ lines, rate }: Picture) => QUALITIES.filter((q) => (!lines || q < lines * 0.9) && (!rate || RATES[q] < rate * 0.9));
 export const fitting = (quality: Quality, picture: Picture): Quality => (quality && lowerThan(picture).includes(quality) ? quality : null);
 
-/** What to ask a server for. */
 export const limitsOf = (quality: Lines) => ({ width: Math.round((quality * 8) / 9) * 2, height: quality, rate: RATES[quality] });
+/** What to ask a server for, or null for the video as it is. */
+export function limitsFor(quality: Quality, picture: Picture, exact: boolean) {
+  const fits = fitting(quality, playedAs(picture, exact));
+  return fits && limitsOf(fits);
+}
 /** What a file takes at most once it is converted at its own size: more than before, since the new one is not packed as well, and enough for a server to keep the size. */
 export function convertedRate(rate: number, lines: number | null): number {
   const size = QUALITIES.findLast((q) => q >= (lines ?? 1080) * 0.95);

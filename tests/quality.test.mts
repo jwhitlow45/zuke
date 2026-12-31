@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { asConverted, convertedRate, fitting, limitsOf, linesName, lowerThan, perHour, pictureOf, readQuality } from "../lib/quality";
+import { convertedRate, fitting, limitsOf, linesName, lowerThan, perHour, pictureOf, playedAs, readQuality } from "../lib/quality";
 
 test("a file is offered in fewer lines than it has, and a wide film counts as the size it was cut from", () => {
   assert.deepEqual(lowerThan(pictureOf(1920, 1080)), [720, 480, 360]);
@@ -29,9 +29,9 @@ test("a smaller picture is only offered where it takes less data than the file",
 test("a file that has to be converted keeps its size, and is compared by what it takes then", () => {
   const lean = { ...pictureOf(1920, 1080, 2300), converted: convertedRate(2300, 1080) };
   assert.equal(lean.converted, 8000, "with less, Plex would send 720p");
-  assert.deepEqual(lowerThan(asConverted(lean)), [720, 480, 360]);
+  assert.deepEqual(lowerThan(playedAs(lean, true)), [720, 480, 360]);
   assert.deepEqual([[1200, 720], [1200, 1088], [9000, 1080], [30_000, 1080], [9000, 2160], [900, 360], [2300, null]].map(([rate, lines]) => convertedRate(rate!, lines!)), [4000, 8000, 13_500, 20_000, 20_000, 1350, 8000]);
-  assert.deepEqual(lowerThan(asConverted(pictureOf(1920, 1080, 2300))), [720, 480, 360], "a server that converts to no certain rate");
+  assert.deepEqual(lowerThan(playedAs(pictureOf(1920, 1080, 2300), true)), [720, 480, 360], "a server that converts to no certain rate");
 });
 
 test("what is not a quality is read as the file's own", () => {

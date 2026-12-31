@@ -6,7 +6,7 @@ import { clock, duration } from "@/lib/format";
 import { addressOf, mediaItem, showItem } from "@/lib/items";
 import { languageName } from "@/lib/languages";
 import type { Viewing } from "@/lib/media";
-import { asConverted, type Quality } from "@/lib/quality";
+import { playedAs, type Quality } from "@/lib/quality";
 import type { LibraryItem } from "@/lib/sources/types";
 import type { Line, Transcript } from "@/lib/transcripts";
 import { AboutVideo } from "../AboutVideo";
@@ -87,7 +87,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
   /** One for the language chosen before comes too late to count. */
   const changeTranscript = (to: Transcript | null) => { if (spoken.current !== language) return; setTranscript(to); setTranscriptError(null); };
   const [restarts, setRestarts] = useState(0);
-  const picture = needsExact() ? asConverted(viewing.picture) : viewing.picture, chosenQuality = useQuality(picture), quality = chosenQuality.now;
+  const picture = playedAs(viewing.picture, needsExact()), chosenQuality = useQuality(picture), quality = chosenQuality.now;
 
   const { shift, lines, change: changeShift } = useShift(transcript, { c: connection, id: item.id });
   const [matching, setMatching] = useState(false);

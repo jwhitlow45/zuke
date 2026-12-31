@@ -4,7 +4,7 @@ import { guessOriginalLanguage, trackLanguage } from "../languages";
 import { filmSeconds } from "../links";
 import { matroskaSubtitles, type RemoteFile } from "../matroska";
 import { Missing, openStream, requestBytes, requestJson } from "../net";
-import { asConverted, convertedRate, fitting, limitsOf, pictureOf } from "../quality";
+import { convertedRate, limitsFor, pictureOf } from "../quality";
 import { decodeSubtitles, readSubtitles } from "../subtitles";
 import { asShows, episodeTitle, join, str, wholeFirst, type Connection, type Library, type LibraryItem, type Source } from "./types";
 
@@ -238,12 +238,12 @@ const library: Library = {
     if (audio && part && streams(item).some((x) => x.streamType === 2 && String(x.id) === audio && !x.selected))
       await requestBytes(address(c, `/library/parts/${part.id}?audioStreamID=${numeric(audio)}&allParts=1`), { allowPrivate: c.allow_private, headers: headers(c), method: "PUT" });
     // Everything else goes in the older container, which every browser plays without fuss.
-    const picture = exact ? asConverted(pictureIn(item)) : pictureIn(item), wanted = fitting(quality, picture), limits = wanted && limitsOf(wanted);
+    const picture = pictureIn(item), limits = limitsFor(quality, picture, exact);
     const codecs = hevc && !exact && !limits && streams(item).some((x) => x.streamType === 1 && x.codec === "hevc") ? "container=mp4&videoCodec=h264,hevc" : "container=mpegts&videoCodec=h264";
     // Video copied as it is can only be cut where the file has a keyframe, so a piece Plex starts after a jump begins
     // up to ten seconds before its place in the playlist. Converted video gets a keyframe at the start of every piece,
     // at about the bitrate it had. Plex's seek straight to a keyframe would undo that.
-    const rate = limits?.rate ?? picture.rate;
+    const rate = limits?.rate ?? picture.converted;
     const converted = exact || limits ? { directStream: "0", fastSeek: "0", ...(rate ? { maxVideoBitrate: String(rate) } : {}), ...(limits ? { videoResolution: `${limits.width}x${limits.height}` } : {}) } : {};
     const query = new URLSearchParams({
       path: `/library/metadata/${id}`, mediaIndex: "0", partIndex: "0", protocol: "hls", fastSeek: "1", directPlay: "0", directStream: "1", directStreamAudio: "1", subtitles: "none", videoQuality: "100", ...converted,
