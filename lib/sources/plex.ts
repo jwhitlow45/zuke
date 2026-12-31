@@ -5,7 +5,7 @@ import { filmSeconds } from "../links";
 import { matroskaSubtitles, type RemoteFile } from "../matroska";
 import { Missing, openStream, requestBytes, requestJson } from "../net";
 import { decodeSubtitles, readSubtitles } from "../subtitles";
-import { asShows, episodeTitle, join, str, type Connection, type Library, type LibraryItem, type Source } from "./types";
+import { asShows, episodeTitle, join, str, wholeFirst, type Connection, type Library, type LibraryItem, type Source } from "./types";
 
 /**
  * Plex, by asking the server what is playing.
@@ -174,9 +174,6 @@ const remoteFile = (c: Connection, path: string): RemoteFile => {
   };
 };
 
-/** Tracks for signs and songs hold a handful of lines, and would beat the real ones by coming first. */
-const partial = (name: string | null | undefined, forced: boolean | undefined) => forced || /sign|song|forced/i.test(name ?? "");
-
 const library: Library = {
   headers,
   streamable: /^\/video\/:\/transcode\/universal\/session\/[\w-]+\/[\w-]+\/[\w-]+(\.\w+)*$/,
@@ -274,11 +271,11 @@ const library: Library = {
     const beside = streams(item)
       // Fitted by Zuke before, so there is nothing to learn from them about the timing of the video.
       .filter((x) => x.streamType === 3 && x.key && !(language === null && isOurs(x)) && spoken(trackOf(x)) && !/pgs|vobsub|dvd|dvb/i.test(x.codec ?? ""))
-      .sort((a, b) => Number(isOurs(a)) - Number(isOurs(b)) || Number(partial(a.title, a.forced)) - Number(partial(b.title, b.forced)))[0];
+      .sort((a, b) => Number(isOurs(a)) - Number(isOurs(b)) || wholeFirst(a, b))[0];
     if (beside) return readSubtitles(decodeSubtitles((await requestBytes(address(c, beside.key!), { allowPrivate: c.allow_private, headers: headers(c) })).bytes, trackLanguage(trackOf(beside))));
     const part = partOf(item);
     if (!part || !/mkv|matroska|webm/i.test(part.container ?? part.key)) return null;
-    return matroskaSubtitles(remoteFile(c, part.key), (tracks) => tracks.filter((t) => spoken({ title: t.name, language: t.language })).sort((a, b) => Number(partial(a.name, a.forced)) - Number(partial(b.name, b.forced)))[0]);
+    return matroskaSubtitles(remoteFile(c, part.key), (tracks) => tracks.filter((t) => spoken({ title: t.name, language: t.language })).sort((a, b) => wholeFirst({ title: a.name, forced: a.forced }, { title: b.name, forced: b.forced }))[0]);
   },
   async addSubtitles(c, id, { language, srt, instead }) {
     const before = await oneItem(c, id), chosen = streams(before).find((x) => x.streamType === 3 && x.selected);

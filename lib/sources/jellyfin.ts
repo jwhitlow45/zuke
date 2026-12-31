@@ -3,7 +3,7 @@ import type { Playing } from "../live";
 import { guessOriginalLanguage, trackLanguage } from "../languages";
 import { requestBytes, requestJson } from "../net";
 import { decodeSubtitles, readSubtitles } from "../subtitles";
-import { asShows, episodeTitle, join, str, type Connection, type Library, type LibraryItem, type Source } from "./types";
+import { asShows, episodeTitle, join, str, wholeFirst, type Connection, type Library, type LibraryItem, type Source } from "./types";
 
 /** Jellyfin and Emby. Emby is the older relative and answers the same questions. */
 
@@ -205,7 +205,7 @@ const library: Library = {
     const item = await get<Item>(c, `/Users/${await userId(c)}/Items/${safe(id)}`);
     const found = (item.MediaStreams ?? [])
       .filter((x) => x.Type === "Subtitle" && x.IsTextSubtitleStream && (language === null || trackLanguage(trackOf(x)) === language))
-      .sort((a, b) => Number(a.IsForced || /sign|song/i.test(a.Title ?? "")) - Number(b.IsForced || /sign|song/i.test(b.Title ?? "")))[0];
+      .sort((a, b) => wholeFirst({ title: a.Title, forced: a.IsForced }, { title: b.Title, forced: b.IsForced }))[0];
     if (!found) return null;
     // The server takes it out of the video the first time, which can take a minute.
     const reply = await requestBytes(address(c, `/Videos/${id}/${safe(item.MediaSources?.[0]?.Id ?? id)}/Subtitles/${found.Index}/Stream.srt`), { allowPrivate: c.allow_private, headers: headers(c), timeoutMs: 180_000 });

@@ -123,6 +123,11 @@ export function asShows<T>(videos: T[], showOf: (video: T) => string | null | un
   return [...groups.values()];
 }
 
+type Track = { title?: string | null; forced?: boolean };
+const isPartial = ({ title, forced }: Track) => forced || /sign|song|forced/i.test(title ?? "");
+/** For sorting subtitles. Tracks for signs and songs hold a handful of lines, and would beat the real ones by coming first. */
+export const wholeFirst = (a: Track, b: Track) => Number(isPartial(a)) - Number(isPartial(b));
+
 /** What an episode from a media server is called. */
 export const episodeTitle = (season: number, episode: number, name: string) => `S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")} ${name}`;
 

@@ -51,6 +51,26 @@ test("only streams pass through", () => {
   for (const path of ["/Users", "/System/Info", "/Videos/1/stream", "/Videos/1/../../Users/x.json", "/Items/1/Download"]) assert.ok(!allowed(jellyfin, path), path);
 });
 
+test("jellyfin's subtitles for signs only are the last choice, whether marked or only named so", async () => {
+  let partial: object = {};
+  const server = http.createServer((req, res) => {
+    if (req.url === "/Users") return res.end(JSON.stringify([{ Id: "u1", Name: "aki" }]));
+    const file = /Subtitles\/(\d)\/Stream\.srt$/.exec(req.url!)?.[1];
+    if (file) return res.end(`1\n00:00:01,000 --> 00:00:02,000\n${file === "3" ? "Everything" : "Signs"}\n`);
+    const track = { Type: "Subtitle", Language: "eng", IsTextSubtitleStream: true };
+    res.end(JSON.stringify({ Id: "18", Type: "Episode", MediaSources: [{ Id: "ms18" }], MediaStreams: [{ ...track, Index: 2, ...partial }, { ...track, Index: 3, Title: "English" }] }));
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const connection = { id: "signs", config: { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, account: "aki" }, secret: "k", allow_private: true } as unknown as Parameters<NonNullable<typeof jellyfin.library>["subtitles"]>[0];
+  try {
+    for (partial of [{ IsForced: true }, { Title: "Signs & Songs" }, { Title: "English (Forced)" }]) {
+      assert.deepEqual((await jellyfin.library!.subtitles(connection, "18", "en"))?.map((l) => l.text), ["Everything"], JSON.stringify(partial));
+    }
+  } finally {
+    server.close();
+  }
+});
+
 test("jellyfin and emby convert for safari's own player and copy for the rest", async () => {
   const server = http.createServer((req, res) => {
     res.setHeader("Content-Type", "application/json");
