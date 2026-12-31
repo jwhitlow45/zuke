@@ -15,7 +15,15 @@ export function parsed<T>(text: string | null): T | null {
     return null;
   }
 }
-export const readKept = <T>(key: string) => parsed<T>(localStorage.getItem(key));
+/** Reading throws in a browser that is not allowed to keep anything. */
+function textOf(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+export const readKept = <T>(key: string) => parsed<T>(textOf(key));
 
 /**
  * What is kept under a name, the same for everything on the page that uses it.
@@ -23,7 +31,7 @@ export const readKept = <T>(key: string) => parsed<T>(localStorage.getItem(key))
  * video, never opens one way and jumps to another.
  */
 export function useKept(key: string) {
-  const kept = useSyncExternalStore(listen, () => localStorage.getItem(key), () => null);
+  const kept = useSyncExternalStore(listen, () => textOf(key), () => null);
   const keep = useCallback((to: string) => { localStorage.setItem(key, to); tell(); }, [key]);
   return [kept, keep] as const;
 }
