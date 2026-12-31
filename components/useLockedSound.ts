@@ -104,6 +104,8 @@ let picture: HTMLVideoElement | null = null;
  */
 let silence: HTMLAudioElement | null = null;
 let hushed = false, nothing = "";
+/** Ends the silence after a pause. */
+let holding: ReturnType<typeof setTimeout> | undefined;
 /** Tells the lock screen what is playing and where. */
 let tell = () => {};
 /** The address the speaker was given. Its own one does not tell, once hls.js feeds it. */
@@ -182,7 +184,7 @@ export function quiet(seconds: number): Blob {
 /** An element for such a video. Only one of them plays in a playlist at a time. */
 export const elementFor = (inPlaylist: boolean) => (inPlaylist && needsTap() ? (picture ??= document.createElement("video")) : document.createElement("video"));
 /** The sound went on to the next video of a playlist, which has a player of its own that has yet to take it over. */
-let handedOver: { at: number } | null = null;
+let handedOver: { rests: boolean } | null = null;
 
 /** YouTube's player keeps the taps on it to itself, so any earlier tap in Zuke has to do, such as the one that opened the video. */
 export function unlockOnFirstTap() {
@@ -270,7 +272,7 @@ export function useLockedSound(screen: Screen, options: Options) {
     const goOn = (el: HTMLAudioElement, { source, leaves }: NextSound) => {
       endedAt.current = leaves ? alone.current!.at : null;
       alone.current = leaves ? null : { at: 0 };
-      handedOver = leaves ? { at: 0 } : null;
+      handedOver = leaves ? { rests: meant.current || !source } : null;
       if (source) return give(el, source, 0, () => { if (!meant.current) start(el); });
       take();
       if (!leaves) rest();
@@ -336,7 +338,7 @@ export function useLockedSound(screen: Screen, options: Options) {
       const mine = alone.current!;
       void until(async () => ((await (latest.current.coming?.() ?? true)) ? latest.current.source(mine.at) : null), put);
     };
-    let waiting = false, asked = 0, holding: ReturnType<typeof setTimeout> | undefined;
+    let waiting = false, asked = 0;
     const begin = () => {
       const audible = screen.heard(), goes = audible && screen.leaves();
       const source = goes ? latest.current.source(screen.time()) : null;
@@ -364,11 +366,12 @@ export function useLockedSound(screen: Screen, options: Options) {
         endedAt.current = null;
         if (!handedOver) return;
         const el = player();
-        alone.current = handedOver;
+        const { rests } = handedOver;
+        alone.current = { at: 0 };
         handedOver = null;
         if (isApple()) screen.front(false);
-        if (given) latest.current.setPlaying(!el.paused);
-        else rest();
+        if (rests) rest();
+        else latest.current.setPlaying(!el.paused);
       },
       /** The video says that it plays. False when it should not, and was stopped again. */
       started: () => {

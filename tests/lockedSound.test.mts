@@ -144,3 +144,23 @@ test("a sound that has not started is not asked for again once another video is"
   await soon();
   assert.equal(speaker.played.at(-1), "B@0");
 });
+
+test("a pause on the way to a video with a player of its own goes on there, for ten minutes of its own", async () => {
+  const { sound, speaker, silence } = locked();
+  let arrive!: (next: NextSound) => void;
+  sound.skip(() => new Promise<NextSound>((r) => { arrive = r; }));
+  sound.pause();
+  mock.timers.tick(60_000);
+  arrive({ source: "B@0", leaves: true });
+  await soon();
+  const next = soundOf({ video: "B", ready: true, states: [] });
+  next.adopt();
+  assert.deepEqual([speaker.src, speaker.played], ["B@0", ["A@300"]]);
+  mock.timers.tick(9.5 * 60_000);
+  assert.ok(!silence.paused, "ten minutes after the pause, but not after the next one");
+  next.play();
+  assert.deepEqual(speaker.played, ["A@300", "B@0"]);
+  next.pause();
+  mock.timers.tick(10 * 60_000);
+  assert.ok(silence.paused);
+});
