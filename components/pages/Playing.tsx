@@ -241,7 +241,7 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
       return null;
     })());
   };
-  /** Somebody can be back before there was anything to hear. The page goes there then, and its sound alone is not wanted anymore, unless they only listen. */
+  /** Somebody can be back before there was anything to hear. The page goes there then, and its sound alone is not wanted anymore. Whoever only listens waits for that, until they want the picture. */
   const back = useRef(() => {});
   back.current = () => {
     const it = going.current;
@@ -252,6 +252,7 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
     document.addEventListener("visibilitychange", change);
     return () => document.removeEventListener("visibilitychange", change);
   }, []);
+  useEffect(() => { back.current(); }, [listening]);
   useEffect(() => () => { going.current = null; dropStream(ahead.current); leaveRooted(); }, []);
 
   const href = addressOf(now.item, list)!, title = "video" in now ? now.video.title : now.viewing.item.title;
