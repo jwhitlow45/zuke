@@ -5,15 +5,12 @@ const SMALLEST = 3 * 188;
 /** Seconds to go back at first after a jump past the end. */
 const BACK = 2;
 
-type Stream = Pick<Hls, "on" | "trigger" | "startLoad" | "stopLoad">;
-type Video = Pick<HTMLVideoElement, "currentTime" | "buffered" | "addEventListener">;
-
 /**
  * Ends a video where its picture and sound do. Plex promises pieces for as long as the longest track of the file,
  * which can be subtitles that run on for a minute, and rounds up to whole seconds. For what is not there it sends
  * empty pieces, and only after its converter came to a proper end. hls.js waits for them forever, or takes them for damage.
  */
-export function endAtLastPiece({ Events }: Pick<typeof Hls, "Events">, hls: Stream, el: Video) {
+export function endAtLastPiece({ Events }: Pick<typeof Hls, "Events">, hls: Hls, el: HTMLMediaElement) {
   const gone = new AbortController();
   let over = false, back = BACK;
   const playable = () => Array.from({ length: el.buffered.length }, (_, i) => i).some((i) => el.buffered.start(i) - 0.5 <= el.currentTime && el.currentTime <= el.buffered.end(i) + 0.5);
