@@ -35,6 +35,7 @@ import { applySubtitles, browse, joinStream, mediaTranscript, newest, picture, r
 import { menuCounts } from "@/lib/menu";
 import { placeOf, type Origin } from "@/lib/places";
 import { aboutVideo, recordWatching } from "@/lib/player";
+import { LARGEST_PICTURE, NoPlace, readPicture } from "@/lib/readPicture";
 import { isAnkiAction } from "@/lib/sources/ankiServer";
 import { changeRule, changeSubtitleRule, forgetRule, forgetSubtitleRule, resolve } from "@/lib/review";
 import { clearSessionCookie, clientInfo, currentUser, lookNow, rememberVessel, safeReturn, sessionToken, setSessionCookie, setSsoCookie, takeSsoCookie } from "@/lib/session";
@@ -135,7 +136,7 @@ async function handle(work: () => Promise<Response>): Promise<Response> {
     return await work();
   } catch (err) {
     if (err instanceof InvalidInput) return fail(err.message);
-    if (err instanceof auth.TooManyAttempts) return fail(err.message, 429);
+    if (err instanceof auth.TooManyAttempts || err instanceof NoPlace) return fail(err.message, 429);
     if (err instanceof DatabaseUnavailable) return fail("The database is not reachable.", 503);
     if (err instanceof Away) return fail(err.message, 502);
     console.error(err);
@@ -248,6 +249,7 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
   if (area === "transcript") return changeTranscript(id, req, user);
   if (area === "backups") return changeBackups(id, action, req, user);
   if (area === "books") return changeBooks(id, action, req, user);
+  if (area === "picture") return json({ rows: await readPicture(user.id, req.signal, () => readBytes(req, LARGEST_PICTURE)) });
   const body = await readBody(req);
   const token = (await sessionToken())!;
   switch (area) {

@@ -96,6 +96,10 @@ async function tryEverything() {
   for (const page of ["/welcome", "/icons/jar/192.png", "/app.webmanifest"]) assert.equal((await ask(origin + page, undefined, cookie)).status, 200, page);
   passed("an account was made");
 
+  const picture = readFileSync(path.join(import.meta.dirname, "../../tests/fixtures/row.jpg"));
+  assert.match(await (await fetch(`${origin}/api/picture`, { method: "POST", headers: { cookie, origin }, body: picture })).text(), /駅前の喫茶店で待っています/);
+  passed("it reads the text in a picture");
+
   assert.deepEqual(await inWindow("typeof require + ' ' + typeof window.zukeDesktop.state"), "undefined function");
   assert.equal(((await inWindow("window.zukeDesktop.state()")) as { folder: string }).folder, home);
   // Asks the person at the computer on a Mac, so only where nobody sits.

@@ -10,6 +10,7 @@ import { promisify } from "node:util";
 import { atOnce } from "./atOnce";
 import { endOf, PAST } from "./clipEnd";
 import { one, query } from "./db";
+import { ffmpeg } from "./ffmpeg";
 import { inParts } from "./inParts";
 import { openLibrary } from "./media";
 import { explainError, openStream } from "./net";
@@ -95,13 +96,6 @@ const KINDS = "matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,avi,mpegts,mpeg,flv,asf,ogg
 
 const RATE = 44_100;
 
-function ffmpeg(args: string[], input?: Buffer): Promise<Buffer> {
-  const running = run("ffmpeg", ["-nostdin", "-v", "error", ...args, "pipe:1"], { encoding: "buffer", timeout: 60_000, maxBuffer: 8 * 1024 * 1024 });
-  // One that stops early closes this, and says why by itself.
-  running.child.stdin?.on("error", () => {}).end(input);
-  return running.then(({ stdout }) => stdout);
-}
-
 async function cut(source: string, track: number, { start, end }: Span, protocols = "http,tcp"): Promise<Buffer> {
   try {
     const sound = await ffmpeg([
@@ -117,8 +111,7 @@ async function cut(source: string, track: number, { start, end }: Span, protocol
       "-map_metadata", "-1", "-ar", String(RATE), "-c:a", "libmp3lame", "-b:a", "64k", "-f", "mp3",
     ], sound);
   } catch (err) {
-    const e = err as { code?: string | number; killed?: boolean; message: string; stderr?: Buffer };
-    if (e.code === "ENOENT") throw new Error("ffmpeg is not installed here. It is included in the Docker image.");
+    const e = err as { killed?: boolean; stderr?: Buffer };
     if (e.killed) throw new Error("The media server took too long to answer.");
     if (e.stderr) console.warn(`ffmpeg: ${e.stderr.toString("utf8").replaceAll(source, "(file)").trim().slice(0, 500)}`);
     throw e.stderr ? new Error("The sound of that video could not be read.") : err;
