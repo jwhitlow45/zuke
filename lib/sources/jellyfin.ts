@@ -1,5 +1,5 @@
 import { judge, type NewEntry, type Observed } from "../entries";
-import { chaptersAround, chaptersOf } from "../chapters";
+import { chaptersIn, type Marked } from "../chapters";
 import type { Playing } from "../live";
 import { guessOriginalLanguage, trackLanguage } from "../languages";
 import { requestBytes, requestJson } from "../net";
@@ -130,12 +130,11 @@ const libraryItem = (i: Item): LibraryItem => ({
 
 const NEWEST = 40;
 const MOST_BEGUN = 30;
-const partsOf = ({ Chapters = [], RunTimeTicks }: Item) => {
-  const seconds = RunTimeTicks ? RunTimeTicks / TICKS : null, all = Chapters.map(({ StartPositionTicks = 0, Name, MarkerType = "Chapter" }) => ({ title: Name, start: StartPositionTicks / TICKS, type: MarkerType }));
-  const chapters = chaptersOf(all.filter((x) => x.type === "Chapter"), seconds);
-  if (chapters.length) return chapters;
-  const at = (type: string) => all.find((x) => x.type === type)?.start, intro = at("IntroStart"), credits = at("CreditsStart");
-  return chaptersAround([...(intro === undefined ? [] : [{ kind: "intro" as const, start: intro, end: at("IntroEnd") }]), ...(credits === undefined ? [] : [{ kind: "credits" as const, start: credits }])], seconds);
+const chaptersFrom = ({ Chapters = [], RunTimeTicks }: Item) => {
+  const all = Chapters.map(({ StartPositionTicks = 0, Name, MarkerType = "Chapter" }) => ({ title: Name, start: StartPositionTicks / TICKS, type: MarkerType }));
+  const at = (type: string) => all.find((x) => x.type === type)?.start;
+  const marked = [{ kind: "intro", start: at("IntroStart"), end: at("IntroEnd") }, { kind: "credits", start: at("CreditsStart") }].filter((m): m is Marked => m.start !== undefined);
+  return chaptersIn(all.filter((x) => x.type === "Chapter"), marked, RunTimeTicks ? RunTimeTicks / TICKS : null);
 };
 const showItem = (episode: Item): LibraryItem => ({ id: episode.SeriesId!, kind: "show", title: episode.SeriesName ?? episode.Name, series: null, season: null, show: null, seconds: null, position: 0, watched: false });
 
@@ -189,7 +188,7 @@ const library: Library = {
     const sound = (item.MediaStreams ?? []).filter((x) => x.Type === "Audio");
     const played = Date.parse(item.UserData?.LastPlayedDate ?? "");
     return {
-      item: libraryItem(item), about: { names: [item.SeriesName ?? item.Name, (show ?? item).OriginalTitle].filter((n) => n !== undefined && n !== null), season: item.ParentIndexNumber ?? null, episode: item.Type === "Episode" ? (item.IndexNumber ?? null) : null, aired: item.PremiereDate?.slice(0, 10) ?? null, ids: { imdb: whole?.ProviderIds?.Imdb, tmdb: whole?.ProviderIds?.Tmdb } }, observed: observed(c, item, show, name, item.MediaSources?.[0]?.DefaultAudioStreamIndex ?? sound[0]?.Index ?? null), picture: pictureIn(item), chapters: partsOf(item), playedAt: Number.isNaN(played) ? null : played,
+      item: libraryItem(item), about: { names: [item.SeriesName ?? item.Name, (show ?? item).OriginalTitle].filter((n) => n !== undefined && n !== null), season: item.ParentIndexNumber ?? null, episode: item.Type === "Episode" ? (item.IndexNumber ?? null) : null, aired: item.PremiereDate?.slice(0, 10) ?? null, ids: { imdb: whole?.ProviderIds?.Imdb, tmdb: whole?.ProviderIds?.Tmdb } }, observed: observed(c, item, show, name, item.MediaSources?.[0]?.DefaultAudioStreamIndex ?? sound[0]?.Index ?? null), picture: pictureIn(item), chapters: chaptersFrom(item), playedAt: Number.isNaN(played) ? null : played,
       previous: siblings[at - 1] ? libraryItem(siblings[at - 1]!) : null, next: at >= 0 && siblings[at + 1] ? libraryItem(siblings[at + 1]!) : null, audio: sound.map((x) => ({ id: String(x.Index), label: x.DisplayTitle || x.Title || "Audio" })),
     };
   },

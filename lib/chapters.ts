@@ -37,5 +37,11 @@ const NAMES = { intro: ["Intro", "After the intro"], credits: ["Credits", "After
 export const chaptersAround = (marked: Marked[], seconds: number | null) =>
   chaptersOf(marked.flatMap(({ kind, start, end }) => [{ title: NAMES[kind][0], start }, ...(end === undefined ? [] : [{ title: NAMES[kind][1], start: end }])]), seconds, LEAST_FOUND);
 
+/** What the file has, and without that what its server found. */
+export function chaptersIn(own: Parameters<typeof chaptersOf>[0], marked: Marked[], seconds: number | null): Chapter[] {
+  const chapters = chaptersOf(own, seconds);
+  return chapters.length ? chapters : chaptersAround(marked, seconds);
+}
+
 /** The place in the list of the one that a moment is in. */
 export const chapterAt = (chapters: Chapter[], now: number) => Math.max(0, chapters.findLastIndex((c) => c.start <= now));
