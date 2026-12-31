@@ -6,7 +6,7 @@ on:
   workflow_call:
   push:
     branches: [main, try/**]
-    paths: &paths [desktop/**, lib/desktopBridge.ts, next.config.ts, package.json, pnpm-lock.yaml, .github/workflows/desktop.yml]
+    paths: &paths [desktop/**, scripts/ocr.mts, scripts/download.mts, lib/desktopBridge.ts, lib/ocr.ts, lib/ocrThread.ts, lib/readPicture.ts, next.config.ts, package.json, pnpm-lock.yaml, .github/workflows/desktop.yml]
   pull_request:
     paths: *paths
 

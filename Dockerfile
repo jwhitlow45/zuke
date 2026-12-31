@@ -12,6 +12,12 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 # pnpm's symlinked store.
 RUN pnpm install --frozen-lockfile --node-linker=hoisted
 
+# A stage of its own, so that they are downloaded again only when these scripts change.
+FROM base AS models
+WORKDIR /app
+COPY scripts/ocr.mts scripts/download.mts ./scripts/
+RUN node scripts/ocr.mts downloads
+
 FROM base AS build
 WORKDIR /app
 RUN corepack enable
@@ -19,6 +25,7 @@ COPY --from=deps /app/node_modules ./node_modules
 # No secret is ever needed here. Build arguments stay readable in the image's
 # history, so none should be added.
 COPY . .
+COPY --from=models /app/dist/ocr ./dist/ocr
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN pnpm build
 
@@ -30,7 +37,7 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 
 # yt-dlp reads playlists, transcripts, and links from sites without an API of their
 # own. Sites change often, so rebuild now and then to pick up a newer version.
-# ffmpeg, which it brings along anyway, cuts the audio for flashcards.
+# ffmpeg, which it brings along anyway, cuts the audio for flashcards and unpacks pictures to read.
 # The upgrade brings the fixes Alpine made since the image above was built.
 RUN apk upgrade --no-cache && apk add --no-cache yt-dlp ffmpeg
 

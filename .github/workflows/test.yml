@@ -32,6 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: apk add --no-cache ffmpeg && corepack enable && pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      - run: pnpm build:ocr
       # A test needs a folder it cannot write to, and nothing stops root from that.
       - run: chown -R node . && su node -c "pnpm test"
 

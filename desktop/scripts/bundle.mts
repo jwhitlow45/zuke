@@ -5,11 +5,11 @@
  * does only that half.
  */
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { chmod, copyFile, cp, mkdir, readdir, readFile, readlink, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, copyFile, cp, mkdir, readdir, readlink, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import programs from "../programs.json" with { type: "json" };
+import { download, obtain } from "../../scripts/download.mts";
 import { tar, unpackYtDlp } from "../src/ytDlp.ts";
 
 const desktop = path.join(import.meta.dirname, ".."), root = path.join(desktop, "..");
@@ -18,31 +18,11 @@ const target = `${process.platform}-${process.arch}`;
 const windows = process.platform === "win32";
 const exe = windows ? ".exe" : "";
 
-/** GitHub is out of breath now and then, and says so with a 503 that is over a moment later. */
-async function download(address: string): Promise<Buffer> {
-  for (let left = 4; ; left--) {
-    const reply = await fetch(address).catch((err: Error) => err);
-    if (!(reply instanceof Error) && reply.ok) return Buffer.from(await reply.arrayBuffer());
-    if (left === 0) throw new Error(`${address}: ${reply instanceof Error ? reply.message : `status ${reply.status}`}`);
-    await new Promise((resolve) => setTimeout(resolve, (5 - left) * 5000));
-  }
-}
-
-/** The file, from an earlier run when it is still there. Nothing is used that is not exactly what programs.json names. */
-async function obtain(address: string, sha256: string): Promise<string> {
-  const file = path.join(downloads, path.basename(address));
-  const sum = async () => createHash("sha256").update(await readFile(file)).digest("hex");
-  if (existsSync(file) && (await sum()) === sha256) return file;
-  await writeFile(file, await download(address));
-  if ((await sum()) !== sha256) throw new Error(`${address} is not the file that programs.json names.`);
-  return file;
-}
-
 async function program(name: keyof typeof programs): Promise<string> {
   const { from, targets } = programs[name];
   const found = (targets as Record<string, string[]>)[target];
   if (!found) throw new Error(`There is no ${name} for ${target} in programs.json.`);
-  return obtain(from + found[0], found[1]!);
+  return obtain(from + found[0], found[1]!, path.join(downloads, path.basename(found[0]!)));
 }
 
 async function unpack(archive: string): Promise<string> {
