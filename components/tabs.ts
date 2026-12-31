@@ -1,6 +1,7 @@
 "use client";
 
 import { FIRST_TABS, PAGE_OF, TAB_IDS, type TabId } from "@/lib/bar";
+import { isFresh, readKept } from "./kept";
 
 /**
  * Where each tab was left, so going to another one and back returns to the same
@@ -49,21 +50,14 @@ export function addressOf(path: string, params: URLSearchParams): string {
 
 export type Left = { href: string; y: number; at: number };
 
-/** Coming back later than this is a fresh start, as it is for a video that was open. */
-const KEPT_FOR = 6 * 3600_000;
-export const isFresh = <T extends { at: number }>(kept: T | null, now = Date.now()): kept is T => !!kept && now - kept.at < KEPT_FOR;
-
 // Two people can share a computer, and one should not land on what the other had open.
 const key = (account: string, tab: Tab) => `zuke-tab:${account}:${tab}`;
 const formKey = (account: string) => `zuke-log-form:${account}`;
 
+/** Coming back much later is a fresh start, as it is for a video that was open. */
 function read<T extends { at: number }>(name: string): T | null {
-  try {
-    const kept = JSON.parse(localStorage.getItem(name) ?? "null") as T | null;
-    return isFresh(kept) ? kept : null;
-  } catch {
-    return null;
-  }
+  const kept = readKept<T>(name);
+  return isFresh(kept) ? kept : null;
 }
 
 export const leftAt = (account: string, tab: Tab) => read<Left>(key(account, tab));

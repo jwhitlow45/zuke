@@ -2,7 +2,7 @@
 
 import type Hls from "hls.js";
 import Link from "next/link";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { clock, duration } from "@/lib/format";
 import { addressOf, mediaItem, pictureOf, showItem } from "@/lib/items";
 import { languageName } from "@/lib/languages";
@@ -15,6 +15,7 @@ import { api, beacon, type ApiError } from "../api";
 import { Back } from "../Back";
 import { TabStrip } from "../Choice";
 import { Decoration } from "../Decoration";
+import { parsed, useKept } from "../kept";
 import { Filling, Quiet, Soon } from "../Lively";
 import { placeIn } from "../places";
 import { Share, useShares } from "../shares";
@@ -76,10 +77,9 @@ let lists = 0;
  */
 const ROOM = "zuke-shelves-room";
 type Room = { width: number; cards: number[] };
-const never = () => () => {};
 function useRoom(): (number | undefined)[] {
   // One shelf until a device knows better, as nearly everybody has one server.
-  const kept = JSON.parse(useSyncExternalStore(never, () => localStorage.getItem(ROOM), () => null) ?? "null") as Room | null;
+  const kept = parsed<Room>(useKept(ROOM)[0]);
   if (!kept) return [undefined];
   return kept.width === innerWidth ? kept.cards : kept.cards.map(() => undefined);
 }

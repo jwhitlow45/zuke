@@ -13,6 +13,7 @@ import { api } from "./api";
 import { Conjugated } from "./Conjugated";
 import { ConjugationTable, TableButton } from "./ConjugationTable";
 import { ICON } from "./Icon";
+import { useKeptSwitch } from "./kept";
 import { Filling, Soon } from "./Lively";
 import { AudioButton, audioNote, MarkButton } from "./MarkButton";
 import { AccentNote, saidOf, useAccentNote, Word } from "./Accent";
@@ -121,8 +122,7 @@ export type Marking = "off" | "here" | "all";
 export function useKnownWords(language: string, video: string | null) {
   const [known, setKnown] = useState<KnownWord[]>([]);
   const [everywhere, setEverywhere] = useState(true);
-  const [marks, setMarks] = useState(true);
-  useEffect(() => setMarks(localStorage.getItem(MARKS_KEY) !== "off"), []);
+  const { on: marks, turn } = useKeptSwitch(MARKS_KEY, true);
   const marking: Marking = !marks ? "off" : everywhere ? "all" : "here";
   const latest = useRef(0);
   /** Changes the list here at once. An answer still on its way would bring the old one back, so it no longer counts. */
@@ -137,8 +137,7 @@ export function useKnownWords(language: string, video: string | null) {
   useEffect(() => { if (shown && hasDictionary(language)) load(); }, [shown, language, load]);
   /** On or off is for this device, as the size of the text is. Where they are highlighted is for the account. */
   const mark = (to: Marking) => {
-    localStorage.setItem(MARKS_KEY, to === "off" ? "off" : "on");
-    setMarks(to !== "off");
+    turn(to !== "off");
     if (to === "off" || (to === "all") === everywhere) return;
     setEverywhere(to === "all");
     void api("settings", { body: { highlight_everywhere: to === "all" } }).catch(load);

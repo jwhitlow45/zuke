@@ -6,6 +6,7 @@ import type { Ruby } from "@/lib/ruby";
 import type { Line } from "@/lib/transcripts";
 import { api } from "./api";
 import { Segmented } from "./Choice";
+import { useKept, useKeptSwitch, type Switch } from "./kept";
 import type { Controls } from "./Reader";
 import { useTicking, type Ticking } from "./ticking";
 import type { Marking } from "./WordCard";
@@ -17,9 +18,8 @@ const SIZE_KEY = "zuke-transcript-size";
 
 /** Kept on the device rather than the account, because a phone and a desk want different sizes. */
 export function useTextSize() {
-  const [step, setStep] = useState(2);
-  useEffect(() => { const kept = SIZES.indexOf(Number(localStorage.getItem(SIZE_KEY))); if (kept >= 0) setStep(kept); }, []);
-  const change = (by: number) => setStep((s) => { const next = Math.min(SIZES.length - 1, Math.max(0, s + by)); localStorage.setItem(SIZE_KEY, String(SIZES[next])); return next; });
+  const [kept, keep] = useKept(SIZE_KEY), found = SIZES.indexOf(Number(kept)), step = found < 0 ? 2 : found;
+  const change = (by: number) => keep(String(SIZES[Math.min(SIZES.length - 1, Math.max(0, step + by))]));
   return { size: SIZES[step]!, change, smallest: step === 0, largest: step === SIZES.length - 1 };
 }
 
@@ -35,15 +35,12 @@ const IN_BOOKS: typeof HERE = [{ value: "off", label: "Off" }, { value: "own", l
  */
 export function useFurigana(lines: Pick<Line, "text">[] | null | undefined, language: string, before: RefObject<() => void>, known: Map<number, [from: number, to: number][]> | null, printed?: { book: string; chapter: number }) {
   const own = printed !== undefined, book = printed?.book, chapter = printed?.chapter;
-  const [mode, setMode] = useState<Furigana>(own ? "own" : "off");
   const [all, setAll] = useState<Ruby[][] | null>(null);
-  useEffect(() => {
-    const kept = localStorage.getItem(FURIGANA_KEY), inBooks = localStorage.getItem(IN_BOOKS_KEY);
-    // "on" is from when it was only on or off.
-    const usual = kept === "new" ? "new" : kept === "all" || kept === "on" ? "all" : "off";
-    // Books had the same setting at first, and showed their own with it off.
-    setMode(!own ? usual : inBooks ? IN_BOOKS.find((o) => o.value === inBooks)?.value ?? "own" : usual === "off" ? "own" : "all");
-  }, [own]);
+  const [kept, keep] = useKept(FURIGANA_KEY), [inBooks, keepInBooks] = useKept(IN_BOOKS_KEY);
+  // "on" is from when it was only on or off.
+  const usual = kept === "new" ? "new" : kept === "all" || kept === "on" ? "all" : "off";
+  // Books had the same setting at first, and showed their own with it off.
+  const mode: Furigana = !own ? usual : inBooks ? IN_BOOKS.find((o) => o.value === inBooks)?.value ?? "own" : usual === "off" ? "own" : "all";
   const on = mode === "new" || mode === "all";
   // Lines that only moved in time are read the same.
   const said = useMemo(() => (on && language === "ja" && lines?.length ? JSON.stringify({ lines: lines.map((l) => l.text), book, chapter }) : null), [on, language, lines, book, chapter]);
@@ -57,7 +54,7 @@ export function useFurigana(lines: Pick<Line, "text">[] | null | undefined, lang
     return () => { gone = true; };
   }, [said, before]);
   const rubies = useMemo(() => (mode === "new" && known ? (all?.map((line, i) => { const words = known.get(i); return words ? line.filter(([at]) => !words.some(([from, to]) => at >= from && at < to)) : line; }) ?? null) : all), [mode, all, known]);
-  return { mode, rubies, options: own ? IN_BOOKS : HERE, choose: (next: Furigana) => { localStorage.setItem(own ? IN_BOOKS_KEY : FURIGANA_KEY, next); before.current(); setMode(next); } };
+  return { mode, rubies, options: own ? IN_BOOKS : HERE, choose: (next: Furigana) => { before.current(); (own ? keepInBooks : keep)(next); } };
 }
 
 const VEIL_KEY = "zuke-listen-first";
@@ -65,32 +62,22 @@ const NONE: ReadonlySet<number> = new Set();
 
 /** Lines blurred until they are tapped, to listen before reading. `lines` starts it over, since a number means another line in another file. */
 export function useVeil(lines: Line[] | null | undefined) {
-  const [on, setOn] = useState(false);
+  const { on, turn } = useKeptSwitch(VEIL_KEY, false);
   const [lifted, setLifted] = useState(NONE);
-  useEffect(() => setOn(localStorage.getItem(VEIL_KEY) === "on"), []);
   const count = lines?.length;
   useEffect(() => setLifted(NONE), [count]);
   return {
     on,
-    toggle: () => { localStorage.setItem(VEIL_KEY, on ? "off" : "on"); setOn(!on); setLifted(NONE); },
+    toggle: () => { turn(!on); setLifted(NONE); },
     lift: useCallback((line: number) => setLifted((all) => new Set(all).add(line)), []),
     covers: useCallback((line: number) => on && !lifted.has(line), [on, lifted]),
   };
 }
 
-type Switch = { on: boolean; toggle: () => void };
-
-/** On until somebody turns it off, and kept on the device. */
-function useSwitch(key: string): Switch {
-  const [on, setOn] = useState(true);
-  useEffect(() => setOn(localStorage.getItem(key) !== "off"), [key]);
-  return { on, toggle: () => { localStorage.setItem(key, on ? "off" : "on"); setOn(!on); } };
-}
-
 /** Whether the video stops while a word is open. */
-export const useWordPauses = () => useSwitch("zuke-word-pauses");
+export const useWordPauses = () => useKeptSwitch("zuke-word-pauses", true);
 /** Whether a word opens at its line on a computer, rather than under the video. */
-export const usePopup = () => useSwitch("zuke-word-popup");
+export const usePopup = () => useKeptSwitch("zuke-word-popup", true);
 
 /**
  * Stops after each line, or says it again and again. Not kept for the next
@@ -155,7 +142,7 @@ export function TranscriptOptions({ text, marks, furigana, popup, veil, pauses, 
   /** Left out where a word has one place to open. */
   popup?: Switch;
   /** These three are left out for a book, which nobody listens to. */
-  veil?: Switch;
+  veil?: Pick<Switch, "on" | "toggle">;
   /** Left out for a song too, which goes on in any case. */
   pauses?: Switch;
   after?: { mode: AfterLine; setMode: (mode: AfterLine) => void };

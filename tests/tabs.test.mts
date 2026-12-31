@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addressOf, isFresh, landBack, leaveAt, tabOf, tabOfAddress } from "../components/tabs.ts";
+import { isFresh } from "../components/kept.ts";
+import { addressOf, landBack, leaveAt, tabOf, tabOfAddress } from "../components/tabs.ts";
 
 const at = (address: string) => { const u = new URL(address, "http://zuke"); return [u.pathname, u.searchParams] as const; };
 

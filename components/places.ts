@@ -1,5 +1,7 @@
 "use client";
 
+import { isFresh, readKept } from "./kept";
+
 /**
  * Where each video was left, so another tab in Zuke, or closing it, never loses
  * the spot. Kept on the device: it has to be right the moment a page closes,
@@ -19,8 +21,6 @@ export type Place = {
 };
 
 const MOST = 50;
-/** Coming back later than this is a new viewing. */
-const SAME_VIEWING = 6 * 3600_000;
 
 // Two people can share a computer, and neither should continue the other's viewing.
 let account = "";
@@ -33,20 +33,12 @@ export function placesOf(user: string): void {
 const places = () => `zuke-places:${account}`;
 const open = () => `zuke-open-video:${account}`;
 
-function read<T>(key: string): T | null {
-  try {
-    return JSON.parse(localStorage.getItem(key) ?? "null") as T | null;
-  } catch {
-    return null;
-  }
-}
-
-export const placeIn = (video: string): Place | null => read<Record<string, Place>>(places())?.[video] ?? null;
-export const isSameViewing = (p: Pick<Place, "at">) => Date.now() - p.at < SAME_VIEWING;
+export const placeIn = (video: string): Place | null => readKept<Record<string, Place>>(places())?.[video] ?? null;
+export const isSameViewing = (p: Pick<Place, "at">) => isFresh(p);
 
 /** Leaves alone what another tab has moved on since. */
 export function keepPlace(video: string, place: Place): void {
-  const all = read<Record<string, Place>>(places()) ?? {};
+  const all = readKept<Record<string, Place>>(places()) ?? {};
   if ((all[video]?.at ?? 0) > place.at) return;
   const kept = Object.entries({ ...all, [video]: place }).sort((a, b) => b[1].at - a[1].at).slice(0, MOST);
   localStorage.setItem(places(), JSON.stringify(Object.fromEntries(kept)));
@@ -62,7 +54,7 @@ export const markOpen = (video: string) => localStorage.setItem(open(), JSON.str
 
 /** Counts the time to come back from when its page was left, unless it has been put away. */
 export function stillOpen(video: string): void {
-  if (read<Open>(open())?.video === video) markOpen(video);
+  if (readKept<Open>(open())?.video === video) markOpen(video);
 }
 
 export const markDeckOpen = (href: string) => localStorage.setItem(deck(), JSON.stringify({ href, at: Date.now() } satisfies OpenDeck));
@@ -71,16 +63,16 @@ export const putDeckAway = () => localStorage.removeItem(deck());
 
 /** The deck that the Cards tab returns to. */
 export function openDeck(): string | null {
-  const last = read<OpenDeck>(deck());
+  const last = readKept<OpenDeck>(deck());
   return last && isSameViewing(last) ? last.href : null;
 }
 
 /** The video or book that the Library tab returns to. Flashcards are part of it `withDecks`, and then it is whichever was open last. */
 export function openVideo(withDecks: boolean): string | null {
-  const last = read<Open>(open()), place = last && placeIn(last.video);
+  const last = readKept<Open>(open()), place = last && placeIn(last.video);
   const video = place && (isSameViewing(last) || isSameViewing(place)) ? place.href : null;
   const cards = withDecks ? openDeck() : null;
-  return cards && (!video || read<OpenDeck>(deck())!.at > last!.at) ? cards : video;
+  return cards && (!video || readKept<OpenDeck>(deck())!.at > last!.at) ? cards : video;
 }
 
 /** Going back to the list of videos puts the open one away. Its place is still kept. */

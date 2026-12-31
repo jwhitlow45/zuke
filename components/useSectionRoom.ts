@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { readKept } from "./kept";
 
 /**
  * How tall sections that are asked for by themselves were on this device, so
@@ -9,7 +10,7 @@ import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
  */
 const ROOM = "zuke-section-room";
 type Room = { width: number; of: Record<string, number> };
-const roomsHere = () => JSON.parse(localStorage.getItem(ROOM) ?? "null") as Room | null;
+const roomsHere = () => readKept<Room>(ROOM);
 const never = () => () => {};
 function roomOf(id: string) {
   const kept = roomsHere(), tall = kept?.of[id];
