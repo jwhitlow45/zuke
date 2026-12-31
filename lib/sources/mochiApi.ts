@@ -1,25 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { Busy, request, requestJson } from "../net";
+import { request, requestJson, whileBusy } from "../net";
 import type { Connection, Deck } from "./types";
 
 /** Asking Mochi, through its official API, and how its decks are named here. */
 
 const BASE = "https://app.mochi.cards/api";
 const turns = new Map<string, Promise<unknown>>();
-const WAIT_MS = 1500, TIMES = 4;
 
 /** Mochi answers one question at a time for each account, so the others here wait. Something else can still be asking, and then a moment later is fine. */
 async function inTurn<T>({ id }: Connection, ask: () => Promise<T>): Promise<T> {
-  const patiently = async (): Promise<T> => {
-    for (let time = 1; ; time++) {
-      try {
-        return await ask();
-      } catch (err) {
-        if (!(err instanceof Busy) || time === TIMES) throw err;
-        await new Promise((r) => setTimeout(r, WAIT_MS * time));
-      }
-    }
-  };
+  const patiently = () => whileBusy(ask);
   const turn = (turns.get(id) ?? Promise.resolve()).then(patiently, patiently);
   turns.set(id, turn.catch(() => {}));
   return turn;

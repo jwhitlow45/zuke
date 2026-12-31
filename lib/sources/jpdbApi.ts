@@ -1,27 +1,18 @@
-import { Busy, requestJson } from "../net";
+import { requestJson, whileBusy } from "../net";
 import type { Connection, Deck } from "./types";
 
 /** Asking jpdb, through its official API. It has no list of reviews. What it says of a word is how well it is known and when it is due. */
 
-const GAP_MS = 200, WAIT_MS = 1500, TIMES = 4;
+const GAP_MS = 200;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export async function call<T>(c: Connection, path: string, body: unknown = {}): Promise<T> {
-  for (let time = 1; ; time++) {
-    try {
-      return await requestJson<T>(`https://jpdb.io/api/v1/${path}`, {
-        allowPrivate: false,
-        method: "POST",
-        headers: { Authorization: `Bearer ${c.secret}`, "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-    } catch (err) {
-      // Refused before it did anything, so asking again is safe for changes too.
-      if (!(err instanceof Busy) || time === TIMES) throw err;
-      await wait(WAIT_MS * time);
-    }
-  }
-}
+export const call = <T>(c: Connection, path: string, body: unknown = {}) =>
+  whileBusy(() => requestJson<T>(`https://jpdb.io/api/v1/${path}`, {
+    allowPrivate: false,
+    method: "POST",
+    headers: { Authorization: `Bearer ${c.secret}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }));
 
 export async function listDecks(c: Connection): Promise<(Deck & { cards: number; builtIn: boolean })[]> {
   const { decks } = await call<{ decks: [number, string, number, boolean][] }>(c, "list-user-decks", { fields: ["id", "name", "vocabulary_count", "is_built_in"] });

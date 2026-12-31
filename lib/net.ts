@@ -126,7 +126,21 @@ export async function request(address: string, options: RequestOptions): Promise
 export class Missing extends Error {}
 
 /** Told apart too, because a moment later the same question is fine. */
-export class Busy extends Error {}
+class Busy extends Error {}
+
+const WAIT_MS = 1500, TIMES = 4;
+
+/** Asks again a few times where that is the answer. It was refused before it did anything, so that is safe for changes too. */
+export async function whileBusy<T>(ask: () => Promise<T>): Promise<T> {
+  for (let time = 1; ; time++) {
+    try {
+      return await ask();
+    } catch (err) {
+      if (!(err instanceof Busy) || time === TIMES) throw err;
+      await new Promise((r) => setTimeout(r, WAIT_MS * time));
+    }
+  }
+}
 
 export async function requestJson<T>(address: string, options: RequestOptions): Promise<T> {
   const reply = await request(address, options);
