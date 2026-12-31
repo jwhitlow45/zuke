@@ -47,7 +47,7 @@ These go in `.env`. Run `docker compose up -d` after changing one.
 | `TRUST_PROXY` | `false` | Limits sign-in attempts per visitor. Only for a proxy that sets `X-Forwarded-For`. |
 | `OIDC_…` | | [Single sign-on](single-sign-on.md) |
 | `ZUKE_VERSION` | | Stays on one version, such as `1.9.1`. Empty takes the newest. |
-| `YOUTUBE_API_KEY` | | A key from Google, used when YouTube's own pages stop answering |
+| `YOUTUBE_API_KEY` | | A [key from Google](sources.md#a-key-for-youtube), for playlists from YouTube, and for its videos when their pages stop answering |
 | `TMDB_API_KEY` | | Logs links to themoviedb.org, and looks up how long a film was that Plex has since deleted |
 | `BACKUP_FOLDER` | | A folder for [backups](#backups), in place of a Docker volume |
 | `BOOK_FOLDER` | | The same for the pictures of [books and manga](watching-and-reading.md#books-and-manga) |
