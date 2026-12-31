@@ -201,6 +201,24 @@ export async function listedText(userId: string, video: Text): Promise<string | 
   return (await isMade(key)) ? key : null;
 }
 
+/** More lines and letters than one picture holds. See lib/ocr.ts. */
+const MOST_LINES = 200, MOST_LETTERS = 20_000;
+
+/** Lines somebody sends to be told about, which are kept nowhere. */
+export function readLines(value: unknown): { text: string }[] {
+  if (!Array.isArray(value) || !value.every((line) => typeof line === "string")) throw new InvalidInput("Send the lines as a list of texts.");
+  if (value.length > MOST_LINES || value.reduce((sum, line) => sum + line.length, 0) > MOST_LETTERS) throw new InvalidInput("That is too much text at once.");
+  return value.map((text) => ({ text }));
+}
+
+/** The words of such lines. Null as long as there is no dictionary. */
+export async function wordsIn(userId: string, lines: { text: string }[]): Promise<VocabularyWord[] | null> {
+  if (!(await dictionaryReady("ja"))) return null;
+  const words = await wordsSaid(lines);
+  const known = new Set((await query<{ entry_id: number }>(`SELECT w.entry_id FROM unnest($2::int[]) w(entry_id) WHERE ${KNOWN}`, [userId, words.map((w) => w.id)])).map((w) => w.entry_id));
+  return words.map((w) => ({ ...w, known: known.has(w.id) }));
+}
+
 /** The words of one video or chapter. */
 export async function vocabulary(userId: string, text: Text): Promise<VocabularyWord[] | null> {
   const key = await listedText(userId, text);

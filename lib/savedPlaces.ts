@@ -1,8 +1,9 @@
 import { query } from "./db";
+import { dictionaryReady } from "./dictionary";
 import { Terms, wordsAt } from "./japaneseLookup";
 import { tokenize, units } from "./japaneseWords";
 import { japaneseAt, mayHold, type KnownWord, type Placed } from "./known";
-import { listedText, TEXTS, type Text } from "./vocabulary";
+import { listedText, TEXTS, wordsSaid, type Text } from "./vocabulary";
 import { knownWords } from "./words";
 
 /** Lines read before whoever else is waiting gets a turn. */
@@ -53,4 +54,11 @@ export async function savedBesides(userId: string, text: Text): Promise<Placed[]
     query<Placed>("SELECT entry_id AS id, word, spots FROM vocabulary_words WHERE media_key = $1", [key]),
   ]);
   return row ? placesBesides(words, row.lines, listed) : null;
+}
+
+/** The same for lines that are kept nowhere, such as those read in a picture. */
+export async function savedBesidesIn(userId: string, lines: { text: string }[]): Promise<Placed[] | null> {
+  if (!(await dictionaryReady("ja"))) return null;
+  const words = await knownWords(userId, "ja");
+  return words.length ? placesBesides(words, lines, await wordsSaid(lines)) : [];
 }

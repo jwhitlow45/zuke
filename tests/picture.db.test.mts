@@ -23,6 +23,12 @@ it("what is no picture a page sends is refused", { skip: !available || !built },
   for (const bytes of [Buffer.from("no picture at all, only a line of text"), Buffer.concat([row, Buffer.alloc(8 * 1024 * 1024)])]) assert.equal((await ask("POST", "picture", ada, bytes)).status, 400);
 });
 
+it("what a picture says is taken as a list of lines, up to as much as one can hold", { skip: !available }, async () => {
+  for (const lines of [undefined, "猫", [1], Array(201).fill("猫"), ["猫".repeat(20_001)]]) for (const address of ["vocabulary", "vocabulary/saved"]) assert.equal((await ask("POST", address, ada, { lines })).status, 400);
+  const full = { lines: Array(200).fill("猫".repeat(100)) };
+  assert.deepEqual([(await ask("POST", "vocabulary", ada, full)).json, (await ask("POST", "vocabulary/saved", ada, full)).json], [{ words: null }, { places: null }], "there is no dictionary here");
+});
+
 it("the text in a picture comes back with its places", { skip: !available || !built || !hasFfmpeg }, async () => {
   const { status, json } = await ask("POST", "picture", ada, row);
   assert.equal(status, 200);
