@@ -5,7 +5,7 @@ import type { Lookup, LookupResult, Name } from "@/lib/dictionary";
 import type { Ruby } from "@/lib/ruby";
 import { markerFor, markerIn, sameWord, splitWords, videoOf, writtenInKana, type KnownWord, type Marker, type Part, type Placed } from "@/lib/known";
 import { hasDictionary } from "@/lib/languages";
-import { cut, matchedRange } from "@/lib/matched";
+import { cut, firstOf, lastOf, matchedRange } from "@/lib/matched";
 import { cardMeaning } from "@/lib/senses";
 import type { VocabularyWord } from "@/lib/vocabulary";
 import { api, type ApiError } from "./api";
@@ -174,8 +174,8 @@ export function useLookup<L extends { text: string }>({ lines, language, across 
     // captions break lines mid-word, so the lines before and after count too, with a
     // line break between, since that is often where a word ends as well.
     const after = following(lines!, line, across);
-    const words = (text.slice(index) + (after && `\n${after}`)).slice(0, 60);
-    const before = ((across && line > 0 ? `${lines![line - 1]!.text}\n` : "") + text.slice(0, index)).slice(-20);
+    const words = firstOf(text.slice(index) + (after && `\n${after}`), 60);
+    const before = lastOf((across && line > 0 ? `${lines![line - 1]!.text}\n` : "") + text.slice(0, index), 20);
     return api<{ ready: boolean } & Lookup>(`lookup?language=${language}&text=${encodeURIComponent(words)}&before=${encodeURIComponent(before)}`);
   }, [lines, language, across]);
   const pick = useCallback<PickInLine>((line, index, from) => {

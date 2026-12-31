@@ -38,6 +38,10 @@ export function matchedRange(text: string, from: number, matched: string): [numb
   return [starts[at]!, ends[at + want.length - 1]!];
 }
 
+/** The first units of a text and the last ones, without half of a character that takes two of them. No address can hold such a half. */
+export const firstOf = (text: string, units: number) => text.slice(0, units).replace(/[\ud800-\udbff]$/, "");
+export const lastOf = (text: string, units: number) => text.slice(-units).replace(/^[\udc00-\udfff]/, "");
+
 /** Splits the parts of a line where `from` and `to` fall inside them, so a match can be marked exactly. */
 export function cut<T extends { text: string; index: number }>(parts: T[], from: number, to: number): T[] {
   return parts.flatMap((p) => {

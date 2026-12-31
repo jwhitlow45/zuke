@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { cut, matchedRange } from "../lib/matched";
+import { cut, firstOf, lastOf, matchedRange } from "../lib/matched";
 
 /** The text of the line the range covers, or null. */
 const covered = (text: string, word: string, matched: string) => {
@@ -47,5 +47,14 @@ describe("matched text", () => {
     const parts = [{ text: "どうし", index: 0 }, { text: "たの", index: 3 }, { text: "？", index: 5 }];
     assert.deepEqual(cut(parts, 0, 4).map((p) => [p.text, p.index]), [["どうし", 0], ["た", 3], ["の", 4], ["？", 5]]);
     assert.deepEqual(cut(parts, 0, 5), parts);
+  });
+});
+
+describe("what is asked about a tap", () => {
+  it("never has half of a character that takes two units, which no address can hold", () => {
+    const line = `${"𠮟".repeat(5)}る${"𠮟".repeat(5)}`;
+    assert.deepEqual([firstOf(line, 4), firstOf(line, 5), firstOf(line, 60)], ["𠮟𠮟", "𠮟𠮟", line]);
+    assert.deepEqual([lastOf(line, 4), lastOf(line, 5), lastOf(line, 60)], ["𠮟𠮟", "𠮟𠮟", line]);
+    for (let units = 1; units < line.length; units++) assert.doesNotThrow(() => encodeURIComponent(firstOf(line, units) + lastOf(line, units)));
   });
 });
