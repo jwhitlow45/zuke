@@ -9,7 +9,6 @@ import type { LastSong, LastWord } from "@/lib/libraryPage";
 import type { NewShelf } from "@/lib/media";
 import type { OpenPlaylist } from "@/lib/playlists";
 import { C } from "@/lib/theme";
-import { api } from "../api";
 import { ALONE } from "../DueDecks";
 import { Icon, ICON } from "../Icon";
 import { Shot, VideoTile } from "../Pictures";
@@ -17,6 +16,7 @@ import { useShares } from "../shares";
 import { Action } from "../Tools";
 import { choose, shareOf, upNext, videosOf } from "../usePlaylist";
 import { Card, Facts, Notice } from "../ui";
+import { useAsked } from "../useAsked";
 import { useSectionRoom } from "../useSectionRoom";
 import { Coming, nameOf, Tile } from "./Library";
 
@@ -28,16 +28,6 @@ function Arriving({ id, name, ready, error, children }: { id: string; name: stri
   if (error) return <Card title={name}><Notice tone="error">{error}</Notice></Card>;
   if (ready) return children && <div ref={box} style={{ minWidth: 0 }}>{children}</div>;
   return room === 0 ? null : <Coming title={name} height={room} />;
-}
-
-function useAsked<T>(path: string): { answer: T | null; error: string | null } {
-  const [answer, setAnswer] = useState<T | null>(null), [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    let gone = false;
-    api<T>(path).then((r) => { if (!gone) setAnswer(r); }, (err: Error) => { if (!gone) setError(err.message); });
-    return () => { gone = true; };
-  }, [path]);
-  return { answer, error };
 }
 
 /** For a section somebody added, which would look broken if it did not show up. */

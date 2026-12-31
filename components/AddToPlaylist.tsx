@@ -12,6 +12,7 @@ import { Count, Shot } from "./Pictures";
 import { say } from "./say";
 import { Card, Notice, RowMark } from "./ui";
 import { More, Unfold } from "./Unfold";
+import { useAsked } from "./useAsked";
 import { useInTurn } from "./useInTurn";
 
 /** Finds videos, shows, and playlists to put in a playlist, and takes them out again. */
@@ -60,13 +61,7 @@ function List({ found, ...same }: { found: Found[] } & Same) {
 
 /** What a playlist or a show holds, for somebody who wants only some of it. */
 function Inside({ item, ...same }: { item: string } & Same) {
-  const [block, setBlock] = useState<Block | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    let gone = false;
-    api<Block>(`playlists/inside?item=${encodeURIComponent(item)}`).then((b) => { if (!gone) setBlock(b); }, (err: Error) => { if (!gone) setError(err.message); });
-    return () => { gone = true; };
-  }, [item]);
+  const { answer: block, error } = useAsked<Block>(`playlists/inside?item=${encodeURIComponent(item)}`);
   return <div className="inside">{error ? <Notice tone="error">{error}</Notice> : !block ? <Soon><Filling size={40} /></Soon> : block.videos.length ? <List found={block.videos} {...same} /> : <Quiet>There are no videos here.</Quiet>}</div>;
 }
 

@@ -22,6 +22,7 @@ import { Card, Notice, PageTitle, Readings, RowMark } from "../ui";
 import { Unfold } from "../Unfold";
 import { removes } from "../WordCard";
 import { useAction } from "../useAction";
+import { useAsked } from "../useAsked";
 import { useListen } from "../useListen";
 
 function Sentence({ word }: { word: WordView }) {
@@ -49,15 +50,10 @@ const AT_FIRST = 2, VIDEOS_AT_FIRST = 3;
 
 /** Every other time the word came up in what was watched or read, each a tap away. Found when the word is opened, since it takes a look through everything. */
 function SaidElsewhere({ word: w }: { word: WordView }) {
-  const [said, setSaid] = useState<Awaited<ReturnType<typeof whereSaid>>>(null);
+  // The word is all there without it, so an error is not worth a message.
+  const { answer: said } = useAsked<NonNullable<Awaited<ReturnType<typeof whereSaid>>>>(`words/${w.id}/said`);
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
-  useEffect(() => {
-    let gone = false;
-    // The word is all there without it.
-    api<NonNullable<typeof said>>(`words/${w.id}/said`).then((r) => { if (!gone) setSaid(r); }, () => {});
-    return () => { gone = true; };
-  }, [w.id]);
   const videos = said?.videos ?? [], times = videos.reduce((sum, v) => sum + v.times, 0);
   const shown = all ? videos : videos.slice(0, VIDEOS_AT_FIRST).map((v) => ({ ...v, lines: v.lines.slice(0, AT_FIRST) }));
   const hidden = videos.flatMap((v) => v.lines).length - shown.flatMap((v) => v.lines).length;
