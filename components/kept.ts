@@ -28,12 +28,12 @@ export function useKept(key: string) {
   return [kept, keep] as const;
 }
 
-export type Switch = { on: boolean; turn: (to: boolean) => void; toggle: () => void };
+export type Switch = { on: boolean; turn: (to: boolean) => void };
 /** `first` is how it is until somebody turns it. */
 export function useKeptSwitch(key: string, first: boolean): Switch {
   const [kept, keep] = useKept(key), on = first ? kept !== "off" : kept === "on";
   const turn = useCallback((to: boolean) => keep(to ? "on" : "off"), [keep]);
-  return { on, turn, toggle: useCallback(() => turn(!on), [turn, on]) };
+  return { on, turn };
 }
 
 /** Coming back later than this is a new visit. */

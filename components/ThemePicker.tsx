@@ -8,6 +8,7 @@ import { vesselInfo } from "@/lib/vessels";
 import { Segmented } from "./Choice";
 import { HomeScreenNote } from "./HomeScreenNote";
 import { choose, sendChosen, useLook } from "./look";
+import { SwitchRow } from "./Tools";
 import { Card, Unsaved } from "./ui";
 import { Unfold } from "./Unfold";
 import { useSaver } from "./useSaver";
@@ -54,10 +55,7 @@ export function ThemePicker({ vessel, first }: { vessel: string; first: SharedLo
     <>
     <div className="settings-stack">
       <Card style={{ padding: "6px 16px" }}>
-        <label className="switch-row">
-          <span>Sync across{"\u00a0"}devices</span>
-          <input type="checkbox" role="switch" className="switch" checked={chosen.same_theme} onChange={(e) => change({ same_theme: e.target.checked })} />
-        </label>
+        <SwitchRow label={"Sync across\u00a0devices"} on={chosen.same_theme} onChange={(same_theme) => change({ same_theme })} />
         <Unfold open={!chosen.same_theme}><p style={{ fontSize: 13, color: C.muted, paddingBottom: 8 }}>Turning sync on applies this theme to all{"\u00a0"}devices.</p></Unfold>
       </Card>
       <Card title="App colors">

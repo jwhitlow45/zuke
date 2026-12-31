@@ -380,10 +380,10 @@ function resizing(change: () => void) {
  * computer does not.
  */
 export function useBigVideo() {
-  const { on: big, toggle: turn } = useKeptSwitch(BIG_KEY, false);
+  const { on: big, turn } = useKeptSwitch(BIG_KEY, false);
   /** Changed here rather than found that way, so the button's icon pops only when pressed. */
   const [pressed, setPressed] = useState(false);
-  const toggle = useCallback(() => resizing(() => { setPressed(true); turn(); }), [turn]);
+  const toggle = useCallback(() => resizing(() => { setPressed(true); turn(!big); }), [turn, big]);
   return { big, pressed, toggle };
 }
 

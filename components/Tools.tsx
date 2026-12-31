@@ -26,6 +26,13 @@ export function Actions({ tools, children }: { tools: ReactNode; children?: Reac
   return <div className="actions">{children}<span className="tools">{tools}</span></div>;
 }
 
+export const RowLabel = ({ label, note }: { label: ReactNode; note?: ReactNode }) => <span>{label}{note && <span className="switch-note">{note}</span>}</span>;
+
+/** Something that is on or off, on a line of its own. */
+export function SwitchRow({ label, note, on, disabled, onChange, style }: { label: ReactNode; note?: ReactNode; on: boolean; disabled?: boolean; onChange: (on: boolean) => void; style?: CSSProperties }) {
+  return <label className="switch-row" style={style}><RowLabel label={label} note={note} /><input type="checkbox" role="switch" className="switch" checked={on} disabled={disabled} onChange={(e) => onChange(e.target.checked)} /></label>;
+}
+
 /**
  * A choice on a line of its own: what it is about at the start, what is chosen
  * at the end. The `select` inside is see-through and covers the line, so a tap

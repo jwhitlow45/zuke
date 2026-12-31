@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import type { Desktop, DesktopState } from "@/lib/desktopBridge";
 import { C } from "@/lib/theme";
 import { ICON } from "./Icon";
-import { Action } from "./Tools";
+import { Action, SwitchRow } from "./Tools";
 import { Card, Notice } from "./ui";
 import { useAction } from "./useAction";
 
@@ -31,10 +31,10 @@ export function DesktopApp() {
         </div>
       )}
       {state.openAtLogin !== null && (
-        <label className="switch-row" style={state.update ? line : undefined}>
-          <span>Open at{"\u00a0"}login<span className="switch-note">Without its{"\u00a0"}window</span></span>
-          <input type="checkbox" role="switch" className="switch" checked={state.openAtLogin} onChange={(e) => { const on = e.target.checked; setState({ ...state, openAtLogin: on }); void run(async () => setState(await window.zukeDesktop!.openAtLogin(on))); }} />
-        </label>
+        <SwitchRow
+          label={"Open at\u00a0login"} note={"Without its\u00a0window"} on={state.openAtLogin} style={state.update ? line : undefined}
+          onChange={(on) => { setState({ ...state, openAtLogin: on }); void run(async () => setState(await window.zukeDesktop!.openAtLogin(on))); }}
+        />
       )}
       <div className="switch-row" style={state.update || state.openAtLogin !== null ? line : undefined}>
         <span style={{ minWidth: 0 }}>Data folder<span className="switch-note" style={{ overflowWrap: "anywhere" }}>{state.folder}</span></span>

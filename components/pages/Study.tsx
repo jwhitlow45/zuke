@@ -29,7 +29,7 @@ import { MoreStudy, useBegin, type Begun } from "../MoreStudy";
 import { markDeckOpen, putDeckAway } from "../places";
 import { showSaving } from "../SavedMark";
 import { say } from "../say";
-import { Action, Pick, Tool, useSecondTap } from "../Tools";
+import { Action, Pick, SwitchRow, Tool, useSecondTap } from "../Tools";
 import { LettersIcon, TextSize } from "../TranscriptOptions";
 import { Card, Notice } from "../ui";
 import { Unfold } from "../Unfold";
@@ -430,10 +430,7 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
               </Pick>
             )}
             {silence !== null && (
-              <label className="switch-row">
-                <span>Audio in silent{"\u00a0"}mode<span className="switch-note">Pauses music from other{"\u00a0"}apps</span></span>
-                <input type="checkbox" role="switch" className="switch" checked={silence} onChange={(e) => { playInSilence(e.target.checked); setSilence(e.target.checked); }} />
-              </label>
+              <SwitchRow label={"Audio in silent\u00a0mode"} note={"Pauses music from other\u00a0apps"} on={silence} onChange={(on) => { playInSilence(on); setSilence(on); }} />
             )}
           </div>
         </Unfold>

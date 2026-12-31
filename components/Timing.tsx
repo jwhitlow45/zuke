@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { C } from "@/lib/theme";
 import type { Transcript } from "@/lib/transcripts";
 import { api, beacon } from "./api";
-import { Stepper } from "./Tools";
+import { Stepper, SwitchRow } from "./Tools";
 
 /** Moving lines in time that did not come with what plays, such as subtitles from another file, or lyrics. */
 
@@ -56,10 +56,7 @@ export function Timing({ shift, onShift, matching, onMatch, hint }: {
       <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
         <Stepper label="Timing" less="Show the lines half a second earlier" more="Show the lines half a second later" onLess={() => onShift(shift - STEP)} onMore={() => onShift(shift + STEP)}>{signed(shift)}</Stepper>
         {/* Beside the stepper when there is room. On a narrow phone it takes a row of its own, laid out like a setting. */}
-        <label className="switch-row" style={{ flex: "1 1 170px", gap: 10, fontSize: 15 }}>
-          Sync by tapping
-          <input type="checkbox" role="switch" className="switch" checked={matching} onChange={(e) => onMatch(e.target.checked)} />
-        </label>
+        <SwitchRow label="Sync by tapping" on={matching} onChange={onMatch} style={{ flex: "1 1 170px", gap: 10, fontSize: 15 }} />
       </div>
       {matching && <p style={{ fontSize: 14, color: C.muted, marginTop: 6 }}>{hint}</p>}
     </section>

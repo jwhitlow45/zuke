@@ -21,7 +21,7 @@ import { LanguageSelect } from "../LanguageSelect";
 import { Filling } from "../Lively";
 import { SaveFile } from "../SaveFile";
 import { say } from "../say";
-import { Action, Actions, RemoveTool, Tool } from "../Tools";
+import { Action, Actions, RemoveTool, SwitchRow, Tool } from "../Tools";
 import { Card, Chevron, Field, Notice } from "../ui";
 import { Unfold } from "../Unfold";
 import { useAction } from "../useAction";
@@ -165,10 +165,7 @@ function ConnectionForm({ entry, existing, languages, members, me, youtubeKey, o
         </fieldset>
       )}
       {found && entry.takesSubtitles && (
-        <label className="switch-row">
-          <span>Add subtitles to{"\u00a0"}{entry.label}<span className="switch-note">Those found or added in Zuke show there{"\u00a0"}too. Files on disk stay as they{"\u00a0"}are.</span></span>
-          <input type="checkbox" role="switch" className="switch" checked={subtitles} onChange={(e) => setSubtitles(e.target.checked)} />
-        </label>
+        <SwitchRow label={`Add subtitles to\u00a0${entry.label}`} note={"Those found or added in Zuke show there\u00a0too. Files on disk stay as they\u00a0are."} on={subtitles} onChange={setSubtitles} />
       )}
       {found?.decks && found.decks.length > 0 && (
         <fieldset style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 10 }}>

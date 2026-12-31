@@ -19,7 +19,7 @@ import { evenSignedOut, fetchAnew, reloadZuke } from "../reload";
 import { say } from "../say";
 import { TimezoneSelect, zoneLabel } from "../TimezoneSelect";
 import { Segmented } from "../Choice";
-import { Action, Actions, CopyButton, Pick, RemoveTool } from "../Tools";
+import { Action, Actions, CopyButton, Pick, RemoveTool, SwitchRow } from "../Tools";
 import { Card, Empty, Facts, Field, Notice, RowMark, Unsaved } from "../ui";
 import { Quiet } from "../Lively";
 import { clearStage } from "../Stage";
@@ -119,10 +119,7 @@ export function Counting({ choices, show, english }: { choices: Choice[]; show: 
     save({ counting: [choice] });
   };
   const toggle = (c: Choice, label: ReactNode) => (
-    <label className="switch-row">
-      <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{label}</span>
-      <input type="checkbox" role="switch" className="switch" checked={c.counts} onChange={(e) => change({ ...c, counts: e.target.checked })} />
-    </label>
+    <SwitchRow label={label} on={c.counts} onChange={(counts) => change({ ...c, counts })} style={{ overflowWrap: "anywhere" }} />
   );
   if (list.length === 0) return <Card><Quiet>Nothing logged yet. Sources show up here once they log{"\u00a0"}something.</Quiet></Card>;
   return (
@@ -143,16 +140,10 @@ export function Counting({ choices, show, english }: { choices: Choice[]; show: 
         </ul>
       </Card>
       <Card style={{ padding: "6px 16px" }}>
-        <label className="switch-row">
-          <span>Videos with English{"\u00a0"}subtitles</span>
-          <input type="checkbox" role="switch" className="switch" checked={englishCounts} onChange={(e) => { setEnglishCounts(e.target.checked); save({ count_english_subtitles: e.target.checked }); }} />
-        </label>
+        <SwitchRow label={"Videos with English\u00a0subtitles"} on={englishCounts} onChange={(on) => { setEnglishCounts(on); save({ count_english_subtitles: on }); }} />
         {/* Says nothing while everything counts. */}
         <Unfold open={!englishCounts || list.some((c) => !c.counts)}>
-          <label className="switch-row" style={{ borderTop: `1px solid ${C.line}` }}>
-            <span>Show uncounted time on{"\u00a0"}Today<span className="switch-note">In muted colors, never in{"\u00a0"}totals</span></span>
-            <input type="checkbox" role="switch" className="switch" checked={shown} onChange={(e) => { setShown(e.target.checked); save({ show_uncounted: e.target.checked }); }} />
-          </label>
+          <SwitchRow label={"Show uncounted time on\u00a0Today"} note={"In muted colors, never in\u00a0totals"} on={shown} onChange={(on) => { setShown(on); save({ show_uncounted: on }); }} style={{ borderTop: `1px solid ${C.line}` }} />
         </Unfold>
       </Card>
     </div>
@@ -203,10 +194,7 @@ export function Today({ user }: { user: User }) {
         <Named name="Today opens with"><Segmented fill label="Range Today opens with" value={range} onChange={(r) => { setRange(r); change({ today_range: r }); }} options={RANGES.map((r) => ({ value: r, label: RANGE_LABELS[r] }))} /></Named>
       </Card>
       <Card style={{ padding: "6px 16px" }}>
-        <label className="switch-row">
-          <span>Monthly recap<span className="switch-note">On Today when a month is over, and any{"\u00a0"}time in{"\u00a0"}Months</span></span>
-          <input type="checkbox" role="switch" className="switch" checked={recaps} onChange={(e) => { setRecaps(e.target.checked); change({ recaps: e.target.checked }); }} />
-        </label>
+        <SwitchRow label="Monthly recap" note={"On Today when a month is over, and any\u00a0time in\u00a0Months"} on={recaps} onChange={(on) => { setRecaps(on); change({ recaps: on }); }} />
       </Card>
     </div>
     <Unsaved>{error}</Unsaved>
@@ -466,10 +454,7 @@ export function Rules({ rules, subtitles, languages, asks }: { rules: Rule[]; su
     <>
     <div className="columns">
       <Card style={{ padding: "6px 16px" }}>
-        <label className="switch-row">
-          <span>Ask about unknown{"\u00a0"}subtitles<span className="switch-note">Questions show up in{"\u00a0"}Review</span></span>
-          <input type="checkbox" role="switch" className="switch" checked={asking} onChange={(e) => { setAsking(e.target.checked); save({ ask_subtitles: e.target.checked }); }} />
-        </label>
+        <SwitchRow label={"Ask about unknown\u00a0subtitles"} note={"Questions show up in\u00a0Review"} on={asking} onChange={(on) => { setAsking(on); save({ ask_subtitles: on }); }} />
       </Card>
       {rules.length + subtitles.length === 0 && <Card><Empty>None yet. Answers from Review show up{"\u00a0"}here.</Empty></Card>}
       {rules.length > 0 && (

@@ -9,6 +9,7 @@ import { Segmented } from "./Choice";
 import { useKept, useKeptSwitch, type Switch } from "./kept";
 import type { Controls } from "./Reader";
 import { useTicking, type Ticking } from "./ticking";
+import { SwitchRow } from "./Tools";
 import type { Marking } from "./WordCard";
 
 /** How a transcript is read and listened to, or a book is read. What the video itself needs, such as other subtitles, goes under it. */
@@ -68,7 +69,7 @@ export function useVeil(lines: Line[] | null | undefined) {
   useEffect(() => setLifted(NONE), [count]);
   return {
     on,
-    toggle: () => { turn(!on); setLifted(NONE); },
+    turn: (to: boolean) => { turn(to); setLifted(NONE); },
     lift: useCallback((line: number) => setLifted((all) => new Set(all).add(line)), []),
     covers: useCallback((line: number) => on && !lifted.has(line), [on, lifted]),
   };
@@ -142,7 +143,7 @@ export function TranscriptOptions({ text, marks, furigana, popup, veil, pauses, 
   /** Left out where a word has one place to open. */
   popup?: Switch;
   /** These three are left out for a book, which nobody listens to. */
-  veil?: Pick<Switch, "on" | "toggle">;
+  veil?: Switch;
   /** Left out for a song too, which goes on in any case. */
   pauses?: Switch;
   after?: { mode: AfterLine; setMode: (mode: AfterLine) => void };
@@ -168,9 +169,9 @@ export function TranscriptOptions({ text, marks, furigana, popup, veil, pauses, 
           <Segmented label="Furigana" value={furigana.mode} onChange={furigana.choose} options={furigana.options} />
         </div>
       )}
-      {popup && <label className="switch-row">Open words in a{"\u00a0"}pop-up<input type="checkbox" role="switch" className="switch" checked={popup.on} onChange={popup.toggle} /></label>}
-      {veil && <label className="switch-row">Blur lines until{"\u00a0"}tapped<input type="checkbox" role="switch" className="switch" checked={veil.on} onChange={veil.toggle} /></label>}
-      {pauses && <label className="switch-row">Pause while a word is{"\u00a0"}open<input type="checkbox" role="switch" className="switch" checked={pauses.on} onChange={pauses.toggle} /></label>}
+      {popup && <SwitchRow label={"Open words in a\u00a0pop-up"} on={popup.on} onChange={popup.turn} />}
+      {veil && <SwitchRow label={"Blur lines until\u00a0tapped"} on={veil.on} onChange={veil.turn} />}
+      {pauses && <SwitchRow label={"Pause while a word is\u00a0open"} on={pauses.on} onChange={pauses.turn} />}
       {after && <div className="switch-row" style={{ flexWrap: "wrap", rowGap: 4, paddingBottom: 6 }}>
         After each{"\u00a0"}line
         <Segmented label="After each line" value={after.mode} onChange={after.setMode} options={[{ value: "continue", label: "Continue" }, { value: "pause", label: "Pause" }, { value: "repeat", label: "Repeat" }]} />
