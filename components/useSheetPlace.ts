@@ -30,8 +30,8 @@ export function useSheetPlace(frame: RefObject<HTMLElement | null>, view: "below
         : view === "below" ? ["under", all.bottom - video.bottom - UNDER]
         : ["column", all.height];
       el.dataset.place = where;
-      el.style.setProperty("--room", `${tall}px`);
-      el.style.setProperty("--room-wide", `${Math.min(WIDE, edge)}px`);
+      el.style.setProperty("--sheet-tall", `${tall}px`);
+      el.style.setProperty("--sheet-wide", `${Math.min(WIDE, edge)}px`);
     };
     place();
     const resized = new ResizeObserver(place);
@@ -42,8 +42,8 @@ export function useSheetPlace(frame: RefObject<HTMLElement | null>, view: "below
       resized.disconnect();
       window.removeEventListener("resize", place);
       delete el.dataset.place;
-      el.style.removeProperty("--room");
-      el.style.removeProperty("--room-wide");
+      el.style.removeProperty("--sheet-tall");
+      el.style.removeProperty("--sheet-wide");
     };
   }, [frame, view, over]);
 }
