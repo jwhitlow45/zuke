@@ -155,7 +155,7 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
   const [reading, setReading] = useState(false);
   const ahead = useRef<Ahead | null>(null);
   /** What it is on the way to, while the server still has to say what that is. With its sound, where only that goes there. */
-  const going = useRef<{ item: string; sound?: Promise<NextSound | null> } | null>(null);
+  const going = useRef<{ to: ListVideo; sound?: Promise<NextSound | null> } | null>(null);
   const router = useRouter();
 
   const show = (v: Known, how: How) => {
@@ -170,7 +170,7 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
     setNow(v);
   };
   const go = (to: ListVideo, how: How, failed: Record<string, number> = {}) => {
-    const mine = (going.current = { item: to.item });
+    const mine = (going.current = { to });
     dropStream(ahead.current);
     ahead.current = null;
     const found = known.current.get(to.item);
@@ -219,20 +219,27 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
     const to = way === "next" ? next : previous, prepared = way === "next" ? nextSound() : null;
     if (prepared || !to) return Promise.resolve(prepared);
     // Pressed again before there was anything to hear.
-    if (going.current?.sound && going.current.item === to.item) return going.current.sound;
-    const mine: NonNullable<typeof going.current> = (going.current = { item: to.item });
+    if (going.current?.sound && going.current.to.item === to.item) return going.current.sound;
+    const mine: NonNullable<typeof going.current> = (going.current = { to });
     return (mine.sound = (async () => {
       const v = await about(to.item).catch(() => null), sound = v && (await soundAhead(v, background).catch(() => null));
-      // Another one can have been asked for meanwhile, and somebody can be back.
-      const last = going.current === mine, hidden = document.visibilityState === "hidden";
+      // Another one can have been asked for meanwhile.
+      const last = going.current === mine;
       if (last) going.current = null;
       // A video of YouTube can be gone to without knowing anything about it.
-      if (last && hidden && (v || isYouTube(to.item))) return withSound(to, sound);
+      if (last && (v || isYouTube(to.item))) return withSound(to, sound);
       dropStream({ item: to.item, sound });
-      if (last && !hidden) go(to, "onward");
       return null;
     })());
   };
+  /** Somebody can be back before there was anything to hear. The page goes there then, and its sound alone is not wanted anymore. */
+  const back = useRef(() => {});
+  back.current = () => { if (document.visibilityState === "visible" && going.current?.sound) go(going.current.to, "onward"); };
+  useEffect(() => {
+    const change = () => back.current();
+    document.addEventListener("visibilitychange", change);
+    return () => document.removeEventListener("visibilitychange", change);
+  }, []);
   useEffect(() => () => { going.current = null; dropStream(ahead.current); leaveRooted(); }, []);
 
   const href = addressOf(now.item, list)!, title = "video" in now ? now.video.title : now.viewing.item.title;
