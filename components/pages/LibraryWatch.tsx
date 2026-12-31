@@ -184,6 +184,10 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
   }, []);
 
   const [recover] = useState(() => recovery());
+  const open = useWhere() !== "away", isOpen = useRef(open);
+  isOpen.current = open;
+  /** Put off until somebody is back at the player. */
+  const putOff = useRef<(() => void) | null>(null);
   useEffect(() => {
     const el = video.current;
     const handed = sound.element() && stream.current === "" ? around.current?.handed.current : null;
@@ -215,7 +219,8 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
         if (stream.current !== session) return;
         const next = recover.heard(err.status);
         if (next.long) carryOn.current = false;
-        if (next.again) later = setTimeout(again, 4000);
+        // A paused video on a page that was left would have the server start a stream for nobody.
+        if (next.again) later = setTimeout(() => { if (isOpen.current || controls.wanted()) again(); else putOff.current = again; }, 4000);
         if (next.blamed) setProblem(next.blamed === "browser" ? "This browser could not play the video." : err.message);
       });
     };
@@ -286,6 +291,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       loaded.current = false;
       clearInterval(watch);
       clearTimeout(later);
+      putOff.current = null;
       window.removeEventListener("online", online);
       el.removeEventListener("loadedmetadata", ready);
       el.removeEventListener("error", broke);
@@ -294,15 +300,15 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       el.load();
       stop();
     };
-  }, [connection, item.id, track.id, restarts, place, setPlaying, sound, recover]);
+  }, [connection, item.id, track.id, restarts, place, setPlaying, sound, recover, controls]);
 
-  // Nobody kept the stream alive for this long, so what is left of it would stop after a few seconds.
-  const open = useWhere() !== "away";
   useNowPlaying(open, { title: item.title, artist: item.series ?? "", picture: `/api/media/${connection}/image/video/${item.id}?large` }, { play: controls.play, pause: controls.pause, to: controls.go, time: controls.time });
   const hiddenAt = useRef(0);
   useEffect(() => {
-    if (!open) hiddenAt.current = Date.now();
-    else if (hiddenAt.current && Date.now() - hiddenAt.current > KEEP_HIDDEN) { carryOn.current ||= !video.current.paused; setRestarts((n) => n + 1); }
+    if (!open) { hiddenAt.current = Date.now(); return; }
+    putOff.current?.();
+    // Nobody kept the stream alive for this long, so what is left of it would stop after a few seconds.
+    if (hiddenAt.current && Date.now() - hiddenAt.current > KEEP_HIDDEN) { carryOn.current ||= !video.current.paused; setRestarts((n) => n + 1); }
   }, [open]);
 
   const [elsewhere, setElsewhere] = useState(false);
