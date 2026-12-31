@@ -382,7 +382,8 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (choosing) return;
-      const on = e.target as HTMLElement;
+      // Inside the card as well, which is closed off from the page.
+      const on = e.composedPath()[0] as HTMLElement;
       if (e.altKey || e.repeat || on.matches("input, select, textarea")) return;
       const undoes = e.key.toLowerCase() === "z";
       if ((e.metaKey || e.ctrlKey) && !undoes) return;
@@ -393,7 +394,7 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
       else if (e.key === "@" && turn?.suspends) { if (!card) return; setDrawer("card"); tapRest(); }
       else if (e.key === " " || e.key === "Enter") {
         // A button that is focused does what it says.
-        if (on.closest("button, a, [role=button]") || !card) return;
+        if (on.closest("button, a, summary, audio, video, [role=button]") || !card) return;
         if (side === "front") show();
         else if (usual) void answer(usual);
         else return;

@@ -176,6 +176,8 @@ export function CardFace({ card, side, accent: said, readings, bared, size, file
     const inside = path.slice(0, path.indexOf(host.current!));
     const pressed = inside.find((t) => t.matches("a, button, summary, audio, video")), fold = pressed?.parentElement;
     if (pressed?.localName === "summary" && fold instanceof HTMLDetailsElement && !calm()) { e.preventDefault(); turnFold(fold); }
+    // A mouse leaves the focus on it in some browsers, and the space bar would press it again instead of going on with the cards.
+    if (pressed && e.detail > 0) pressed.blur();
     if (pressed) return;
     const seen = (what: string) => [...host.current!.shadowRoot!.querySelectorAll<HTMLElement>(what)].filter((el) => !isFolded(el));
     if (!bared && seen("[data-covered]").some((el) => isNear(el, e.nativeEvent))) return onBare();
