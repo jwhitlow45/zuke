@@ -7,7 +7,7 @@ import { decideLanguage, pickRule } from "./decide";
 import { countViewing, InvalidInput, judge, languageContext, readSubtitlesOn, type Counted, type Report } from "./entries";
 import { mediaItem, textKey } from "./items";
 import { trackLanguage } from "./languages";
-import { explainError, openStream, requestBytes } from "./net";
+import { Away, explainError, isAway, openStream, requestBytes, saysAway } from "./net";
 import { SOURCES, typesWith } from "./sources";
 import { MEDIA_SERVERS } from "./sources/catalog";
 import { join, str, type Begun, type Collection, type Connection, type Library, type LibraryItem, type LibraryVideo, type Newest, type Playback, type SubtitleFile } from "./sources/types";
@@ -220,12 +220,13 @@ const isPlaylist = (path: string) => /\.m3u8(\?|$)/.test(path);
 async function playlist({ connection, library }: Opened, path: string): Promise<Response> {
   const base = str(connection.config, "url");
   const reply = await requestBytes(join(base, path), { allowPrivate: connection.allow_private, headers: { ...library.headers(connection), Accept: PLAYLIST }, timeoutMs: 60_000 });
-  if (reply.status !== 200) throw new InvalidInput(`The media server could not play that. It answered with status ${reply.status}.`);
+  if (reply.status !== 200) throw new (saysAway(reply.status) ? Away : InvalidInput)(`The media server could not play that. It answered with status ${reply.status}.`);
   return new Response(rewritePlaylist(reply.bytes.toString("utf8"), reply.url, base, `/api/media/${connection.id}/hls`), { headers: { "Content-Type": PLAYLIST, "Cache-Control": "no-store" } });
 }
 
 const SESSION = /^[a-z0-9-]{8,64}$/i;
 
+/** Throws `Away` for a server that is gone for now, so that a player knows to ask again. */
 export async function startStream(user: User, id: string, itemId: string, search: URLSearchParams): Promise<Response> {
   const opened = await openLibrary(user.id, id);
   const session = search.get("stream") ?? "";
@@ -237,7 +238,7 @@ export async function startStream(user: User, id: string, itemId: string, search
     started.set(`${id}:${session}`, text);
     return new Response(text, { headers: reply.headers });
   } catch (err) {
-    throw err instanceof InvalidInput ? err : new InvalidInput(explainError(err));
+    throw err instanceof InvalidInput ? err : new (isAway(err) ? Away : InvalidInput)(explainError(err));
   }
 }
 

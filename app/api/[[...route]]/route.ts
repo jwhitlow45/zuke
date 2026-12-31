@@ -28,7 +28,7 @@ import { queueVideos } from "@/lib/importQueue";
 import { mediaItem } from "@/lib/items";
 import { hasDictionary, languageName, normalizeLanguage } from "@/lib/languages";
 import { easiest, lastWatched } from "@/lib/libraryPage";
-import { explainError } from "@/lib/net";
+import { Away, explainError } from "@/lib/net";
 import { lookupLink } from "@/lib/links";
 import { isOwnAddress } from "@/lib/ownAddress";
 import { applySubtitles, browse, joinStream, mediaTranscript, newest, picture, resetSubtitles, shiftSubtitles, startStream, streamPart, subtitleChoices, viewing } from "@/lib/media";
@@ -137,6 +137,7 @@ async function handle(work: () => Promise<Response>): Promise<Response> {
     if (err instanceof InvalidInput) return fail(err.message);
     if (err instanceof auth.TooManyAttempts) return fail(err.message, 429);
     if (err instanceof DatabaseUnavailable) return fail("The database is not reachable.", 503);
+    if (err instanceof Away) return fail(err.message, 502);
     console.error(err);
     return fail("Something went wrong on the server.", 500);
   }

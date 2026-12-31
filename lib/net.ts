@@ -128,6 +128,11 @@ export class Missing extends Error {}
 /** Told apart too, because a moment later the same question is fine. */
 class Busy extends Error {}
 
+/** Told apart as well, because a server that starts again is back in a minute. */
+export class Away extends Error {}
+/** What stands in front of a server says these while it is gone, and so does Plex as it starts. */
+export const saysAway = (status: number) => status >= 502 && status <= 504;
+
 const WAIT_MS = 1500, TIMES = 4;
 
 /** Asks again a few times where that is the answer. It was refused before it did anything, so that is safe for changes too. */
@@ -147,7 +152,7 @@ export async function requestJson<T>(address: string, options: RequestOptions): 
   if (reply.status === 401 || reply.status === 403) throw new Error("The server refused the token or key.");
   if (reply.status === 404) throw new Missing("The server does not have that.");
   if (reply.status === 429) throw new Busy("The server says too many requests. It will be tried again later.");
-  if (reply.status < 200 || reply.status >= 300) throw new Error(`The server answered with status ${reply.status}.`);
+  if (reply.status < 200 || reply.status >= 300) throw new (saysAway(reply.status) ? Away : Error)(`The server answered with status ${reply.status}.`);
   try {
     return JSON.parse(reply.text) as T;
   } catch {
@@ -155,15 +160,24 @@ export async function requestJson<T>(address: string, options: RequestOptions): 
   }
 }
 
-/** Node's network errors in words a person can act on. */
-export function explainError(err: unknown): string {
-  const e = err as { message?: string; code?: string; name?: string; errors?: { code?: string }[] };
-  const code = e?.code ?? e?.errors?.[0]?.code;
+type NetworkError = { message?: string; code?: string; name?: string; errors?: { code?: string }[] } | undefined;
+const codeOf = (e: NetworkError) => e?.code ?? e?.errors?.[0]?.code;
+
+/** Node's errors for a server that did not answer, in words a person can act on. */
+function noAnswer(e: NetworkError): string | null {
+  const code = codeOf(e);
   if (code === "ECONNREFUSED") return "Nothing is listening at that address.";
   if (code === "ECONNRESET" || code === "EPIPE") return "The server dropped the connection.";
   if (code === "ENOTFOUND" || code === "EAI_AGAIN") return "That host name could not be found.";
   if (code === "EHOSTUNREACH" || code === "ENETUNREACH") return "That address could not be reached.";
   if (code === "ETIMEDOUT" || e?.name === "TimeoutError" || e?.name === "AbortError") return "The server took too long to answer.";
+  return null;
+}
+export const isAway = (err: unknown) => err instanceof Away || noAnswer(err as NetworkError) !== null;
+
+export function explainError(err: unknown): string {
+  const e = err as NetworkError, code = codeOf(e), none = noAnswer(e);
+  if (none) return none;
   if (code?.startsWith("ERR_TLS") || code?.includes("CERT")) return "The server's HTTPS certificate was not accepted.";
   return e?.message || "Something went wrong.";
 }

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { ankiConnect, available, finish, person, plainDecks, serve, standInFor } from "./helpers.mts";
+import { ask } from "./ask.mts";
 
 const { query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -48,6 +49,8 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
   type Beside = { id: number; streamType: number; codec?: string; key?: string; languageCode?: string; title?: string; selected?: boolean };
   const beside = item.Media[0]!.Part[0]!.Stream as Beside[], files: Record<string, string | Buffer> = {};
   let refuses = false;
+  /** What the server says instead of starting a stream, such as 503 while it starts itself. */
+  let instead = 0;
 
   before(async () => {
     await ready();
@@ -84,6 +87,7 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
       if (path?.endsWith("/00002.ts")) { res.write(Buffer.alloc(60 * 1024 * 1024, 1)); res.write(Buffer.alloc(50 * 1024 * 1024, 2)); return res.end("end"); }
       if (path === "/accounts") return send({ Account: [{ id: 1, name: "owner" }] });
       if (path === "/video/:/transcode/universal/decision") return send({ generalDecisionCode: 1000 });
+      if (path === "/video/:/transcode/universal/start.m3u8" && instead) { res.statusCode = instead; return res.end(); }
       if (path === "/video/:/transcode/universal/start.m3u8") return res.end("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nsession/a/base/index.m3u8\n");
       if (path?.endsWith("/base/index.m3u8")) return res.end("#EXTM3U\n#EXTINF:4,\n00000.ts\n");
       res.statusCode = path === "/library/sections" ? 200 : 404;
@@ -480,6 +484,28 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
     };
     assert.deepEqual(await started("1"), ["0", "0", "6000"]);
     assert.deepEqual(await started("0"), ["1", "1", null]);
+  });
+
+  it("tells a player whether its server is gone for now, or says no", async () => {
+    const session = await auth.startVerifiedSession(user.id, "");
+    const start = async () => { const { status, json } = await ask("GET", `media/${plexId}/play/7?stream=comes-back-soon`, session); return [status, json?.error ?? null]; };
+    const said = (status: number) => `The media server could not play that. It answered with status ${status}.`;
+    try {
+      for (instead of [502, 503, 504]) assert.deepEqual(await start(), [502, said(instead)]);
+      for (instead of [404, 500]) assert.deepEqual(await start(), [400, said(instead)]);
+    } finally {
+      instead = 0;
+    }
+    assert.equal((await start())[0], 200);
+    // Nobody listens there anymore, as while a server starts again.
+    const [{ config }] = (await query<{ config: { url: string } }>("SELECT config FROM connections WHERE id = $1", [plexId])) as [{ config: { url: string } }];
+    const move = (url: string) => query("UPDATE connections SET config = config || jsonb_build_object('url', $2::text) WHERE id = $1", [plexId, url]);
+    await move("http://127.0.0.1:9");
+    try {
+      assert.deepEqual(await start(), [502, "Nothing is listening at that address."]);
+    } finally {
+      await move(config.url);
+    }
   });
 
   it("lets a second player join a stream at a given second, without starting it again", async () => {

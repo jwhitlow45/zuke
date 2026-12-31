@@ -211,7 +211,8 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       api(path).catch((err: ApiError) => {
         if (stream.current !== session) return;
         const playable = err.status === 200;
-        const lost = err.status === undefined;
+        // Zuke is not reached, or it or the media server starts again. Whichever it is, it can be back at any moment.
+        const lost = err.status === undefined || err.status >= 502;
         // It may have come back just now, so one that answers gets another chance before the browser is blamed.
         if (lost || (playable && failures.current.length < 5)) later = setTimeout(again, 4000);
         if (!playable || failures.current.length >= 5) setProblem(playable ? "This browser could not play the video." : err.message);
