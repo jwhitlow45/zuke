@@ -1,10 +1,11 @@
 "use client";
 
 import { Segmented } from "./Choice";
+import { Icon } from "./Icon";
 import type { Switch } from "./kept";
 import { PlayerPopup } from "./PlayerMenu";
 import { SPEEDS } from "./playerKeys";
-import { glyph, speedName } from "./playerParts";
+import { speedName } from "./playerParts";
 import { QualityChoices, type ChosenQuality } from "./Quality";
 import { SwitchRow, Tool } from "./Tools";
 
@@ -12,7 +13,7 @@ const GEAR = "M12 8.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4zM19.4 15a1.7 1.7 0
 const AIRPLAY = "M6 17H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-2M12 15l5 6H7z";
 const PIP = "M21 11V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M14 14h7v6h-7z";
 
-export const AirPlayButton = ({ onClick }: { onClick: () => void }) => <Tool name="AirPlay" onClick={onClick}>{glyph(AIRPLAY)}</Tool>;
+export const AirPlayButton = ({ onClick }: { onClick: () => void }) => <Tool name="AirPlay" onClick={onClick}><Icon d={AIRPLAY} size={22} /></Tool>;
 
 /** Whether the next video follows by itself, small enough for a corner of the picture. */
 export const AutoplaySwitch = ({ on, turn }: Switch) => (
@@ -40,12 +41,12 @@ export function PlaybackMenu({ rate, quality, autoplay, shown, onSpeed, onAirPla
           <QualityChoices quality={quality} />
           {autoplay && <SwitchRow label="Autoplay" on={autoplay.on} onChange={autoplay.turn} />}
           {([["AirPlay", AIRPLAY, onAirPlay], ["Picture in picture", PIP, onPictureInPicture]] as const).map(([name, drawn, open]) => open && (
-            <button key={name} type="button" className="switch-row row-button" onClick={() => { open(); close(); }}>{name}{glyph(drawn)}</button>
+            <button key={name} type="button" className="switch-row row-button" onClick={() => { open(); close(); }}>{name}<Icon d={drawn} size={22} /></button>
           ))}
         </div>
       )}
     >
-      {rate === 1 ? glyph(GEAR) : speedName(rate)}
+      {rate === 1 ? <Icon d={GEAR} size={22} /> : speedName(rate)}
     </PlayerPopup>
   );
 }

@@ -4,12 +4,13 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { clock } from "@/lib/format";
 import type { Chapter } from "@/lib/chapters";
 import { ChaptersMenu } from "./Chapters";
+import { Icon } from "./Icon";
 import type { Switch } from "./kept";
 import type { VideoControls } from "./Reader";
 import { AirPlayButton, AutoplaySwitch, PlaybackMenu } from "./Playback";
 import { SubtitlesMenu } from "./PlayerMenu";
 import { nextSpeed, setSpeed, usePlayerKeys } from "./playerKeys";
-import { glyph, PlayButton, playGlyph, SeekBar, SkipButton, useSeeking } from "./playerParts";
+import { PlayButton, playGlyph, SeekBar, SkipButton, useSeeking } from "./playerParts";
 import type { ChosenQuality } from "./Quality";
 import { BigVideoButton, FullScreenButton, HIDE_AFTER, onMouseMoved, useScreen } from "./Screen";
 import { useShown } from "./Stage";
@@ -182,7 +183,7 @@ export function PlayerControls({ video, controls, playing, position, length, cha
           {chapters.length > 0 && <ChaptersMenu chapters={chapters} position={position} dragged={dragged} shown={visible} onOpen={onMenu} onChoose={seek} />}
           <span style={{ flex: 1 }} />
           {mouse && settings}
-          {mouse && <Tool name={muted ? "Sound on" : "Mute"} keys="M" onClick={() => { if (video.current) video.current.muted = !muted; }}>{glyph(muted ? SILENT : SOUND)}</Tool>}
+          {mouse && <Tool name={muted ? "Sound on" : "Mute"} keys="M" onClick={() => { if (video.current) video.current.muted = !muted; }}><Icon d={muted ? SILENT : SOUND} size={22} /></Tool>}
           <BigVideoButton />
           <FullScreenButton />
         </div>

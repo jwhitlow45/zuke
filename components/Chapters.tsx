@@ -5,7 +5,6 @@ import { chapterAt, type Chapter } from "@/lib/chapters";
 import { clock } from "@/lib/format";
 import { Icon, ICON } from "./Icon";
 import { PlayerPopup } from "./PlayerMenu";
-import { glyph } from "./playerParts";
 import { rove } from "./rove";
 import { useTicking, type Ticking } from "./ticking";
 
@@ -43,7 +42,7 @@ export function ChaptersMenu({ chapters, position, dragged, shown, onChoose, onO
       name="Chapters" says={`Chapter: ${title}`} role="dialog" className="player-chapter" shown={shown} onOpen={onOpen}
       popup={(close) => <ChapterRows chapters={chapters} now={plays} onChoose={(start) => { onChoose(start); close(); }} />}
     >
-      <span className="one-line">{title}</span>{glyph(ONWARD)}
+      <span className="one-line">{title}</span><Icon d={ONWARD} size={22} />
     </PlayerPopup>
   );
 }

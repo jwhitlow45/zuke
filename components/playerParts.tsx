@@ -10,7 +10,7 @@ import { useTicking, type Ticking } from "./ticking";
 
 /** What a player has over the picture, in place of it while somebody only listens, or both. */
 
-export const glyph = (d: string, fill = false) => (
+const glyph = (d: string, fill = false) => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill={fill ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
 );
 const PLAY = "M8 5.5v13l10.5-6.5z";
