@@ -16,7 +16,7 @@ import { createDeck, listDecks, removeDeck, renameDeck, wordDeckChoices } from "
 import { proofOf } from "@/lib/crypto";
 import { isDesktop } from "@/lib/desktop";
 import { dictionaryReady, lookupAt } from "@/lib/dictionary";
-import { deleteEntry, fillSubtitles, insertEntry, InvalidInput, languageContext, parseEntry, withoutExported, withoutHeard, withoutSeen, type NewEntry } from "@/lib/entries";
+import { correctEntry, deleteEntry, fillSubtitles, insertEntry, InvalidInput, languageContext, parseEntry, withoutExported, withoutHeard, withoutSeen, type NewEntry } from "@/lib/entries";
 import { EXTENSION_TOKEN, firefoxId, packExtension, type Recipient } from "@/lib/extension";
 import { duration } from "@/lib/format";
 import { deleteGoal, goalsFor, saveGoal } from "@/lib/goals";
@@ -35,7 +35,7 @@ import { menuCounts } from "@/lib/menu";
 import { placeOf, type Origin } from "@/lib/places";
 import { aboutVideo, recordWatching } from "@/lib/player";
 import { isAnkiAction } from "@/lib/sources/ankiServer";
-import { changeRule, changeSubtitleRule, resolve } from "@/lib/review";
+import { changeRule, changeSubtitleRule, forgetRule, forgetSubtitleRule, resolve } from "@/lib/review";
 import { clearSessionCookie, clientInfo, currentUser, lookNow, rememberVessel, safeReturn, sessionToken, setSessionCookie, setSsoCookie, takeSsoCookie } from "@/lib/session";
 import { finishSso, linkIdentity, readFlow, signInWithIdentity, SsoFailed, ssoConfig, startSso, unlinkIdentity } from "@/lib/sso";
 import { changeSettings } from "@/lib/settings";
@@ -797,17 +797,7 @@ export async function PATCH(req: NextRequest, context: Context) {
     if (area === "subtitle-rules") return (await changeSubtitleRule(user.id, id, body.choice)) ? ok() : notFound();
     if (area === "entries") {
       const kept = body.keep_seconds === true;
-      const e = parseEntry(body, user.languages.map((l) => l.language), kept);
-      const rows = await query(
-        // Remembers what its source had reported, so the next report adds to the corrected time and does not replace it.
-        // Time nobody touched stays as it is now, since something still playing has grown past what the form was opened with.
-        // Unknown subtitles that somebody dismissed in Review stay dismissed.
-        `UPDATE entries SET status = 'logged', reported = COALESCE(reported, seconds), title = $3, series = $4, category = $5, language = $6, seconds = CASE WHEN $13 THEN seconds ELSE $7 END, occurred_at = $8, subtitle_language = $9, asks_subtitles = $14 AND (asks_subtitles OR subtitle_language IS NOT NULL OR category <> 'watching'), url = $10, notes = $11, site = $12,
-           language_reason = CASE WHEN language IS DISTINCT FROM $6 AND language_reason IS NOT NULL THEN 'Set by hand.' ELSE language_reason END
-         WHERE id::text = $1 AND user_id = $2 RETURNING id`,
-        [id, user.id, e.title, e.series, e.category, e.language, Math.round(e.seconds), e.occurred_at, e.subtitle_language, e.url, e.notes, e.site, kept, e.asks_subtitles],
-      );
-      return rows.length ? ok() : notFound();
+      return (await correctEntry(user.id, id, parseEntry(body, user.languages.map((l) => l.language), kept), kept)) ? ok() : notFound();
     }
     return notFound();
   });
@@ -823,15 +813,15 @@ export async function DELETE(req: NextRequest, context: Context) {
         await deleteConnection(user, id);
         return ok();
       case "rules":
-        return (await query("DELETE FROM language_rules WHERE id::text = $1 AND user_id = $2 RETURNING id", [id, user.id])).length ? ok() : notFound();
+        return (await forgetRule(user.id, id)) ? ok() : notFound();
       case "subtitle-rules":
-        return (await query("DELETE FROM subtitle_rules WHERE id::text = $1 AND user_id = $2 RETURNING id", [id, user.id])).length ? ok() : notFound();
+        return (await forgetSubtitleRule(user.id, id)) ? ok() : notFound();
       case "words":
         if (!(await removeWord(user.id, id ?? ""))) return notFound();
         after(() => sendWordsNow(user.id));
         return ok();
       case "tokens":
-        return (await query("DELETE FROM api_tokens WHERE id::text = $1 AND user_id = $2 RETURNING id", [id, user.id])).length ? ok() : notFound();
+        return (await auth.removeApiToken(user.id, id)) ? ok() : notFound();
       case "books":
         return (await deleteBook(user.id, id)) ? ok() : notFound();
       case "saved":

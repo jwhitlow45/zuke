@@ -163,9 +163,17 @@ export async function changeRule(userId: string, id: string, choice: unknown, ta
   });
 }
 
+export async function forgetRule(userId: string, id: string): Promise<boolean> {
+  return (await query("DELETE FROM language_rules WHERE id::text = $1 AND user_id = $2 RETURNING id", [id, userId])).length > 0;
+}
+
 /** Changes which subtitles a remembered answer assumes. Only for what plays next, since what is logged can have been set one by one. */
 export async function changeSubtitleRule(userId: string, id: string, choice: unknown): Promise<boolean> {
   const language = choice === "none" ? "none" : normalizeLanguage(String(choice ?? ""));
   if (!language) throw new InvalidInput("Choose which subtitles were on.");
   return (await query("UPDATE subtitle_rules SET language = $3 WHERE id::text = $1 AND user_id = $2 RETURNING id", [id, userId, language])).length > 0;
+}
+
+export async function forgetSubtitleRule(userId: string, id: string): Promise<boolean> {
+  return (await query("DELETE FROM subtitle_rules WHERE id::text = $1 AND user_id = $2 RETURNING id", [id, userId])).length > 0;
 }

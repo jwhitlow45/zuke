@@ -355,6 +355,9 @@ export async function addApiToken(userId: string, name: string): Promise<{ id: s
   return { id: row!.id, token };
 }
 export const createApiToken = async (userId: string, name: string): Promise<string> => (await addApiToken(userId, name)).token;
+export async function removeApiToken(userId: string, id: string): Promise<boolean> {
+  return (await query("DELETE FROM api_tokens WHERE id::text = $1 AND user_id = $2 RETURNING id", [id, userId])).length > 0;
+}
 
 /** API tokens reach only the logging endpoints, never account settings. With `name`, only a token of that name will do. */
 export async function userForApiToken(token: string, name: string | null = null): Promise<User | null> {
