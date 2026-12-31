@@ -77,13 +77,18 @@ function NameForm({ nested, start = "", action, languages = [], around, onSave, 
 
 type Change = (path: string, body: object, method?: string) => Promise<void>;
 
+/** A switch that goes where it was put at once, and not only after Anki answered. */
+function useTurned(is: boolean, send: (on: boolean) => Promise<void>) {
+  const { busy, error, run } = useAction();
+  const [turned, setTurned] = useState<boolean | null>(null);
+  const turn = async (to: boolean) => { setTurned(to); await run(() => send(to)); setTurned(null); };
+  return { on: turned ?? is, waits: turned !== null, turn, busy, error, run };
+}
+
 /** Recordings of people saying the words, on the cards that are in the deck already. Off, the ones on them stay until they are taken off. */
 function Voices({ deck, voices, japanese, onChange }: { deck: DeckView; voices: VoiceView; /** Whether its words can be Japanese, which have a second source. */ japanese: boolean; onChange: (action: "voices" | "remove-voices", body: object) => Promise<void> }) {
-  const { error, run } = useAction();
-  // The switch goes where it was put at once, and not only after Anki answered.
-  const [turned, setTurned] = useState<boolean | null>(null);
-  const on = turned ?? voices.on, all = voices.on && !voices.looking ? voices.cards : deck.cards;
-  const turn = async (to: boolean) => { setTurned(to); await run(() => onChange("voices", { on: to })); setTurned(null); };
+  const { on, waits, turn, error, run } = useTurned(voices.on, (to) => onChange("voices", { on: to }));
+  const all = voices.on && !voices.looking ? voices.cards : deck.cards;
   return (
     <>
       <label className="panel-line" style={{ paddingBlock: 8 }}>
@@ -91,7 +96,7 @@ function Voices({ deck, voices, japanese, onChange }: { deck: DeckView; voices: 
         <span style={{ flex: "0 1 auto" }}>Voice recordings<span className="switch-note">{japanese ? <>From the University of{"\u00a0"}Tokyo{"\u00a0"}(OJAD) and Wikimedia{"\u00a0"}Commons.</> : <>From Wikimedia{"\u00a0"}Commons.</>}</span></span>
         <span className="picked" style={{ flex: "0 1000 auto", minWidth: "min-content", gap: 10, marginRight: 0 }}>
           {on && all !== null && <span role="status" style={{ textAlign: "end", lineHeight: 1.2 }}>{together(`${voices.on ? voices.done.toLocaleString("en") : 0} of`)} {together(plural(all, "card"))}</span>}
-          <input type="checkbox" role="switch" className="switch" checked={on} disabled={turned !== null} onChange={(e) => void turn(e.target.checked)} />
+          <input type="checkbox" role="switch" className="switch" checked={on} disabled={waits} onChange={(e) => void turn(e.target.checked)} />
         </span>
       </label>
       {!on && !voices.on && voices.ours > 0 && (
@@ -106,15 +111,13 @@ function Voices({ deck, voices, japanese, onChange }: { deck: DeckView; voices: 
 }
 
 /** Whether cards made from now on get the sentence as it was said in the video. */
-function VideoAudio({ on: set, onChange }: { on: boolean; onChange: (on: boolean) => Promise<void> }) {
-  const { error, run } = useAction();
-  const [turned, setTurned] = useState<boolean | null>(null);
-  const turn = async (to: boolean) => { setTurned(to); await run(() => onChange(to)); setTurned(null); };
+function VideoAudio({ on: is, onChange }: { on: boolean; onChange: (on: boolean) => Promise<void> }) {
+  const { on, waits, turn, error } = useTurned(is, onChange);
   return (
     <div style={{ marginBlock: 0 }}>
       <label className="panel-line" style={{ paddingBlock: 8 }}>
         <span style={{ flex: "0 1 auto" }}>Audio from videos<span className="switch-note">Only for words saved from a{"\u00a0"}video. Other cards stay as they{"\u00a0"}are.</span></span>
-        <input type="checkbox" role="switch" className="switch" checked={turned ?? set} disabled={turned !== null} onChange={(e) => void turn(e.target.checked)} />
+        <input type="checkbox" role="switch" className="switch" checked={on} disabled={waits} onChange={(e) => void turn(e.target.checked)} />
       </label>
       {error && <Notice tone="error">{error}</Notice>}
     </div>
@@ -142,17 +145,15 @@ function When<T extends string>({ label, choice: { own, around }, labels, onChan
 
 /** Which cards show how their word is said. A deck with cards of both kinds has more than on and off. */
 function Accents({ deck, accents: { kind, cards }, onChange }: { deck: DeckView; accents: NonNullable<DeckView["accents"]>; onChange: (cards: AccentCards) => Promise<void> }) {
-  const { busy, error, run } = useAction();
-  const [turned, setTurned] = useState<boolean | null>(null);
-  const own = isZukes(deck.name), on = own ? "zuke" : "all", off = own ? "none" : "zuke";
-  const turn = async (to: boolean) => { setTurned(to); await run(() => onChange(to ? on : off)); setTurned(null); };
+  const own = isZukes(deck.name), some = own ? "zuke" : "all", none = own ? "none" : "zuke";
+  const { on, waits, turn, busy, error, run } = useTurned(cards === "all" || cards === some, (to) => onChange(to ? some : none));
   return (
     <div style={{ marginBlock: 0 }}>
       {!own && (deck.saved || deck.words > 0) ? (
         <Pick label={ACCENT_LABELS[kind]} value={ACCENT_CARD_LABELS[cards]}>
           <select disabled={busy} value={cards} onChange={(e) => { const to = e.target.value as AccentCards; void run(() => onChange(to)); }}>{ACCENT_CARDS.map((p) => <option key={p} value={p}>{ACCENT_CARD_LABELS[p]}</option>)}</select>
         </Pick>
-      ) : <label className="panel-line"><span style={{ flex: "0 1 auto" }}>{ACCENT_LABELS[kind]}</span><input type="checkbox" role="switch" className="switch" checked={turned ?? (cards === "all" || cards === on)} disabled={turned !== null} onChange={(e) => void turn(e.target.checked)} /></label>}
+      ) : <label className="panel-line"><span style={{ flex: "0 1 auto" }}>{ACCENT_LABELS[kind]}</span><input type="checkbox" role="switch" className="switch" checked={on} disabled={waits} onChange={(e) => void turn(e.target.checked)} /></label>}
       {error && <Notice tone="error">{error}</Notice>}
     </div>
   );
