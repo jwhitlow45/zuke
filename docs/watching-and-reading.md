@@ -4,6 +4,7 @@ Videos, songs, and books open on the Library page, with words you can tap.
 
 - [The Library page](#the-library-page)
 - [Transcripts](#transcripts)
+- [Video quality](#video-quality)
 - [Keys](#keys)
 - [Playlists and saved videos](#playlists-and-saved-videos)
 - [Lyrics](#lyrics)
@@ -58,6 +59,16 @@ Each device remembers its own layout. In a transcript, a word opens at its line,
 For Japanese, the ring shows how many of the words said you know, in percent. Tap it for the ones you do not, the most frequent first, and mark or save them there. Zuke knows a word from Anki or Mochi once its card has 3 days between reviews, from WaniKani at Guru, from jpdb once it is known there, and from you when you tick it. Furigana can be left off the words you know.
 
 Saved words opens from the number of words at the top of the Library page and of Flashcards. Tap a word there to find every other time it was said in what you watched, each a tap away from playing. For that, Zuke gets the transcripts of videos you watched elsewhere too, one YouTube video every few minutes so that YouTube does not turn it away. Pictures on the Library page show how much of a video you know.
+
+## Video quality
+
+Videos from Plex, Jellyfin, and Emby play in the quality of their file, called Source. The HD button on the picture offers 1080p, 720p, 480p, and 360p, where the file is larger and takes more data than that, and says how much each takes in an hour. Your server converts the video for it, and it goes on at the same second. Emby sends 480p a little smaller, as 405p.
+
+The choice is for that video, and still there when you come back to it. **Use for all videos** makes it the usual quality on that device, and so does **Settings > Video quality**. A file that takes less data than the usual quality plays as it is.
+
+On a phone, and in Safari on a computer, your server converts Source too, at the size of the file, because only converted videos can be cut exactly where the player asks.
+
+The quality of a YouTube video is in the menu of YouTube's own player.
 
 ## Keys
 
@@ -118,6 +129,8 @@ A book can be up to 1 GB. The text is in the database, and the pictures are in a
 ## Sound on a locked phone
 
 Videos from Plex, Jellyfin, and Emby go on as sound when an iPhone or Android phone is locked or shows another app, with the usual buttons on the lock screen. The picture comes back when you do. The time counts as usual.
+
+A pause on the lock screen holds for ten minutes. After that the phone puts Zuke to sleep, and the video goes on once Zuke is open again. In a playlist, an iPhone shows the buttons for the video before and after it in place of the ones that jump 15 seconds.
 
 Experimental: `EXPERIMENTAL_YOUTUBE_BACKGROUND=true` in `.env` does the same for YouTube. Phones stop YouTube's own player, so Zuke then plays the sound itself. The server finds it with yt-dlp and passes it on, without an account or storing it. That takes about ten seconds from when you open a video. If you leave Zuke sooner, the sound starts as soon as it is found. YouTube's terms do not allow this, and it can start to refuse at any time.
 
