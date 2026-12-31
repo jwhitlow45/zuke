@@ -2,13 +2,14 @@
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { CATEGORIES, CATEGORY_LABELS, dayTotal } from "@/lib/categories";
-import { dayLabel, duration, hourName, kindTimes, plural, together } from "@/lib/format";
+import { dayLabel, duration, kindTimes, plural, together } from "@/lib/format";
 import { languageName } from "@/lib/languages";
 import { milestoneName } from "@/lib/milestones";
 import { daysOf, isYear, periodName, shortName } from "@/lib/periods";
 import type { Filled, Recap } from "@/lib/recap";
 import { C, CATEGORY_COLOR } from "@/lib/theme";
 import { addDays } from "@/lib/time";
+import { hourName } from "@/lib/timeOfDay";
 import { vesselInfo } from "@/lib/vessels";
 import { Badge } from "../Badge";
 import { calm } from "../calm";

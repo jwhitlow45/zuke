@@ -47,8 +47,8 @@ export function wallClock(date: Date, timezone: string): string {
   return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
 }
 
-/** "7:30 PM" in the person's own zone. Worked out on the server, so the page and the browser never disagree. */
-export const timeOfDay = (date: Date, timezone: string): string => date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: timezone });
+/** "7:30 pm" in the person's own zone. Worked out on the server, so the page and the browser never disagree. */
+export const timeOfDay = (date: Date, timezone: string): string => date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: timezone }).toLowerCase();
 
 /** The instant for what a date and time box holds. */
 export const fromWallClock = (value: string, timezone: string): Date => {

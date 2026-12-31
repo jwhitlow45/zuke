@@ -46,7 +46,7 @@ export type HistoryEntry = {
   from: string;
   url: string | null;
   occurred_at: string;
-  /** The time of day it started, such as "7:30 PM". */
+  /** The time of day it started, such as "7:30 pm". */
   at: string;
   seconds: number;
   estimated: boolean;

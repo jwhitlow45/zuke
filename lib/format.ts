@@ -44,9 +44,6 @@ export function dayLabel(day: string, options: Intl.DateTimeFormatOptions = { mo
   return together(format.format(new Date(`${day}T00:00:00Z`)));
 }
 
-/** "9 PM" */
-export const hourName = (hour: number) => together(`${hour % 12 || 12} ${hour < 12 ? "AM" : "PM"}`);
-
 export const clock = (seconds: number) => {
   const s = Math.max(0, Math.floor(seconds));
   const h = Math.floor(s / 3600);
