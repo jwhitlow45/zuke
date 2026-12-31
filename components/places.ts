@@ -40,6 +40,22 @@ export function pickedQuality(video: string, now = Date.now()): string | undefin
 }
 export const isSameViewing = (p: Pick<Place, "at">) => isFresh(p);
 
+export type Opening = {
+  id: string;
+  /** Asked for by the link, in seconds. Null means wherever it was left. */
+  startAt: number | null;
+  /** From the beginning, wherever it was left. */
+  fromStart?: boolean;
+  /** Where another app left it. */
+  elsewhere?: { position: number; at: number } | null;
+};
+/** The second a video opens at. The more recent of the two places it was left at wins, with a minute of slack, because the server hears about the same viewing a little later and a little less exactly. */
+export function opensAt({ id, startAt, fromStart, elsewhere }: Opening): number {
+  if (startAt !== null || fromStart) return startAt ?? 0;
+  const left = placeIn(id);
+  return left && !(elsewhere && elsewhere.at > left.at + 60_000) ? left.position : (elsewhere?.position ?? 0);
+}
+
 /** Leaves alone what another tab has moved on since. */
 export function keepPlace(video: string, place: Place): void {
   const all = readKept<Record<string, Place>>(places()) ?? {};

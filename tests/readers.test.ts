@@ -156,8 +156,9 @@ describe("YouTube", () => {
     assert.equal(pageForLink("https://example.com/a?b=c"), "/log?url=https%3A%2F%2Fexample.com%2Fa%3Fb%3Dc");
     assert.equal(pageForLink("nothing"), "/watch");
     assert.equal(pageForLink("youtu.be/jNQXAC9IVRw?t=90"), "/watch?v=jNQXAC9IVRw&t=90");
+    assert.equal(pageForLink("https://youtu.be/jNQXAC9IVRw?t=0"), "/watch?v=jNQXAC9IVRw&t=0");
     assert.equal(pageForLink("notyoutube.com/x"), "/watch");
-    for (const [value, seconds] of [["90", 90], ["90s", 90], ["1h2m3s", 3723], ["", 0], [null, 0], ["soon", 0]] as const) assert.equal(startSeconds(value), seconds);
+    for (const [value, seconds] of [["90", 90], ["90s", 90], ["1h2m3s", 3723], ["0", 0], ["0s", 0], ["", null], [null, null], ["soon", null]] as const) assert.equal(startSeconds(value), seconds);
   });
   it("opens playlists, and videos as part of theirs, but not what only one person can see", () => {
     const list = "PLBCF2DAC6FFB574DE";

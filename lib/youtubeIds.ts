@@ -26,10 +26,10 @@ export function youtubeIds(address: string): { video: string | null; playlist: s
   };
 }
 
-/** Reads "90", "90s", and "1h2m3s", the ways YouTube writes a start time. Zero when there is none. */
-export function startSeconds(value: string | null | undefined): number {
-  const [, h, m, s] = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/.exec(value ?? "") ?? [];
-  return Number(h ?? 0) * 3600 + Number(m ?? 0) * 60 + Number(s ?? 0);
+/** Reads "90", "90s", and "1h2m3s", the ways YouTube writes a start time. Null when there is none, since "0" asks for the beginning of a video that was left further on. */
+export function startSeconds(value: string | null | undefined): number | null {
+  const [any, h, m, s] = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/.exec(value ?? "") ?? [];
+  return !any ? null : Number(h ?? 0) * 3600 + Number(m ?? 0) * 60 + Number(s ?? 0);
 }
 
 const OPENS: Record<string, string> = { ")": "(", "]": "[", "}": "{", "）": "（", "」": "「", "』": "『", "】": "【", "〉": "〈", "》": "《" };
@@ -59,5 +59,5 @@ export function pageForLink(shared: string): string {
   if (!video) return list ? `/watch?list=${list}` : `/log?url=${encodeURIComponent(link)}`;
   const params = new URL(link).searchParams;
   const start = startSeconds(params.get("t") ?? params.get("start"));
-  return `/watch?v=${video}${list ? `&list=${list}` : ""}${start ? `&t=${start}` : ""}`;
+  return `/watch?v=${video}${list ? `&list=${list}` : ""}${start === null ? "" : `&t=${start}`}`;
 }

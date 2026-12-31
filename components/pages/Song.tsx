@@ -34,7 +34,7 @@ type Lyrics = { song: string; language: string; transcript: Transcript | null; p
  * A song that plays in Spotify, with its words. `opened` is the one the page was
  * opened for. While it follows along, it goes on with the next one.
  */
-export function SongReader({ song: opened, follows, language: first, startAt }: { song: Song; follows: boolean; language: string; startAt: number }) {
+export function SongReader({ song: opened, follows, language: first, startAt }: { song: Song; follows: boolean; language: string; startAt: number | null }) {
   const open = useWhere() === "page";
   const [song, setSong] = useState(opened);
   const [following, setFollowing] = useState(follows);
@@ -49,7 +49,7 @@ export function SongReader({ song: opened, follows, language: first, startAt }: 
   useEffect(() => { if (next && following && !reading) setSong(next); }, [next, following, reading]);
   const href = link(song, following);
   // For a reload, and for coming back from another page.
-  useEffect(() => { if (open && !startAt && location.pathname === "/watch" && location.search !== href.slice("/watch".length)) history.replaceState(null, "", href); }, [open, href, startAt]);
+  useEffect(() => { if (open && startAt === null && location.pathname === "/watch" && location.search !== href.slice("/watch".length)) history.replaceState(null, "", href); }, [open, href, startAt]);
 
   const [found, setFound] = useState<Lyrics | null>(null);
   const [tries, setTries] = useState(0);

@@ -67,7 +67,7 @@ export function audioOf(connection: string, { item, audio, chosen }: Viewing): n
   return kept >= 0 ? kept : chosen;
 }
 
-export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }: { connection: string; viewing: Viewing; kept: boolean; startAt: number; inPlaylist?: InPlaylist }) {
+export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }: { connection: string; viewing: Viewing; kept: boolean; startAt: number | null; inPlaylist?: InPlaylist }) {
   const { item, audio, chapters } = viewing;
   const id = `${connection}:${item.id}`, name = mediaItem(connection, item.id);
   const href = inPlaylist?.href ?? addressOf(name)!;

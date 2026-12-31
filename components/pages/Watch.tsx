@@ -104,7 +104,7 @@ function useDetails(video: Playable): Playable {
 }
 
 /** In a playlist, the player stays and `video` changes. */
-export function Watch({ video: opened, startAt, background, inPlaylist }: { video: Playable; startAt: number; background: boolean; inPlaylist?: InPlaylist }) {
+export function Watch({ video: opened, startAt, background, inPlaylist }: { video: Playable; startAt: number | null; background: boolean; inPlaylist?: InPlaylist }) {
   const video = useDetails(opened);
   const { id: videoId, title, channel, language, music, tracked } = video;
   const item = youtubeItem(videoId), href = inPlaylist?.href ?? addressOf(item)!, next = inPlaylist?.next;

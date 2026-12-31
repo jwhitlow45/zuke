@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Counted } from "@/lib/entries";
 import { api, beacon, type ApiError } from "./api";
-import { isSameViewing, keepPlace, markOpen, placeIn, stillOpen } from "./places";
+import { isSameViewing, keepPlace, markOpen, opensAt, placeIn, stillOpen, type Opening } from "./places";
 import type { Controls } from "./Reader";
 import { holdPlayer, showInCorner, useTurn, useWhere } from "./Stage";
 import { ticking } from "./ticking";
@@ -23,13 +23,6 @@ export const newSession = () => Array.from(crypto.getRandomValues(new Uint8Array
 /** What the log is told about the subtitles of a video. Nothing while the transcript is on its way, and nothing when it could not be fetched: the video may well have one, so Review asks. */
 export const subtitlesOn = (transcript: { language: string } | null | undefined, problem: string | null) => (transcript ? transcript.language : transcript === null && !problem ? "none" : undefined);
 
-type Elsewhere = { position: number; at: number };
-/** Where a video was left. The more recent of the two places wins, with a minute of slack, because the server hears about the same viewing a little later and a little less exactly. */
-function leftAt(id: string, elsewhere?: Elsewhere | null): number {
-  const left = placeIn(id);
-  return left && !(elsewhere && elsewhere.at > left.at + 60_000) ? left.position : (elsewhere?.position ?? 0);
-}
-
 const NOTHING = {
   session: "", started: 0, position: 0, played: 0, at: 0,
   /** The total the server has. */
@@ -38,16 +31,9 @@ const NOTHING = {
   sent: 0,
 };
 
-type Options = {
-  id: string;
+type Options = Opening & {
   /** Where the Library tab returns to. */
   href: string;
-  /** Asked for by the link, in seconds. Zero means wherever it was left. */
-  startAt: number;
-  /** From the beginning, wherever it was left. */
-  fromStart?: boolean;
-  /** Where another app left it. */
-  elsewhere?: Elsewhere | null;
   tracked: boolean;
   /** Which audio plays. Time with another one is another viewing. */
   audio?: string;
@@ -91,9 +77,9 @@ export function useViewing(options: Options) {
 
   useEffect(() => {
     const left = placeIn(id);
-    const { startAt, fromStart, elsewhere, audio } = latest.current;
+    const { fromStart, audio } = latest.current;
     const again = left && isSameViewing(left) && left.audio === audio;
-    const at = startAt || (fromStart ? 0 : leftAt(id, elsewhere));
+    const at = opensAt(latest.current);
     counts.current = !fromStart;
     viewing.current = { session: again ? left.session : newSession(), started: again ? left.started : Date.now(), position: at, played: again ? left.played : 0, at: Date.now(), saved: 0, sent: at };
     position.set(at);
@@ -248,10 +234,10 @@ export function useViewing(options: Options) {
   // A link to a moment of the video, which may be open already.
   const asked = useRef(startAt);
   useEffect(() => {
-    if (shown && startAt && startAt !== asked.current) latest.current.controls.seek(startAt);
+    if (shown && startAt !== null && startAt !== asked.current) latest.current.controls.seek(startAt);
     asked.current = startAt;
     // Used once. Left in the address, reloading would jump back to it, and the same link would do nothing the second time.
-    if (shown && startAt) router.replace(latest.current.href, { scroll: false });
+    if (shown && startAt !== null) router.replace(latest.current.href, { scroll: false });
   }, [startAt, shown, router]);
 
   /** Read when the player loads, not while drawing. */

@@ -98,7 +98,7 @@ const wordsOf = (v: Known) => ("video" in v ? `video=${v.video.id}&language=${v.
  * same player before. So YouTube's stays for the next video of its own, also
  * while one from somewhere else has its turn.
  */
-export function Playing({ opened, list, startAt, background }: { opened: Known; list: string; startAt: number; background: boolean }) {
+export function Playing({ opened, list, startAt, background }: { opened: Known; list: string; startAt: number | null; background: boolean }) {
   const onPage = useWhere() === "page", listening = useListening().on;
   const [now, setNow] = useState<Known>(opened);
   /** The one it went on to. */
@@ -280,7 +280,7 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
     steps: <Steps place={number ? { number, of: each.length } : undefined} previous={previous && { title: previous.title, go: onPrevious }} next={next && { title: next.title, go: onNext }} />,
     onOver: (item) => { setOver(autoplay.on ? item : null); return item !== null && follows !== undefined; }, onEnding: prepare, onReading: setReading,
   };
-  const from = now.item === opened.item ? startAt : 0;
+  const from = now.item === opened.item ? startAt : null;
   return (
     <>
       {youtube.current && <Turn on={"video" in now}><Watch video={youtube.current} startAt={from} background={background} inPlaylist={inPlaylist} /></Turn>}
