@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { isBefore } from "./above";
 import { calm } from "./calm";
+import { FAR_ENOUGH, FAST_ENOUGH, leaves, trail } from "./flick";
 import { onPhone } from "./Screen";
 
 /**
@@ -19,9 +20,6 @@ import { onPhone } from "./Screen";
 /** Goes by the device and never by the size of the page, which is that of a tablet for a moment while a phone turns. */
 export const isDrawer = () => onPhone() && matchMedia("(pointer: coarse)").matches;
 
-/** Let go this far down, or this fast, in pixels and pixels per millisecond, and it leaves. As with the menus at the bottom. */
-const FAR_ENOUGH = 80, FAST_ENOUGH = 0.35;
-const LAST_MOMENT = 100;
 /** No finger pulls this far between two frames. Then it was the layout that lost the place. */
 const TOO_FAR = 400;
 /** Older browsers do not say when scrolling ends. Without news for this long, it has. */
@@ -46,7 +44,7 @@ export function useDrawer(stage: RefObject<HTMLElement | null>, id: string | und
     let pulling = false, leaving = false, touching = false;
     let slide: Animation | undefined;
     let settled: ReturnType<typeof setTimeout> | undefined;
-    let path: { at: number; pulled: number }[] = [];
+    const path = trail();
     const rest = () => { el.scrollTop = above.offsetHeight; };
     const pulledBy = () => above.offsetHeight - el.scrollTop;
     const show = (pulled: number) => { el.toggleAttribute("data-pulled", pulled > 0); uncover(Math.min(1, pulled / innerHeight)); };
@@ -70,9 +68,9 @@ export function useDrawer(stage: RefObject<HTMLElement | null>, id: string | und
       const pulled = pulledBy(), at = performance.now();
       clearTimeout(settled);
       if (!pulling && pulled > TOO_FAR) return rest();
-      if (pulled < 1) { pulling = false; path = []; return show(0); }
+      if (pulled < 1) { pulling = false; path.clear(); return show(0); }
       if (!pulling) { pulling = true; prepare.current(); }
-      path = [...path.filter((p) => at - p.at < LAST_MOMENT), { at, pulled }];
+      path.add(pulled, at);
       show(pulled);
       if (pulled >= innerHeight) return gone();
       if (!("onscrollend" in window)) settled = setTimeout(ended, SETTLED);
@@ -81,9 +79,8 @@ export function useDrawer(stage: RefObject<HTMLElement | null>, id: string | und
     const end = (e: TouchEvent) => {
       touching = e.touches.length > 0;
       if (touching || !pulling || leaving) return;
-      const at = performance.now(), recent = path.filter((p) => at - p.at < LAST_MOMENT);
-      const speed = recent.length > 1 ? (recent.at(-1)!.pulled - recent[0]!.pulled) / Math.max(1, at - recent[0]!.at) : 0;
-      if (pulledBy() > FAR_ENOUGH || (pulledBy() > 24 && speed > FAST_ENOUGH)) leave(speed);
+      const speed = path.speed(performance.now());
+      if (leaves(pulledBy(), pulledBy(), speed)) leave(speed);
     };
     rest();
     el.addEventListener("scroll", scrolled);

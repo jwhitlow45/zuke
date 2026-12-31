@@ -2,15 +2,11 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { calm } from "./calm";
+import { FAR_ENOUGH, FAST_ENOUGH, leaves, trail } from "./flick";
 import { byKeys, focusMatters, focusOn, lost, pressedOrFocused } from "./focus";
 import { useShown } from "./Stage";
 import { ICON } from "./Icon";
 import { Tool } from "./Tools";
-
-const FAR_ENOUGH = 80;
-/** Pixels per millisecond over the last moment before letting go. One touch event alone is too jumpy to judge by. */
-const FAST_ENOUGH = 0.35;
-const LAST_MOMENT = 100;
 
 /** Growing by less than this shows nothing worth a pull. */
 const WORTH_IT = 24;
@@ -143,19 +139,20 @@ export function BottomSheet({ label, about, modal, grows, onSlide, onClose, chil
     const el = sheet.current!, box = body.current!;
     let from: { y: number; x: number; head: boolean; scrolled: number } | null = null;
     let pull: { tall: boolean; more: number; at: number } | null = null;
-    let path: { y: number; at: number }[] = [];
+    const path = trail();
     const start = (e: TouchEvent) => {
       settling.current?.finish();
       const t = e.touches[0]!, head = !box.contains(e.target as Node);
       from = { y: t.clientY, x: t.clientX, head, scrolled: head ? 0 : Math.max(0, box.scrollTop) };
       pull = null;
-      path = [{ y: t.clientY, at: e.timeStamp }];
+      path.clear();
+      path.add(t.clientY, e.timeStamp);
     };
     const move = (e: TouchEvent) => {
       if (!from || getComputedStyle(el).position !== "fixed") return;
       const { clientX: x, clientY: y } = e.touches[0]!;
       const dy = y - from.y;
-      path = [...path.filter((p) => e.timeStamp - p.at < LAST_MOMENT), { y, at: e.timeStamp }];
+      path.add(y, e.timeStamp);
       if (!pull) {
         // Scrolling up through the content first, or sideways, is not a pull.
         if (dy === 0 || Math.abs(x - from.x) > Math.abs(dy)) return;
@@ -176,12 +173,8 @@ export function BottomSheet({ label, about, modal, grows, onSlide, onClose, chil
     };
     const end = (e: TouchEvent) => {
       if (from && pull) {
-        const { tall, more, at } = pull;
-        // Measured up to the release, so holding still first does not count as a flick.
-        const recent = path.filter((p) => e.timeStamp - p.at < LAST_MOMENT);
-        const speed = recent.length > 1 ? (recent.at(-1)!.y - recent[0]!.y) / Math.max(1, e.timeStamp - recent[0]!.at) : 0;
-        const down = at + (tall ? more : 0);
-        if (at > FAR_ENOUGH || (down > 24 && speed > FAST_ENOUGH)) leave();
+        const { tall, more, at } = pull, speed = path.speed(e.timeStamp);
+        if (leaves(at, at + (tall ? more : 0), speed)) leave();
         else settle(at < 0 && (speed < -FAST_ENOUGH || at < -(tall ? more / 2 : Math.min(FAR_ENOUGH, more / 2))), more);
       }
       from = null;
