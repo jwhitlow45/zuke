@@ -27,7 +27,7 @@ describe("how words are said on flashcards", { skip: !available && "no Postgres 
     await ready();
     me.id = await person("Me");
     other.id = await person("Other", { invite: await auth.createInvite(me.id, null) });
-    await query("INSERT INTO dictionary_versions (language, version, loaded_at) VALUES ('ja', '1', now())");
+    await query("INSERT INTO dictionary_versions (language, version) VALUES ('ja', '1')");
     for (const [entry, kanji, kana, pos, gloss, pitch] of WORDS) {
       await query("INSERT INTO dictionary_entries (id, common, data) VALUES ($1, true, $2)", [entry, JSON.stringify({ kanji, kana, pitch, senses: [{ pos: [pos], notes: [], glosses: [gloss] }] })]);
       for (const term of [...kanji, ...kana]) await query("INSERT INTO dictionary_terms (term, entry_id) VALUES ($1, $2)", [term, entry]);
@@ -136,7 +136,7 @@ describe("how words are said on flashcards", { skip: !available && "no Postgres 
       ["ru", "слово", "сло́во", "сло́во"], ["ru", "замок", null, "за́мок"], ["ru", "замок", null, "замо́к"], ["it", "telefono", null, "tele\u0331fono"],
       ["zh", "學生", "xuésheng", null], ["vi", "cảm ơn", null, null], ["vi", "nước", "渃", null], ["vi", "nước", "著", null], ["th", "ดี", "dii", null], ["th", "น้ำ", "náam", null],
     ];
-    for (const language of ["ru", "it", "zh", "vi", "th"]) await query("INSERT INTO dictionary_versions (language, version, loaded_at) VALUES ($1, '1', now()) ON CONFLICT DO NOTHING", [language]);
+    for (const language of ["ru", "it", "zh", "vi", "th"]) await query("INSERT INTO dictionary_versions (language, version) VALUES ($1, '1') ON CONFLICT DO NOTHING", [language]);
     for (const [i, [language, word, reading, said]] of words.entries()) await query("INSERT INTO wiktionary_words (language, id, key, word, reading, said, data) VALUES ($1, $2, $3, $4, $5, $6, '[]')", [language, i, word.toLowerCase(), word, reading, said]);
     await query("INSERT INTO wiktionary_forms (language, key, word, word_key, note) VALUES ('zh', '学生', '學生', '學生', 'Simplified-Chinese')");
     notes = Object.fromEntries([["ru", "слово"], ["ru", "замок"], ["it", "telefono"], ["zh", "学生"], ["vi", "cảm ơn"], ["th", "ดี"], ["ru", "незнакомо"]].map(([kind, word], i) => [i + 1, { kind, fields: { Word: word, Meaning: "" } }])) as typeof notes;

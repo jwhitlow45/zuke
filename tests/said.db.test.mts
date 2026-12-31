@@ -30,7 +30,7 @@ const wanted = async () => (await query<{ media_key: string }>("SELECT media_key
 before(async () => {
   if (skip) return;
   await ready();
-  await query("INSERT INTO dictionary_versions (language, version, loaded_at) VALUES ('ja', '1', now())");
+  await query("INSERT INTO dictionary_versions (language, version) VALUES ('ja', '1')");
   for (const [id, kanji, kana, pos] of ENTRIES) {
     await query("INSERT INTO dictionary_entries (id, common, data) VALUES ($1, true, $2)", [id, JSON.stringify({ kanji, kana, senses: [{ pos: pos.split(" "), notes: [], glosses: ["x"] }] })]);
     for (const term of [...kanji, ...kana]) await query("INSERT INTO dictionary_terms (term, entry_id) VALUES ($1, $2)", [term, id]);

@@ -27,7 +27,7 @@ describe("decks without a language", { skip: !available && "no Postgres on local
         pt: [["cão", "dog"], ["casa", "house"], ["actor", "actor"], ["vinho", "wine"], ["mesa", "table"]],
       };
       for (const [language, list] of Object.entries(words)) {
-        await query("INSERT INTO dictionary_versions (language, version, loaded_at) VALUES ($1, '1', now())", [language]);
+        await query("INSERT INTO dictionary_versions (language, version) VALUES ($1, '1')", [language]);
         for (const [id, [word, gloss]] of list.entries()) await query("INSERT INTO wiktionary_words (language, id, key, word, data) VALUES ($1, $2, $3, $3, $4)", [language, id, word, JSON.stringify([{ pos: ["n"], notes: [], glosses: [gloss] }])]);
       }
       await query("INSERT INTO wiktionary_forms (language, key, word, word_key, note) VALUES ('es', 'perros', 'perro', 'perro', 'plural')");

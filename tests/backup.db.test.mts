@@ -88,7 +88,7 @@ describe("backups", { skip: !available && "no Postgres on localhost:5433" }, () 
     await query("DELETE FROM saved_words");
     await query("DELETE FROM import_items WHERE id > 2");
     await query("UPDATE users SET username = 'Ada2' WHERE id = $1", [people.ada]);
-    await query("INSERT INTO dictionary_versions (language, version, loaded_at) VALUES ('ko', '1', now()) ON CONFLICT DO NOTHING");
+    await query("INSERT INTO dictionary_versions (language, version) VALUES ('ko', '1') ON CONFLICT DO NOTHING");
     const now = await everything();
 
     await restoreBackup(backup.id);

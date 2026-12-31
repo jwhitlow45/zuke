@@ -61,7 +61,7 @@ describe("forms on cards", { skip: !available && "no Postgres on localhost:5433"
     await saveWord(userId, { ...eat, word: "魚", reading: "さかな", meaning: "fish", matched: "魚" });
     await deliverWords(c);
     assert.deepEqual([await looked(c), notes.get(10)!.Meaning], [[null, false], "to eat"]);
-    await query("INSERT INTO dictionary_versions (language, version, loaded_at) VALUES ('ja', '1', now())");
+    await query("INSERT INTO dictionary_versions (language, version) VALUES ('ja', '1')");
     await deliverWords(c);
     assert.deepEqual(await looked(c), [true, false]);
     assert.equal(text(notes.get(10)!.Meaning!), "to eat食べ|&nbsp;|な|negative|かった|past|食べる| dictionary form|食べない| negative|る becomes ない.|食べなかった| past|い becomes かった.|");
@@ -101,7 +101,7 @@ describe("forms on cards", { skip: !available && "no Postgres on localhost:5433"
     const treat = { language: "ja", word: "奢る", reading: "おごる", sentence: "私のおごりだ", matched: "おごり" };
     assert.equal(await formOf(treat), null);
     assert.equal((await lookupAt("おごりだ", "私の", "ja")).results[0]!.word, "奢り");
-    await query("INSERT INTO dictionary_versions (language, version, loaded_at) VALUES ('es', '1', now())");
+    await query("INSERT INTO dictionary_versions (language, version) VALUES ('es', '1')");
     await query("INSERT INTO wiktionary_words (language, id, key, word, data) VALUES ('es', 1, 'hablar', 'hablar', $1)", [JSON.stringify([{ pos: ["v"], notes: [], glosses: ["to speak"] }])]);
     await query("INSERT INTO wiktionary_forms (language, key, word, word_key, note) VALUES ('es', 'hablé', 'hablar', 'hablar', 'first-person singular preterite')");
     const spoke = await formOf({ language: "es", word: "hablar", reading: null, sentence: "Ayer hablé con ella", matched: "hablé" });

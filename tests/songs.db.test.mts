@@ -169,7 +169,7 @@ describe("following a song on Spotify", { skip: !available && "no Postgres on lo
     await wantWatched();
     assert.deepEqual([await query("SELECT 1 FROM wanted_transcripts"), toLrclib()], [[], []], "nobody is told what was heard");
 
-    await query("INSERT INTO dictionary_versions (language, version, loaded_at) VALUES ('ja', '1', now())");
+    await query("INSERT INTO dictionary_versions (language, version) VALUES ('ja', '1')");
     await query("INSERT INTO dictionary_entries (id, common, data) VALUES (1, true, $1)", [JSON.stringify({ kanji: ["風"], kana: ["かぜ"], senses: [{ pos: ["n"], notes: [], glosses: ["wind"] }] })]);
     await query("INSERT INTO dictionary_terms (term, entry_id) VALUES ('風', 1), ('かぜ', 1)");
     for (const [n, lines] of [[8, [{ start: 10, end: 15, text: LINES[1] }]], [9, [{ start: 0, end: 0, text: "雨" }, { start: 0, end: 0, text: "風が吹いた" }]]] as const) {

@@ -17,7 +17,7 @@ const ENTRIES: [id: number, common: boolean, kanji: string[], kana: string[], po
 
 before(async () => {
   if (skip) return;
-  await query("INSERT INTO dictionary_versions (language, version, loaded_at) VALUES ('ja', '1', now())");
+  await query("INSERT INTO dictionary_versions (language, version) VALUES ('ja', '1')");
   for (const [id, common, kanji, kana, pos, gloss] of ENTRIES) {
     await query("INSERT INTO dictionary_entries (id, common, data) VALUES ($1, $2, $3)", [id, common, JSON.stringify({ kanji, kana, senses: [{ pos: [pos], notes: [], glosses: [gloss] }] })]);
     for (const term of new Set([...kanji, ...kana])) await query("INSERT INTO dictionary_terms (term, entry_id) VALUES ($1, $2)", [term, id]);

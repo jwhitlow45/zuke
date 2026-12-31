@@ -45,7 +45,7 @@ describe("voice recordings on cards", { skip: !available && "no Postgres on loca
   before(async () => {
     await ready();
     me.id = await person("Student");
-    await query("INSERT INTO dictionary_versions (language, version, loaded_at) VALUES ('ja', '1', now()), ('de', '1', now())");
+    await query("INSERT INTO dictionary_versions (language, version) VALUES ('ja', '1'), ('de', '1')");
     for (const [id, common, kanji, kana, pos, gloss, pitch, notes = []] of WORDS) {
       await query("INSERT INTO dictionary_entries (id, common, data) VALUES ($1, $2, $3)", [id, common, JSON.stringify({ kanji, kana, pitch, senses: [{ pos: [pos], notes, glosses: [gloss] }] })]);
       for (const term of [...kanji, ...kana]) await query("INSERT INTO dictionary_terms (term, entry_id) VALUES ($1, $2)", [term, id]);
@@ -346,7 +346,7 @@ describe("voice recordings on cards", { skip: !available && "no Postgres on loca
   });
 
   it("leaves a word alone that is one in two languages, where a deck has cards in both", async () => {
-    await query("INSERT INTO dictionary_versions (language, version, loaded_at) VALUES ('fr', '1', now())");
+    await query("INSERT INTO dictionary_versions (language, version) VALUES ('fr', '1')");
     await query("INSERT INTO user_languages (user_id, language, goal_minutes, position) VALUES ($1, 'de', 0, 1), ($1, 'fr', 0, 2)", [me.id]);
     for (const [i, word] of ["Tisch", "Stuhl", "Baum", "Hund", "Tag"].entries()) await query("INSERT INTO wiktionary_words (language, id, key, word, data) VALUES ('de', $1, $2, $3, '[]')", [100 + i, word.toLowerCase(), word]);
     for (const [i, word] of ["chaise", "arbre", "Tag"].entries()) await query("INSERT INTO wiktionary_words (language, id, key, word, data) VALUES ('fr', $1, $2, $3, '[]')", [i, word.toLowerCase(), word]);
@@ -380,7 +380,7 @@ describe("voice recordings on cards", { skip: !available && "no Postgres on loca
     assert.equal(notes[1]!.fields.Back, "x");
     assert.equal(await shown(id, "A"), "on 0 of 0, 0 ours, busy");
 
-    await query("INSERT INTO dictionary_versions (language, version, loaded_at) VALUES ('de', '1', now())");
+    await query("INSERT INTO dictionary_versions (language, version) VALUES ('de', '1')");
     assert.equal(await look(id), true);
     await settle();
     const german = notes[1]!.fields.Back!;
