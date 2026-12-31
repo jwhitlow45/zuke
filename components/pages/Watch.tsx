@@ -266,14 +266,13 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
       play,
       pause: () => { starting.current = false; sound.pause(); player.current?.pauseVideo?.(); },
       wanted: () => { const el = sound.element(); return el ? !el.paused && !el.ended : starting.current || state() === PLAYING || state() === BUFFERING; },
+      // Until it has played, the player says zero wherever it is about to start.
       time: () => sound.time() ?? (state() === UNSTARTED || state() === CUED ? null : now()),
     };
   }, [sound, screen]);
   const progress = () => {
-    const alone = sound.time();
-    // Until it has played, the player says zero wherever it is about to start.
-    if (alone === null && (state() === UNSTARTED || state() === CUED)) return null;
-    return { position: alone ?? now(), length: (told.current === videoId && player.current?.getDuration?.()) || video.seconds };
+    const position = controls.time();
+    return position === null ? null : { position, length: (told.current === videoId && player.current?.getDuration?.()) || video.seconds };
   };
   const viewing = useViewing({
     id: videoId, href, startAt, fromStart: inPlaylist?.fromStart, tracked, controls, clock: progress,
