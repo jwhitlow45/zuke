@@ -1,0 +1,201 @@
+import { isDeepStrictEqual } from "node:util";
+import { encrypt } from "../lib/crypto";
+import { open, pollContext } from "../lib/connections";
+import { query, transaction } from "../lib/db";
+import { followRename } from "../lib/decks";
+import { askDue } from "../lib/dueCounts";
+import { deliverSubtitles } from "../lib/sentSubtitles";
+import { insertEntry, mediaAlreadyLogged, takeOver } from "../lib/entries";
+import { alreadyHeard, observe } from "../lib/live";
+import { explainError } from "../lib/net";
+import { SOURCES } from "../lib/sources";
+import { str, type Connection, type PollContext } from "../lib/sources/types";
+import { dropTimes, keptTimes } from "../lib/studyTime";
+import { zonedTime } from "../lib/time";
+import { deliverWords } from "../lib/words";
+import { log } from "./log";
+
+/**
+ * Asks every connection what is new, and what was missed or came before it was
+ * connected. Each fails and recovers by itself.
+ */
+
+/** Waits longer after each failure, so a server that is switched off is not asked every 15 seconds all night. */
+const failures = new Map<string, number>();
+const MAX_BACKOFF_SECONDS = 300;
+const waitAfter = (failed: number) => Math.min(MAX_BACKOFF_SECONDS, 15 * 2 ** Math.min(failed, 6));
+
+/** A pause of this length is more than an update of Zuke or a restart of the media server, and somebody may have watched something meanwhile. */
+const MISSED_AFTER = "10 minutes";
+
+type Due = Connection & { secret: never; last_polled_at: Date | null; created_at: Date };
+const running = new Set<string>();
+
+async function poll(row: Due) {
+  running.add(row.id);
+  // Changed on the Sources page, which may be what it takes to read the past.
+  if (!row.last_polled_at) { past.trouble.delete(row.id); subtitles.trouble.delete(row.id); }
+  try {
+    const connection = open(row as unknown as Connection & { secret: string | null });
+    const context = { ...(await pollContext(connection.user_id, connection.id)), timed: () => keptTimes(connection.id) };
+    const result = await SOURCES[connection.type]!.poll(connection, context);
+    if (result.renamed) {
+      // Read again under the new names within seconds, since this look is not marked as done.
+      for (const { from, to } of result.renamed) await followRename(connection, from, to);
+      return;
+    }
+    if (result.playing) await observe(connection, result.playing);
+    // Entries and the cursor that says they were read are saved together, so a
+    // crash between the two can neither lose nor double count anything.
+    const saved = await transaction(async (db) => {
+      const secret = result.secret ? encrypt(result.secret) : null;
+      const now = (await db.query<{ config: unknown; removed: unknown }>("SELECT config, state->'removed' AS removed FROM connections WHERE id = $1 FOR UPDATE", [connection.id])).rows[0];
+      // Changed while the answer was on its way, so what it says about decks or libraries may be wrong by now. The next round is soon.
+      if (now && !isDeepStrictEqual([now.config, now.removed ?? null], [connection.config, connection.state.removed ?? null])) {
+        if (secret) await db.query("UPDATE connections SET secret = $2 WHERE id = $1", [connection.id, secret]);
+        return false;
+      }
+      await takeOver(db, connection, (result.entries ?? []).map((e) => e.entry));
+      for (const { entry, onDuplicate } of result.entries ?? []) await insertEntry(db, connection.user_id, entry, onDuplicate);
+      for (const play of result.played ?? []) if (!(await alreadyHeard(db, connection, play))) await insertEntry(db, connection.user_id, play.entry);
+      if (result.timed) await dropTimes(db, connection.id, result.timed);
+      if (result.gone?.length) await db.query("DELETE FROM entries WHERE user_id = $1 AND external_id = ANY($2::text[])", [connection.user_id, result.gone]);
+      await db.query(
+        `UPDATE connections SET last_polled_at = now(), last_ok_at = now(), last_error = $5, secret = COALESCE($3, secret), name = COALESCE($4, name),
+           state = state || COALESCE($2::jsonb, '{}') || CASE WHEN $6 AND last_ok_at < now() - $7::interval
+             THEN jsonb_build_object('missed', jsonb_build_object('since', COALESCE(state->'missed'->'since', to_jsonb(last_ok_at)), 'before', now(), 'cursor', NULL)) ELSE '{}' END
+         WHERE id = $1`, [
+        connection.id, result.state ? JSON.stringify(result.state) : null, secret, result.name?.trim().slice(0, 80) || null, (past.trouble.get(connection.id) ?? subtitles.trouble.get(connection.id))?.message ?? null, Boolean(SOURCES[connection.type]!.history), MISSED_AFTER,
+      ]);
+      return true;
+    });
+    if (!saved) return;
+    await deliverWords(connection);
+    // Left as it was when that fails. The next time is soon, and what the app said about the past is saved already.
+    await askDue(connection).catch(() => {});
+    void past.look(row, connection, context);
+    void subtitles.look(row, connection, context);
+    if (failures.delete(row.id)) log(`${row.type} "${row.name}" is working again`);
+  } catch (err) {
+    const message = explainError(err);
+    const count = (failures.get(row.id) ?? 0) + 1;
+    failures.set(row.id, count);
+    if (count === 1) log(`${row.type} "${row.name}" failed: ${message}`);
+    await query("UPDATE connections SET last_polled_at = now(), last_error = $2 WHERE id = $1", [row.id, message.slice(0, 500)]).catch(() => {});
+  } finally {
+    running.delete(row.id);
+  }
+}
+
+/**
+ * What is done beside the polls, with failures of its own. A past that is slow
+ * or broken, or subtitles that are refused, must not keep Zuke from looking at
+ * what is playing now. `able` says what works again afterwards.
+ */
+function beside(able: string, work: (row: Due, connection: Connection, context: PollContext) => Promise<void>, explain = explainError) {
+  const trouble = new Map<string, { failed: number; retryAt: number; message: string }>(), busy = new Set<string>();
+  const look = async (row: Due, connection: Connection, context: PollContext) => {
+    const before = trouble.get(row.id);
+    if (busy.has(row.id) || (before && performance.now() < before.retryAt)) return;
+    busy.add(row.id);
+    try {
+      await work(row, connection, context);
+      if (trouble.delete(row.id)) log(`${row.type} "${row.name}" can ${able} again`);
+    } catch (err) {
+      const message = explain(err).slice(0, 500);
+      const failed = (before?.failed ?? 0) + 1;
+      trouble.set(row.id, { failed, retryAt: performance.now() + waitAfter(failed) * 1000, message });
+      if (failed === 1) log(`${row.type} "${row.name}" could not ${able}: ${message}`);
+      await query("UPDATE connections SET last_error = $2 WHERE id = $1", [row.id, message]).catch(() => {});
+    } finally {
+      busy.delete(row.id);
+    }
+  };
+  return { trouble, look };
+}
+
+const past = beside("read the past", async (row, connection, context) => {
+  await readMissed(connection, context);
+  await readHistory(row, connection, context);
+});
+const subtitles = beside("take subtitles", (_, connection) => deliverSubtitles(connection), (err) => `Subtitles could not be added. ${explainError(err)}`);
+
+type HistoryState = { before: string; cursor: unknown; found: number; done: boolean };
+
+/** One page of the past after each poll, so years of it never hold up what is playing now. */
+async function readHistory(row: Due, connection: Connection, context: PollContext) {
+  const source = SOURCES[connection.type]!;
+  const wanted = str(connection.config, "history");
+  if (!source.history || !wanted) return;
+  // Read again, since the last page may have been saved after this poll began.
+  const saved = (await query<{ history: HistoryState | null }>("SELECT state->'history' AS history FROM connections WHERE id = $1", [connection.id]))[0]?.history;
+  if (saved?.done) return;
+  const state = saved ?? { before: row.created_at.toISOString(), cursor: null, found: 0, done: false };
+  const since = wanted === "all" ? null : zonedTime(wanted, context.dayStartHour, 0, context.timezone);
+  const page = await source.history(connection, context, { since, before: new Date(state.before), cursor: state.cursor });
+  await transaction(async (db) => {
+    const now = (await db.query<{ config: unknown }>("SELECT config FROM connections WHERE id = $1 FOR UPDATE", [connection.id])).rows[0];
+    // Changed while the page was on its way, perhaps to another person or start date.
+    if (!now || !isDeepStrictEqual(now.config, connection.config)) return;
+    let found = state.found;
+    for (const entry of page.entries) {
+      // Years of other languages are of no use here, unlike a recent skip that may need undoing.
+      if (entry.status === "skipped") continue;
+      if (await mediaAlreadyLogged(db, connection.user_id, entry)) continue;
+      if (await insertEntry(db, connection.user_id, entry)) found++;
+    }
+    const next: HistoryState = { ...state, found, cursor: page.cursor, done: page.cursor === null };
+    await db.query("UPDATE connections SET state = jsonb_set(state, '{history}', $2) WHERE id = $1", [connection.id, JSON.stringify(next)]);
+    if (next.done) log(`${connection.type} "${connection.name}": ${found} from before it was connected`);
+  });
+}
+
+type Missed = { since: string; before: string; cursor: unknown };
+
+/** What was watched while Zuke was off or could not reach the server, from the server's own history. A page after each poll here too. */
+async function readMissed(connection: Connection, context: PollContext) {
+  const missed = (await query<{ missed: Missed | null }>("SELECT state->'missed' AS missed FROM connections WHERE id = $1", [connection.id]))[0]?.missed;
+  if (!missed) return;
+  const page = await SOURCES[connection.type]!.history!(connection, context, { since: new Date(missed.since), before: new Date(missed.before), cursor: missed.cursor });
+  await transaction(async (db) => {
+    const now = (await db.query<{ config: unknown; missed: Missed | null }>("SELECT config, state->'missed' AS missed FROM connections WHERE id = $1 FOR UPDATE", [connection.id])).rows[0];
+    if (!now || !isDeepStrictEqual([now.config, now.missed], [connection.config, missed])) return;
+    let found = 0;
+    for (const entry of page.entries) {
+      // A server calls something watched shortly before its end. What still plays is counted as it plays.
+      if ((await db.query("SELECT 1 FROM live_sessions WHERE connection_id = $1 AND item->'mediaRef' = $2::jsonb", [connection.id, JSON.stringify(entry.media_ref ?? null)])).rowCount) continue;
+      if (await mediaAlreadyLogged(db, connection.user_id, entry)) continue;
+      if (await insertEntry(db, connection.user_id, entry)) found++;
+    }
+    await db.query("UPDATE connections SET state = CASE WHEN $2::jsonb = 'null' THEN state - 'missed' ELSE jsonb_set(state, '{missed,cursor}', $2) END WHERE id = $1", [connection.id, JSON.stringify(page.cursor)]);
+    if (found) log(`${connection.type} "${connection.name}": ${found} from while it could not be reached`);
+  });
+}
+
+export async function pollDue() {
+  // One that ends while the rows are read could look due again in them, without what it just saved. Polled from that, WaniKani's answers would count twice.
+  const busy = new Set(running);
+  const rows = await query<Due>("SELECT * FROM connections WHERE enabled");
+  const enabled = new Set(rows.map((r) => r.id));
+  for (const source of Object.values(SOURCES)) {
+    for (const id of source.open?.() ?? []) if (!enabled.has(id)) source.stop?.(id);
+  }
+  for (const row of rows) {
+    const source = SOURCES[row.type];
+    if (!source || busy.has(row.id)) continue;
+    const failed = failures.get(row.id) ?? 0;
+    const wait = Math.max(source.wait?.(row.state, failed) ?? source.intervalSeconds, failed ? waitAfter(failed) : 0);
+    // A clock that was set back leaves the last poll in the future, so a long way ahead is as due as a long way behind.
+    if (row.last_polled_at && Math.abs(Date.now() - row.last_polled_at.getTime()) < wait * 1000 - 500) continue;
+    void poll(row);
+  }
+}
+
+/** Finishes viewings whose server went away or whose connection was paused. */
+export async function finishAbandoned() {
+  const rows = await query<{ id: string; user_id: string; type: string }>(
+    `SELECT DISTINCT c.id, c.user_id, c.type FROM live_sessions l JOIN connections c ON c.id = l.connection_id
+     WHERE l.last_seen_at < now() - interval '10 minutes'`,
+  );
+  for (const row of rows) if (!running.has(row.id)) await observe(row, []);
+}
