@@ -315,9 +315,7 @@ export function useLockedSound(screen: Screen, options: Options) {
       if (source) return give(el, source, 0, () => { if (!meant.current) start(el); });
       take();
       given = null;
-      if (leaves) return;
-      rest();
-      look();
+      if (!leaves) rest();
     };
     /** Silence for as long as somebody may still want the sound. */
     const hold = () => {
@@ -348,9 +346,9 @@ export function useLockedSound(screen: Screen, options: Options) {
       if (found) then(found);
       else rest();
     };
-    /** For somebody who only listens and is back: with nothing to hear the picture is, and a sound may have ended meanwhile. */
+    /** For somebody who only listens and is back: with nothing to hear the picture is, and a sound may have ended meanwhile. Until the page has come to the video that the sound is of, the picture is the one before. */
     const look = () => {
-      if (!chosen.current || hidden() || waiting) return;
+      if (!chosen.current || hidden() || waiting || alone.current?.of !== latest.current.of) return;
       if (given === null) latest.current.none?.();
       else if (given && speaker!.ended) latest.current.ended();
     };
@@ -511,17 +509,17 @@ export function useLockedSound(screen: Screen, options: Options) {
       adopt: () => {
         endedAt.current = null;
         if (alone.current && alone.current.of !== latest.current.of) end();
-        if (!handedOver) return;
-        const el = player();
-        const { rests } = handedOver;
-        alone.current = { at: 0, of: latest.current.of };
-        handedOver = null;
-        if (isApple()) screen.front(false);
-        // YouTube's player was paused when its turn was over.
-        meant.current = rests;
-        if (!rests) return latest.current.setPlaying(!el.paused);
-        rest();
-        look();
+        if (handedOver) {
+          const el = player();
+          const { rests } = handedOver;
+          alone.current = { at: 0, of: latest.current.of };
+          handedOver = null;
+          if (isApple()) screen.front(false);
+          // YouTube's player was paused when its turn was over.
+          meant.current = rests;
+          if (rests) rest(); else latest.current.setPlaying(!el.paused);
+        }
+        if (given === null) look();
       },
       /** The video says that it plays. False when it should not, and was stopped again. */
       started: () => {

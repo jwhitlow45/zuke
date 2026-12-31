@@ -255,6 +255,17 @@ test("only listening, somebody who is back to a video without a sound gets its p
   soundOf(other).adopt();
   assert.deepEqual([early.page.did, other.did], [[], ["none"]]);
   last!.end();
+  // The same in the player that has the one before it until the page is there.
+  const same = chosen();
+  see("hidden");
+  same.sound.skip(async () => ({ of: "B", source: null, leaves: false }));
+  see("visible");
+  await soon();
+  assert.deepEqual(same.page.did, [], "the one before it is not moved to where this one starts");
+  same.page.video = "B";
+  same.sound.adopt();
+  assert.deepEqual(same.page.did, ["none"]);
+  same.sound.end();
   const paused = chosen(), gone = paused.sound.attend();
   see("hidden");
   paused.sound.pause();
