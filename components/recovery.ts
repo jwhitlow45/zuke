@@ -7,9 +7,12 @@ const AT_MOST = 5;
 /** After this nobody may be there anymore, and a film that goes on by itself would count as watched. */
 const LONG_MS = 10 * 60_000;
 
+/** Whose fault it was. `unclear` is what Safari says both of a format it does not know and of a server that refuses. */
+export type Broken = "server" | "browser" | "unclear";
+
 /** What to do about a stream that broke: whether to ask for another, and whose fault it was. One for each player. */
 export function recovery(now = Date.now) {
-  let failures: number[] = [], converts = false, since: number | null = null, loaded = 0;
+  let failures: number[] = [], converts = false, there = false, since: number | null = null, loaded = 0;
   return {
     /** Whether this browser said it could play something and then could not, so that the server has to convert it. */
     converts: () => converts,
@@ -21,12 +24,13 @@ export function recovery(now = Date.now) {
     loads(): boolean {
       const long = since !== null && now() - since > LONG_MS;
       since = null;
+      there = false;
       loaded = now();
       return long;
     },
-    /** `unplayable` when it was there, and the browser could not play it. True when another is worth asking for at once, and otherwise the reason comes first. */
-    failed(unplayable: boolean): boolean {
-      converts ||= unplayable;
+    /** An unclear one counts against the browser once the server is known to be there. True when another is worth asking for at once, and otherwise the reason comes first. */
+    failed(by: Broken): boolean {
+      if (by === "browser" || (by === "unclear" && there)) converts = true;
       since ??= now();
       failures = [...failures.filter((t) => t > loaded || now() - t < TOGETHER_MS), now()];
       return failures.length <= AT_ONCE;
@@ -39,9 +43,10 @@ export function recovery(now = Date.now) {
       if (status === undefined || status >= 502) {
         // Says nothing about the browser. Two stay, so that the reason is asked for right away the next time.
         failures = failures.slice(-AT_ONCE);
-        converts = false;
+        converts = there = false;
         return { again: true, blamed: "server" };
       }
+      there = playable;
       const again = playable && failures.length < AT_MOST;
       return { again, blamed: again ? null : playable ? "browser" : "server" };
     },

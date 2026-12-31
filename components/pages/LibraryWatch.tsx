@@ -14,7 +14,7 @@ import { Back } from "../Back";
 import { placeIn } from "../places";
 import { PlayerControls } from "../PlayerControls";
 import { Reader } from "../Reader";
-import { recovery } from "../recovery";
+import { recovery, type Broken } from "../recovery";
 import { SubtitleOptions } from "../SubtitleOptions";
 import { useTicking } from "../ticking";
 import { Steps } from "../Tools";
@@ -211,10 +211,10 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       loaded.current = false;
       setPlaying(false);
     };
-    const fail = (unplayable = false) => {
+    const fail = (by: Broken = "server") => {
       if (gone) return;
       drop();
-      if (recover.failed(unplayable)) return again();
+      if (recover.failed(by)) return again();
       // Asked once more, only to hear the reason, which a video element does not give.
       api(path).catch((err: ApiError) => {
         if (stream.current !== session) return;
@@ -255,14 +255,14 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       still = el.currentTime !== spot || el.paused || el.ended || document.visibilityState === "hidden" ? 0 : still + 1;
       spot = el.currentTime;
       const ahead = secondsAhead(el);
-      if (still >= patience()) return fail(ahead >= 1);
+      if (still >= patience()) return fail(ahead >= 1 ? "browser" : "server");
       if (!lost || el.paused) return;
       // Forgotten once tried, because asking again would cut short a slow answer. Another failure brings it back.
       if (lost === "connection") { lost = null; return hls?.startLoad(); }
       if (ahead < 1) fail();
     }, 1000);
     el.addEventListener("loadedmetadata", ready);
-    const broke = () => { const code = el.error?.code; fail(code === MediaError.MEDIA_ERR_DECODE || code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED); };
+    const broke = () => { const code = el.error?.code; fail(code === MediaError.MEDIA_ERR_DECODE ? "browser" : code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED ? "unclear" : "server"); };
     el.addEventListener("error", broke);
     if (native) {
       if (el.canPlayType(NATIVE)) el.src = `/api/${path}`;
@@ -278,7 +278,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
         hls.on(Light.Events.ERROR, (_, data) => {
           if (!data.fatal || over()) return;
           const unplayable = data.type !== Light.ErrorTypes.NETWORK_ERROR;
-          if (!loaded.current || unplayable) return fail(unplayable);
+          if (!loaded.current || unplayable) return fail(unplayable ? "browser" : "server");
           lost = data.response?.code === 404 ? "stream" : "connection";
         });
         hls.on(Light.Events.FRAG_LOADED, () => { lost = null; });
