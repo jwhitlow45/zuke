@@ -20,7 +20,7 @@ import { CATALOG } from "./sources/catalog";
 import { deckLanguage, deckMap } from "./sources/deckLanguages";
 import { keepTime, LONGEST_ANSWER_MS } from "./studyTime";
 import { StudyProblem, type Connection, type Study, type StudyCard, type StudyDeck, type StudyStep, type StudyTurn } from "./sources/types";
-import { fieldsFor } from "./wordFields";
+import { fieldsFor, lookAgain } from "./wordFields";
 
 /** Answering the cards of connected flash card apps inside Zuke. The apps keep the cards and the answers. Zuke stores neither. */
 
@@ -119,6 +119,7 @@ export async function studyAccents(user: Learner, id: string, language: string, 
   if (!study.notes || !cards.length || !accentKind(language) || !(await dictionaryReady(language))) return {};
   const notes = [...(await inWords(study.notes.read(connection, cards)))].filter(([card, note]) => !note.pitched && (note.made || all.includes(card)))
     .map(([card, note]) => ({ ...note, card }));
+  await inWords(lookAgain(connection));
   return Object.fromEntries(await accentsOf(notes, language, await inWords(fieldsFor(connection, language, notes, user.languages[0]?.language === language))));
 }
 

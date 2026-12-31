@@ -31,8 +31,11 @@ export const ankiNotes: StudyNotes = {
   },
 };
 
-export async function alikeInAnki(c: Connection, kind: string, language: string, rest: boolean): Promise<LearnedCard[]> {
-  const all = await findNotes(c, `${ofNoteType(kind)}${amongDecksOf(c, language, rest)}`), step = Math.max(1, all.length / SAMPLE);
-  const some = Array.from({ length: Math.min(SAMPLE, all.length) }, (_, i) => all[Math.floor(i * step)]!);
+export async function alikeInAnki(c: Connection, kinds: string[], language: string, rest: boolean): Promise<LearnedCard[]> {
+  const some: string[] = [];
+  for (const kind of kinds) {
+    const all = await findNotes(c, `${ofNoteType(kind)}${amongDecksOf(c, language, rest)}`), step = Math.max(1, all.length / SAMPLE);
+    some.push(...Array.from({ length: Math.min(SAMPLE, all.length) }, (_, i) => all[Math.floor(i * step)]!));
+  }
   return (await notesOf(c, some)).map(textOf);
 }

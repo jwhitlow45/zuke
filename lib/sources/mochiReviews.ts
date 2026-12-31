@@ -2,7 +2,7 @@ import type { NewEntry } from "../entries";
 import { dayStart, localDay, zonedTime } from "../time";
 import { deckLanguage, deckMap } from "./deckLanguages";
 import { call, listDecks } from "./mochiApi";
-import { allCards, readCard, type Card, type Review } from "./mochiCards";
+import { allCards, deckOfKind, readCard, type Card, type Review } from "./mochiCards";
 import type { Connection, Deck, DueElsewhere, LearnedCard, PollContext, PollResult } from "./types";
 
 /**
@@ -114,13 +114,15 @@ export async function learnedInMochi(c: Connection, languages: string[], had: Se
   return { cards: known.map((card) => card.id), added };
 }
 
-export async function alikeInMochi(c: Connection, kind: string, language: string, rest: boolean): Promise<LearnedCard[]> {
+export async function alikeInMochi(c: Connection, kinds: string[], language: string, rest: boolean): Promise<LearnedCard[]> {
   const chosen = deckMap(c.config), decks = new Map((await listDecks(c)).map((d) => [d.id, deckLanguage(d, chosen).language])), found: LearnedCard[] = [];
-  for (const card of await allCards(c)) {
+  // Mochi can only give a deck or everything, so everything is asked for no more than once.
+  const only = kinds.map(deckOfKind);
+  for (const deck of only.includes(undefined) ? [undefined] : only.filter((id) => decks.has(id!))) for (const card of await allCards(c, deck)) {
     const of = decks.get(card["deck-id"] ?? "");
     if (of !== language && (of || !rest)) continue;
     const read = await readCard(c, card);
-    if (read.kind === kind) found.push(read);
+    if (kinds.includes(read.kind)) found.push(read);
   }
   return found;
 }

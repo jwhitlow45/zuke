@@ -45,12 +45,15 @@ export async function templateOf(c: Connection, card: Card): Promise<Template | 
   return template;
 }
 
+const TEXT = "text ";
+/** Cards without a template are alike only within a deck. This is the deck, for their kind. */
+export const deckOfKind = (kind: string) => (kind.startsWith(TEXT) ? kind.slice(TEXT.length) : undefined);
+
 export async function readCard(c: Connection, card: Card): Promise<CardText> {
   const template = await templateOf(c, card);
   const values = template ? byPos(template).map((f) => valueOf(card, f.id)) : (card.content ?? "").split(SIDES);
   const raw = `${values.join("\n")}\n${card.content ?? ""}`, made = card["manual-tags"]?.includes("zuke");
-  // Cards without a template are alike only within a deck.
-  return { card: card.id, kind: template ? card["template-id"]! : `text ${card["deck-id"]}`, fields: values.map((v) => plain(withoutFormMarkdown(v))), count: 1, ours: OURS.test(raw), spoken: SOUND.test(made ? raw.replace(SENTENCE_FILE, "") : raw) };
+  return { card: card.id, kind: template ? card["template-id"]! : `${TEXT}${card["deck-id"]}`, fields: values.map((v) => plain(withoutFormMarkdown(v))), count: 1, ours: OURS.test(raw), spoken: SOUND.test(made ? raw.replace(SENTENCE_FILE, "") : raw) };
 }
 
 export async function cardOf(c: Connection, id: string): Promise<Card | null> {

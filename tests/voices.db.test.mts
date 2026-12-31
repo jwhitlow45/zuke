@@ -16,7 +16,7 @@ const { listDecks } = await import("../lib/decks");
 const { findNextRecording, HOSTS } = await import("../lib/recordings");
 const { voicesOf } = await import("../lib/voiceCounts");
 const { SOURCES } = await import("../lib/sources");
-const { fieldsFor } = await import("../lib/wordFields");
+const { fieldsFor, lookAgain } = await import("../lib/wordFields");
 type Stored = Parameters<typeof open>[0];
 
 const WORDS: [id: number, common: boolean, kanji: string[], kana: string[], pos: string, gloss: string, pitch?: Record<string, number>, notes?: string[]][] = [
@@ -407,7 +407,7 @@ describe("voice recordings on cards", { skip: !available && "no Postgres on loca
       gone: { id: "gone", "deck-id": "d", content: "水\n---\nwater", "trashed?": "2026-01-01" },
     };
     const before = structuredClone(cards), attached = new Map<string, string>(), decks = [{ id: "d", name: "Words" }];
-    let refuse = 1;
+    let refuse = 1, asked: string[] = [];
     elsewhere = (host, at, req, sent) => {
       assert.equal(host, "app.mochi.cards");
       const url = new URL(at, "https://x"), [, , kind, id, , name] = url.pathname.split("/");
@@ -419,7 +419,7 @@ describe("voice recordings on cards", { skip: !available && "no Postgres on loca
         return { json: {} };
       }
       // Two pages, and Mochi goes on giving bookmarks until one is empty.
-      if (!id) { const all = Object.values(cards), page = Number(url.searchParams.get("bookmark") ?? 0); return { json: { docs: all.slice(page * 4, page * 4 + 4), bookmark: String(page + 1) } }; }
+      if (!id) { const deck = url.searchParams.get("deck-id"), all = Object.values(cards).filter((c) => !deck || c["deck-id"] === deck), page = Number(url.searchParams.get("bookmark") ?? 0); if (!page) asked.push(deck ?? "all"); return { json: { docs: all.slice(page * 4, page * 4 + 4), bookmark: String(page + 1) } }; }
       if (req.method === "GET") return cards[id] ? { json: cards[id] } : { status: 404 };
       const change = JSON.parse(sent);
       Object.assign(cards[id]!, change, change.fields ? { fields: { ...cards[id]!.fields, ...change.fields } } : {});
@@ -451,10 +451,22 @@ describe("voice recordings on cards", { skip: !available && "no Postgres on loca
     const connection = { ...open((await query<Stored>("SELECT * FROM connections WHERE id = $1", [id]))[0]!), config: { decks: { d: "ja", f: "fr" } } }, few = [{ card: "a", kind: "text d", fields: ["読む", "to read"] }];
     for (let i = 0; i < 25; i++) cards[`n${i}`] = { id: `n${i}`, "deck-id": i < 22 ? "d" : "f", content: "はし\n---\n読む" };
     decks.push({ id: "f", name: "French" });
-    connection.state = { wordFields: { "ja/text d": -1 } };
+    const kept = async () => (await query<Stored>("SELECT * FROM connections WHERE id = $1", [id]))[0]!.state.wordFields, alike = async (kinds: string[], language: string, rest: boolean) => (await SOURCES.mochi!.alike!(connection, kinds, language, rest)).length;
+    asked = [];
+    connection.state = {};
     assert.deepEqual(await fieldsFor(connection, "ja", few, false), { "ja/text d": 1 });
-    assert.deepEqual((await SOURCES.mochi!.alike!(connection, "text f", "ja", true)).length, 0);
-    assert.deepEqual((await SOURCES.mochi!.alike!(connection, "text f", "fr", false)).length, 3);
+    assert.deepEqual([await alike(["text f"], "ja", true), await alike(["text f", "text gone"], "fr", false), await alike(["text d", "T"], "ja", false)], [0, 3, 27]);
+    assert.deepEqual(asked, ["d", "f", "f", "all"], "no more than there is to look at");
+
+    // Where there was no field, a few new cards do not have the others asked for again. That is done now and then.
+    await query("UPDATE connections SET state = state || '{\"wordFields\": {\"ja/text d\": -1, \"ja/text gone\": -1}}' WHERE id = $1", [id]);
+    await query("INSERT INTO card_recordings (connection_id, card, deck, state, says) VALUES ($1, 'n1', 'd', 'waiting', '{}')", [id]);
+    connection.state = { wordFields: { "ja/text d": -1, "ja/text gone": -1 } };
+    asked = [];
+    assert.deepEqual(await fieldsFor(connection, "ja", few, false), { "ja/text d": -1 });
+    for (let i = 0; i < 2; i++) await lookAgain(connection);
+    assert.deepEqual([asked, await kept(), connection.state.wordFields], [["d"], { "ja/text d": 1, "ja/text gone": -1 }, { "ja/text d": 1, "ja/text gone": -1 }]);
+    assert.deepEqual(await query("SELECT state FROM card_recordings WHERE connection_id = $1 AND card = 'n1'", [id]), [{ state: "unread" }]);
     elsewhere = () => ({ status: 404 });
   });
 });
