@@ -429,8 +429,42 @@ export function useLockedSound(screen: Screen, options: Options) {
       clearTimeout(timer);
       timer = setTimeout(() => { if (!hidden() && !alone.current && screen.stopped()) hush(false); }, after);
     };
+    /** Nothing of it is wanted anymore. */
+    const close = () => { end(); clearTimeout(timer); if (!handedOver) hush(false); listening.current?.abort(); listening.current = null; };
+    /** Follows the video and the phone, for as long as the page has them. Returns what ends that. */
+    const attend = () => {
+      let stopped = 0;
+      const pause = () => {
+        if (meant.current) return;
+        if (!screen.over()) {
+          stopped = Date.now();
+          if (hidden() && !alone.current) return begin();
+        }
+        // Not at once, because iOS can stop the video just before it says that the page is hidden.
+        hushUnlessPlaying(TOGETHER_MS);
+      };
+      const change = () => {
+        if (hidden()) {
+          const cut = screen.stopped() ? Date.now() - stopped < (screen.framed ? TOGETHER_FRAMED_MS : TOGETHER_MS) : screen.framed;
+          if (!alone.current && !meant.current && cut) begin();
+          else if (!alone.current) {
+            hush(false);
+            note(meant.current ? "silent: paused by hand" : `silent: stopped ${Date.now() - stopped} ms before`);
+          }
+          return;
+        }
+        endedAt.current = null;
+        if (!chosen.current) return giveBack();
+        if (!alone.current) return;
+        if (!wanted()) hush(false);
+        if (speaker!.ended) latest.current.ended?.();
+      };
+      const deaf = screen.onStop(pause);
+      document.addEventListener("visibilitychange", change);
+      return () => { deaf(); document.removeEventListener("visibilitychange", change); close(); };
+    };
     return {
-      end, giveBack, hushUnlessPlaying,
+      attend, begin, end,
       /** Whether it plays instead of the video, or should because nobody can see that one or wants to. */
       takes: () => alone.current !== null || (isPhone() && (chosen.current || (hidden() && screen.leaves()))),
       listens: () => chosen.current,
@@ -455,7 +489,6 @@ export function useLockedSound(screen: Screen, options: Options) {
       element: () => (alone.current ? speaker : null),
       rate: () => (alone.current && speaker ? speaker.playbackRate : screen.rate()),
       speed: (to: number) => { if (alone.current) setSpeed(speaker!, to); screen.speed(to); },
-      begin,
       /** Takes over what the player before this one started, and ends what is left of another video. */
       adopt: () => {
         endedAt.current = null;
@@ -499,43 +532,10 @@ export function useLockedSound(screen: Screen, options: Options) {
         if (!silence) silent().load();
         player().load();
       },
-      /** Nothing of it is wanted anymore. */
-      close: () => { end(); clearTimeout(timer); if (!handedOver) hush(false); listening.current?.abort(); listening.current = null; },
     };
   }, [screen]);
 
-  useEffect(() => {
-    if (!isPhone()) return;
-    let stopped = 0;
-    const pause = () => {
-      if (meant.current) return;
-      if (!screen.over()) {
-        stopped = Date.now();
-        if (hidden() && !alone.current) return sound.begin();
-      }
-      // Not at once, because iOS can stop the video just before it says that the page is hidden.
-      sound.hushUnlessPlaying(TOGETHER_MS);
-    };
-    const change = () => {
-      if (hidden()) {
-        const cut = screen.stopped() ? Date.now() - stopped < (screen.framed ? TOGETHER_FRAMED_MS : TOGETHER_MS) : screen.framed;
-        if (!alone.current && !meant.current && cut) sound.begin();
-        else if (!alone.current) {
-          hush(false);
-          latest.current.note?.(meant.current ? "silent: paused by hand" : `silent: stopped ${Date.now() - stopped} ms before`);
-        }
-        return;
-      }
-      endedAt.current = null;
-      if (!chosen.current) return sound.giveBack();
-      if (!alone.current) return;
-      if (!sound.wanted()) hush(false);
-      if (speaker!.ended) latest.current.ended?.();
-    };
-    const deaf = screen.onStop(pause);
-    document.addEventListener("visibilitychange", change);
-    return () => { deaf(); document.removeEventListener("visibilitychange", change); sound.close(); };
-  }, [screen, sound]);
+  useEffect(() => (isPhone() ? sound.attend() : undefined), [sound]);
   return sound;
 }
 
