@@ -1,6 +1,5 @@
 import { accentKind } from "./accents";
 import { accentsOf, type CardAccent } from "./cardAccent";
-import { ENOUGH, type WordFields } from "./cardText";
 import { open } from "./connections";
 import { canDecrypt } from "./crypto";
 import { one, query } from "./db";
@@ -20,7 +19,8 @@ import { SOURCES, typesWith } from "./sources";
 import { CATALOG } from "./sources/catalog";
 import { deckLanguage, deckMap } from "./sources/deckLanguages";
 import { keepTime, LONGEST_ANSWER_MS } from "./studyTime";
-import { StudyProblem, type Connection, type LearnedCard, type Study, type StudyCard, type StudyDeck, type StudyStep, type StudyTurn } from "./sources/types";
+import { StudyProblem, type Connection, type Study, type StudyCard, type StudyDeck, type StudyStep, type StudyTurn } from "./sources/types";
+import { fieldsFor } from "./wordFields";
 
 /** Answering the cards of connected flash card apps inside Zuke. The apps keep the cards and the answers. Zuke stores neither. */
 
@@ -112,26 +112,14 @@ export async function studyTurn(user: Learner, id: string, input: Record<string,
 }
 
 const MOST_AT_ONCE = 10;
-/** Which field has the word, by connection, language, and kind of card. The worker finds it for Japanese decks that count, and the others are looked at here. */
-const wordFields = new Map<string, number>();
 
 /** How the word on each of these cards is said, asked for beside the cards, so that no answer waits for it. None for a card that shows it already. Of `made`, only cards that Zuke made. */
 export async function studyAccents(user: Learner, id: string, language: string, all: string[], made: string[]): Promise<Record<string, CardAccent>> {
   const { connection, study } = await openStudy(user.id, id), cards = [...new Set([...all, ...made])].filter((card) => /^\d{1,15}$/.test(card)).slice(0, MOST_AT_ONCE);
   if (!study.notes || !cards.length || !accentKind(language) || !(await dictionaryReady(language))) return {};
-  const notes = [...(await inWords(study.notes.read(connection, cards)))].filter(([card, note]) => !note.pitched && (note.made || all.includes(card)));
-  const learned = (connection.state.wordFields ?? {}) as WordFields, known: WordFields = {}, alike: LearnedCard[] = [];
-  const nameOf = (kind: string) => JSON.stringify([connection.id, language, kind]);
-  for (const kind of new Set(notes.map(([, note]) => note.kind))) {
-    const kept = learned[`${language}/${kind}`];
-    // The worker keeps -1 when the first cards of a kind have no word, such as those of a deck of kana. The field is looked for here then, because the worker does not look again.
-    const field = kept !== undefined && kept >= 0 ? kept : wordFields.get(nameOf(kind));
-    if (field !== undefined) known[`${language}/${kind}`] = field;
-    else alike.push(...(await inWords(study.notes.alike(connection, kind, language, user.languages[0]?.language === language))));
-  }
-  const found = await accentsOf([...alike.map((note, i) => ({ ...note, card: `alike ${i}` })), ...notes.map(([card, note]) => ({ ...note, card }))], language, known);
-  for (const kind of new Set(alike.map((note) => note.kind))) if (alike.filter((note) => note.kind === kind).length >= ENOUGH) wordFields.set(nameOf(kind), known[`${language}/${kind}`]!);
-  return Object.fromEntries([...found].filter(([card]) => !card.startsWith("alike")));
+  const notes = [...(await inWords(study.notes.read(connection, cards)))].filter(([card, note]) => !note.pitched && (note.made || all.includes(card)))
+    .map(([card, note]) => ({ ...note, card }));
+  return Object.fromEntries(await accentsOf(notes, language, await inWords(fieldsFor(connection, language, notes, user.languages[0]?.language === language))));
 }
 
 /** `app` is what the app is called, whatever name somebody gave the connection. */

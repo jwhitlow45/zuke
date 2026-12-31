@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { after, before, test } from "node:test";
+import { after, before, mock, test } from "node:test";
 import { ankiConnect, available, finish } from "./helpers.mts";
-import { query, one } from "../lib/db";
+import { query, one, schema } from "../lib/db";
 import { plainWords } from "../lib/cardText";
 import { readLearned, wordsOnCards } from "../lib/learned";
+import { fieldsFor } from "../lib/wordFields";
+import { fieldsOn } from "../lib/cardWords";
 import { sayKnown, vocabulary, wordsSaid } from "../lib/vocabulary";
 import type { Connection } from "../lib/sources/types";
 
@@ -39,7 +41,7 @@ test("brackets are left out, unless there is nothing else in the field", () => {
 });
 
 test("the word on a card is found whichever field it is in", { skip }, async () => {
-  const cards = await wordsOnCards([
+  const cards = [
     { card: "a", kind: "Core", fields: ["1", "猫が魚を食べる。", "to eat", "食べる", "たべる"] },
     { card: "b", kind: "Core", fields: ["2", "生の魚", "raw", "生", "なま"] },
     { card: "c", kind: "Core", fields: ["3", "生と死", "life", "生", "せい"] },
@@ -54,16 +56,78 @@ test("the word on a card is found whichever field it is in", { skip }, async () 
     { card: "s", kind: "Suru", fields: ["勉強する", "to study"] },
     { card: "f", kind: "Furigana", fields: ["生[せい]", "life"] },
     { card: "q", kind: "Quoted", fields: ["【生】", "せい", "life"] },
-  ]);
-  assert.deepEqual(Object.fromEntries(cards), { a: 1, b: 3, c: 4, d: null, e: 2, k1: null, k2: null, p: 1, k3: null, m1: 1, m2: 7, s: 7, f: 4, q: 4 });
+  ];
+  assert.deepEqual(Object.fromEntries(await wordsOnCards(cards, await fieldsOn(cards, "ja"))), { a: 1, b: 3, c: 4, d: null, e: 2, k1: null, k2: null, p: 1, k3: null, m1: 1, m2: 7, s: 7, f: 4, q: 4 });
 });
 
-test("a field found once is kept for later cards", { skip }, async () => {
-  const kanji = (from: number, length: number) => Array.from({ length }, (_, i) => ({ card: String(from + i), kind: "Kanji", fields: [["猫", "魚", "雨"][i % 3]!, "x"] }));
-  const fields = {};
-  assert.deepEqual([...new Set((await wordsOnCards(kanji(0, 30), fields)).values())], [null]);
-  assert.deepEqual([...(await wordsOnCards(kanji(90, 1), fields)).values()], [null]);
-  assert.deepEqual(fields, { "ja/Kanji": -1 });
+test("the field with the word is found once for all cards of a kind, and looked for again later where there was none", { skip }, async () => {
+  const [{ id: user }] = await query<{ id: string }>("INSERT INTO users (username, password_hash) VALUES ('mixed', 'x') RETURNING id") as [{ id: string }];
+  const notes: Record<number, [kind: string, word: string]> = {}, asked: string[] = [];
+  const add = (from: number, kind: string, ...words: string[]) => words.forEach((word, i) => { notes[from + i] = [kind, word]; });
+  const url = await ankiConnect({
+    findNotes: ({ query }) => { asked.push(query); return Object.keys(notes).map(Number).filter((n) => !query.startsWith('"note:') || query.startsWith(`"note:${notes[n]![0]}"`)); },
+    notesInfo: (params) => params.notes.map((noteId: number) => ({ noteId, modelName: notes[noteId]![0], fields: { Number: { value: String(noteId), order: 0 }, Word: { value: notes[noteId]![1], order: 1 } } })),
+  });
+  const [{ id }] = await query<{ id: string }>("INSERT INTO connections (user_id, type, name, config, allow_private) VALUES ($1, 'anki', 'Anki', $2, true) RETURNING id", [user, JSON.stringify({ url, decks: { Core: "ja" } })]) as [{ id: string }];
+  const connection = async () => ({ ...(await query<Connection>("SELECT * FROM connections WHERE id = $1", [id]))[0]!, secret: "" });
+  const read = async () => { await readLearned(await connection()); return Object.fromEntries((await query<{ card: string; entry_id: number | null }>("SELECT card, entry_id FROM learned_cards WHERE connection_id = $1", [id])).map((r) => [r.card, r.entry_id])); };
+  const kept = async () => (await connection()).state.wordFields as Record<string, number>;
+  const many = (count: number, ...words: string[]) => Array.from({ length: count }, (_, i) => words[i % words.length]!);
+  mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  try {
+    // Sentences first, with one word among them. A deck of single kanji says nothing about words, however many it gets.
+    add(1, "Mixed", "食べる", ...many(29, "魚を食べる。", "雨の日。"));
+    add(101, "Kanji", ...many(30, "猫", "魚", "雨"));
+    assert.deepEqual([...new Set(Object.values(await read()))], [null]);
+    assert.deepEqual(await kept(), { "ja/Mixed": -1, "ja/Kanji": -1 });
+    await query("INSERT INTO card_recordings (connection_id, card, deck, state, says) VALUES ($1, '1', 'Core', 'waiting', '{}'), ($1, '2', 'Core', 'waiting', '{x}')", [id]);
+
+    add(31, "Mixed", ...many(40, "食べる", "勉強する"));
+    add(131, "Kanji", "猫");
+    const all = await read();
+    assert.deepEqual([all[31], all[32], all[1], all[131]], [1, 7, undefined, null], "enough new ones to tell by themselves");
+    assert.deepEqual(await kept(), { "ja/Mixed": 1, "ja/Kanji": -1 });
+    assert.deepEqual(await query("SELECT card, state FROM card_recordings WHERE connection_id = $1 ORDER BY card", [id]), [{ card: "1", state: "unread" }, { card: "2", state: "waiting" }]);
+    assert.equal((await read())[1], 1, "read before there was a field, and once more now");
+
+    // Too few to tell. Others of their kind are looked at, but not each time.
+    add(201, "Slow", ...many(30, "魚を食べる。"));
+    await read();
+    for (const n of Object.keys(notes).filter((n) => Number(n) > 205 && Number(n) < 231)) delete notes[Number(n)];
+    add(301, "Slow", ...many(18, "食べる"));
+    asked.length = 0;
+    assert.equal((await read())[301], null);
+    assert.equal(asked.filter((q) => q.startsWith('"note:')).length, 0);
+    mock.timers.tick(3 * 3600_000 + 1);
+    add(401, "Slow", "勉強する");
+    assert.equal((await read())[401], 7);
+    assert.deepEqual(asked.filter((q) => q.startsWith('"note:Slow"')).length, 1);
+    assert.equal((await read())[301], 1);
+
+    // Twenty would be enough to call it a deck of kanji, and these are ten.
+    add(501, "Few", ...many(10, "猫", "魚", "雨"));
+    assert.deepEqual([(await read())[501], (await kept())["ja/Few"]], [2, undefined]);
+
+    // Read by other rules, so what has no word is looked at again everywhere.
+    await query("UPDATE card_recordings SET state = 'waiting' WHERE connection_id = $1", [id]);
+    await query("UPDATE connections SET state = state || '{\"learnedBy\": 0}' || jsonb_build_object('wordFields', state->'wordFields' || '{\"de/Mixed\": 3, \"ja/Gone\": 2}') WHERE id = $1", [id]);
+    await read();
+    assert.deepEqual(await kept(), { "de/Mixed": 3, "ja/Mixed": 1, "ja/Kanji": -1, "ja/Slow": 1 });
+    assert.deepEqual(await query("SELECT card, state FROM card_recordings WHERE connection_id = $1 ORDER BY card", [id]), [{ card: "1", state: "unread" }, { card: "2", state: "waiting" }]);
+  } finally { mock.timers.reset(); }
+});
+
+test("fields found by two at once are both kept, and those once kept for recordings too", { skip }, async () => {
+  const [{ id: user }] = await query<{ id: string }>("INSERT INTO users (username, password_hash) VALUES ('fields', 'x') RETURNING id") as [{ id: string }];
+  const [{ id }] = await query<{ id: string }>("INSERT INTO connections (user_id, type, name, state) VALUES ($1, 'wanikani', 'WaniKani', $2) RETURNING id", [user, JSON.stringify({ voiceFields: { "de/A": 2, "ja/A": 0 }, wordFields: { "ja/A": 1 } })]) as [{ id: string }];
+  const connection = async () => (await query<Connection>("SELECT * FROM connections WHERE id = $1", [id]))[0]!;
+  await query(await schema());
+  assert.deepEqual((await connection()).state, { wordFields: { "de/A": 2, "ja/A": 1 } });
+  const [one, other] = [await connection(), await connection()];
+  const cards = (kind: string, ...fields: string[]) => Array.from({ length: 20 }, (_, i) => ({ card: `${kind}${i}`, kind, fields }));
+  assert.deepEqual(await fieldsFor(one, "ja", [...cards("A", "食べる", "x"), ...cards("B", "x", "食べる")], false), { "ja/A": 1, "ja/B": 1 });
+  assert.deepEqual(await fieldsFor(other, "ja", [...cards("C", "食べる"), ...cards("D", "食べる").slice(1)], false), { "ja/C": 0, "ja/D": 0 });
+  assert.deepEqual((await connection()).state, { wordFields: { "de/A": 2, "ja/A": 1, "ja/B": 1, "ja/C": 0 } }, "19 cards are too few to keep it");
 });
 
 test("words of a video are known from cards and from what somebody says", { skip }, async () => {
@@ -72,7 +136,7 @@ test("words of a video are known from cards and from what somebody says", { skip
   let remembered = [11, 12];
   const NOTES: Record<number, string> = { 11: "食べる", 12: "猫", 13: "雨" };
   const url = await ankiConnect({
-    findNotes: () => remembered,
+    findNotes: ({ query }) => (query.startsWith('"note:') ? [] : remembered),
     notesInfo: ({ notes }) => notes.map((noteId: number) => ({ noteId, modelName: "Core", fields: { English: { value: "x", order: 1 }, Word: { value: NOTES[noteId], order: 0 } } })),
   }, { hears: (action, params) => asked.push({ action, params }) });
   const [connection] = await query<Connection>(

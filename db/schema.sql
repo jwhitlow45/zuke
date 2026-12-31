@@ -189,6 +189,8 @@ ALTER TABLE connections ADD COLUMN IF NOT EXISTS delivering TEXT;
 ALTER TABLE connections ADD COLUMN IF NOT EXISTS delivering_until TIMESTAMPTZ;
 -- Something was saved or removed meanwhile, so it has to look once more before it stops.
 ALTER TABLE connections ADD COLUMN IF NOT EXISTS deliver_again BOOLEAN NOT NULL DEFAULT false;
+-- Which field of a card has the word was kept a second time for recordings. See lib/wordFields.ts.
+UPDATE connections SET state = (state - 'voiceFields') || jsonb_build_object('wordFields', (state->'voiceFields') || COALESCE(state->'wordFields', '{}')) WHERE state ? 'voiceFields';
 
 CREATE TABLE IF NOT EXISTS entries (
   id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),

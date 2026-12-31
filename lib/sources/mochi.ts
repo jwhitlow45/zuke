@@ -2,7 +2,7 @@ import { plural } from "../format";
 import { explainError, Missing } from "../net";
 import { formMarkdown } from "../wordForm";
 import { attach, call, detach, listDecks, makeDeck, renameDeck } from "./mochiApi";
-import { learnedInMochi, mochiDue, pollMochi } from "./mochiReviews";
+import { alikeInMochi, learnedInMochi, mochiDue, pollMochi } from "./mochiReviews";
 import { mochiVoices } from "./mochiVoices";
 import { AUTOMATIC, type Source } from "./types";
 
@@ -27,6 +27,7 @@ export const mochi: Source = {
   due: mochiDue,
   poll: pollMochi,
   learned: learnedInMochi,
+  alike: alikeInMochi,
 
   async test(c) {
     const decks = (await listDecks(c)).map(({ id, name }) => ({ id, name })).sort((a, b) => (a.name < b.name ? -1 : 1));

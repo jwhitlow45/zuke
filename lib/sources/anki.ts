@@ -6,7 +6,7 @@ import { cardFields, escapeHtml, played, saysOnly, sentenceHtml, swapAudio, type
 import { formHtml, hasForm } from "../wordForm";
 import { call, exactly, findNotes, inDeck, NOTE_TYPE, notesOf, ofEach, ofNoteType, onlyInDeck, renameDeck, templatesNow } from "./ankiApi";
 import { ankiCards } from "./ankiCards";
-import { ankiNotes } from "./ankiNotes";
+import { alikeInAnki, ankiNotes } from "./ankiNotes";
 import { ankiStudy, findAnkiServer } from "./ankiServer";
 import { inOrder, placeForText, plainName, textOf } from "./ankiTemplates";
 import { ankiVoices } from "./ankiVoices";
@@ -170,6 +170,7 @@ export const anki: Source = {
   cards: ankiCards,
   study: { ...ankiStudy, file: fileOf, waiting: waitingIn, notes: ankiNotes },
   voices: ankiVoices,
+  alike: alikeInAnki,
 
   async test(c) {
     const [names, noteTypes] = await Promise.all([call<string[]>(c, "deckNames"), call<string[]>(c, "modelNames")]);

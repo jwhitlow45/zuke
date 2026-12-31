@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import type { WordFields } from "./cardText";
 import { saysOnCards, stillSays, type Say } from "./cardWords";
 import { onCommons } from "./commons";
 import { loadConnection, open } from "./connections";
@@ -13,6 +12,7 @@ import { SOURCES, typesWith } from "./sources";
 import { deckLanguage, deckMap } from "./sources/deckLanguages";
 import type { CardText, Connection, Deck } from "./sources/types";
 import type { VoiceState } from "./voiceCounts";
+import { fieldsFor } from "./wordFields";
 
 /**
  * Voice recordings on flashcards that are there already: which decks get them,
@@ -90,13 +90,13 @@ const seenOf = (text: CardText) => createHash("md5").update(JSON.stringify(text.
 const MAINLY = 0.8;
 
 /** What to say for the cards of one deck, in the language they were read in before, or else the one whose words are on most of them. */
-async function read(connection: Connection, deck: Deck, texts: CardText[], mine: string[], fields: WordFields): Promise<Map<string, string[]>> {
+async function read(connection: Connection, deck: Deck, texts: CardText[], mine: string[]): Promise<Map<string, string[]>> {
   const can = languagesOf(connection, deck, mine), ready: string[] = [];
   for (const language of can) if (await dictionaryReady(language)) ready.push(language);
   const before = ready.length > 1 ? await query<{ language: string | null; cards: number }>(
     "SELECT says[1]::jsonb->>0 AS language, count(*)::int AS cards FROM card_recordings WHERE connection_id = $1 AND deck = $2 AND state <> 'unread' GROUP BY 1 ORDER BY 2 DESC", [connection.id, deckKey(deck)]) : [];
   const found = new Map<string, Map<string, Say[]>>();
-  for (const l of ready) found.set(l, await saysOnCards(texts, l, fields));
+  for (const l of ready) found.set(l, await saysOnCards(texts, l, await fieldsFor(connection, l, texts, mine[0] === l)));
   const count = (l: string) => [...found.get(l)!.values()].filter((s) => s.length).length;
   const known = before.find((b) => b.language && ready.includes(b.language)), language = known?.language ?? [...ready].sort((a, b) => count(b) - count(a))[0];
   if (!language) return new Map();
@@ -109,8 +109,7 @@ async function read(connection: Connection, deck: Deck, texts: CardText[], mine:
 /** Decides about cards that are new, or say something else than before. */
 async function takeIn(connection: Connection, deck: Deck, texts: CardText[], mine: string[]): Promise<void> {
   if (!texts.length) return;
-  const fields = { ...((connection.state.voiceFields as WordFields | undefined) ?? {}) }, had = JSON.stringify(fields);
-  const says = await read(connection, deck, texts, mine, fields);
+  const says = await read(connection, deck, texts, mine);
   // Found with one of Zuke's on it, a card can be from a backup, or from right before Zuke was stopped.
   const state = (t: CardText) => (t.ours ? "added" : t.spoken ? "had" : "waiting");
   await query(
@@ -119,8 +118,6 @@ async function takeIn(connection: Connection, deck: Deck, texts: CardText[], min
      ON CONFLICT (connection_id, card) DO UPDATE SET deck = EXCLUDED.deck, cards = EXCLUDED.cards, state = EXCLUDED.state, says = EXCLUDED.says, seen = EXCLUDED.seen, since = now()`,
     [connection.id, deckKey(deck), JSON.stringify(texts.map((t) => ({ card: t.card, cards: t.count, state: state(t), says: says.get(t.card) ?? [], seen: seenOf(t) })))],
   );
-  connection.state.voiceFields = fields;
-  if (JSON.stringify(fields) !== had) await query("UPDATE connections SET state = jsonb_set(state, '{voiceFields}', $2) WHERE id = $1", [connection.id, JSON.stringify(fields)]);
 }
 
 type Row = { card: string; deck: string; state: string; says: string[]; seen: string | null };

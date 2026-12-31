@@ -5,13 +5,14 @@ import { query, transaction } from "./db";
 import { dictionaryReady, lookupAt } from "./dictionary";
 import { SOURCES, typesWith } from "./sources";
 import type { Connection, LearnedCard } from "./sources/types";
+import { fieldsFor, forgetFields } from "./wordFields";
 
 /** Which words somebody remembers already, read from their flashcards in other apps. */
 
 const LANGUAGES = ["ja"];
 
-/** The dictionary's number for the word of each card, or null for one it does not have. `known` has the fields found earlier, and gets the new ones. */
-export async function wordsOnCards(cards: LearnedCard[], known: WordFields = {}): Promise<Map<string, number | null>> {
+/** The dictionary's number for the word of each card, or null for one it does not have. `known` has the fields that have the words. */
+export async function wordsOnCards(cards: LearnedCard[], known: WordFields): Promise<Map<string, number | null>> {
   const found = new Map<string, number | null>(cards.map((c) => [c.card, null]));
   for (const on of await japaneseCards(cards, known)) {
     // 生 is several words, and the kana elsewhere on the card tells which.
@@ -30,12 +31,12 @@ export async function readLearned(connection: Connection): Promise<void> {
   const same = connection.state.learnedBy === RULES;
   const had = new Set(!same ? [] : (await query<{ card: string }>("SELECT card FROM learned_cards WHERE connection_id = $1", [connection.id])).map((r) => r.card));
   const { cards, added } = await SOURCES[connection.type]!.learned!(connection, LANGUAGES, had);
-  const fields = { ...(same ? (connection.state.wordFields as WordFields | undefined) : undefined) };
-  const words = await wordsOnCards(added, fields);
+  if (!same) await forgetFields(connection, "ja");
+  const words = await wordsOnCards(added, await fieldsFor(connection, "ja", added, false));
   await transaction(async (db) => {
     await db.query("DELETE FROM learned_cards WHERE connection_id = $1 AND card <> ALL($2::text[])", [connection.id, cards]);
     await db.query("INSERT INTO learned_cards (connection_id, card, entry_id) SELECT $1, * FROM unnest($2::text[], $3::int[]) ON CONFLICT (connection_id, card) DO UPDATE SET entry_id = EXCLUDED.entry_id", [connection.id, [...words.keys()], [...words.values()]]);
-    await db.query("UPDATE connections SET state = state || $2::jsonb WHERE id = $1", [connection.id, JSON.stringify({ learnedAt: new Date().toISOString(), learnedBy: RULES, wordFields: fields })]);
+    await db.query("UPDATE connections SET state = state || $2::jsonb WHERE id = $1", [connection.id, JSON.stringify({ learnedAt: new Date().toISOString(), learnedBy: RULES })]);
   });
 }
 

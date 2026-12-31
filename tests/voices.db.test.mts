@@ -8,13 +8,15 @@ import { available, body, finish, person, plainDecks, serve, standInFor } from "
 import { ojadPageOf, ojadRow } from "./voiceFixtures.mts";
 
 const { query, ready } = await import("../lib/db");
-const { saysOnCards } = await import("../lib/cardWords");
+const { fieldsOn, saysOnCards } = await import("../lib/cardWords");
 const { lookAtDecks, removeVoices, setVoices, voiceState, workOnCards } = await import("../lib/cardRecordings");
 const { encrypt } = await import("../lib/crypto");
 const { open } = await import("../lib/connections");
 const { listDecks } = await import("../lib/decks");
 const { findNextRecording, HOSTS } = await import("../lib/recordings");
 const { voicesOf } = await import("../lib/voiceCounts");
+const { SOURCES } = await import("../lib/sources");
+const { fieldsFor } = await import("../lib/wordFields");
 type Stored = Parameters<typeof open>[0];
 
 const WORDS: [id: number, common: boolean, kanji: string[], kana: string[], pos: string, gloss: string, pitch?: Record<string, number>, notes?: string[]][] = [
@@ -133,7 +135,7 @@ describe("voice recordings on cards", { skip: !available && "no Postgres on loca
   }
 
   it("knows what to say for a card, and says nothing where the card leaves it open", async () => {
-    const said = async (fields: string[], language = "ja") => (await saysOnCards([{ card: "x", kind: fields.join(), fields }], language)).get("x")!.map((s) => [s.word, s.reading, s.form, s.entry].filter(Boolean).join(" "));
+    const said = async (fields: string[], language = "ja", cards = [{ card: "x", kind: "Basic", fields }]) => (await saysOnCards(cards, language, await fieldsOn(cards, language))).get("x")!.map((s) => [s.word, s.reading, s.form, s.entry].filter(Boolean).join(" "));
     assert.deepEqual(await said(["<div>読みます&nbsp; /&nbsp;&nbsp;読む</div><div>よみます / よむ</div>", "yomimasu / yomu<br>to read"]), ["読む よむ masu 1", "読む よむ 1"]);
     assert.deepEqual(await said(["読む", "to read"]), ["読む よむ 1"]);
     assert.deepEqual(await said(["読みます", "to read"]), ["読む よむ masu 1"]);
@@ -404,13 +406,13 @@ describe("voice recordings on cards", { skip: !available && "no Postgres on loca
       t: { id: "t", "deck-id": "d", content: "", "template-id": "T", fields: { w: { id: "w", value: "水" }, m: { id: "m", value: "water" } } },
       gone: { id: "gone", "deck-id": "d", content: "水\n---\nwater", "trashed?": "2026-01-01" },
     };
-    const before = structuredClone(cards), attached = new Map<string, string>();
+    const before = structuredClone(cards), attached = new Map<string, string>(), decks = [{ id: "d", name: "Words" }];
     let refuse = 1;
     elsewhere = (host, at, req, sent) => {
       assert.equal(host, "app.mochi.cards");
       const url = new URL(at, "https://x"), [, , kind, id, , name] = url.pathname.split("/");
       if (refuse-- > 0) return { status: 429 };
-      if (kind === "decks") return { json: { docs: url.searchParams.has("bookmark") ? [] : [{ id: "d", name: "Words" }], bookmark: "x" } };
+      if (kind === "decks") return { json: { docs: url.searchParams.has("bookmark") ? [] : decks, bookmark: "x" } };
       if (kind === "templates") return { json: { content: "# << Word >>\n---\n<< Meaning >>", fields: { m: { id: "m", name: "Meaning", pos: "b" }, w: { id: "w", name: "Word", pos: "a" } } } };
       if (name) {
         if (req.method === "DELETE") attached.delete(`${id}/${name}`); else attached.set(`${id}/${name}`, sent);
@@ -444,6 +446,15 @@ describe("voice recordings on cards", { skip: !available && "no Postgres on loca
     await settle();
     assert.deepEqual(cards, before);
     assert.equal(attached.size, 0);
+
+    // Too few new cards to tell, so the others of their kind say where the word is, from decks in that language only.
+    const connection = { ...open((await query<Stored>("SELECT * FROM connections WHERE id = $1", [id]))[0]!), config: { decks: { d: "ja", f: "fr" } } }, few = [{ card: "a", kind: "text d", fields: ["読む", "to read"] }];
+    for (let i = 0; i < 25; i++) cards[`n${i}`] = { id: `n${i}`, "deck-id": i < 22 ? "d" : "f", content: "はし\n---\n読む" };
+    decks.push({ id: "f", name: "French" });
+    connection.state = { wordFields: { "ja/text d": -1 } };
+    assert.deepEqual(await fieldsFor(connection, "ja", few, false), { "ja/text d": 1 });
+    assert.deepEqual((await SOURCES.mochi!.alike!(connection, "text f", "ja", true)).length, 0);
+    assert.deepEqual((await SOURCES.mochi!.alike!(connection, "text f", "fr", false)).length, 3);
     elsewhere = () => ({ status: 404 });
   });
 });

@@ -322,8 +322,6 @@ export type StudyNote = LearnedCard & {
 export type StudyNotes = {
   /** By the id of the card. One that is gone is left out. */
   read(connection: Connection, cards: string[]): Promise<Map<string, StudyNote>>;
-  /** Some others of the same kind in decks of that language, which say in which field the word is. With `rest`, decks nobody has chosen a language for are of it too. */
-  alike(connection: Connection, kind: string, language: string, rest: boolean): Promise<LearnedCard[]>;
 };
 
 /** Which cards of a deck to look at: those with these words on them, and those in this state. */
@@ -408,6 +406,8 @@ export type Source = {
   addForm?(connection: Connection, word: SavedWord, card: string, form: WordForm): Promise<void>;
   /** The cards somebody remembers by now, with what is on those that are not among `had`. `languages` leaves out the decks of others. */
   learned?(connection: Connection, languages: string[], had: Set<string>): Promise<{ cards: string[]; added: LearnedCard[] }>;
+  /** Cards of one kind in decks of that language, remembered or not, which say in which field the word is. With `rest`, decks nobody has chosen a language for are of it too. For apps whose cards are filled in by hand. */
+  alike?(connection: Connection, kind: string, language: string, rest: boolean): Promise<LearnedCard[]>;
   /** Decks with cards whose language nobody has chosen. `known` has what `seen` was for those that were read before, and only the others are read. */
   undecided?(connection: Connection, known: Map<string, string>): Promise<UndecidedDeck[]>;
   /** Called once a connection is removed or paused, for sources that hold something open. */

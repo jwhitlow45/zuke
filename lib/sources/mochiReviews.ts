@@ -109,11 +109,20 @@ export async function learnedInMochi(c: Connection, languages: string[], had: Se
   const known = (await allCards(c)).filter((card) => wanted.has(card["deck-id"] ?? "") && isKnown(card)), added: LearnedCard[] = [];
   for (const card of known) {
     if (had.has(card.id)) continue;
-    const { kind, fields } = await readCard(c, card);
-    // Cards without a template are alike only within a deck.
-    added.push({ card: card.id, kind: kind === "text" ? `${kind} ${card["deck-id"]}` : kind, fields });
+    added.push(await readCard(c, card));
   }
   return { cards: known.map((card) => card.id), added };
+}
+
+export async function alikeInMochi(c: Connection, kind: string, language: string, rest: boolean): Promise<LearnedCard[]> {
+  const chosen = deckMap(c.config), decks = new Map((await listDecks(c)).map((d) => [d.id, deckLanguage(d, chosen).language])), found: LearnedCard[] = [];
+  for (const card of await allCards(c)) {
+    const of = decks.get(card["deck-id"] ?? "");
+    if (of !== language && (of || !rest)) continue;
+    const read = await readCard(c, card);
+    if (read.kind === kind) found.push(read);
+  }
+  return found;
 }
 
 export const mochiDue: DueElsewhere = {

@@ -1,7 +1,7 @@
 import { call, findNotes, inDeck, NOTE_TYPE, notesOf, ofNoteType, templatesOf, type Note, type Templates } from "./ankiApi";
 import { inOrder, shown, textOf } from "./ankiTemplates";
 import { deckMap, isInside } from "./deckLanguages";
-import type { Connection, StudyNotes } from "./types";
+import type { Connection, LearnedCard, StudyNotes } from "./types";
 
 /** The notes behind Anki cards that are being studied, read while the card is on the screen, so with as few questions as can be. */
 
@@ -29,9 +29,10 @@ export const ankiNotes: StudyNotes = {
     const read = await Promise.all((await notesOf(c, notes)).map(async (n) => ({ ...textOf(n), of: n.cards ?? [], made: n.modelName === NOTE_TYPE || Boolean(n.tags?.includes("zuke")), pitched: inOrder(n).some((f) => PITCH_FIELD.test(f.name)) && isPitched(n, await templatesOf(c, n.modelName)) })));
     return new Map(cards.flatMap((card) => { const note = read.find((n) => n.of.includes(Number(card))); if (!note) return []; const { of: _, ...rest } = note; return [[card, rest] as const]; }));
   },
-  async alike(c, kind, language, rest) {
-    const all = await findNotes(c, `${ofNoteType(kind)}${amongDecksOf(c, language, rest)}`), step = Math.max(1, all.length / SAMPLE);
-    const some = Array.from({ length: Math.min(SAMPLE, all.length) }, (_, i) => all[Math.floor(i * step)]!);
-    return (await notesOf(c, some)).map(textOf);
-  },
 };
+
+export async function alikeInAnki(c: Connection, kind: string, language: string, rest: boolean): Promise<LearnedCard[]> {
+  const all = await findNotes(c, `${ofNoteType(kind)}${amongDecksOf(c, language, rest)}`), step = Math.max(1, all.length / SAMPLE);
+  const some = Array.from({ length: Math.min(SAMPLE, all.length) }, (_, i) => all[Math.floor(i * step)]!);
+  return (await notesOf(c, some)).map(textOf);
+}
