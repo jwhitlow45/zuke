@@ -4,7 +4,8 @@ import type { ReactNode } from "react";
 import { Segmented } from "./Choice";
 import { SubtitlesMenu } from "./PlayerMenu";
 import { SaveVideo } from "./SaveTool";
-import { FullScreenButton, useScreen, type View } from "./Screen";
+import { FullScreenButton, useScreen } from "./Screen";
+import type { View } from "./videoViews";
 
 /** The page as it looks in each view: where the picture is, and where the lines are. */
 const DRAWN: Record<View, string> = { beside: "M14 5v14M17 9h1M17 12h1M17 15h1", below: "M3 13h18M7 16h10", line: "M8 15.5h8" };

@@ -19,7 +19,7 @@ import { Divider } from "./Divider";
 import { useOwnKeys } from "./ownKeys";
 import { typing } from "./playerKeys";
 import { SideTools } from "./SideTools";
-import { BigVideoIcon, ScreenContext, onItsSide, useBigVideo, useFullScreen, useSubtitlePrefs, useViews, type ScreenState } from "./Screen";
+import { ScreenContext, onItsSide, useFullScreen, type ScreenState } from "./Screen";
 import { SaveSheet, useKeeping, type Keep } from "./SaveTool";
 import { closeCorner, useTurn, useWhere } from "./Stage";
 import { useTicking, type Ticking } from "./ticking";
@@ -28,6 +28,7 @@ import { LettersIcon, TranscriptOptions, useAfterLine, useFurigana, usePopup, us
 import { HAS_KEYS, useMedia } from "./useMedia";
 import { useSheetPlace } from "./useSheetPlace";
 import { ShareRing, useVocabulary, VideoWords } from "./VideoWords";
+import { BigVideoIcon, useBigVideo, useSubtitlePrefs, useViews } from "./videoViews";
 import { KEYS, useWordKeys } from "./wordKeys";
 import { KeyList } from "./KeyList";
 import { HAS_ROOM, WordPopup } from "./WordPopup";
