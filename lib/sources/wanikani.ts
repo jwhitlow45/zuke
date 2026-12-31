@@ -1,8 +1,8 @@
 import { localDay } from "../time";
 import { wanikaniStudy } from "./wanikaniStudy";
 import { get, nextPage, WANIKANI as BASE, type Pages } from "./wanikaniApi";
-import { studyDays } from "./studyDays";
-import type { LearnedCard, PollResult, Source } from "./types";
+import { studyDays, studyEntries } from "./studyDays";
+import type { LearnedCard, Source } from "./types";
 
 /**
  * WaniKani reports how many answers were given, but never how long they took.
@@ -51,26 +51,7 @@ export const wanikani: Source = {
     const state = { totals, since: startedAt.toISOString() };
     const here = (await timed?.()) ?? [], perAnswer = Number(c.config.secondsPerAnswer) || DEFAULT_SECONDS_PER_ANSWER;
     const { days, left } = studyDays(since ? answered : here, here, perAnswer, (at) => localDay(new Date(at), timezone, dayStartHour));
-    const entries: PollResult["entries"] = days.map(({ day, first, seconds, answers, estimated }) => ({
-      onDuplicate: "add",
-      entry: {
-        status: "logged",
-        language: "ja",
-        language_reason: "WaniKani teaches Japanese.",
-        category: "study",
-        title: "WaniKani reviews",
-        series: "WaniKani",
-        source: "wanikani",
-        occurred_at: new Date(first),
-        seconds,
-        estimated,
-        units: answers,
-        unit_name: "answers",
-        connection_id: c.id,
-        external_id: `wanikani:${c.id}:${day}`,
-      },
-    }));
-    return { entries, state, timed: { read: here.length, left } };
+    return { state, timed: { read: here.length, left }, entries: studyEntries(c, days, { label: "WaniKani", unit: "answers" }) };
   },
 
   /** Guru and above, which is also when WaniKani moves on to the next words. */

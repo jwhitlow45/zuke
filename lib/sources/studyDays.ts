@@ -1,4 +1,4 @@
-import type { TimedAnswer } from "./types";
+import type { Connection, PollResult, TimedAnswer } from "./types";
 
 /** An answer the app does not know of by then is one it never counted. */
 const WAIT_MS = 86400_000;
@@ -30,3 +30,13 @@ export function studyDays(answered: { item: string; answers: number; at: number 
   const heard = new Set(answered.map((a) => a.item));
   return { days: [...days.values()], left: waiting.filter((t) => t.answers > 0 && !heard.has(t.item) && Date.now() - t.at < WAIT_MS).map((t) => ({ ...t, ms: 0 })) };
 }
+
+/** These days as entries of an app that teaches only Japanese. `unit` is what it counts. */
+export const studyEntries = (c: Connection, days: StudyDay[], { label, unit }: { label: string; unit: string }): NonNullable<PollResult["entries"]> =>
+  days.map(({ day, first, seconds, answers, estimated }) => ({
+    onDuplicate: "add",
+    entry: {
+      status: "logged", language: "ja", language_reason: `${label} teaches Japanese.`, category: "study", title: `${label} reviews`, series: label, source: c.type, occurred_at: new Date(first), seconds, estimated,
+      units: answers, unit_name: unit, connection_id: c.id, external_id: `${c.type}:${c.id}:${day}`,
+    },
+  }));

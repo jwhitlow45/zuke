@@ -1,6 +1,6 @@
 import { localDay } from "../time";
 import { lookUp, readShelf, call, type Standing } from "./jpdbApi";
-import { studyDays } from "./studyDays";
+import { studyDays, studyEntries } from "./studyDays";
 import type { Connection, LearnedCard, PollContext, PollResult } from "./types";
 
 /**
@@ -50,13 +50,7 @@ export async function pollJpdb(c: Connection, { timezone, dayStartHour, timed }:
   return {
     state,
     timed: { read: here.length, left },
-    entries: days.map(({ day, first, seconds, answers, estimated }) => ({
-      onDuplicate: "add",
-      entry: {
-        status: "logged", language: "ja", language_reason: "jpdb teaches Japanese.", category: "study", title: "jpdb reviews", series: "jpdb", source: "jpdb", occurred_at: new Date(first), seconds, estimated,
-        units: answers, unit_name: "reviews", connection_id: c.id, external_id: `jpdb:${c.id}:${day}`,
-      },
-    })),
+    entries: studyEntries(c, days, { label: "jpdb", unit: "reviews" }),
   };
 }
 
