@@ -426,7 +426,10 @@ export async function recordPlayback(user: User, { started, seconds, session }: 
   const state = STATES.find((s) => s === input.state) ?? ("paused" satisfies State);
   if (SESSION.test(stream)) {
     // The log matters more than the bookmark, so a server that is busy does not lose the time.
-    await library.report(connection, itemId, { session: stream, state, position, seconds: length }).catch((err: unknown) => console.warn(`Could not report progress to ${connection.type}: ${explainError(err)}`));
+    await library.report(connection, itemId, { session: stream, state, position, seconds: length }).catch((err: unknown) => {
+      // A server that is gone has stopped every stream by itself, and a player that waits for it leaves one behind every few seconds.
+      if (state !== "stopped" || !isAway(err)) console.warn(`Could not report progress to ${connection.type}: ${explainError(err)}`);
+    });
   }
   if (seconds < 30) return { tracked: true };
 

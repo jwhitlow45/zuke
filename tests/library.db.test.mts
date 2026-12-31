@@ -486,7 +486,7 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
     assert.deepEqual(await started("0"), ["1", "1", null]);
   });
 
-  it("tells a player whether its server is gone for now, or says no", async () => {
+  it("tells a player whether its server is gone for now, or says no", async (t) => {
     const session = await auth.startVerifiedSession(user.id, "");
     const start = async () => { const { status, json } = await ask("GET", `media/${plexId}/play/7?stream=comes-back-soon`, session); return [status, json?.error ?? null]; };
     const said = (status: number) => `The media server could not play that. It answered with status ${status}.`;
@@ -503,6 +503,11 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
     await move("http://127.0.0.1:9");
     try {
       assert.deepEqual(await start(), [502, "Nothing is listening at that address."]);
+      const warned = t.mock.method(console, "warn", () => {}), report = (state: string) => recordWatching(user, { connection: plexId, item: "7", session: "gone12345678", stream: "fedcba543210", started: Date.now(), seconds: 0, state });
+      await report("stopped");
+      assert.equal(warned.mock.callCount(), 0);
+      await report("playing");
+      assert.match(String(warned.mock.calls[0]?.arguments[0]), /Could not report progress to plex/);
     } finally {
       await move(config.url);
     }
