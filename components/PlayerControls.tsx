@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { clock } from "@/lib/format";
 import type { Controls } from "./Reader";
+import { PlaybackMenu } from "./Playback";
 import { SubtitlesMenu } from "./PlayerMenu";
 import { nextSpeed, usePlayerKeys } from "./playerKeys";
-import { glyph, PlayButton, playGlyph, SeekBar, SkipButton, SpeedMenu, useDragged } from "./playerParts";
-import { QualityMenu, type ChosenQuality } from "./Quality";
+import { glyph, PlayButton, playGlyph, SeekBar, SkipButton, useDragged } from "./playerParts";
+import type { ChosenQuality } from "./Quality";
 import { BigVideoButton, FullScreenIcon, HIDE_AFTER, onMouseMoved, useScreen } from "./Screen";
 import { useShown } from "./Stage";
 import { hasSystemWindow, toggleSystemWindow } from "./systemWindow";
@@ -20,8 +21,6 @@ import { Tool } from "./Tools";
 
 type AppleVideo = HTMLVideoElement & { webkitShowPlaybackTargetPicker?: () => void };
 
-const AIRPLAY = "M6 17H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-2M12 15l5 6H7z";
-const PIP = "M21 11V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M14 14h7v6h-7z";
 const SOUND = "M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7";
 const SILENT = "M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6";
 
@@ -160,13 +159,12 @@ export function PlayerControls({ video, controls, playing, position, length, qua
           {mouse && <Tool name={paused ? "Play" : "Pause"} keys="K" onClick={toggle}>{playGlyph(paused)}</Tool>}
           <Time position={position} dragged={dragged} total={total} />
           <span style={{ flex: 1 }} />
-          <QualityMenu quality={quality} shown={visible} onOpen={onMenu} />
-          <SpeedMenu rate={rate} shown={visible} onOpen={onMenu} onChoose={(to) => { setSpeed(to); poke(); }} />
           <SubtitlesMenu shown={visible} onOpen={onMenu} onChoose={poke} />
-          {airplay && <Tool name="AirPlay" onClick={() => (video.current as AppleVideo | null)?.webkitShowPlaybackTargetPicker?.()}>{glyph(AIRPLAY)}</Tool>}
-          {pip && (
-            <Tool name="Picture in picture" onClick={() => { if (video.current) toggleSystemWindow(video.current); }}>{glyph(PIP)}</Tool>
-          )}
+          <PlaybackMenu
+            rate={rate} quality={quality} shown={visible} onOpen={onMenu} onSpeed={(to) => { setSpeed(to); poke(); }}
+            onAirPlay={airplay ? () => (video.current as AppleVideo | null)?.webkitShowPlaybackTargetPicker?.() : undefined}
+            onPictureInPicture={pip ? () => { if (video.current) toggleSystemWindow(video.current); } : undefined}
+          />
           {mouse && <Tool name={muted ? "Sound on" : "Mute"} keys="M" onClick={() => { if (video.current) video.current.muted = !muted; }}>{glyph(muted ? SILENT : SOUND)}</Tool>}
           <BigVideoButton />
           {screen && <Tool name={full ? "Leave full screen" : "Full screen"} keys="F" onClick={screen.toggle}><FullScreenIcon full={full} /></Tool>}

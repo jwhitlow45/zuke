@@ -6,7 +6,7 @@ import { PlayerMenu } from "./PlayerMenu";
 import { SPEEDS } from "./playerKeys";
 import { useTicking, type Ticking } from "./ticking";
 
-/** What a player has in both of its forms: over the picture, and in place of it while somebody only listens. */
+/** What a player has over the picture, in place of it while somebody only listens, or both. */
 
 export const glyph = (d: string, fill = false) => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill={fill ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
@@ -22,9 +22,9 @@ export const PlayButton = ({ paused, onClick }: { paused: boolean; onClick: () =
 const SKIP = 10;
 export const SkipButton = ({ way, skip }: { way: -1 | 1; skip: (by: number) => void }) => <button type="button" className="player-skip" aria-label={`${way < 0 ? "Back" : "Ahead"} ${SKIP} seconds`} onClick={() => skip(way * SKIP)}>{glyph(way < 0 ? BACK : AHEAD)}<span>{SKIP}</span></button>;
 
-const speedName = (rate: number) => `${rate}×`;
-export const SpeedMenu = ({ rate, shown, onOpen, onChoose }: { rate: number; shown?: boolean; onOpen?: (open: boolean) => void; onChoose: (to: number) => void }) => (
-  <PlayerMenu name="Playback speed" says={`Speed: ${speedName(rate)}`} className="player-speed" value={rate} options={SPEEDS.map((value) => ({ value, name: speedName(value), face: speedName(value) }))} shown={shown} onOpen={onOpen} onChoose={onChoose}>{speedName(rate)}</PlayerMenu>
+export const speedName = (rate: number) => `${rate}×`;
+export const SpeedMenu = ({ rate, onChoose }: { rate: number; onChoose: (to: number) => void }) => (
+  <PlayerMenu name="Playback speed" says={`Speed: ${speedName(rate)}`} className="player-speed" value={rate} options={SPEEDS.map((value) => ({ value, name: speedName(value), face: speedName(value) }))} onChoose={onChoose}>{speedName(rate)}</PlayerMenu>
 );
 
 /** For the bar to be dragged without the video following each step. `dragged` is where the finger is, and null while there is none. */

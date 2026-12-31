@@ -196,7 +196,7 @@ const accentMark = ({ accent, "on-accent": on }: Colors, mode: Mode) => mix("var
 
 export const themeColors = (id: ThemeId, mode: Mode, graph: GraphId = DEFAULT_GRAPH): Record<string, string> => ({ ...THEMES[id][mode], "accent-mark": accentMark(THEMES[id][mode], mode), ...SHARED[mode], ...graphColors(graph, mode, THEMES[id][mode].surface) });
 
-/** What is drawn over a video that fills the screen. Dark whatever the page is, because it is all on black. */
+/** What is drawn over a video that fills the screen, and the menu of a player on the page. Dark whatever the page is, because it is all on black. */
 const OVER_VIDEO = ["surface", "raised", "sunken", "line", "line-strong", "text", "muted", "accent", "on-accent", "accent-wash", "marker", "danger", "good", "takuan"];
 
 /** What changes for whoever asked their phone or computer for more contrast: quiet text gets closer to the rest, edges and switches stand out, and the pale colors of the graphs get darker by day. */
@@ -216,7 +216,7 @@ export function themeCss(id: ThemeId, appearance: Appearance, graph: GraphId): s
   const page = appearance === "auto" ? `${root("light")}@media (prefers-color-scheme:dark){${root("dark")}}` : root(appearance);
   const more = (["light", "dark"] as const).filter((mode) => appearance === "auto" || appearance === mode)
     .map((mode) => `@media (prefers-contrast:more)${appearance === "auto" ? ` and (prefers-color-scheme:${mode})` : ""}{:root{${variables(stronger(id, mode, graph))}}}`).join("");
-  return `${page}.screen[data-full]{color-scheme:dark;${variables(Object.fromEntries(OVER_VIDEO.map((name) => [name, dark[name]!])))}}${more}`;
+  return `${page}.screen[data-full],.player-panel{color-scheme:dark;${variables(Object.fromEntries(OVER_VIDEO.map((name) => [name, dark[name]!])))}}${more}`;
 }
 
 /** The color around the page, for the bars of the phone and the browser. One for each mode the page may be in. */

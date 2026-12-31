@@ -2,11 +2,9 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { fitting, limitsOf, linesName, lowerThan, perHour, readQuality, type Picture, type Quality } from "@/lib/quality";
-import { BottomSheet } from "./BottomSheet";
 import { Icon, ICON } from "./Icon";
 import { useKept } from "./kept";
 import { isPickKept, pickedQuality } from "./places";
-import { PlayerMenu } from "./PlayerMenu";
 import { useWhere } from "./Stage";
 import { SwitchRow } from "./Tools";
 import { Card } from "./ui";
@@ -84,32 +82,14 @@ export function useQuality(video: string, picture: Picture) {
 }
 export type ChosenQuality = ReturnType<typeof useQuality>;
 
-const HD = (
-  <svg width="26" height="22" viewBox="0 0 28 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <rect x="2" y="4.5" width="24" height="15" rx="3.5" /><path d="M8 9v6M12.4 9v6M8 12h4.4M16.4 9v6h1.4a3 3 0 0 0 0-6z" />
-  </svg>
-);
-
-/** Among the buttons of a player. Not there for a file that is as small as they get. */
-export function QualityMenu({ quality: { picture, now, pick, forAll }, shown, onOpen }: { quality: ChosenQuality; shown: boolean; onOpen: (open: boolean) => void }) {
-  const lower = lowerThan(picture);
-  if (!lower.length) return null;
-  const called = (q: Quality) => (q === null && picture.lines ? `${linesName(picture.lines)}, source` : nameOf(q));
-  const told = (q: Quality) => [called(q), dataOf(q, picture)].filter(Boolean).join(", ");
+/** What it plays in, for the player. Not there for a file that is as small as they get. */
+export function QualityChoices({ quality: { picture, now, pick, forAll } }: { quality: ChosenQuality }) {
+  if (!lowerThan(picture).length) return null;
   return (
-    <PlayerMenu
-      name="Video quality" says={`Video quality: ${called(now)}`} className="player-quality" stays shown={shown} onOpen={onOpen}
-      value={now} options={[null, ...lower].map((q) => ({ value: q, name: told(q), face: <Name quality={q} lines={picture.lines} /> }))} onChoose={pick}
-      also={{ name: "Use for all videos", ...forAll }}
-      sheet={(close) => (
-        <BottomSheet modal label="Video quality" onClose={close}>
-          <h2 tabIndex={-1} ref={(el) => el?.setAttribute("autofocus", "")} className="sheet-title">Video quality</h2>
-          <QualityRows picture={picture} value={now} onChange={pick} />
-          <SwitchRow label="Use for all videos" {...forAll} style={{ borderTop: "1px solid var(--line-strong)", minHeight: 52 }} />
-        </BottomSheet>
-      )}
-    >
-      {HD}
-    </PlayerMenu>
+    <div>
+      <div className="quality-title" aria-hidden>Video quality</div>
+      <QualityRows picture={picture} value={now} onChange={pick} />
+      <SwitchRow label="Use for all videos" {...forAll} />
+    </div>
   );
 }

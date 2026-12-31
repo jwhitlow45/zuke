@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { SUBTITLE_SIZES } from "@/lib/subtitleSize";
 import { byKeys, focusOn } from "./focus";
 import { rove } from "./rove";
@@ -9,21 +9,21 @@ import { Tool } from "./Tools";
 
 /** Where the styles have a sheet come up from the bottom. */
 const UPRIGHT_PHONE = "(pointer: coarse) and (max-aspect-ratio: 999/1000)";
+/** The keys that go along the choices. */
+const ALONG = /^(Arrow|Home$|End$)/;
 
 /**
- * A button of a player with several choices, which open in one row: a list
- * would not fit over the picture on a phone. Pressing the button, Escape, or
- * anything else closes it, and so does the player when it hides its buttons.
+ * A button of a player that opens something over the picture. Pressing the
+ * button, Escape, or anything else closes it, and so does the player when it
+ * hides its buttons.
  */
-export function PlayerMenu<T extends string | number | null>({ name, keys: key, says, value, options, stays = false, shown = true, className, also, sheet, onChoose, onOpen, children }: {
-  name: string; keys?: string; says: string; value: T; options: { value: T; name: string; face: ReactNode }[];
-  /** Whether it stays open after a choice, to try the next one. */
-  stays?: boolean; shown?: boolean; className?: string;
-  /** A switch under the choices. */
-  also?: { name: string; on: boolean; disabled: boolean; onChange: (on: boolean) => void };
+export function PlayerPopup({ name, keys, says, role, shown = true, className, sheet, onOpen, children, popup }: {
+  name: string; keys?: string; says: string; role: "menu" | "dialog"; shown?: boolean; className?: string;
   /** Opens instead on a phone held upright, which has room for it below the video. */
   sheet?: (close: () => void) => ReactNode;
-  onChoose: (value: T) => void; onOpen?: (open: boolean) => void; children: ReactNode;
+  onOpen?: (open: boolean) => void; children: ReactNode;
+  /** `back` closes it, and gives a keyboard its button back. */
+  popup: (back: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false), [inSheet, setInSheet] = useState(false);
   const full = Boolean(useScreen()?.full);
@@ -34,7 +34,7 @@ export function PlayerMenu<T extends string | number | null>({ name, keys: key, 
   useEffect(() => { if (!shown && open) turn(false); }, [shown, open, turn]);
   useEffect(() => {
     if (!open) return;
-    if (byKeys()) focusOn(root.current?.querySelector<HTMLElement>('[aria-checked="true"]') ?? null);
+    if (byKeys()) focusOn(root.current?.querySelector<HTMLElement>('[aria-checked="true"], :checked') ?? null);
     const outside = (e: Event) => !root.current?.contains(e.target as Node);
     let pressed = false;
     // The press that closes it does not also start or stop the video.
@@ -51,23 +51,35 @@ export function PlayerMenu<T extends string | number | null>({ name, keys: key, 
       setTimeout(() => window.removeEventListener("click", swallow, true), 700);
     };
   }, [open, turn, back]);
-  // The keys that go along the choices would also move the video.
-  const keys = (e: KeyboardEvent<HTMLElement>) => { rove(e); if (e.key.startsWith("Arrow") || e.key === "Home" || e.key === "End") { e.preventDefault(); e.stopPropagation(); } };
+  // They would also move the video.
+  const along = (e: KeyboardEvent) => { if (ALONG.test(e.key)) e.stopPropagation(); };
   return (
     <span ref={root} className="player-pick">
-      {open && (
-        <span className="player-menu" role="menu" aria-label={name} onKeyDown={keys}>
-          <span className="player-choices">
-            {options.map((o) => (
-              <button key={o.name} type="button" role="menuitemradio" aria-checked={o.value === value} aria-label={o.name} title={o.name} tabIndex={o.value === value ? 0 : -1} onClick={() => { onChoose(o.value); if (!stays) back(); }}>{o.face}</button>
-            ))}
-          </span>
-          {also && <button type="button" role="menuitemcheckbox" className="player-also" aria-checked={also.on} disabled={also.disabled} tabIndex={-1} onClick={() => also.onChange(!also.on)}>{also.name}<span className="switch" /></button>}
-        </span>
-      )}
+      {open && <div className={role === "menu" ? "player-menu" : "player-menu player-panel"} role={role} aria-label={name} onKeyDown={along}>{popup(back)}</div>}
       {inSheet && sheet?.(() => setInSheet(false))}
-      <Tool name={name} keys={key} className={className} aria-label={says} aria-haspopup="menu" aria-expanded={open || inSheet} onClick={() => { if (sheet && !full && matchMedia(UPRIGHT_PHONE).matches) setInSheet(true); else turn(!open); }}>{children}</Tool>
+      <Tool name={name} keys={keys} className={className} aria-label={says} aria-haspopup={role} aria-expanded={open || inSheet} onClick={() => { if (sheet && !full && matchMedia(UPRIGHT_PHONE).matches) setInSheet(true); else turn(!open); }}>{children}</Tool>
     </span>
+  );
+}
+
+/** Several choices in one row, since a list would not fit over the picture on a phone. */
+export function PlayerMenu<T extends string | number>({ value, options, stays = false, onChoose, ...rest }: {
+  value: T; options: { value: T; name: string; face: ReactNode }[];
+  /** Whether it stays open after a choice, to try the next one. */
+  stays?: boolean;
+  onChoose: (value: T) => void;
+} & Omit<ComponentProps<typeof PlayerPopup>, "role" | "sheet" | "popup">) {
+  return (
+    <PlayerPopup
+      {...rest} role="menu"
+      popup={(back) => (
+        <div className="player-choices" onKeyDown={(e) => { rove(e); if (ALONG.test(e.key)) e.preventDefault(); }}>
+          {options.map((o) => (
+            <button key={o.name} type="button" role="menuitemradio" aria-checked={o.value === value} aria-label={o.name} title={o.name} tabIndex={o.value === value ? 0 : -1} onClick={() => { onChoose(o.value); if (!stays) back(); }}>{o.face}</button>
+          ))}
+        </div>
+      )}
+    />
   );
 }
 
