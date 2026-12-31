@@ -438,5 +438,5 @@ export async function recordPlayback(user: User, { started, seconds, session }: 
   if (chosen >= 0) observed.tracks = observed.tracks.map((t, i) => ({ ...t, selected: i === chosen }));
   const verdict = judge({ ...observed, subtitleLanguage: readSubtitlesOn(input.subtitles) }, context);
   if (verdict.status === "skipped") return { tracked: false, reason: `${verdict.language_reason} Not counted.` };
-  return countViewing(user, { ...verdict, category: observed.category, title: observed.title, source: "player", occurred_at: started, seconds, connection_id: id, external_id: `player:${id}:${itemId}:${chosen}:${session}` });
+  return countViewing(user, { ...verdict, source: "player", occurred_at: started, seconds, connection_id: id, external_id: `player:${id}:${itemId}:${chosen}:${session}` });
 }

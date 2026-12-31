@@ -207,7 +207,7 @@ export function playedSongs(items: Played[], after: number, before: number, conn
     played.push({
       key: songKey(track),
       entry: {
-        ...judge(songItem(track, found), context), category: "listening", title: track.name, source: "spotify",
+        ...judge(songItem(track, found), context), source: "spotify",
         occurred_at: new Date(start), seconds: (end - start) / 1000, estimated: true, connection_id: connectionId,
         external_id: `spotify:${connectionId}:played:${songKey(track)}:${end}`,
       },

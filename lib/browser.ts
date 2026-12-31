@@ -46,7 +46,7 @@ export async function recordBrowsing(user: User, input: Record<string, unknown>)
   const verdict = judge(observed, await languageContext(user.id, null));
   if (verdict.status === "skipped") return { tracked: false, title: observed.title, reason: verdict.language_reason ?? undefined };
   if (seconds >= 30) {
-    const { tracked, reason, renew } = await countViewing(user, { ...verdict, category: observed.category, title: observed.title, source: "browser", occurred_at: started, seconds, external_id: `browser:${session}` });
+    const { tracked, reason, renew } = await countViewing(user, { ...verdict, source: "browser", occurred_at: started, seconds, external_id: `browser:${session}` });
     // Not after somebody deleted it, since the same video would come back by itself.
     return { tracked, title: observed.title, reason, ...(tracked && renew && { renew }) };
   }

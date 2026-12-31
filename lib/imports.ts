@@ -172,8 +172,8 @@ export function readNetflixCsv(text: string, profile: string | null, since: Date
     const verdict = judge({ category: "watching", title, series, library: null, url: null, tracks: [], originalLanguage: languageOfScript(title), subtitleLanguage: null, mediaRef: {} }, { targets, rules, subtitles });
     if (verdict.status === "skipped") continue;
     entries.push({
-      ...verdict, language_reason: verdict.status === "review" ? "Netflix does not say which audio language was played." : verdict.language_reason, category: "watching",
-      title, series, source: "netflix", occurred_at: started, seconds: Math.min(seconds, LIMITS.maxSeconds),
+      ...verdict, language_reason: verdict.status === "review" ? "Netflix does not say which audio language was played." : verdict.language_reason,
+      source: "netflix", occurred_at: started, seconds: Math.min(seconds, LIMITS.maxSeconds),
       external_id: `netflix:${r["profile name"] ?? ""}:${r["start time"]}:${title}`,
     });
   }
@@ -252,7 +252,7 @@ export function readSpotify(texts: string[], { since, songs, targets, rules, tim
       add(`${day}:${id ?? `${show}:${episode}`}`, () => {
         const title = episode || show!;
         const item = { category: "listening" as const, title, series: show ?? null, library: SPOTIFY_PODCASTS, url: id ? `https://open.spotify.com/episode/${id}` : null, tracks: [], originalLanguage: languageOfScript(title) ?? languageOfScript(show), subtitleLanguage: null, mediaRef: id ? { spotify: id } : ({} as Record<string, string>) };
-        return { ...judge(item, { targets, rules }), category: item.category, title, source: "spotify", occurred_at: started, seconds: 0 };
+        return { ...judge(item, { targets, rules }), source: "spotify", occurred_at: started, seconds: 0 };
       }, started, seconds);
     } else if (songs) {
       const language = [p.master_metadata_track_name ?? p.trackName, p.master_metadata_album_artist_name ?? p.artistName, p.master_metadata_album_album_name].map(languageOfScript).find(Boolean);

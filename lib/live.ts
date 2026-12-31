@@ -78,9 +78,6 @@ export async function observe(
       if (row.seconds < MIN_SECONDS) return;
       await insertEntry(db, connection.user_id, {
         ...judge(row.item, context),
-        // Restated because judge() returns a partial type for these three.
-        category: row.item.category,
-        title: row.item.title,
         source: connection.type,
         occurred_at: row.started_at,
         seconds: row.seconds,
