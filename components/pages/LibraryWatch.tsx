@@ -69,6 +69,10 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
   const [problem, setProblem] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<Transcript | null | undefined>(undefined);
   const [transcriptError, setTranscriptError] = useState<string | null>(null);
+  const spoken = useRef(language);
+  spoken.current = language;
+  /** One for the language chosen before comes too late to count. */
+  const changeTranscript = (to: Transcript | null) => { if (spoken.current !== language) return; setTranscript(to); setTranscriptError(null); };
   const [restarts, setRestarts] = useState(0);
 
   const { shift, lines, change: changeShift } = useShift(transcript, { c: connection, id: item.id });
@@ -354,7 +358,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       lines={transcript === undefined ? undefined : lines}
       missing={(open) => <>{transcriptError ?? `This has no ${languageName(language)} subtitles.`} <button type="button" className="link" onClick={open}>Add{"\u00a0"}some</button></>}
       words={language === "ja" ? `c=${connection}&id=${item.id}` : undefined}
-      options={<SubtitleOptions connection={connection} item={item.id} language={language} transcript={transcript ?? null} shift={shift} matching={matching} onShift={changeShift} onMatch={setMatching} onChange={(t) => { setTranscript(t); setTranscriptError(null); }} />}
+      options={<SubtitleOptions connection={connection} item={item.id} language={language} transcript={transcript ?? null} shift={shift} matching={matching} onShift={changeShift} onMatch={setMatching} onChange={changeTranscript} />}
       onOptionsClose={() => setMatching(false)}
       language={language} position={position} playing={playing} controls={controls} cite={cite} heard={heard} corner={{ title: fullTitle, href, elsewhere }}
       onReading={inPlaylist?.onReading} keep={{ item: name, title: item.title, by: item.series, seconds: item.seconds, kept }}
