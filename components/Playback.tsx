@@ -1,6 +1,5 @@
 "use client";
 
-import { BottomSheet } from "./BottomSheet";
 import { Segmented } from "./Choice";
 import type { Switch } from "./kept";
 import { PlayerPopup } from "./PlayerMenu";
@@ -32,24 +31,18 @@ export function PlaybackMenu({ rate, quality, autoplay, shown, onSpeed, onAirPla
   onAirPlay?: () => void; onPictureInPicture?: () => void;
   onOpen: (open: boolean) => void;
 }) {
-  const choices = (close: () => void) => (
-    <div className="playback">
-      <div className="switch-row"><span aria-hidden>Speed</span><Segmented label="Speed" value={rate} options={SPEEDS.map((value) => ({ value, label: speedName(value) }))} onChange={onSpeed} /></div>
-      <QualityChoices quality={quality} />
-      {autoplay && <SwitchRow label="Autoplay" on={autoplay.on} onChange={autoplay.turn} />}
-      {([["AirPlay", AIRPLAY, onAirPlay], ["Picture in picture", PIP, onPictureInPicture]] as const).map(([name, drawn, open]) => open && (
-        <button key={name} type="button" className="switch-row row-button" onClick={() => { open(); close(); }}>{name}{glyph(drawn)}</button>
-      ))}
-    </div>
-  );
   return (
     <PlayerPopup
-      name="Playback" says={`Playback: ${speedName(rate)}`} role="dialog" className={rate === 1 ? undefined : "player-speed"} shown={shown} onOpen={onOpen} popup={choices}
-      sheet={(close) => (
-        <BottomSheet modal label="Playback" onClose={close}>
-          <h2 tabIndex={-1} ref={(el) => el?.setAttribute("autofocus", "")} className="sheet-title">Playback</h2>
-          {choices(close)}
-        </BottomSheet>
+      name="Playback" says={`Playback: ${speedName(rate)}`} role="dialog" className={rate === 1 ? undefined : "player-speed"} shown={shown} onOpen={onOpen}
+      popup={(close) => (
+        <div className="playback">
+          <div className="switch-row"><span aria-hidden>Speed</span><Segmented label="Speed" value={rate} options={SPEEDS.map((value) => ({ value, label: speedName(value) }))} onChange={onSpeed} /></div>
+          <QualityChoices quality={quality} />
+          {autoplay && <SwitchRow label="Autoplay" on={autoplay.on} onChange={autoplay.turn} />}
+          {([["AirPlay", AIRPLAY, onAirPlay], ["Picture in picture", PIP, onPictureInPicture]] as const).map(([name, drawn, open]) => open && (
+            <button key={name} type="button" className="switch-row row-button" onClick={() => { open(); close(); }}>{name}{glyph(drawn)}</button>
+          ))}
+        </div>
       )}
     >
       {rate === 1 ? glyph(GEAR) : speedName(rate)}

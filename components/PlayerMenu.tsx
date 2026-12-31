@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { SUBTITLE_SIZES } from "@/lib/subtitleSize";
+import { BottomSheet } from "./BottomSheet";
 import { byKeys, focusOn } from "./focus";
 import { rove } from "./rove";
 import { SubtitlesIcon, useScreen } from "./Screen";
@@ -15,12 +16,11 @@ const ALONG = /^(Arrow|Home$|End$)/;
 /**
  * A button of a player that opens something over the picture. Pressing the
  * button, Escape, or anything else closes it, and so does the player when it
- * hides its buttons.
+ * hides its buttons. A dialog needs more room than a small picture has, so on a
+ * phone held upright it comes up from the bottom instead.
  */
-export function PlayerPopup({ name, keys, says, role, shown = true, className, sheet, onOpen, children, popup }: {
+export function PlayerPopup({ name, keys, says, role, shown = true, className, onOpen, children, popup }: {
   name: string; keys?: string; says: string; role: "menu" | "dialog"; shown?: boolean; className?: string;
-  /** Opens instead on a phone held upright, which has room for it below the video. */
-  sheet?: (close: () => void) => ReactNode;
   onOpen?: (open: boolean) => void; children: ReactNode;
   /** `back` closes it, and gives a keyboard its button back. */
   popup: (back: () => void) => ReactNode;
@@ -60,8 +60,13 @@ export function PlayerPopup({ name, keys, says, role, shown = true, className, s
   return (
     <span ref={root} className="player-pick">
       {open && <div className={role === "menu" ? "player-menu" : "player-menu player-panel"} role={role} aria-label={name} onKeyDown={along}>{popup(back)}</div>}
-      {inSheet && sheet?.(() => setInSheet(false))}
-      <Tool name={name} keys={keys} className={className} aria-label={says} aria-haspopup={role} aria-expanded={open || inSheet} onClick={() => { if (sheet && !full && matchMedia(UPRIGHT_PHONE).matches) setInSheet(true); else turn(!open); }}>{children}</Tool>
+      {inSheet && (
+        <BottomSheet modal label={name} onClose={() => setInSheet(false)}>
+          <h2 tabIndex={-1} ref={(el) => el?.setAttribute("autofocus", "")} className="sheet-title">{name}</h2>
+          {popup(() => setInSheet(false))}
+        </BottomSheet>
+      )}
+      <Tool name={name} keys={keys} className={className} aria-label={says} aria-haspopup={role} aria-expanded={open || inSheet} onClick={() => { if (role === "dialog" && !full && matchMedia(UPRIGHT_PHONE).matches) setInSheet(true); else turn(!open); }}>{children}</Tool>
     </span>
   );
 }
@@ -72,7 +77,7 @@ export function PlayerMenu<T extends string | number>({ value, options, stays = 
   /** Whether it stays open after a choice, to try the next one. */
   stays?: boolean;
   onChoose: (value: T) => void;
-} & Omit<ComponentProps<typeof PlayerPopup>, "role" | "sheet" | "popup">) {
+} & Omit<ComponentProps<typeof PlayerPopup>, "role" | "popup">) {
   return (
     <PlayerPopup
       {...rest} role="menu"

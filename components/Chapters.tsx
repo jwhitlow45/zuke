@@ -3,7 +3,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { chapterAt, type Chapter } from "@/lib/chapters";
 import { clock } from "@/lib/format";
-import { BottomSheet } from "./BottomSheet";
 import { Icon, ICON } from "./Icon";
 import { PlayerPopup } from "./PlayerMenu";
 import { glyph } from "./playerParts";
@@ -39,16 +38,10 @@ export function ChaptersMenu({ chapters, position, dragged, shown, onChoose, onO
   chapters: Chapter[]; position: Ticking; dragged: number | null; shown: boolean; onChoose: (start: number) => void; onOpen: (open: boolean) => void;
 }) {
   const plays = useTicking(position, (now) => chapterAt(chapters, now)), { title } = chapters[dragged === null ? plays : chapterAt(chapters, dragged)]!;
-  const rows = (close: () => void) => <ChapterRows chapters={chapters} now={plays} onChoose={(start) => { onChoose(start); close(); }} />;
   return (
     <PlayerPopup
-      name="Chapters" says={`Chapter: ${title}`} role="dialog" className="player-chapter" shown={shown} onOpen={onOpen} popup={rows}
-      sheet={(close) => (
-        <BottomSheet modal label="Chapters" onClose={close}>
-          <h2 tabIndex={-1} ref={(el) => el?.setAttribute("autofocus", "")} className="sheet-title">Chapters</h2>
-          {rows(close)}
-        </BottomSheet>
-      )}
+      name="Chapters" says={`Chapter: ${title}`} role="dialog" className="player-chapter" shown={shown} onOpen={onOpen}
+      popup={(close) => <ChapterRows chapters={chapters} now={plays} onChoose={(start) => { onChoose(start); close(); }} />}
     >
       <span className="one-line">{title}</span>{glyph(ONWARD)}
     </PlayerPopup>
