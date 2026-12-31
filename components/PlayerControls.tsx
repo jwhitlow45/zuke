@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ComponentProps, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { clock } from "@/lib/format";
 import type { Controls } from "./Reader";
-import { PlayerMenu, SubtitlesMenu } from "./PlayerMenu";
-import { nextSpeed, SPEEDS, usePlayerKeys } from "./playerKeys";
+import { SubtitlesMenu } from "./PlayerMenu";
+import { nextSpeed, usePlayerKeys } from "./playerKeys";
+import { glyph, PlayButton, playGlyph, SeekBar, SkipButton, SpeedMenu, useDragged } from "./playerParts";
 import { QualityMenu, type ChosenQuality } from "./Quality";
 import { FullScreenIcon, HIDE_AFTER, onMouseMoved, useScreen } from "./Screen";
 import { useShown } from "./Stage";
@@ -19,13 +20,6 @@ import { Tool } from "./Tools";
 
 type AppleVideo = HTMLVideoElement & { webkitShowPlaybackTargetPicker?: () => void };
 
-const icon = (d: string, fill = false) => (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill={fill ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
-);
-const PLAY = "M8 5.5v13l10.5-6.5z";
-const PAUSE = "M8 5v14M16 5v14";
-const BACK = "M11 6L5 12l6 6M19 6l-6 6 6 6";
-const AHEAD = "M13 6l6 6-6 6M5 6l6 6-6 6";
 const AIRPLAY = "M6 17H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-2M12 15l5 6H7z";
 const PIP = "M21 11V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M14 14h7v6h-7z";
 const SOUND = "M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7";
@@ -33,21 +27,6 @@ const SILENT = "M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6";
 
 /** How long the buttons stay after the last move while a menu of one is open, for its choices to be read. */
 const HIDE_MENU_AFTER = 8000;
-const speedName = (rate: number) => `${rate}×`;
-
-/** The bar moves with the video, apart from the buttons, which do not. While nobody sees it, it goes by the second, because each step costs a layout. */
-function SeekBar({ position, dragged, total, loaded, shown, ...rest }: { position: Ticking; dragged: number | null; total: number; loaded: number; shown: boolean } & ComponentProps<"input">) {
-  const at = useTicking(position, (now) => (shown ? now : Math.floor(now)));
-  const now = dragged ?? at;
-  const percent = (seconds: number) => `${total ? Math.min(100, (seconds / total) * 100) : 0}%`;
-  return (
-    <input
-      type="range" className="player-seek" min={0} max={total || 1} step="any" value={Math.min(now, total || 1)} aria-label="Position" aria-valuetext={`${clock(now)} of ${clock(total)}`}
-      style={{ "--played": percent(now), "--loaded": percent(Math.max(loaded, now)) } as React.CSSProperties}
-      {...rest}
-    />
-  );
-}
 
 function Time({ position, dragged, total }: { position: Ticking; dragged: number | null; total: number }) {
   const at = useTicking(position, clock);
@@ -73,8 +52,6 @@ export function PlayerControls({ video, controls, playing, position, length, qua
   const [airplay, setAirplay] = useState(false);
   const [pip, setPip] = useState(false);
   const [mouse, setMouse] = useState(false);
-  const [dragged, setDragged] = useState<number | null>(null);
-  const dragging = useRef(false);
   const [awake, setAwake] = useState(false);
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** Whether a menu of one of the buttons is open. */
@@ -136,14 +113,7 @@ export function PlayerControls({ video, controls, playing, position, length, qua
     speed: (by) => { setSpeed(nextSpeed(video.current?.playbackRate ?? 1, by)); poke(); },
   });
 
-  const commit = () => {
-    if (!dragging.current) return;
-    dragging.current = false;
-    if (dragged !== null) onSeek(dragged);
-    setDragged(null);
-    poke();
-  };
-
+  const { dragged, drags } = useDragged(position, onSeek, poke);
   const buffering = !paused && !playing;
   const visible = paused || awake || dragged !== null;
   // Subtitles move up out of the way of the buttons. A word opened from them
@@ -178,31 +148,26 @@ export function PlayerControls({ video, controls, playing, position, length, qua
       />
       {(buffering || pressable) && (
         <div className="player-middle">
-          {!mouse && pressable && <button type="button" className="player-skip" aria-label="Back 10 seconds" onClick={() => skip(-10)}>{icon(BACK)}<span>10</span></button>}
-          {pressable && <button type="button" className="player-big" aria-label={paused ? "Play" : "Pause"} onClick={() => { toggle(); poke(); }}>{icon(paused ? PLAY : PAUSE, paused)}</button>}
+          {!mouse && pressable && <SkipButton way={-1} skip={skip} />}
+          {pressable && <PlayButton paused={paused} onClick={() => { toggle(); poke(); }} />}
           {buffering && <span className="player-waiting" role="status" aria-label="Loading" />}
-          {!mouse && pressable && <button type="button" className="player-skip" aria-label="Ahead 10 seconds" onClick={() => skip(10)}>{icon(AHEAD)}<span>10</span></button>}
+          {!mouse && pressable && <SkipButton way={1} skip={skip} />}
         </div>
       )}
       <div className="player-bar">
-        <SeekBar
-          position={position} dragged={dragged} total={total} loaded={loaded} shown={visible}
-          onPointerDown={() => { dragging.current = true; setDragged(position.now()); poke(); }}
-          onChange={(e) => { const to = Number(e.target.value); if (dragging.current) setDragged(to); else { onSeek(to); poke(); } }}
-          onPointerUp={commit} onPointerCancel={commit} onBlur={commit}
-        />
+        <SeekBar position={position} dragged={dragged} total={total} loaded={loaded} shown={visible} {...drags} />
         <div className="player-row">
-          {mouse && <Tool name={paused ? "Play" : "Pause"} keys="K" onClick={toggle}>{icon(paused ? PLAY : PAUSE, paused)}</Tool>}
+          {mouse && <Tool name={paused ? "Play" : "Pause"} keys="K" onClick={toggle}>{playGlyph(paused)}</Tool>}
           <Time position={position} dragged={dragged} total={total} />
           <span style={{ flex: 1 }} />
           <QualityMenu quality={quality} shown={visible} onOpen={onMenu} />
-          <PlayerMenu name="Playback speed" says={`Speed: ${speedName(rate)}`} className="player-speed" value={rate} options={SPEEDS.map((value) => ({ value, name: speedName(value), face: speedName(value) }))} shown={visible} onOpen={onMenu} onChoose={(to) => { setSpeed(to); poke(); }}>{speedName(rate)}</PlayerMenu>
+          <SpeedMenu rate={rate} shown={visible} onOpen={onMenu} onChoose={(to) => { setSpeed(to); poke(); }} />
           <SubtitlesMenu shown={visible} onOpen={onMenu} onChoose={poke} />
-          {airplay && <Tool name="AirPlay" onClick={() => (video.current as AppleVideo | null)?.webkitShowPlaybackTargetPicker?.()}>{icon(AIRPLAY)}</Tool>}
+          {airplay && <Tool name="AirPlay" onClick={() => (video.current as AppleVideo | null)?.webkitShowPlaybackTargetPicker?.()}>{glyph(AIRPLAY)}</Tool>}
           {pip && (
-            <Tool name="Picture in picture" onClick={() => { if (video.current) toggleSystemWindow(video.current); }}>{icon(PIP)}</Tool>
+            <Tool name="Picture in picture" onClick={() => { if (video.current) toggleSystemWindow(video.current); }}>{glyph(PIP)}</Tool>
           )}
-          {mouse && <Tool name={muted ? "Sound on" : "Mute"} keys="M" onClick={() => { if (video.current) video.current.muted = !muted; }}>{icon(muted ? SILENT : SOUND)}</Tool>}
+          {mouse && <Tool name={muted ? "Sound on" : "Mute"} keys="M" onClick={() => { if (video.current) video.current.muted = !muted; }}>{glyph(muted ? SILENT : SOUND)}</Tool>}
           {screen && <Tool name={full ? "Leave full screen" : "Full screen"} keys="F" onClick={screen.toggle}><FullScreenIcon full={full} /></Tool>}
         </div>
       </div>
