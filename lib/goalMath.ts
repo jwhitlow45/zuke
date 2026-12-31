@@ -16,6 +16,9 @@ export type Goal = {
   shows_daily: boolean; shows_graph: boolean;
 };
 
+/** One without a total yet, a year from now. */
+export const newGoal = (language: string, today: string): Goal => ({ id: "", language, name: "", day: addDays(today, 365), hours: null, since: null, hours_before: 0, sets_daily: false, shows_daily: true, shows_graph: false });
+
 /** Each holds from its day on. */
 export type GoalChange = { day: string; minutes: number };
 /** Somebody's time in one language, a number of seconds for each day from the first to today. */

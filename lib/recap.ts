@@ -1,11 +1,11 @@
 import type { User } from "./auth";
-import type { Category } from "./categories";
+import { dayTotal, type Category } from "./categories";
 import { one, query } from "./db";
 import { goalsFor } from "./goals";
 import { milestones, type Ahead, type Milestone } from "./milestones";
 import { daysOf, isYear, periodBefore, periodsOf } from "./periods";
 import { addUpPlaces, type PlaceTotals } from "./places";
-import { activeDays, askFor, COUNTED, DAY, dayOf, dayTotal, mostNamed, namedPerDay, placesPerDay, secondsIn, streaks, timePerDay, TITLE, WITHIN, wordsPerDay, type Named, type TimeOn } from "./stats";
+import { activeDays, askFor, COUNTED, DAY, dayOf, mostNamed, namedPerDay, placesPerDay, secondsIn, streaks, timePerDay, TITLE, WITHIN, wordsPerDay, type Named, type TimeOn } from "./stats";
 import { addDays, localDay } from "./time";
 
 /** A month or a year looked back on. Only what counts is in it, by the same rules as Today, and from the same queries. */

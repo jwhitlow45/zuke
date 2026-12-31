@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { CATEGORIES } from "@/lib/categories";
+import { dayTotal } from "@/lib/categories";
 import { C } from "@/lib/theme";
 import { wordmark } from "@/lib/wordmark";
 import { DRAWINGS, floorOf, Pour, Vessel } from "./Vessel";
@@ -107,7 +107,7 @@ export function wobble(el: Element) {
 
 /** Today's drawing. It pours in on arrival, wobbles when poked, and celebrates once on the day the goal is met. */
 export function LivelyVessel({ day, ...props }: Omit<Parameters<typeof Vessel>[0], "lively"> & { day: string }) {
-  const total = CATEGORIES.reduce((sum, c) => sum + props.today[c], 0);
+  const total = dayTotal(props.today);
   const full = props.goalSeconds > 0 && total >= props.goalSeconds;
   const [pokes, setPokes] = useState(0);
   const [bursts, setBursts] = useState(0);

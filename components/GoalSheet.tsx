@@ -3,9 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { duration, together } from "@/lib/format";
-import { apart, goalDay, goalName, NO_PAST, outlook, type Goal, type Outlook, type Past } from "@/lib/goalMath";
+import { apart, goalDay, goalName, newGoal, NO_PAST, outlook, type Goal, type Outlook, type Past } from "@/lib/goalMath";
 import { languageName } from "@/lib/languages";
-import { addDays } from "@/lib/time";
 import { C } from "@/lib/theme";
 import { api } from "./api";
 import { BottomSheet } from "./BottomSheet";
@@ -31,7 +30,7 @@ export function GoalSheet({ goal, language, languages, others, pasts: known, tod
   goal?: Goal; language: string; languages: string[]; others: Goal[]; pasts: Record<string, Past>; today: string; onClose: () => void;
 }) {
   const router = useRouter();
-  const [draft, setDraft] = useState<Goal>(goal ?? { id: "", language, name: "", day: addDays(today, 365), hours: null, since: null, hours_before: 0, sets_daily: false, shows_daily: true, shows_graph: false });
+  const [draft, setDraft] = useState<Goal>(goal ?? newGoal(language, today));
   const [pasts, setPasts] = useState(known);
   const wants = !pasts[draft.language];
   useEffect(() => { if (wants) void api<{ pasts: Record<string, Past> }>("goals").then(({ pasts }) => setPasts(pasts), () => {}); }, [wants]);

@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { CATEGORIES, CATEGORY_LABELS } from "@/lib/categories";
-import { dayLabel, duration, kindTimes, plural, together } from "@/lib/format";
+import { CATEGORIES, CATEGORY_LABELS, dayTotal } from "@/lib/categories";
+import { dayLabel, duration, hourName, kindTimes, plural, together } from "@/lib/format";
 import { languageName } from "@/lib/languages";
 import { milestoneName } from "@/lib/milestones";
 import { daysOf, isYear, periodName, shortName } from "@/lib/periods";
@@ -19,7 +19,6 @@ import { tallness, Vessel } from "../Vessel";
 
 /** The month page again, told one thing at a time by what the person fills. Whatever a month has nothing to say about is left out. */
 
-const totalOf = (f: Omit<Filled, "key" | "goalSeconds">) => CATEGORIES.reduce((sum, c) => sum + f[c], 0);
 const later = (i: number, step = 90, after = 0) => ({ animationDelay: `${after + i * step}ms` });
 
 /** What the person fills has rolled in and stands by then, and everything on that slide begins. */
@@ -143,8 +142,8 @@ export function RecapStory({ data, language, onClose }: { data: Recap; /** The o
         <div><Big>{data.active}</Big><Small>active days{data.full > 0 && <>, {plural(data.full, one, many)}</>}</Small></div>
         <div className="story-shelf" data-months={year || undefined} aria-hidden>
           {data.filled.map((f, i) => (
-            <span key={f.key} className={totalOf(f) ? "story-falls" : "story-nothing"} style={{ gridColumnStart: i === 0 && !year ? new Date(f.key).getUTCDay() + 1 : undefined, "--i": i } as CSSProperties}>
-              {totalOf(f) > 0 && <Vessel id={id} today={f} goalSeconds={f.goalSeconds} label="" />}
+            <span key={f.key} className={dayTotal(f) ? "story-falls" : "story-nothing"} style={{ gridColumnStart: i === 0 && !year ? new Date(f.key).getUTCDay() + 1 : undefined, "--i": i } as CSSProperties}>
+              {dayTotal(f) > 0 && <Vessel id={id} today={f} goalSeconds={f.goalSeconds} label="" />}
             </span>
           ))}
         </div>
@@ -180,7 +179,7 @@ export function RecapStory({ data, language, onClose }: { data: Recap; /** The o
       key: "hour", color: isNight(hour) ? "var(--stat-1)" : "var(--takuan)", show: <>
         <Small>Favorite time</Small>
         <Sky hour={hour}><Mascot size={24} {...whole(0.86)} does={asleep ? "sleeps" : "watches"}>{asleep && ["z", "z", "z"].map((z, i) => <b key={i} className="story-z" style={later(i, 900)}>{z}</b>)}</Mascot></Sky>
-        <Big>{hour % 12 || 12}{"\u00a0"}{hour < 12 ? "AM" : "PM"}</Big>
+        <Big>{hourName(hour)}</Big>
       </>,
     },
     data.streak > 2 && {

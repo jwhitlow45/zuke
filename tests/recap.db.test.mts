@@ -5,12 +5,12 @@ import { after, before, beforeEach, describe, it, mock } from "node:test";
 import { available, finish, person } from "./helpers.mts";
 
 const { query, transaction } = await import("../lib/db");
-const { CATEGORIES } = await import("../lib/categories");
+const { CATEGORIES, dayTotal } = await import("../lib/categories");
 const { deleteEntry, insertEntry } = await import("../lib/entries");
 const { readHistory } = await import("../lib/history");
 const { milestoneName } = await import("../lib/milestones");
 const { recap } = await import("../lib/recap");
-const { dayTotal, setCounting } = await import("../lib/stats");
+const { setCounting } = await import("../lib/stats");
 const { dashboard } = await import("../lib/today");
 type NewEntry = import("../lib/entries").NewEntry;
 type Milestone = import("../lib/milestones").Milestone;

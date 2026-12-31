@@ -7,6 +7,7 @@ import type { CardAccent } from "@/lib/cardAccent";
 import { choiceOf } from "@/lib/deckChoices";
 import { KANA, KANA_LABELS, type Kana } from "@/lib/deckKana";
 import { PLAY_LABELS, PLAYS, type Play } from "@/lib/deckPlay";
+import { deckLabel, leafOf } from "@/lib/deckTree";
 import { KINDS, total } from "@/lib/due";
 import { duration, plural } from "@/lib/format";
 import { splitWords } from "@/lib/known";
@@ -132,7 +133,7 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
   const [frame, followSheet] = useSheetFrame(box);
   const language = card?.language ?? "en";
   const segmenter = useMemo(() => (typeof Intl.Segmenter === "function" ? new Intl.Segmenter(language, { granularity: "word" }) : null), [language]);
-  const title = card?.deck.split("::").join(" \u203a ") ?? "";
+  const title = card ? deckLabel(card.deck) : "";
   const cite = useCallback(() => ({ title, url: null, image_url: null }), [title]);
   const { canLookUp, picked, pick, close, matched, looking, word } = useLookup({ lines: drawn.lines, language, cite, frame });
   const match = useMemo(() => {
@@ -405,14 +406,14 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
   }, [turn, card, seat, side, usual, choosing, show, answer, undo, replay, tapRest, drawer]);
 
   const left = turn ? total(turn.due) : 0;
-  const leaf = turn?.name.split("::").at(-1);
+  const leaf = turn && leafOf(turn.name);
   const [today] = useState(() => String(Date.now()));
   return (
     <div ref={frame} className="watch study" data-asks={card?.asks ? true : undefined} data-lookup={picked ? true : undefined} data-answers={side === "back" ? answers : undefined} data-larger={size > 1 || undefined}>
       <div className="study-top">
       <header className="study-head">
         <Back href="/cards" />
-        <h1 className="one-line" title={turn?.name.split("::").join(" \u203a ")}>{leaf ?? "Flashcards"}</h1>
+        <h1 className="one-line" title={turn ? deckLabel(turn.name) : undefined}>{leaf ?? "Flashcards"}</h1>
         {canUndo && <Tool name={last?.rests ? "Undo suspend" : "Undo last answer"} icon={ICON.undo} className="pop-in" disabled={busy} onClick={() => void undo()} />}
         {hasAudio && <Tool name="Audio options" icon={ICON.sound} aria-expanded={drawer === "audio"} onClick={() => flip("audio")} />}
         {card && <Tool name="Card options" className="letters" aria-expanded={drawer === "card"} onClick={() => flip("card")}><LettersIcon /></Tool>}

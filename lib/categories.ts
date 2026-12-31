@@ -11,6 +11,9 @@ export type Range = (typeof RANGES)[number];
 export const RANGE_LABELS: Record<Range, string> = { 7: "7 days", 30: "30 days", 90: "90 days", 365: "Year" };
 export const isRange = (value: unknown): value is Range => (RANGES as readonly unknown[]).includes(value);
 
+/** All kinds of time in a day, week, or month together. */
+export const dayTotal = (of: Partial<Record<Category, number>> = {}) => CATEGORIES.reduce((sum, c) => sum + (of[c] ?? 0), 0);
+
 /** One tap titles for study that no app reports automatically. */
 export const STUDY_PRESETS = ["Bunpro", "WaniKani", "Anki", "Duolingo", "LingQ", "Renshuu", "jpdb", "Textbook", "Grammar"];
 export const SPEAKING_PRESETS = ["Tutor", "Conversation", "Class", "Shadowing", "Language exchange"];

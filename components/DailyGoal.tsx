@@ -2,9 +2,8 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { dayLabel, duration, together } from "@/lib/format";
-import { NO_PAST, outlook, type Goal, type Past } from "@/lib/goalMath";
+import { newGoal, NO_PAST, outlook, type Goal, type Past } from "@/lib/goalMath";
 import { languageName } from "@/lib/languages";
-import { addDays } from "@/lib/time";
 import { C } from "@/lib/theme";
 import { api } from "./api";
 import { Segmented } from "./Choice";
@@ -19,7 +18,7 @@ export type Total = Goal & { on: boolean };
 /** The one that sets the day now, or else one that could, or else a new one without a total yet. One whose date has passed sets nothing any more. */
 export function totalOf(language: string, goals: Goal[], today: string): Total {
   const mine = goals.filter((g) => g.language === language && g.hours !== null && g.day >= today), goal = mine.find((g) => g.sets_daily) ?? mine[0];
-  return { ...(goal ?? { id: "", language, name: "", day: addDays(today, 365), hours: null, since: null, hours_before: 0, sets_daily: false, shows_daily: true, shows_graph: false }), on: goal?.sets_daily ?? false };
+  return { ...(goal ?? newGoal(language, today)), on: goal?.sets_daily ?? false };
 }
 
 /** Not before somebody has typed a total. */

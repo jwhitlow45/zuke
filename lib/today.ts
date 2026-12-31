@@ -1,6 +1,6 @@
 import type { User } from "./auth";
 import { bars } from "./bars";
-import type { Category, Range } from "./categories";
+import { dayTotal, type Category, type Range } from "./categories";
 import { one, query } from "./db";
 import { duration } from "./format";
 import { goalDay, goalName, outlook, PACE_DAYS, paceOf, type Goal, type Past } from "./goalMath";
@@ -10,7 +10,7 @@ import { addUpPlaces, placeLabel, type PlaceTotals, type Totals } from "./places
 import { CLOCKED, ENOUGH } from "./recap";
 import { reviewCount } from "./review";
 import { todayOrder, type Section, type TodayId } from "./sections";
-import { activeDays, askFor, COUNTED, DAY, dayTotal, emptyDay, MINE, mostNamed, namedPerDay, placesPerDay, secondsIn, streaks, SUMS, timePerDay, TITLE, WITHIN, wordsPerDay, type Asked, type DayTotals, type Named } from "./stats";
+import { activeDays, askFor, COUNTED, DAY, emptyDay, MINE, mostNamed, namedPerDay, placesPerDay, secondsIn, streaks, SUMS, timePerDay, TITLE, WITHIN, wordsPerDay, type Asked, type DayTotals, type Named } from "./stats";
 import { studyDecks, type StudyDecks } from "./study";
 import { addDays, localDay } from "./time";
 

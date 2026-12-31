@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useRef, useState, useTransition, type CSSProperties, type ReactNode } from "react";
-import { CATEGORIES, CATEGORY_LABELS, RANGE_LABELS, RANGES, type Range } from "@/lib/categories";
+import { CATEGORIES, CATEGORY_LABELS, dayTotal, RANGE_LABELS, RANGES, type Range } from "@/lib/categories";
 import { clock, dayLabel, duration, kindTimes, minutesBetween, minutesText, plural, together } from "@/lib/format";
 import { historyHref, type HistoryFilter } from "@/lib/historyFilter";
 import { languageName } from "@/lib/languages";
@@ -102,7 +102,7 @@ export function Dashboard({ data, languages, language, range, usual, isNew, vess
     startTransition(() => router.push(`/today?${params}`, { scroll: false }));
   };
 
-  const total = CATEGORIES.reduce((s, c) => s + data.today[c], 0);
+  const total = dayTotal(data.today);
   const left = data.goalSeconds - total, times = kindTimes(data.today);
   const counted = data.since ? data.days.filter((d) => d.day >= data.since!).length : range;
   const change = data.previousSeconds ? Math.round(((data.rangeSeconds - data.previousSeconds) / data.previousSeconds) * 100) : null;

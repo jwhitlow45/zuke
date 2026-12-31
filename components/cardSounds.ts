@@ -2,17 +2,7 @@
 
 import type { CardSound } from "@/lib/cardAudio";
 import { hush } from "./Stage";
-import { isApple, isPhone } from "./useLockedSound";
-
-/** A tenth of a second of nothing. */
-function silence(): Blob {
-  const samples = 800, view = new DataView(new ArrayBuffer(44 + samples));
-  const write = (at: number, text: string) => [...text].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
-  write(0, "RIFF"); view.setUint32(4, 36 + samples, true); write(8, "WAVEfmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
-  view.setUint32(24, 8000, true); view.setUint32(28, 8000, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true); write(36, "data"); view.setUint32(40, samples, true);
-  for (let i = 0; i < samples; i++) view.setUint8(44 + i, 128);
-  return new Blob([view], { type: "audio/wav" });
-}
+import { isApple, isPhone, quiet } from "./useLockedSound";
 
 /** One for all cards, because Safari lets a page play by itself only what a tap has started once. That tap can be the one that opens a deck. */
 let shared: HTMLAudioElement | null = null, allowed = false;
@@ -175,7 +165,7 @@ export function allowSounds() {
     return void wake().then(() => { if (!line) sleep(); }, refused);
   }
   const audio = player();
-  audio.src = URL.createObjectURL(silence());
+  audio.src = URL.createObjectURL(quiet(0.1));
   audio.play().catch(refused);
 }
 

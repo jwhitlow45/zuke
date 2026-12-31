@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyPress, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { bars } from "@/lib/bars";
-import { CATEGORIES, CATEGORY_LABELS, type Category } from "@/lib/categories";
+import { CATEGORIES, CATEGORY_LABELS, dayTotal, type Category } from "@/lib/categories";
 import { dayLabel, duration, kindTimes, plural } from "@/lib/format";
 import { WAYS, type PlaceTotals, type Totals as Sum, type Way } from "@/lib/places";
 import { C, CATEGORY_COLOR, muted } from "@/lib/theme";
@@ -22,7 +22,6 @@ type Uncounted = { uncounted?: Partial<Totals> };
 type Day = { day: string } & Totals & Uncounted;
 
 const dayNumber = (day: string) => Date.parse(day) / 86_400_000;
-const totalOf = (d: Partial<Totals> = {}) => CATEGORIES.reduce((sum, c) => sum + (d[c] ?? 0), 0);
 
 /** What was left out of the time, as large as the icons of the kinds. Banded in the paler color of each kind the bars have, in the order they are stacked, so none of them is missing from the key. */
 const LeftOut = ({ kinds }: { kinds: Category[] }) => (
@@ -112,7 +111,7 @@ export function TimeChart({ title, days, goals, hrefFor, onPick }: { title: stri
   const data = useMemo(() => buckets(days).map((b) => ({ ...b, times: kindTimes(b) })), [days]);
   const daily = days.length <= 31, steady = goals.every((g) => g === goals[0]);
   const goal = daily ? Math.max(...goals) : 0;
-  const { top, ticks } = scale(Math.max(60, goal, ...data.map((d) => totalOf(d) + totalOf(d.uncounted))));
+  const { top, ticks } = scale(Math.max(60, goal, ...data.map((d) => dayTotal(d) + dayTotal(d.uncounted))));
   const shown = CATEGORIES.filter((c) => data.some((d) => d[c] > 0));
   const left = CATEGORIES.filter((c) => data.some((d) => d.uncounted?.[c]));
   // Four or five labels are the most that fit side by side on a phone.
@@ -120,13 +119,13 @@ export function TimeChart({ title, days, goals, hrefFor, onPick }: { title: stri
   const spots = data.map((d, i) => ({
     // The last day too, because a day and the week that starts on it are different bars.
     id: `${d.key} ${d.last}`, first: dayNumber(d.key), last: dayNumber(d.last),
-    left: (i / data.length) * 100, width: 100 / data.length, height: ((totalOf(d) + totalOf(d.uncounted)) / top) * 100,
+    left: (i / data.length) * 100, width: 100 / data.length, height: ((dayTotal(d) + dayTotal(d.uncounted)) / top) * 100,
   }));
   const place = spots.findIndex((s) => s.id === pickedId);
   const active = place < 0 ? null : place;
   const picked = active === null ? null : data[active];
   const parts = picked ? shown.filter((c) => picked[c] > 0) : [];
-  const skipped = totalOf(picked?.uncounted);
+  const skipped = dayTotal(picked?.uncounted);
   const HEIGHT = 190;
   const LABELS = 24;
   // A drag calls this on every move, and the cards that follow only need to hear when the bar changes.
@@ -185,8 +184,8 @@ export function TimeChart({ title, days, goals, hrefFor, onPick }: { title: stri
         <h2 style={{ fontSize: 17, whiteSpace: "nowrap" }}>{title}</h2>
         <span className="one-line chart-readout" style={{ fontSize: 14 }}>
           {picked && (hrefFor ? (
-            <Link href={hrefFor(picked.key, picked.last)} className="row-link readout"><strong>{duration(totalOf(picked))}</strong> <span style={{ color: C.muted }}>{picked.label}</span><Chevron /></Link>
-          ) : <><strong>{duration(totalOf(picked))}</strong> <span style={{ color: C.muted }}>{picked.label}</span></>)}
+            <Link href={hrefFor(picked.key, picked.last)} className="row-link readout"><strong>{duration(dayTotal(picked))}</strong> <span style={{ color: C.muted }}>{picked.label}</span><Chevron /></Link>
+          ) : <><strong>{duration(dayTotal(picked))}</strong> <span style={{ color: C.muted }}>{picked.label}</span></>)}
         </span>
         <Segmented
           label="Show as" value={table} onChange={(t) => { setTable(t); unpick.current(); }} style={{ flex: "none" }}
@@ -210,9 +209,9 @@ export function TimeChart({ title, days, goals, hrefFor, onPick }: { title: stri
               {data.map((d, i) => (
                 <tr key={spots[i]!.id} className="day-row" data-picked={active === i || undefined} style={{ borderTop: `1px solid ${C.line}` }} onPointerDown={() => { press.current = { x: 0, was: active, moved: false }; }} onClick={tapRow(i)}>
                   <th scope="row" style={{ textAlign: "left", fontWeight: 400 }}><button type="button" tabIndex={i === (active ?? data.length - 1) ? 0 : -1} aria-pressed={active === i} onFocus={() => setActive(i)}>{d.label}</button></th>
-                  <td style={{ fontWeight: 600 }}>{totalOf(d) ? duration(totalOf(d)) : "0"}</td>
+                  <td style={{ fontWeight: 600 }}>{dayTotal(d) ? duration(dayTotal(d)) : "0"}</td>
                   {shown.map((c) => <td key={c} style={{ color: d[c] ? undefined : C.muted }}>{d[c] ? d.times[c] : "0"}</td>)}
-                  {left.length > 0 && <td style={{ color: C.muted }}>{totalOf(d.uncounted) ? duration(totalOf(d.uncounted)) : "0"}</td>}
+                  {left.length > 0 && <td style={{ color: C.muted }}>{dayTotal(d.uncounted) ? duration(dayTotal(d.uncounted)) : "0"}</td>}
                 </tr>
               )).reverse()}
             </tbody>
@@ -280,7 +279,7 @@ export function TimeChart({ title, days, goals, hrefFor, onPick }: { title: stri
                   data-bar={spots[i]!.id}
                   type="button"
                   tabIndex={i === (active ?? data.length - 1) ? 0 : -1}
-                  aria-label={[`${d.label}: ${duration(totalOf(d))}`, ...(shown.length > 1 ? shown.filter((c) => d[c] > 0).map((c) => `${CATEGORY_LABELS[c]} ${d.times[c]}`) : []), ...(totalOf(d.uncounted) ? [`${duration(totalOf(d.uncounted))} not counted`] : [])].join(", ")}
+                  aria-label={[`${d.label}: ${duration(dayTotal(d))}`, ...(shown.length > 1 ? shown.filter((c) => d[c] > 0).map((c) => `${CATEGORY_LABELS[c]} ${d.times[c]}`) : []), ...(dayTotal(d.uncounted) ? [`${duration(dayTotal(d.uncounted))} not counted`] : [])].join(", ")}
                   onFocus={() => setActive(i)}
                   onClick={(e) => {
                     const p = press.current;

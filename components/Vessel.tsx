@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useCallback, useId } from "react";
-import { CATEGORIES, type Category } from "@/lib/categories";
+import { CATEGORIES, dayTotal, type Category } from "@/lib/categories";
 import { duration } from "@/lib/format";
 import { C, CATEGORY_COLOR } from "@/lib/theme";
 import { vesselInfo, vesselsFor, type VesselId } from "@/lib/vessels";
@@ -160,7 +160,7 @@ const RIPPLE = `M-80 0${"q20 -11 40 0t40 0".repeat(4)}V${DIP * 110}H-80Z`;
 export function Vessel({ id, today, goalSeconds, label, lively, still }: { id: string; today: Totals; goalSeconds: number; label?: string; lively?: number; still?: boolean }) {
   const clip = useId();
   const drawing = DRAWINGS[vesselInfo(id).id];
-  const total = CATEGORIES.reduce((sum, c) => sum + today[c], 0);
+  const total = dayTotal(today);
   // With no goal set, an hour fills it, so there is still something to see.
   const share = Math.min(1, total / (goalSeconds || 3600));
   const [viewTop, viewHeight] = viewOf(id);

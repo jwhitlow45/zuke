@@ -163,7 +163,7 @@ function hush(on: boolean, note?: (what: string) => void) {
 }
 
 /** A sound file without a sound. A very short one would not count as playing something to iOS. */
-function quiet(seconds: number): Blob {
+export function quiet(seconds: number): Blob {
   const rate = 8_000, length = rate * seconds, bytes = new Uint8Array(44 + length).fill(128, 44), view = new DataView(bytes.buffer);
   for (const [at, text] of [[0, "RIFF"], [8, "WAVEfmt "], [36, "data"]] as const) bytes.set(new TextEncoder().encode(text), at);
   for (const [at, value] of [[4, 36 + length], [16, 16], [24, rate], [28, rate], [40, length]] as const) view.setUint32(at, value, true);

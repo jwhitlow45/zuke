@@ -1,5 +1,5 @@
 import { one, query } from "./db";
-import { CATEGORIES, type Category } from "./categories";
+import { type Category } from "./categories";
 import type { User } from "./auth";
 import { addUpPlaces, NAMED_BY_LIBRARY, partOf, placeOf, samePart, SPOTIFY_MUSIC, SPOTIFY_PODCASTS, type Part, type Origin, type Totals, WAYS } from "./places";
 import { InvalidInput } from "./entries";
@@ -50,7 +50,6 @@ export async function setCounting(userId: string, input: unknown): Promise<void>
 }
 
 export const emptyDay = (day: string): DayTotals => ({ day, watching: 0, listening: 0, reading: 0, study: 0, speaking: 0 });
-export const dayTotal = (d: Record<Category, number>) => CATEGORIES.reduce((sum, c) => sum + d[c], 0);
 
 /**
  * Streaks count days with any immersion at all, not days that met the goal.

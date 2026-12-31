@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CATEGORIES, CATEGORY_LABELS } from "@/lib/categories";
-import { dayLabel, duration, kindTimes, plural, together } from "@/lib/format";
+import { CATEGORIES, CATEGORY_LABELS, dayTotal } from "@/lib/categories";
+import { dayLabel, duration, hourName, kindTimes, plural, together } from "@/lib/format";
 import { historyHref, type HistoryFilter } from "@/lib/historyFilter";
 import { languageName } from "@/lib/languages";
 import { isYear, periodName, recapHref, shortName } from "@/lib/periods";
-import type { Filled, Recap as Data } from "@/lib/recap";
+import type { Recap as Data } from "@/lib/recap";
 import { C } from "@/lib/theme";
 import { vesselInfo } from "@/lib/vessels";
 import { BarList, PlaceList } from "../charts";
@@ -51,7 +51,6 @@ function PeriodPicker({ data: { period, periods }, language, onPlay }: { data: D
   );
 }
 
-const totalOf = (f: Filled) => CATEGORIES.reduce((sum, c) => sum + f[c], 0);
 
 /**
  * Every day of the month as what it filled, or every month of the year. As in
@@ -78,8 +77,8 @@ function Shelf({ data, language }: { data: Data; language: string | null }) {
   const nameOf = (key: string) => (months ? `in\u00a0${shortName(key)}` : `on\u00a0${dayLabel(key, { weekday: "short", month: "short", day: "numeric" })}`);
   const hrefOf = (key: string) => (months ? recapHref(key, language) : historyHref({ ...(language && { language }), from: key, to: key }));
   const shown = picked && data.filled.find((f) => f.key === picked.key);
-  const time = shown ? totalOf(shown) : 0;
-  const at = data.filled.findIndex((f) => f.key === picked?.key), stop = at < 0 ? Math.max(0, data.filled.findLastIndex((f) => totalOf(f))) : at;
+  const time = shown ? dayTotal(shown) : 0;
+  const at = data.filled.findIndex((f) => f.key === picked?.key), stop = at < 0 ? Math.max(0, data.filled.findLastIndex((f) => dayTotal(f))) : at;
   return (
     <div>
       <p className="one-line" style={{ minHeight: 24, fontSize: 15, color: C.muted }}>
@@ -90,7 +89,7 @@ function Shelf({ data, language }: { data: Data; language: string | null }) {
       <div ref={shelf} className="shelf" data-months={months || undefined} onKeyDown={rove} onPointerLeave={(e) => { if (e.pointerType === "mouse") setPicked(null); }}>
         {data.filled.map((f, i) => (
           <button
-            key={f.key} type="button" tabIndex={i === stop ? 0 : -1} data-empty={!totalOf(f) || undefined} aria-label={`${months ? dayLabel(`${f.key}-01`, { month: "short", year: "numeric" }) : dayLabel(f.key, { weekday: "short", month: "short", day: "numeric" })}: ${totalOf(f) ? duration(totalOf(f)) : "nothing"}`}
+            key={f.key} type="button" tabIndex={i === stop ? 0 : -1} data-empty={!dayTotal(f) || undefined} aria-label={`${months ? dayLabel(`${f.key}-01`, { month: "short", year: "numeric" }) : dayLabel(f.key, { weekday: "short", month: "short", day: "numeric" })}: ${dayTotal(f) ? duration(dayTotal(f)) : "nothing"}`}
             // Weeks run from Sunday to Saturday, as in the year on Today.
             style={{ "--i": i, gridColumnStart: i === 0 && !months ? new Date(f.key).getUTCDay() + 1 : undefined } as React.CSSProperties}
             onPointerEnter={(e) => { if (e.pointerType === "mouse") setPicked({ key: f.key, poked: false }); }}
@@ -100,7 +99,7 @@ function Shelf({ data, language }: { data: Data; language: string | null }) {
               const p = press.current;
               press.current = null;
               // A key press has no pointer, and has read out the day already.
-              if (totalOf(f) && (!p || p.type === "mouse" || p.was)) router.push(hrefOf(f.key));
+              if (dayTotal(f) && (!p || p.type === "mouse" || p.was)) router.push(hrefOf(f.key));
               else setPicked({ key: f.key, poked: true });
             }}
           >
@@ -116,8 +115,6 @@ function Shelf({ data, language }: { data: Data; language: string | null }) {
 const Part = ({ title, children }: { title: string; children: ReactNode }) => <section><h3 style={{ fontSize: 17, marginBottom: 8 }}>{title}</h3>{children}</section>;
 
 const SHOWN = 8;
-/** "9 PM" */
-const hourName = (hour: number) => `${hour % 12 || 12}\u00a0${hour < 12 ? "AM" : "PM"}`;
 
 export function Recap({ data, languages, language, plays }: { data: Data | null; languages: string[]; language: string | null; /** Whether it can be watched too. */ plays: boolean }) {
   const router = useRouter();

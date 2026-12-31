@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { CATEGORIES } from "@/lib/categories";
+import { dayTotal } from "@/lib/categories";
 import { dayLabel, duration, plural, together } from "@/lib/format";
 import { goalDay } from "@/lib/goalMath";
 import { historyHref, type HistoryFilter } from "@/lib/historyFilter";
@@ -15,12 +15,11 @@ import { Vessel } from "../Vessel";
 
 /** Smaller sections of Today, which people add themselves. */
 
-const totalOf = (d: ShownDay) => CATEGORIES.reduce((sum, c) => sum + d[c], 0);
 const Aside = ({ children }: { children: string }) => <span className="aside-note">{children}</span>;
 
 /** The last seven days, today at the end, each as full as it got. Its goal is the one it had. */
 export function Week({ name, days, goals, mine }: { name: string; days: ShownDay[]; goals: number[]; mine: HistoryFilter }) {
-  const vessel = useVessel(), week = days.slice(-7).map((day, i, { length }) => ({ day, goal: goals.at(i - length)!, seconds: totalOf(day) }));
+  const vessel = useVessel(), week = days.slice(-7).map((day, i, { length }) => ({ day, goal: goals.at(i - length)!, seconds: dayTotal(day) }));
   const full = week.filter((d) => d.goal > 0 && d.seconds >= d.goal).length, active = week.filter((d) => d.seconds > 0).length;
   return (
     <Card title={name} aside={<Aside>{week.some((d) => d.goal > 0) ? together(`${full} of 7 full`) : plural(active, "active day")}</Aside>} style={{ paddingBottom: 10 }}>

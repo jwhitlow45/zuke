@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { escapeHtml } from "@/lib/cards";
+import { deckLabel, leafOf } from "@/lib/deckTree";
 import { clock, plural, together } from "@/lib/format";
 import { languageName } from "@/lib/languages";
 import type { whereSaid } from "@/lib/said";
@@ -163,10 +164,9 @@ function Row({ word: w, showLanguage, phone, deckName }: { word: WordView; showL
   );
 }
 
-const leafOf = (deck: string) => deck.split("::").at(-1)!;
 const deckKey = (d: DeckFilter) => `${d.connection}\n${d.deck}`;
 /** A deck by its last part, unless another deck of these ends the same way. */
-const namer = (names: string[]) => (name: string) => (names.filter((o) => leafOf(o) === leafOf(name) && o !== name).length ? name.split("::").join(" \u203a ") : leafOf(name));
+const namer = (names: string[]) => (name: string) => (names.filter((o) => leafOf(o) === leafOf(name) && o !== name).length ? deckLabel(name) : leafOf(name));
 
 /** Every deck saved words went into. */
 function DeckSelect({ decks, only, from, deckName }: { decks: WordDeck[]; only: DeckFilter | null; from: string | undefined; deckName: (deck: string) => string }) {
