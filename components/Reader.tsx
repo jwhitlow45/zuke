@@ -539,7 +539,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
         {!song && !view && <VideoButtons note={note}>{tools}</VideoButtons>}
       </Card>
       {view && menus}
-      {listed && showing && <KeyList lines={timed && jumps} views={Boolean(view)} onClose={() => setListed(false)} />}
+      {listed && showing && <KeyList lines={timed && jumps} picture={seen} views={Boolean(view)} onClose={() => setListed(false)} />}
       {picked && !overPicture && popsUp && <WordPopup key={`${picked.line}/${picked.index}`} line={picked.line} list={list} onClose={close}>{word}</WordPopup>}
     </div>
     </ScreenContext.Provider>
