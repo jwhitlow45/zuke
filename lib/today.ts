@@ -9,7 +9,7 @@ import { milestones, newsOf, type Ahead, type News } from "./milestones";
 import { addUpPlaces, placeLabel, type PlaceTotals, type Totals } from "./places";
 import { CLOCKED, ENOUGH } from "./recap";
 import { reviewCount } from "./review";
-import { readToday, USUAL_TODAY, type Section, type TodayId } from "./sections";
+import { todayOrder, type Section, type TodayId } from "./sections";
 import { activeDays, askFor, COUNTED, DAY, dayTotal, emptyDay, MINE, mostNamed, namedPerDay, placesPerDay, secondsIn, streaks, SUMS, timePerDay, TITLE, WITHIN, wordsPerDay, type Asked, type DayTotals, type Named } from "./stats";
 import { studyDecks, type StudyDecks } from "./study";
 import { addDays, localDay } from "./time";
@@ -93,7 +93,7 @@ function comingOf(ahead: Ahead[], pasts: Record<string, Past>, words: { day: str
 
 export async function dashboard(user: User, language: string | null, asked: Range): Promise<Dashboard> {
   const [params, settings, cards] = await Promise.all([askFor(user, language), one<{ show_uncounted: boolean; today_sections: unknown }>("SELECT show_uncounted, today_sections FROM users WHERE id = $1", [user.id]), studyDecks(user.id)]);
-  const order = Array.isArray(settings?.today_sections) ? readToday(settings.today_sections) : [...USUAL_TODAY];
+  const order = todayOrder(settings?.today_sections);
   const shows = (id: TodayId) => order.includes(id);
   // Its range is chosen on the graph. Without one, it is the one from Settings.
   const range = shows("time") ? asked : user.today_range;

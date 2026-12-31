@@ -10,7 +10,7 @@ import { listLibraries } from "./media";
 import { SPOTIFY_MUSIC } from "./places";
 import { keptPlaylist, type OpenPlaylist } from "./playlists";
 import { savedOf, type Saved } from "./saved";
-import { readSections, USUAL, type Section, type SectionId } from "./sections";
+import { libraryOrder, type Section, type SectionId } from "./sections";
 import { songPlaying, type Song } from "./songs";
 import { studyDecks, type StudyDecks } from "./study";
 import { shares } from "./vocabulary";
@@ -96,7 +96,7 @@ export async function libraryPage(user: User): Promise<LibraryPage> {
     one<{ library_sections: unknown }>("SELECT library_sections FROM users WHERE id = $1", [user.id]), listLibraries(user.id), studyDecks(user.id), savedOf(user.id),
     one("SELECT 1 FROM connections WHERE user_id = $1 AND enabled AND type = 'spotify'", [user.id]), countWords(user.id),
   ]);
-  const order = Array.isArray(chosen?.library_sections) ? readSections(chosen.library_sections) : [...USUAL];
+  const order = libraryOrder(chosen?.library_sections);
   const servers = both(libraries.map((l) => l.name)), languages = both(user.languages.map((l) => languageName(l.language)));
   const lists = [...saved.mine.map((p) => ({ id: p.id, name: p.name, count: p.count })), ...saved.lists.flatMap((l) => { const { kind, id } = partsOf(l.item); return kind === "playlist" ? [{ id, name: l.title, count: l.count ?? 0 }] : []; })];
   const sections = ([

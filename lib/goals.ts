@@ -4,7 +4,7 @@ import { one, query, transaction, type Queryable } from "./db";
 import { InvalidInput } from "./entries";
 import { dailyOf, goalOn, NO_PAST, type Goal, type GoalChange, type Past } from "./goalMath";
 import { isDay } from "./historyFilter";
-import { readToday, USUAL_TODAY } from "./sections";
+import { todayOrder } from "./sections";
 import { askFor, COUNTED, timePerDay, WITHIN, type TimeOn } from "./stats";
 import { addDays, localDay } from "./time";
 
@@ -19,7 +19,7 @@ export const goalsOf = (user: Pick<User, "id" | "languages">) =>
 /** Shows a new one right under what fills up, and forgets one that is gone. */
 async function putGoal(db: Queryable, userId: string, id: string) {
   const chosen = (await db.query<{ today_sections: unknown }>("SELECT today_sections FROM users WHERE id = $1", [userId])).rows[0]?.today_sections;
-  const order = Array.isArray(chosen) ? readToday(chosen) : [...USUAL_TODAY];
+  const order = todayOrder(chosen);
   order.splice(order.indexOf("today") + 1, 0, `goal:${id}`);
   await db.query("UPDATE users SET today_sections = $2 WHERE id = $1", [userId, JSON.stringify(order)]);
 }

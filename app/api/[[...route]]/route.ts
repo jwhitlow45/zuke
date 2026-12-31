@@ -10,8 +10,6 @@ import { recordBrowsing } from "@/lib/browser";
 import { removeVoices, setVoices, voiceStateFor } from "@/lib/cardRecordings";
 import { setDeckAudio, setDeckAccents, setDeckKana, setDeckPlay } from "@/lib/deckAudio";
 import { ankiFile } from "@/lib/cards";
-import { readBar } from "@/lib/bar";
-import { isRange } from "@/lib/categories";
 import { beginSignIn, createConnection, deleteConnection, finishSignIn, forgetTranscripts, listConnections, testConnection, updateConnection } from "@/lib/connections";
 import { DatabaseUnavailable, one, query, ready, transaction } from "@/lib/db";
 import { createDeck, listDecks, removeDeck, renameDeck, wordDeckChoices } from "@/lib/decks";
@@ -28,7 +26,6 @@ import { readNetflixCsv, readSpotify, readTakeout, readZukeCsv, toCsv, unpack } 
 import { queueVideos } from "@/lib/importQueue";
 import { mediaItem } from "@/lib/items";
 import { hasDictionary, languageName, normalizeLanguage } from "@/lib/languages";
-import { LAYOUT_NAMES, setLayout } from "@/lib/layouts";
 import { easiest, lastWatched } from "@/lib/libraryPage";
 import { explainError } from "@/lib/net";
 import { lookupLink } from "@/lib/links";
@@ -39,13 +36,12 @@ import { placeOf, type Origin } from "@/lib/places";
 import { aboutVideo, recordWatching } from "@/lib/player";
 import { isAnkiAction } from "@/lib/sources/ankiServer";
 import { changeRule, changeSubtitleRule, resolve } from "@/lib/review";
-import { dismissRelease } from "@/lib/releases";
-import { clearSessionCookie, clientInfo, currentUser, lookNow, rememberLook, rememberVessel, safeReturn, sessionToken, setSessionCookie, setSsoCookie, takeSsoCookie } from "@/lib/session";
+import { clearSessionCookie, clientInfo, currentUser, lookNow, rememberVessel, safeReturn, sessionToken, setSessionCookie, setSsoCookie, takeSsoCookie } from "@/lib/session";
 import { finishSso, linkIdentity, readFlow, signInWithIdentity, SsoFailed, ssoConfig, startSso, unlinkIdentity } from "@/lib/sso";
-import { isLook } from "@/lib/themes";
+import { changeSettings } from "@/lib/settings";
 import { isVessel } from "@/lib/vessels";
-import { PLAYED, seriesUsed, setCounting } from "@/lib/stats";
-import { askDueSoon, dueDecks } from "@/lib/dueCounts";
+import { PLAYED, seriesUsed } from "@/lib/stats";
+import { dueDecks } from "@/lib/dueCounts";
 import { listCards, moreCards, openCard, readSearch, removeCard, suspendCard } from "@/lib/deckCards";
 import { studyBegin, studyDue, studyFile, studyMore, studyOver, studyAccents, studyTurn } from "@/lib/study";
 import { isTimezone, zonedTime } from "@/lib/time";
@@ -351,42 +347,9 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       if (id === "test") return json(await testConnection(user, body));
       if (id === "sign-in") return json(await beginSignIn(user, body, publicOrigin(req)));
       return json({ id: await createConnection(user, body) }, 201);
-    case "settings": {
-      // Each part can be sent alone, since each has a screen of its own.
-      if (body.languages !== undefined) await auth.setLanguages(user.id, auth.parseLanguages(body.languages));
-      if (body.changes !== undefined) await auth.changeLanguages(user.id, body.changes);
-      if (body.counting !== undefined) await setCounting(user.id, body.counting);
-      if (typeof body.show_uncounted === "boolean") await query("UPDATE users SET show_uncounted = $2 WHERE id = $1", [user.id, body.show_uncounted]);
-      if (typeof body.count_english_subtitles === "boolean") await query("UPDATE users SET count_english_subtitles = $2 WHERE id = $1", [user.id, body.count_english_subtitles]);
-      if (typeof body.ask_subtitles === "boolean") await query("UPDATE users SET ask_subtitles = $2 WHERE id = $1", [user.id, body.ask_subtitles]);
-      for (const page of LAYOUT_NAMES) if (body[page] !== undefined) await setLayout(user.id, page, body[page]);
-      if (body.bar !== undefined) {
-        const bar = readBar(body.bar);
-        if (!bar) throw new InvalidInput("Choose from what is in Settings.");
-        await query("UPDATE users SET bar = COALESCE(bar, '{}') || $2::jsonb WHERE id = $1", [user.id, JSON.stringify(bar)]);
-        if (bar.order?.includes("cards")) await askDueSoon(user.id);
-      }
-      if (body.dismissed_release !== undefined) await dismissRelease(user, body.dismissed_release);
-      if (typeof body.recaps === "boolean") await query("UPDATE users SET recaps = $2 WHERE id = $1", [user.id, body.recaps]);
-      if (typeof body.highlight_everywhere === "boolean") await query("UPDATE users SET highlight_everywhere = $2 WHERE id = $1", [user.id, body.highlight_everywhere]);
-      if (body.today_range !== undefined) {
-        if (!isRange(body.today_range)) throw new InvalidInput("Choose 7, 30, or 90 days, or a year.");
-        await query("UPDATE users SET today_range = $2 WHERE id = $1", [user.id, body.today_range]);
-      }
-      if (body.theme !== undefined || body.appearance !== undefined || body.graph_colors !== undefined || typeof body.same_theme === "boolean") {
-        const look = { theme: body.theme ?? user.theme, appearance: body.appearance ?? user.appearance, graph_colors: body.graph_colors ?? user.graph_colors };
-        if (!isLook(look)) throw new InvalidInput("Choose a theme from the list.");
-        await auth.setLook(user.id, (await sessionToken())!, look, typeof body.same_theme === "boolean" ? body.same_theme : user.same_theme);
-        await rememberLook(user.id, look);
-      }
-      if (body.timezone !== undefined || body.day_start_hour !== undefined) {
-        const hour = Number(body.day_start_hour);
-        if (!isTimezone(body.timezone)) throw new InvalidInput("Choose a time zone.");
-        if (!Number.isInteger(hour) || hour < 0 || hour > 12) throw new InvalidInput("The day can start between midnight and noon.");
-        await query("UPDATE users SET timezone = $2, day_start_hour = $3 WHERE id = $1", [user.id, body.timezone, hour]);
-      }
+    case "settings":
+      await changeSettings(user, token, body);
       return ok();
-    }
     case "vessel":
       if (!isVessel(body.vessel)) throw new InvalidInput("Choose one from the list.");
       await query("UPDATE users SET vessel = $2 WHERE id = $1", [user.id, body.vessel]);

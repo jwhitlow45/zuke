@@ -14,13 +14,16 @@ export type SectionId = (typeof SECTIONS)[number] | `playlist:${string}`;
 /** What the Library page starts with, and goes back to. The rest is there to be added. */
 export const USUAL: readonly SectionId[] = ["continue", "flashcards", "saved", "new", "books", "recent"];
 export const readSections = reader<SectionId>(SECTIONS, /^playlist:[\w-]{10,64}$/);
+/** The page of somebody, from what is kept of it. */
+export const libraryOrder = (kept: unknown) => (Array.isArray(kept) ? readSections(kept) : [...USUAL]);
 
 export const TODAY_SECTIONS = ["today", "time", "subtitles", "titles", "places", "year", "week", "milestones", "hours", "flashcards"] as const;
 /** One of those, or a goal by its id. */
 export type TodayId = (typeof TODAY_SECTIONS)[number] | `goal:${string}`;
-/** The same for Today. */
+/** What Today starts with. */
 export const USUAL_TODAY: readonly TodayId[] = ["today", "time", "subtitles", "titles", "places", "year"];
 export const readToday = reader<TodayId>(TODAY_SECTIONS, /^goal:[\w-]{10,64}$/);
+export const todayOrder = (kept: unknown) => (Array.isArray(kept) ? readToday(kept) : [...USUAL_TODAY]);
 
 /** The new order of what is on the page. What somebody chose and has no use for right now, such as while a server is turned off, comes after it and is not lost. */
 export const withHidden = <Id extends string>(shown: Id[], order: Id[], sections: Section<Id>[]): Id[] => [...shown, ...order.filter((id) => !shown.includes(id) && !sections.some((s) => s.id === id))];
