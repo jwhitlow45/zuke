@@ -10,6 +10,7 @@ function player(start: number, end: number, at: number) {
   el.currentTime = at;
   el.buffered = { length: 1, start: () => start, end: () => end };
   const hls = { on: (name: string, hear: (typeof on)[string]) => { on[name] = hear; }, trigger: (name: string) => asked.push(name), startLoad: (from: number) => asked.push(`from ${from}`), stopLoad: () => asked.push("stop") };
+  el.addEventListener("error", () => asked.push("broken"));
   const over = endAtLastPiece({ Events }, hls as unknown as Parameters<typeof endAtLastPiece>[1], el as unknown as Parameters<typeof endAtLastPiece>[2]);
   return { asked, over, el, loads: (bytes: number) => on.loaded!("loaded", { payload: new ArrayBuffer(bytes) }), leaves: () => (on.gone as () => void)() };
 }
@@ -50,8 +51,8 @@ test("a jump past the end goes back until there is something, and starts small a
   assert.equal(el.currentTime, 118);
 });
 
-test("nothing more is asked for once not even the start has anything", () => {
+test("a stream counts as broken once not even its start has anything", () => {
   const { asked, over, el, loads } = player(400, 500, 3);
   for (let i = 0; i < 3; i++) loads(0);
-  assert.deepEqual([over(), el.currentTime, asked], [false, 0, ["stop", "from 1", "stop", "from 0", "stop"]]);
+  assert.deepEqual([over(), el.currentTime, asked], [false, 0, ["stop", "from 1", "stop", "from 0", "stop", "broken"]]);
 });
