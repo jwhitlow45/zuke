@@ -2,6 +2,7 @@ import { lookup as dnsLookup } from "node:dns";
 import http from "node:http";
 import https from "node:https";
 import { BlockList, isIP, type LookupFunction } from "node:net";
+import { LOST } from "./lost";
 
 /**
  * Requests to addresses a user typed in.
@@ -130,8 +131,8 @@ class Busy extends Error {}
 
 /** Told apart as well, because a server that starts again is back in a minute. */
 export class Away extends Error {}
-/** What stands in front of a server says these while it is gone, and so does Plex as it starts. */
-export const saysAway = (status: number) => status >= 502 && status <= 504;
+/** Plex says so itself as it starts. */
+export const saysAway = (status: number) => LOST.includes(status);
 
 const WAIT_MS = 1500, TIMES = 4;
 
