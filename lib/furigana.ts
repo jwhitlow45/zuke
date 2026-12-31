@@ -1,4 +1,3 @@
-import { toHiragana } from "./japanese";
 import { tokenize, type Token } from "./japaneseWords";
 import { inTurns, namesIn, type NameHere, type Printed } from "./namesInText";
 import { KANJI, spread, type Ruby } from "./ruby";
