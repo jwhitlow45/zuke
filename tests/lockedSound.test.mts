@@ -362,3 +362,17 @@ test("only listening, the picture of a video that was heard to its end stands th
   };
   assert.deepEqual([over({}), over({ last: true })], [["ended"], ["ended", "go to 300"]]);
 });
+
+test("only listening, a player that was paused when its turn was over asks again for a sound that breaks off in its next one", async () => {
+  const other: Page = { video: "B", ready: true, states: [], listens: true, did: [], alone: true }, waits = soundOf(other);
+  waits.pause();
+  const { sound, speaker } = chosen();
+  see("hidden");
+  sound.skip(async () => ({ of: "B", source: "B@0", leaves: true }));
+  await soon();
+  waits.adopt();
+  see("visible");
+  speaker.dispatchEvent(new Event("error"));
+  assert.equal(waits.wanted(), true, "it is on its way");
+  waits.end();
+});

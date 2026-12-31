@@ -517,6 +517,8 @@ export function useLockedSound(screen: Screen, options: Options) {
         alone.current = { at: 0, of: latest.current.of };
         handedOver = null;
         if (isApple()) screen.front(false);
+        // YouTube's player was paused when its turn was over.
+        meant.current = rests;
         if (!rests) return latest.current.setPlaying(!el.paused);
         rest();
         look();
