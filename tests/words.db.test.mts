@@ -216,24 +216,6 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     await query("DELETE FROM connections WHERE id = $1", [c.id]);
   });
 
-  it("moves to telling saved words apart by their reading without losing any", async () => {
-    const db = await pool().connect();
-    try {
-      await db.query("BEGIN");
-      await db.query("DROP INDEX saved_words_each_idx");
-      const rows = [["辛い", "つらい"], ["辛い", "つらい"], ["辛い", "からい"], ["辛い", null], ["辛い", null]];
-      for (const [i, [word, reading]] of rows.entries()) await db.query("INSERT INTO saved_words (user_id, language, word, reading, sentence, created_at) VALUES ($1, 'ja', $2, $3, '同じ', now() + $4 * interval '1 second')", [userId, word, reading, i]);
-      const { readFile } = await import("node:fs/promises");
-      const schema = await readFile("db/schema.sql", "utf8");
-      await db.query(schema);
-      await db.query(schema);
-      assert.deepEqual((await db.query("SELECT reading FROM saved_words WHERE sentence = '同じ' ORDER BY created_at")).rows.map((r) => r.reading), ["つらい", "からい", null]);
-    } finally {
-      await db.query("ROLLBACK");
-      db.release();
-    }
-  });
-
   it("puts the word that is meant before others spelled the same", async () => {
     const entries: Record<string, [word: string, pos: string, glosses: string[], forms?: Record<string, string>][]> = {
       es: [

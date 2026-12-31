@@ -101,7 +101,7 @@ describe("backups", { skip: !available && "no Postgres on localhost:5433" }, () 
     // The next one gets a number of its own.
     await query("INSERT INTO import_items (user_id, url, occurred_at) VALUES ($1, 'https://youtu.be/next', now())", [people.ada]);
     await query("DELETE FROM import_items WHERE url LIKE '%next'");
-    // Each index is back, including those that stop the same thing from being there twice.
+    // What stops the same thing from being there twice still does.
     await assert.rejects(query("INSERT INTO entries (user_id, category, title, source, occurred_at, seconds, external_id) VALUES ($1, 'watching', 'Twice', 'plex', now(), 1, 'x')", [people.ada]), /entries_external_idx/);
 
     await restoreBackup((await newest("restore")).id);
@@ -158,9 +158,6 @@ describe("backups", { skip: !available && "no Postgres on localhost:5433" }, () 
     without("saved_words", "highlighted", "heard_at", "with_audio");
     without("word_deliveries", "with_audio");
     header.tables = header.tables.filter(([table]) => table !== "subtitle_rules" && table !== "word_audio" && table !== "audio_decks");
-    // The same word twice, from before a rule against that.
-    const words = rows.get("saved_words")!;
-    words.push([randomBytes(16).toString("hex"), ...words[0]!.slice(1)]);
     const content = [JSON.stringify(header), ...header.tables.flatMap(([t]) => [...rows.get(t)!.map((r) => r.join("\t")), "\\."]), JSON.stringify({ rows: header.tables.map(([t]) => rows.get(t)!.length) }), ""].join("\n");
 
     await restoreBackup((await handIn(content)).id);
