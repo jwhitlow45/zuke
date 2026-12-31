@@ -376,7 +376,8 @@ CREATE TABLE IF NOT EXISTS dictionary_names (
   longer  INTEGER NOT NULL,
   PRIMARY KEY (name, reading)
 );
--- One row for each language, and one for the names.
+-- One row for each language, and one for the names. Nothing reads loaded_at any
+-- more, but Zuke 1.9.2 and older cannot start on a database without it.
 CREATE TABLE IF NOT EXISTS dictionary_versions (
   language TEXT PRIMARY KEY,
   version  TEXT        NOT NULL,
@@ -457,7 +458,8 @@ CREATE TABLE IF NOT EXISTS saved_words (
 );
 CREATE INDEX IF NOT EXISTS saved_words_user_idx ON saved_words (user_id, created_at DESC);
 -- One copy of a word from each sentence. 辛い read からい is another word than 辛い read つらい.
--- Copies from before this rule go first, keeping the oldest.
+-- Copies from before this rule go first, keeping the oldest. A backup from that
+-- time brings them back when it is restored, and this runs again then.
 DO $$ BEGIN
   IF to_regclass('saved_words_each_idx') IS NULL THEN
     DELETE FROM saved_words w USING saved_words o
