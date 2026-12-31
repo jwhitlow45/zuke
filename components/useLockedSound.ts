@@ -30,7 +30,7 @@ const STARTING_MS = 5_000;
 /** iOS can refuse a sound in the middle of leaving, and gives a page without one about ten seconds. So it is asked again until the sound has started. */
 const ASK_AGAIN_MS = 1_500, ASK_AT_MOST = 5;
 
-/** A sound that breaks off while somebody only listens is asked for again, three times as long after each time, which makes a minute in all. Another minute without that starts the count anew. */
+/** A sound that breaks off while somebody only listens is asked for again, three times as long after each time, which makes a minute in all. A minute of sound starts the count anew. */
 const BREAKS_AT_MOST = 4, BREAKS_MS = 60_000;
 
 /** Chrome on Android starts a video again that it stopped itself, within this long of a return. */
@@ -215,6 +215,10 @@ export type NextSound = { of: string; source: string | null; leaves: boolean };
 /** Asks for the sound of another video. `paused` says whether somebody has pressed pause since. */
 type SkipTo = (paused: () => boolean) => Promise<NextSound | null>;
 
+/** A sound that plays alone: where it is, and of which video. `breaks` is how often it broke off, and `since` when it was heard again after the last time. */
+type Alone = { at: number; of: string; breaks: number; since: number | null };
+const aloneAt = (at: number, of: string): Alone => ({ at, of, breaks: 0, since: null });
+
 type Options = {
   /** The video on the page. */
   of: string;
@@ -252,8 +256,8 @@ export function useLockedSound(screen: Screen, options: Options) {
   latest.current = options;
   /** Set once this page has the speaker, and ends what it hears from it. */
   const hearing = useRef<AbortController | null>(null);
-  /** Where the sound is while it plays alone, and of which video, and null for the rest of the time. */
-  const alone = useRef<{ at: number; of: string } | null>(null);
+  /** The sound while it plays alone, and null for the rest of the time. */
+  const alone = useRef<Alone | null>(null);
   /** Whether somebody only listens. Changed in the tap itself, so not while drawing: one for another reason could still say how it was before. */
   const chosen = useRef(options.listens);
   useLayoutEffect(() => { chosen.current = options.listens; }, [options.listens]);
@@ -274,6 +278,7 @@ export function useLockedSound(screen: Screen, options: Options) {
       el.addEventListener("playing", () => {
         if (alone.current && heard !== given && isApple()) listenAgain();
         heard = given;
+        if (alone.current) alone.current.since ??= Date.now();
         hush(false);
       }, { signal });
       // By something else, such as a call.
@@ -284,9 +289,11 @@ export function useLockedSound(screen: Screen, options: Options) {
         if (!alone.current || !chosen.current || !given) return;
         if (latest.current.lost) return latest.current.lost();
         take();
-        broken = { times: Date.now() - broken.at < BREAKS_MS ? broken.times + 1 : 1, at: Date.now() };
+        const it = alone.current, lasted = it.since !== null && Date.now() - it.since > BREAKS_MS;
+        it.breaks = lasted ? 1 : it.breaks + 1;
+        it.since = null;
         // Without an address, a press on play after a pause looks for one as well.
-        if (!meant.current) wait(broken.times);
+        if (!meant.current) wait(it.breaks);
         el.pause();
       }, { signal });
       el.addEventListener("ended", () => {
@@ -310,7 +317,7 @@ export function useLockedSound(screen: Screen, options: Options) {
     };
     const goOn = (el: HTMLAudioElement, { of, source, leaves }: NextSound) => {
       endedAt.current = leaves ? alone.current!.at : null;
-      alone.current = leaves ? null : { at: 0, of };
+      alone.current = leaves ? null : aloneAt(0, of);
       handedOver = leaves ? { rests: meant.current || !source } : null;
       if (source) return give(el, source, 0, () => { if (!meant.current) start(el); });
       take();
@@ -400,7 +407,7 @@ export function useLockedSound(screen: Screen, options: Options) {
       }, put);
     };
     /** `retry` is which of those asked for was for a sound that broke off. */
-    let waiting = false, asked = 0, retry = -1, broken = { times: 0, at: 0 };
+    let waiting = false, asked = 0, retry = -1;
     /** Whether it is on its way or plays, rather than stopped. */
     const wanted = () => (waiting ? !meant.current : !speaker!.paused && !speaker!.ended);
     const begin = () => {
@@ -410,7 +417,7 @@ export function useLockedSound(screen: Screen, options: Options) {
       const comes = goes && !source && latest.current.coming !== undefined;
       note(source ? "sound asked for" : comes ? "sound not there yet" : `no sound: ${audible ? "not ready" : "muted or over"}`);
       if (!source && !comes) return;
-      alone.current = { at, of: latest.current.of };
+      alone.current = aloneAt(at, latest.current.of);
       // Told to stop as well, or iOS starts it by itself on return, even after a pause on the lock screen.
       screen.stop();
       if (isApple()) screen.front(false);
@@ -517,7 +524,7 @@ export function useLockedSound(screen: Screen, options: Options) {
         if (handedOver) {
           const el = player();
           const { rests } = handedOver;
-          alone.current = { at: 0, of: latest.current.of };
+          alone.current = aloneAt(0, latest.current.of);
           handedOver = null;
           if (isApple()) screen.front(false);
           // YouTube's player was paused when its turn was over.

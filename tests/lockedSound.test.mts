@@ -408,3 +408,31 @@ test("only listening, a sound that broke off is not asked for again during a pau
   await soon();
   assert.equal(page.find, undefined);
 });
+
+test("only listening, the tries for a sound that breaks off are counted for that sound, however long they take, until it has been heard for a minute", async () => {
+  mock.timers.reset();
+  mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const { page, sound, speaker } = chosen({ alone: true });
+  /** Breaks off, and is there again after the wait. */
+  const breaks = async () => {
+    speaker.dispatchEvent(new Event("error"));
+    mock.timers.tick(41_000);
+    await soon();
+    page.find?.();
+    page.find = undefined;
+    await soon();
+  };
+  for (let i = 0; i < 6; i++) { await breaks(); mock.timers.tick(61_000); }
+  assert.deepEqual(page.did, [], "it was heard for a minute each time");
+  Player.starts = false;
+  for (let i = 0; i < 4; i++) { await breaks(); mock.timers.tick(61_000); }
+  assert.deepEqual(page.did, []);
+  see("hidden");
+  sound.skip(async () => goes(page, "B", "B@0"));
+  await soon();
+  see("visible");
+  for (let i = 0; i < 4; i++) { await breaks(); mock.timers.tick(61_000); }
+  assert.deepEqual(page.did, [], "the next one has as many");
+  await breaks();
+  assert.deepEqual(page.did, ["none"]);
+});
