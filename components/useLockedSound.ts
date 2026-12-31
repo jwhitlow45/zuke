@@ -30,6 +30,9 @@ const STARTING_MS = 5_000;
 /** iOS can refuse a sound in the middle of leaving, and gives a page without one about ten seconds. So it is asked again until the sound has started. */
 const ASK_AGAIN_MS = 1_500, ASK_AT_MOST = 5;
 
+/** A sound that breaks off while somebody only listens is asked for again, three times as long after each time, which makes a minute in all. Another minute without that starts the count anew. */
+const BREAKS_AT_MOST = 4, BREAKS_MS = 60_000;
+
 /** Chrome on Android starts a video again that it stopped itself, within this long of a return. */
 const CHROME_STARTS_MS = 1_500;
 
@@ -277,11 +280,13 @@ export function useLockedSound(screen: Screen, options: Options) {
       el.addEventListener("pause", () => { if (alone.current && !el.ended && !meant.current && !waiting) hush(false); }, { signal });
       for (const event of ["pause", "waiting", "error"]) el.addEventListener(event, says(false), { signal });
       for (const event of ["loadedmetadata", "playing", "pause", "waiting", "stalled", "error"]) el.addEventListener(event, () => { if (alone.current) note(`sound ${event}`); }, { signal });
-      // Without an address, the next press on play looks for one.
       el.addEventListener("error", () => {
         if (!alone.current || !chosen.current || !given) return;
         if (latest.current.lost) return latest.current.lost();
         take();
+        broken = { times: Date.now() - broken.at < BREAKS_MS ? broken.times + 1 : 1, at: Date.now() };
+        // Without an address, a press on play after a pause looks for one as well.
+        if (!meant.current) wait(broken.times);
         el.pause();
       }, { signal });
       el.addEventListener("ended", () => {
@@ -384,11 +389,15 @@ export function useLockedSound(screen: Screen, options: Options) {
         if (!meant.current) start(el);
       });
     };
-    const wait = () => {
+    const wait = (broke = 0) => {
       const mine = alone.current!;
-      void until(async () => ((await (latest.current.coming?.() ?? true)) ? latest.current.source(mine.at) : null), put);
+      void until(async () => {
+        if (broke > BREAKS_AT_MOST) return null;
+        if (broke) await new Promise((later) => setTimeout(later, ASK_AGAIN_MS * 3 ** (broke - 1)));
+        return (await (latest.current.coming?.() ?? true)) ? latest.current.source(mine.at) : null;
+      }, put);
     };
-    let waiting = false, asked = 0;
+    let waiting = false, asked = 0, broken = { times: 0, at: 0 };
     /** Whether it is on its way or plays, rather than stopped. */
     const wanted = () => (waiting ? !meant.current : !speaker!.paused && !speaker!.ended);
     const begin = () => {

@@ -28,8 +28,8 @@ Object.assign(globalThis, { Audio: Player, document: Object.assign(new EventTarg
 const { useLockedSound } = await import("../components/useLockedSound");
 
 const screen: Screen = { leaves: () => true, heard: () => true, time: () => 300, rate: () => 1, speed() {}, over: () => false, stopped: () => true, stop() {}, front() {}, go() {}, onStop: () => () => {} };
-type Page = { video: string; ready: boolean; states: boolean[]; find?: (there?: boolean) => void; listens?: boolean; place?: number; muted?: boolean; did?: string[] };
-/** What a component gets from the hook. `video` is the one on the page, `find` has the server answer whether there is a sound, and `did` hears what the page was asked to do. */
+type Page = { video: string; ready: boolean; states: boolean[]; find?: (there?: boolean) => void; listens?: boolean; place?: number; muted?: boolean; did?: string[]; alone?: boolean };
+/** What a component gets from the hook. `video` is the one on the page, `find` has the server answer whether there is a sound, and `did` hears what the page was asked to do. One that is `alone` has nothing to do about a sound that breaks off. */
 function soundOf(page: Page) {
   let sound!: ReturnType<typeof useLockedSound>;
   const Player = () => {
@@ -39,7 +39,7 @@ function soundOf(page: Page) {
       source: (from) => (page.ready ? `${page.video}@${from}` : null),
       coming: () => new Promise((r) => { page.find = (there = true) => { page.ready = there; r(there); }; }),
       setPlaying: (playing) => { page.states.push(playing); }, resume: () => did("resume"), none: () => did("none"), ended: () => did("ended"),
-      ...(page.did && { lost: () => did("lost") }),
+      ...(page.did && !page.alone && { lost: () => did("lost") }),
     });
     return null;
   };
@@ -276,17 +276,42 @@ test("only listening, the end of a sound that somebody has gone on from is not t
   speaker.ended = false;
 });
 
-test("only listening, a sound that breaks off is left to the page, and without one to ask the next press on play looks again", () => {
+test("only listening, a sound that breaks off is left to the page, and without one to ask it is asked for again a few times", async () => {
   const plex = chosen();
   plex.speaker.dispatchEvent(new Event("error"));
   assert.deepEqual(plex.page.did, ["lost"]);
   plex.sound.end();
-  const youtube = chosen({ did: undefined });
-  youtube.speaker.dispatchEvent(new Event("error"));
-  assert.equal(youtube.sound.wanted(), false);
-  youtube.page.ready = false;
-  youtube.sound.play();
-  assert.ok(youtube.page.find, "the page was asked for a new address");
+  const youtube = chosen({ alone: true }), { page, sound, speaker } = youtube, breaks = () => speaker.dispatchEvent(new Event("error"));
+  speaker.currentTime = 320;
+  speaker.dispatchEvent(new Event("timeupdate"));
+  for (const seconds of [1.5, 4.5, 13.5, 40.5]) {
+    breaks();
+    assert.deepEqual([speaker.paused, sound.wanted()], [true, true], "it is on its way");
+    mock.timers.tick(seconds * 1000 - 1);
+    await soon();
+    assert.equal(page.find, undefined);
+    mock.timers.tick(1);
+    await soon();
+    page.find!();
+    page.find = undefined;
+    await soon();
+    assert.deepEqual([speaker.src, speaker.paused], ["A@320", false]);
+  }
+  breaks();
+  await soon();
+  assert.deepEqual(page.did, ["none"], "there is nothing to be had, and the picture is asked back");
+});
+
+test("only listening, a sound that breaks off after a pause is asked for by a press on play", async () => {
+  const { page, sound, speaker } = chosen({ alone: true });
+  sound.pause();
+  speaker.dispatchEvent(new Event("error"));
+  mock.timers.tick(60_000);
+  await soon();
+  assert.deepEqual([sound.wanted(), page.find], [false, undefined]);
+  sound.play();
+  await soon();
+  assert.ok(page.find, "the page was asked for a new address");
 });
 
 test("a sound let go of before its stream ends goes on from the same second", () => {
