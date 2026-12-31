@@ -69,6 +69,16 @@ describe("study apps", { skip: !available && "no Postgres on localhost:5433" }, 
     assert.deepEqual([config.decks, config.play, config.pitch], [{ 日本語: "ja", 動詞: "ja", 歌: "ja" }, { 日本語: "before", 静か: "after" }, { 静か: "all" }]);
   });
 
+  it("follows a renamed deck that has nothing chosen but when it shows kana", async () => {
+    let decks: Record<string, number> = { Default: 1, Kanji: 30 };
+    const url = await ankiConnect({ deckNamesAndIds: () => decks, multi: ({ actions }) => plainDecks(actions), "*": [] });
+    const id = await connect("anki", { url, kana: { Kanji: "tap" } });
+    await look(anki, id);
+    decks = { Default: 1, 漢字: 30 };
+    await look(anki, id);
+    assert.deepEqual(await query("SELECT config->'kana' AS kana FROM connections WHERE id = $1", [id]), [{ kana: { 漢字: "tap" } }]);
+  });
+
   it("counts the reviews of a custom study session once, for the decks the cards are from", async () => {
     type Card = { home: string; in?: string; reviews: [at: number, ms: number][] };
     const long = Date.now() - 40 * DAY, late = Date.now() - 2 * DAY, SESSION = "Custom Study Session";

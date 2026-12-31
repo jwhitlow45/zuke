@@ -1,4 +1,5 @@
 import { accentMap } from "../deckAccents";
+import { kanaMap } from "../deckKana";
 import { playMap } from "../deckPlay";
 import type { NewEntry } from "../entries";
 import { plural } from "../format";
@@ -238,7 +239,7 @@ export const anki: Source = {
   },
 
   async poll(c, { timezone, dayStartHour }) {
-    const chosen = deckMap(c.config), shown = [...Object.keys(playMap(c.config)), ...Object.keys(accentMap(c.config))];
+    const chosen = deckMap(c.config), shown = [playMap(c.config), kanaMap(c.config), accentMap(c.config)].flatMap(Object.keys);
     if (Object.keys(chosen).length + shown.length === 0) return { state: { synced: [], ids: {}, ankiweb: await findAnkiServer(c) } };
     const ids = await call<Record<string, number>>(c, "deckNamesAndIds");
     const renamed = renamedDecks(c, [...new Set([...Object.keys(chosen), ...shown])], ids);
