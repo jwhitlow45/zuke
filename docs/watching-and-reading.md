@@ -96,7 +96,7 @@ To open a playlist from YouTube without saving it, paste its link on the Library
 
 ## Lyrics
 
-While a song plays in Spotify, it is on the Library page. Open it there, or an earlier one from History, and its lyrics follow along. Spotify plays on in its own app, on any device, and the page goes on with the next song by itself. Words work as in a transcript. Tap the time beside a line to go there, which Spotify allows only with Premium. If you connected Spotify before Zuke could do this, sign in to it again under Sources. Songs still count only through the Spotify connection, so an open page adds no time.
+While a song plays in Spotify, it is on the Library page. Open it there, or an earlier one from History, and its lyrics follow along. Spotify plays on in its own app, on any device, and the page goes on with the next song by itself. Words work as in a transcript, and on a computer they open under the title. Tap the time beside a line to go there, which Spotify allows only with Premium. If you connected Spotify before Zuke could do this, sign in to it again under Sources. Songs still count only through the Spotify connection, so an open page adds no time.
 
 The lyrics come from [LRCLIB](https://lrclib.net), where people share them. Zuke brings none of its own. They can be missing or wrong, and some have no times, so they do not follow the song. Zuke asks LRCLIB only when somebody opens a song. It sends the title, artist, and length, and keeps the answer. If there are none, it asks again after a month. Music videos on YouTube get lyrics the same way, in place of automatic captions, if the video is as long as the song. Lines that come too early or too late can be shifted by hand.
 

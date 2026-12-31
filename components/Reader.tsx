@@ -257,7 +257,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
   const views = useViews(), hasRoom = useMedia(HAS_ROOM);
   /** Without a line that has a time, the transcript is there to say so. */
   const view = song || !hasRoom ? null : views.chosen === "line" && lines !== undefined && !timed ? views.lines : views.chosen;
-  const pauses = useWordPauses(), popup = usePopup(), [low, setLow] = useState(false), popsUp = popup.on && hasRoom && view !== "line" && !low;
+  const pauses = useWordPauses(), popup = usePopup(), [low, setLow] = useState(false), popsUp = popup.on && hasRoom && !song && view !== "line" && !low;
   /** Whether a word opens over the picture, at its line. */
   const overPicture = Boolean(full || (view === "line" && drawOver));
   /** Whether looking something up is what stopped the video, so closing starts it again. */
@@ -452,7 +452,7 @@ export function Reader({ video, words: wordsOf, overlay, drawOver = true, about,
           {lines ? (
             <TranscriptOptions
               text={{ larger: text.largest ? undefined : () => resize(1), smaller: text.smallest ? undefined : () => resize(-1) }}
-              marks={marks} furigana={language === "ja" ? furigana : null} popup={hasRoom && canLookUp ? popup : undefined} veil={veiled} pauses={song || !canLookUp ? undefined : pauses} after={song || !timed ? undefined : after} onKeys={song || !hasKeys ? undefined : () => setListed(true)}
+              marks={marks} furigana={language === "ja" ? furigana : null} popup={hasRoom && canLookUp && !song ? popup : undefined} veil={veiled} pauses={song || !canLookUp ? undefined : pauses} after={song || !timed ? undefined : after} onKeys={song || !hasKeys ? undefined : () => setListed(true)}
             >
               {options}
             </TranscriptOptions>

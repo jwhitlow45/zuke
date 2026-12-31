@@ -63,7 +63,7 @@ describe("following a song on Spotify", { skip: !available && "no Postgres on lo
     assert.deepEqual(await songNow(user), { song: null, playing: false, position: 0, jumps: true });
     spotifySays = () => ({ json: { is_playing: true, progress_ms: 12_000, item: track(1) } });
     const now = await songNow(user);
-    assert.deepEqual([now.song, now.playing, now.trouble], [{ id: id(1), title: "朝の駅", artist: "みずいろバンド", seconds: 60, cover: "https://i.scdn.co/image/300" }, true, undefined]);
+    assert.deepEqual([now.song, now.playing, now.trouble], [{ id: id(1), title: "朝の駅", artist: "みずいろバンド", seconds: 60, cover: "https://i.scdn.co/image/640" }, true, undefined]);
     assert.ok(now.position >= 12 && now.position < 13, `${now.position}`);
     spotifySays = () => ({ json: { is_playing: false, progress_ms: 12_000, item: track(1) } });
     assert.deepEqual([(await songNow(user)).playing, (await songNow(user)).position], [false, 12]);

@@ -1041,13 +1041,19 @@ input[type="range"] { width: 100%; height: 32px; margin: 0; accent-color: var(--
 .watch[data-lookup]:not([data-leaving], [data-pulled]) > section::after { height: var(--tuck); transition: height 0s .2s; }
 .watch > section { flex: 1 1 0; min-height: 150px; display: flex; flex-direction: column; }
 /* What stands in place of the video for a song, on two lines beside its cover. */
-.song-head { display: flex; align-items: center; }
-.song-head > .album { margin: 0 10px 0 4px; }
+.song-head { display: grid; grid-template: "back cover song" / auto auto minmax(0, 1fr); align-items: center; }
+.song-head > .album { grid-area: cover; margin: 0 10px 0 4px; }
+/* Or under a larger one, where it leaves the lyrics enough room. On a phone it is about as tall as a video, so a word opens the same way. */
+@media (min-height: 641px) {
+  .song-head[data-large] { grid-template: "cover cover" auto "back song" auto / auto minmax(0, 1fr); row-gap: 8px; }
+  .song-head[data-large] > .album { justify-self: center; width: min(100%, 26dvh); margin: 0; border-radius: 14px; }
+}
 .watch[data-song] .transcript-head { min-height: 44px; }
 .song-by { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; color: var(--muted); font-size: 14px; }
 .song-by > [role="status"] { flex: none; max-width: 65%; }
-.album { display: grid; place-items: center; flex: none; border-radius: 8px; overflow: hidden; background: var(--sunken); color: var(--muted); }
-.album > img { display: block; object-fit: cover; }
+.album { display: grid; place-items: center; flex: none; width: 44px; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: var(--sunken); color: var(--muted); }
+.album > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.album > svg { width: 50%; max-width: 96px; height: auto; }
 .song-row { display: flex; align-items: center; gap: 12px; min-height: 52px; }
 /* Closed, it takes no room at all: the space above it opens with it. */
 .song-fold { --above: 12px; margin-top: calc(-1 * var(--above)); }
@@ -1835,6 +1841,12 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
   .over .filters-head { padding-right: 44px; }
   .over .sheet { animation: pop-in .32s var(--spring); }
   .over .sheet-body { padding: 6px 18px 18px; }
+}
+
+/* The cover takes most of its side, and leaves room below for a word, how it is said, and a few meanings. */
+@media (min-width: 820px) and (min-aspect-ratio: 1/1) and (min-height: 641px) {
+  .watch:has(.song-head[data-large]) { --cover: calc(100dvh - var(--above) - var(--below) - 302px); grid-template-columns: max(340px, min(36%, var(--cover))) minmax(0, 1fr); }
+  .song-head[data-large] > .album { width: min(100%, var(--cover)); border-radius: 18px; }
 }
 
 /*

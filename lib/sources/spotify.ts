@@ -133,7 +133,7 @@ export type Song = { id: string; title: string; artist: string; seconds: number;
 /** Null for a file from somebody's own disk, which Spotify has no name for. */
 export function songOf(track: Track): Song | null {
   // The smallest picture that is still sharp at the size of a line of text.
-  const cover = (track.album.images ?? []).filter((i) => i.url.startsWith("https://i.scdn.co/")).sort((a, b) => (a.width ?? 0) - (b.width ?? 0)).find((i) => (i.width ?? 0) >= 150)?.url ?? null;
+  const cover = (track.album.images ?? []).filter((i) => i.url.startsWith("https://i.scdn.co/")).sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0]?.url ?? null;
   return track.id ? { id: track.id, title: track.name, artist: track.artists.map((a) => a.name).join(", "), seconds: (track.duration_ms ?? 0) / 1000, cover } : null;
 }
 

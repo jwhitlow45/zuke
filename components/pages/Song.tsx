@@ -23,9 +23,9 @@ import { Unfold } from "../Unfold";
 const link = (song: Song, follows: boolean) => `/watch?s=${song.id}${follows ? "&now=1" : ""}`;
 
 /** The picture of an album, or a note where there is none. */
-function Cover({ song, size }: { song: Song; size: number }) {
-  const note = <Icon d={ICON.song} size={size / 2} />;
-  return <span className="album" style={{ width: size, height: size }}>{song.cover ? <Decoration src={song.cover} width={size} height={size} instead={note} /> : note}</span>;
+function Cover({ song }: { song: Song }) {
+  const note = <Icon d={ICON.song} size={22} />;
+  return <span className="album">{song.cover ? <Decoration src={song.cover} instead={note} /> : note}</span>;
 }
 
 type Lyrics = { song: string; language: string; transcript: Transcript | null; problem?: string };
@@ -112,10 +112,10 @@ export function SongReader({ song: opened, follows, language: first, startAt }: 
   return (
     <Reader
       about={
-        <div className="song-head">
+        <div className="song-head" data-large={song.cover ? true : undefined}>
+          <Cover song={song} />
           <Back href="/watch" />
-          <Cover song={song} size={44} />
-          <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ minWidth: 0 }}>
             <h1 className="one-line" title={song.title} style={{ fontSize: 17 }}>{song.title}</h1>
             <div className="song-by">
               <span className="one-line">{song.artist}</span>
@@ -157,7 +157,7 @@ export function SongPlaying({ first }: { first: Song | null }) {
       <Card style={{ paddingBlock: 6 }}>
         {song && (
           <Link href={link(song, true)} prefetch={false} className="row-link tap-row song-row">
-            <Cover song={song} size={44} />
+            <Cover song={song} />
             <span className="facts"><span className="one-line">{song.title}</span><small className="one-line">{song.artist}</small></span>
             <span className="action">Lyrics<Icon d={ICON.forward} size={15} /></span>
           </Link>
