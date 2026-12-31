@@ -24,6 +24,7 @@ import { useOwnKeys } from "./ownKeys";
 import { besideRow, markedRange, NoLinesYet, PictureOver, usePicture } from "./PictureText";
 import { toggle, typing } from "./playerKeys";
 import { SideTools } from "./SideTools";
+import { useScreenshots } from "./Screenshot";
 import { ScreenContext, onItsSide, useFullScreen, type Listen, type ScreenState } from "./Screen";
 import { SaveSheet, useKeeping, type Keep } from "./SaveTool";
 import { closeCorner, useTurn, useWhere } from "./Stage";
@@ -197,8 +198,8 @@ export type VideoControls = Controls & { go(seconds: number): void };
 export type Pictures = {
   /** The video and its sound. A picture that is open ends with either. */
   of: string;
-  /** Pauses the video and copies what is on screen. Null while there is nothing yet. */
-  take: () => HTMLCanvasElement | null;
+  /** Pauses the video and copies what is on screen. Null while there is nothing yet. Left out for another site's player, which a page cannot copy. A screenshot is read for that one. */
+  take?: () => HTMLCanvasElement | null;
   /** What a word that was read at a second remembers about where it came from. */
   cite: (seconds: number) => Source;
   /** To be called whenever somebody starts or moves the video, which closes the picture. Its position alone would not tell: a paused player's clock drifts, and a stream that is asked for again starts beside where it was. */
@@ -214,7 +215,7 @@ const nowhere = () => false;
 /** The first of these rows that can be seen. */
 const firstSeen = (box: HTMLElement) => ([...box.children] as HTMLElement[]).find((r) => r.offsetTop + r.offsetHeight > box.scrollTop && r.offsetTop < box.scrollTop + box.clientHeight);
 
-export function Reader({ video, words: wordsOf, overlay, listening, drawOver: coverable = true, about, steps, listen = null, pictures, options, onOptionsClose, lines, missing, note, automatic = false, language, position, playing, controls, jumps = true, cite, heard, corner, keep, onReading }: {
+export function Reader({ video, words: wordsOf, overlay, listening, drawOver: coverable = true, about, steps, listen = null, pictures, inPicture, options, onOptionsClose, lines, missing, note, automatic = false, language, position, playing, controls, jumps = true, cite, heard, corner, keep, onReading }: {
   /** Left out for a song, which plays in an app of its own. */
   video?: ReactNode;
   /** The player's own buttons, drawn over the video. */
@@ -228,6 +229,8 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
   steps?: ReactNode; listen?: Listen | null;
   /** Left out where Zuke cannot read it, as in other languages than Japanese, and while only the sound plays. */
   pictures?: Pictures;
+  /** Says whether a picture is open, and a word in it, to whoever wants to leave them alone. */
+  inPicture?: RefObject<"picture" | "word" | null>;
   /** What this video has of its own among the options of the transcript, such as other subtitles. */
   options?: ReactNode;
   onOptionsClose?: () => void;
@@ -349,14 +352,19 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
   if (pictures) pictures.moved.current = () => leavePicture(false);
   // It can also start in other ways, such as in the window of a system.
   useEffect(() => { if (playing) leavePicture(false); }, [playing, leavePicture]);
-  const takePicture = () => {
-    // A word that is open may be what paused it.
-    const played = controls.wanted() || (isOpen.current && interrupted.current), canvas = pictures!.take();
+  const openPicture = (take: () => HTMLCanvasElement | null) => {
+    // Another picture, or a word that is open, may be what paused it.
+    const played = controls.wanted() || (pictureNow.current?.played ?? false) || (isOpen.current && interrupted.current), canvas = take();
     if (!canvas) return;
     if (menu === "options") onOptionsClose?.();
     clear();
     readPicture({ of: pictures!.of, canvas, source: pictures!.cite(Math.floor(controls.time?.() ?? position.now())), played });
   };
+  const copies = pictures?.take, takePicture = copies && (() => openPicture(copies));
+  const screenshots = useScreenshots({
+    of: showing && pictures && !copies ? pictures.of : undefined, frame: screenFrame,
+    open: (canvas) => openPicture(() => { controls.pause(); return canvas; }), explain: () => setMenu("options"), explained: menu === "options",
+  });
   const readAgain = () => {
     // The button that asks for it goes away, and the next one there leads to another video.
     focusOn(screenFrame.current!.querySelector<HTMLElement>(".picture-tools > :last-child"));
@@ -419,6 +427,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
   }, [screenFrame]);
   const spoken = useLineNow(lines, controls, position, subtitlesUp, playing);
   const lookingUp = Boolean(overPicture && picked);
+  if (inPicture) inPicture.current = picture && (lookingUp ? "word" : "picture");
   const shownLine = picked && (full || view === "line") ? picked.line : after.line >= 0 ? after.line : spoken;
   // Missing for a moment when a shorter file has just replaced a longer one.
   const subtitleLine = subtitlesUp ? lines?.[shownLine] : undefined;
@@ -454,7 +463,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
   const escape = lookingUp ? close : picture && (full || !opened) ? () => leavePicture(true) : full ? exitFull : null;
   const answers: Record<string, () => void> = {
     ...(escape && { escape: () => escape() }),
-    ...((picture || pictures) && { r: () => { if (picture) leavePicture(true); else takePicture(); } }),
+    ...(takePicture && { r: () => { if (picture) leavePicture(true); else takePicture(); } }),
     ...(seen && { f: toggleFull, c: toggleSubtitles }),
     ...(!song && { "?": () => setListed(true) }),
     // The key YouTube has for its wide picture.
@@ -481,12 +490,12 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
   const keeping = useKeeping(keep);
   const tools = <>
     {vocabulary.share !== null && <Tool name={`${vocabulary.share}% known`} className="pop-in" aria-expanded={menu === "words"} onClick={() => { if (menu === "options") onOptionsClose?.(); setMenu(menu === "words" ? null : "words"); }}><ShareRing share={vocabulary.share} /></Tool>}
-    {(lines || options || picture) && <Tool name={song ? "Lyrics options" : "Transcript options"} aria-expanded={menu === "options"} onClick={() => { if (menu === "options") onOptionsClose?.(); setMenu(menu === "options" ? null : "options"); }}><LettersIcon /></Tool>}
+    {(lines || options || screenshots || picture) && <Tool name={song ? "Lyrics options" : "Transcript options"} aria-expanded={menu === "options"} onClick={() => { if (menu === "options") onOptionsClose?.(); setMenu(menu === "options" ? null : "options"); }}><LettersIcon /></Tool>}
   </>;
   const screenState: ScreenState = {
     views: view && { now: view, line: lines === undefined || available, choose: views.choose }, tools: view === "beside" ? null : tools, steps, listen, framed,
     big: !seen || view || full ? null : { on: bigVideo.big, pressed: bigVideo.pressed, toggle: bigVideo.toggle },
-    picture: pictures ? { read: takePicture } : null,
+    picture: takePicture ? { read: takePicture } : null,
     full, toggle: toggleFull, lookingUp, subtitles: { on: on && available, size: subtitles.size, available, toggle: toggleSubtitles, choose: chooseSubtitles },
     keeping: keep ? { kept: keeping.kept, open: menu === "keep", toggle: () => { if (menu === "options") onOptionsClose?.(); if (menu === "keep") return setMenu(null); if (picked) close(); void keeping.look().then(() => setMenu("keep")); } } : null,
   };
@@ -522,6 +531,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
 
   /** What the options have for whatever is read. */
   const forText = {
+    first: screenshots,
     text: { larger: text.largest ? undefined : () => resize(1), smaller: text.smallest ? undefined : () => resize(-1) }, marks,
     furigana: shownLanguage === "ja" ? { ...furigana, choose: (to: Furigana) => { holdBoth(); furigana.choose(to); } } : null,
     popup: hasRoom && canLookUp && !song ? popup : undefined, onKeys: song || !hasKeys ? undefined : () => setListed(true),
@@ -556,7 +566,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
             >
               {options}
             </TranscriptOptions>
-          ) : options}
+          ) : <>{screenshots}{options}</>}
         </BottomSheet>
       )}
     </>
@@ -579,7 +589,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
             {listening || overlay}
             {picture && (
               <PictureOver
-                picture={picture} rubies={furigana.rubies} language="ja" segmenter={segmenter} marker={marker} open={picked && openRange && { line: picked.line, range: openRange }} listed={!full && view !== "line"} filled={Boolean(overlay)}
+                picture={picture} rubies={furigana.rubies} language="ja" segmenter={segmenter} marker={marker} open={picked && openRange && { line: picked.line, range: openRange }} listed={!full && view !== "line"} filled={Boolean(overlay || full)}
                 onPick={pick} onMiss={() => { if (picked) close(); }} onLeave={() => leavePicture(true)} onAgain={readAgain}
               />
             )}
@@ -641,7 +651,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
         {!song && !view && <VideoButtons note={picture ? undefined : note}>{tools}</VideoButtons>}
       </Card>
       {view && menus}
-      {listed && showing && <KeyList lines={timed && jumps} picture={seen} reads={Boolean(pictures)} views={Boolean(view)} onClose={() => setListed(false)} />}
+      {listed && showing && <KeyList lines={timed && jumps} picture={seen} reads={pictures && (copies ? "picture" : "screenshot")} views={Boolean(view)} onClose={() => setListed(false)} />}
       {picked && !overPicture && popsUp && <WordPopup key={`${picked.line}/${picked.index}`} line={picked.line} byRow={picture !== null} list={shownList} onClose={close}>{word}</WordPopup>}
     </div>
     </ScreenContext.Provider>

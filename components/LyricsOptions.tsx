@@ -15,10 +15,10 @@ import { useFocusFirst } from "./useFocusFirst";
 /** Its buttons stay at the top however long the words beside them are, and what is under it takes the place of what was there, so nothing moves from under a finger. */
 const ROW: CSSProperties = { display: "flex", alignItems: "start", gap: 10, minHeight: 40 }, WORDS: CSSProperties = { flex: 1, minWidth: 0, alignSelf: "center" };
 /** Said in the row itself. Under it, the edge of the menu or the keyboard of a phone could hide it. */
-const Problem = ({ children }: { children: ReactNode }) => <p role="alert" style={{ ...WORDS, fontSize: 14, lineHeight: 1.35, color: C.danger }}>{children}</p>;
+export const Problem = ({ children }: { children: ReactNode }) => <p role="alert" style={{ ...WORDS, fontSize: 14, lineHeight: 1.35, color: C.danger }}>{children}</p>;
 
-/** For where the clipboard is not to be had. `alone` is when nothing else is in the menu, whose closing button then needs room beside it. */
-function PasteField({ alone, busy, error, onEdit, onSave }: { alone: boolean; busy: boolean; error: string | null; onEdit: () => void; onSave: (text: string) => void }) {
+/** For where the clipboard is not to be had. */
+function PasteField({ busy, error, onEdit, onSave }: { busy: boolean; error: string | null; onEdit: () => void; onSave: (text: string) => void }) {
   const [text, setText] = useState("");
   const form = useFocusFirst();
   // Opened at the lower edge of the menu, it would be out of sight.
@@ -32,7 +32,7 @@ function PasteField({ alone, busy, error, onEdit, onSave }: { alone: boolean; bu
   return (
     <form ref={form} onSubmit={(e) => { e.preventDefault(); onSave(text); }}>
       {/* The button is above the field because the keyboard of a phone covers what is below. */}
-      <div style={{ ...ROW, paddingRight: alone ? "var(--close-room, 46px)" : undefined }}>
+      <div style={ROW}>
         {error ? <Problem>{error}</Problem> : <h3 style={{ ...WORDS, fontSize: 16 }}>Paste lyrics</h3>}
         <button className="button small primary" disabled={busy || !text.trim()}>Save</button>
       </div>
@@ -57,7 +57,7 @@ export function LyricsOptions({ of, language, transcript, onChange, shift, onShi
   const { busy, error, setError, run, save, paste } = usePaste(of, language, (changed) => { setTyping(false); onChange(changed); }, () => setTyping(true));
   const reset = () => void run(async () => onChange(await api<Changed>("transcript/reset", { body: { ...of, language } })));
   const timed = Boolean(transcript && isTimed(transcript.lines)), pasted = Boolean(transcript?.origin && transcript.picked);
-  if (typing || !transcript) return <PasteField alone={!transcript} busy={busy} error={error} onEdit={() => setError(null)} onSave={save} />;
+  if (typing || !transcript) return <PasteField busy={busy} error={error} onEdit={() => setError(null)} onSave={save} />;
   return (
     <div>
       <div style={ROW}>

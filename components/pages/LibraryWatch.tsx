@@ -408,7 +408,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       pictures={language === "ja" && !listening.on ? { of: `${name}/${track.id}`, take, cite: citeAt, moved } : undefined}
       words={language === "ja" ? `c=${connection}&id=${item.id}` : undefined}
       options={<>
-        {listening.on && inPlaylist && <AutoplayRow {...inPlaylist.autoplay} first={!lines} />}
+        {listening.on && inPlaylist && <AutoplayRow {...inPlaylist.autoplay} />}
         <SubtitleOptions connection={connection} item={item.id} language={language} transcript={transcript ?? null} shift={shift} matching={matching} onShift={changeShift} onMatch={setMatching} onChange={changeTranscript} />
       </>}
       onOptionsClose={() => setMatching(false)}

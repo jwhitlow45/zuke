@@ -1,9 +1,10 @@
 "use client";
 
 import { BottomSheet } from "./BottomSheet";
+import { isApple } from "./useLockedSound";
 
-/** What each key does. Left out where they do nothing are the ones that go from line to line, the one for where the transcript is, and those that need the video itself while somebody only listens, and the one for text in the picture where Zuke cannot read it. */
-export function KeyList({ lines, picture, reads, views, onClose }: { lines: boolean; picture: boolean; reads: boolean; views: boolean; onClose: () => void }) {
+/** What each key does. Left out where they do nothing are the ones that go from line to line, the one for where the transcript is, and those that need the video itself while somebody only listens, and those for text in the picture where Zuke cannot read it. */
+export function KeyList({ lines, picture, reads, views, onClose }: { lines: boolean; picture: boolean; reads?: "picture" | "screenshot"; views: boolean; onClose: () => void }) {
   const rows: [string, ...string[]][] = [
     ["Play or\u00a0pause", "Space", "K"],
     ["5\u00a0seconds back or\u00a0ahead", "\u2190", "\u2192"],
@@ -12,7 +13,8 @@ export function KeyList({ lines, picture, reads, views, onClose }: { lines: bool
     ["0% to 90% of the\u00a0video", "0\u00a0to\u00a09"],
     ["Slower or\u00a0faster", "<", ">"],
     ...(picture ? ([["Sound on or\u00a0off", "M"], ["Subtitles on or\u00a0off", "C"]] satisfies [string, string][]) : []),
-    ...(reads ? ([["Read text in the picture", "R"]] satisfies [string, string][]) : []),
+    ...(reads === "picture" ? ([["Read text in the picture", "R"]] satisfies [string, string][]) : []),
+    ...(reads === "screenshot" ? ([["Read text in a\u00a0screenshot", isApple() ? "\u2318\u00a0V" : "Ctrl\u00a0V"]] satisfies [string, string][]) : []),
     ...(views ? ([["Transcript beside or below", "T"]] satisfies [string, string][]) : []),
     ...(picture ? ([["Full screen", "F"]] satisfies [string, string][]) : []),
     ["Close a word, then leave full\u00a0screen", "Esc"],

@@ -22,8 +22,8 @@ export const AutoplaySwitch = ({ on, turn }: Switch) => (
   </button>
 );
 
-/** The same on a line of its own. `first` leaves room for the button that closes what it is in. */
-export const AutoplayRow = ({ on, turn, first = false }: Switch & { first?: boolean }) => <SwitchRow label="Autoplay" on={on} onChange={turn} style={first ? { paddingRight: "var(--close-room, 46px)" } : undefined} />;
+/** The same on a line of its own. */
+export const AutoplayRow = ({ on, turn }: Switch) => <SwitchRow label="Autoplay" on={on} onChange={turn} />;
 
 /** What is set once in a while, behind one button, so that those used all the time have room on the picture. */
 export function PlaybackMenu({ rate, quality, autoplay, shown, onSpeed, onAirPlay, onPictureInPicture, onOpen }: {

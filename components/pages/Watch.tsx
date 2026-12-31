@@ -129,6 +129,8 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
   const match = useRef<((line: number) => void) | null>(null);
 
   const jump = useRef<(to: number) => void>(() => {});
+  /** Closes the picture whose text is read, and whether one is open. */
+  const moved = useRef(() => {}), inPicture = useRef<"picture" | "word" | null>(null);
   /** Asked to play, and not heard back yet. The player may not even have loaded. */
   const starting = useRef(false);
   // The player says nothing from the moment it is told of another video until it has got to it.
@@ -175,6 +177,8 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
       clearTimeout(stuck.current);
       stuck.current = setTimeout(() => {
         if (!waits() || document.visibilityState === "hidden") return;
+        // To start over would close it. The video is paused behind it.
+        if (inPicture.current) return look(had);
         if (state() !== PAUSED && got() !== had) return look(got());
         away.current.cures++;
         // A paused one can be started by a tap as it is.
@@ -251,6 +255,7 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
   useEffect(() => (background && isPhone() ? noteLeaving(() => wanted.current) : undefined), [background]);
   const controls = useMemo(() => {
     const play = () => {
+      moved.current();
       if (sound.takes()) { starting.current = false; return sound.play(); }
       sound.unlock();
       starting.current = true;
@@ -258,6 +263,7 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
     };
     start.current = play;
     const go = (to: number) => {
+      moved.current();
       if (sound.element()) { sound.seek(to); jump.current(to); }
       else screen.go(to);
     };
@@ -312,7 +318,7 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
     to: (share) => controls.go(share * (player.current?.getDuration?.() || video.seconds)),
     mute: () => { if (player.current?.isMuted?.()) player.current.unMute?.(); else player.current?.mute?.(); },
     speed: (by) => player.current?.setPlaybackRate?.(nextSpeed(player.current.getPlaybackRate?.() ?? 1, by)),
-  });
+  }, () => inPicture.current === "word");
 
   const nearsEnd = useTicking(position, (now) => video.seconds > AHEAD && now > video.seconds - AHEAD);
   const ending = playing && inPlaylist?.follows !== undefined && nearsEnd;
@@ -412,7 +418,8 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
     return () => { gone = true; clearTimeout(again); };
   }, [videoId, language, video.guessed]);
 
-  const cite = useCallback((line: Line) => ({ title, url: `https://www.youtube.com/watch?v=${videoId}${timed ? `&t=${Math.floor(line.start)}s` : ""}`, image_url: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg` }), [title, videoId, timed]);
+  const citeAt = useCallback((seconds: number | null) => ({ title, url: `https://www.youtube.com/watch?v=${videoId}${seconds === null ? "" : `&t=${Math.floor(seconds)}s`}`, image_url: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg` }), [title, videoId]);
+  const cite = useCallback((line: Line) => citeAt(timed ? line.start : null), [citeAt, timed]);
 
   // Nothing tells where in the video a line without a time is sung.
   const heard = useMemo(() => (timed ? { youtube: videoId } : undefined), [videoId, timed]);
@@ -438,9 +445,10 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
       lines={transcript === undefined ? undefined : lines}
       missing={(openField) => (takesLyrics ? <MissingLyrics key={videoId} of={of} language={language} problem={transcriptError} onChange={changed} openField={openField} /> : transcriptError ?? `This video has no ${languageName(language)} transcript.`)}
       note={transcript?.automatic ? "Automatic" : !transcript?.origin ? undefined : timed ? "Lyrics" : "Lyrics without\u00a0times"} automatic={transcript?.automatic}
+      pictures={language === "ja" && !listening.on ? { of: videoId, cite: citeAt, moved } : undefined} inPicture={inPicture}
       words={textLanguage === "ja" ? `video=${videoId}` : undefined}
       options={(inPlaylist || takesLyrics || transcript?.origin) && <>
-        {inPlaylist && <AutoplayRow {...inPlaylist.autoplay} first={!lines} />}
+        {inPlaylist && <AutoplayRow {...inPlaylist.autoplay} />}
         {(takesLyrics || transcript?.origin) && <LyricsOptions key={videoId} of={of} language={language} transcript={transcript ?? null} onChange={changed} shift={shift} onShift={changeShift} matching={matching} onMatch={setMatching} hint={"Play the video, and tap a line's time as it\u00a0starts."} />}
       </>}
       onOptionsClose={() => setMatching(false)} onReading={inPlaylist?.onReading} keep={{ item, title, by: channel, seconds: video.seconds, kept: video.kept }}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
 import type { Marker } from "@/lib/known";
 import { characterAt, cornersOf, linesOf, rowsUnder, type PictureLine, type PictureRow, type RowSpot } from "@/lib/pictureText";
 import type { Ruby } from "@/lib/ruby";
@@ -79,11 +79,11 @@ function drawnIn({ clientWidth: wide, clientHeight: high }: HTMLElement, { width
 /** A word that is open, and the stretch of its line that is marked. */
 type Open = { line: number; range: [from: number, to: number] };
 
-/** Where the word card goes over the picture: beside a column, and otherwise under or over the row, never on it. All in pixels from the corner of `box`. */
+/** Where the word card goes over the picture: beside a column, and otherwise under or over the row, never on it. All in pixels from the corner of `box`, which can be larger than the picture. */
 export function besideRow(box: HTMLElement, { canvas, text }: Picture, { line, range }: Open) {
   const { rows, spots } = text!, parts = rowsUnder(rows, spots, line, range), first = parts[0];
   if (!first) return null;
-  const { left, top, size } = drawnIn(box, canvas);
+  const { left, top, size } = drawnIn(box.querySelector(".screen-picture")!, canvas);
   const around = (corners: [number, number][]) => {
     const xs = corners.map(([x]) => left + x * size[0]), ys = corners.map(([, y]) => top + y * size[1]);
     return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
@@ -145,7 +145,7 @@ export function PictureOver({ picture, rubies, language, segmenter, marker, open
   const marked = text && open ? rowsUnder(text.rows, text.spots, open.line, open.range) : [];
 
   return (
-    <div className="screen-picture">
+    <div className="screen-picture" style={{ "--shape": Math.min(16 / 9, width / height) } as CSSProperties}>
       <div ref={holder} />
       <svg viewBox={`0 0 ${width} ${height}`} aria-hidden={listed || undefined}>
         <mask id={id}><path fill="#fff" d={all} />{outlines.rows.map((d, i) => <path key={i} fill="#000" d={d} />)}</mask>

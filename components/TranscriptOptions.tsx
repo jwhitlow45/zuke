@@ -134,7 +134,9 @@ export function TextSize({ label, thing, smaller, larger }: { label: string; thi
   );
 }
 
-export function TranscriptOptions({ text, marks, furigana, popup, veil, pauses, after, onKeys, children }: {
+export function TranscriptOptions({ first, text, marks, furigana, popup, veil, pauses, after, onKeys, children }: {
+  /** Goes before them all. */
+  first?: ReactNode;
   text: { larger?: () => void; smaller?: () => void };
   /** Left out when there are no saved words in this language to highlight. */
   marks: { mode: Marking; choose: (mode: Marking) => void } | null;
@@ -153,7 +155,8 @@ export function TranscriptOptions({ text, marks, furigana, popup, veil, pauses, 
 }) {
   return (
     <div className="options">
-      <div className="switch-row" style={{ paddingRight: "var(--close-room, 46px)" }}>
+      {first}
+      <div className="switch-row">
         Text size
         <TextSize label="Text size" thing="text" {...text} />
       </div>

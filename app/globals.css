@@ -1383,12 +1383,21 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
  * A picture whose text is read. The player stays built behind it, out of reach of a tap and of the focus. All of it but its
  * text is dimmed, and the outlines are drawn in the shape of the picture, which can leave black beside it. See PictureText.tsx.
  */
-.screen[data-picture] > :is(.player, .screen-tools), .screen[data-side][data-picture] > .screen-video { visibility: hidden; }
+.screen[data-picture] > :is(.player, .screen-tools), .screen[data-side][data-picture]:not([data-corner]) > .screen-video { visibility: hidden; }
 .screen-picture { position: absolute; inset: 0; z-index: 2; border-radius: inherit; overflow: clip; background: #000; color: #fff; }
 .screen-picture > :is(div, svg), .screen-picture canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .screen-picture canvas { object-fit: contain; }
 .screen-picture > svg { overflow: visible; pointer-events: none; fill: none; stroke-width: 1.5px; stroke-linejoin: round; animation: appear .2s ease-out; }
 .screen-picture path { vector-effect: non-scaling-stroke; }
+/* Over another site's player, and not over the subtitles below it. */
+.screen[data-side]:not([data-full]) > .screen-picture { inset: 0 0 auto; aspect-ratio: 16 / 9; }
+@media (orientation: portrait) {
+  /* A screenshot that is taller than a video gets more of the page. The player behind it stays as it is. */
+  .watch:not([data-view]) .screen[data-side][data-picture]:not([data-full], [data-corner]) { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
+  .watch:not([data-view]) .screen[data-side][data-picture]:not([data-full], [data-corner]) > :is(.screen-video, .screen-picture) { grid-area: 1 / 1; }
+  .watch:not([data-view]) .screen[data-side][data-picture]:not([data-full], [data-corner]) > .screen-picture { position: relative; inset: auto; width: 100%; aspect-ratio: var(--shape); max-height: 46dvh; }
+  .screen-place:has(> .screen[data-side][data-picture]:not([data-full])) { aspect-ratio: auto; }
+}
 .picture-dim { fill: rgb(0 0 0 / .45); }
 .picture-row { stroke: rgb(255 255 255 / .85); }
 .picture-word { fill: color-mix(in srgb, var(--takuan) 34%, transparent); stroke: var(--takuan); stroke-width: 2px; }
@@ -1465,9 +1474,9 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
   .screen[data-side][data-full] > .subtitles[data-note] { position: absolute; inset: auto calc(100px + var(--inset-r)) max(1px, var(--inset-b) - 12px); height: 44px; padding: 0; translate: none; }
   .screen[data-side][data-full] .screen-video { --wide: 0px; --tall: 0px; width: min(100cqw - var(--wide), (100cqh - var(--tall)) * 16 / 9); }
   .screen[data-side]:not([data-over]):has(> .subtitles:not([data-note])) .screen-video { --tall: var(--row); }
-  .screen[data-side]:not([data-over]):has(> .screen-lookup) .screen-video { --wide: clamp(260px, 33cqw, 400px); }
+  .screen[data-side]:not([data-over], [data-picture]):has(> .screen-lookup) .screen-video { --wide: clamp(260px, 33cqw, 400px); }
 }
-.screen:not([data-over]) .screen-lookup { grid-area: lookup; position: relative; inset: auto; width: clamp(260px, 33cqw, 400px); max-height: none; padding-top: calc(8px + var(--inset-t)); padding-right: calc(12px + var(--inset-r)); border-radius: 0; border-left: 1px solid var(--line); box-shadow: none; animation: panel-in .22s ease-out; }
+.screen:not([data-over], [data-picture]) .screen-lookup { grid-area: lookup; position: relative; inset: auto; width: clamp(260px, 33cqw, 400px); max-height: none; padding-top: calc(8px + var(--inset-t)); padding-right: calc(12px + var(--inset-r)); border-radius: 0; border-left: 1px solid var(--line); box-shadow: none; animation: panel-in .22s ease-out; }
 @keyframes panel-in { from { opacity: 0; transform: translateX(28px); } }
 @keyframes panel-up { from { opacity: 0; transform: translateY(20px); } }
 /*
@@ -1478,7 +1487,7 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 @media (orientation: portrait) {
   .screen[data-side][data-full="screen"] { grid-template: "." minmax(0, 1fr) "video" auto "under" auto "lookup" minmax(0, 1fr) / minmax(0, 1fr); }
   .screen[data-side][data-full="screen"] > .screen-tools { grid-area: lookup; place-self: start end; position: static; margin: 4px 6px 0; }
-  .screen[data-full="screen"]:not([data-over]) .screen-lookup { width: auto; padding: 10px 12px calc(12px + var(--inset-b)); border: 0; border-radius: 16px 16px 0 0; animation-name: panel-up; }
+  .screen[data-full="screen"]:not([data-over], [data-picture]) .screen-lookup { width: auto; padding: 10px 12px calc(12px + var(--inset-b)); border: 0; border-radius: 16px 16px 0 0; animation-name: panel-up; }
 }
 /*
  * A phone that is turned draws the page in its new shape first and runs scripts
@@ -1510,6 +1519,7 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
   .screen[data-side][data-turns]:not([data-full]) .screen-video { grid-area: 1 / 2; place-self: center; width: min(100cqw, (100cqh - var(--tall)) * 16 / 9); height: auto; aspect-ratio: 16 / 9; }
   .screen[data-side][data-lines][data-turns]:not([data-full]) .screen-video { --tall: var(--row); }
   .screen[data-turns]:not([data-full]) > .subtitles { display: none; }
+  .screen[data-turns]:not([data-full]) > .screen-picture { inset: 0; aspect-ratio: auto; }
   .screen-place:has(> .screen[data-turns]:not([data-full], [data-over]) > .subtitles) { aspect-ratio: 16 / 9; }
   .screen[data-full="window"][data-turns] > .subtitles { animation: appear .2s ease-out; }
   .screen[data-side][data-lines][data-turns]:not([data-full])::after { content: ""; grid-area: 2 / 1 / auto / -1; height: var(--row); }
@@ -1702,6 +1712,9 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 @keyframes again { from { rotate: 180deg; opacity: 0; } }
 .options { display: grid; grid-template-columns: minmax(0, 1fr); }
 .options .text-size { margin: 0; }
+/* What is first has the button that closes the menu at its end. */
+:is(.sheet-body, .sheet-body > .options) > .switch-row:first-child, .sheet-body > form:first-child > :first-child { padding-right: var(--close-room, 46px); }
+.sheet-body .switch-row > .tools .round { color: var(--text); }
 .options .segmented > button { padding-inline: 12px; }
 .options .pick { min-height: 42px; font-size: 16px; }
 .options .pick > span:first-child { font-weight: 600; }
@@ -2034,7 +2047,7 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
   .watch[data-place="under"] .options > :nth-child(n) { break-inside: avoid; min-height: 36px; margin-top: 0; border-top: 0; }
   .watch[data-view]:is([data-view="below"], [data-view="line"]) .screen-place { justify-self: center; width: var(--picture); }
   .watch[data-view="line"] .screen[data-side]:not([data-full], [data-over], [data-corner], [data-turns]) { overflow: visible; border-radius: 0; background: none; }
-  .watch[data-view="line"] .screen[data-side]:not([data-full], [data-over], [data-corner], [data-turns]) > .screen-video { overflow: hidden; border-radius: 18px; }
+  .watch[data-view="line"] .screen[data-side]:not([data-full], [data-over], [data-corner], [data-turns]) > :is(.screen-video, .screen-picture) { overflow: hidden; border-radius: 18px; }
   .watch[data-view="line"] .screen[data-side]:not([data-full], [data-over]) > .subtitles { box-sizing: border-box; height: var(--one-line); padding: 4px 0 0; }
   .watch[data-view="line"] .screen[data-side]:not([data-full], [data-over]) > .subtitles::before { display: none; }
   .watch[data-view="line"] .screen[data-side]:not([data-full], [data-over]) .subtitle { --ink: var(--text); color: var(--text); font-size: clamp(min(15px, var(--least)), min(var(--line-size), 100cqi / (var(--letters, 1) + 1)), 44px); }
