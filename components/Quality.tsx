@@ -31,7 +31,7 @@ function dataOf(quality: Quality, { rate, atMost }: Picture): string {
 export function QualityRows({ picture, value, onChange }: { picture?: Picture; value: Quality; onChange: (to: Quality) => void }) {
   const group = useId(), of = picture ?? { lines: null, rate: null };
   return (
-    <ul className="switches qualities" role="radiogroup" aria-label="Video quality">
+    <ul className="switches check-rows" role="radiogroup" aria-label="Video quality">
       {[null, ...lowerThan(of)].map((q) => (
         <li key={nameOf(q)}>
           <label className="switch-row">

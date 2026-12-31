@@ -34,7 +34,7 @@ export function PlayerPopup({ name, keys, says, role, shown = true, className, s
   useEffect(() => { if (!shown && open) turn(false); }, [shown, open, turn]);
   useEffect(() => {
     if (!open) return;
-    if (byKeys()) focusOn(root.current?.querySelector<HTMLElement>('[aria-checked="true"], :checked') ?? null);
+    if (byKeys()) focusOn(root.current?.querySelector<HTMLElement>('[aria-checked="true"], [aria-current="true"], :checked') ?? null);
     const outside = (e: Event) => !root.current?.contains(e.target as Node);
     let pressed = false;
     // The press that closes it does not also start or stop the video.

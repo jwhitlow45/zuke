@@ -33,7 +33,7 @@ describe("playlists made in Zuke", { skip: !available && "no Postgres on localho
       if (req.url === "/playlists?playlistType=video") return say([{ ratingKey: "70", title: "Rainy days", leafCount: 2 }]);
       if (req.url === "/playlists/70/items") return say([...holds.list.map(episode), { ratingKey: "3", type: "track", title: "A song" }]);
       if (req.url === "/library/metadata/60/children") return say([1, 2, 3].map(episode));
-      const asked = /^\/library\/metadata\/([123])$/.exec(req.url ?? "")?.[1];
+      const asked = /^\/library\/metadata\/([123])(?:\?.*)?$/.exec(req.url ?? "")?.[1];
       if (asked) return say([{ ...episode(Number(asked)), parentRatingKey: "60" }]);
       if (req.url === "/library/metadata/50/allLeaves") return say(holds.show.map(episode));
       if (req.url?.startsWith("/hubs/search")) return res.setHeader("Content-Type", "application/json").end(JSON.stringify({ MediaContainer: { Hub: [{ type: "show", Metadata: [{ ratingKey: "50", type: "show", title: "A show" }] }, { type: "episode", Metadata: [episode(1)] }] } }));

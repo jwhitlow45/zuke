@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { Chapter } from "@/lib/chapters";
 import { clock } from "@/lib/format";
 import { Shot } from "./Pictures";
 import { nextSpeed, usePlayerKeys } from "./playerKeys";
@@ -27,8 +28,9 @@ export const turnWith = ({ turn }: Listening, sound: Sound, controls: Controls) 
 const LOOK_EVERY_MS = 250;
 
 /** In place of the picture and its buttons. */
-export function ListenPlayer({ item, sound, controls, playing, position, length, onSeek }: {
+export function ListenPlayer({ item, sound, controls, playing, position, length, chapters = [], onSeek }: {
   item: string; sound: Sound; controls: Controls; playing: boolean; position: Ticking; length: () => number;
+  chapters?: Chapter[];
   /** Moves without starting or stopping it. */
   onSeek: (to: number) => void;
 }) {
@@ -61,7 +63,7 @@ export function ListenPlayer({ item, sound, controls, playing, position, length,
       <SpeedMenu rate={rate} onChoose={setSpeed} />
       <div className="listen-place">
         <span>{dragged === null ? at : clock(dragged)}</span>
-        <SeekBar position={position} dragged={dragged} total={total} loaded={0} {...drags} />
+        <SeekBar position={position} dragged={dragged} total={total} loaded={0} chapters={chapters} {...drags} />
         <span>{clock(total)}</span>
       </div>
     </div>

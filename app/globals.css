@@ -120,16 +120,16 @@ select.field {
 /* Two lines fill the usual height, and would touch the lines between the rows. */
 .switch-row:has(.switch-note) { padding-block: 10px; }
 .switches > li + li { border-top: 1px solid var(--line); }
-.qualities .switch-row { justify-content: flex-start; min-height: 48px; cursor: pointer; }
-.qualities .switch-row > svg { flex: none; color: var(--accent); opacity: 0; }
-.qualities :checked + svg { opacity: 1; }
-.qualities small { margin-left: 6px; color: var(--muted); font-size: 13px; font-weight: 400; }
-.playback > * + *, .qualities + .switch-row, .playback > .row-button { border-top: 1px solid var(--line-strong); }
+.check-rows .switch-row { justify-content: flex-start; min-height: 48px; cursor: pointer; }
+.check-rows .switch-row > svg { flex: none; color: var(--accent); opacity: 0; }
+.check-rows :is(:checked + svg, [aria-current] > svg) { opacity: 1; color: var(--accent); }
+.check-rows small { margin-left: 6px; color: var(--muted); font-size: 13px; font-weight: 400; }
+.playback > * + *, .check-rows + .switch-row, .playback > .row-button { border-top: 1px solid var(--line-strong); }
 /* All speeds in one row beside their name, also on the narrowest phone. */
 .playback .segmented > button { padding-inline: clamp(5px, 6vw - 14px, 12px); }
 .quality-title { padding-top: 12px; font-weight: 600; }
-.qualities .switch-row:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 10px; }
-.qualities .switch-row > :last-child { margin-left: auto; color: var(--muted); font-size: 14px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.check-rows .switch-row:is(:focus-visible, :has(:focus-visible)) { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 10px; }
+.check-rows .switch-row > :last-child { margin-left: auto; color: var(--muted); font-size: 14px; font-weight: 400; font-variant-numeric: tabular-nums; }
 .switches legend { font-weight: 600; line-height: 1.35; }
 .switches fieldset .switch-row { min-height: 38px; font-weight: 400; }
 input[type="checkbox"].switch { appearance: none; position: relative; width: 44px; height: 26px; border-radius: 999px; background: var(--line-strong); cursor: pointer; transition: background .16s; }
@@ -1154,10 +1154,10 @@ html:has(.screen[data-full="window"]:not([data-moving], [data-turns])), html:has
 .listen .player-speed { height: 44px; font-size: 15px; font-weight: 600; }
 .listen .player-menu { inset: calc(100% + 4px) 0 auto auto; z-index: 6; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); transform-origin: 90% 0; }
 .listen-place { grid-area: place; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
-.listen .player-seek { --rest: color-mix(in srgb, var(--text) 22%, transparent); --thumb: var(--text); position: relative; inset: auto; flex: 1; }
+.listen .player-seek { --corner: 0px; --rest: color-mix(in srgb, var(--text) 22%, transparent); --thumb: var(--text); position: relative; inset: auto; flex: 1; }
 .listen .seek-line { border-radius: 4px; clip-path: none; }
 /* The time is beside it already. */
-.listen .seek-says { display: none; }
+.listen .seek-says:not(:has(small)) { display: none; }
 
 /* Not inherited, or every step of a finger would style all of the page beneath again. */
 @property --uncovered { syntax: "<number>"; inherits: false; initial-value: 0; }
@@ -1278,6 +1278,10 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 .screen[data-full] .round { width: 44px; height: 44px; }
 .screen[data-full] .player-row { height: 48px; }
 .player-speed { width: auto; min-width: 48px; padding: 0 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
+/* The name of a chapter gives way to everything else beside it. */
+.screen .player-row .player-chapter { display: flex; flex: 0 999 auto; align-items: center; width: auto; min-width: 0; padding: 0 2px 0 6px; font-size: 13px; font-weight: 600; text-shadow: 0 1px 2px rgb(0 0 0 / .6); }
+.player-chapter > svg { flex: none; width: 15px; height: 15px; }
+.player-menu:has(+ .player-chapter) { inset-inline: calc(8px + var(--inset-l)) auto; transform-origin: 30% 100%; }
 /* The choices of a button, over the bar that shows how far the video is. Subtitles are what some of them change, so those move up to stay in sight. */
 .player-pick { display: contents; }
 .player-menu { position: absolute; right: calc(8px + var(--inset-r)); bottom: 100%; padding: 4px; border-radius: 14px; background: rgb(28 26 32 / .96); color: #fff; box-shadow: 0 6px 20px rgb(0 0 0 / .4); transform-origin: 80% 100%; animation: pop-in .24s var(--spring); }
@@ -1290,8 +1294,8 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 /* Rows as in a drawer, on what is dark in both themes. In a low window they scroll. */
 .player-panel { width: 280px; max-height: calc(100cqh - var(--controls) - 8px - var(--inset-t)); overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px; font-size: 14px; }
 .player-panel .switch-row { min-height: 40px; }
-.player-panel .qualities .switch-row { min-height: 34px; }
-.player-panel .qualities .switch-row > :last-child { font-size: 13px; }
+.player-panel .check-rows .switch-row { min-height: 34px; }
+.player-panel .check-rows .switch-row > :last-child { font-size: 13px; }
 .player-panel :is(.quality-title, .switch-row > span[aria-hidden]) { display: none; }
 .player-panel .segmented { flex: 1; }
 .player-panel .segmented > button { flex: 1 0 auto; min-height: 30px; padding-inline: 0; font-size: 13px; }
@@ -1306,16 +1310,22 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
  * How far it is, along the lower edge of the picture: gold where it has played, pale where it has loaded. `--edge` is how
  * far a finger may miss it below. While the buttons are away a thin line stays, except in full screen.
  */
-.player-seek { --edge: 12px; --ahead: rgb(255 255 255 / .5); --rest: rgb(255 255 255 / .22); --thumb: #fff; position: absolute; inset: auto calc(var(--line-in) + var(--inset-r, 0px)) calc(-1 * var(--edge)) calc(var(--line-in) + var(--inset-l, 0px)); height: 28px; cursor: pointer; touch-action: none; forced-color-adjust: none; }
+.player-seek { --edge: 12px; --gap: 1.25px; container-type: inline-size; --ahead: rgb(255 255 255 / .5); --rest: rgb(255 255 255 / .22); --thumb: #fff; position: absolute; inset: auto calc(var(--line-in) + var(--inset-r, 0px)) calc(-1 * var(--edge)) calc(var(--line-in) + var(--inset-l, 0px)); height: 28px; cursor: pointer; touch-action: none; forced-color-adjust: none; }
 .player-seek > * { position: absolute; pointer-events: none; }
 .player-seek > input { inset: 0; height: 100%; opacity: 0; }
-.seek-line { inset: auto 0 var(--edge); height: 4px; background: linear-gradient(to right, #f0b429 var(--played), var(--ahead) var(--played) var(--loaded), var(--rest) var(--loaded)); clip-path: inset(-20px 0 0 round 0 0 var(--corner) var(--corner)); transform-origin: 50% 100%; transition: scale .2s; }
+.seek-line { inset: auto 0 var(--edge); height: 4px; background: linear-gradient(to right, #f0b429 var(--played), var(--ahead) var(--played) var(--loaded), var(--rest) var(--loaded)); clip-path: inset(-20px 0 0 round 0 0 var(--corner) var(--corner)); mask-image: var(--gaps, none); transform-origin: 50% 100%; transition: scale .2s; }
+/* The chapter under the finger, as a taller piece of the same line. */
+.seek-part { scale: 1 2; }
 /* Moved from the left, where a box that sticks out does not make the page wider. */
 .seek-at { inset: 0; translate: calc(var(--played) - 100%) 0; }
 .seek-at::before { content: ""; position: absolute; right: -8px; bottom: calc(var(--edge) - 6px); width: 16px; height: 16px; border-radius: 50%; background: var(--thumb); box-shadow: 0 1px 4px rgb(0 0 0 / .4); transition: scale .2s var(--spring); }
 .player-seek[data-dragged] > .seek-at::before { scale: 1.4; }
 .player-seek:has(:focus-visible) > .seek-at::before { outline: 3px solid var(--accent); outline-offset: 2px; }
-.seek-says { left: clamp(36px, var(--says), 100% - 36px); bottom: calc(var(--edge) + var(--controls) - var(--line-up) + 4px); translate: -50% 0; padding: 4px 10px; border-radius: 10px; background: rgb(28 26 32 / .94); color: #fff; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.35; text-align: center; white-space: nowrap; }
+.seek-says { left: 0; max-width: min(100%, 260px); bottom: calc(var(--edge) + var(--controls) - var(--line-up) + 4px); translate: clamp(0px, 100cqw * var(--says) - 50%, 100cqw - 100%) 0; padding: 4px 10px; border-radius: 10px; background: rgb(28 26 32 / .94); color: #fff; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.35; text-align: center; white-space: nowrap; }
+.seek-says > small { display: block; font-size: 13px; }
+/* Over the subtitles, which would cover it. Only the line goes there, since the shade behind the buttons would darken them. */
+.player:has(.seek-says) { z-index: auto; }
+.player-seek:has(.seek-says) { z-index: 4; }
 .screen[data-full] .seek-line { border-radius: 4px; clip-path: none; }
 /* A mouse is exact, and right under the picture can be the bar that divides it from the lines. */
 @media (pointer: fine) { .player-seek { --edge: 4px; height: 18px; } }

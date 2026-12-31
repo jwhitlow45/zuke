@@ -67,7 +67,7 @@ export function audioOf(connection: string, { item, audio, chosen }: Viewing): n
 }
 
 export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }: { connection: string; viewing: Viewing; kept: boolean; startAt: number; inPlaylist?: InPlaylist }) {
-  const { item, audio } = viewing;
+  const { item, audio, chapters } = viewing;
   const id = `${connection}:${item.id}`, name = mediaItem(connection, item.id);
   const href = inPlaylist?.href ?? addressOf(name)!;
   const around = useRef(inPlaylist);
@@ -372,12 +372,12 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       video={<div className="screen-video" ref={holder} />}
       overlay={
         <PlayerControls
-          video={video} controls={controls} playing={playing} position={position} length={item.seconds ?? 0}
+          video={video} controls={controls} playing={playing} position={position} length={item.seconds ?? 0} chapters={chapters}
           quality={{ ...chosenQuality, pick: (to) => { if (to !== quality) startOver(); chosenQuality.pick(to); } }}
           autoplay={inPlaylist?.autoplay} onSeek={controls.go}
         />
       }
-      listening={listening.on && <ListenPlayer item={name} sound={sound} controls={controls} playing={playing} position={position} length={length} onSeek={controls.go} />}
+      listening={listening.on && <ListenPlayer item={name} sound={sound} controls={controls} playing={playing} position={position} length={length} chapters={chapters} onSeek={controls.go} />}
       about={
         <AboutVideo
           title={item.title} name={fullTitle} back={<Back href={inPlaylist?.back ?? (item.show ? addressOf(showItem(connection, item.show))! : "/watch")} />}

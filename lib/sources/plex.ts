@@ -1,4 +1,5 @@
 import { judge, type NewEntry } from "../entries";
+import { chaptersAround, chaptersOf } from "../chapters";
 import type { Playing } from "../live";
 import { guessOriginalLanguage, trackLanguage } from "../languages";
 import { filmSeconds } from "../links";
@@ -44,6 +45,9 @@ type Metadata = {
   Country?: Tag[];
   Guid?: { id: string }[];
   Media?: { selected?: boolean; bitrate?: number; width?: number; height?: number; Part?: { id: number; key: string; container?: string; selected?: boolean; Stream?: Stream[] }[] }[];
+  Chapter?: { tag?: string; startTimeOffset?: number }[];
+  /** What Plex found by itself: intros, credits, and commercials. */
+  Marker?: { type?: string; startTimeOffset?: number; endTimeOffset?: number }[];
   User?: { id?: string; title?: string };
   Player?: { state?: string; machineIdentifier?: string };
 };
@@ -73,6 +77,12 @@ const streams = (m: Metadata | undefined): Stream[] => partOf(m)?.Stream ?? [];
 const pictureIn = (m: Metadata | undefined) => {
   const media = mediaOf(m), picture = pictureOf(media?.width, media?.height, media?.bitrate);
   return { ...picture, ...(picture.rate ? { converted: convertedRate(picture.rate, picture.lines) } : {}) };
+};
+const partsOf = ({ Chapter = [], Marker = [], duration }: Metadata) => {
+  const seconds = duration ? duration / 1000 : null;
+  const chapters = chaptersOf(Chapter.map(({ tag, startTimeOffset = 0 }) => ({ title: tag, start: startTimeOffset / 1000 })), seconds);
+  if (chapters.length) return chapters;
+  return chaptersAround(Marker.flatMap(({ type, startTimeOffset = 0, endTimeOffset }) => (type === "intro" || type === "credits" ? [{ kind: type, start: startTimeOffset / 1000, end: endTimeOffset && endTimeOffset / 1000 }] : [])), seconds);
 };
 const oneItem = async (c: Connection, id: string) => (await get(c, `/library/metadata/${numeric(id)}`)).MediaContainer.Metadata?.[0];
 
@@ -220,7 +230,7 @@ const library: Library = {
     return ((await get(c, `/playlists/${numeric(id)}/items`)).MediaContainer.Metadata ?? []).filter((m) => PLAYABLE.includes(m.type)).map(libraryItem);
   },
   async video(c, id) {
-    const item = (await get(c, `/library/metadata/${numeric(id)}`)).MediaContainer.Metadata?.[0];
+    const item = (await get(c, `/library/metadata/${numeric(id)}?includeChapters=1&includeMarkers=1`)).MediaContainer.Metadata?.[0];
     if (!item) throw new Error("Plex does not have that anymore.");
     const [show, siblings] = await Promise.all([
       item.grandparentRatingKey ? get(c, `/library/metadata/${numeric(String(item.grandparentRatingKey))}`).then((r) => r.MediaContainer.Metadata?.[0], () => undefined) : undefined,
@@ -230,7 +240,7 @@ const library: Library = {
     const whole = item.type === "episode" ? show : item;
     const at = siblings.findIndex((m) => String(m.ratingKey) === id), previous = siblings[at - 1], next = at >= 0 && siblings[at + 1];
     return {
-      item: libraryItem(item), observed: observed(item, show), about: { names: [item.grandparentTitle ?? item.title, (show ?? item).originalTitle].filter((n) => n !== undefined), season: item.parentIndex ?? null, episode: item.type === "episode" ? (item.index ?? null) : null, aired: item.originallyAvailableAt ?? null, ids: { imdb: idOn("imdb", whole), tmdb: idOn("tmdb", whole) } }, picture: pictureIn(item), playedAt: item.lastViewedAt ? item.lastViewedAt * 1000 : null, previous: previous ? libraryItem(previous) : null, next: next ? libraryItem(next) : null,
+      item: libraryItem(item), observed: observed(item, show), about: { names: [item.grandparentTitle ?? item.title, (show ?? item).originalTitle].filter((n) => n !== undefined), season: item.parentIndex ?? null, episode: item.type === "episode" ? (item.index ?? null) : null, aired: item.originallyAvailableAt ?? null, ids: { imdb: idOn("imdb", whole), tmdb: idOn("tmdb", whole) } }, picture: pictureIn(item), chapters: partsOf(item), playedAt: item.lastViewedAt ? item.lastViewedAt * 1000 : null, previous: previous ? libraryItem(previous) : null, next: next ? libraryItem(next) : null,
       audio: streams(item).filter((x) => x.streamType === 2).map((x) => ({ id: String(x.id), label: x.title || x.displayTitle || "Audio" })),
     };
   },

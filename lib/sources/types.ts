@@ -2,6 +2,7 @@ import type { Playing } from "../live";
 import type { Rule, SubtitleRule } from "../decide";
 import type { NewEntry, Observed, OnDuplicate } from "../entries";
 import type { SavedWord } from "../cards";
+import type { Chapter } from "../chapters";
 import type { More, Wish } from "../more";
 import type { Picture, Quality } from "../quality";
 import type { Line } from "../transcripts";
@@ -101,6 +102,8 @@ export type LibraryVideo = {
   /** What to look for elsewhere. */
   about: { names: string[]; season: number | null; episode: number | null; /** The day it was first shown, as YYYY-MM-DD. */ aired: string | null; /** Of the show or film on IMDb and TMDB, where the server knows them. */ ids?: { imdb?: string; tmdb?: string } };
   picture: Picture;
+  /** Empty for a video that has no parts of its own. */
+  chapters: Chapter[];
   /** When the server last saw it played. */
   playedAt: number | null;
   /** The episodes around it. */

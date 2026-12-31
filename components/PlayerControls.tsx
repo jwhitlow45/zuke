@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { clock } from "@/lib/format";
+import type { Chapter } from "@/lib/chapters";
+import { ChaptersMenu } from "./Chapters";
 import type { Switch } from "./kept";
 import type { Controls } from "./Reader";
 import { PlaybackMenu } from "./Playback";
@@ -33,12 +35,13 @@ function Time({ position, dragged, total }: { position: Ticking; dragged: number
   return <span className="player-time">{dragged === null ? at : clock(dragged)}<span style={{ opacity: 0.7 }}>{"\u00a0"}/{"\u00a0"}{clock(total)}</span></span>;
 }
 
-export function PlayerControls({ video, controls, playing, position, length, quality, autoplay, onSeek }: {
+export function PlayerControls({ video, controls, playing, position, length, chapters, quality, autoplay, onSeek }: {
   video: RefObject<HTMLVideoElement | null>; controls: Controls; playing: boolean;
   /** Where it is, or will start, before it has loaded. */
   position: Ticking;
   /** From the server, until the video says. */
   length: number;
+  chapters: Chapter[];
   quality: ChosenQuality;
   /** Only in a playlist. */
   autoplay?: Switch;
@@ -160,6 +163,7 @@ export function PlayerControls({ video, controls, playing, position, length, qua
         <div className="player-row">
           {mouse && <Tool name={paused ? "Play" : "Pause"} keys="K" onClick={toggle}>{playGlyph(paused)}</Tool>}
           <Time position={position} dragged={dragged} total={total} />
+          {chapters.length > 0 && <ChaptersMenu chapters={chapters} position={position} dragged={dragged} shown={visible} onOpen={onMenu} onChoose={(start) => { onSeek(start); poke(); }} />}
           <span style={{ flex: 1 }} />
           <SubtitlesMenu shown={visible} onOpen={onMenu} onChoose={poke} />
           <PlaybackMenu
@@ -171,7 +175,7 @@ export function PlayerControls({ video, controls, playing, position, length, qua
           <BigVideoButton />
           {screen && <Tool name={full ? "Leave full screen" : "Full screen"} keys="F" onClick={screen.toggle}><FullScreenIcon full={full} /></Tool>}
         </div>
-        <SeekBar position={position} dragged={dragged} total={total} loaded={loaded} shown={visible} {...drags} />
+        <SeekBar position={position} dragged={dragged} total={total} loaded={loaded} chapters={chapters} shown={visible} {...drags} />
       </div>
     </div>
   );
