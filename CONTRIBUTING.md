@@ -62,6 +62,7 @@ The first two lines lay the packages out in plain folders, since the links that 
 | `extension/`, `lib/browser.ts` | The browser extension, and judging what it reports |
 | `lib/cardWords.ts`, `lib/recordings.ts`, `lib/cardRecordings.ts` | Voice recordings on cards: what to say, finding it, and which decks get it |
 | `lib/japanese.ts`, `lib/dictionary.ts` | Undoing verb endings, and looking words up |
+| `lib/japaneseLookup.ts`, `lib/jmdict.ts` | Finding the word that was tapped in a Japanese line, and the dictionary it is looked up in |
 | `lib/names.ts`, `lib/namesInText.ts` | Names in Japanese text: the lists of them, and where in a line they are and how they are read |
 | `components/Vessel.tsx`, `lib/vessels.ts` | The things that fill up |
 | `worker/` | The background process |

@@ -1,9 +1,8 @@
 import { canBeWord, ENOUGH, HAN, KANA_ONLY, plainWords, wordField, WORDS_IN_FIELD, type WordFields } from "./cardText";
 import { cut, withoutTags } from "./cut";
 import { query } from "./db";
-import type { DictionaryData } from "./dictionary";
 import { classMatches, deinflect, toHiragana } from "./japanese";
-import { entriesOf, type JapaneseEntry } from "./jmdict";
+import { entriesOf, type DictionaryData, type JapaneseEntry } from "./jmdict";
 import type { LearnedCard } from "./sources/types";
 import { lookupKey } from "./spelling";
 

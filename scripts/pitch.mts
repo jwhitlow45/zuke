@@ -8,7 +8,7 @@
  *   npx tsx scripts/pitch.mts unidic-cwj-202512.zip enwiktionary-latest-pages-articles.xml.bz2
  *
  * It takes a few minutes, fetches the current JMdict by itself, and needs bunzip2. Afterwards, raise
- * JAPANESE_LOADER in lib/dictionary.ts, or nobody gets the new file.
+ * JAPANESE_LOADER in lib/jmdict.ts, or nobody gets the new file.
  *
  * A wrong accent is worse than none. So a word gets one only when both sources have it under the same spelling and
  * reading, agree on which accent is the most usual, and neither they nor JMdict have another word that looks and

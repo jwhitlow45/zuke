@@ -1,7 +1,8 @@
 import { escapeHtml, type SavedWord } from "./cards";
 import { breakdown, type Breakdown } from "./conjugationForms";
 import { cut } from "./cut";
-import { dictionaryReady, lookupAt, Terms, wordsAt } from "./dictionary";
+import { dictionaryReady, lookupAt } from "./dictionary";
+import { Terms, wordsAt } from "./japaneseLookup";
 import { sameWord } from "./known";
 import { hasDictionary } from "./languages";
 

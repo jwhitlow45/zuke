@@ -1,5 +1,5 @@
 import { query } from "./db";
-import { Terms, wordsAt } from "./dictionary";
+import { Terms, wordsAt } from "./japaneseLookup";
 import { tokenize, units } from "./japaneseWords";
 import { japaneseAt, mayHold, type KnownWord, type Placed } from "./known";
 import { listedText, TEXTS, type Text } from "./vocabulary";

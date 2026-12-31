@@ -1,6 +1,7 @@
 import { InvalidInput } from "./entries";
 import { one, query, transaction } from "./db";
-import { dictionaryReady, Terms, wordsAt, type LookupResult } from "./dictionary";
+import { dictionaryReady, type LookupResult } from "./dictionary";
+import { Terms, wordsAt } from "./japaneseLookup";
 import { tokenize, units, type Token, type Unit } from "./japaneseWords";
 import { chapterKey, mediaItem, readBook, songItem, textKey, youtubeItem } from "./items";
 import { openLibrary } from "./media";
