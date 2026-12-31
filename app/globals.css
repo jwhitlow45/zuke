@@ -1417,9 +1417,6 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
   .screen[data-room] > .subtitles { translate: 0 var(--lifted); }
 }
 .screen[data-moving] > .screen-video { translate: none; scale: none; transition: none; }
-/* Over the video, they stay above it and rise clear of YouTube's own bar while that is up. */
-.screen[data-side][data-over] .subtitles { inset-inline: max(64px, (100cqw - 100cqh * 16 / 9) / 2 + 10px); }
-.screen[data-side][data-over]:not([data-low]) .subtitles { bottom: calc(66px + var(--inset-b)); }
 /*
  * Under the video, they run the full width whether or not a word is open, so
  * opening one does not rewrap the line it came from. Always equally tall, so the
