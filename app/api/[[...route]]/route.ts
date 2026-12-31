@@ -25,6 +25,7 @@ import { deleteGoal, goalsFor, saveGoal } from "@/lib/goals";
 import { logAgain } from "@/lib/history";
 import { isDay } from "@/lib/historyFilter";
 import { readNetflixCsv, readSpotify, readTakeout, readZukeCsv, toCsv, unpack } from "@/lib/imports";
+import { queueVideos } from "@/lib/importQueue";
 import { mediaItem } from "@/lib/items";
 import { hasDictionary, languageName, normalizeLanguage } from "@/lib/languages";
 import { LAYOUT_NAMES, setLayout } from "@/lib/layouts";
@@ -187,22 +188,6 @@ const bulkInsert = (userId: string, entries: Parameters<typeof insertEntry>[2][]
     for (const entry of entries) if (await insertEntry(db, userId, entry)) added++;
     return added;
   });
-
-const queueVideos = async (userId: string, items: { url: string; title: string; occurred_at: Date }[]) => {
-  const [urls, titles, times] = [items.map((i) => i.url), items.map((i) => i.title), items.map((i) => i.occurred_at)];
-  // Importing the file again is how somebody asks for another try at what failed, which stays listed for a week.
-  const again = await query(
-    `UPDATE import_items SET error = NULL, attempts = 0, retry_at = now()
-     WHERE user_id = $1 AND error IS NOT NULL AND (url, occurred_at) IN (SELECT * FROM unnest($2::text[], $3::timestamptz[])) RETURNING id`,
-    [userId, urls, times],
-  );
-  const added = await query(
-    `INSERT INTO import_items (user_id, url, title, occurred_at)
-     SELECT $1, * FROM unnest($2::text[], $3::text[], $4::timestamptz[]) ON CONFLICT DO NOTHING RETURNING id`,
-    [userId, urls, titles, times],
-  );
-  return again.length + added.length;
-};
 
 /** The start of the day they chose, by their own clock. */
 function sinceDate(req: NextRequest, user: auth.User): Date {

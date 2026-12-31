@@ -12,7 +12,8 @@ import { dictionaryOutdated, dictionaryReady, loadDictionary } from "../lib/dict
 import { updateNextDictionary } from "../lib/dictionaryUpdates";
 import { askDue } from "../lib/dueCounts";
 import { deliverSubtitles } from "../lib/sentSubtitles";
-import { insertEntry, judge, mediaAlreadyLogged, takeOver, videoAlreadyLogged } from "../lib/entries";
+import { insertEntry, mediaAlreadyLogged, takeOver } from "../lib/entries";
+import { forgetFailed, importNext } from "../lib/importQueue";
 import { alreadyHeard, observe } from "../lib/live";
 import { hasDictionary } from "../lib/languages";
 import { readNextLearned } from "../lib/learned";
@@ -27,7 +28,6 @@ import { zonedTime } from "../lib/time";
 import { forgetVocabularies, prepareNextVocabulary } from "../lib/vocabulary";
 import { fetchNextWanted, forgetWanted, wantWatched } from "../lib/wanted";
 import { deliverWords, sendWordsNow } from "../lib/words";
-import { lookupVideo, videoItem, youtubeIds, YoutubeRefused } from "../lib/youtube";
 import { forgetOld } from "../lib/youtubeAnswers";
 
 /**
@@ -222,48 +222,6 @@ async function finishAbandoned() {
   for (const row of rows) if (!running.has(row.id)) await observe(row, []);
 }
 
-const MAX_IMPORT_ATTEMPTS = 3;
-const IMPORT_PAUSE_MS = 5 * 60_000;
-let importingFrom = 0;
-
-/** YouTube turned Zuke away or could not be reached, which says nothing about the video that was asked for. */
-const isNoAnswer = (err: unknown) => err instanceof YoutubeRefused || err instanceof TypeError || (err as Error).name === "TimeoutError";
-
-async function importNext(): Promise<boolean> {
-  if (Date.now() < importingFrom) return false;
-  const [item] = await query<{ id: string; user_id: string; url: string; title: string | null; occurred_at: Date; attempts: number }>(
-    "SELECT * FROM import_items WHERE error IS NULL AND retry_at <= now() ORDER BY id LIMIT 1",
-  );
-  if (!item) return false;
-  try {
-    const id = youtubeIds(item.url)?.video;
-    const video = id ? await lookupVideo(id) : null;
-    if (!video) throw new Error("The video is private or was removed.");
-    if (!(await videoAlreadyLogged(item.user_id, video.id, item.occurred_at))) {
-      const context = await pollContext(item.user_id, null);
-      await transaction((db) =>
-        insertEntry(db, item.user_id, {
-          ...judge(videoItem(video), context), source: "youtube", occurred_at: item.occurred_at, seconds: video.seconds, estimated: true,
-          external_id: `youtube-import:${video.id}:${item.occurred_at.getTime()}`,
-        }),
-      );
-    }
-    await query("DELETE FROM import_items WHERE id = $1", [item.id]);
-  } catch (err) {
-    if (isNoAnswer(err)) {
-      // The others would fare the same, and an attempt for each would lose a long history to one bad hour. This one goes last, in case it is the reason after all.
-      importingFrom = Date.now() + IMPORT_PAUSE_MS;
-      await query("UPDATE import_items SET retry_at = now() + interval '1 hour' WHERE id = $1", [item.id]);
-      return false;
-    }
-    const last = item.attempts + 1 >= MAX_IMPORT_ATTEMPTS;
-    await query("UPDATE import_items SET attempts = attempts + 1, retry_at = now() + interval '5 minutes', error = $2 WHERE id = $1", [
-      item.id, last ? explainError(err).slice(0, 300) : null,
-    ]);
-  }
-  return true;
-}
-
 /** Gives the sound of a sentence from YouTube to the words that waited for it, and sends their cards. */
 async function fetchClip() {
   const words = await fetchNextClip();
@@ -277,7 +235,7 @@ async function cleanUp() {
   await query("DELETE FROM sessions WHERE expires_at < now()");
   await query("DELETE FROM invites WHERE expires_at < now()");
   await query("DELETE FROM login_failures WHERE failed_at < now() - interval '1 day'");
-  await query("DELETE FROM import_items WHERE error IS NOT NULL AND retry_at < now() - interval '7 days'");
+  await forgetFailed();
   // One can still be on its way as its connection is removed.
   await forgetTranscripts();
   await forgetVocabularies();
