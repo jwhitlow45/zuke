@@ -106,7 +106,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
   const screen = useMemo(() => screenOf(video), []);
   const listening = useListening();
   const sound = useLockedSound(screen, {
-    of: name, listens: listening.on, place: () => place(), lost: () => brokeOff.current(),
+    of: name, listens: listening.on, place: () => (screen.over() ? null : controls.time()) ?? place(), lost: () => brokeOff.current(),
     source: (from) => (loaded.current ? soundOfStream(connection, stream.current, from) : null),
     setPlaying: (now) => setHeard.current(now), resume: () => start.current(),
     next: () => inPlaylist?.nextSound() ?? null, ended: inPlaylist?.follows && (() => inPlaylist.onOver(name)),

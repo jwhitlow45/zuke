@@ -240,7 +240,7 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
     onStop: (then) => { stops.current = then; return () => { stops.current = () => {}; }; },
   }), []);
   const sound = useLockedSound(screen, {
-    of: item, listens: listening.on, place: () => place(), none: () => turnListening(false),
+    of: item, listens: listening.on, place: () => (screen.over() ? null : controls.time()) ?? place(), none: () => turnListening(false),
     source: (from) => (haveSound.has(videoId) ? soundOf(videoId, language, from) : null),
     // YouTube often refuses once and then answers.
     coming: () => findSound(videoId, language).catch(() => findSound(videoId, language)),
