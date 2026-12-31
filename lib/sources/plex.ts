@@ -275,7 +275,7 @@ const library: Library = {
       // Fitted by Zuke before, so there is nothing to learn from them about the timing of the video.
       .filter((x) => x.streamType === 3 && x.key && !(language === null && isOurs(x)) && spoken(trackOf(x)) && !/pgs|vobsub|dvd|dvb/i.test(x.codec ?? ""))
       .sort((a, b) => Number(isOurs(a)) - Number(isOurs(b)) || Number(partial(a.title, a.forced)) - Number(partial(b.title, b.forced)))[0];
-    if (beside) return readSubtitles(decodeSubtitles((await requestBytes(address(c, beside.key!), { allowPrivate: c.allow_private, headers: headers(c) })).bytes));
+    if (beside) return readSubtitles(decodeSubtitles((await requestBytes(address(c, beside.key!), { allowPrivate: c.allow_private, headers: headers(c) })).bytes, trackLanguage(trackOf(beside))));
     const part = partOf(item);
     if (!part || !/mkv|matroska|webm/i.test(part.container ?? part.key)) return null;
     return matroskaSubtitles(remoteFile(c, part.key), (tracks) => tracks.filter((t) => spoken({ title: t.name, language: t.language })).sort((a, b) => Number(partial(a.name, a.forced)) - Number(partial(b.name, b.forced)))[0]);

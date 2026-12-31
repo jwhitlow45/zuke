@@ -345,7 +345,7 @@ async function fetchShared({ connection, collection }: Shared, { about, item }: 
   const reference = await others();
   let fallback: Found | null = null;
   for (const file of files.slice(0, TRIES)) {
-    const lines = readSubtitles(decodeSubtitles(await collection.download(connection, file.url)));
+    const lines = readSubtitles(decodeSubtitles(await collection.download(connection, file.url), language));
     if (lines.length === 0) continue;
     const fitted = reference && align(reference, lines);
     if (fitted) return { lines: fitted, origin: file.name };
@@ -383,7 +383,7 @@ async function downloadShared(userId: string, language: string, url: string): Pr
 /** Uses a file somebody picked, either their own or a shared one. Fitted when the video has subtitles to compare with. */
 export async function applySubtitles(user: User, id: string, itemId: string, language: string, file: { name: string; bytes: Uint8Array } | { name: string; url: string }): Promise<Transcript> {
   const { connection, library } = await openLibrary(user.id, id);
-  const lines = readSubtitles(decodeSubtitles("bytes" in file ? file.bytes : await downloadShared(user.id, language, file.url)));
+  const lines = readSubtitles(decodeSubtitles("bytes" in file ? file.bytes : await downloadShared(user.id, language, file.url), language));
   if (lines.length === 0) throw new InvalidInput("There are no subtitles in that file. Use an SRT, ASS, or VTT file.");
   const reference = await library.subtitles(connection, itemId, null).catch(() => null);
   return saveTranscript(textKey(mediaItem(id, itemId), language), language, { lines: (reference && align(reference, lines)) ?? lines, origin: file.name, picked: true });

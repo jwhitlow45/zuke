@@ -210,7 +210,7 @@ const library: Library = {
     // The server takes it out of the video the first time, which can take a minute.
     const reply = await requestBytes(address(c, `/Videos/${id}/${safe(item.MediaSources?.[0]?.Id ?? id)}/Subtitles/${found.Index}/Stream.srt`), { allowPrivate: c.allow_private, headers: headers(c), timeoutMs: 180_000 });
     if (reply.status !== 200) throw new Error(`The server answered with status ${reply.status}.`);
-    return readSubtitles(decodeSubtitles(reply.bytes));
+    return readSubtitles(decodeSubtitles(reply.bytes, trackLanguage(trackOf(found))));
   },
 };
 

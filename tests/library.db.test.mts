@@ -46,7 +46,7 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
   };
 
   type Beside = { id: number; streamType: number; codec?: string; key?: string; languageCode?: string; title?: string; selected?: boolean };
-  const beside = item.Media[0]!.Part[0]!.Stream as Beside[], files: Record<string, string> = {};
+  const beside = item.Media[0]!.Part[0]!.Stream as Beside[], files: Record<string, string | Buffer> = {};
   let refuses = false;
 
   before(async () => {
@@ -389,7 +389,7 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
       await query("UPDATE connections SET config = config || $2 WHERE id = $1", [plexId, JSON.stringify(config)]);
       await deliverSubtitles(open((await query<Parameters<typeof open>[0]>("SELECT * FROM connections WHERE id = $1", [plexId]))[0]!));
     };
-    const ours = () => beside.filter((s) => s.title === "Zuke").map((s) => files[s.id]!.split("\n").slice(0, 3)), chosen = () => beside.find((s) => s.streamType === 3 && s.selected)?.id;
+    const ours = () => beside.filter((s) => s.title === "Zuke").map((s) => (files[s.id] as string).split("\n").slice(0, 3)), chosen = () => beside.find((s) => s.streamType === 3 && s.selected)?.id;
     const add = (start: number) => media.applySubtitles(user, plexId, "7", "ja", { name: "mine.srt", bytes: Buffer.from(srt([start, start + 5], "やあ")) });
     beside.find((s) => s.id === 53)!.selected = true;
     await add(1);
@@ -421,6 +421,17 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
     }
     assert.deepEqual(ours(), []);
     await deliver({ subtitles: "" });
+  });
+
+  it("reads older files in the encoding of their language", async () => {
+    const saved = (hex: string) => Buffer.concat(talking.map((t, i) => Buffer.concat([Buffer.from(`${i + 1}\n${stamp(t)} --> ${stamp(t + 2.4)}\n`), Buffer.from(hex, "hex"), Buffer.from("\n\n")])));
+    const own = await media.applySubtitles(user, plexId, "7", "ru", { name: "mine.srt", bytes: saved("cff0e8e2e5f22c20eae0ea20e4e5ebe03f") });
+    assert.equal(own.lines[0]!.text, "Привет, как дела?");
+    beside.push({ id: 60, streamType: 3, codec: "srt", key: "/library/streams/60", languageCode: "kor" });
+    files[60] = saved("b3aab4c220b0edbee7c0ccb0a120c1c1bec6");
+    assert.equal((await media.mediaTranscript(user, plexId, "7", "ko"))?.lines[0]!.text, "나는 고양이가 좋아");
+    beside.pop();
+    delete files[60];
   });
 
   it("leaves corrections alone while the page goes on reporting", async () => {
