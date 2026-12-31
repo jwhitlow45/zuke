@@ -14,12 +14,12 @@ import { keepText, textOf } from "../kept";
 import { ListenPlayer, turnWith } from "../Listening";
 import { LyricsOptions } from "../LyricsOptions";
 import { MissingLyrics, type Changed } from "../PasteLyrics";
+import { AutoplayRow } from "../Playback";
 import { Reader } from "../Reader";
 import { nextSpeed, toggle, usePlayerKeys } from "../playerKeys";
 import { useListening, useShown, useTurn, useWhere } from "../Stage";
 import { useShift } from "../Timing";
 import { useTicking } from "../ticking";
-import { SwitchRow } from "../Tools";
 import { Notice } from "../ui";
 import { isPhone, stepsWith, useLockedSound, useNowPlaying, type Screen } from "../useLockedSound";
 import { subtitlesOn, useViewing } from "../useViewing";
@@ -440,7 +440,7 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
       note={transcript?.automatic ? "Automatic" : !transcript?.origin ? undefined : timed ? "Lyrics" : "Lyrics without\u00a0times"} automatic={transcript?.automatic}
       words={textLanguage === "ja" ? `video=${videoId}` : undefined}
       options={(inPlaylist || takesLyrics || transcript?.origin) && <>
-        {inPlaylist && <SwitchRow label="Autoplay" on={inPlaylist.autoplay.on} onChange={inPlaylist.autoplay.turn} style={lines ? undefined : { paddingRight: "var(--close-room, 46px)" }} />}
+        {inPlaylist && <AutoplayRow {...inPlaylist.autoplay} first={!lines} />}
         {(takesLyrics || transcript?.origin) && <LyricsOptions key={videoId} of={of} language={language} transcript={transcript ?? null} onChange={changed} shift={shift} onShift={changeShift} matching={matching} onMatch={setMatching} hint={"Play the video, and tap a line's time as it\u00a0starts."} />}
       </>}
       onOptionsClose={() => setMatching(false)} onReading={inPlaylist?.onReading} keep={{ item, title, by: channel, seconds: video.seconds, kept: video.kept }}

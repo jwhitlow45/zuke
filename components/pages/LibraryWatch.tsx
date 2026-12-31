@@ -14,6 +14,7 @@ import { api, beacon, type ApiError } from "../api";
 import { Back } from "../Back";
 import { ListenPlayer, turnWith } from "../Listening";
 import { placeIn } from "../places";
+import { AutoplayRow } from "../Playback";
 import { PlayerControls } from "../PlayerControls";
 import { useQuality } from "../Quality";
 import { Reader } from "../Reader";
@@ -393,7 +394,10 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       lines={transcript === undefined ? undefined : lines}
       missing={(open) => <>{transcriptError ?? `This has no ${languageName(language)} subtitles.`} <button type="button" className="link" onClick={open}>Add{"\u00a0"}some</button></>}
       words={language === "ja" ? `c=${connection}&id=${item.id}` : undefined}
-      options={<SubtitleOptions connection={connection} item={item.id} language={language} transcript={transcript ?? null} shift={shift} matching={matching} onShift={changeShift} onMatch={setMatching} onChange={changeTranscript} />}
+      options={<>
+        {listening.on && inPlaylist && <AutoplayRow {...inPlaylist.autoplay} first={!lines} />}
+        <SubtitleOptions connection={connection} item={item.id} language={language} transcript={transcript ?? null} shift={shift} matching={matching} onShift={changeShift} onMatch={setMatching} onChange={changeTranscript} />
+      </>}
       onOptionsClose={() => setMatching(false)}
       language={language} position={position} playing={playing} controls={controls} cite={cite} heard={heard} corner={{ title: fullTitle, href, elsewhere }}
       onReading={inPlaylist?.onReading} keep={{ item: name, title: item.title, by: item.series, seconds: item.seconds, kept }}

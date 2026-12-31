@@ -22,6 +22,9 @@ export const AutoplaySwitch = ({ on, turn }: Switch) => (
   </button>
 );
 
+/** The same on a line of its own. `first` leaves room for the button that closes what it is in. */
+export const AutoplayRow = ({ on, turn, first = false }: Switch & { first?: boolean }) => <SwitchRow label="Autoplay" on={on} onChange={turn} style={first ? { paddingRight: "var(--close-room, 46px)" } : undefined} />;
+
 /** What is set once in a while, behind one button, so that those used all the time have room on the picture. */
 export function PlaybackMenu({ rate, quality, autoplay, shown, onSpeed, onAirPlay, onPictureInPicture, onOpen }: {
   rate: number; quality: ChosenQuality; shown: boolean;
@@ -39,7 +42,7 @@ export function PlaybackMenu({ rate, quality, autoplay, shown, onSpeed, onAirPla
         <div className="playback">
           <div className="switch-row"><span aria-hidden>Speed</span><Segmented label="Speed" value={rate} options={SPEEDS.map((value) => ({ value, label: speedName(value) }))} onChange={onSpeed} /></div>
           <QualityChoices quality={quality} />
-          {autoplay && <SwitchRow label="Autoplay" on={autoplay.on} onChange={autoplay.turn} />}
+          {autoplay && <AutoplayRow {...autoplay} />}
           {([["AirPlay", AIRPLAY, onAirPlay], ["Picture in picture", PIP, onPictureInPicture]] as const).map(([name, drawn, open]) => open && (
             <button key={name} type="button" className="switch-row row-button" onClick={() => { open(); close(); }}>{name}<Icon d={drawn} size={22} /></button>
           ))}
