@@ -248,7 +248,7 @@ export function useLockedSound(screen: Screen, options: Options) {
   const latest = useRef(options);
   latest.current = options;
   /** Set once this page has the speaker, and ends what it hears from it. */
-  const listening = useRef<AbortController | null>(null);
+  const hearing = useRef<AbortController | null>(null);
   /** Where the sound is while it plays alone, and of which video, and null for the rest of the time. */
   const alone = useRef<{ at: number; of: string } | null>(null);
   const chosen = useRef(options.listens);
@@ -263,8 +263,8 @@ export function useLockedSound(screen: Screen, options: Options) {
     const note = (what: string) => latest.current.note?.(what);
     const player = () => {
       const el = (speaker ??= new Audio());
-      if (listening.current) return el;
-      const { signal } = (listening.current = new AbortController());
+      if (hearing.current) return el;
+      const { signal } = (hearing.current = new AbortController());
       const says = (playing: boolean) => () => { if (alone.current) latest.current.setPlaying(playing); };
       el.addEventListener("playing", says(true), { signal });
       el.addEventListener("playing", () => {
@@ -430,7 +430,7 @@ export function useLockedSound(screen: Screen, options: Options) {
       timer = setTimeout(() => { if (!hidden() && !alone.current && screen.stopped()) hush(false); }, after);
     };
     /** Nothing of it is wanted anymore. */
-    const close = () => { end(); clearTimeout(timer); if (!handedOver) hush(false); listening.current?.abort(); listening.current = null; };
+    const close = () => { end(); clearTimeout(timer); if (!handedOver) hush(false); hearing.current?.abort(); hearing.current = null; };
     /** Follows the video and the phone, for as long as the page has them. Returns what ends that. */
     const attend = () => {
       let stopped = 0;

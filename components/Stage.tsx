@@ -4,6 +4,7 @@ import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, 
 import { calm } from "./calm";
 import { isDrawer, useDrawer } from "./Drawer";
 import { hearers } from "./hearers";
+import type { Switch } from "./kept";
 import { useVessel, VesselProvider } from "./Lively";
 
 /**
@@ -86,8 +87,7 @@ const TurnContext = createContext<"on" | "waits" | null>(null);
 /** Null for a video that is not part of a playlist. */
 export const useTurn = () => useContext(TurnContext);
 
-export type Listening = { on: boolean; turn: (on: boolean) => void };
-const ListeningContext = createContext<Listening>({ on: false, turn: () => {} });
+const ListeningContext = createContext<Switch>({ on: false, turn: () => {} });
 /** Whether somebody only listens to what is on the stage. That goes on through a playlist, and the next video opened has its picture again. */
 export const useListening = () => useContext(ListeningContext);
 function ListeningRoom({ children }: { children: ReactNode }) {

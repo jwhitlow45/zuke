@@ -3,11 +3,12 @@
 import { useEffect, useState } from "react";
 import type { Chapter } from "@/lib/chapters";
 import { clock } from "@/lib/format";
+import type { Switch } from "./kept";
 import { Shot } from "./Pictures";
 import { nextSpeed, toggle, usePlayerKeys } from "./playerKeys";
 import { PlayButton, SeekBar, SkipButton, SpeedMenu, useSeeking } from "./playerParts";
 import type { VideoControls } from "./Reader";
-import { useShown, type Listening } from "./Stage";
+import { useShown } from "./Stage";
 import { useTicking, type Ticking } from "./ticking";
 import type { useLockedSound } from "./useLockedSound";
 import { resizing } from "./videoViews";
@@ -17,7 +18,7 @@ import { resizing } from "./videoViews";
 type Sound = ReturnType<typeof useLockedSound>;
 
 /** What the button for it does. All in the tap, the only time iOS starts a player that has not been heard yet. */
-export const turnWith = ({ turn }: Listening, sound: Sound, controls: VideoControls) => (to: boolean) => {
+export const turnWith = ({ turn }: Switch, sound: Sound, controls: VideoControls) => (to: boolean) => {
   const plays = controls.wanted();
   sound.listen(to);
   if (plays) controls.play();

@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { flushSync } from "react-dom";
 import { LAND, onSide, straighten, type Still } from "@/lib/turning";
 import { calm } from "./calm";
+import type { Switch } from "./kept";
 import { Tool } from "./Tools";
 import { HAS_KEYS } from "./useMedia";
 import { BigVideoIcon, type View } from "./videoViews";
@@ -370,7 +371,7 @@ export type ScreenState = {
   big: { on: boolean; pressed: boolean; toggle: () => void } | null;
 };
 
-export type Listen = { on: boolean; ready: boolean; turn: (on: boolean) => void };
+export type Listen = Switch & { ready: boolean };
 
 export const ScreenContext = createContext<ScreenState | null>(null);
 export const useScreen = () => useContext(ScreenContext);
