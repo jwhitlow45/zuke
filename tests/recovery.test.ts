@@ -51,5 +51,17 @@ test("a stream that the server dropped is only asked for anew", () => {
 test("a server that refuses is not asked again", () => {
   const recover = recovery();
   for (let i = 0; i < 3; i++) recover.failed(false);
-  assert.deepEqual(recover.heard(404), { again: false, blamed: "server" });
+  assert.deepEqual(recover.heard(404), { again: false, blamed: "server", long: false });
+});
+
+test("after a long time without the server, somebody has to start the video", () => {
+  let time = 0;
+  const recover = recovery(() => time), lost = () => recover.heard(502).long;
+  assert.equal(lost(), false);
+  time += 9 * 60_000;
+  assert.equal(lost(), false);
+  time += 2 * 60_000;
+  assert.equal(lost(), true);
+  recover.works();
+  assert.equal(lost(), false);
 });

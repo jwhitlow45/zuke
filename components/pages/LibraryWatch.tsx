@@ -214,6 +214,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       api(path).catch((err: ApiError) => {
         if (stream.current !== session) return;
         const next = recover.heard(err.status);
+        if (next.long) carryOn.current = false;
         if (next.again) later = setTimeout(again, 4000);
         if (next.blamed) setProblem(next.blamed === "browser" ? "This browser could not play the video." : err.message);
       });
@@ -228,6 +229,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
       const to = place();
       if (Math.abs(el.currentTime - to) > 1) el.currentTime = to;
       loaded.current = true;
+      recover.works();
       setProblem(null);
       if (carryOn.current) { carryOn.current = false; void el.play().catch(() => {}); }
     };
