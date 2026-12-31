@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { TAB_BODY, TAB_ICON } from "../components/tabIcon.ts";
-import { available, body, finish, person, serve } from "./helpers.mts";
+import { ankiConnect, available, finish, person } from "./helpers.mts";
 
 const { one, query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -26,12 +26,11 @@ describe("what the menu shows on its tabs", { skip: !available && "no Postgres o
     await query("DELETE FROM connections");
     await query("DELETE FROM entries");
     asked.length = 0;
-    const url = await serve(async (req, res) => {
-      const { action } = JSON.parse(await body(req));
-      asked.push(action);
-      const stats = { "2": { deck_id: 2, name: "Core", new_count: 1, learn_count: 0, review_count: 4 }, "3": { deck_id: 3, name: "Nouns", new_count: 0, learn_count: 0, review_count: 3 }, "4": { deck_id: 4, name: "Zuke", new_count: 0, learn_count: 2, review_count: 0 }, "5": { deck_id: 5, name: "Done", new_count: 0, learn_count: 0, review_count: 0 } };
-      res.end(JSON.stringify({ result: action === "deckNamesAndIds" ? { Core: 2, "Core::Nouns": 3, Zuke: 4, Done: 5 } : action === "getDeckStats" ? stats : [], error: null }));
-    });
+    const url = await ankiConnect({
+      deckNamesAndIds: { Core: 2, "Core::Nouns": 3, Zuke: 4, Done: 5 },
+      getDeckStats: { "2": { deck_id: 2, name: "Core", new_count: 1, learn_count: 0, review_count: 4 }, "3": { deck_id: 3, name: "Nouns", new_count: 0, learn_count: 0, review_count: 3 }, "4": { deck_id: 4, name: "Zuke", new_count: 0, learn_count: 2, review_count: 0 }, "5": { deck_id: 5, name: "Done", new_count: 0, learn_count: 0, review_count: 0 } },
+      "*": [],
+    }, { hears: (action) => asked.push(action) });
     id = await createConnection(await user(), { type: "anki", config: { url, decks: { Core: "ja" } }, secret: "a key" });
     asked.length = 0;
   });

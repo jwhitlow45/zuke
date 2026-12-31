@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
-import { available, body, finish, person, plainDecks, serve } from "./helpers.mts";
+import { ankiConnect, available, finish, person, plainDecks } from "./helpers.mts";
 
 const { query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -34,19 +34,15 @@ describe("how words are said on flashcards", { skip: !available && "no Postgres 
     }
     // The note of a card has the number of the card and 1000 more.
     const info = (n: number) => { const note = notes[n - 1000]; return note ? { noteId: n, modelName: note.kind, tags: note.tags ?? [], cards: [n - 1000], fields: Object.fromEntries(Object.entries(note.fields).map(([name, value], order) => [name, { value, order }])) } : {}; };
-    url = await serve(
-      async (req, res) => {
-        const { action, params } = JSON.parse(await body(req));
-        asked.push(action);
-        const results: Record<string, () => unknown> = {
-          deckNamesAndIds: () => ({ Mine: 2, "Mine::Verbs": 3, "Zuke::Japanese": 4, French: 5 }), getDeckStats: () => ({}), multi: () => plainDecks(params.actions),
-          cardsToNotes: () => params.cards.filter((c: number) => notes[c]).map((c: number) => c + 1000), notesInfo: () => params.notes.map(info),
-          modelTemplates: () => ({ Card: { Front: "{{Word}}", Back: backs[params.modelName] ?? "{{FrontSide}}" } }), findNotes: () => Object.entries(notes).filter(([, n]) => params.query.startsWith(`"note:${n.kind}"`) && (!n.deck || (!params.query.includes(`-"deck:${n.deck}"`) && (!params.query.includes(` ("deck:`) || params.query.includes(`"deck:${n.deck}"`))))).map(([c]) => Number(c) + 1000),
-        };
-        res.end(JSON.stringify({ result: results[action]?.() ?? [], error: null }));
-      },
-      async (req, res) => { const { action } = JSON.parse(await body(req)); res.end(JSON.stringify({ zuke: 1, ...(action && { study: { name: deck, cards: [{ ...card, id: "1", deck }], counts: { new: 1, learning: 0, review: 0 }, later: null, undo: false, counted: false } }) })); },
-    );
+    url = await ankiConnect({
+      deckNamesAndIds: { Mine: 2, "Mine::Verbs": 3, "Zuke::Japanese": 4, French: 5 }, getDeckStats: {}, multi: ({ actions }) => plainDecks(actions),
+      cardsToNotes: ({ cards }) => cards.filter((c: number) => notes[c]).map((c: number) => c + 1000), notesInfo: (params) => params.notes.map(info),
+      modelTemplates: ({ modelName }) => ({ Card: { Front: "{{Word}}", Back: backs[modelName] ?? "{{FrontSide}}" } }), findNotes: ({ query }) => Object.entries(notes).filter(([, n]) => query.startsWith(`"note:${n.kind}"`) && (!n.deck || (!query.includes(`-"deck:${n.deck}"`) && (!query.includes(` ("deck:`) || query.includes(`"deck:${n.deck}"`))))).map(([c]) => Number(c) + 1000),
+      "*": [],
+    }, {
+      hears: (action) => asked.push(action),
+      addon: ({ action }) => ({ zuke: 1, ...(action && { study: { name: deck, cards: [{ ...card, id: "1", deck }], counts: { new: 1, learning: 0, review: 0 }, later: null, undo: false, counted: false } }) }),
+    });
   });
   beforeEach(async () => {
     await query("DELETE FROM connections");
@@ -168,10 +164,9 @@ describe("the options of a deck", { skip: !available && "no Postgres on localhos
     await query("DELETE FROM users");
     me.id = await person("Owner", { languages: [{ language: "ja", goal_minutes: 60 }, { language: "ru", goal_minutes: 60 }] });
     const card = { id: "1", stamp: "1", kind: "review", number: 1, front: "", back: "", css: "", waits: ["1m", "2d", "4d", "5d"], autoplay: true, replays: true };
-    const url = await serve(
-      async (req, res) => { const { action, params } = JSON.parse(await body(req)); const results: Record<string, () => unknown> = { deckNamesAndIds: () => Object.fromEntries(names.map((n, i) => [n, i + 2])), getDeckStats: () => ({}), multi: () => plainDecks(params.actions) }; res.end(JSON.stringify({ result: results[action]?.() ?? [], error: null })); },
-      async (req, res) => { const { action, deck: asked } = JSON.parse(await body(req)); const deck = names[Number(asked ?? 2) - 2] ?? "Core"; res.end(JSON.stringify({ zuke: 1, ...(action && { study: { name: deck, cards: [{ ...card, deck }], counts: { new: 1, learning: 0, review: 0 }, later: null, undo: false, counted: false } }) })); },
-    );
+    const url = await ankiConnect({ deckNamesAndIds: Object.fromEntries(names.map((n, i) => [n, i + 2])), getDeckStats: {}, multi: ({ actions }) => plainDecks(actions), "*": [] }, {
+      addon: ({ action, deck: asked }) => { const deck = names[Number(asked ?? 2) - 2] ?? "Core"; return { zuke: 1, ...(action && { study: { name: deck, cards: [{ ...card, deck }], counts: { new: 1, learning: 0, review: 0 }, later: null, undo: false, counted: false } }) }; },
+    });
     id = await createConnection(me, { type: "anki", config: { url, decks: languages, wordDeck: "auto" }, secret: "a key" });
     await query("UPDATE connections SET state = state || '{\"ankiweb\": {\"account\": null}}' WHERE id = $1", [id]);
   });

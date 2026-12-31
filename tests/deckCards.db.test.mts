@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
-import { available, body, finish, person, serve } from "./helpers.mts";
+import { ankiConnect, available, finish, person } from "./helpers.mts";
 import { ask } from "./ask.mts";
 
 const { query, ready } = await import("../lib/db");
@@ -29,26 +29,23 @@ describe("the cards of a deck", { skip: !available && "no Postgres on localhost:
     await ready();
     const id = await person("Looker");
     user = { id, languages: [{ language: "ja" }] };
-    const url = await serve(async (req, res) => {
-      const { action, params } = JSON.parse(await body(req));
-      asked.push({ action, params });
-      const results: Record<string, () => unknown> = {
-        deckNamesAndIds: () => ({ Core: 11, "Core::Verbs": 12 }),
-        findCards: () => cards.filter((c) => !params.query.includes("is:suspended") || c.queue === -1).map((c) => c.cardId),
-        cardsInfo: () => params.cards.map((n: number) => cards.find((c) => c.cardId === n) ?? {}),
-        notesInfo: () => params.notes.map((n: number) => ({ noteId: n, cards: cards.filter((c) => c.note === n).map((c) => c.cardId) })),
-        modelTemplates: () => TEMPLATES[params.modelName],
-        deleteNotes: () => { cards = cards.filter((c) => !params.notes.includes(c.note)); return null; },
-        suspend: () => { for (const c of cards) if (params.cards.includes(c.cardId)) c.queue = -1; return true; },
-        unsuspend: () => { for (const c of cards) if (params.cards.includes(c.cardId)) c.queue = 2; return true; },
-        retrieveMediaFile: () => (params.filename === "word.mp3" ? Buffer.from("sound").toString("base64") : false),
-      };
-      res.end(JSON.stringify({ result: results[action]!(), error: null }));
-    }, async (req, res) => {
-      const { action } = JSON.parse(await body(req));
-      if (!addon) return void res.writeHead(404).end();
-      const next = cards.filter((c) => c.queue !== -1).map((c) => ({ id: String(c.cardId), stamp: "1", kind: "review", deck: "Core", number: 1, front: c.question, back: c.answer, css: "", waits: ["1m", "2d", "4d", "5d"], autoplay: false, replays: false }));
-      res.end(JSON.stringify({ zuke: 1, ...(action === "study" && { study: { name: "Core", cards: next.slice(0, 2), counts: { new: 0, learning: 0, review: next.length }, later: null, undo: false, counted: false } }) }));
+    const url = await ankiConnect({
+      deckNamesAndIds: { Core: 11, "Core::Verbs": 12 },
+      findCards: ({ query }) => cards.filter((c) => !query.includes("is:suspended") || c.queue === -1).map((c) => c.cardId),
+      cardsInfo: (params) => params.cards.map((n: number) => cards.find((c) => c.cardId === n) ?? {}),
+      notesInfo: (params) => params.notes.map((n: number) => ({ noteId: n, cards: cards.filter((c) => c.note === n).map((c) => c.cardId) })),
+      modelTemplates: ({ modelName }) => TEMPLATES[modelName],
+      deleteNotes: (params) => { cards = cards.filter((c) => !params.notes.includes(c.note)); return null; },
+      suspend: (params) => { for (const c of cards) if (params.cards.includes(c.cardId)) c.queue = -1; return true; },
+      unsuspend: (params) => { for (const c of cards) if (params.cards.includes(c.cardId)) c.queue = 2; return true; },
+      retrieveMediaFile: ({ filename }) => (filename === "word.mp3" ? Buffer.from("sound").toString("base64") : false),
+    }, {
+      hears: (action, params) => asked.push({ action, params }),
+      addon: ({ action }, res) => {
+        if (!addon) return void res.writeHead(404).end();
+        const next = cards.filter((c) => c.queue !== -1).map((c) => ({ id: String(c.cardId), stamp: "1", kind: "review", deck: "Core", number: 1, front: c.question, back: c.answer, css: "", waits: ["1m", "2d", "4d", "5d"], autoplay: false, replays: false }));
+        return { zuke: 1, ...(action === "study" && { study: { name: "Core", cards: next.slice(0, 2), counts: { new: 0, learning: 0, review: next.length }, later: null, undo: false, counted: false } }) };
+      },
     });
     connection = (await query<{ id: string }>("INSERT INTO connections (user_id, type, name, config, allow_private) VALUES ($1, 'anki', 'Anki', $2, true) RETURNING id", [id, JSON.stringify({ url })]))[0]!.id;
   });

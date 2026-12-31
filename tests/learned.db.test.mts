@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { available, body, finish, serve } from "./helpers.mts";
+import { ankiConnect, available, finish } from "./helpers.mts";
 import { query, one } from "../lib/db";
 import { plainWords, readLearned, wordsOnCards } from "../lib/learned";
 import { sayKnown, vocabulary, wordsSaid } from "../lib/vocabulary";
@@ -59,12 +59,10 @@ test("words of a video are known from cards and from what somebody says", { skip
   const asked: { action: string; params: Record<string, unknown> }[] = [];
   let remembered = [11, 12];
   const NOTES: Record<number, string> = { 11: "食べる", 12: "猫", 13: "雨" };
-  const url = await serve(async (req, res) => {
-    const { action, params } = JSON.parse(await body(req)) as (typeof asked)[number];
-    asked.push({ action, params });
-    const result = action === "findNotes" ? remembered : (params.notes as number[]).map((noteId) => ({ noteId, modelName: "Core", fields: { English: { value: "x", order: 1 }, Word: { value: NOTES[noteId], order: 0 } } }));
-    res.end(JSON.stringify({ result, error: null }));
-  });
+  const url = await ankiConnect({
+    findNotes: () => remembered,
+    notesInfo: ({ notes }) => notes.map((noteId: number) => ({ noteId, modelName: "Core", fields: { English: { value: "x", order: 1 }, Word: { value: NOTES[noteId], order: 0 } } })),
+  }, { hears: (action, params) => asked.push({ action, params }) });
   const [connection] = await query<Connection>(
     "INSERT INTO connections (user_id, type, name, config, allow_private) VALUES ($1, 'anki', 'Anki', $2, true) RETURNING *", [user, JSON.stringify({ url, decks: { Core: "ja", "Core::Korean": "ko", French: "fr" } })],
   );

@@ -67,5 +67,22 @@ export async function finish() {
   for (const folder of [backups, books]) await rm(folder, { recursive: true, force: true });
 }
 
+type Answer = ((params: any) => unknown) | object | string | number | boolean | null;
+/**
+ * Stands in for AnkiConnect, with what it answers to each action, and to those not named under "*". Asking for
+ * anything else throws where nobody catches it, which fails the test. `hears` is told of every question, and
+ * `addon` answers for the add-on: with what it returns, or by itself when that is nothing.
+ */
+export const ankiConnect = (answers: Record<string, Answer>, { hears, addon }: { hears?: (action: string, params: any) => void; addon?: (sent: any, res: http.ServerResponse) => object | void } = {}) => serve(async (req, res) => {
+  const { action, params = {} } = JSON.parse(await body(req));
+  hears?.(action, params);
+  const answer = answers[action in answers ? action : "*"];
+  if (answer === undefined) throw new Error(`Nothing says what Anki answers to ${action}.`);
+  res.end(JSON.stringify({ result: typeof answer === "function" ? answer(params) : answer, error: null }));
+}, addon && (async (req, res) => {
+  const answer = addon(JSON.parse(await body(req)), res);
+  if (answer) res.end(JSON.stringify(answer));
+}));
+
 /** What AnkiConnect says about the settings of decks that are none of a custom study session. */
 export const plainDecks = (actions: unknown[]) => actions.map(() => ({ result: { dyn: false }, error: null }));

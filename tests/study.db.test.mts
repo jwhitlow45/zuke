@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { available, body, finish, person, plainDecks, serve, standInFor } from "./helpers.mts";
+import { ankiConnect, available, finish, person, plainDecks, standInFor } from "./helpers.mts";
 
 const { pool, query, ready, transaction } = await import("../lib/db");
 const { followRename } = await import("../lib/decks");
@@ -44,13 +44,11 @@ describe("study apps", { skip: !available && "no Postgres on localhost:5433" }, 
       Songs: { id: 22, reviews: [[Date.now() - 3 * DAY, 9_000]] },
       Quiet: { id: 23, reviews: [] },
     };
-    const url = await serve(async (req, res) => {
-      const { action, params } = JSON.parse(await body(req));
-      const result = action === "deckNamesAndIds" ? Object.fromEntries(Object.entries(decks).map(([name, d]) => [name, d.id]))
-        : action === "multi" ? plainDecks(params.actions)
-          // A card put on another day has a line as well, with no button and no time.
-          : decks[params.deck]!.reviews.filter(([at]) => at > params.startID).map(([at, ms]) => [at, 1, 0, ms ? 3 : 0, 1, 1, 2500, ms, ms ? 1 : 4]);
-      res.end(JSON.stringify({ result, error: null }));
+    const url = await ankiConnect({
+      deckNamesAndIds: () => Object.fromEntries(Object.entries(decks).map(([name, d]) => [name, d.id])),
+      multi: ({ actions }) => plainDecks(actions),
+      // A card put on another day has a line as well, with no button and no time.
+      cardReviews: ({ deck, startID }) => decks[deck]!.reviews.filter(([at]) => at > startID).map(([at, ms]) => [at, 1, 0, ms ? 3 : 0, 1, 1, 2500, ms, ms ? 1 : 4]),
     });
     // Quiet counts as nothing, and still has a choice of its own to keep.
     const id = await connect("anki", { url, decks: { Japanese: "ja", "Japanese::Verbs": "ja", Songs: "ja" }, play: { Japanese: "before", Quiet: "after" }, pitch: { Quiet: "all" } });
@@ -77,20 +75,15 @@ describe("study apps", { skip: !available && "no Postgres on localhost:5433" }, 
     const cards: Record<number, Card> = { 1: { home: "Core", reviews: [[long, 60_000], [late, 10_000]] }, 2: { home: "Core::Verbs", in: SESSION, reviews: [[late + 1, 5_000]] }, 3: { home: "Other", in: SESSION, reviews: [[late + 2, 7_000]] } };
     const asked: string[] = [];
     let fails = true;
-    const url = await serve(async (req, res) => {
-      const { action, params } = JSON.parse(await body(req));
-      asked.push(action);
-      const all = Object.entries(cards), at = (c: Card) => c.in ?? c.home;
-      const results: Record<string, () => unknown> = {
-        deckNamesAndIds: () => ({ Default: 1, Core: 2, "Core::Verbs": 3, Other: 4, [SESSION]: 5 }),
-        // One version of AnkiConnect fails for such a deck, and another gives the deck.
-        multi: () => params.actions.map(({ params: { deck } }: { params: { deck: string } }) => (deck === SESSION && fails ? { result: null, error: "int() argument must be a string" } : { result: { dyn: deck === SESSION ? 1 : 0 }, error: null })),
-        cardReviews: () => all.filter(([, c]) => at(c) === params.deck).flatMap(([id, c]) => c.reviews.filter(([when]) => when > params.startID).map(([when, ms]) => [when, Number(id), 0, 3, 1, 1, 2500, ms, 1])),
-        findCards: () => { const [, deck] = /"deck:([^"]+)" -/.exec(params.query) ?? []; assert.match(params.query, /^deck:filtered/); return all.filter(([, c]) => c.in && (!deck || c.home === deck)).map(([id]) => Number(id)); },
-        getReviewsOfCards: () => Object.fromEntries(params.cards.map((id: number) => [id, [...cards[id]!.reviews.map(([when, time]) => ({ id: when, time, ease: 3 })), { id: late + 9, time: 0, ease: 0 }]])),
-      };
-      res.end(JSON.stringify({ result: results[action]!(), error: null }));
-    });
+    const all = Object.entries(cards), at = (c: Card) => c.in ?? c.home;
+    const url = await ankiConnect({
+      deckNamesAndIds: { Default: 1, Core: 2, "Core::Verbs": 3, Other: 4, [SESSION]: 5 },
+      // One version of AnkiConnect fails for such a deck, and another gives the deck.
+      multi: ({ actions }) => actions.map(({ params: { deck } }: { params: { deck: string } }) => (deck === SESSION && fails ? { result: null, error: "int() argument must be a string" } : { result: { dyn: deck === SESSION ? 1 : 0 }, error: null })),
+      cardReviews: ({ deck, startID }) => all.filter(([, c]) => at(c) === deck).flatMap(([id, c]) => c.reviews.filter(([when]) => when > startID).map(([when, ms]) => [when, Number(id), 0, 3, 1, 1, 2500, ms, 1])),
+      findCards: ({ query }) => { const [, deck] = /"deck:([^"]+)" -/.exec(query) ?? []; assert.match(query, /^deck:filtered/); return all.filter(([, c]) => c.in && (!deck || c.home === deck)).map(([id]) => Number(id)); },
+      getReviewsOfCards: (params) => Object.fromEntries(params.cards.map((id: number) => [id, [...cards[id]!.reviews.map(([when, time]) => ({ id: when, time, ease: 3 })), { id: late + 9, time: 0, ease: 0 }]])),
+    }, { hears: (action) => asked.push(action) });
     const id = await connect("anki", { url, decks: { Core: "ja", [SESSION]: "ja" } });
     const logged = async () => (await query<{ series: string; seconds: number; units: number }>("SELECT series, sum(seconds)::int AS seconds, sum(units)::int AS units FROM entries WHERE connection_id = $1 GROUP BY 1 ORDER BY 1", [id])).map((r) => [r.series, r.seconds, r.units]);
     // As it was logged once: the session for itself, on top of what went back to Core.

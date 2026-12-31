@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import type http from "node:http";
 import { after, before, beforeEach, describe, it } from "node:test";
-import { available, body, finish, person, serve, standInFor } from "./helpers.mts";
+import { ankiConnect, available, body, finish, person, standInFor } from "./helpers.mts";
 
 const { query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -31,15 +31,13 @@ describe("answering flashcards", { skip: !available && "no Postgres on localhost
     const card = { id: "7", stamp: "3/100", kind: "review", deck: "Core::Nouns", number: 1, front: "山", back: "mountain", css: "", waits: ["<\u206810\u2069m", "2d", "4d", "5d"], autoplay: true, replays: true };
     const study = { name: "Core", cards: [card, { ...card, id: "8", deck: "French" }], counts: { new: 1, learning: 0, review: 2 }, later: null, undo: true, counted: true };
     before(async () => {
-      url = await serve(
-        async (req, res) => { const { action } = JSON.parse(await body(req)); res.end(JSON.stringify({ result: action === "deckNamesAndIds" ? { Core: 2, "Core::Nouns": 3 } : action === "getDeckStats" ? {} : action === "retrieveMediaFile" ? false : [], error: null })); },
-        async (req, res) => {
-          const sent = JSON.parse(await body(req));
+      url = await ankiConnect({ deckNamesAndIds: { Core: 2, "Core::Nouns": 3 }, getDeckStats: {}, retrieveMediaFile: false, "*": [] }, {
+        addon: (sent, res) => {
           asked.push(sent);
-          if (typeof says === "function" && sent.action) return says(res);
-          res.end(JSON.stringify({ zuke: 1, ...(sent.action ? says : {}) }));
+          if (typeof says === "function" && sent.action) return void says(res);
+          return { zuke: 1, ...(sent.action ? says : {}) };
         },
-      );
+      });
     });
     beforeEach(async () => {
       id = await createConnection(me, { type: "anki", config: { url, decks: { Core: "ja" } }, secret: "a key" });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
-import { available, body, finish, person, serve } from "./helpers.mts";
+import { ankiConnect, available, finish, person, plainDecks, serve } from "./helpers.mts";
 
 const { query, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -90,10 +90,7 @@ describe("a connection that is removed and added again", { skip: !available && "
 
   it("goes on with the past of anki, corrections and deletions included", async () => {
     let reviews: [number, number][] = [[start, 60_000], [start + DAY, 120_000], [start + 2 * DAY, 180_000]];
-    const url = await serve(async (req, res) => {
-      const { action } = JSON.parse(await body(req));
-      res.end(JSON.stringify({ error: null, result: action === "deckNames" ? ["Core::N5"] : action === "deckNamesAndIds" ? { "Core::N5": 7 } : reviews.map(([at, ms], i) => [at, i, 0, 3, 1, 1, 2500, ms, 0]) }));
-    });
+    const url = await ankiConnect({ deckNames: ["Core::N5"], deckNamesAndIds: { "Core::N5": 7 }, multi: ({ actions }) => plainDecks(actions), cardReviews: () => reviews.map(([at, ms], i) => [at, i, 0, 3, 1, 1, 2500, ms, 0]) });
     const decks = (language: string) => ({ url, decks: { "Core::N5": language } });
     const first = await add("anki", decks("ko"));
     await round(first, "anki", decks("ko"));

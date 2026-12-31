@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
-import { available, body, finish, person, serve } from "./helpers.mts";
+import { ankiConnect, available, finish, person, serve } from "./helpers.mts";
 
 const { query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -25,16 +25,7 @@ describe("signing Anki in to AnkiWeb", { skip: !available && "no Postgres on loc
     await ready();
     admin.id = await person("Admin");
     member.id = await person("Member", { invite: await auth.createInvite(admin.id, null) });
-    url = await serve(
-      async (req, res) => {
-        const { action } = JSON.parse(await body(req));
-        res.end(JSON.stringify({ result: action === "deckNamesAndIds" ? { Japanese: 2 } : [], error: null }));
-      },
-      async (req, res) => {
-        asked.push(JSON.parse(await body(req)));
-        res.end(JSON.stringify(says));
-      },
-    );
+    url = await ankiConnect({ deckNamesAndIds: { Japanese: 2 }, "*": [] }, { addon: (sent) => { asked.push(sent); return says; } });
   });
   beforeEach(async () => {
     process.env.ANKI_URL = url;

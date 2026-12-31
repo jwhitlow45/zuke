@@ -3,7 +3,7 @@ import { chmod, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
-import { available, body, finish, person, plainDecks, serve, standInFor } from "./helpers.mts";
+import { ankiConnect, available, finish, person, plainDecks, serve, standInFor } from "./helpers.mts";
 
 const { query, ready } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -113,10 +113,9 @@ describe("videos from a media server", { skip: !available && "no Postgres on loc
     const left = await folders();
     const save = (word: string, youtube: string, start = 12.3) => saveWord(user.id, { language: "ja", word, sentence: "", heard_at: { youtube, start, end: start + 2.7 } });
     const cards: string[] = [];
-    const url = await serve(async (req, res) => {
-      const { action, params } = JSON.parse(await body(req));
-      if (action === "addNote") cards.push(params.note.fields.Picture);
-      res.end(JSON.stringify({ error: null, result: { deckNames: ["Zuke"], deckNamesAndIds: { Zuke: 5 }, getDeckStats: {}, multi: plainDecks(params?.actions ?? []), modelNames: ["Zuke"], modelFieldNames: ["Word", "Picture"], addNote: 9 }[action as string] ?? null }));
+    const url = await ankiConnect({
+      deckNames: ["Zuke"], deckNamesAndIds: { Zuke: 5 }, getDeckStats: {}, multi: ({ actions }) => plainDecks(actions), modelNames: ["Zuke"], modelFieldNames: ["Word", "Picture"],
+      addNote: ({ note }) => { cards.push(note.fields.Picture); return 9; }, "*": null,
     });
     let now = Date.now();
     try {

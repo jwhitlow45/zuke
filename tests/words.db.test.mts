@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { gzipSync } from "node:zlib";
 import { after, before, describe, it } from "node:test";
-import { available, body, finish, person, plainDecks, serve, standInFor } from "./helpers.mts";
+import { ankiConnect, available, body, finish, person, plainDecks, serve, standInFor } from "./helpers.mts";
 
 const { pool, query, ready, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
@@ -79,11 +79,7 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
   });
 
   it("sends what Anki refused again once another note type is chosen", async () => {
-    const url = await serve(async (req, res) => {
-      const { action, params } = JSON.parse(await body(req));
-      const result = { deckNames: ["Mine"], modelNames: ["Rules", "Basic"], modelFieldNames: params?.modelName === "Basic" ? ["Front", "Back"] : ["Kanji number"], addNote: 1 }[action as string] ?? null;
-      res.end(JSON.stringify({ result, error: null }));
-    });
+    const url = await ankiConnect({ deckNames: ["Mine"], modelNames: ["Rules", "Basic"], modelFieldNames: ({ modelName }) => (modelName === "Basic" ? ["Front", "Back"] : ["Kanji number"]), addNote: 1, "*": null });
     const c = await connect("anki", { url, noteType: "Rules", wordDeck: "Mine" });
     await deliverWords(c);
     assert.ok((await sent(c)).every((d) => /Choose another note type/.test(d.error ?? "")));
@@ -565,11 +561,10 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     const word = { id: "0b8f7c1e-1111-4222-8333-944444444444", word: "犬", reading: "いぬ", meaning: "dog", sentence: "犬だ", matched: "犬", title: "T", url: null, image_url: null, language: "ja", created_at: new Date() };
     const about = { making: async () => {}, readOtherwise: [], audio: async () => Buffer.from("an mp3") };
     const calls: [string, Record<string, never>][] = [];
-    const url = await serve(async (req, res) => {
-      const { action, params } = JSON.parse(await body(req));
-      calls.push([action, params]);
-      res.end(JSON.stringify({ error: null, result: { deckNames: ["D"], modelNames: ["Zuke"], modelFieldNames: ["Word", "Reading", "Meaning", "Sentence", "Source", "Picture"], addNote: 9 }[action as string] ?? null }));
-    });
+    const url = await ankiConnect(
+      { deckNames: ["D"], modelNames: ["Zuke"], modelFieldNames: ["Word", "Reading", "Meaning", "Sentence", "Source", "Picture"], addNote: 9, "*": null },
+      { hears: (action, params) => calls.push([action, params]) },
+    );
     await anki.send!(await connect("anki", { url, wordDeck: "D" }), word, "D", about);
     const file = `zuke-${word.id}.mp3`;
     assert.deepEqual(calls.find(([action]) => action === "storeMediaFile")![1], { filename: file, data: Buffer.from("an mp3").toString("base64") });
@@ -617,25 +612,22 @@ describe("words and flashcards", { skip: !available && "no Postgres on localhost
     const decks: Record<string, number> = { Default: 1, "Zuke::Japanese": 2, "Zuke::Japanese::Verbs": 3, Korean: 4 };
     const notes = new Map<number, { deck: string; fields: Record<string, string> }>(), media = new Map<string, string>();
     let asked: string[] = [], next = 10;
-    const url = await serve(async (req, res) => {
-      const { action, params = {} } = JSON.parse(await body(req));
-      asked.push(action);
-      const say = (result: unknown) => res.end(JSON.stringify({ result, error: null }));
-      const names = ["Word", "Reading", "Meaning", "Sentence", "Source", "Picture"];
-      if (action === "deckNames") return say(Object.keys(decks));
-      if (action === "deckNamesAndIds") return say(decks);
-      if (action === "multi") return say(plainDecks(params.actions));
-      if (action === "getDeckStats") return say(Object.fromEntries(Object.values(decks).map((id) => [id, { deck_id: id, total_in_deck: 1, new_count: 0, learn_count: 0, review_count: 0 }])));
-      if (action === "modelNames") return say(["Zuke"]);
-      if (action === "modelFieldNames") return say(names);
-      if (action === "addNote") { notes.set(++next, { deck: params.note.deckName, fields: Object.fromEntries(names.map((n) => [n, params.note.fields[n] ?? ""])) }); return say(next); }
-      if (action === "notesInfo") return say(params.notes.map((id: number) => (notes.has(id) ? { noteId: id, fields: Object.fromEntries(names.map((n, order) => [n, { value: notes.get(id)!.fields[n], order }])) } : {})));
-      if (action === "updateNoteFields") { Object.assign(notes.get(params.note.id)!.fields, params.note.fields); return say(null); }
-      if (action === "storeMediaFile") { media.set(params.filename, Buffer.from(params.data, "base64").toString()); return say(params.filename); }
-      if (action === "deleteMediaFile") { media.delete(params.filename); return say(null); }
-      if (action === "findNotes") return say([...notes].filter(([, n]) => Object.values(n.fields).some((f) => f.includes(params.query.replaceAll('"', "")))).map(([id]) => id));
-      return say(null);
-    });
+    const names = ["Word", "Reading", "Meaning", "Sentence", "Source", "Picture"];
+    const url = await ankiConnect({
+      deckNames: Object.keys(decks),
+      deckNamesAndIds: decks,
+      multi: (params) => plainDecks(params.actions),
+      getDeckStats: Object.fromEntries(Object.values(decks).map((id) => [id, { deck_id: id, total_in_deck: 1, new_count: 0, learn_count: 0, review_count: 0 }])),
+      modelNames: ["Zuke"],
+      modelFieldNames: names,
+      addNote: (params) => { notes.set(++next, { deck: params.note.deckName, fields: Object.fromEntries(names.map((n) => [n, params.note.fields[n] ?? ""])) }); return next; },
+      notesInfo: (params) => params.notes.map((id: number) => (notes.has(id) ? { noteId: id, fields: Object.fromEntries(names.map((n, order) => [n, { value: notes.get(id)!.fields[n], order }])) } : {})),
+      updateNoteFields: (params) => { Object.assign(notes.get(params.note.id)!.fields, params.note.fields); return null; },
+      storeMediaFile: (params) => { media.set(params.filename, Buffer.from(params.data, "base64").toString()); return params.filename; },
+      deleteMediaFile: (params) => { media.delete(params.filename); return null; },
+      findNotes: (params) => [...notes].filter(([, n]) => Object.values(n.fields).some((f) => f.includes(params.query.replaceAll('"', "")))).map(([id]) => id),
+      "*": null,
+    }, { hears: (action) => asked.push(action) });
     const me = { id: userId, is_admin: true };
     const c = await connect("anki", { url, wordDeck: "Zuke::Japanese", decks: { "Zuke::Japanese": "ja", Korean: "ko" } });
     const [plex] = await query<{ id: string }>("INSERT INTO connections (user_id, type, name, config, enabled) VALUES ($1, 'plex', 'Shows', '{}', false) RETURNING id", [userId]);
