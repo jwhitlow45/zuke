@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { ListVideo } from "@/lib/blocks";
 import { addressOf, partsOf } from "@/lib/items";
 import type { Viewing } from "@/lib/media";
@@ -12,7 +12,7 @@ import { say } from "../say";
 import { carryFull, leaveRooted } from "../Screen";
 import { Turn, useListening, useWhere } from "../Stage";
 import { choiceOf, forgetChoice, useAutoplay, usePlaylist, videosOf } from "../usePlaylist";
-import type { Place } from "../Tools";
+import { Steps } from "../Tools";
 import type { NextSound } from "../useLockedSound";
 import { newSession } from "../useViewing";
 import { audioOf, LibraryWatch, soundOfStream, stopStream, streamOf } from "./LibraryWatch";
@@ -29,11 +29,11 @@ export type InPlaylist = {
   href: string; back: string;
   previous: ListVideo | undefined;
   next: ListVideo | undefined;
+  /** The arrows to those two. */
+  steps: ReactNode;
   /** The one that starts by itself once this is over. None with that turned off, when the next one waits for somebody to ask for it. */
   follows: ListVideo | undefined;
   autoplay: Switch;
-  /** Which one of how many this is. Missing while the playlist loads, and once this one was taken out of it. */
-  place: Place | undefined;
   /** The playlist went on to this one. One that somebody picks or goes back to goes on where it was left. */
   fromStart: boolean;
   /** Somebody asks for another one. */
@@ -271,10 +271,13 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
   }, [onPage, opened, router]);
 
   const youtube = useRef<Playable | null>(null);
+  const onPrevious = () => { if (previous) go(previous, "back"); }, onNext = () => { if (next) go(next, "onward"); };
   if ("video" in now) youtube.current = now.video;
   const inPlaylist: InPlaylist = {
-    href, back: `/watch?list=${list}`, previous, next, follows, autoplay, place: number ? { number, of: each.length } : undefined, fromStart: onward === now.item, starts, handed, nextSound, soundTo,
-    onPrevious: () => { if (previous) go(previous, "back"); }, onNext: () => { if (next) go(next, "onward"); }, onOver: (item) => setOver(follows ? item : null), onEnding: prepare, onReading: setReading,
+    href, back: `/watch?list=${list}`, previous, next, follows, autoplay, fromStart: onward === now.item, starts, handed, nextSound, soundTo, onPrevious, onNext,
+    // No number while the playlist loads, and once this one was taken out of it.
+    steps: <Steps place={number ? { number, of: each.length } : undefined} previous={previous && { title: previous.title, go: onPrevious }} next={next && { title: next.title, go: onNext }} />,
+    onOver: (item) => setOver(follows ? item : null), onEnding: prepare, onReading: setReading,
   };
   const from = now.item === opened.item ? startAt : 0;
   return (

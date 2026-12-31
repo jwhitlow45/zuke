@@ -19,7 +19,7 @@ import { nextSpeed, toggle, usePlayerKeys } from "../playerKeys";
 import { useListening, useShown, useTurn, useWhere } from "../Stage";
 import { useShift } from "../Timing";
 import { useTicking } from "../ticking";
-import { Steps, SwitchRow } from "../Tools";
+import { SwitchRow } from "../Tools";
 import { Notice } from "../ui";
 import { isPhone, stepsWith, useLockedSound, useNowPlaying, type Screen } from "../useLockedSound";
 import { subtitlesOn, useViewing } from "../useViewing";
@@ -433,7 +433,7 @@ export function Watch({ video: opened, startAt, background, inPlaylist }: { vide
           status={<ViewingStatus viewing={viewing} uncounted={tracked ? null : `${languageName(language)}, not\u00a0counted`} waiting={"Logs after\u00a030s"} />}
         />
       }
-      steps={inPlaylist && <Steps place={inPlaylist.place} previous={inPlaylist.previous && { title: inPlaylist.previous.title, go: inPlaylist.onPrevious }} next={next && { title: next.title, go: inPlaylist.onNext }} />}
+      steps={inPlaylist?.steps}
       listen={background && isPhone() ? { on: listening.on, ready, turn: turnListening } : null}
       lines={transcript === undefined ? undefined : lines}
       missing={(openField) => (takesLyrics ? <MissingLyrics key={videoId} of={of} language={language} problem={transcriptError} onChange={changed} openField={openField} /> : transcriptError ?? `This video has no ${languageName(language)} transcript.`)}

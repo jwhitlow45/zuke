@@ -63,7 +63,7 @@ export function Tool({ name, icon, size = 20, weight, className, keys, children,
   return <button type="button" className={className ? `round ${className}` : "round"} aria-label={name} title={keys ? `${name} (${keys})` : name} aria-keyshortcuts={keys} {...rest}>{icon ? <Icon key={icon} d={icon} size={size} weight={weight} /> : children}</button>;
 }
 
-export type Place = { number: number; of: number };
+type Place = { number: number; of: number };
 type Step = { title: string; /** An address, or what to do. */ go: string | (() => void) } | null | undefined;
 
 /** To the videos around this one. With nothing on one side its arrow stays, faint, so the other does not move from under a finger. */

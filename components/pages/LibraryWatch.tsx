@@ -361,9 +361,6 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
   const cite = useCallback((line: Line) => ({ title: fullTitle, url: `${location.origin}${addressOf(name)}&t=${Math.floor(line.start)}`, image_url: null }), [name, fullTitle]);
   const heard = useMemo(() => ({ connection, item: item.id, audio: track.id }), [connection, item.id, track.id]);
   const episode = (to: LibraryItem | null) => to && { title: to.title, go: addressOf(mediaItem(connection, to.id))! };
-  const steps = inPlaylist
-    ? <Steps place={inPlaylist.place} previous={inPlaylist.previous && { title: inPlaylist.previous.title, go: inPlaylist.onPrevious }} next={inPlaylist.next && { title: inPlaylist.next.title, go: inPlaylist.onNext }} />
-    : <Steps previous={episode(viewing.previous)} next={episode(viewing.next)} />;
   const begun = useTicking(seconds, (now) => now > 0);
   const resumesAt = useTicking(position, (now) => (!playing && now > 5 ? clock(now) : null));
 
@@ -392,7 +389,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
           status={<ViewingStatus viewing={view} title={track.reason} uncounted={track.counted ? null : "Not counted"} waiting={resumesAt && !begun ? `Continues at\u00a0${resumesAt}` : "Logs after\u00a030s"} />}
         />
       }
-      steps={steps} listen={isPhone() ? { on: listening.on, ready: true, turn: turnWith(listening, sound, controls) } : null}
+      steps={inPlaylist?.steps ?? <Steps previous={episode(viewing.previous)} next={episode(viewing.next)} />} listen={isPhone() ? { on: listening.on, ready: true, turn: turnWith(listening, sound, controls) } : null}
       lines={transcript === undefined ? undefined : lines}
       missing={(open) => <>{transcriptError ?? `This has no ${languageName(language)} subtitles.`} <button type="button" className="link" onClick={open}>Add{"\u00a0"}some</button></>}
       words={language === "ja" ? `c=${connection}&id=${item.id}` : undefined}
