@@ -387,3 +387,24 @@ test("only listening, a player that was paused when its turn was over asks again
   assert.equal(waits.wanted(), true, "it is on its way");
   waits.end();
 });
+
+test("only listening, a sound that broke off is not asked for again during a pause, or once another video is", async () => {
+  const { page, sound, speaker } = chosen({ alone: true });
+  speaker.dispatchEvent(new Event("error"));
+  sound.pause();
+  mock.timers.tick(60_000);
+  await soon();
+  assert.deepEqual([sound.wanted(), page.find, page.did], [false, undefined, []]);
+  sound.play();
+  await soon();
+  page.find!();
+  page.find = undefined;
+  await soon();
+  assert.deepEqual([speaker.src, speaker.paused], ["A@300", false]);
+  speaker.dispatchEvent(new Event("error"));
+  see("hidden");
+  sound.skip(() => new Promise(() => {}));
+  mock.timers.tick(60_000);
+  await soon();
+  assert.equal(page.find, undefined);
+});

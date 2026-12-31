@@ -391,11 +391,16 @@ export function useLockedSound(screen: Screen, options: Options) {
       const mine = alone.current!;
       void until(async () => {
         if (broke > BREAKS_AT_MOST) return null;
-        if (broke) await new Promise((later) => setTimeout(later, ASK_AGAIN_MS * 3 ** (broke - 1)));
+        if (broke) {
+          const mine = (retry = asked);
+          await new Promise((later) => setTimeout(later, ASK_AGAIN_MS * 3 ** (broke - 1)));
+          if (asked !== mine) return null;
+        }
         return (await (latest.current.coming?.() ?? true)) ? latest.current.source(mine.at) : null;
       }, put);
     };
-    let waiting = false, asked = 0, broken = { times: 0, at: 0 };
+    /** `retry` is which of those asked for was for a sound that broke off. */
+    let waiting = false, asked = 0, retry = -1, broken = { times: 0, at: 0 };
     /** Whether it is on its way or plays, rather than stopped. */
     const wanted = () => (waiting ? !meant.current : !speaker!.paused && !speaker!.ended);
     const begin = () => {
@@ -534,6 +539,8 @@ export function useLockedSound(screen: Screen, options: Options) {
       play: () => { clearTimeout(holding); meant.current = false; if (!alone.current) begin(); else if (waiting) hush(true); else if (!given) wait(); else void speaker!.play().catch(() => {}); },
       pause: () => {
         meant.current = true;
+        // A press on play asks for it anew.
+        if (waiting && retry === asked) { asked++; waiting = false; }
         if (alone.current) rest();
         else hush(false);
       },
