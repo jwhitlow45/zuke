@@ -211,9 +211,9 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
     it.soundAsked = true;
     about(next.item).then((v) => (v ? soundAhead(v, background) : null)).then((sound) => { it.sound = sound; if (ahead.current !== it) dropStream(it); }, () => {});
   };
-  const withSound = (to: ListVideo, sound: Sound | null): NextSound => {
+  const withSound = (to: ListVideo, sound: Sound | null, paused = false): NextSound => {
     handed.current = sound?.stream ?? null;
-    go(to, "itself");
+    go(to, "itself", { paused });
     return { of: to.item, source: sound?.source ?? null, leaves: !("video" in now && isYouTube(to.item)) };
   };
   const nextSound = (): NextSound | null => {
@@ -236,7 +236,7 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
       const last = going.current === mine;
       if (last) going.current = null;
       // A video of YouTube can be gone to without knowing anything about it.
-      if (last && (v || isYouTube(to.item))) return withSound(to, sound);
+      if (last && (v || isYouTube(to.item))) return withSound(to, sound, paused());
       dropStream({ item: to.item, sound });
       return null;
     })());
