@@ -41,8 +41,8 @@ export type InPlaylist = {
   onNext: () => void;
   /** This one is over, or cannot be played. Null once it plays again. */
   onOver: (item: string | null) => void;
-  /** This one is about to be over. `locks` is whether its sound goes on while the phone is locked, so that the next one has to as well. */
-  onEnding: (locks: boolean) => void;
+  /** This one is about to be over. `alone` is whether its sound can play without a picture, on a locked phone or for somebody who only listens, so that the next one has to as well. */
+  onEnding: (alone: boolean) => void;
   /** Whether a word or a menu is open, which the next video should not take away. */
   onReading: (reading: boolean) => void;
   /** The video that starts by itself, until it has. */
@@ -199,7 +199,7 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
   // A server would go on converting what nobody is going to.
   useEffect(() => { if (!autoplay.on) forgetAhead(); }, [autoplay.on]);
 
-  const prepare = (locks: boolean) => {
+  const prepare = (alone: boolean) => {
     if (!next) return;
     if (ahead.current?.item !== next.item) {
       dropStream(ahead.current);
@@ -207,7 +207,7 @@ export function Playing({ opened, list, startAt, background }: { opened: Known; 
       about(next.item).then((v) => (v ? api(`transcript?${wordsOf(v)}`) : null)).catch(() => {});
     }
     const it = ahead.current;
-    if (!locks || it.soundAsked) return;
+    if (!alone || it.soundAsked) return;
     it.soundAsked = true;
     about(next.item).then((v) => (v ? soundAhead(v, background) : null)).then((sound) => { it.sound = sound; if (ahead.current !== it) dropStream(it); }, () => {});
   };

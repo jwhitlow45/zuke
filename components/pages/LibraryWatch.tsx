@@ -248,7 +248,7 @@ export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }:
     // One that came from the video before has nothing but its sound.
     brokeOff.current = () => { if (!gone) return fail(); drop(); again(); };
     const stop = () => { revive.current = brokeOff.current = () => {}; stopStream(connection, item.id, session); };
-    // Its sound went on from the video before while the phone was locked. The picture gets a stream of its own once somebody can see it.
+    // Its sound began right after the video before, with nobody watching. The picture gets a stream of its own once somebody can see it.
     if (handed) { gone = true; return stop; }
     const ready = () => {
       if (gone || loaded.current) return;

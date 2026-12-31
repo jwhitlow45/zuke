@@ -251,6 +251,7 @@ export function useLockedSound(screen: Screen, options: Options) {
   const hearing = useRef<AbortController | null>(null);
   /** Where the sound is while it plays alone, and of which video, and null for the rest of the time. */
   const alone = useRef<{ at: number; of: string } | null>(null);
+  /** Whether somebody only listens. Changed in the tap itself, so not while drawing: one for another reason could still say how it was before. */
   const chosen = useRef(options.listens);
   useLayoutEffect(() => { chosen.current = options.listens; }, [options.listens]);
   /** Somebody pressed pause, so it was not the phone that stopped the video. */
