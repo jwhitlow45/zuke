@@ -358,7 +358,7 @@ export type ScreenState = {
   /** For how the video is shown now, in full screen or on its page. `choose` turns them on in a size, and off with null. */
   subtitles: { on: boolean; size: number; available: boolean; toggle: () => void; choose: (size: number | null) => void };
   /** Reads the text in the picture. Null where Zuke has no way to. */
-  picture: { read: () => void } | null;
+  readPicture: (() => void) | null;
   /** Whether the video is kept somewhere, and the menu that says where. */
   keeping: { kept: boolean; open: boolean; toggle: () => void } | null;
   /** Null where the page has one way to show the video, as on a phone. `line` is whether there are lines to show one of. */

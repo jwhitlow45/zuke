@@ -196,7 +196,7 @@ export type Controls = {
 export type VideoControls = Controls & { go(seconds: number): void };
 
 /** For reading the text in the picture of a video. */
-export type Pictures = {
+type PictureSource = {
   /** The video and its sound. A picture that is open ends with either. */
   of: string;
   /** Pauses the video and copies what is on screen. Null while there is nothing yet. Left out for another site's player, which a page cannot copy. A screenshot is read for that one. */
@@ -229,7 +229,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
   about: ReactNode;
   steps?: ReactNode; listen?: Listen | null;
   /** Left out where Zuke cannot read it, as in other languages than Japanese, and while only the sound plays. */
-  pictures?: Pictures;
+  pictures?: PictureSource;
   /** Says whether a picture is open, and a word in it, to whoever wants to leave them alone. */
   inPicture?: RefObject<"picture" | "word" | null>;
   /** What this video has of its own among the options of the transcript, such as other subtitles. */
@@ -497,7 +497,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
   const screenState: ScreenState = {
     views: view && { now: view, line: lines === undefined || available, choose: views.choose }, tools: view === "beside" ? null : tools, steps, listen, framed,
     big: !seen || view || full ? null : { on: bigVideo.big, pressed: bigVideo.pressed, toggle: bigVideo.toggle },
-    picture: takePicture ? { read: takePicture } : null,
+    readPicture: takePicture ?? null,
     full, toggle: toggleFull, lookingUp, subtitles: { on: on && available, size: subtitles.size, available, toggle: toggleSubtitles, choose: chooseSubtitles },
     keeping: keep ? { kept: keeping.kept, open: menu === "keep", toggle: () => { if (menu === "options") onOptionsClose?.(); if (menu === "keep") return setMenu(null); if (picked) close(); void keeping.look().then(() => setMenu("keep")); } } : null,
   };
