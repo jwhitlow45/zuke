@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
 import type { Marker } from "@/lib/known";
 import { characterAt, cornersOf, linesOf, rowsUnder, type PictureLine, type PictureRow, type RowSpot } from "@/lib/pictureText";
 import type { Ruby } from "@/lib/ruby";
@@ -30,7 +30,7 @@ export type Picture = Taken & {
   asking: AbortController;
 };
 
-/** The one picture that is open. `of` is what is on screen, and undefined while nothing there can be read. */
+/** The one picture that is open. `of` is what is on screen, and undefined while nothing there can be read. Whoever opened it closes it when that changes, along with what opened from it. */
 export function usePicture(of: string | undefined) {
   const [kept, setKept] = useState<Picture | null>(null);
   /** The same without the wait for the page to be drawn again. */
@@ -45,7 +45,6 @@ export function usePicture(of: string | undefined) {
     show(asked);
     readText(taken.canvas, asked.asking.signal).then((rows) => settle({ text: { rows, ...linesOf(rows) } }), (err: Error) => settle({ trouble: err.message }));
   }, [show]);
-  useEffect(() => close, [of, close]);
   return { picture: kept?.of === of ? kept : null, now, open, close };
 }
 

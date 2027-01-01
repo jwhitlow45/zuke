@@ -256,7 +256,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
   corner: { title: string; href: string; elsewhere?: boolean };
   /** Left out for a song, which is not kept. */
   keep?: Keep;
-  /** Told while a word or a menu is open, which something else should not take away. */
+  /** Told while a word, a menu, or a picture is open, which something else should not take away. */
   onReading?: (reading: boolean) => void;
 }) {
   const where = useWhere();
@@ -352,6 +352,9 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
     if (goOn && open.played) controls.play();
   }, [pictureNow, putPictureAway, clear, controls]);
   if (pictures) pictures.moved.current = () => leavePicture(false);
+  // Another video or sound takes the picture along, and the word or the menu that is open about it.
+  const pictured = pictures?.of;
+  useEffect(() => () => leavePicture(false), [pictured, leavePicture]);
   // It can also start in other ways, such as in the window of a system.
   useEffect(() => { if (playing) leavePicture(false); }, [playing, leavePicture]);
   const openPicture = (take: () => HTMLCanvasElement | null) => {
@@ -510,7 +513,8 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
   useInView(shownList, picked ?? menu, (box) => box.querySelector<HTMLElement>(picture ? '[data-active="true"]' : `[data-line="${picked?.line ?? current}"]`));
 
   const { share, least } = SUBTITLE_SIZES[subtitles.size]!;
-  const reading = Boolean(picked || menu || picture);
+  // The list of words goes away with the words of a video, and comes back with those of the next.
+  const reading = Boolean(picked || (menu && (menu !== "words" || vocabulary.words)) || picture);
   useSheetPlace(frame, opened && !full && (view === "below" || view === "line") ? view : null, drawOver);
   /** A word takes the place of a menu, unless it opens at its line. */
   const covered = picked && (overPicture || !popsUp);
