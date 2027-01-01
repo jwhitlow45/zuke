@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { scaleOf, videoIn, type Color } from "@/lib/screenshot";
 import { NOT_ALLOWED, readClipboardPicture, readsPictures } from "./clipboard";
 import { ICON } from "./Icon";
-import { copyOf } from "./PictureText";
 import { inField } from "./playerKeys";
+import { copyOf } from "./readText";
 import { onPhone } from "./Screen";
 import { RowProblem, Tool } from "./Tools";
 

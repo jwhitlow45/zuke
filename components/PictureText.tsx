@@ -2,35 +2,17 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
 import type { Marker } from "@/lib/known";
-import { characterAt, cornersOf, LARGEST_PICTURE, linesOf, LONGEST_SIDE, rowsUnder, type PictureLine, type PictureRow, type RowSpot } from "@/lib/pictureText";
+import { characterAt, cornersOf, linesOf, rowsUnder, type PictureLine, type PictureRow, type RowSpot } from "@/lib/pictureText";
 import type { Ruby } from "@/lib/ruby";
-import { api } from "./api";
 import { focusOn, lost, pressedOrFocused } from "./focus";
 import { ICON } from "./Icon";
 import { Filling, Quiet } from "./Lively";
 import { partsOf, wordAt, type PickInLine, type Source } from "./Lookup";
+import { readText } from "./readText";
 import { FullScreenButton } from "./Screen";
 import { Tool } from "./Tools";
 
 /** The text in a picture: the frame a video stopped at. What was read takes the place of the transcript for as long as the picture is open. */
-
-/** How sharp it is sent, and how sharp when that is too much. */
-const SHARP = 0.92, LESS_SHARP = 0.7;
-
-/** What is on screen now, to show and to send. What it is copied from can go on, and the outlines still fit. */
-export function copyOf(what: CanvasImageSource, width: number, height: number): HTMLCanvasElement {
-  const share = Math.min(1, LONGEST_SIDE / Math.max(width, height)), canvas = document.createElement("canvas");
-  [canvas.width, canvas.height] = [Math.max(1, Math.round(width * share)), Math.max(1, Math.round(height * share))];
-  canvas.getContext("2d")!.drawImage(what, 0, 0, canvas.width, canvas.height);
-  return canvas;
-}
-
-export async function readText(canvas: HTMLCanvasElement, signal: AbortSignal): Promise<PictureRow[]> {
-  const jpeg = (sharp: number) => new Promise<Blob>((done, fail) => canvas.toBlob((made) => (made ? done(made) : fail(new Error("This browser could not copy the picture."))), "image/jpeg", sharp));
-  let sent = await jpeg(SHARP);
-  if (sent.size > LARGEST_PICTURE) sent = await jpeg(LESS_SHARP);
-  return (await api<{ rows: PictureRow[] }>("picture", { raw: sent, signal })).rows;
-}
 
 type Taken = {
   /** The video and the sound it was taken from. It ends with either. */

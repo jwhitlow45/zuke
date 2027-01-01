@@ -13,7 +13,7 @@ import { AboutVideo } from "../AboutVideo";
 import { api, beacon, type ApiError } from "../api";
 import { Back } from "../Back";
 import { ListenPlayer, turnWith } from "../Listening";
-import { copyOf } from "../PictureText";
+import { copyOf } from "../readText";
 import { placeIn } from "../places";
 import { AutoplayRow } from "../Playback";
 import { PlayerControls } from "../PlayerControls";

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { bubblesOf, type FoundBubble } from "@/lib/pictureText";
-import { copyOf, readText } from "./PictureText";
+import { copyOf, readText } from "./readText";
 
 /** A page that was asked about and has no bubbles: Zuke still reads it, found none, or could not read it. */
 type Asked = "reads" | "nothing" | { trouble: string };
