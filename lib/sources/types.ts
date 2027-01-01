@@ -53,7 +53,7 @@ export type PollResult = {
 /** Which part of the past to read. `cursor` is whatever the last page returned, and null at the start. */
 export type HistoryRequest = { since: Date | null; before: Date; cursor: unknown };
 /** One page of the past. A null cursor means there is nothing older. */
-export type HistoryPage = { entries: NewEntry[]; cursor: unknown };
+export type HistoryPage = { entries: NewEntry[]; cursor: unknown; /** Whose it is, as `changes` says it, from a server that `datesMarks`. */ person?: string };
 
 /** This one word cannot be added, so trying it again is pointless. Any other error means the app could not be reached. */
 export class WordRefused extends Error {}
@@ -163,8 +163,8 @@ export type Library = {
   headers(connection: Connection): Record<string, string>;
   /** Tells the server how far along it is, so other apps resume from there. */
   report(connection: Connection, id: string, playback: Playback): Promise<void>;
-  /** Whom a change there would be about, by what the server itself tells people apart. Null when that is not the person this connection follows. Asked once before any number of changes. */
-  changes(connection: Connection): Promise<string | null>;
+  /** Whom a change there would be about, by what the server itself tells people apart. Null when that is not the person this connection follows. Asked once before any number of changes, which then go by the `connection` it gives: that stays with this person, whoever has their name by then. */
+  changes(connection: Connection): Promise<{ person: string; connection: Connection } | null>;
   /** Says whether a video was watched. The server forgets along with that where it was left. */
   mark(connection: Connection, id: string, watched: boolean): Promise<void>;
   /** Puts back where a video was left, and changes nothing else about it. */

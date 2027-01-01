@@ -677,12 +677,13 @@ CREATE TABLE IF NOT EXISTS watched_marks (
 -- follows the same person there.
 CREATE TABLE IF NOT EXISTS told_watched (
   connection_id UUID        NOT NULL REFERENCES connections(id) ON DELETE CASCADE,
-  -- Whom the connection followed then, since that can change and change back.
-  account       TEXT        NOT NULL,
-  -- By its number on that server.
+  -- By the number the server itself gave them, which no other server uses. Somebody's name can change, and go to
+  -- another person.
+  person        TEXT        NOT NULL,
+  -- By its number there.
   video         TEXT        NOT NULL,
   told_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
-  PRIMARY KEY (connection_id, account, video)
+  PRIMARY KEY (person, video, connection_id)
 );
 
 -- Playlists made in Zuke, of videos from anywhere.

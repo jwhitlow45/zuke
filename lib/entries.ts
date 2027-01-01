@@ -367,15 +367,12 @@ export const byHand = (of: NewEntry): NewEntry => ({ ...of, source: "manual", li
 
 /** Slack for two clocks that do not agree. */
 const CLOCKS_MS = 2 * 60_000;
-/** Whether a server only says that this was played because Zuke told it so. */
-export async function isOnlyMarked(db: Queryable, entry: NewEntry): Promise<boolean> {
-  const id = entry.connection_id && Object.values(entry.media_ref ?? {})[0];
-  if (!id) return false;
+/** Whether a server only says that this was played because Zuke told it so, about this `person` and for whomever here. */
+export async function isOnlyMarked(db: Queryable, entry: NewEntry, person: string | undefined): Promise<boolean> {
+  const video = Object.values(entry.media_ref ?? {})[0];
+  if (!person || !video) return false;
   const ended = new Date(entry.occurred_at.getTime() + entry.seconds * 1000 - CLOCKS_MS);
-  return (await db.query(
-    `SELECT 1 FROM told_watched t JOIN connections c ON c.id = t.connection_id JOIN connections mine ON mine.id = $1
-     WHERE t.video = $2 AND t.told_at >= $3 AND c.type = mine.type AND c.config->>'url' = mine.config->>'url' AND t.account = COALESCE(mine.config->>'account', '') LIMIT 1`, [entry.connection_id, id, ended],
-  )).rows.length > 0;
+  return (await db.query("SELECT 1 FROM told_watched WHERE person = $1 AND video = $2 AND told_at >= $3 LIMIT 1", [person, video, ended])).rows.length > 0;
 }
 
 /**

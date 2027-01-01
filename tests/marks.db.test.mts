@@ -9,6 +9,7 @@ const { encrypt } = await import("../lib/crypto");
 const { aboutHeld, earlierThan, logNow, setWatched, takeOff, undoWatched } = await import("../lib/marks");
 const { keptPlaylist } = await import("../lib/playlists");
 const { updateConnection } = await import("../lib/connections");
+const { openLibrary } = await import("../lib/media");
 const { pollDue } = await import("../worker/polling");
 
 const LENGTH = 1440, USER = "u1";
@@ -20,7 +21,7 @@ const number = (id: string) => String([...SHOW, ...FILMS].findIndex((f) => f.id 
 
 /** What a server knows of each video, and what it was told. `refuses` is a part of an address it answers with an error. */
 class Server {
-  seen = new Map<string, Seen>(); told: string[] = []; refuses: string | null = null; owner: string | null = "aki"; history: { id: string; at: number }[] = []; down = false; slow = 0; hangsUp = false; people = ["aki"]; user = USER; /** Like `refuses`, but it does what it was asked. */ loses: string | null = null;
+  seen = new Map<string, Seen>(); told: string[] = []; refuses: string | null = null; owner: string | null = "aki"; history: { id: string; at: number }[] = []; down = false; slow = 0; hangsUp = false; hung = 0; people = ["aki"]; user = USER; /** Like `refuses`, but it does what it was asked. */ loses: string | null = null;
   constructor(readonly kind: "plex" | "jellyfin" | "emby") { this.forget(); }
   forget() { for (const f of [...SHOW, ...FILMS]) this.seen.set(f.id, { watched: false, position: 0, played: null, hidden: false }); this.told = []; this.refuses = null; this.owner = "aki"; this.history = []; this.down = false; this.slow = 0; this.hangsUp = false; this.people = ["aki"]; this.user = USER; }
   set(id: string, to: Partial<Seen>) { Object.assign(this.seen.get(id)!, to); }
@@ -90,7 +91,7 @@ describe("marking a video in the library", { skip: !available && "no Postgres on
     const url = await serve(async (req, res) => {
       let text = ""; for await (const c of req) text += c;
       if (servers[kind].slow) await new Promise((r) => setTimeout(r, servers[kind].slow));
-      if (servers[kind].hangsUp && req.method !== "GET") return void req.socket.destroy();
+      if (servers[kind].hangsUp && req.method !== "GET") { servers[kind].hung++; return void req.socket.destroy(); }
       const a = servers[kind].answer(req.method!, new URL(req.url!, "http://x"), text ? JSON.parse(text) : {});
       res.writeHead(a.status ?? 200, { "Content-Type": "application/json" }).end(a.json === undefined ? "" : JSON.stringify(a.json));
     });
@@ -234,6 +235,32 @@ describe("marking a video in the library", { skip: !available && "no Postgres on
     assert.equal(servers.jellyfin.watched(), "e1");
   });
 
+  it("puts back what a server had put back without saying so, unless it played after that", async () => {
+    for (const [kind, method] of [["plex", "PUT"], ["jellyfin", "DELETE"]] as const) for (const played of [0, 200]) {
+      const server = servers[kind];
+      server.set("e1", { position: 80 });
+      const { undo } = await setWatched(me, { item: mine(kind, "e1"), watched: true });
+      server.loses = method;
+      const lost = await undoWatched(me, undo);
+      server.loses = null;
+      assert.deepEqual([lost.failed, server.watched(), server.seen.get("e1")!.position], [1, "", 0]);
+      if (played) server.set("e1", { position: played });
+      const back = await undoWatched(me, undo);
+      assert.deepEqual([back.items.length, back.since, server.seen.get("e1")!.position, Object.keys(await marks()).length], played ? [0, 1, 200, 1] : [1, 0, 80, 0]);
+      server.forget(); await forget();
+    }
+  });
+
+  it("stays with one person when their name goes to somebody else halfway", async () => {
+    const server = servers.jellyfin, { library, connection } = await openLibrary(me, at.jellyfin!), first = (await library.changes(connection))!;
+    server.user = "u2";
+    const later = (await library.changes(connection))!;
+    assert.deepEqual([first.person, later.person], [USER, "u2"]);
+    await library.mark(first.connection, "e1", false);
+    await library.mark(later.connection, "e1", false);
+    assert.deepEqual(server.told, [first, later].map(({ person }) => `DELETE /Users/${person}/PlayedItems/e1`));
+  });
+
   it("rolls back what Zuke kept when it cannot note that it tells a server", async () => {
     await query("ALTER TABLE told_watched RENAME TO told_elsewhere");
     try { await assert.rejects(setWatched(me, { item: mine("emby", "e1"), watched: true })); } finally { await query("ALTER TABLE told_elsewhere RENAME TO told_watched"); }
@@ -294,6 +321,13 @@ describe("marking a video in the library", { skip: !available && "no Postgres on
       server.people = ["aki", "other"];
       await as("other"); await as("aki");
       assert.equal(await outage(kind, async () => {}), "", "and after the connection followed somebody else for a while");
+      server.people = ["akiko"];
+      await as("akiko");
+      assert.equal(await outage(kind, async () => {}), "", "and after that person got another name");
+      server.people = ["aki"]; server.user = "u9";
+      await as("aki");
+      assert.equal(await outage(kind, async () => {}), "e1 e2 e3 e4 s1", "which says nothing about whoever has the old one now");
+      await query("DELETE FROM entries");
       server.forget(); await forget();
       server.set("e3", { position: 200, played: Date.now() - hour });
       assert.equal(await outage(kind, () => setWatched(me, { item: mine(kind, "e3"), watched: true })), "", "begun before, which is the day the server keeps");
@@ -389,9 +423,14 @@ describe("marking a video in the library", { skip: !available && "no Postgres on
   it("stops when a server does not answer anymore", async () => {
     servers.emby.hangsUp = true;
     const started = Date.now();
+    const more = Array.from({ length: 20 }, (_, i): Film => ({ id: `m${i}`, season: 3, number: i, name: "More", language: "jpn" }));
+    SHOW.push(...more);
+    for (const { id } of more) servers.emby.seen.set(id, { watched: false, position: 0, played: null, hidden: false });
     await assert.rejects(setWatched(me, { item: show("emby"), watched: true }));
+    for (const { id } of more) servers.emby.seen.delete(id);
+    SHOW.splice(-more.length);
     assert.ok(Date.now() - started < 10_000);
-    assert.deepEqual(await marks(), {});
+    assert.deepEqual([await marks(), servers.emby.hung], [{}, 6], "only those that were on their way");
   });
 
   it("answers over the API, and only to who is signed in", async () => {

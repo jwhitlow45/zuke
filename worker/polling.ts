@@ -141,7 +141,7 @@ async function readHistory(row: Due, connection: Connection, context: PollContex
     for (const entry of page.entries) {
       // Years of other languages are of no use here, unlike a recent skip that may need undoing.
       if (entry.status === "skipped") continue;
-      if ((await mediaAlreadyLogged(db, connection.user_id, entry)) || (await isOnlyMarked(db, entry))) continue;
+      if ((await mediaAlreadyLogged(db, connection.user_id, entry)) || (await isOnlyMarked(db, entry, page.person))) continue;
       if (await insertEntry(db, connection.user_id, entry)) found++;
     }
     const next: HistoryState = { ...state, found, cursor: page.cursor, done: page.cursor === null };
@@ -164,7 +164,7 @@ async function readMissed(connection: Connection, context: PollContext) {
     for (const entry of page.entries) {
       // A server calls something watched shortly before its end. What still plays is counted as it plays.
       if ((await db.query("SELECT 1 FROM live_sessions WHERE connection_id = $1 AND item->'mediaRef' = $2::jsonb", [connection.id, JSON.stringify(entry.media_ref ?? null)])).rowCount) continue;
-      if ((await mediaAlreadyLogged(db, connection.user_id, entry)) || (await isOnlyMarked(db, entry))) continue;
+      if ((await mediaAlreadyLogged(db, connection.user_id, entry)) || (await isOnlyMarked(db, entry, page.person))) continue;
       if (await insertEntry(db, connection.user_id, entry)) found++;
     }
     await db.query("UPDATE connections SET state = CASE WHEN $2::jsonb = 'null' THEN state - 'missed' ELSE jsonb_set(state, '{missed,cursor}', $2) END WHERE id = $1", [connection.id, JSON.stringify(page.cursor)]);

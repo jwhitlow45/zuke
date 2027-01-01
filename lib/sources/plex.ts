@@ -284,7 +284,7 @@ const library: Library = {
     if (position > 0 && seconds > 0 && (await isOwners(c)) !== false) await tellPlace(c, id, playback);
     await requestBytes(address(c, `/video/:/transcode/universal/${state === "stopped" ? "stop" : "ping"}?session=${encodeURIComponent(session)}`), { allowPrivate: c.allow_private, headers: { ...headers(c), "X-Plex-Session-Identifier": session } });
   },
-  changes: async (c) => ((await isOwners(c)) ? "owner" : null),
+  changes: async (c) => ((await isOwners(c)) ? { person: "owner", connection: c } : null),
   mark: (c, id, watched) => change(c, "PUT", `/:/${watched ? "scrobble" : "unscrobble"}?${new URLSearchParams({ identifier: "com.plexapp.plugins.library", key: numeric(id) })}`),
   async leaveAt(c, id, { position, seconds }) {
     const { status } = await tellPlace(c, id, { session: `zuke-${id}`, state: "stopped", position, seconds });

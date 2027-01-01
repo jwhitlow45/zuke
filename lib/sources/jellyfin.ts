@@ -99,6 +99,8 @@ function observed(c: Connection, item: Item, show: Item | undefined, library: st
 const KNOWN_MS = 10 * 60_000;
 const users = new Map<string, { id: string; until: number }>();
 const personOf = (c: Connection) => JSON.stringify([c.id, c.config.url, c.config.account]);
+/** Connections that stay with one person, as `changes` hands them out. A name that goes to somebody else meanwhile would otherwise have a change read from one and written to the other. */
+const meant = new WeakMap<Connection, string>();
 
 async function findUser(c: Connection): Promise<string> {
   const wanted = str(c.config, "account");
@@ -109,7 +111,7 @@ async function findUser(c: Connection): Promise<string> {
 }
 async function userId(c: Connection): Promise<string> {
   const known = users.get(personOf(c));
-  return known && known.until > Date.now() ? known.id : findUser(c);
+  return meant.get(c) ?? (known && known.until > Date.now() ? known.id : findUser(c));
 }
 
 const safe = (id: string) => {
@@ -224,7 +226,11 @@ const library: Library = {
     else await send(c, "POST", `/Sessions/Playing/Ping?playSessionId=${encodeURIComponent(session)}`);
   },
   // Found anew, since a name can have gone to somebody else there.
-  changes: findUser,
+  async changes(c) {
+    const person = await findUser(c), connection = { ...c };
+    meant.set(connection, person);
+    return { person, connection };
+  },
   mark: async (c, id, watched) => change(c, watched ? "POST" : "DELETE", `/Users/${await userId(c)}/PlayedItems/${safe(id)}`),
   async leaveAt(c, id, { position, watched }) {
     const user = await userId(c);
@@ -321,7 +327,7 @@ export const jellyfin: Source = {
         external_id: `${c.type}-history:${item.Id}:${finished.getTime()}`,
       });
     }
-    return { entries, cursor: reachedStart || items.length < HISTORY_PAGE ? null : start + HISTORY_PAGE };
+    return { entries, cursor: reachedStart || items.length < HISTORY_PAGE ? null : start + HISTORY_PAGE, person: user };
   },
 };
 
