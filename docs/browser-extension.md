@@ -17,7 +17,7 @@ To try it without signing, open `about:debugging`, This Firefox, Load Temporary 
 
 ## What it counts
 
-It counts only while something with sound plays, and never counts previews or skipped parts. On YouTube and Netflix it knows which audio track is on. Other sites do not say, so Zuke asks once in History and remembers the answer. The stats add up each site under one name and show how much came from the TV, a browser, or a file. Under Settings, What counts, any of them can be left out of your time, such as music.
+It counts only while something with sound plays, and never counts previews or skipped parts. On YouTube and Netflix it knows which audio track is on. Other sites do not say, so Zuke asks once in History and remembers the answer. The stats add up each site under one name and show how much came from the TV, a browser, or a file. Under Settings, What counts, any of them can be left out of your time, such as music. With "Show uncounted time on Today" turned on there, the graph shows that time too, in the muted color of its kind and with the icon crossed out. It adds to no total.
 
 ## Looking up words
 
