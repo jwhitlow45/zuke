@@ -34,6 +34,14 @@ test("the menu goes under what is held, over it, or beside it, and the title abo
   assert.equal(spotFor({ left: 250, top: 280, right: 400, bottom: 364 }, tall, room).left, 402 - 8 - WIDTH, "never past the edge");
 });
 
+test("a long title never lies under the menu", () => {
+  for (const title of [56, 124, 200, 300]) for (const top of [20, 60, 200, 420, 600]) for (const [width, floor] of [[320, 480], [402, 760], [667, 312]] as const) {
+    const spot = spotFor({ left: 32, top, right: 182, bottom: top + 84 }, { menu: 250, title }, { ceiling: 8, floor, width });
+    if (floor - title < 8 + 90 + 10) continue;
+    assert.ok(spot.title >= 8 && spot.title + title <= spot.top && spot.top + Math.min(250, spot.most) <= floor, JSON.stringify({ title, top, width, spot }));
+  }
+});
+
 test("with little room it is lower, and scrolls", () => {
   for (const on of [{ left: 32, top: 100, right: 182, bottom: 184 }, { left: 500, top: 150, right: 650, bottom: 234 }]) for (const floor of [200, 240, 312]) {
     const spot = spotFor(on, tall, { ceiling: 8, floor, width: 667 });

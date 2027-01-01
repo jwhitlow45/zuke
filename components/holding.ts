@@ -14,7 +14,13 @@ export function sliding(choices: string) {
       if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) <= SLIP) return rest(null);
       rest(document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>(choices) ?? null);
     },
-    lifted: () => { const chosen = over; rest(null); chosen?.click(); },
+    lifted: () => {
+      const chosen = over;
+      rest(null);
+      // Safari lets nothing open another page after a finger was held. The menu stays there, and a tap opens it.
+      if (chosen?.matches("[target=_blank]") && navigator.userActivation?.isActive === false) return;
+      chosen?.click();
+    },
     left: () => rest(null),
   };
 }
@@ -27,15 +33,15 @@ type Click = Pick<MouseEvent, "button" | "ctrlKey" | "timeStamp" | "target" | "p
  * Tells holding something from tapping it. `find` says what can be held at a
  * place, `held` is called while the finger is still down, `moved` as it goes on
  * from there, and `lifted` once it is gone. `byKey` is for the key that opens a
- * menu, which means the same as holding. Without it, that key and the right
- * mouse button stay the browser's own.
+ * menu, which means the same as holding, and says whether there is one. Without
+ * it that key stays the browser's own, as the right mouse button does.
  */
 export function holding({ find, held, moved, lifted, byKey }: {
   find: (at: Element) => HTMLElement | null; held: (what: HTMLElement, at: { x: number; y: number }) => void;
-  moved?: (e: Press) => void; lifted?: () => void; byKey?: (what: HTMLElement) => void;
+  moved?: (e: Press) => void; lifted?: () => void; byKey?: (what: HTMLElement) => boolean;
 }) {
   let press: { x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null;
-  /** The finger that holds it is still down. */
+  /** The finger that holds it is still down, or was lifted a moment ago. */
   let down = false;
   let letGo = -ENDING_MS;
   const end = () => { if (press) clearTimeout(press.timer); press = null; };
@@ -79,8 +85,7 @@ export function holding({ find, held, moved, lifted, byKey }: {
       const pressed = press !== null || down;
       if (!pressed && !byKey) return;
       // A phone's own menu for links, or the key for one.
-      e.preventDefault();
-      if (!pressed) byKey!(what);
+      if (pressed || byKey!(what)) e.preventDefault();
     },
   };
 }

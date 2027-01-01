@@ -72,7 +72,7 @@ export function useHold(on: boolean) {
       setHeld({ id: tab.dataset.tab as TabId, x: left + width / 2, top: tab.parentElement!.getBoundingClientRect().top, byKey });
     };
     const { moved, lifted } = sliding(".tab-menu button");
-    return holding({ find: tabAt, held: (tab) => open(tab, false), byKey: (tab) => open(tab, true), moved, lifted });
+    return holding({ find: tabAt, held: (tab) => open(tab, false), byKey: (tab) => { open(tab, true); return true; }, moved, lifted });
   });
   useEffect(() => end, [end]);
   const close = () => setHeld(null);

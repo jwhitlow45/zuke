@@ -83,7 +83,7 @@ export function FullTitle() {
     };
     const { end, isEnding: _, ...on } = holding({
       find: titled, held: (what, at) => { hold(what, at); holdStill(Boolean(now.current?.of)); }, moved: slide.moved, lifted: slide.lifted,
-      byKey: (what) => { if (holdableAt(what)) hold(what, null); },
+      byKey: (what) => { const has = holdableAt(what) !== undefined; if (has) hold(what, null); return has; },
     });
     const leaving = new AbortController(), signal = leaving.signal, early = { signal, capture: true };
     const inside = (e: Event) => (e.target as Element).closest?.(".hold-menu") != null;

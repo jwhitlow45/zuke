@@ -44,9 +44,11 @@ export type Spot = { left: number; top: number; title: number; /** How tall it c
 /** `ceiling` and `floor` are what of the window is free, and `tall` how tall the menu and the title are. */
 export function spotFor(on: { left: number; top: number; right: number; bottom: number }, tall: { menu: number; title: number }, { ceiling, floor, width }: { ceiling: number; floor: number; width: number }): Spot {
   const within = (left: number) => Math.max(EDGE, Math.min(left, width - EDGE - WIDTH));
-  const above = on.top - GAP - tall.title;
-  if (on.bottom + GAP + tall.menu <= floor) return { left: within(on.left), top: on.bottom + GAP, title: Math.max(ceiling, above), most: tall.menu };
-  const over = on.top - GAP - tall.menu;
+  // A long title without room above goes over what is held, and the menu under both.
+  const above = Math.max(ceiling, on.top - GAP - tall.title), under = Math.max(on.bottom + GAP, above + tall.title + GAP);
+  if (under + tall.menu <= floor) return { left: within(on.left), top: under, title: above, most: tall.menu };
+  // What is held can itself be half behind the bar.
+  const over = Math.min(on.top - GAP, floor) - tall.menu;
   if (over - GAP - tall.title >= ceiling) return { left: within(on.left), top: over, title: over - GAP - tall.title, most: tall.menu };
   // A phone on its side has no room above or below.
   const beside = on.right + GAP + WIDTH <= width - EDGE ? on.right + GAP : on.left - GAP - WIDTH;

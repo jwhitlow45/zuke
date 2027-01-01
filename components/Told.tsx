@@ -5,7 +5,7 @@ import { hearers } from "./hearers";
 
 /** One line at the bottom of the page about what was just done from a menu that is gone by then, with a way back. */
 
-type News = { text: string; failed?: boolean; undo?: () => Promise<void> };
+type News = { text: string; failed?: boolean; undo?: () => Promise<void>; /** Stays until something else is said. */ waits?: boolean };
 
 const { listen, tell } = hearers();
 let news: (News & { at: number }) | null = null;
@@ -19,7 +19,7 @@ export function Told() {
   // The one before can go without a word about the finger on it.
   useEffect(() => setRead(false), [now]);
   useEffect(() => {
-    if (!now || read) return;
+    if (!now || read || now.waits) return;
     const timer = setTimeout(() => { if (news === now) tellThat(null); }, STAYS);
     return () => clearTimeout(timer);
   }, [now, read]);

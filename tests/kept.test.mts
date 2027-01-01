@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { keepText, readKept, textOf } from "../components/kept";
-import { keepPlace, markOpen, opensAt, openVideo, pickedQuality, placeIn, placesOf, putAway } from "../components/places";
+import { forgetPlaces, keepPlace, markOpen, opensAt, openVideo, pickedQuality, placeIn, placesOf, putAway, putPlacesBack } from "../components/places";
 import { keepTab, leftAt } from "../components/tabs";
 import { startSeconds } from "../lib/youtubeIds";
 
@@ -46,4 +46,20 @@ test("a quality picked for one video is forgotten an hour after that or after it
   // Picked on a video that has been paused for a while.
   keepPlace("plex:1", { href: "/watch", position: 90, at, quality: "480", pickedAt: minutes(50), session: "s", started: at, played: 90 });
   assert.deepEqual([pickedQuality("plex:1", minutes(109)), pickedQuality("plex:1", minutes(111))], ["480", undefined]);
+});
+
+test("a mark forgets where a video was left, and taking it back brings that back unless it was opened since", () => {
+  const kept = new Map<string, string>();
+  as({ getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, to: string) => kept.set(key, to) });
+  placesOf("ada");
+  const place = (position: number) => ({ href: "/watch", position, at: Date.now(), session: "s", started: 1, played: 0 });
+  for (const [video, position] of [["a", 10], ["b", 20], ["c", 30]] as const) keepPlace(video, place(position));
+  const gone = forgetPlaces(["a", "b", "never opened"]), at = (video: string) => placeIn(video)?.position;
+  assert.deepEqual([at("a"), at("b"), at("c"), Object.keys(gone)], [undefined, undefined, 30, ["a", "b"]]);
+  keepPlace("b", place(2));
+  putPlacesBack(gone, ["a", "b"]);
+  assert.deepEqual([at("a"), at("b")], [10, 2]);
+  forgetPlaces(["a"]);
+  putPlacesBack(gone, ["b"]);
+  assert.equal(at("a"), undefined, "one the server did not take back");
 });
