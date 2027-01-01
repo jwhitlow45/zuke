@@ -7,6 +7,7 @@ import type { VocabularyWord } from "@/lib/vocabulary";
 import { api } from "./api";
 import { Icon, ICON } from "./Icon";
 import { askAboutText, type TextAt } from "./textWords";
+import { ticks } from "./ticks";
 import { Tool } from "./Tools";
 import { Notice, Readings } from "./ui";
 import { More } from "./Unfold";
@@ -23,6 +24,7 @@ const ASK_AGAIN = 8000;
 
 /** Told about each word somebody ticks, since a video and a book can be open at the same time and share words. */
 const lists = new Set<(id: number, known: boolean) => void>();
+const ticked = ticks();
 
 /** `at` is left out for a text whose words the server does not count. */
 export function useVocabulary(at: TextAt | undefined, lines: Pick<Line, "text">[] | null | undefined, comesLater = false) {
@@ -36,11 +38,14 @@ export function useVocabulary(at: TextAt | undefined, lines: Pick<Line, "text">[
     if (!text) return;
     let gone = false, again: ReturnType<typeof setTimeout> | undefined;
     // The video plays and its lines can be read without this, so nothing is said when it fails.
-    const ask = () => void askAboutText<{ words: VocabularyWord[] | null }>("vocabulary", at!, lines!).then((r) => {
-      if (gone) return;
-      setListed({ of: text, words: r.words });
-      if (!r.words && comesLater) again = setTimeout(ask, ASK_AGAIN);
-    }, () => {});
+    const ask = () => {
+      const upToDate = ticked.ask();
+      void askAboutText<{ words: VocabularyWord[] | null }>("vocabulary", at!, lines!).then((r) => {
+        if (gone) return;
+        setListed({ of: text, words: r.words && upToDate(r.words) });
+        if (!r.words && comesLater) again = setTimeout(ask, ASK_AGAIN);
+      }, () => {});
+    };
     ask();
     return () => { gone = true; clearTimeout(again); };
   }, [at, text, comesLater]);
@@ -52,12 +57,14 @@ export function useVocabulary(at: TextAt | undefined, lines: Pick<Line, "text">[
   }, []);
   /** Shown at once, and put back if the server did not take it. */
   const say = useCallback(async (id: number, known: boolean) => {
-    const set = (to: boolean) => { for (const change of lists) change(id, to); };
+    const set = (to: boolean) => { for (const change of lists) change(id, to); }, tick = ticked.tick(id, known);
     setError(null);
     set(known);
     try {
       await api(`vocabulary/${id}`, { body: { known } });
+      tick.saved();
     } catch (err) {
+      tick.failed();
       set(!known);
       setError((err as Error).message);
     }
