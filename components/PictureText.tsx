@@ -8,7 +8,7 @@ import { api } from "./api";
 import { focusOn, lost, pressedOrFocused } from "./focus";
 import { ICON } from "./Icon";
 import { Filling, Quiet } from "./Lively";
-import { partsOf, wordAt, type Picked, type PickInLine, type Source } from "./Lookup";
+import { partsOf, wordAt, type PickInLine, type Source } from "./Lookup";
 import { FullScreenButton } from "./Screen";
 import { Tool } from "./Tools";
 
@@ -177,11 +177,4 @@ const Trouble = ({ about, onAgain }: { about: string; onAgain: () => void }) => 
 export function NoLinesYet({ picture: { text, trouble }, onAgain }: { picture: Picture; onAgain: () => void }) {
   if (!text && !trouble) return <Filling label="Reading the picture" />;
   return <div role="status" style={{ padding: "4px 8px 8px" }}><Quiet>{trouble ? <Trouble about={trouble} onAgain={onAgain} /> : NOTHING}</Quiet></div>;
-}
-
-/** What is marked in the text for a word that was picked: what the dictionary matched, and until it has, what was tapped. */
-export function markedRange(line: string | undefined, picked: Picked, matched: [number, number] | null, language: string, segmenter: Intl.Segmenter | null): [from: number, to: number] {
-  if (matched || line === undefined) return matched ?? [picked.index, picked.index + 1];
-  const word = partsOf(line, undefined, language, segmenter).find((p) => p.index + p.text.length > picked.index);
-  return [picked.index, word ? word.index + word.text.length : picked.index + 1];
 }

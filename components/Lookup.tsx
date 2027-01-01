@@ -98,6 +98,13 @@ export function wordAt<T extends Part>(parts: T[], place: number, [from, to]: [f
   return parts.filter((p) => p.isWord && p.index < to && p.index + p.text.length > from).reduce<T | null>((best, p) => (best && away(best) <= away(p) ? best : p), null);
 }
 
+/** What to mark for a word that is open: what the dictionary matched, and until it has, the word that was tapped. */
+export function markedRange({ text, index }: Picked, matched: [number, number] | null, language: string, segmenter: Intl.Segmenter | null): [from: number, to: number] {
+  if (matched) return matched;
+  const tapped = partsOf(text, undefined, language, segmenter).find((p) => p.index + p.text.length > index)!;
+  return [index, tapped.index + tapped.text.length];
+}
+
 /** The same, with those that are saved marked. */
 export function useParts(text: string, rubies: Ruby[] | undefined, language: string, segmenter: Intl.Segmenter | null, marker: Marker | null): ReturnType<Marker> {
   const split = useMemo(() => partsOf(text, rubies, language, segmenter), [text, rubies, language, segmenter]);

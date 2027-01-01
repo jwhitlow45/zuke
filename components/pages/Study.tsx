@@ -10,7 +10,7 @@ import { PLAY_LABELS, PLAYS, type Play } from "@/lib/deckPlay";
 import { deckLabel, leafOf } from "@/lib/deckTree";
 import { KINDS, total } from "@/lib/due";
 import { duration, plural } from "@/lib/format";
-import { splitWords, wordSplitter } from "@/lib/known";
+import { wordSplitter } from "@/lib/known";
 import type { Ruby } from "@/lib/ruby";
 import { isInside } from "@/lib/sources/deckLanguages";
 import type { ShownCard, ShownTurn } from "@/lib/study";
@@ -24,7 +24,7 @@ import { readingsIn, type LineReadings } from "../cardKana";
 import { allowSounds, cardPlayer, hasSilence, playInSilence, playsInSilence, type CardPlayer } from "../cardSounds";
 import { Icon, ICON } from "../Icon";
 import { Cheer, Filling, Soon, Tiny } from "../Lively";
-import { coveredBySheet, useLookup, useSheetFrame } from "../Lookup";
+import { coveredBySheet, markedRange, useLookup, useSheetFrame } from "../Lookup";
 import { MoreStudy, useBegin, type Begun } from "../MoreStudy";
 import { markDeckOpen, putDeckAway } from "../places";
 import { showSaving } from "../SavedMark";
@@ -136,12 +136,7 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
   const title = card ? deckLabel(card.deck) : "";
   const cite = useCallback(() => ({ title, url: null, image_url: null }), [title]);
   const { canLookUp, picked, pick, close, matched, looking, word } = useLookup({ lines: drawn.lines, language, cite, frame });
-  const match = useMemo(() => {
-    if (!picked) return null;
-    const tapped = splitWords(picked.text, language, segmenter).find((p) => p.index === picked.index);
-    const range = matched ?? (tapped && ([tapped.index, tapped.index + tapped.text.length] as [number, number]));
-    return range ? { line: picked.line, range, looking } : null;
-  }, [picked, matched, looking, language, segmenter]);
+  const match = useMemo(() => picked && { line: picked.line, range: markedRange(picked, matched, language, segmenter), looking }, [picked, matched, looking, language, segmenter]);
   useEffect(() => {
     if (!match) return;
     const wait = setTimeout(() => {

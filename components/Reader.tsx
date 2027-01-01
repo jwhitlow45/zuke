@@ -18,10 +18,10 @@ import { BottomSheet } from "./BottomSheet";
 import { focusOn } from "./focus";
 import { Icon, ICON } from "./Icon";
 import { Filling, Quiet } from "./Lively";
-import { nearestWord, pieces, read, rowEnds, useHeldPlace, useInView, useLookup, useMarker, useParts, useSheetFrame, Words, type Picked, type PickInLine, type Source } from "./Lookup";
+import { markedRange, nearestWord, pieces, read, rowEnds, useHeldPlace, useInView, useLookup, useMarker, useParts, useSheetFrame, Words, type Picked, type PickInLine, type Source } from "./Lookup";
 import { Divider } from "./Divider";
 import { useOwnKeys } from "./ownKeys";
-import { besideRow, markedRange, NoLinesYet, PictureOver, usePicture } from "./PictureText";
+import { besideRow, NoLinesYet, PictureOver, usePicture } from "./PictureText";
 import { toggle, typing } from "./playerKeys";
 import { SideTools } from "./SideTools";
 import { useScreenshots } from "./Screenshot";
@@ -437,7 +437,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
   // layout rather than on screen, which is turned on its side in a phone held upright.
   const subtitle = useRef<HTMLParagraphElement>(null);
   const [spot, setSpot] = useState<{ x: number; above: number; under: number; below: boolean; beside?: "left" | "right" | null } | null>(null);
-  const openRange = useMemo(() => (picture && picked ? markedRange(shown.lines?.[picked.line]?.text, picked, matched, shown.language, segmenter) : null), [picture, picked, shown.lines, shown.language, matched, segmenter]);
+  const openRange = useMemo(() => (picture && picked ? markedRange(picked, matched, shown.language, segmenter) : null), [picture, picked, shown.language, matched, segmenter]);
   const place = useCallback(() => {
     const box = screenFrame.current, line = subtitle.current;
     if (box && picture?.text && picked && openRange) return setSpot(besideRow(box, picture, { line: picked.line, range: openRange }));
