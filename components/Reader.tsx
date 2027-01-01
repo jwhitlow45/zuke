@@ -272,7 +272,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
   const text = useTextSize();
   /** Which menu is open under the video. A word opened from the list of words goes over it, and closed, the list is there again. */
   const [menu, setMenu] = useState<"options" | "words" | "keep" | null>(null);
-  const wordsPlace = useRef({ top: 0, all: false });
+  const wordsPlace = useRef({ top: 0, all: false }), writtenWordsPlace = useRef({ top: 0, all: false });
   const wordsTall = useRef(false);
   const veiled = useVeil(lines);
   const timed = useMemo(() => Boolean(lines && isTimed(lines)), [lines]);
@@ -360,6 +360,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
     if (!canvas) return;
     if (menu === "options") onOptionsClose?.();
     clear();
+    writtenWordsPlace.current = { top: 0, all: false };
     readPicture({ of: pictures!.of, canvas, source: pictures!.cite(Math.floor(controls.time?.() ?? position.now())), played });
   };
   const copies = pictures?.take, takePicture = copies && (() => openPicture(copies));
@@ -548,7 +549,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
       {!covered && menu === "words" && vocabulary.words && (
         <BottomSheet label="Words" about="words" grows={{ top: belowVideo, anywhere: true, kept: wordsTall }} onSlide={followSheet} onClose={() => { wordsTall.current = false; setMenu(null); }}>
           <VideoWords
-            vocabulary={vocabulary} language={shown.language} isSaved={isSaved} error={saveError} place={wordsPlace}
+            vocabulary={vocabulary} language={shown.language} isSaved={isSaved} error={saveError} place={picture ? writtenWordsPlace : wordsPlace}
             onOpen={(w) => pick(w.spots[0]!, w.spots[1]!)} onSave={(w) => void saveFromList(w)}
           />
         </BottomSheet>
