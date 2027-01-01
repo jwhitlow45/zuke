@@ -18,12 +18,13 @@ import { nearestWord, read, useHeldPlace, useInView, useLookup, useMarker, usePa
 import { putAway } from "../places";
 import { Action, Tool } from "../Tools";
 import { SENT_ALONG } from "../textWords";
-import { LettersIcon, TranscriptOptions, useFurigana, useTextSize } from "../TranscriptOptions";
+import { LettersIcon, TranscriptOptions, useTextSize } from "../TranscriptOptions";
 import { Card, Notice } from "../ui";
 import { useFoundBubbles } from "../useFoundBubbles";
 import { useMedia } from "../useMedia";
 import { placeToGoOn, useReading, type BookPlace, type OnScreen } from "../useReading";
-import { ShareRing, useVocabulary, VideoWords } from "../VideoWords";
+import { useText } from "../useText";
+import { ShareRing, VideoWords } from "../VideoWords";
 import { ViewingStatus } from "../ViewingStatus";
 
 /** As in the styles: beside the text there is room for the contents, or for what was looked up. */
@@ -63,14 +64,12 @@ export function Book({ book, first, asked, languages }: { book: OpenBook; first:
 
   const text = useTextSize();
   const address = language === "ja" ? `book=${book.id}&chapter=${chapter.number}` : undefined;
-  const vocabulary = useVocabulary(address, own, true);
   /** Those on the pages that are on screen, whose words come along with every turn of a page. A whole volume could be too much at once. */
   const here = useMemo(() => found.filter((b) => pages.includes(b.page)), [found, pages]);
-  const foundWords = useVocabulary(language === "ja" ? SENT_ALONG : undefined, here);
   const { hold, restore } = useHeldPlace(list, () => list.current?.querySelector<HTMLElement>(`[data-line="${screen.current()?.place}"]`));
   // The pages of a manga have theirs in the picture.
-  const furigana = useFurigana(own, language, hold, vocabulary.known, manga ? undefined : { book: book.id, chapter: chapter.number });
-  const foundKana = useFurigana(here, language, hold, foundWords.known).rubies;
+  const printed = useText({ lines: own, language, at: address, comesLater: true, hold, printed: manga ? undefined : { book: book.id, chapter: chapter.number } }), { vocabulary, kana: furigana } = printed;
+  const foundHere = useText({ lines: here, language, at: language === "ja" ? SENT_ALONG : undefined, hold }), foundKana = foundHere.kana.rubies;
   const rubies = useMemo(() => [
     ...own.map((l, i) => (language === "ja" && furigana.mode === "off" ? undefined : withOwn(l, furigana.rubies?.[i]))),
     ...found.map((b) => foundKana?.[here.indexOf(b)]),
@@ -81,7 +80,7 @@ export function Book({ book, first, asked, languages }: { book: OpenBook; first:
   const cite = useCallback((line: BookLine, number: number) => ({ title: book.title, url: `${globalThis.location?.origin ?? ""}/read?b=${book.id}&ch=${chapter.number}&${number < own.length ? `p=${number}` : `page=${line.page}`}`, image_url: null }), [book, chapter, own]);
   const sentenceIn = useCallback((text: string, from: number, to: number) => (manga ? text : sentenceAround(text, from, to, language).text), [manga, language]);
   const { canLookUp, picked, pick, close, matched, looking, word, error, segmenter, saveFromList, isSaved, saved, marks } = useLookup({ lines, language, cite, sentenceIn, rubies, frame });
-  const marker = useMarker({ lines: own, language, words: vocabulary.words, at: address }, saved), foundMarker = useMarker({ lines: here, language, words: foundWords.words, at: SENT_ALONG }, saved);
+  const marker = useMarker(printed, saved), foundMarker = useMarker(foundHere, saved);
 
   const chapters = useRef(new Map([[first.number, Promise.resolve(first)]]));
   const load = useCallback((number: number) => {

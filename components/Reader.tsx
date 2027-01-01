@@ -31,10 +31,11 @@ import { closeCorner, useTurn, useWhere } from "./Stage";
 import { SENT_ALONG } from "./textWords";
 import { useTicking, type Ticking } from "./ticking";
 import { Tool } from "./Tools";
-import { LettersIcon, TranscriptOptions, useAfterLine, useFurigana, usePopup, useTextSize, useVeil, useWordPauses, type Furigana } from "./TranscriptOptions";
+import { LettersIcon, TranscriptOptions, useAfterLine, usePopup, useTextSize, useVeil, useWordPauses, type Furigana } from "./TranscriptOptions";
 import { HAS_KEYS, useMedia } from "./useMedia";
 import { useSheetPlace } from "./useSheetPlace";
-import { ShareRing, useVocabulary, VideoWords } from "./VideoWords";
+import { useText } from "./useText";
+import { ShareRing, VideoWords } from "./VideoWords";
 import { useBigVideo, useSubtitlePrefs, useViews } from "./videoViews";
 import { KEYS, useWordKeys } from "./wordKeys";
 import { KeyList } from "./KeyList";
@@ -268,8 +269,6 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
   const list = useRef<HTMLUListElement>(null), pictureList = useRef<HTMLUListElement>(null);
   const { picture, now: pictureNow, open: readPicture, close: putPictureAway } = usePicture(pictures?.of);
   const pictureLines = picture?.text?.lines ?? null;
-  /** What can be looked up now. The transcript stays as it is behind a picture, and so does all that goes by what is said. */
-  const shown = picture ? pictureLines : lines, shownList = picture ? pictureList : list, shownLanguage = picture ? "ja" : language;
   const text = useTextSize();
   /** Which menu is open under the video. A word opened from the list of words goes over it, and closed, the list is there again. */
   const [menu, setMenu] = useState<"options" | "words" | "keep" | null>(null);
@@ -294,7 +293,6 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
   // A phone has no keys to take back. There it is only to hear of a tap.
   useOwnKeys(screenFrame, !drawOver && showing && (Boolean(full) || hasKeys), pressedInside);
 
-  const spokenWords = useVocabulary(wordsOf, lines), pictureWords = useVocabulary(picture ? SENT_ALONG : undefined, pictureLines), vocabulary = picture ? pictureWords : spokenWords;
   const { hold: holdPlace, restore } = useHeldPlace(list, () => {
     const box = list.current!, row = box.children[current] as HTMLElement | undefined;
     return row && row.offsetTop + row.offsetHeight > box.scrollTop && row.offsetTop < box.scrollTop + box.clientHeight ? row : firstSeen(box);
@@ -302,7 +300,9 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
   const { hold: holdPicture, restore: restorePicture } = useHeldPlace(pictureList, () => firstSeen(pictureList.current!));
   const holdBoth = () => { holdPlace.current(); holdPicture.current(); };
   const resize = (by: number) => { holdBoth(); text.change(by); };
-  const spokenKana = useFurigana(lines, language, holdPlace, spokenWords.known), pictureKana = useFurigana(pictureLines, "ja", holdPicture, pictureWords.known), furigana = picture ? pictureKana : spokenKana;
+  const spoken = useText<Line | PictureLine>({ lines, language, at: wordsOf, hold: holdPlace }), written = useText<Line | PictureLine>({ lines: pictureLines, language: "ja", at: SENT_ALONG, hold: holdPicture });
+  /** What can be looked up now. The transcript stays as it is behind a picture, and so does all that goes by what is said. */
+  const shown = picture ? written : spoken, shownList = picture ? pictureList : list, { vocabulary, kana: furigana } = shown;
   const [listed, setListed] = useState(false);
 
   const [frame, followSheet] = useSheetFrame(shownList);
@@ -317,7 +317,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
   const pictureSource = picture?.source;
   const citeShown = useCallback((line: Line | PictureLine) => pictureSource ?? cite(line as Line), [pictureSource, cite]);
   const { canLookUp, picked, pick, close, isOpen, matched, looking, word, error: saveError, segmenter, saveFromList, isSaved, saved, marks } = useLookup<Line | PictureLine>({
-    lines: shown, language: shownLanguage, cite: citeShown, rubies: furigana.rubies, frame, closeButton: overPicture ? ".screen-lookup-close" : popsUp ? ".word-popup-close" : ".sheet-close",
+    lines: shown.lines, language: shown.language, cite: citeShown, rubies: furigana.rubies, frame, closeButton: overPicture ? ".screen-lookup-close" : popsUp ? ".word-popup-close" : ".sheet-close",
     // Only Japanese runs words together with no space between, so only there can one run across lines.
     across: !picture && automatic && language === "ja",
     sentenceIn: picture ? sentenceInPicture : undefined,
@@ -333,7 +333,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
     },
     onClose: () => { if (interrupted.current) controls.play(); },
   });
-  const spokenMarker = useMarker({ lines, language, words: spokenWords.words, at: wordsOf }, saved), pictureMarker = useMarker({ lines: pictureLines, language: "ja", words: pictureWords.words, at: SENT_ALONG }, saved), marker = picture ? pictureMarker : spokenMarker;
+  const spokenMarker = useMarker(spoken, saved), writtenMarker = useMarker(written, saved), marker = picture ? writtenMarker : spokenMarker;
 
   /** Without starting the video, as closing a word does. */
   const clear = useCallback(() => {
@@ -395,12 +395,12 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
   useWordKeys(list, Boolean(lines), hold);
   useWordKeys(pictureList, Boolean(pictureLines));
 
-  useLayoutEffect(restore, [restore, text.size, spokenKana.rubies]);
-  useLayoutEffect(restorePicture, [restorePicture, text.size, pictureKana.rubies]);
+  useLayoutEffect(restore, [restore, text.size, spoken.kana.rubies]);
+  useLayoutEffect(restorePicture, [restorePicture, text.size, written.kana.rubies]);
 
   // A file chosen a moment ago can arrive while a word is open, which would then be saved with a line it is not from.
   // Not on another page, because closing starts the video again.
-  useEffect(() => { if (showing && picked && shown?.[picked.line]?.text !== picked.text) close(); }, [showing, picked, shown, close]);
+  useEffect(() => { if (showing && picked && shown.lines?.[picked.line]?.text !== picked.text) close(); }, [showing, picked, shown.lines, close]);
   const subtitles = useSubtitlePrefs();
   const bigVideo = useBigVideo();
   // Nothing says when a line without a time is on.
@@ -425,10 +425,10 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
     watcher.observe(el);
     return () => { watcher.disconnect(); screen?.style.removeProperty("--subtitles-height"); };
   }, [screenFrame]);
-  const spoken = useLineNow(lines, controls, position, subtitlesUp, playing);
+  const lineNow = useLineNow(lines, controls, position, subtitlesUp, playing);
   const lookingUp = Boolean(overPicture && picked);
   if (inPicture) inPicture.current = picture && (lookingUp ? "word" : "picture");
-  const shownLine = picked && (full || view === "line") ? picked.line : after.line >= 0 ? after.line : spoken;
+  const shownLine = picked && (full || view === "line") ? picked.line : after.line >= 0 ? after.line : lineNow;
   // Missing for a moment when a shorter file has just replaced a longer one.
   const subtitleLine = subtitlesUp ? lines?.[shownLine] : undefined;
   const turned = useCallback(() => Boolean(screenFrame.current && onItsSide(screenFrame.current)), []);
@@ -437,7 +437,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
   // layout rather than on screen, which is turned on its side in a phone held upright.
   const subtitle = useRef<HTMLParagraphElement>(null);
   const [spot, setSpot] = useState<{ x: number; above: number; under: number; below: boolean; beside?: "left" | "right" | null } | null>(null);
-  const openRange = useMemo(() => (picture && picked ? markedRange(shown?.[picked.line]?.text, picked, matched, "ja", segmenter) : null), [picture, picked, shown, matched, segmenter]);
+  const openRange = useMemo(() => (picture && picked ? markedRange(shown.lines?.[picked.line]?.text, picked, matched, shown.language, segmenter) : null), [picture, picked, shown.lines, shown.language, matched, segmenter]);
   const place = useCallback(() => {
     const box = screenFrame.current, line = subtitle.current;
     if (box && picture?.text && picked && openRange) return setSpot(besideRow(box, picture, { line: picked.line, range: openRange }));
@@ -533,7 +533,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
   const forText = {
     first: screenshots,
     text: { larger: text.largest ? undefined : () => resize(1), smaller: text.smallest ? undefined : () => resize(-1) }, marks,
-    furigana: shownLanguage === "ja" ? { ...furigana, choose: (to: Furigana) => { holdBoth(); furigana.choose(to); } } : null,
+    furigana: shown.language === "ja" ? { ...furigana, choose: (to: Furigana) => { holdBoth(); furigana.choose(to); } } : null,
     popup: hasRoom && canLookUp && !song ? popup : undefined, onKeys: song || !hasKeys ? undefined : () => setListed(true),
   };
   const menus = (
@@ -546,7 +546,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
       {!covered && menu === "words" && vocabulary.words && (
         <BottomSheet label="Words" about="words" grows={{ top: belowVideo, anywhere: true, kept: wordsTall }} onSlide={followSheet} onClose={() => { wordsTall.current = false; setMenu(null); }}>
           <VideoWords
-            vocabulary={vocabulary} language={shownLanguage} isSaved={isSaved} error={saveError} place={wordsPlace}
+            vocabulary={vocabulary} language={shown.language} isSaved={isSaved} error={saveError} place={wordsPlace}
             onOpen={(w) => pick(w.spots[0]!, w.spots[1]!)} onSave={(w) => void saveFromList(w)}
           />
         </BottomSheet>
@@ -589,7 +589,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
             {listening || overlay}
             {picture && (
               <PictureOver
-                picture={picture} rubies={furigana.rubies} language="ja" segmenter={segmenter} marker={marker} open={picked && openRange && { line: picked.line, range: openRange }} listed={!full && view !== "line"} filled={Boolean(overlay || full)}
+                picture={picture} rubies={furigana.rubies} language={shown.language} segmenter={segmenter} marker={marker} open={picked && openRange && { line: picked.line, range: openRange }} listed={!full && view !== "line"} filled={Boolean(overlay || full)}
                 onPick={pick} onMiss={() => { if (picked) close(); }} onLeave={() => leavePicture(true)} onAgain={readAgain}
               />
             )}
@@ -632,7 +632,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
           {lines === undefined ? <Filling label={song ? "Getting the lyrics" : "Getting the transcript"} /> : lines === null ? <div style={{ padding: "4px 8px 8px" }}><Quiet>{missing(() => setMenu("options"))}</Quiet></div> : (
             <ul ref={list} className="transcript" tabIndex={0} aria-label={song ? "Lyrics" : "Transcript"} aria-description={canLookUp ? KEYS : undefined} data-untimed={!timed || undefined} style={{ position: "relative", "--size": `${text.size}px`, "--time": (lines.at(-1)?.start ?? 0) < 3600 ? "40px" : "52px" } as React.CSSProperties} onTouchMove={hold} onWheel={hold}>
               <Lines
-                id={id} lines={lines} rubies={spokenKana.rubies} current={current} repeated={after.mode === "repeat" ? after.line : -1} covers={veiled.covers} picked={spokenPick} matched={spokenPick && matched} looking={spokenPick !== null && looking}
+                id={id} lines={lines} rubies={spoken.kana.rubies} current={current} repeated={after.mode === "repeat" ? after.line : -1} covers={veiled.covers} picked={spokenPick} matched={spokenPick && matched} looking={spokenPick !== null && looking}
                 time={timed ? (jumps ? "tap" : "read") : null} segmenter={segmenter} marker={spokenMarker} lookup={hasDictionary(language)} language={language} onSeek={seek} onGoOn={goOn} onLift={veiled.lift} onPick={pick}
               />
             </ul>
@@ -641,8 +641,8 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
             {pictureLines?.length ? (
               <ul ref={pictureList} className="transcript" tabIndex={0} aria-label="In the picture" aria-description={KEYS} data-untimed style={{ position: "relative", "--size": `${text.size}px` } as React.CSSProperties}>
                 <Lines
-                  id={`${id}-picture`} lines={pictureLines} rubies={pictureKana.rubies} current={-1} repeated={-1} covers={nowhere} picked={picked} matched={matched} looking={looking}
-                  time={null} segmenter={segmenter} marker={pictureMarker} lookup={canLookUp} language="ja" onSeek={seek} onGoOn={goOn} onLift={veiled.lift} onPick={pick}
+                  id={`${id}-picture`} lines={pictureLines} rubies={written.kana.rubies} current={-1} repeated={-1} covers={nowhere} picked={picked} matched={matched} looking={looking}
+                  time={null} segmenter={segmenter} marker={writtenMarker} lookup={canLookUp} language={written.language} onSeek={seek} onGoOn={goOn} onLift={veiled.lift} onPick={pick}
                 />
               </ul>
             ) : <NoLinesYet picture={picture} onAgain={readAgain} />}

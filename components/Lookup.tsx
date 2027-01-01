@@ -130,11 +130,11 @@ export function Words({ parts, rubies, ends = IN_ONE_ROW, picked, matched, veile
 /** What a saved word remembers about where it came from. */
 export type Source = { title: string; url: string | null; image_url: string | null };
 
-/** A text whose saved words are marked: its lines, the words the server found in them, and how it finds those. */
-export type MarkedText = { lines: { text: string }[] | null | undefined; language: string; words?: Placed[] | null; at?: TextAt };
+/** As from useText.ts: its lines, the words the server found in them, and how it finds those. */
+type Text = { lines: { text: string }[] | null | undefined; language: string; at: TextAt | undefined; vocabulary: { words: Placed[] | null } };
 
 /** Where saved words are that the list of a text's words leaves out, such as 何か. Asked for again when another word is saved. */
-function useSavedBesides({ lines, words: listed = null, at }: MarkedText, known: KnownWord[]): Placed[] {
+function useSavedBesides({ lines, at, vocabulary: { words: listed } }: Text, known: KnownWord[]): Placed[] {
   const [places, setPlaces] = useState<Placed[]>([]);
   const ready = listed !== null, saved = useMemo(() => known.flatMap((k) => k.entries).sort((a, b) => a - b).join(), [known]);
   // Lines the server has can move in time, and are the same text.
@@ -151,8 +151,8 @@ function useSavedBesides({ lines, words: listed = null, at }: MarkedText, known:
 }
 
 /** Finds the saved words in a text to highlight. In Japanese, that is once the server has listed its words. */
-export function useMarker(text: MarkedText, { language, known, marked, marking }: Pick<ReturnType<typeof useLookup>["saved"], "language" | "known" | "marked" | "marking">): Marker | null {
-  const { lines, words: listed } = text, same = text.language === language;
+export function useMarker(text: Text, { language, known, marked, marking }: Pick<ReturnType<typeof useLookup>["saved"], "language" | "known" | "marked" | "marking">): Marker | null {
+  const { lines, vocabulary: { words: listed } } = text, same = text.language === language;
   const besides = useSavedBesides(text, known);
   return useMemo(() => {
     if (!same || marking === "off" || !marked.length) return null;
