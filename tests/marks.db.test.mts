@@ -462,19 +462,38 @@ describe("marking a video in the library", { skip: !available && "no Postgres on
 
   it("counts as watched on Plex however often its stream was opened again", async () => {
     const server = servers.plex, [user] = await query<Parameters<typeof recordWatching>[0]>("SELECT * FROM users WHERE id = $1", [me]);
-    const play = async (...words: [stream: string, share: number, state?: string][]) => {
-      for (const [stream, share, state = "playing"] of words) await recordWatching(user!, { connection: at.plex, item: server.id(SHOW[1]!), session: "abcdef012345", stream: `fedcba54321${stream}`, started: Date.now(), seconds: 0, position: LENGTH * share, length: LENGTH, state });
+    type Word = [stream: string, share: number, state?: string];
+    const say = ([stream, share, state = "playing"]: Word) => recordWatching(user!, { connection: at.plex, item: server.id(SHOW[1]!), session: "abcdef012345", stream: `fedcba54321${stream}`, started: Date.now(), seconds: 0, position: LENGTH * share, length: LENGTH, state });
+    const result = () => {
       const now = [server.watched(), Math.round(server.seen.get("e1")!.position / LENGTH * 100), server.counted];
       server.forget();
       return now;
     };
+    const play = async (...words: Word[]) => { for (const word of words) await say(word); return result(); };
     assert.deepEqual(await play(["a", 0.5], ["a", 0.89]), ["", 89, 0]);
     assert.deepEqual(await play(["a", 0.89], ["a", 0.91], ["a", 0.99, "paused"], ["a", 1, "stopped"]), ["e1", 0, 1], "by itself, and once");
     assert.deepEqual(await play(["a", 0.89], ["b", 0.91], ["b", 0.95], ["c", 1, "stopped"]), ["e1", 0, 1], "the stream broke off near the end");
     assert.deepEqual(await play(["a", 0.89, "stopped"], ["b", 0.92, "stopped"]), ["e1", 0, 1], "gone on with on the next day");
-    assert.deepEqual(await play(["a", 0.95]), ["e1", 0, 1], "only its end");
-    server.owner = "somebody";
-    assert.deepEqual(await play(["a", 0.89], ["b", 0.95]), ["", 0, 0], "not for the owner when somebody else watched");
+    assert.deepEqual(await play(["a", 0.3], ["b", 0.95]), ["", 30, 0], "only a line near the end was opened");
+    await play(["a", 0.89]);
+    server.set("e1", { watched: true });
+    assert.deepEqual(await play(["a", 0.89], ["b", 0.91], ["b", 0.95]), ["e1", 0, 1], "a second time");
+    await say(["a", 0.89]); await say(["a", 0.91]);
+    server.set("e1", { watched: false });
+    assert.deepEqual(await play(["a", 0.93], ["a", 0.95]), ["", 0, 1], "marked as not watched while it still plays");
+    await say(["a", 0.89]);
+    server.slow = 15;
+    await Promise.all([say(["b", 0.91]), say(["b", 0.92, "stopped"])]);
+    assert.deepEqual(result(), ["e1", 0, 1], "two reports at once");
+    await say(["a", 0.89]);
+    server.refuses = "timeline"; server.streams.set("fedcba54321b", 0);
+    await say(["b", 0.91]);
+    assert.deepEqual(result(), ["", 89, 0], "a place that Plex refused says nothing");
+    for (const owner of ["somebody", null]) {
+      server.set("e1", { position: LENGTH * 0.89 });
+      server.owner = owner;
+      assert.deepEqual(await play(["b", 0.95]), ["", 89, 0], "only for the person who watched");
+    }
   });
 
   it("answers over the API, and only to who is signed in", async () => {

@@ -7,6 +7,7 @@ import { matroskaSubtitles, type RemoteFile } from "../matroska";
 import { Missing, openStream, requestBytes, requestJson } from "../net";
 import { convertedRate, limitsFor, pictureOf } from "../quality";
 import { decodeSubtitles, readSubtitles } from "../subtitles";
+import { WATCHED_FROM } from "../upNext";
 import { asShows, episodeTitle, join, str, wholeFirst, type Connection, type Library, type LibraryItem, type Playback, type Source } from "./types";
 
 /**
@@ -206,17 +207,26 @@ const tellPlace = (c: Connection, id: string, { session, state, position, second
 
 /** From here on Plex takes a video for watched, unless its owner chose another share there. */
 const PLAYED_FROM = 0.9;
+/** Videos whose end is looked after right now. Two reports can come at once as somebody leaves, and each mark is a viewing of its own. */
+const ending = new Set<string>();
 /**
- * Whether Plex took no notice of the place it was just told. It counts a video
- * when one stream passes the point above. One that was only opened after it,
- * such as after a lost connection, with another quality, or on the next day,
- * passes nothing, and Plex then ignores all it says and keeps the place from
- * before. The last minutes seem to be left over for good.
+ * Marks a video that was watched to its end without Plex taking notice. Plex
+ * counts one when a stream passes the point above. A stream that was only
+ * opened after it, such as after a lost connection, with another quality, or on
+ * the next day, passes nothing. Plex then ignores all it says and keeps the
+ * place from before, so the last minutes seem to be left over for good. A place
+ * from long before the end stays, since somebody may have opened a single line.
  */
-async function wentUnheard(c: Connection, id: string, position: number): Promise<boolean> {
-  const item = (await get(c, `/library/metadata/${numeric(id)}`)).MediaContainer.Metadata?.[0];
-  if (!item) return false;
-  return item.viewOffset === undefined ? !item.viewCount : Math.abs(item.viewOffset / 1000 - position) > 1;
+async function countEnd(c: Connection, id: string, { position, seconds }: Playback): Promise<void> {
+  const name = `${c.id}:${id}`;
+  if (position < seconds * PLAYED_FROM || ending.has(name)) return;
+  ending.add(name);
+  try {
+    const left = ((await oneItem(c, id))?.viewOffset ?? 0) / 1000;
+    if (left >= seconds * WATCHED_FROM && left < position - 1) await library.mark(c, id, true);
+  } finally {
+    ending.delete(name);
+  }
 }
 
 const library: Library = {
@@ -296,10 +306,10 @@ const library: Library = {
   },
   async report(c, id, playback) {
     const { session, state, position, seconds } = playback;
-    const tells = position > 0 && seconds > 0 && (await isOwners(c)) !== false;
-    if (tells) await tellPlace(c, id, playback);
+    const owners = position > 0 && seconds > 0 ? await isOwners(c) : false;
+    const told = owners !== false && (await tellPlace(c, id, playback)).status === 200;
     await requestBytes(address(c, `/video/:/transcode/universal/${state === "stopped" ? "stop" : "ping"}?session=${encodeURIComponent(session)}`), { allowPrivate: c.allow_private, headers: { ...headers(c), "X-Plex-Session-Identifier": session } });
-    if (tells && position >= seconds * PLAYED_FROM && (await wentUnheard(c, id, position))) await library.mark(c, id, true);
+    if (told && owners) await countEnd(c, id, playback);
   },
   changes: async (c) => ((await isOwners(c)) ? { person: "owner", connection: c } : null),
   mark: (c, id, watched) => change(c, "PUT", `/:/${watched ? "scrobble" : "unscrobble"}?${new URLSearchParams({ identifier: "com.plexapp.plugins.library", key: numeric(id) })}`),

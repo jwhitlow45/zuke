@@ -161,7 +161,7 @@ export type Library = {
   /** The paths a playlist may lead to. Nothing else is ever passed through. */
   streamable: RegExp;
   headers(connection: Connection): Record<string, string>;
-  /** Tells the server how far along it is, so other apps resume from there. */
+  /** Tells the server how far along it is, so other apps resume from there, and that it was watched once it is over. */
   report(connection: Connection, id: string, playback: Playback): Promise<void>;
   /** Whom a change there would be about, by what the server itself tells people apart. Null when that is not the person this connection follows. Asked once before any number of changes, which then go by the `connection` it gives: that stays with this person, whoever has their name by then. */
   changes(connection: Connection): Promise<{ person: string; connection: Connection } | null>;
