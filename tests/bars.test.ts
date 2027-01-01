@@ -37,4 +37,6 @@ test("the kinds of a day add up to it, however its seconds round", () => {
   assert.deepEqual(kindTimes({ watching: 90, listening: 90, reading: 90, study: 90, speaking: 90 }), { watching: "2m", listening: "1m", reading: "2m", study: "1m", speaking: "2m" });
   assert.equal(duration(5 * 90), "8m");
   assert.deepEqual(kindTimes({ watching: 3600, listening: 0, reading: 20, study: 0, speaking: 0 }), { watching: "1h", listening: "0m", reading: "<1m", study: "0m", speaking: "0m" });
+  // What was left out of a day names only the kinds it has.
+  assert.deepEqual(kindTimes({ listening: 90, study: 90 }), { watching: "0m", listening: "2m", reading: "0m", study: "1m", speaking: "0m" });
 });

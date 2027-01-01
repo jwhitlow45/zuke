@@ -86,7 +86,7 @@ function Row({ entry, languages, places, timezone }: { entry: HistoryEntry; lang
     <OpenRow
       open={mode !== "closed"} onToggle={() => setMode(mode === "closed" ? "open" : "closed")} columns="22px minmax(0,1fr) auto"
       head={<>
-        <KindIcon kind={entry.category} faint={!entry.counts} />
+        <KindIcon kind={entry.category} leftOut={!entry.counts} />
         <span style={{ minWidth: 0 }}>
           <span className="sr-only">{CATEGORY_LABELS[entry.category]}: </span>
           <span className={mode === "closed" ? "one-line" : undefined} style={{ display: "block", overflowWrap: "anywhere" }}><strong style={{ fontWeight: 600 }}>{named ? entry.series : entry.title}</strong>{named && ` ${entry.title}`}</span>

@@ -23,12 +23,13 @@ export function minutesText(minutes: number, some = minutes > 0): string {
 }
 
 /** A day, week, or month split into its kinds, rounded so that they add up to its total. Every page splits it this way, or the same kind would read a minute more on one than on another. */
-export function kindTimes(of: Record<Category, number>): Record<Category, string> {
+export function kindTimes(of: Partial<Record<Category, number>>): Record<Category, string> {
   const times = {} as Record<Category, string>;
   let before = 0;
   for (const c of CATEGORIES) {
-    times[c] = minutesText(minutesBetween(before, of[c]), of[c] > 0);
-    before += of[c];
+    const seconds = of[c] ?? 0;
+    times[c] = minutesText(minutesBetween(before, seconds), seconds > 0);
+    before += seconds;
   }
   return times;
 }

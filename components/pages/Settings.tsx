@@ -144,7 +144,7 @@ export function Counting({ choices, show, english }: { choices: Choice[]; show: 
         <SwitchRow label={"Videos with English\u00a0subtitles"} on={englishCounts} onChange={(on) => { setEnglishCounts(on); save({ count_english_subtitles: on }); }} />
         {/* Says nothing while everything counts. */}
         <Unfold open={!englishCounts || list.some((c) => !c.counts)}>
-          <SwitchRow label={"Show uncounted time on\u00a0Today"} note={"In muted colors, never in\u00a0totals"} on={shown} onChange={(on) => { setShown(on); save({ show_uncounted: on }); }} style={{ borderTop: `1px solid ${C.line}` }} />
+          <SwitchRow label={"Show uncounted time on\u00a0Today"} note={"Crossed out, never in\u00a0totals"} on={shown} onChange={(on) => { setShown(on); save({ show_uncounted: on }); }} style={{ borderTop: `1px solid ${C.line}` }} />
         </Unfold>
       </Card>
     </div>

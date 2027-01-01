@@ -21,23 +21,25 @@ type Day = { day: string } & Totals & Uncounted;
 
 const dayNumber = (day: string) => Date.parse(day) / 86_400_000;
 
-/** What was left out of the time, as large as the icons of the kinds. Banded in the paler color of each kind the bars have, in the order they are stacked, so none of them is missing from the key. */
-const LeftOut = ({ kinds }: { kinds: Category[] }) => (
-  <span aria-hidden style={{ display: "flex", flexDirection: "column-reverse", gap: 1, width: 18, height: 18, borderRadius: 5, overflow: "hidden", flex: "none" }}>
-    {kinds.map((c) => <span key={c} style={{ flex: 1, background: muted(CATEGORY_COLOR[c]) }} />)}
-  </span>
+const nameOf = (kind: Category, leftOut?: boolean) => `${CATEGORY_LABELS[kind]}${leftOut ? ", not counted" : ""}`;
+
+/** Where the name of a kind is not in view. */
+const Kind = ({ leftOut, ...kind }: { kind: Category; size: number; leftOut?: boolean }) => (
+  <span title={nameOf(kind.kind, leftOut)} style={{ display: "inline-flex" }}><KindIcon {...kind} leftOut={leftOut} /><span className="sr-only">{nameOf(kind.kind, leftOut)}</span></span>
 );
 
+/** Each kind once, also where only some of its time counts. */
 function Legend({ shown, left, goal }: { shown: Category[]; left: Category[]; goal: number }) {
   return (
     <ul style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", fontSize: 13, color: C.muted }}>
-      {shown.map((c) => (
+      {CATEGORIES.filter((c) => shown.includes(c) || left.includes(c)).map((c) => (
         <li key={c} style={{ display: "flex", alignItems: "center", gap: 7 }}>
-          <KindIcon kind={c} size={18} />
+          {shown.includes(c) && <KindIcon kind={c} size={18} />}
+          {left.includes(c) && <span title="Not counted"><KindIcon kind={c} size={18} leftOut /></span>}
           {CATEGORY_LABELS[c]}
+          {left.includes(c) && <span className="sr-only">{shown.includes(c) ? ", partly not counted" : ", not counted"}</span>}
         </li>
       ))}
-      {left.length > 0 && <li style={{ display: "flex", alignItems: "center", gap: 7, whiteSpace: "nowrap" }}><LeftOut kinds={left} />Not counted</li>}
       {goal > 0 && (
         <li style={{ display: "flex", alignItems: "center", gap: 7 }}>
           <span aria-hidden style={{ width: 16, borderTop: `2px dashed ${C.muted}` }} />
@@ -104,12 +106,14 @@ export function TimeChart({ title, days, goals, hrefFor, onPick }: { title: stri
   const press = useRef<{ x: number; was: number | null; moved: boolean } | null>(null);
   const [table, setTable] = useState(false);
   // The same for as long as the graph shows the same days, however often a finger on it moves.
-  const data = useMemo(() => buckets(days).map((b) => ({ ...b, times: kindTimes(b) })), [days]);
+  const data = useMemo(() => buckets(days).map((b) => ({ ...b, times: kindTimes(b), leftTimes: kindTimes(b.uncounted ?? {}) })), [days]);
   const daily = days.length <= 31, steady = goals.every((g) => g === goals[0]);
   const goal = daily ? Math.max(...goals) : 0;
   const { top, ticks } = scale(Math.max(60, goal, ...data.map((d) => dayTotal(d) + dayTotal(d.uncounted))));
   const shown = CATEGORIES.filter((c) => data.some((d) => d[c] > 0));
   const left = CATEGORIES.filter((c) => data.some((d) => d.uncounted?.[c]));
+  // Each has a time of its own above the graph once a bar with all of them is picked.
+  const icons = shown.length + left.length;
   // Four or five labels are the most that fit side by side on a phone.
   const labelEvery = data.length <= 7 ? 1 : Math.ceil(data.length / 4.5);
   const spots = data.map((d, i) => ({
@@ -120,8 +124,7 @@ export function TimeChart({ title, days, goals, hrefFor, onPick }: { title: stri
   const place = spots.findIndex((s) => s.id === pickedId);
   const active = place < 0 ? null : place;
   const picked = active === null ? null : data[active];
-  const parts = picked ? shown.filter((c) => picked[c] > 0) : [];
-  const skipped = dayTotal(picked?.uncounted);
+  const parts = picked ? shown.filter((c) => picked[c] > 0) : [], leftParts = left.filter((c) => picked?.uncounted?.[c]);
   const HEIGHT = 190;
   const LABELS = 24;
   // A drag calls this on every move, and the cards that follow only need to hear when the bar changes.
@@ -174,7 +177,7 @@ export function TimeChart({ title, days, goals, hrefFor, onPick }: { title: stri
   };
 
   return (
-    <figure ref={figure} className="time-chart" data-crowded={shown.length + Number(left.length > 0) + Number(goal > 0) > 6 || undefined} data-picked={picked ? true : undefined} data-pinned={(pinned && !table) || undefined}>
+    <figure ref={figure} className="time-chart" data-crowded={icons > 7 ? "more" : icons > 6 ? "" : undefined} data-picked={picked ? true : undefined} data-pinned={(pinned && !table) || undefined}>
       {/* Clear of the key below, which would otherwise crowd the toggle. */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 10 }}>
         <h2 style={{ fontSize: 17, whiteSpace: "nowrap" }}>{title}</h2>
@@ -194,10 +197,8 @@ export function TimeChart({ title, days, goals, hrefFor, onPick }: { title: stri
           <table style={{ fontVariantNumeric: "tabular-nums", fontSize: 14 }}>
             <thead>
               <tr>
-                {["", "Total", ...shown, ...(left.length ? ["Not counted"] : [])].map((h, i) => (
-                  <th key={i} scope="col" style={{ textAlign: i ? "right" : "left", paddingBlock: 4, fontWeight: 600, fontSize: 13, color: C.muted, whiteSpace: "nowrap" }}>
-                    {CATEGORIES.includes(h as Category) ? <span style={{ display: "inline-flex", verticalAlign: "middle" }} title={CATEGORY_LABELS[h as Category]}><KindIcon kind={h as Category} size={20} /><span className="sr-only">{CATEGORY_LABELS[h as Category]}</span></span> : h}
-                  </th>
+                {["", "Total", ...shown.map((c) => <Kind key={c} kind={c} size={20} />), ...left.map((c) => <Kind key={c} kind={c} size={20} leftOut />)].map((h, i) => (
+                  <th key={i} scope="col" style={{ textAlign: i ? "right" : "left", paddingBlock: 4, fontWeight: 600, fontSize: 13, color: C.muted, whiteSpace: "nowrap" }}>{h}</th>
                 ))}
               </tr>
             </thead>
@@ -207,7 +208,7 @@ export function TimeChart({ title, days, goals, hrefFor, onPick }: { title: stri
                   <th scope="row" style={{ textAlign: "left", fontWeight: 400 }}><button type="button" tabIndex={i === (active ?? data.length - 1) ? 0 : -1} aria-pressed={active === i} onFocus={() => setActive(i)}>{d.label}</button></th>
                   <td style={{ fontWeight: 600 }}>{dayTotal(d) ? duration(dayTotal(d)) : "0"}</td>
                   {shown.map((c) => <td key={c} style={{ color: d[c] ? undefined : C.muted }}>{d[c] ? d.times[c] : "0"}</td>)}
-                  {left.length > 0 && <td style={{ color: C.muted }}>{dayTotal(d.uncounted) ? duration(dayTotal(d.uncounted)) : "0"}</td>}
+                  {left.map((c) => <td key={`left ${c}`} style={{ color: C.muted }}>{d.uncounted?.[c] ? d.leftTimes[c] : "0"}</td>)}
                 </tr>
               )).reverse()}
             </tbody>
@@ -216,17 +217,16 @@ export function TimeChart({ title, days, goals, hrefFor, onPick }: { title: stri
       ) : (
         <>
         <div style={{ height: "var(--readout)", marginBottom: 12 }}>
-          {picked && (parts.length > 0 || skipped > 0) ? (
+          {picked && parts.length + leftParts.length > 0 ? (
             <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", color: C.muted, fontSize: 13 }}>
               {parts.map((c) => (
                 <span key={c} style={{ display: "inline-flex", alignItems: "center", gap: 7, whiteSpace: "nowrap" }}>
-                  <KindIcon kind={c} size={18} />
                   {/* The legend this stands in for has the same icons with their names. */}
-                  <span className="sr-only">{CATEGORY_LABELS[c]}</span>
+                  <Kind kind={c} size={18} />
                   <span style={{ color: C.text }}>{picked.times[c]}</span>
                 </span>
               ))}
-              {skipped > 0 && <span style={{ display: "inline-flex", alignItems: "center", gap: 7, whiteSpace: "nowrap" }}><LeftOut kinds={left.filter((c) => picked.uncounted?.[c])} />Not counted {duration(skipped)}</span>}
+              {leftParts.map((c) => <span key={`left ${c}`} style={{ display: "inline-flex", alignItems: "center", gap: 7, whiteSpace: "nowrap" }}><Kind kind={c} size={18} leftOut />{picked.leftTimes[c]}</span>)}
             </div>
           ) : (
             <Legend shown={shown.length || left.length ? shown : ["watching"]} left={left} goal={daily ? goals.at(-1)! : 0} />

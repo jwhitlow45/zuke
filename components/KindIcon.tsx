@@ -10,20 +10,26 @@ const GLYPH: Record<Category, string> = {
   speaking: "M5 3.5h14A2.5 2.5 0 0 1 21.5 6v8a2.5 2.5 0 0 1-2.5 2.5h-6.5L7 21v-4.5H5A2.5 2.5 0 0 1 2.5 14V6A2.5 2.5 0 0 1 5 3.5z",
 };
 
+/** From corner to corner. */
+const ACROSS = "M1 1L23 23";
+
 /**
  * What kind of immersion something is. Its tile is the color the kind has in the
  * graph and in what fills up, so it says the same as the colored dots of before
  * without needing a key. The name goes beside it for screen readers, or in view
- * where the kinds are chosen or explained.
+ * where the kinds are chosen or explained. `leftOut` is for time that does not
+ * count, and looks it: in the color it has in the graph, and crossed out.
  */
-export function KindIcon({ kind, size = 22, faint }: { kind: Category; size?: number; faint?: boolean }) {
+export function KindIcon({ kind, size = 22, leftOut }: { kind: Category; size?: number; leftOut?: boolean }) {
   const color = CATEGORY_COLOR[kind];
   return (
-    <svg className="kind-icon" data-kind={kind} width={size} height={size} viewBox="0 0 24 24" aria-hidden style={{ "--tile": faint ? muted(color) : color, "--glyph": faint ? color : ON_CATEGORY[kind] } as React.CSSProperties}>
+    <svg className="kind-icon" data-kind={kind} width={size} height={size} viewBox="0 0 24 24" aria-hidden style={{ "--tile": leftOut ? muted(color) : color, "--glyph": leftOut ? color : ON_CATEGORY[kind] } as React.CSSProperties}>
       <rect width="24" height="24" rx="7" fill="var(--tile)" />
       <g transform="translate(4.8 4.8) scale(.6)" fill="none" stroke="var(--glyph)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
         <path d={GLYPH[kind]} />
         {kind === "watching" && <path d="M9.8 8.5v7l5.8-3.5z" fill="var(--glyph)" strokeWidth="1.5" />}
+        {/* Apart from the drawing on one side only. With a gap on both, too little of it is left to tell the kinds from each other. */}
+        {leftOut && <><path d={ACROSS} stroke="var(--tile)" transform="translate(1.7 -1.7)" /><path d={ACROSS} /></>}
       </g>
     </svg>
   );
