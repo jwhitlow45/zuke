@@ -90,7 +90,7 @@ export function besideRow(box: HTMLElement, { canvas, text }: Picture, { line, r
   const beside = rows[first.row]!.upright && Math.max(before, after) >= ROOM_BESIDE ? (after >= before ? "right" as const : "left" as const) : null;
   return {
     x: beside === "right" ? word.right : beside === "left" ? word.left : (word.left + word.right) / 2,
-    above: box.clientHeight - word.top, under: beside ? word.top : word.bottom, below: under >= above, beside,
+    above: box.clientHeight - word.top, under: beside ? word.top : word.bottom, below: !beside && under >= above, beside,
   };
 }
 /** A card narrower than this less its gaps is hard to read. */

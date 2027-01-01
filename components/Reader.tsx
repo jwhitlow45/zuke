@@ -213,8 +213,8 @@ const sentenceInPicture = (text: string, from: number, to: number) => sentenceAr
 /** Nothing in a picture is blurred. */
 const nowhere = () => false;
 
-/** The first of these rows that can be seen. */
-const firstSeen = (box: HTMLElement) => ([...box.children] as HTMLElement[]).find((r) => r.offsetTop + r.offsetHeight > box.scrollTop && r.offsetTop < box.scrollTop + box.clientHeight);
+const isSeen = (row: HTMLElement, box: HTMLElement) => row.offsetTop + row.offsetHeight > box.scrollTop && row.offsetTop < box.scrollTop + box.clientHeight;
+const firstSeen = (box: HTMLElement) => ([...box.children] as HTMLElement[]).find((row) => isSeen(row, box));
 
 export function Reader({ video, words: wordsOf, overlay, listening, drawOver: coverable = true, about, steps, listen = null, pictures, inPicture, options, onOptionsClose, lines, missing, note, automatic = false, language, position, playing, controls, jumps = true, cite, heard, corner, keep, onReading }: {
   /** Left out for a song, which plays in an app of its own. */
@@ -295,7 +295,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
 
   const { hold: holdPlace, restore } = useHeldPlace(list, () => {
     const box = list.current!, row = box.children[current] as HTMLElement | undefined;
-    return row && row.offsetTop + row.offsetHeight > box.scrollTop && row.offsetTop < box.scrollTop + box.clientHeight ? row : firstSeen(box);
+    return row && isSeen(row, box) ? row : firstSeen(box);
   });
   const { hold: holdPicture, restore: restorePicture } = useHeldPlace(pictureList, () => firstSeen(pictureList.current!));
   const holdBoth = () => { holdPlace.current(); holdPicture.current(); };
@@ -310,8 +310,10 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
   /** Without a line that has a time, the transcript is there to say so. */
   const view = !seen || !hasRoom ? null : views.chosen === "line" && lines !== undefined && !timed ? views.lines : views.chosen;
   const pauses = useWordPauses(), popup = usePopup(), [low, setLow] = useState(false), popsUp = popup.on && hasRoom && !song && view !== "line" && !low;
+  /** Whether words may go over what is on screen. Another site's player is out of sight behind an open picture. */
+  const coverableNow = drawOver || picture !== null;
   /** Whether a word opens over the picture, at its line. */
-  const overPicture = Boolean(full || (view === "line" && (drawOver || picture)));
+  const overPicture = Boolean(full || (view === "line" && coverableNow));
   /** Whether looking something up is what stopped the video, so closing starts it again. */
   const interrupted = useRef(false);
   const pictureSource = picture?.source;
@@ -449,12 +451,12 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
   }, [picture, picked, openRange]);
   useLayoutEffect(() => {
     const box = screenFrame.current;
-    if (!lookingUp || !(drawOver || picture) || !box) return;
+    if (!lookingUp || !coverableNow || !box) return;
     place();
     const resized = new ResizeObserver(place);
     resized.observe(box);
     return () => resized.disconnect();
-  }, [lookingUp, drawOver, picture, picked, subtitles.size, place]);
+  }, [lookingUp, coverableNow, picked, subtitles.size, place]);
 
   const toLine = (by: number) => { const line = Math.max(0, current + by), to = lines?.[line]; if (to && current + by >= -1) seek(to.start, line); };
   /** Whether something is open that is not at its line. */
@@ -607,7 +609,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
             )}
             {full && !overlay && <SideTools frame={screenFrame} playing={playing} busy={explaining} pressed={pressedInside} onLeave={() => exitFull()} />}
             {lookingUp && (
-              <div className="screen-lookup" role="dialog" aria-label="Dictionary" data-below={((drawOver || picture) && spot?.below && !spot.beside) || undefined} data-beside={spot?.beside ?? undefined}>
+              <div className="screen-lookup" role="dialog" aria-label="Dictionary" data-below={(coverableNow && spot?.below) || undefined} data-beside={spot?.beside ?? undefined}>
                 <Tool name="Close" icon={ICON.cross} className="screen-lookup-close" onClick={close} />
                 {word}
               </div>
