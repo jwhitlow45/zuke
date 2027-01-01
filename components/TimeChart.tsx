@@ -21,11 +21,11 @@ type Day = { day: string } & Totals & Uncounted;
 
 const dayNumber = (day: string) => Date.parse(day) / 86_400_000;
 
-const nameOf = (kind: Category, leftOut?: boolean) => `${CATEGORY_LABELS[kind]}${leftOut ? ", not counted" : ""}`;
+const nameOf = (kind: Category, leftOut?: boolean) => `${CATEGORY_LABELS[kind]}${leftOut ? " not counted" : ""}`;
 
 /** Where the name of a kind is not in view. */
-const Kind = ({ leftOut, ...kind }: { kind: Category; size: number; leftOut?: boolean }) => (
-  <span title={nameOf(kind.kind, leftOut)} style={{ display: "inline-flex" }}><KindIcon {...kind} leftOut={leftOut} /><span className="sr-only">{nameOf(kind.kind, leftOut)}</span></span>
+const Kind = ({ kind, size, leftOut }: { kind: Category; size: number; leftOut?: boolean }) => (
+  <span title={nameOf(kind, leftOut)} style={{ display: "inline-flex" }}><KindIcon kind={kind} size={size} leftOut={leftOut} /><span className="sr-only">{nameOf(kind, leftOut)}</span></span>
 );
 
 /** Each kind once, also where only some of its time counts. */
@@ -275,7 +275,7 @@ export function TimeChart({ title, days, goals, hrefFor, onPick }: { title: stri
                   data-bar={spots[i]!.id}
                   type="button"
                   tabIndex={i === (active ?? data.length - 1) ? 0 : -1}
-                  aria-label={[`${d.label}: ${duration(dayTotal(d))}`, ...(shown.length > 1 ? shown.filter((c) => d[c] > 0).map((c) => `${CATEGORY_LABELS[c]} ${d.times[c]}`) : []), ...(dayTotal(d.uncounted) ? [`${duration(dayTotal(d.uncounted))} not counted`] : [])].join(", ")}
+                  aria-label={[`${d.label}: ${duration(dayTotal(d))}`, ...(shown.length > 1 ? shown.filter((c) => d[c] > 0).map((c) => `${CATEGORY_LABELS[c]} ${d.times[c]}`) : []), ...left.filter((c) => d.uncounted?.[c]).map((c) => `${nameOf(c, true)} ${d.leftTimes[c]}`)].join(", ")}
                   onFocus={() => setActive(i)}
                   onClick={(e) => {
                     const p = press.current;

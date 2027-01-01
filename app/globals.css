@@ -677,9 +677,9 @@ div:has(> .update) ~ main { padding-bottom: 56px; }
 @media (hover: hover) { .time-chart[data-pinned] .time-bar:hover > .time-fill[data-dim] { opacity: .7; } }
 /* Icons, not words, so the toggle leaves the title and the readout their room. */
 .time-chart .segmented > button { min-height: 32px; padding: 5px 11px; }
-@container (max-width: 400px) { .time-chart[data-crowded="more"] { --readout: 66px; } }
+@container (max-width: 404px) { .time-chart[data-crowded="more"] { --readout: 66px; } }
 @container (max-width: 320px) { .time-chart[data-crowded] { --readout: 66px; } }
-@container (max-width: 300px) { .time-chart { --readout: 66px; } }
+@container (max-width: 306px) { .time-chart { --readout: 66px; } }
 .bar-label, .bar-label > span { display: flex; justify-content: center; }
 .bar-label[data-last]:not([data-few]), .bar-label[data-last]:not([data-few]) > span { justify-content: flex-end; }
 /* Every one ends under its bar, or the last two would touch. */
