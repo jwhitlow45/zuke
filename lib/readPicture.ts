@@ -85,15 +85,15 @@ export function pictureReader({ program, unpack, patience, rest }: { program: st
     }
   }
 
-  /** `gone` is when nobody waits for the answer anymore. The upload only begins once there is a place for it. */
-  return async function readPicture(userId: string, gone: AbortSignal, upload: () => Promise<Buffer>): Promise<PictureRow[]> {
+  /** `gone` is when nobody waits for the answer anymore. The upload only begins once there is a place for it, and ends along with that. */
+  return async function readPicture(userId: string, gone: AbortSignal, upload: (over: AbortSignal) => Promise<Buffer>): Promise<PictureRow[]> {
     if (!existsSync(program)) throw new InvalidInput("This copy of Zuke has no text recognition.");
     const mine = own.get(userId) ?? 0;
     if (taken >= PLACES || mine >= PLACES_EACH) throw new NoPlace();
     taken++;
     own.set(userId, mine + 1);
     const tooLong = AbortSignal.timeout(patience), over = AbortSignal.any([gone, tooLong]), ended = endOf(over);
-    const work = Promise.race([upload(), ended]).then((jpeg) => inTurn(async () => {
+    const work = Promise.race([upload(over), ended]).then((jpeg) => inTurn(async () => {
       const picture = await unpack(jpeg, over);
       over.throwIfAborted();
       return rowsOf(await read(picture, tooLong), picture);

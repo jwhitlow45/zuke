@@ -84,6 +84,14 @@ describe("reading pictures one after another", () => {
     assert.equal(await texts(read("ada", 0)), "読1");
   });
 
+  it("ends an upload that takes too long, and gives its place to the next", async () => {
+    let ended = false;
+    const read = pictureReader({ program, unpack, patience: 100, rest: 5000 }), here = new AbortController().signal;
+    await assert.rejects(read("ada", here, (over) => new Promise((_, stop) => over.addEventListener("abort", () => { ended = true; stop(new Error("stopped")); }))), /too long/);
+    assert.ok(ended);
+    assert.equal(await texts(read("ada", here, async () => Buffer.from([0]))), "読1");
+  });
+
   it("ends the unpacking of a picture that is closed, and never hands it to the thread", async () => {
     const told: unknown[] = [], closes = new AbortController();
     const slow = async (jpeg: Buffer, over: AbortSignal) => {

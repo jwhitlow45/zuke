@@ -87,10 +87,11 @@ const MAX_IMPORT = 200 * 1024 * 1024;
 const MAX_SUBTITLES = 5 * 1024 * 1024;
 const MAX_MOKURO = 30 * 1024 * 1024;
 
-async function readBytes(req: NextRequest, max: number): Promise<Buffer> {
-  const chunks: Uint8Array[] = [];
+/** `over` is when it is not wanted anymore, however slowly it comes. */
+async function readBytes(req: NextRequest, max: number, over?: AbortSignal): Promise<Buffer> {
+  const chunks: Uint8Array[] = [], body = over ? req.body?.pipeThrough(new TransformStream<Uint8Array, Uint8Array>(), { signal: over }) : req.body;
   let size = 0;
-  for await (const chunk of (req.body ?? []) as AsyncIterable<Uint8Array>) {
+  for await (const chunk of (body ?? []) as AsyncIterable<Uint8Array>) {
     size += chunk.length;
     if (size > max) throw new InvalidInput("That is too large.");
     chunks.push(chunk);
@@ -250,7 +251,7 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
   if (area === "transcript") return changeTranscript(id, req, user);
   if (area === "backups") return changeBackups(id, action, req, user);
   if (area === "books") return changeBooks(id, action, req, user);
-  if (area === "picture") return json({ rows: await readPicture(user.id, req.signal, () => readBytes(req, LARGEST_PICTURE)) });
+  if (area === "picture") return json({ rows: await readPicture(user.id, req.signal, (over) => readBytes(req, LARGEST_PICTURE, over)) });
   const body = await readBody(req);
   const token = (await sessionToken())!;
   switch (area) {
