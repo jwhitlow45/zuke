@@ -1636,7 +1636,7 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 .full-title > span { color: var(--muted); font-size: 14px; }
 .full-title[data-at] { transition: top .22s var(--settle), left .22s var(--settle); }
 /* A very long one leaves room for the menu. */
-.full-title { max-height: 38dvh; overflow: hidden; }
+.full-title { max-height: 33dvh; overflow: hidden; }
 /* The menu of a video that is held, see HoldMenu.tsx. What it is about stays lighter than the page. */
 .hold-back { background: rgb(0 0 0 / .32); animation: appear .18s ease-out; }
 .hold-lift { position: fixed; z-index: 12; pointer-events: none; border-radius: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / .32); animation: appear .18s ease-out; }

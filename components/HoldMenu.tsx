@@ -30,20 +30,23 @@ const failed = (err: unknown) => tellThat({ text: (err as Error).message, failed
 
 /** After this a tap would look as if it did nothing. A long series takes a while. */
 const SLOW = 1000;
+async function saying<T>(text: string, answer: Promise<T>): Promise<T> {
+  const slow = setTimeout(() => tellThat({ text, waits: true }), SLOW);
+  try { return await answer; } finally { clearTimeout(slow); }
+}
 
 /** Tells the server, and then whoever looks. */
 function useChoices(of: Holdable, href: string) {
   const router = useRouter();
   const changed = () => { libraryChanged(); router.refresh(); };
   const mark = async (watched: boolean, earlier = false) => {
-    const slow = setTimeout(() => tellThat({ text: "Marking\u2026", waits: true }), SLOW);
     try {
-      const { undo, items, server, failed: missed, why } = await api<Marked>("library/watched", { body: { item: of.item, watched, earlier } });
+      const { undo, items, server, failed: missed, why } = await saying("Marking\u2026", api<Marked>("library/watched", { body: { item: of.item, watched, earlier } }));
       const places = forgetPlaces(items.map(placeKey)), many = items.length > 1 || earlier || isSeries(of);
       const text = `${many ? `${plural(items.length, "episode")} marked` : "Marked"} as ${watched ? "watched" : "not\u00a0watched"}${server ? ` in\u00a0${server}` : ""}.${missed ? ` ${missed} could not be marked. ${why}` : ""}`;
       const takeBack = async () => {
         try {
-          const { items: back, lost, since, failed: left, why } = await api<Undone>("library/watched", { body: { undo } });
+          const { items: back, lost, since, failed: left, why } = await saying("Undoing\u2026", api<Undone>("library/watched", { body: { undo } }));
           putPlacesBack(places, back.map(placeKey));
           tellThat(
             left ? { text: `${left} could not be changed back. ${why}${lost ? ` ${lost} lost the place where you\u00a0stopped.` : ""}`, failed: true, undo: takeBack }
@@ -56,7 +59,6 @@ function useChoices(of: Holdable, href: string) {
       };
       tellThat({ text, failed: missed > 0, undo: undo === null ? undefined : takeBack });
     } catch (err) { failed(err); }
-    clearTimeout(slow);
     // Also after a failure, since an answer that got lost says nothing about what was done.
     changed();
   };

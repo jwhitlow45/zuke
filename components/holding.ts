@@ -41,7 +41,7 @@ export function holding({ find, held, moved, lifted, byKey }: {
   moved?: (e: Press) => void; lifted?: () => void; byKey?: (what: HTMLElement) => boolean;
 }) {
   let press: { x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null;
-  /** The finger that holds it is still down, or was lifted a moment ago. */
+  /** The finger that holds it is still down. */
   let down = false;
   let letGo = -ENDING_MS;
   const end = () => { if (press) clearTimeout(press.timer); press = null; };
