@@ -3,6 +3,7 @@
 Videos, songs, and books open on the Library page, with words you can tap.
 
 - [The Library page](#the-library-page)
+- [Holding a video](#holding-a-video)
 - [Transcripts](#transcripts)
 - [Text in the video](#text-in-the-video)
 - [Video quality](#video-quality)
@@ -28,11 +29,28 @@ These can be added:
 
 The field at the top finds a title on your servers, or opens a link from YouTube. The button with the clipboard does the same with what you copied last, in one tap. Log has one too. Browsers let Zuke read the clipboard only over https or on localhost, so over plain http the button is not there.
 
-Holding a video, book, word, or song shows its whole title.
+Holding a book, word, or song shows its whole title. Holding a video also opens [a menu](#holding-a-video).
 
 Zuke opens with the Library page. **Settings > Start page and bar** can make that Today or Log. It also sets up the bar at the bottom of a phone: three to six tabs, their order, and the look, such as floating, colored, transparent, or hidden while scrolling. A page without a tab is listed in Settings, or on the page it belongs to.
 
 Holding a tab opens a menu of shortcuts, such as a timer or 30 minutes on Log, and the last videos on Library. The icon of Today fills up with the time of the day. With a tab for flashcards, the number on it is how many are due, asked every few minutes.
+
+## Holding a video
+
+Hold a video on the Library page, in a series, or in a playlist, and a menu opens beside it. Let go and tap, or slide onto one and let go. On a keyboard, the menu key or Shift+F10 opens it.
+
+- **Watched** marks the video on Plex, Jellyfin, or Emby, and every app there shows it. Tap it again to take the mark away. For a series, it marks every episode. YouTube lets no app mark a video, so there the mark is only in Zuke, for playlists and **Easiest for you**.
+- **Save** and **Playlist** keep the video, as the bookmark on its page does.
+- **Mark earlier episodes too** marks this episode and every one before it, for a series you began somewhere else.
+- **Start over** opens the video from its beginning.
+- **Log it** adds the whole length to your log, for something you watched where Zuke could not see it. A video in a language you are not learning is not logged.
+- **All episodes** opens the series.
+- **Open in Plex**, Jellyfin, or Emby, or **Open on YouTube**, leaves Zuke.
+- **Remove from this list** takes a video off Continue watching, on Plex or Emby too. It keeps its place and comes back when it plays again. Jellyfin has no way to do that.
+
+A mark adds no time to your log. It does clear the place where you stopped. **Undo** at the bottom of the page brings both back for eight seconds.
+
+Plex lets Zuke act only for the owner of the server. A connection that follows somebody else there has no marks.
 
 ## Transcripts
 
