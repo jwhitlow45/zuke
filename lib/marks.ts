@@ -133,7 +133,7 @@ type Change = {
   show: string | null;
   were: Done[]; until: number;
 };
-/** `tried` is for one that was to be put back already, which its server can have done without saying so. */
+/** `tried` is for one that its server was asked to put back, which it can have done without saying so. */
 type Done = Was & { at: number; tried?: true };
 const undoable = new Map<string, Change>();
 const UNDO_MS = 5 * 60_000;
@@ -259,13 +259,15 @@ async function takeBack(userId: string, undo: unknown): Promise<Undone> {
     if (server && w.watched !== null) {
       const { connection, library } = server, { watched } = w;
       if (watched && library.datesMarks) await tell(where, w.id);
-      await library.mark(connection, w.id, watched);
+      w.tried = true;
+      // After a try whose answer got lost only the rest can be missing.
+      if (now.get(w.id)!.watched !== watched) await library.mark(connection, w.id, watched);
       if (w.position && w.seconds) await library.leaveAt(connection, w.id, { position: w.position, seconds: w.seconds, watched }).catch(() => { lost++; });
     }
     await keepMark(where, w.item, w.mark);
   });
   // Those a server did not answer for can be tried once more.
-  again(were.filter((w) => !done.includes(w)).map((w) => ({ ...w, tried: true })));
+  again(were.filter((w) => !done.includes(w)));
   return { items: done.map((w) => w.item), lost, since: change.were.length - were.length, failed, why };
 }
 

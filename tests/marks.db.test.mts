@@ -23,7 +23,7 @@ const number = (id: string) => String([...SHOW, ...FILMS].findIndex((f) => f.id 
 class Server {
   seen = new Map<string, Seen>(); told: string[] = []; refuses: string | null = null; owner: string | null = "aki"; history: { id: string; at: number }[] = []; down = false; slow = 0; hangsUp = false; hung = 0; people = ["aki"]; user = USER; /** Like `refuses`, but it does what it was asked. */ loses: string | null = null;
   constructor(readonly kind: "plex" | "jellyfin" | "emby") { this.forget(); }
-  forget() { for (const f of [...SHOW, ...FILMS]) this.seen.set(f.id, { watched: false, position: 0, played: null, hidden: false }); this.told = []; this.refuses = null; this.owner = "aki"; this.history = []; this.down = false; this.slow = 0; this.hangsUp = false; this.people = ["aki"]; this.user = USER; }
+  forget() { for (const f of [...SHOW, ...FILMS]) this.seen.set(f.id, { watched: false, position: 0, played: null, hidden: false }); this.told = []; this.refuses = null; this.owner = "aki"; this.history = []; this.down = false; this.slow = 0; this.hangsUp = false; this.hung = 0; this.people = ["aki"]; this.user = USER; }
   set(id: string, to: Partial<Seen>) { Object.assign(this.seen.get(id)!, to); }
   watched = () => [...this.seen].filter(([, s]) => s.watched).map(([id]) => id).join(" ");
   id = (f: Film) => (this.kind === "plex" ? number(f.id) : f.id);
@@ -96,6 +96,14 @@ describe("marking a video in the library", { skip: !available && "no Postgres on
       res.writeHead(a.status ?? 200, { "Content-Type": "application/json" }).end(a.json === undefined ? "" : JSON.stringify(a.json));
     });
     at[kind] = (await one<{ id: string }>("INSERT INTO connections (user_id, type, name, config, secret, allow_private, last_ok_at, last_polled_at) VALUES ($1, $2, $2, $3, $4, true, now(), now()) RETURNING id", [me, kind, JSON.stringify({ url, ...config }), encrypt("k")]))!.id;
+  };
+
+  /** For as long as `work` takes, the series has more episodes than are asked for at a time. */
+  const LONG = 20, long = async (kind: keyof typeof servers, work: () => Promise<unknown>) => {
+    const more = Array.from({ length: LONG }, (_, i): Film => ({ id: `m${i}`, season: 3, number: i, name: "More", language: "jpn" }));
+    SHOW.push(...more);
+    for (const { id } of more) servers[kind].seen.set(id, { watched: false, position: 0, played: null, hidden: false });
+    try { await work(); } finally { for (const { id } of more) servers[kind].seen.delete(id); SHOW.splice(-LONG); }
   };
 
   before(async () => {
@@ -242,13 +250,28 @@ describe("marking a video in the library", { skip: !available && "no Postgres on
       const { undo } = await setWatched(me, { item: mine(kind, "e1"), watched: true });
       server.loses = method;
       const lost = await undoWatched(me, undo);
-      server.loses = null;
+      server.loses = null; server.told = [];
       assert.deepEqual([lost.failed, server.watched(), server.seen.get("e1")!.position], [1, "", 0]);
       if (played) server.set("e1", { position: played });
       const back = await undoWatched(me, undo);
       assert.deepEqual([back.items.length, back.since, server.seen.get("e1")!.position, Object.keys(await marks()).length], played ? [0, 1, 200, 1] : [1, 0, 80, 0]);
+      assert.deepEqual(server.told.filter((t) => /scrobble|PlayedItems/.test(t)), [], "nothing is asked for twice");
       server.forget(); await forget();
     }
+  });
+
+  it("knows which of a long series it never came to", async () => {
+    const server = servers.emby, last = `m${LONG - 1}`;
+    await long("emby", async () => {
+      for (const { id } of SHOW) server.set(id, { watched: true, position: 80 });
+      const { undo } = await setWatched(me, { item: show("emby"), watched: false });
+      server.hangsUp = true;
+      assert.equal((await undoWatched(me, undo)).failed, SHOW.length);
+      server.hangsUp = false;
+      server.set(last, { watched: true, position: 0 });
+      const back = await undoWatched(me, undo);
+      assert.deepEqual([back.items.length, back.since, server.seen.get("e1")!.position, server.seen.get(last)!.position], [SHOW.length - 1, 1, 80, 0], "it was watched to its end since");
+    });
   });
 
   it("stays with one person when their name goes to somebody else halfway", async () => {
@@ -423,12 +446,7 @@ describe("marking a video in the library", { skip: !available && "no Postgres on
   it("stops when a server does not answer anymore", async () => {
     servers.emby.hangsUp = true;
     const started = Date.now();
-    const more = Array.from({ length: 20 }, (_, i): Film => ({ id: `m${i}`, season: 3, number: i, name: "More", language: "jpn" }));
-    SHOW.push(...more);
-    for (const { id } of more) servers.emby.seen.set(id, { watched: false, position: 0, played: null, hidden: false });
-    await assert.rejects(setWatched(me, { item: show("emby"), watched: true }));
-    for (const { id } of more) servers.emby.seen.delete(id);
-    SHOW.splice(-more.length);
+    await long("emby", () => assert.rejects(setWatched(me, { item: show("emby"), watched: true })));
     assert.ok(Date.now() - started < 10_000);
     assert.deepEqual([await marks(), servers.emby.hung], [{}, 6], "only those that were on their way");
   });
