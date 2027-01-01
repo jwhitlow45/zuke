@@ -1,11 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { bubblesOf, type FoundBubble } from "@/lib/pictureText";
 import { copyOf, readText } from "./PictureText";
 
 /** A page that was asked about and has no bubbles: Zuke still reads it, found none, or could not read it. */
 type Asked = "reads" | "nothing" | { trouble: string };
+
+/** How long it says that there is no text. */
+const SAID_FOR = 4000;
 
 async function readPage(book: string, page: number, signal: AbortSignal): Promise<FoundBubble[]> {
   const picture = new Image();
@@ -14,8 +17,11 @@ async function readPage(book: string, page: number, signal: AbortSignal): Promis
   return bubblesOf(await readText(copyOf(picture, picture.naturalWidth, picture.naturalHeight), signal), page);
 }
 
-/** The speech bubbles Zuke reads itself, on pages of a manga that came without any. They are there for as long as the book is open. */
-export function useFoundBubbles(book: string) {
+/**
+ * The speech bubbles Zuke reads itself, on pages of a manga that came without any. They are there for as long as the book
+ * is open. `wordless` are the pages on screen that came without, and `blank` those of them that still have none.
+ */
+export function useFoundBubbles(book: string, wordless: number[]) {
   const [bubbles, setBubbles] = useState<FoundBubble[]>([]);
   const [asked, setAsked] = useState<ReadonlyMap<number, Asked>>(new Map());
   const closing = useRef<AbortController>(null);
@@ -24,20 +30,30 @@ export function useFoundBubbles(book: string) {
     return () => own.abort();
   }, [book]);
 
-  const reads = useRef(new Set<number>()), last = useRef(Promise.resolve());
-  const read = useCallback((pages: number[]) => {
+  const blank = useMemo(() => wordless.filter((p) => !bubbles.some((b) => b.page === p)), [wordless, bubbles]);
+  const how = blank.map((p) => asked.get(p)), nothing = blank.length > 0 && how.every((h) => h === "nothing");
+  const [saysNothing, setSaysNothing] = useState(false);
+  useEffect(() => {
+    setSaysNothing(nothing);
+    if (!nothing) return;
+    const timer = setTimeout(() => setSaysNothing(false), SAID_FOR);
+    return () => clearTimeout(timer);
+  }, [nothing]);
+
+  const busy = useRef(new Set<number>()), last = useRef(Promise.resolve());
+  const read = useCallback(() => {
     const { signal } = closing.current!;
     const settle = (page: number, how: Asked | null) => setAsked((all) => { const next = new Map(all); if (how) next.set(page, how); else next.delete(page); return next; });
     // One after another, since the server reads no more than two pictures of a person at once. One that is no longer on screen is read all the same.
-    for (const page of pages.filter((p) => !reads.current.has(p))) {
-      reads.current.add(page);
+    for (const page of blank.filter((p) => !busy.current.has(p))) {
+      busy.current.add(page);
       settle(page, "reads");
       last.current = last.current.then(() => readPage(book, page, signal)).then((found) => {
         if (signal.aborted) return;
         setBubbles((all) => [...all, ...found]);
         settle(page, found.length ? null : "nothing");
-      }, (err: Error) => { if (!signal.aborted) settle(page, { trouble: err.message }); }).finally(() => reads.current.delete(page));
+      }, (err: Error) => { if (!signal.aborted) settle(page, { trouble: err.message }); }).finally(() => busy.current.delete(page));
     }
-  }, [book]);
-  return { bubbles, asked, read };
+  }, [book, blank]);
+  return { bubbles, blank, reads: how.includes("reads"), trouble: how.find((h) => typeof h === "object")?.trouble, saysNothing, read };
 }

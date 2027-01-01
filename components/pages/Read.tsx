@@ -47,13 +47,14 @@ export function Book({ book, first, asked, languages }: { book: OpenBook; first:
   const [language, setLanguage] = useState(book.language);
   const [open, setOpen] = useState<{ chapter: OpenChapter; start: Start }>({ chapter: first, start: asked === null ? { chapter: book.chapter, place: book.place, resume: true } : { chapter: first.number, place: asked.place, found: true } });
   const { chapter, start } = open, { lines: own } = chapter;
-  const { bubbles: found, asked: askedPages, read: readPages } = useFoundBubbles(book.id);
+  const [pages, setPages] = useState<number[]>([]);
+  const wordless = useMemo(() => (manga && language === "ja" ? pages.filter((p) => !own.some((l) => l.page === p)) : []), [manga, language, pages, own]);
+  const { bubbles: found, blank, reads, trouble: unread, saysNothing, read: readPages } = useFoundBubbles(book.id, wordless);
   /** What Zuke read comes after what the book has. Only the book's own is counted, and is what the list of words is about. */
   const lines = useMemo((): OpenLine[] => (found.length ? [...own, ...found] : own), [own, found]);
   const [visiting, setVisiting] = useState(asked !== null && book.at > 0);
   const [menu, setMenu] = useState<"contents" | "words" | "options" | null>(null);
   const [bubble, setBubble] = useState<number | null>(asked?.bubble ?? null);
-  const [pages, setPages] = useState<number[]>([]);
   const [trouble, setTrouble] = useState<{ message: string; to: Start } | null>(null);
   // The address only leads there once, or loading the page again would jump back to it.
   useEffect(() => { if (asked !== null) router.replace(`/read?b=${book.id}`, { scroll: false }); }, [asked, router, book.id]);
@@ -134,16 +135,6 @@ export function Book({ book, first, asked, languages }: { book: OpenBook; first:
   const drawing = useMemo(() => ({ book: book.id, pictures: book.pictures, language, segmenter, marker, lookup: canLookUp, onPick }), [book, language, segmenter, marker, canLookUp, onPick]);
   const onBubble = useCallback((line: number | null) => { close(); setBubble(line); if (line !== null) setMenu(null); }, [close]);
   const rightToLeft = language === "ja";
-  const blank = useMemo(() => { const written = new Set(lines.map((l) => l.page)); return manga && language === "ja" ? pages.filter((p) => !written.has(p)) : []; }, [manga, language, lines, pages]);
-  const how = blank.map((p) => askedPages.get(p)), reads = how.includes("reads"), failed = how.find((h) => typeof h === "object");
-  // For a moment, in the place of what is said about the page otherwise, for the page itself to stay where it is.
-  const nothing = blank.length > 0 && how.every((h) => h === "nothing"), [saysNothing, setSaysNothing] = useState(false);
-  useEffect(() => {
-    setSaysNothing(nothing);
-    if (!nothing) return;
-    const timer = setTimeout(() => setSaysNothing(false), 4000);
-    return () => clearTimeout(timer);
-  }, [nothing]);
 
   /** A word of the list opens over it, and once it is closed the list is there again, unless it is a bubble that opened. */
   const wordsPlace = useRef({ top: 0, all: false });
@@ -195,12 +186,13 @@ export function Book({ book, first, asked, languages }: { book: OpenBook; first:
           <h1 className="one-line" title={book.title} lang={language} style={{ fontSize: 17, flex: 1 }}>{book.title}</h1>
           <span className="book-tools">
             {vocabulary.share !== null && <Tool name={`${vocabulary.share}% known`} className="pop-in" aria-expanded={menu === "words"} onClick={() => toggle("words")}><ShareRing share={vocabulary.share} /></Tool>}
-            {blank.length > 0 && <Tool name={reads ? "Reading the picture" : "Read text in the picture"} icon={reads ? undefined : ICON.readPicture} aria-busy={reads || undefined} onClick={() => readPages(blank)}><span className="ring" /></Tool>}
+            {blank.length > 0 && <Tool name={reads ? "Reading the picture" : "Read text in the picture"} icon={reads ? undefined : ICON.readPicture} aria-busy={reads || undefined} onClick={readPages}><span className="ring" /></Tool>}
             {!beside && <Tool name="Contents" icon={ICON.contents} aria-expanded={menu === "contents"} onClick={() => toggle("contents")} />}
             {(book.letters > 0 || found.length > 0) && <Tool name="Text options" aria-expanded={menu === "options"} onClick={() => toggle("options")}><LettersIcon /></Tool>}
           </span>
         </div>
         <div className="book-facts">
+          {/* For a moment in the place of what is said about the page otherwise, for the page itself to stay where it is. */}
           {saysNothing ? <span role="status">No text found on {blank.length > 1 ? "these" : "this"}{"\u00a0"}page{blank.length > 1 && "s"}.</span> : away ? <Action icon={ICON.back} style={{ marginBlock: -10 }} onClick={() => { setVisiting(false); void turnTo({ ...placeToGoOn(book), resume: true }); }}>Back to your{"\u00a0"}place</Action> : (
             <>
               {manga ? <span>{pages.length > 1 ? "Pages" : "Page"}{"\u00a0"}{pages.length ? pages.map((p) => p + 1).join("\u2013") : start.place + 1} of{"\u00a0"}{book.pictures.length}</span> : (
@@ -217,7 +209,7 @@ export function Book({ book, first, asked, languages }: { book: OpenBook; first:
       </header>
       <Card style={{ padding: 0, borderWidth: "var(--border)", borderRadius: "var(--round)", overflow: "hidden" }}>
         {trouble && <div style={{ padding: "0 14px 8px" }}><Notice tone="error">{trouble.message} <button type="button" className="link" onClick={() => void turnTo(trouble.to)}>Try{"\u00a0"}again</button></Notice></div>}
-        {failed && <div style={{ padding: "0 14px 8px" }}><Notice tone="error">{failed.trouble} <button type="button" className="link" onClick={() => readPages(blank)}>Try{"\u00a0"}again</button></Notice></div>}
+        {unread && <div style={{ padding: "0 14px 8px" }}><Notice tone="error">{unread} <button type="button" className="link" onClick={readPages}>Try{"\u00a0"}again</button></Notice></div>}
         {manga ? (
           <BookPages key={book.id} book={book.id} lines={lines} pictures={book.pictures} title={book.title} language={language} rightToLeft={rightToLeft} start={start.place} bubble={bubble} onBubble={onBubble} onPage={setPages} screen={screen} handle={pagesHandle} ruler={ruler} />
         ) : (
