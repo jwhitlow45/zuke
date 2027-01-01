@@ -15,8 +15,15 @@ export function shareOf(v: Video, watched: Watched): number {
 }
 export const isWatched = (v: Video, watched: Watched) => shareOf(v, watched) >= WATCHED_FROM;
 
-/** The one to go on with: what was watched last when it is not over, and otherwise the first after it that is not watched. Several marked at once count from the last of them. */
+/**
+ * The one to go on with: what was watched last while it is not over, and
+ * otherwise the one after it. Those that somebody marked as watched are passed
+ * over, and after a mark so is everything that was watched, since a mark says
+ * nothing about where somebody is. Of several marked at once the last counts.
+ */
 export function upNext(videos: ListVideo[], watched: Watched): ListVideo | undefined {
   const last = videos.reduce((best, v, i) => ((watched[v.item]?.at ?? -1) >= (watched[videos[best]?.item ?? ""]?.at ?? 0) ? i : best), -1);
-  return last < 0 ? undefined : videos.slice(last).find((v) => !isWatched(v, watched));
+  if (last < 0 || !isWatched(videos[last]!, watched)) return videos[last];
+  const isOver = (v: ListVideo) => (watched[videos[last]!.item]!.marked ? isWatched(v, watched) : watched[v.item]?.marked);
+  return videos.slice(last + 1).find((v) => !isOver(v)) ?? videos[last + 1];
 }
