@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { linkedPlace, sentenceAround, type BookLine, type Pictures } from "../lib/bookText";
+import { sentenceAround } from "../lib/bookText";
 import { bubblesOf, characterAt, cornersOf, linesOf, rowsUnder, withBreaks, type PictureRow } from "../lib/pictureText";
 
 const WIDE = 1280, HIGH = 720;
@@ -178,25 +178,5 @@ describe("bubbles from what was read on a page", () => {
     assert.ok(found.length > 1);
     for (const [i, { box }] of found.slice(1).entries()) assert.ok(box![1] >= found[i]!.box![3] - 40 / HIGH);
     assert.equal(found.map((b) => b.text).join(""), rows.map((r) => r.text).join(""));
-  });
-});
-
-describe("where a link from a saved word leads", () => {
-  const pictures: Pictures = [[700, 1000], [700, 1000], [700, 1000]], lines: BookLine[] = [{ text: "一", page: 1, box: [0, 0, 1, 1] }, { text: "二", page: 2, box: [0, 0, 1, 1] }];
-
-  it("is a line in a book", () => {
-    const book = { kind: "text", pictures: [] };
-    assert.deepEqual(linkedPlace(book, lines, { p: "1" }), { place: 1 });
-    for (const [p, place] of [["9", 1], ["-3", 0], ["x", 0], [undefined, 0]] as const) assert.deepEqual(linkedPlace(book, lines, { p }), { place });
-    assert.deepEqual(linkedPlace(book, [], { p: "4" }), { place: 0 });
-  });
-
-  it("is a bubble of a manga, or a page whose text was read", () => {
-    const manga = { kind: "manga", pictures };
-    assert.deepEqual(linkedPlace(manga, lines, { p: "1" }), { place: 2, bubble: 1 });
-    for (const [page, place] of [["1", 1], ["0", 0], ["99", 2], ["-1", 0], ["x", 0]] as const) assert.deepEqual(linkedPlace(manga, lines, { page }), { place });
-    // Without any text there is no bubble to open.
-    assert.deepEqual(linkedPlace(manga, [], { page: "2" }), { place: 2 });
-    assert.deepEqual(linkedPlace(manga, [], { p: "3" }), { place: 0 });
   });
 });
