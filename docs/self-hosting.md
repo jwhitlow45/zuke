@@ -59,7 +59,7 @@ These go in `.env`. Run `docker compose up -d` after changing one.
 | `EXPERIMENTAL_YOUTUBE_AUDIO` | `false` | [Audio from YouTube on cards](flashcards.md#audio-on-cards) |
 | `EXPERIMENTAL_YOUTUBE_BACKGROUND` | `false` | [YouTube's sound on a locked phone](watching-and-reading.md#sound-on-a-locked-phone) |
 
-Reading [text in the picture](watching-and-reading.md#text-in-the-picture) takes about 250 MB of memory from the first picture until five minutes after the last. The server reads one picture at a time.
+Reading [text in videos](watching-and-reading.md#text-in-the-video) and manga takes about 250 MB of memory, from the first time until five minutes after the last. The server reads one frame, screenshot, or page at a time.
 
 ## Updates
 
@@ -85,7 +85,7 @@ docker compose exec worker node dist/cli.cjs disable-mfa <username>
 
 Zuke backs itself up every night at 4 am, and keeps the newest seven and one a week for four weeks before those. Admins find them in Settings, under Backups. Restoring one first makes a backup of the present, so it can be undone. Backups made by hand, before a restore, or added from a file are kept until there are five newer ones.
 
-A backup holds everything but the dictionaries, which are downloaded again, and the pictures of books and manga. After a restore on another machine, their text and your place are there, and the pictures say that they are missing. The `.env` file is not included. Restored with another `APP_SECRET`, connections need their keys again and two-factor codes are turned off.
+A backup holds everything but the dictionaries, which are downloaded again, and the pictures of books and manga. After a restore on another machine, their text and your place are there, and the pictures are not. The `.env` file is not included. Restored with another `APP_SECRET`, connections need their keys again and two-factor codes are turned off.
 
 They are in a Docker volume, on the same disk as the rest. For another disk, make a folder there that belongs to user 1001:
 

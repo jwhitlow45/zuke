@@ -4,7 +4,7 @@ Videos, songs, and books open on the Library page, with words you can tap.
 
 - [The Library page](#the-library-page)
 - [Transcripts](#transcripts)
-- [Text in the picture](#text-in-the-picture)
+- [Text in the video](#text-in-the-video)
 - [Video quality](#video-quality)
 - [Keys](#keys)
 - [Playlists and saved videos](#playlists-and-saved-videos)
@@ -45,19 +45,19 @@ Zuke fits the timing of the subtitles to your copy by comparing them with any ot
 
 Plex can show these subtitles too. Under Sources, **Change** on Plex, then **Test connection**, has the switch "Add subtitles to Plex", which is off at first. Zuke then adds what it found, or what you added, to the video in Plex under the name Zuke, usually within a minute, and replaces it when the timing changes. Plex keeps these subtitles in its own database, so the folder of the video stays as it is. Turned off, Zuke removes them again.
 
-On a phone, the buttons for the transcript and for a YouTube video are in one row under the lines. A video from Plex, Jellyfin, or Emby has its own on the picture: subtitles and settings at the top, a wider picture and full screen at the bottom. On a computer they are all at the bottom.
+On a phone, the buttons for the transcript and for a YouTube video are in one row under the lines. For a video from Plex, Jellyfin, or Emby, they are on the video itself: subtitles and settings at the top, a wider view and full screen at the bottom. On a computer they are all at the bottom.
 
-The timeline of such a video is the lower edge of its picture. It has a gap wherever a chapter begins, and the name of the current one is beside the time. Tap the name to see all of them and to go to one. Chapters come from the file. For a file without any, the intro and credits that Plex or Emby found divide the video instead. The chapters of a YouTube video are in YouTube's own player.
+The timeline of such a video runs along the bottom edge of the video. It has a gap wherever a chapter begins, and the name of the current one is beside the time. Tap the name to see all of them and to go to one. Chapters come from the file. For a file without any, the intro and credits that Plex or Emby found divide the video instead. The chapters of a YouTube video are in YouTube's own player.
 
-The subtitles button puts the current line on the video, in one of five sizes. Under a YouTube video it has its own strip, because YouTube allows nothing over its picture. In full screen the buttons are under the video too, and go away after three seconds. Zuke remembers the choice for full screen and for the page separately, on each device.
+The subtitles button puts the current line on the video, in one of five sizes. Under a YouTube video it has its own strip, because YouTube allows nothing over its videos. In full screen the buttons are under the video too, and go away after three seconds. Zuke remembers the choice for full screen and for the page separately, on each device.
 
 The button with two letters holds the options: text size, furigana over the kanji, highlighted words, lines that stay blurred until you tap them, whether the video pauses while a word is open, and what happens after each line. There the video can go on, pause, or repeat the line until you tap the arrow beside it. A name that is read in more than one way, such as 翔, has no furigana. Tapping it lists the readings, the most common first.
 
 On a computer, three buttons above the video choose how its lines are shown:
 
 - **Transcript beside the video.** Drag the bar between them to give one of them more room. A double click puts it back.
-- **Transcript below the video**, as wide as the picture. Here the bar moves up and down, and the transcript can be as low as two lines. Its options and lists open without moving the video or the transcript: in the empty edge of a wide window, over the right side of a video from Plex, Jellyfin, or Emby, and under a video from YouTube, which allows nothing on top of its picture.
-- **One line**, the one being said, with the largest picture. It takes the place of the transcript.
+- **Transcript below the video**, and just as wide. Here the bar moves up and down, and the transcript can be as low as two lines. Its options and lists open without moving the video or the transcript: in the empty edge of a wide window, over the right side of a video from Plex, Jellyfin, or Emby, and under a video from YouTube, which allows nothing on top of it.
+- **One line**, the one being said, with the video at its largest. It takes the place of the transcript.
 
 Each device remembers its own layout. In a transcript, a word opens at its line, and with **Open words in a pop-up** turned off, next to the lines. A transcript below the video that is too low for a pop-up has its words open where its options do.
 
@@ -65,17 +65,17 @@ For Japanese, the ring shows how many of the words said you know, in percent. Ta
 
 Saved words opens from the number of words at the top of the Library page and of Flashcards. Tap a word there to find every other time it was said in what you watched, each a tap away from playing. For that, Zuke gets the transcripts of videos you watched elsewhere too, one YouTube video every few minutes so that YouTube does not turn it away. Pictures on the Library page show how much of a video you know.
 
-## Text in the picture
+## Text in the video
 
-Signs, title cards, and letters in a Japanese video can be looked up like its lines. On a video from Plex, Jellyfin, or Emby, the button with a T in a frame pauses it and reads what is on screen, horizontal and vertical. Each row gets an outline, and the text takes the place of the transcript. Tap a word in either one to look it up and save it. Its card has the sentence and a link to that second of the video. The X closes the picture, and the video goes on if it was playing.
+Signs, title cards, and letters in a Japanese video can be looked up like its lines. On a video from Plex, Jellyfin, or Emby, the button with a T in a frame pauses it and reads what is on screen, horizontal and vertical. Each row gets an outline, and the text takes the place of the transcript. Tap a word in either one to look it up and save it. Its card has the sentence and a link to that second of the video. The X goes back to the video, which plays on if it was playing.
 
-YouTube lets no other page see its picture, so Zuke reads a screenshot instead. **Read text in a screenshot** is the first row in the options of the transcript. The button with the clipboard takes what you copied last, and the one beside it a picture from your device. On a computer, Cmd+V or Ctrl+V on the page of the video works too. A screenshot of Zuke itself, pasted on the phone it is from, is cut to the video. Any other picture is read whole, and words saved from it link to the video that is open.
+Zuke can't read text straight from a YouTube video, so it reads a screenshot instead. **Read text from a screenshot** is the first row in the options of the transcript. Its picture button opens a screenshot saved on your device. Its clipboard button pastes what you copied last, and is left out where the browser keeps the clipboard to itself. On a computer, Cmd+V or Ctrl+V on the page of the video works too. When you take a screenshot of Zuke on your phone and paste it there, Zuke crops it to the video if it can find it. Any other image is read whole. Words you save link to the video that is open.
 
-Your server reads the text, usually in one to three seconds, and keeps neither the picture nor the text. Printed text and subtitles are nearly always right. Small, slanted, or handwritten letters are often wrong or left out, and furigana can turn up as a row of its own.
+Your server reads the text, usually in one to three seconds, and keeps neither the image nor the text. Printed text and subtitles are nearly always right. Small, slanted, or handwritten letters are often wrong or left out, and furigana can turn up as a row of its own.
 
 ## Video quality
 
-Videos from Plex, Jellyfin, and Emby play in the quality of their file, called Source. The settings button on the picture, a gear, has the speed and the quality. It offers 1080p, 720p, 480p, and 360p, where the file is larger and takes more data than that, and says how much each takes in an hour. Your server converts the video for it, and it goes on at the same second. Emby sends 480p a little smaller, as 405p.
+Videos from Plex, Jellyfin, and Emby play in the quality of their file, called Source. The settings button on the video, a gear, has the speed and the quality. It offers 1080p, 720p, 480p, and 360p, where the file is larger and takes more data than that, and says how much each takes in an hour. Your server converts the video for it, and it goes on at the same second. Emby sends 480p a little smaller, as 405p.
 
 The choice is for that video. It is still there when you come back to it within an hour, and after that the video plays in the usual quality again. **Use for all videos** makes it the usual quality on that device, and so does **Settings > Video quality**. A file that takes less data than the usual quality plays as it is.
 
@@ -85,7 +85,7 @@ The quality of a YouTube video is in the menu of YouTube's own player.
 
 ## Keys
 
-On a computer, a video answers these keys. **?** shows them in Zuke. They are the ones of YouTube, plus A, S, and D from Language Reactor. T is the one YouTube has for its wide picture.
+On a computer, a video answers these keys. **?** shows them in Zuke. They are the ones of YouTube, plus A, S, and D from Language Reactor. T is the one YouTube has for its wide view.
 
 | Key | |
 | --- | --- |
@@ -99,8 +99,8 @@ On a computer, a video answers these keys. **?** shows them in Zuke. They are th
 | C | Subtitles on or off. On the page they take the place of the transcript |
 | T | The transcript beside the video or below it |
 | F | Full screen |
-| R | Reads the [text in the picture](#text-in-the-picture), or goes back to the video. For YouTube, Cmd V or Ctrl V reads a screenshot |
-| Esc | Closes an open word, then the text in the picture, then leaves full screen |
+| R | Reads the [text in the video](#text-in-the-video), or goes back to the video. For YouTube, Cmd V or Ctrl V reads a screenshot |
+| Esc | Closes an open word, then the text it read, then leaves full screen |
 | Shift P, Shift N | The video before or after it in a playlist |
 
 A click in YouTube's player takes the keyboard for a moment, and then Zuke has it again.
@@ -118,7 +118,7 @@ A series, or a playlist from YouTube, Plex, Jellyfin, or Emby, goes in as a whol
 
 When a video ends, the next one starts, also from one site to another, in full screen, and while it plays in the corner of another page. It starts at its beginning. One you pick from the playlist, or go back to with the arrow, goes on where you left it. A video that is in the playlist twice plays once. Videos that cannot be played, because their owner does not let them play on other sites or because your server does not answer, are skipped. The page of the playlist shows what you have watched, which is when at least 80% of a video is in your log, and which one is next.
 
-With **Autoplay** turned off, the playlist stops after each video. The switch is at the top of the picture on a phone and behind the settings button on a computer. For a YouTube video, and while only the sound plays, it is in the options of the transcript. Each device remembers its own.
+With **Autoplay** turned off, the playlist stops after each video. The switch is at the top of the video on a phone and behind the settings button on a computer. For a YouTube video, and while only the sound plays, it is in the options of the transcript. Each device remembers its own.
 
 To open a playlist from YouTube without saving it, paste its link on the Library page. It has to be public or unlisted. YouTube shows Watch later and liked videos to nobody but you, and makes up its mixes anew for each viewer. Zuke opens the first 1,000 videos of a playlist. A saved one opens even while YouTube does not answer, as it was when Zuke last looked at it.
 

@@ -21,7 +21,7 @@ JMdict and JMnedict are the property of the [Electronic Dictionary Research and 
 | [Wikidata](https://www.wikidata.org) | How common each reading of a name is, counted among 214,000 people by `scripts/names.mts` | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [Tanaka Corpus](https://www.edrdg.org/wiki/Tanaka_Corpus.html) of [Tatoeba](https://tatoeba.org) | Which word a sentence means | [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/) |
 
-## Text in pictures
+## Text in videos and manga
 
 These are part of the Docker image and of the desktop app, with their licenses in `dist/ocr`.
 
