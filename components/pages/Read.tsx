@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { chapterName, lettersIn, sentenceAround, type BookLine, type linkedPlace } from "@/lib/bookText";
 import type { OpenBook, OpenChapter } from "@/lib/books";
+import type { OpenLine } from "@/lib/pictureText";
 import type { Ruby } from "@/lib/ruby";
 import { languageName } from "@/lib/languages";
 import type { VocabularyWord } from "@/lib/vocabulary";
@@ -47,8 +48,8 @@ export function Book({ book, first, asked, languages }: { book: OpenBook; first:
   const [open, setOpen] = useState<{ chapter: OpenChapter; start: Start }>({ chapter: first, start: asked === null ? { chapter: book.chapter, place: book.place, resume: true } : { chapter: first.number, place: asked.place, found: true } });
   const { chapter, start } = open, { lines: own } = chapter;
   const { bubbles: found, asked: askedPages, read: readPages } = useFoundBubbles(book.id);
-  /** What Zuke read comes after what the book has. Only that is counted, and is what the list of words is about. */
-  const lines = useMemo(() => (found.length ? [...own, ...found] : own), [own, found]);
+  /** What Zuke read comes after what the book has. Only the book's own is counted, and is what the list of words is about. */
+  const lines = useMemo((): OpenLine[] => (found.length ? [...own, ...found] : own), [own, found]);
   const [visiting, setVisiting] = useState(asked !== null && book.at > 0);
   const [menu, setMenu] = useState<"contents" | "words" | "options" | null>(null);
   const [bubble, setBubble] = useState<number | null>(asked?.bubble ?? null);
@@ -77,7 +78,7 @@ export function Book({ book, first, asked, languages }: { book: OpenBook; first:
   useLayoutEffect(restore, [restore, text.size, rubies]);
 
   // The server draws this too, where there is no address and nothing to save.
-  const cite = useCallback((line: BookLine, number: number) => ({ title: book.title, url: `${globalThis.location?.origin ?? ""}/read?b=${book.id}&ch=${chapter.number}&${number < own.length ? `p=${number}` : `page=${line.page}`}`, image_url: null }), [book, chapter, own]);
+  const cite = useCallback((line: OpenLine, number: number) => ({ title: book.title, url: `${globalThis.location?.origin ?? ""}/read?b=${book.id}&ch=${chapter.number}&${line.found ? `page=${line.page}` : `p=${number}`}`, image_url: null }), [book, chapter]);
   const sentenceIn = useCallback((text: string, from: number, to: number) => (manga ? text : sentenceAround(text, from, to, language).text), [manga, language]);
   const { canLookUp, picked, pick, close, matched, looking, word, error, segmenter, saveFromList, isSaved, saved, marks } = useLookup({ lines, language, cite, sentenceIn, rubies, frame });
   const marker = useMarker(printed, saved), foundMarker = useMarker(foundHere, saved);
@@ -168,7 +169,7 @@ export function Book({ book, first, asked, languages }: { book: OpenBook; first:
   // Each has a key, because how far one was pulled up is not for the next.
   const sheet = bubble !== null && lines[bubble] ? (
     <BottomSheet key="bubble" label="Dictionary" about={`${bubble}`} grows={{ top }} onSlide={followSheet} onClose={() => onBubble(null)}>
-      <Bubble line={lines[bubble]!} rubies={rubies[bubble]} size={text.size} picked={picked?.line === bubble ? picked.index : null} matched={matched} looking={looking} drawing={bubble < own.length ? drawing : { ...drawing, marker: foundMarker }} onPick={(index, from) => pick(bubble, index, from)} />
+      <Bubble line={lines[bubble]!} rubies={rubies[bubble]} size={text.size} picked={picked?.line === bubble ? picked.index : null} matched={matched} looking={looking} drawing={lines[bubble]!.found ? { ...drawing, marker: foundMarker } : drawing} onPick={(index, from) => pick(bubble, index, from)} />
       {word}
     </BottomSheet>
   ) : picked && !manga ? (
@@ -218,7 +219,7 @@ export function Book({ book, first, asked, languages }: { book: OpenBook; first:
         {trouble && <div style={{ padding: "0 14px 8px" }}><Notice tone="error">{trouble.message} <button type="button" className="link" onClick={() => void turnTo(trouble.to)}>Try{"\u00a0"}again</button></Notice></div>}
         {failed && <div style={{ padding: "0 14px 8px" }}><Notice tone="error">{failed.trouble} <button type="button" className="link" onClick={() => readPages(blank)}>Try{"\u00a0"}again</button></Notice></div>}
         {manga ? (
-          <BookPages key={book.id} book={book.id} lines={lines} counted={own.length} pictures={book.pictures} title={book.title} language={language} rightToLeft={rightToLeft} start={start.place} bubble={bubble} onBubble={onBubble} onPage={setPages} screen={screen} handle={pagesHandle} ruler={ruler} />
+          <BookPages key={book.id} book={book.id} lines={lines} pictures={book.pictures} title={book.title} language={language} rightToLeft={rightToLeft} start={start.place} bubble={bubble} onBubble={onBubble} onPage={setPages} screen={screen} handle={pagesHandle} ruler={ruler} />
         ) : (
           <BookText
             key={chapter.number} chapter={chapter.number} lines={own} rubies={rubies} size={text.size} chosen={{ picked, matched, looking }} screen={screen} list={list} handle={textHandle} start={start} drawing={drawing}

@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type Ref, type RefObject } from "react";
-import { lettersIn, spreadsOf, type BookLine, type Pictures } from "@/lib/bookText";
+import { lettersIn, spreadsOf, type Pictures } from "@/lib/bookText";
+import type { OpenLine } from "@/lib/pictureText";
 import { BookPicture } from "./BookPicture";
 import { coveredBySheet } from "./Lookup";
 import { typing } from "./playerKeys";
@@ -44,11 +45,8 @@ function useRoom(box: RefObject<HTMLElement | null>, ruler: RefObject<HTMLElemen
   return { ...room, open };
 }
 
-export function BookPages({ book, lines, counted, pictures, title, language, rightToLeft, start, bubble, onBubble, onPage, screen, handle, ruler }: {
-  book: string; lines: BookLine[];
-  /** How many of the lines are the volume's own. What Zuke read comes after them, and changes nothing about how much there is to read. */
-  counted: number;
-  pictures: Pictures; title: string; language: string; rightToLeft: boolean; start: number;
+export function BookPages({ book, lines, pictures, title, language, rightToLeft, start, bubble, onBubble, onPage, screen, handle, ruler }: {
+  book: string; lines: OpenLine[]; pictures: Pictures; title: string; language: string; rightToLeft: boolean; start: number;
   /** The one that is open, by the number of its line. */
   bubble: number | null; onBubble: (line: number | null) => void;
   onPage: (pages: number[]) => void;
@@ -84,9 +82,9 @@ export function BookPages({ book, lines, counted, pictures, title, language, rig
   told.current = onPage;
   useEffect(() => told.current(spread), [spread]);
   useLayoutEffect(() => {
-    screen.current = () => ({ place: spread[0]!, to: spread.at(-1)! + 1, seen: spread.map((p) => ({ place: p, letters: (bubbles.get(p) ?? []).reduce((sum, i) => sum + (i < counted ? lettersIn(lines[i]!.text) : 0), 0) })) });
+    screen.current = () => ({ place: spread[0]!, to: spread.at(-1)! + 1, seen: spread.map((p) => ({ place: p, letters: (bubbles.get(p) ?? []).reduce((sum, i) => sum + (lines[i]!.found ? 0 : lettersIn(lines[i]!.text)), 0) })) });
     return () => { screen.current = () => null; };
-  }, [screen, spread, bubbles, lines, counted]);
+  }, [screen, spread, bubbles, lines]);
 
   /** On to the next pages is a step to the left in a book that is read from the right. */
   const forward = rightToLeft ? -1 : 1;
@@ -187,7 +185,7 @@ export function BookPages({ book, lines, counted, pictures, title, language, rig
                     const [left, top, right, bottom] = lines[n]!.box!;
                     return (
                       <button
-                        key={n} type="button" className="bubble" data-bubble={n} data-found={n >= counted || undefined} aria-pressed={bubble === n} tabIndex={index === at ? 0 : -1} lang={language} aria-label={lines[n]!.text}
+                        key={n} type="button" className="bubble" data-bubble={n} data-found={lines[n]!.found} aria-pressed={bubble === n} tabIndex={index === at ? 0 : -1} lang={language} aria-label={lines[n]!.text}
                         style={{ left: `${left * 100}%`, top: `${top * 100}%`, width: `${(right - left) * 100}%`, height: `${(bottom - top) * 100}%` }}
                       />
                     );

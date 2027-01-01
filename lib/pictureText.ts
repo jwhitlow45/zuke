@@ -108,13 +108,15 @@ export function cornersOf({ from, along, across, ends }: PictureRow, first = 0, 
   return [at(start, 0), at(end, 0), at(end, 1), at(start, 1)];
 }
 
-/** A speech bubble that was read on a page of a manga. Those a volume comes with know nothing of their rows. */
-export type FoundBubble = BookLine & Pick<PictureLine, "breaks"> & { page: number };
+/** A speech bubble that Zuke read on a page of a manga. Those a volume comes with know nothing of their rows. */
+export type FoundBubble = BookLine & Pick<PictureLine, "breaks"> & { page: number; found: true };
+/** Any line of a book that is open. */
+export type OpenLine = BookLine & Partial<Pick<FoundBubble, "breaks" | "found">>;
 
 export function bubblesOf(rows: PictureRow[], page: number): FoundBubble[] {
   const { lines, spots } = linesOf(rows), share = (value: number) => Math.min(1, Math.max(0, value));
   return lines.map((line, number) => {
     const corners = rows.flatMap((row, i) => (spots[i]!.line === number ? cornersOf(row) : [])), xs = corners.map(([x]) => share(x)), ys = corners.map(([, y]) => share(y));
-    return { ...line, page, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+    return { ...line, found: true, page, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
   });
 }
