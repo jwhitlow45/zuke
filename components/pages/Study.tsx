@@ -12,12 +12,14 @@ import { KINDS, total } from "@/lib/due";
 import { duration, plural } from "@/lib/format";
 import { wordSplitter } from "@/lib/known";
 import type { Ruby } from "@/lib/ruby";
+import { canHide, isLast, nearestAnswer, shownAnswers } from "@/lib/shownAnswers";
 import { isInside } from "@/lib/sources/deckLanguages";
 import type { ShownCard, ShownTurn } from "@/lib/study";
 import { api, beacon } from "../api";
 import { Back } from "../Back";
 import { BottomSheet } from "../BottomSheet";
 import { calm } from "../calm";
+import { Several } from "../Choice";
 import { CardFace, filesOn, wordOn, type Drawn } from "../CardFace";
 import { dropFonts, fileOf, readCard } from "../cardHtml";
 import { readingsIn, type LineReadings } from "../cardKana";
@@ -35,6 +37,7 @@ import { Card, Notice } from "../ui";
 import { Unfold } from "../Unfold";
 import { useCardSize } from "../useCardSize";
 import { TAPS, useCardTaps, type Taps } from "../useCardTaps";
+import { useHiddenAnswers } from "../useHiddenAnswers";
 import { useSwipeRight } from "../useSwipeRight";
 import { tellDue } from "../waiting";
 
@@ -107,10 +110,11 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
   }), [turn, picks]);
   const card = cards[0] ?? null;
   const answers = card?.answers.length ?? 0;
-  /** What the space bar gives, as in Anki. A question with a right answer to pick has none. */
-  const usual = card?.asks ? null : card?.usual ?? (answers > 2 ? 3 : 2);
   /** The lowest answer that says the card was known. */
   const known = card?.asks ? answers : answers > 4 ? 3 : 2;
+  const [hidden, hide] = useHiddenAnswers(connection), offered = useMemo(() => shownAnswers(card?.answers ?? [], known, hidden), [card, known, hidden]);
+  /** What the space bar gives, as in Anki. A question with a right answer to pick has none. */
+  const usual = !card || card.asks ? null : nearestAnswer(offered, known, card.usual ?? (answers > 2 ? 3 : 2));
   const clock = useClock();
   const file = useMemo(() => fileOf(connection), [connection]);
 
@@ -275,7 +279,7 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
     box.current?.focus({ preventScroll: true });
   }, [card]);
   const answer = useCallback(async (rating: number) => {
-    if (!card || side === "front" || rating > card.answers.length || performance.now() - since.current < TOO_SOON) return;
+    if (!card || side === "front" || !offered.includes(rating) || performance.now() - since.current < TOO_SOON) return;
     allowSounds();
     const milliseconds = clock.read();
     clock.start();
@@ -288,7 +292,7 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
     answered.current = true;
     if (next.counted) setPast((had) => [...had, { card: card.id, ms: milliseconds, counted: next.taken }]);
     setDone((d) => ({ cards: d.cards + (next.counted ? 1 : 0), ms: d.ms + next.taken }));
-  }, [card, side, known, clock, step]);
+  }, [card, side, known, offered, clock, step]);
   const undo = useCallback(async (bySwipe = false) => {
     if (!canUndo || working.current) return;
     // A finger brings it in from where the finger came.
@@ -405,7 +409,7 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
   const leaf = turn && leafOf(turn.name);
   const [today] = useState(() => String(Date.now()));
   return (
-    <div ref={frame} className="watch study" data-asks={card?.asks ? true : undefined} data-lookup={picked ? true : undefined} data-answers={side === "back" ? answers : undefined} data-larger={size > 1 || undefined}>
+    <div ref={frame} className="watch study" data-asks={card?.asks ? true : undefined} data-lookup={picked ? true : undefined} data-answers={side === "back" ? offered.length : undefined} data-larger={size > 1 || undefined}>
       <div className="study-top">
       <header className="study-head">
         <Back href="/cards" />
@@ -439,6 +443,12 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
               <Pick label="Kana" value={KANA_LABELS[card.kana]}>
                 <select disabled={busy} value={card.kana} onChange={(e) => void choose("kana", e.target.value as Kana)}>{KANA.map((k) => <option key={k} value={k}>{KANA_LABELS[k]}</option>)}</select>
               </Pick>
+            )}
+            {canHide(card.answers) && (
+              <div className="switch-row several-row">
+                Answer{"\u00a0"}buttons
+                <Several label="Answer buttons" options={card.answers.map(({ label, grade }, i) => ({ value: label, grade, on: offered.includes(i + 1), fixed: offered.includes(i + 1) && isLast(offered, known, i + 1) }))} onTurn={(turned, on) => hide(card.answers.map((a) => a.label).filter((label, i) => (label === turned ? !on : !offered.includes(i + 1))))} />
+              </div>
             )}
             {(["front", "back"] as const).map((on) => {
               const names: Partial<Record<string, string>> = tapNames[on], first = Object.values(names)[0]!;
@@ -482,7 +492,7 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
           <div className="study-bar">
             {card.asks && <p className="study-asks">{side === "back" && card.asks}</p>}
             {side === "front" ? <button type="button" className="button primary" disabled={busy} onClick={show}>Show answer</button> : (
-              card.answers.map((a, i) => <button key={a.label} type="button" className="button" data-grade={a.grade} aria-disabled={busy || undefined} onClick={() => void answer(i + 1)}><span>{answers > 4 && <Icon d={i + 1 < known ? ICON.cross : ICON.check} size={15} weight={2.6} />}{a.label}</span>{a.wait && <small>{a.wait}</small>}</button>)
+              card.answers.map((a, i) => offered.includes(i + 1) && <button key={a.label} type="button" className="button" data-grade={a.grade} aria-disabled={busy || undefined} onClick={() => void answer(i + 1)}><span>{answers > 4 && <Icon d={i + 1 < known ? ICON.cross : ICON.check} size={15} weight={2.6} />}{a.label}</span>{a.wait && <small>{a.wait}</small>}</button>)
             )}
           </div>
         </>
@@ -516,7 +526,7 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
         <aside className="study-keys">
           <Card title="Keys">
             <dl>
-              {side === "front" ? <><dt><kbd>Space</kbd></dt><dd>Show answer</dd></> : card.answers.map((a, i) => <div key={a.label} style={{ display: "contents" }}><dt><kbd>{i + 1}</kbd></dt><dd>{a.label}{i + 1 === usual && <> <kbd>Space</kbd></>}</dd></div>)}
+              {side === "front" ? <><dt><kbd>Space</kbd></dt><dd>Show answer</dd></> : card.answers.map((a, i) => offered.includes(i + 1) && <div key={a.label} style={{ display: "contents" }}><dt><kbd>{i + 1}</kbd></dt><dd>{a.label}{i + 1 === usual && <> <kbd>Space</kbd></>}</dd></div>)}
               {again.length > 0 && <><dt><kbd>R</kbd></dt><dd>Play again</dd></>}
               {drawn.covered && !bared && <><dt><kbd>K</kbd></dt><dd>Show kana</dd></>}
               {turn!.suspends && <><dt><kbd>@</kbd></dt><dd>Suspend</dd></>}

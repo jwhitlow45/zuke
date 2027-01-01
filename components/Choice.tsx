@@ -90,6 +90,15 @@ export function Segmented<T extends string | number | boolean | null>({ label, o
   );
 }
 
+/** The same look for several of a few things at once. One that is `fixed` is on and stays on. `grade` colors it as the answer of a flashcard. */
+export function Several({ label, options, onTurn }: { label: string; options: { value: string; on: boolean; fixed: boolean; grade: string }[]; onTurn: (value: string, on: boolean) => void }) {
+  return (
+    <div role="group" aria-label={label} className="segmented fill several">
+      {options.map(({ value, on, fixed, grade }) => <button key={value} type="button" data-grade={grade} aria-pressed={on} disabled={fixed} onClick={() => onTurn(value, !on)}>{value}</button>)}
+    </div>
+  );
+}
+
 /** A click that opens a link in another tab or window leaves this page as it is. */
 export const opensElsewhere = (e: MouseEvent) => e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
 

@@ -173,6 +173,12 @@ input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; accen
 .segmented > button { position: relative; z-index: 1; flex: none; min-height: 36px; padding: 6px 14px; border: 0; border-radius: 9px; background: none; color: var(--muted); font-size: 14px; font-weight: 600; white-space: nowrap; }
 .segmented > button[aria-checked="true"] { color: var(--text); }
 .segmented > button:focus-visible { outline-offset: -2px; }
+.segmented.several { gap: 3px; }
+.segmented.several > button[aria-pressed="true"] { background: var(--raised); box-shadow: 0 1px 3px rgb(0 0 0 / .16); }
+/* One that stays on looks on. Dimmed, it could not be told from one that is off. */
+.segmented.several > button:disabled { opacity: 1; }
+.several-row { flex-wrap: wrap; row-gap: 4px; padding-bottom: 6px; }
+.several-row > .several { flex-basis: 100%; }
 .segmented > .mark, .tabs > .mark { pointer-events: none; }
 .segmented > .mark { position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 9px; background: var(--raised); box-shadow: 0 1px 3px rgb(0 0 0 / .16); }
 
@@ -1716,6 +1722,7 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 :is(.sheet-body, .sheet-body > .options) > .switch-row:first-child, .sheet-body > form:first-child > :first-child { padding-right: var(--close-room, 46px); }
 .sheet-body .switch-row > .tools .round { color: var(--text); }
 .options .segmented > button { padding-inline: 12px; }
+.options .several > button { padding-inline: 4px; }
 .options .pick { min-height: 42px; font-size: 16px; }
 .options .pick > span:first-child { font-weight: 600; }
 /* Without room of their own, the second line of one row and the first of the next read as one text. */
@@ -1856,10 +1863,10 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 .study-bar > .button { flex: 1 1 0; flex-direction: column; min-width: 0; height: 58px; gap: 0; padding: 4px; line-height: 1.25; }
 .study-bar > .button > small { color: var(--muted); font-size: 13px; font-weight: 400; font-variant-numeric: tabular-nums; }
 /* Only the word has a color. Whole buttons in four of them took the eye off the card. */
-.study-bar > .button[data-grade="forgot"] { color: var(--danger); }
-.study-bar > .button[data-grade="hard"] { color: var(--hard); }
-.study-bar > .button[data-grade="good"] { color: var(--good); }
-.study-bar > .button[data-grade="easy"] { color: var(--fresh); }
+:is(.study-bar > .button, .several > button[aria-pressed="true"])[data-grade="forgot"] { color: var(--danger); }
+:is(.study-bar > .button, .several > button[aria-pressed="true"])[data-grade="hard"] { color: var(--hard); }
+:is(.study-bar > .button, .several > button[aria-pressed="true"])[data-grade="good"] { color: var(--good); }
+:is(.study-bar > .button, .several > button[aria-pressed="true"])[data-grade="easy"] { color: var(--fresh); }
 .study-bar > .button svg { margin: 0 4px -2px -3px; }
 .study[data-answers="4"] .study-bar > .button { font-size: clamp(14px, 4.2vw, 16px); }
 /* Too many for one line on a phone: the two for a word that was forgotten, and under them the three for one that was not. */
@@ -1964,6 +1971,9 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
   /* Side by side, since a phone held sideways has little height to give. */
   .study-top .options { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 28px; padding-block: 2px 8px; }
   .study-top .options > :nth-child(n) { flex: none; width: auto; margin: 0; padding: 0; border: 0; gap: 12px; }
+  .study-top .options > .several-row { flex-wrap: nowrap; }
+  .study-top .several-row > .several { flex-basis: auto; }
+  .study-top .several > button { padding-inline: 12px; }
   .study-top .turns { text-align: right; }
   /* Larger cards get more of a wide window. */
   .shell:has(.study[data-larger]) { max-width: 1480px; }
