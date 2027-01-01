@@ -463,8 +463,10 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
   }, [lookingUp, coverableNow, picked, subtitles.size, place]);
 
   const toLine = (by: number) => { const line = Math.max(0, current + by), to = lines?.[line]; if (to && current + by >= -1) seek(to.start, line); };
+  /** The list of words goes away with the words of a video, and comes back with those of the next. */
+  const menuShown = menu === "words" && !vocabulary.words ? null : menu;
   /** Whether something is open that is not at its line. */
-  const opened = Boolean((picked && !overPicture && !popsUp) || menu);
+  const opened = Boolean((picked && !overPicture && !popsUp) || menuShown);
   // What is innermost goes first. A sheet hears the key by itself.
   const escape = lookingUp ? close : picture && (full || !opened) ? () => leavePicture(true) : full ? exitFull : null;
   const answers: Record<string, () => void> = {
@@ -513,8 +515,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
   useInView(shownList, picked ?? menu, (box) => box.querySelector<HTMLElement>(picture ? '[data-active="true"]' : `[data-line="${picked?.line ?? current}"]`));
 
   const { share, least } = SUBTITLE_SIZES[subtitles.size]!;
-  // The list of words goes away with the words of a video, and comes back with those of the next.
-  const reading = Boolean(picked || (menu && (menu !== "words" || vocabulary.words)) || picture);
+  const reading = Boolean(picked || menuShown || picture);
   useSheetPlace(frame, opened && !full && (view === "below" || view === "line") ? view : null, drawOver);
   /** A word takes the place of a menu, unless it opens at its line. */
   const covered = picked && (overPicture || !popsUp);
@@ -550,7 +551,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
           {word}
         </BottomSheet>
       )}
-      {!covered && menu === "words" && vocabulary.words && (
+      {!covered && menuShown === "words" && (
         <BottomSheet label="Words" about="words" grows={{ top: belowVideo, anywhere: true, kept: wordsTall }} onSlide={followSheet} onClose={() => { wordsTall.current = false; setMenu(null); }}>
           <VideoWords
             vocabulary={vocabulary} language={shown.language} isSaved={isSaved} error={saveError} place={picture ? writtenWordsPlace : wordsPlace}
