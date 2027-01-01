@@ -46,7 +46,7 @@ Hold a video on the Library page, in a series, or in a playlist, and a menu open
 - **Log it** adds the whole length to your log, for something you watched where Zuke could not see it. A video in a language you are not learning is not logged.
 - **All episodes** opens the series.
 - **Open in Plex**, Jellyfin, or Emby, or **Open on YouTube**, leaves Zuke.
-- **Remove from this list** takes a video off Continue watching, on Plex or Emby too. It keeps its place and comes back when it plays again. Jellyfin has no way to do that.
+- **Remove from this list** takes a video off Continue watching, on Plex or Emby too. It keeps its place. On Plex it comes back when it plays again anywhere, on Emby when it plays in Zuke. Jellyfin has no way to hide a video.
 
 A mark adds no time to your log. It does clear the place where you stopped. **Undo** at the bottom of the page brings both back for eight seconds.
 
