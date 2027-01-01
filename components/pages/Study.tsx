@@ -397,13 +397,13 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
         if (side === "front") show();
         else if (usual) void answer(usual);
         else return;
-      } else if (/^[1-5]$/.test(e.key)) void (side === "front" ? show() : answer(Number(e.key)));
+      } else if (offered.includes(Number(e.key))) void (side === "front" ? show() : answer(Number(e.key)));
       else return;
       e.preventDefault();
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [turn, card, seat, side, usual, choosing, show, answer, undo, replay, tapRest, drawer]);
+  }, [turn, card, seat, side, usual, offered, choosing, show, answer, undo, replay, tapRest, drawer]);
 
   const left = turn ? total(turn.due) : 0;
   const leaf = turn && leafOf(turn.name);
@@ -492,7 +492,7 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
           <div className="study-bar">
             {card.asks && <p className="study-asks">{side === "back" && card.asks}</p>}
             {side === "front" ? <button type="button" className="button primary" disabled={busy} onClick={show}>Show answer</button> : (
-              card.answers.map((a, i) => offered.includes(i + 1) && <button key={a.label} type="button" className="button" data-grade={a.grade} aria-disabled={busy || undefined} onClick={() => void answer(i + 1)}><span>{answers > 4 && <Icon d={i + 1 < known ? ICON.cross : ICON.check} size={15} weight={2.6} />}{a.label}</span>{a.wait && <small>{a.wait}</small>}</button>)
+              card.answers.map((a, i) => offered.includes(i + 1) && <button key={a.label} type="button" className="button" data-grade={a.grade} aria-disabled={busy || undefined} onClick={() => void answer(i + 1)}><span>{offered.length > 4 && <Icon d={i + 1 < known ? ICON.cross : ICON.check} size={15} weight={2.6} />}{a.label}</span>{a.wait && <small>{a.wait}</small>}</button>)
             )}
           </div>
         </>

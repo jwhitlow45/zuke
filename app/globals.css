@@ -1860,7 +1860,7 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 /* Reaches the end of the card even when there is little on it, so that a tap anywhere turns it over. */
 .study-face { box-sizing: border-box; min-height: 100%; padding: clamp(18px, 9dvh, 72px) 18px 24px; font-size: 20px; line-height: 1.5; text-align: center; -webkit-touch-callout: none; }
 .study-bar { flex: none; display: flex; flex-wrap: wrap; align-content: end; gap: 6px 8px; height: var(--answers); }
-.study-bar > .button { flex: 1 1 0; flex-direction: column; min-width: 0; height: 58px; gap: 0; padding: 4px; line-height: 1.25; }
+.study-bar > .button { flex: 1 1 0; flex-direction: column; min-width: min-content; height: 58px; gap: 0; padding: 4px; line-height: 1.25; }
 .study-bar > .button > small { color: var(--muted); font-size: 13px; font-weight: 400; font-variant-numeric: tabular-nums; }
 /* Only the word has a color. Whole buttons in four of them took the eye off the card. */
 :is(.study-bar > .button, .several > button[aria-pressed="true"])[data-grade="forgot"] { color: var(--danger); }
