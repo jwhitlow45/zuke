@@ -2,11 +2,12 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
-type Limits = { timeout?: number; maxBuffer?: number };
+type Limits = { timeout?: number; maxBuffer?: number; /** Ends it when nobody waits for it anymore. */ signal?: AbortSignal };
 
 /** Runs ffmpeg, and gives back what it made and what it said. */
-export async function runFfmpeg(args: string[], { input, timeout = 60_000, maxBuffer = 8 * 1024 * 1024 }: Limits & { input?: Buffer } = {}): Promise<{ stdout: Buffer; stderr: Buffer }> {
-  const running = run("ffmpeg", ["-nostdin", ...args], { encoding: "buffer", timeout, maxBuffer });
+export async function runFfmpeg(args: string[], { input, timeout = 60_000, maxBuffer = 8 * 1024 * 1024, signal }: Limits & { input?: Buffer } = {}): Promise<{ stdout: Buffer; stderr: Buffer }> {
+  // Asked to end, it can first finish what it is at. There is nothing it would have to put in order.
+  const running = run("ffmpeg", ["-nostdin", ...args], { encoding: "buffer", timeout, maxBuffer, signal, killSignal: "SIGKILL" });
   // One that stops early closes this, and says why by itself.
   running.child.stdin?.on("error", () => {}).end(input);
   try {

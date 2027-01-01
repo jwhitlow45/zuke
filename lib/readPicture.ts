@@ -28,13 +28,13 @@ export class NoPlace extends Error {
  * they get, and a file can say one size and hold another, so ffmpeg gets the
  * same limit and anything but exactly that many bytes is refused.
  */
-export async function unpackJpeg(jpeg: Buffer): Promise<Pixels> {
+export async function unpackJpeg(jpeg: Buffer, over?: AbortSignal): Promise<Pixels> {
   const facts = pictureFacts(jpeg);
   if (facts?.type !== "image/jpeg" || Math.max(facts.width, facts.height) > LONGEST_SIDE) throw new InvalidInput(`Only a JPEG of up to ${LONGEST_SIDE} by ${LONGEST_SIDE} pixels can be read.`);
   const { width, height } = facts, size = width * height * 3;
   const data = await ffmpeg(
     ["-protocol_whitelist", "pipe", "-max_pixels", String(LONGEST_SIDE ** 2), "-noautorotate", "-f", "mjpeg", "-i", "pipe:0", "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo"],
-    jpeg, { timeout: 10_000, maxBuffer: size },
+    jpeg, { timeout: 10_000, maxBuffer: size, signal: over },
   ).catch((err: Error & { stdout?: unknown }) => {
     // The error of a program that failed carries all it wrote, which is the picture, and must not get into the log.
     throw err.stdout === undefined ? err : new InvalidInput("That picture could not be unpacked.");
@@ -53,7 +53,7 @@ function rowsOf(blocks: Reading[][], { width, height }: Pixels): PictureRow[] {
 const endOf = (signal: AbortSignal) => new Promise<never>((_, reject) => { signal.addEventListener("abort", () => reject(signal.reason as Error), { once: true }); });
 
 /** `program` is what the thread runs, `patience` how long somebody waits at most, and `rest` how long the thread stays without anything to do. It takes a third of a second to start and holds on to a lot of memory. Both in milliseconds. */
-export function pictureReader({ program, unpack, patience, rest }: { program: string; unpack: (jpeg: Buffer) => Promise<Pixels>; patience: number; rest: number }) {
+export function pictureReader({ program, unpack, patience, rest }: { program: string; unpack: (jpeg: Buffer, over: AbortSignal) => Promise<Pixels>; patience: number; rest: number }) {
   const inTurn = atOnce(1), own = new Map<string, number>();
   let taken = 0, thread: Worker | null = null, resting: NodeJS.Timeout | undefined;
 
@@ -94,7 +94,8 @@ export function pictureReader({ program, unpack, patience, rest }: { program: st
     own.set(userId, mine + 1);
     const tooLong = AbortSignal.timeout(patience), over = AbortSignal.any([gone, tooLong]), ended = endOf(over);
     const work = Promise.race([upload(), ended]).then((jpeg) => inTurn(async () => {
-      const picture = await unpack(jpeg);
+      const picture = await unpack(jpeg, over);
+      over.throwIfAborted();
       return rowsOf(await read(picture, tooLong), picture);
     }, over));
     // One that waits is out of the line at once. A reading nobody waits for still goes on to its end, and keeps the place it has among all.

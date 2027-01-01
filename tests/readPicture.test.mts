@@ -84,6 +84,21 @@ describe("reading pictures one after another", () => {
     assert.equal(await texts(read("ada", 0)), "読1");
   });
 
+  it("ends the unpacking of a picture that is closed, and never hands it to the thread", async () => {
+    const told: unknown[] = [], closes = new AbortController();
+    const slow = async (jpeg: Buffer, over: AbortSignal) => {
+      if (jpeg[0] === 1) await new Promise<void>((done) => over.addEventListener("abort", () => { told.push("over"); done(); }, { once: true }));
+      return unpack(jpeg);
+    };
+    const read = pictureReader({ program, unpack: slow, patience: 5000, rest: 5000 }), closed = read("ada", closes.signal, async () => Buffer.from([1]));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    closes.abort();
+    await assert.rejects(closed, InvalidInput);
+    // The first one the thread reads is this.
+    assert.equal(await texts(read("bo", new AbortController().signal, async () => Buffer.from([0]))), "読1");
+    assert.deepEqual(told, ["over"]);
+  });
+
   it("goes on after the thread fell over", async () => {
     const read = reader();
     await assert.rejects(read("ada", FALLS), /fell over/);
