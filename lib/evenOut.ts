@@ -1,12 +1,9 @@
-import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { promisify } from "node:util";
+import { runFfmpeg } from "./ffmpeg";
 
 /** Makes recordings of single words from different places sound alike: as loud as each other, and without the silence around them. */
-
-const run = promisify(execFile);
 
 /** What single words are recorded as. Without this list a file could be a playlist that sends ffmpeg to other addresses. */
 const KINDS = "wav,mp3,ogg,flac";
@@ -25,16 +22,15 @@ type Levels = { mean: number; peak: number; seconds: number };
 
 async function ffmpeg(file: string, filters: string, out: string[]): Promise<{ stdout: Buffer; levels: Levels }> {
   try {
-    const { stdout, stderr } = await run("ffmpeg", [
-      "-nostdin", "-hide_banner", "-protocol_whitelist", "file", "-format_whitelist", KINDS, "-t", "30", "-i", file, "-map", "0:a:0", "-map_metadata", "-1",
+    const { stdout, stderr } = await runFfmpeg([
+      "-hide_banner", "-protocol_whitelist", "file", "-format_whitelist", KINDS, "-t", "30", "-i", file, "-map", "0:a:0", "-map_metadata", "-1",
       "-af", `aresample=${RATE},aformat=channel_layouts=mono,${filters}volumedetect`, ...out,
-    ], { encoding: "buffer", timeout: 30_000, maxBuffer: 4 * 1024 * 1024 });
+    ], { timeout: 30_000, maxBuffer: 4 * 1024 * 1024 });
     // The last ones, since ffmpeg can start over within the first moments, and then also says what it had by then.
     const said = stderr.toString("utf8"), number = (name: string) => Number([...said.matchAll(new RegExp(`${name}: (-?[\\d.]+)`, "g"))].at(-1)?.[1] ?? "-Infinity");
     return { stdout, levels: { mean: number("mean_volume"), peak: number("max_volume"), seconds: number("n_samples") / RATE } };
   } catch (err) {
     const e = err as { code?: string | number | null; killed?: boolean };
-    if (e.code === "ENOENT") throw new Error("ffmpeg is not installed here. It is included in the Docker image.");
     throw typeof e.code === "number" || e.killed ? new Unusable("The recording could not be read.") : err;
   }
 }

@@ -1,4 +1,3 @@
-import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import http from "node:http";
@@ -6,11 +5,10 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pipeline } from "node:stream";
-import { promisify } from "node:util";
 import { atOnce } from "./atOnce";
 import { endOf, PAST } from "./clipEnd";
 import { one, query } from "./db";
-import { ffmpeg } from "./ffmpeg";
+import { ffmpeg, runFfmpeg } from "./ffmpeg";
 import { inParts } from "./inParts";
 import { openLibrary } from "./media";
 import { explainError, openStream } from "./net";
@@ -25,8 +23,6 @@ import { VIDEO_ID } from "./youtubeIds";
  * only when whoever runs the server turns that on, because its terms forbid
  * downloading and it can start to refuse such requests at any time.
  */
-
-const run = promisify(execFile);
 
 /** In seconds. */
 type Span = { start: number; end: number };
@@ -136,8 +132,8 @@ const LARGEST_RECORDING = 700 * 1024;
 const SILENCE_DB = -55;
 
 async function loudest(file: string): Promise<number> {
-  const { stderr } = await run("ffmpeg", ["-nostdin", "-hide_banner", "-protocol_whitelist", "file", "-format_whitelist", KINDS, "-i", file, "-map", "0:a:0", "-af", "volumedetect", "-f", "null", "-"], { timeout: 30_000 });
-  return Number(/max_volume: (-?[\d.]+|-inf) dB/.exec(stderr)?.[1]?.replace("-inf", "-Infinity") ?? "-Infinity");
+  const { stderr } = await runFfmpeg(["-hide_banner", "-protocol_whitelist", "file", "-format_whitelist", KINDS, "-i", file, "-map", "0:a:0", "-af", "volumedetect", "-f", "null", "-"], { timeout: 30_000 });
+  return Number(/max_volume: (-?[\d.]+|-inf) dB/.exec(stderr.toString("utf8"))?.[1]?.replace("-inf", "-Infinity") ?? "-Infinity");
 }
 
 /** Keeps what the browser extension recorded as the sound of a word, on sites Zuke cannot get it from by itself. Says whether it did. */
