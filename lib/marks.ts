@@ -96,8 +96,8 @@ const changed = () => new InvalidInput("The connection was changed in the\u00a0m
 
 /** Whose marks they are: the server, and the person the connection followed as this began. */
 type Where = { userId: string; connection: Connection | null; /** As the server itself knows them. */ person: string };
-/** Somebody can choose another person for the connection while a long series is on its way, and then the rest is not for them. */
-const STILL_THEIRS = (connection: string, account: string) => `(${connection}::uuid IS NULL OR EXISTS (SELECT 1 FROM connections WHERE id = ${connection}::uuid AND COALESCE(config->>'account', '') = ${account}))`;
+/** Somebody can choose another person for the connection while a long series is on its way, and then the rest is not for them. The lock has such a change wait for what is written right now, which it then finds and deletes. */
+const STILL_THEIRS = (connection: string, account: string) => `(${connection}::uuid IS NULL OR EXISTS (SELECT 1 FROM connections WHERE id = ${connection}::uuid AND COALESCE(config->>'account', '') = ${account} FOR SHARE))`;
 const keyOf = ({ connection }: Where) => [connection?.id ?? null, str(connection?.config ?? {}, "account")];
 
 /** Keeps a mark, or takes away what was there. */

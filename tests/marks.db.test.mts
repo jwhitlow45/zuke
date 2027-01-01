@@ -3,7 +3,7 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import { ask } from "./ask.mts";
 import { available, finish, person, serve } from "./helpers.mts";
 
-const { one, query, ready } = await import("../lib/db");
+const { one, query, ready, transaction } = await import("../lib/db");
 const auth = await import("../lib/auth");
 const { encrypt } = await import("../lib/crypto");
 const { aboutHeld, earlierThan, logNow, setWatched, takeOff, undoWatched } = await import("../lib/marks");
@@ -221,6 +221,20 @@ describe("marking a video in the library", { skip: !available && "no Postgres on
     await Promise.allSettled([first, refused]);
     await refused;
     await query("UPDATE connections SET config = config || '{\"account\": \"aki\"}' WHERE id = $1", [at.plex]);
+  });
+
+  it("writes nothing for a person who is being changed at that moment", async () => {
+    let marking = Promise.resolve();
+    await transaction(async (db) => {
+      await db.query("UPDATE connections SET config = config || '{\"account\": \"other\"}' WHERE id = $1", [at.plex]);
+      marking = assert.rejects(setWatched(me, { item: mine("plex", "e1"), watched: true }), /meantime/);
+      marking.catch(() => {});
+      const waits = () => one("SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'");
+      for (let i = 0; i < 100 && !(await waits()); i++) await new Promise((r) => setTimeout(r, 20));
+    });
+    await query("UPDATE connections SET config = config || '{\"account\": \"aki\"}' WHERE id = $1", [at.plex]);
+    await marking;
+    assert.deepEqual([await marks(), servers.plex.watched()], [{}, ""]);
   });
 
   it("keeps what is up next after something was taken back", async () => {
