@@ -22,8 +22,8 @@ export type OpenPlaylist = {
   /** Made in Zuke, so it can be changed here. */
   mine: boolean;
   parts: Part[];
-  /** By video, how many seconds of it were watched so far, and when it last was. One that somebody `marked` as watched is, however few those are. */
-  watched: Record<string, { seconds: number; at: number; marked?: true }>;
+  /** By video, how many seconds of it were watched so far. One that somebody `marked` as watched is, however few those are. `at` is the later one of when it last played and when it was marked. */
+  watched: Record<string, { seconds: number; at: number; marked?: number }>;
   /** Whether it is on the Library page, which one's own always are. */
   kept: boolean;
   /** When it was like this, for one YouTube did not answer about. */
@@ -37,12 +37,12 @@ export const isPlaylist = (id: string) => isOwn(id) || PLAYLIST_ID.test(id);
 
 const videosIn = (parts: Part[]) => parts.flatMap((p) => p.videos ?? [p]).map((v) => v.item);
 
-type Times = { item: string; all: number; seconds: number; at: Date; marked: boolean };
+type Times = { item: string; all: number; seconds: number; at: Date; marked: Date | null };
 /** What the log and the marks have of each of these videos. `all` also counts what was taken back by a mark that says not watched. */
 export async function timesOf(userId: string, items: string[]): Promise<Map<string, Times>> {
   const videos = items.map(partsOf);
   const rows = await query<Times>(
-    `SELECT item, COALESCE(sum(seconds), 0)::int AS all, ${SECONDS_WATCHED} AS seconds, GREATEST(max(occurred_at), max(m.marked_at) FILTER (WHERE m.watched)) AS at, bool_or(m.watched) IS TRUE AS marked FROM (
+    `SELECT item, COALESCE(sum(seconds), 0)::int AS all, ${SECONDS_WATCHED} AS seconds, GREATEST(max(occurred_at), max(m.marked_at) FILTER (WHERE m.watched)) AS at, max(m.marked_at) FILTER (WHERE m.watched) AS marked FROM (
        SELECT ${VIDEO_OF} AS item, seconds, occurred_at
        FROM entries e ${FROM_SERVER} WHERE e.user_id = $1
          AND (media_ref->>'youtube' = ANY($3) OR (c.id IS NOT NULL AND media_ref->>c.type = ANY($4)))
@@ -54,7 +54,7 @@ export async function timesOf(userId: string, items: string[]): Promise<Map<stri
 
 export async function watchedOf(userId: string, items: string[]): Promise<OpenPlaylist["watched"]> {
   const times = [...(await timesOf(userId, items)).values()].filter((t) => t.seconds > 0 || t.marked);
-  return Object.fromEntries(times.map((t) => [t.item, { seconds: t.seconds, at: t.at.getTime(), ...(t.marked && { marked: true as const }) }]));
+  return Object.fromEntries(times.map((t) => [t.item, { seconds: t.seconds, at: t.at.getTime(), ...(t.marked && { marked: t.marked.getTime() }) }]));
 }
 
 // ------------------------------------------------------------------- from YouTube

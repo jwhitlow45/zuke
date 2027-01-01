@@ -11,7 +11,7 @@ type Video = Pick<ListVideo, "item" | "seconds">;
 /** Up to 1. One whose length nobody knows is over once it began. */
 export function shareOf(v: Video, watched: Watched): number {
   const { seconds = 0, marked } = watched[v.item] ?? {};
-  return marked ? 1 : v.seconds ? Math.min(1, seconds / v.seconds) : seconds ? 1 : 0;
+  return marked !== undefined ? 1 : v.seconds ? Math.min(1, seconds / v.seconds) : seconds ? 1 : 0;
 }
 export const isWatched = (v: Video, watched: Watched) => shareOf(v, watched) >= WATCHED_FROM;
 
@@ -24,6 +24,7 @@ export const isWatched = (v: Video, watched: Watched) => shareOf(v, watched) >= 
 export function upNext(videos: ListVideo[], watched: Watched): ListVideo | undefined {
   const last = videos.reduce((best, v, i) => ((watched[v.item]?.at ?? -1) >= (watched[videos[best]?.item ?? ""]?.at ?? 0) ? i : best), -1);
   if (last < 0 || !isWatched(videos[last]!, watched)) return videos[last];
-  const isOver = (v: ListVideo) => (watched[videos[last]!.item]!.marked ? isWatched(v, watched) : watched[v.item]?.marked);
+  const { at, marked } = watched[videos[last]!.item]!;
+  const isOver = (v: ListVideo) => (marked === at ? isWatched(v, watched) : watched[v.item]?.marked !== undefined);
   return videos.slice(last + 1).find((v) => !isOver(v)) ?? videos[last + 1];
 }

@@ -6,7 +6,7 @@ const videos = [1, 2, 3, 4, 5].map((n) => ({ item: `youtube:${n}`, title: `Video
 type Times = Parameters<typeof upNext>[1];
 /** When each was watched last, by its number, for all of it. */
 const seen = (at: Record<number, number>, more: Times = {}): Times => ({ ...Object.fromEntries(Object.entries(at).map(([n, t]) => [`youtube:${n}`, { seconds: 600, at: t }])), ...more });
-const marked = (n: number, at: number): Times => ({ [`youtube:${n}`]: { seconds: 0, at, marked: true } });
+const marked = (n: number, at: number): Times => ({ [`youtube:${n}`]: { seconds: 0, at, marked: at } });
 const next = (watched: Times) => upNext(videos, watched)?.item.split(":")[1];
 
 test("without a mark, the one after the last is next, also the second time around", () => {
@@ -22,6 +22,7 @@ test("a mark passes over what was watched", () => {
   assert.equal(next({ ...marked(1, 9), ...marked(2, 9), ...marked(3, 9) }), "4", "several at once");
   assert.equal(next(seen({ 2: 2, 3: 3, 4: 4 }, marked(1, 9))), "5", "one from before them");
   assert.equal(next(seen({ 1: 9 }, marked(2, 3))), "3", "after a viewing, only what was marked");
+  assert.equal(next(seen({ 2: 2, 3: 3 }, { "youtube:1": { seconds: 600, at: 9, marked: 1 } })), "2", "one that was marked once, and played after that");
   assert.equal(next(seen({ 2: 2, 3: 3, 4: 4, 5: 5 }, marked(1, 9))), "2", "when nothing is left, as if there was no mark");
 });
 
