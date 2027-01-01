@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { scaleOf, videoIn, type Color } from "@/lib/screenshot";
 import { NOT_ALLOWED, readClipboardPicture, readsPictures } from "./clipboard";
 import { ICON } from "./Icon";
+import { latest } from "./latest";
 import { inField } from "./playerKeys";
 import { copyOf } from "./readText";
 import { onPhone } from "./Screen";
@@ -47,17 +48,20 @@ export function useScreenshots({ of, frame, open, explain, explained }: {
 }) {
   const [trouble, setTrouble] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const latest = useRef({ of, open, explain });
-  latest.current = { of, open, explain };
-  const take = useCallback(async (file: Blob) => {
+  const now = useRef({ open, explain });
+  now.current = { open, explain };
+  const [asks] = useState(latest);
+  // One that is still being opened belongs to the video before, or to a page that is gone.
+  useEffect(() => () => { asks.change(); }, [of, asks]);
+  /** `counts` says whether nobody took another one in the meantime. A large one takes longer to open. */
+  const take = useCallback(async (file: Blob, counts = asks.ask()) => {
     setTrouble(null);
     const canvas = await canvasOf(file, frame.current).catch(() => null);
-    // Another video can have taken the place of this one by then.
-    if (latest.current.of !== of) return;
-    if (canvas) return latest.current.open(canvas);
+    if (!counts()) return;
+    if (canvas) return now.current.open(canvas);
     setTrouble("This browser cannot open that\u00a0picture.");
-    latest.current.explain();
-  }, [of, frame]);
+    now.current.explain();
+  }, [frame, asks]);
   useEffect(() => { if (!explained) setTrouble(null); }, [explained]);
   useEffect(() => {
     if (of === undefined) return;
@@ -72,8 +76,9 @@ export function useScreenshots({ of, frame, open, explain, explained }: {
   }, [of, take]);
   if (of === undefined) return null;
   const paste = async () => {
-    const { picture, refused } = await readClipboardPicture();
-    if (picture) return take(picture);
+    const counts = asks.ask(), { picture, refused } = await readClipboardPicture();
+    if (!counts()) return;
+    if (picture) return take(picture, counts);
     setTrouble(refused === "always" ? NOT_ALLOWED : refused ? null : "There is no picture on the\u00a0clipboard.");
   };
   return (
