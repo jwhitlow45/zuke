@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
 import { InvalidInput } from "../lib/entries";
-import { LARGEST_PICTURE, NoPlace, pictureReader, unpackJpeg } from "../lib/readPicture";
+import { LARGEST_PICTURE } from "../lib/pictureText";
+import { NoPlace, pictureReader, unpackJpeg } from "../lib/readPicture";
 
 const folder = mkdtempSync(path.join(tmpdir(), "zuke-ocr-"));
 after(() => rmSync(folder, { recursive: true, force: true }));

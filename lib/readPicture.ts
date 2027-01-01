@@ -7,7 +7,7 @@ import { InvalidInput } from "./entries";
 import { ffmpeg } from "./ffmpeg";
 import type { Pixels, Reading } from "./ocr";
 import { pictureFacts } from "./pictures";
-import type { PictureRow } from "./pictureText";
+import { LONGEST_SIDE, type PictureRow } from "./pictureText";
 
 /**
  * Reads the Japanese text in a picture somebody sends. The reading itself is
@@ -15,10 +15,6 @@ import type { PictureRow } from "./pictureText";
  * and everybody else would wait for that long. Nothing of a picture is kept or
  * logged.
  */
-
-/** What a page sends at most: a JPEG of this many bytes, and pixels on either side. */
-export const LARGEST_PICTURE = 8 * 1024 * 1024;
-const LONGEST_SIDE = 2560;
 
 /** How many pictures are here at the same time, being read or waiting for their turn, and how many of one person. */
 const PLACES = 8, PLACES_EACH = 2;

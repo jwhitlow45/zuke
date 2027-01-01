@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
 import type { Marker } from "@/lib/known";
-import { characterAt, cornersOf, linesOf, rowsUnder, type PictureLine, type PictureRow, type RowSpot } from "@/lib/pictureText";
+import { characterAt, cornersOf, LARGEST_PICTURE, linesOf, LONGEST_SIDE, rowsUnder, type PictureLine, type PictureRow, type RowSpot } from "@/lib/pictureText";
 import type { Ruby } from "@/lib/ruby";
 import { api } from "./api";
 import { focusOn, lost, pressedOrFocused } from "./focus";
@@ -14,8 +14,6 @@ import { Tool } from "./Tools";
 
 /** The text in a picture: the frame a video stopped at. What was read takes the place of the transcript for as long as the picture is open. */
 
-/** The server takes nothing larger. */
-const LONGEST_SIDE = 2560, MOST_BYTES = 8_000_000;
 /** How sharp it is sent, and how sharp when that is too much. */
 const SHARP = 0.92, LESS_SHARP = 0.7;
 
@@ -30,7 +28,7 @@ export function copyOf(what: CanvasImageSource, width: number, height: number): 
 export async function readText(canvas: HTMLCanvasElement, signal: AbortSignal): Promise<PictureRow[]> {
   const jpeg = (sharp: number) => new Promise<Blob>((done, fail) => canvas.toBlob((made) => (made ? done(made) : fail(new Error("This browser could not copy the picture."))), "image/jpeg", sharp));
   let sent = await jpeg(SHARP);
-  if (sent.size > MOST_BYTES) sent = await jpeg(LESS_SHARP);
+  if (sent.size > LARGEST_PICTURE) sent = await jpeg(LESS_SHARP);
   return (await api<{ rows: PictureRow[] }>("picture", { raw: sent, signal })).rows;
 }
 

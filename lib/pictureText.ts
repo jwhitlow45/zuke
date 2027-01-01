@@ -2,6 +2,9 @@ import type { BookLine } from "./bookText";
 
 /** Text that was read in a picture. No server code, so the browser can import it. */
 
+/** The most a page sends, and the server takes: pixels on either side, and bytes of a JPEG. */
+export const LONGEST_SIDE = 2560, LARGEST_PICTURE = 8_000_000;
+
 type Share = [x: number, y: number];
 
 /** A row or a column of text. Places are shares of the picture's width and height. */

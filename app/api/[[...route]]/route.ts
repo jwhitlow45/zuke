@@ -35,7 +35,8 @@ import { applySubtitles, browse, joinStream, mediaTranscript, newest, picture, r
 import { menuCounts } from "@/lib/menu";
 import { placeOf, type Origin } from "@/lib/places";
 import { aboutVideo, recordWatching } from "@/lib/player";
-import { LARGEST_PICTURE, NoPlace, readPicture } from "@/lib/readPicture";
+import { LARGEST_PICTURE } from "@/lib/pictureText";
+import { NoPlace, readPicture } from "@/lib/readPicture";
 import { isAnkiAction } from "@/lib/sources/ankiServer";
 import { changeRule, changeSubtitleRule, forgetRule, forgetSubtitleRule, resolve } from "@/lib/review";
 import { clearSessionCookie, clientInfo, currentUser, lookNow, rememberVessel, safeReturn, sessionToken, setSessionCookie, setSsoCookie, takeSsoCookie } from "@/lib/session";
