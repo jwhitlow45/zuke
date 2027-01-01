@@ -256,7 +256,7 @@ export function inOrder(all: Reading[]): Reading[][] {
     }
   });
   const middle = (r: Reading) => { const { before, after } = reach(r, r.upright); return (before + after) / 2; };
-  const blocks = [...Map.groupBy(all, (r) => rootOf(all.indexOf(r))).values()].map((rows) => {
+  const blocks = [...Map.groupBy(all, (_, i) => rootOf(i)).values()].map((rows) => {
     rows.sort((a, b) => {
       const apart = middle(a) - middle(b);
       return Math.abs(apart) < 0.5 * Math.min(thick(a), thick(b)) ? reach(a, a.upright).start - reach(b, b.upright).start : apart;
