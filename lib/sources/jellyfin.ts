@@ -224,7 +224,7 @@ const library: Library = {
     else await send(c, "POST", `/Sessions/Playing/Ping?playSessionId=${encodeURIComponent(session)}`);
   },
   // Found anew, since a name can have gone to somebody else there.
-  isTheirs: async (c) => Boolean(await findUser(c)),
+  changes: findUser,
   mark: async (c, id, watched) => change(c, watched ? "POST" : "DELETE", `/Users/${await userId(c)}/PlayedItems/${safe(id)}`),
   async leaveAt(c, id, { position, watched }) {
     const user = await userId(c);

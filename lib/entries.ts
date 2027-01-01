@@ -3,7 +3,6 @@ import type { Queryable } from "./db";
 import { one, query, transaction } from "./db";
 import { decideLanguage, pickRule, type AudioTrack, type Rule, type SubtitleRule } from "./decide";
 import type { User } from "./auth";
-import { mediaItem } from "./items";
 import { normalizeLanguage } from "./languages";
 import { placeNamed, placeOf, siteAt, SPOTIFY_MUSIC } from "./places";
 import { MEDIA_SERVERS } from "./sources/catalog";
@@ -79,6 +78,8 @@ export const FROM_SERVER = `LEFT JOIN connections c ON c.id = e.connection_id AN
  * marking it as not watched. For a query that groups entries by video, with
  * `watched_marks` joined as `m`. An entry from before the mark can still grow,
  * and can be deleted, which must not take anything from what came after.
+ * `already` counts every entry, so for a query that takes only some of them, an
+ * old one that grows can go unseen.
  */
 export const SECONDS_WATCHED = `(COALESCE(sum(seconds) FILTER (WHERE m.watched IS NOT FALSE OR occurred_at > m.marked_at), 0)
   + GREATEST(0, COALESCE(sum(seconds) FILTER (WHERE NOT m.watched AND occurred_at <= m.marked_at), 0) - COALESCE(max(m.already), 0)))::int`;
@@ -371,7 +372,10 @@ export async function isOnlyMarked(db: Queryable, entry: NewEntry): Promise<bool
   const id = entry.connection_id && Object.values(entry.media_ref ?? {})[0];
   if (!id) return false;
   const ended = new Date(entry.occurred_at.getTime() + entry.seconds * 1000 - CLOCKS_MS);
-  return (await db.query("SELECT 1 FROM told_watched WHERE connection_id = $1 AND item = $2 AND told_at >= $3", [entry.connection_id, mediaItem(entry.connection_id!, id), ended])).rows.length > 0;
+  return (await db.query(
+    `SELECT 1 FROM told_watched t JOIN connections c ON c.id = t.connection_id JOIN connections mine ON mine.id = $1
+     WHERE t.video = $2 AND t.told_at >= $3 AND c.type = mine.type AND c.config->>'url' = mine.config->>'url' AND t.account = COALESCE(mine.config->>'account', '') LIMIT 1`, [entry.connection_id, id, ended],
+  )).rows.length > 0;
 }
 
 /**

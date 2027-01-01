@@ -20,9 +20,9 @@ const number = (id: string) => String([...SHOW, ...FILMS].findIndex((f) => f.id 
 
 /** What a server knows of each video, and what it was told. `refuses` is a part of an address it answers with an error. */
 class Server {
-  seen = new Map<string, Seen>(); told: string[] = []; refuses: string | null = null; owner: string | null = "aki"; history: { id: string; at: number }[] = []; down = false; slow = 0; /** Like `refuses`, but it does what it was asked. */ loses: string | null = null;
+  seen = new Map<string, Seen>(); told: string[] = []; refuses: string | null = null; owner: string | null = "aki"; history: { id: string; at: number }[] = []; down = false; slow = 0; hangsUp = false; people = ["aki"]; user = USER; /** Like `refuses`, but it does what it was asked. */ loses: string | null = null;
   constructor(readonly kind: "plex" | "jellyfin" | "emby") { this.forget(); }
-  forget() { for (const f of [...SHOW, ...FILMS]) this.seen.set(f.id, { watched: false, position: 0, played: null, hidden: false }); this.told = []; this.refuses = null; this.owner = "aki"; this.history = []; this.down = false; this.slow = 0; }
+  forget() { for (const f of [...SHOW, ...FILMS]) this.seen.set(f.id, { watched: false, position: 0, played: null, hidden: false }); this.told = []; this.refuses = null; this.owner = "aki"; this.history = []; this.down = false; this.slow = 0; this.hangsUp = false; this.people = ["aki"]; this.user = USER; }
   set(id: string, to: Partial<Seen>) { Object.assign(this.seen.get(id)!, to); }
   watched = () => [...this.seen].filter(([, s]) => s.watched).map(([id]) => id).join(" ");
   id = (f: Film) => (this.kind === "plex" ? number(f.id) : f.id);
@@ -63,8 +63,8 @@ class Server {
     return ids ? send({ Metadata: ids.flatMap((id) => (id === "9" ? [{ ratingKey: "9", type: "show", title: "番組" }] : this.find(id) ? [this.plexItem(this.find(id))] : [])) }) : send({ machineIdentifier: "m" });
   }
   other(method: string, path: string, body: Record<string, unknown>, q: URLSearchParams) {
-    const own = path.startsWith(`/Users/${USER}/`) ? path.slice(`/Users/${USER}/`.length) : "", [, id, what] = /^(?:Items|PlayedItems)\/(\w+)(?:\/(\w+))?$/.exec(own) ?? [], s = id ? this.seen.get(id) : undefined;
-    if (path === "/Users") return { json: [{ Id: USER, Name: "aki" }] };
+    const own = path.startsWith(`/Users/${this.user}/`) ? path.slice(`/Users/${this.user}/`.length) : "", [, id, what] = /^(?:Items|PlayedItems)\/(\w+)(?:\/(\w+))?$/.exec(own) ?? [], s = id ? this.seen.get(id) : undefined;
+    if (path === "/Users") return { json: this.people.map((Name, i) => ({ Id: i ? "other" : this.user, Name })) };
     if (own.startsWith("PlayedItems/")) { Object.assign(s!, method === "POST" ? { watched: true, position: 0, played: s!.played ?? Date.now() } : { watched: false, position: 0, played: null }); return { json: {} }; }
     if (what === "UserData") { Object.assign(s!, { position: Number(body.PlaybackPositionTicks) / 1e7, watched: body.Played === true, played: Date.parse(String(body.LastPlayedDate)) }); return { json: {} }; }
     if (what === "HideFromResume") { s!.hidden = q.get("Hide") === "true"; return { json: {} }; }
@@ -90,6 +90,7 @@ describe("marking a video in the library", { skip: !available && "no Postgres on
     const url = await serve(async (req, res) => {
       let text = ""; for await (const c of req) text += c;
       if (servers[kind].slow) await new Promise((r) => setTimeout(r, servers[kind].slow));
+      if (servers[kind].hangsUp && req.method !== "GET") return void req.socket.destroy();
       const a = servers[kind].answer(req.method!, new URL(req.url!, "http://x"), text ? JSON.parse(text) : {});
       res.writeHead(a.status ?? 200, { "Content-Type": "application/json" }).end(a.json === undefined ? "" : JSON.stringify(a.json));
     });
@@ -116,7 +117,7 @@ describe("marking a video in the library", { skip: !available && "no Postgres on
       assert.deepEqual([server.watched(), server.seen.get("e2")!.position, done.items, done.failed, done.server?.toLowerCase()], ["e2", 0, [mine(kind, "e2")], 0, kind]);
       assert.deepEqual(Object.values(await marks()), [true]);
       const back = await undoWatched(me, done.undo);
-      assert.deepEqual([server.watched(), server.seen.get("e2")!.position, back, await marks()], ["", 600, { items: [mine(kind, "e2")], lost: 0, failed: 0, why: null }, {}]);
+      assert.deepEqual([server.watched(), server.seen.get("e2")!.position, back, await marks()], ["", 600, { items: [mine(kind, "e2")], lost: 0, since: 0, failed: 0, why: null }, {}]);
       assert.match((await undoWatched(me, done.undo)).why!, /anymore/, "twice");
     });
   }
@@ -219,6 +220,26 @@ describe("marking a video in the library", { skip: !available && "no Postgres on
     assert.equal(await next(), 1, "and not after the one that was taken back");
   });
 
+  it("leaves alone what played since, or belongs to somebody else by now", async () => {
+    servers.plex.set("e2", { position: 80 });
+    const done = await setWatched(me, { item: show("plex"), watched: true });
+    servers.plex.set("e2", { position: 200 });
+    servers.plex.set("e3", { watched: false });
+    const back = await undoWatched(me, done.undo);
+    assert.deepEqual([servers.plex.watched(), servers.plex.seen.get("e2")!.position, back.items.length, back.since], ["e2", 200, 3, 2]);
+    servers.jellyfin.set("e1", { position: 50 });
+    const theirs = await setWatched(me, { item: mine("jellyfin", "e1"), watched: true });
+    servers.jellyfin.user = "u2";
+    assert.match((await undoWatched(me, theirs.undo)).why!, /anymore/, "the name went to another person there");
+    assert.equal(servers.jellyfin.watched(), "e1");
+  });
+
+  it("rolls back what Zuke kept when it cannot note that it tells a server", async () => {
+    await query("ALTER TABLE told_watched RENAME TO told_elsewhere");
+    try { await assert.rejects(setWatched(me, { item: mine("emby", "e1"), watched: true })); } finally { await query("ALTER TABLE told_elsewhere RENAME TO told_watched"); }
+    assert.deepEqual([await marks(), servers.emby.watched()], [{}, ""]);
+  });
+
   it("is for the person a connection follows", async () => {
     await assert.rejects(setWatched(other, { item: mine("plex", "e1"), watched: true }), /not connected/);
     for (const owner of ["somebody", null]) {
@@ -269,6 +290,10 @@ describe("marking a video in the library", { skip: !available && "no Postgres on
       server.set("e1", { watched: true, played: Date.now() - 24 * hour });
       assert.equal(await outage(kind, async () => undoWatched(me, (await setWatched(me, { item: mine(kind, "e1"), watched: false })).undo)), "", "watched long ago, taken back, and undone");
       assert.equal(await outage(kind, async () => setWatched(me, { item: show(kind), watched: true })), "", "and its series after that");
+      const as = async (account: string) => updateConnection({ id: me, is_admin: true } as Parameters<typeof updateConnection>[0], at[kind]!, { config: { ...(await one<{ config: Record<string, string> }>("SELECT config FROM connections WHERE id = $1", [at[kind]]))!.config, account } });
+      server.people = ["aki", "other"];
+      await as("other"); await as("aki");
+      assert.equal(await outage(kind, async () => {}), "", "and after the connection followed somebody else for a while");
       server.forget(); await forget();
       server.set("e3", { position: 200, played: Date.now() - hour });
       assert.equal(await outage(kind, () => setWatched(me, { item: mine(kind, "e3"), watched: true })), "", "begun before, which is the day the server keeps");
@@ -289,6 +314,17 @@ describe("marking a video in the library", { skip: !available && "no Postgres on
       assert.equal(await outage(kind, async () => { server.set("e3", { watched: true, played: Date.now() - 10 * 60_000 }); }), "e3", "one that plays later is time again");
     });
   }
+  it("adds no time for somebody else here who follows the same person", async () => {
+    const { config } = (await one<{ config: object }>("SELECT config FROM connections WHERE id = $1", [at.jellyfin]))!, mineThere = at.jellyfin!;
+    at.jellyfin = (await one<{ id: string }>("INSERT INTO connections (user_id, type, name, config, secret, allow_private) VALUES ($1, 'jellyfin', 'Theirs', $2, $3, true) RETURNING id", [other, JSON.stringify(config), encrypt("k")]))!.id;
+    await outage("jellyfin", () => setWatched(me, { item: `media:${mineThere}:e1`, watched: true }));
+    const logged = async () => (await query("SELECT 1 FROM entries WHERE user_id = $1", [other])).length;
+    assert.equal(await logged(), 0);
+    await outage("jellyfin", forget);
+    assert.equal(await logged(), 1, "which it would be otherwise");
+    await query("DELETE FROM connections WHERE id = $1", [at.jellyfin]);
+    at.jellyfin = mineThere;
+  });
   it("keeps every viewing Plex has in its history", async () => {
     servers.plex.history = [{ id: "e1", at: Date.now() - 3600_000 }];
     servers.plex.set("e1", { watched: true });
@@ -339,6 +375,23 @@ describe("marking a video in the library", { skip: !available && "no Postgres on
     const unknown = await logNow({ id: me }, mine("plex", "f2"));
     assert.ok(unknown.id && unknown.waits, "in one nobody knows");
     assert.deepEqual((await ask("DELETE", `entries/${done.id}`, session)).status, 200);
+  });
+
+  it("logs a video from YouTube the same way", async () => {
+    const known = (id: string, language: string | null) => query("INSERT INTO youtube_answers (key, answer, until) VALUES ($1, $2, now() + interval '1 day')", [`video:${id}`, JSON.stringify({ id, title: "A video", channel: "A channel", seconds: 300, language, likelyLanguage: null })]);
+    await Promise.all([known("bbbbbbbbbbb", "ja"), known("ccccccccccc", "en"), known("ddddddddddd", null)]);
+    const [ja, en, none] = await Promise.all(["bbbbbbbbbbb", "ccccccccccc", "ddddddddddd"].map((id) => logNow({ id: me }, `youtube:${id}`)));
+    assert.deepEqual([ja!.seconds, ja!.waits, en!.id, Boolean(en!.reason), none!.waits], [300, false, null, true, true]);
+    assert.deepEqual(await one("SELECT source, site, language, seconds::int AS seconds, media_ref FROM entries WHERE id = $1", [ja!.id]), { source: "manual", site: "YouTube", language: "ja", seconds: 300, media_ref: { youtube: "bbbbbbbbbbb" } });
+    assert.equal((await aboutHeld(me, "youtube:bbbbbbbbbbb", { show: null, length: null })).watched, true, "its length is in the log");
+  });
+
+  it("stops when a server does not answer anymore", async () => {
+    servers.emby.hangsUp = true;
+    const started = Date.now();
+    await assert.rejects(setWatched(me, { item: show("emby"), watched: true }));
+    assert.ok(Date.now() - started < 10_000);
+    assert.deepEqual(await marks(), {});
   });
 
   it("answers over the API, and only to who is signed in", async () => {

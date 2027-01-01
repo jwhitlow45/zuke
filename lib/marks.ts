@@ -6,7 +6,7 @@ import { studiedSound, withSound } from "./decide";
 import { byHand, insertEntry, InvalidInput, judge, languageContext } from "./entries";
 import { addressOf, mediaItem, readItem } from "./items";
 import { openLibrary } from "./media";
-import { explainError } from "./net";
+import { explainError, isAway } from "./net";
 import { opening, type Opening } from "./opening";
 import { timesOf, watchedOf } from "./playlists";
 import { isSaved } from "./saved";
@@ -73,7 +73,7 @@ export async function aboutHeld(userId: string, name: string, { show, length }: 
     const seconds = (await knownVideo(plain))?.answer?.seconds || length;
     return { ...held, seconds, watched: isWatched({ item, seconds }, await watchedOf(userId, [item])) };
   }
-  const { connection, library } = await openLibrary(userId, id), theirs = await library.isTheirs(connection);
+  const { connection, library } = await openLibrary(userId, id), theirs = (await library.changes(connection)) !== null;
   if (block) {
     const episodes = kind === "show" ? await library.episodes(connection, plain) : [];
     return { ...held, watched: theirs ? episodes.length > 0 && episodes.every((e) => e.watched) : null };
@@ -112,9 +112,10 @@ async function keepMark(where: Where, item: string, mark: Mark | undefined): Pro
 }
 
 /** Ahead of telling a server that dates it like a viewing, and whose history can be read at any moment. Without an answer it may have done it all the same. */
-const tell = (where: Where, item: string) => query(
-  `INSERT INTO told_watched (connection_id, item) SELECT $1::uuid, $3 WHERE ${STILL_THEIRS("$1", "$2")} ON CONFLICT (connection_id, item) DO UPDATE SET told_at = now()`, [...keyOf(where), item],
-);
+async function tell(where: Where, video: string): Promise<void> {
+  const told = await query(`INSERT INTO told_watched (connection_id, account, video) SELECT $1::uuid, $2, $3 WHERE ${STILL_THEIRS("$1", "$2")} ON CONFLICT (connection_id, account, video) DO UPDATE SET told_at = now() RETURNING video`, [...keyOf(where), video]);
+  if (!told.length) throw changed();
+}
 
 /** How a video was before it was marked. `watched` is what its server said, and null where that stays as it is. */
 type Was = { item: string; id: string; watched: boolean | null; position: number; seconds: number; mark: Mark | undefined };
@@ -124,7 +125,15 @@ type Was = { item: string; id: string; watched: boolean | null; position: number
  * has to check then what comes back from a page. `at` is the mark each of them
  * got, and one that has another by now was changed again in the meantime.
  */
-const undoable = new Map<string, { user: string; connection: string | null; person: string; were: (Was & { at: number })[]; until: number }>();
+type Change = {
+  user: string; watched: boolean; connection: string | null;
+  /** Whom it was about there. */
+  person: string;
+  /** Whose episodes they are, when it was about several. */
+  show: string | null;
+  were: (Was & { at: number })[]; until: number;
+};
+const undoable = new Map<string, Change>();
 const UNDO_MS = 5 * 60_000;
 
 export type Marked = {
@@ -140,22 +149,22 @@ export type Marked = {
 
 /** A series can have a thousand episodes, and each is a request of its own. */
 const AT_A_TIME = 6;
-/** Does it for each of them, and goes on when one fails. */
+/** Does it for each of them, and goes on when one fails. Once a server does not answer at all, the rest are not tried, which would take a wait for each. */
 async function each<T>(all: T[], work: (one: T) => Promise<void>): Promise<{ done: T[]; failed: number; why: string | null }> {
   const inTurn = atOnce(AT_A_TIME), done = new Set<T>();
-  let why: string | null = null;
-  await Promise.all(all.map((one) => inTurn(() => work(one)).then(() => { done.add(one); }, (err: unknown) => { why ??= explainError(err); })));
+  let why: string | null = null, away = false;
+  await Promise.all(all.map((one) => inTurn(async () => { if (!away) { await work(one); done.add(one); } }).catch((err: unknown) => { away ||= isAway(err); why ??= explainError(err); })));
   return { done: all.filter((one) => done.has(one)), failed: all.length - done.size, why };
 }
 
 const serverName = (c: Connection) => sourceLabel(c.type);
 const personOf = (c: Connection) => JSON.stringify([c.config.url, c.config.account]);
 
-/** A server, for changing something there. */
+/** A server for changing something there, with whom that is about. */
 async function openForChanges(userId: string, id: string) {
-  const opened = await openLibrary(userId, id);
-  if (!(await opened.library.isTheirs(opened.connection))) throw new InvalidInput(`Zuke can only do that for the owner of this ${serverName(opened.connection)}\u00a0server.`);
-  return opened;
+  const opened = await openLibrary(userId, id), person = await opened.library.changes(opened.connection);
+  if (person === null) throw new InvalidInput(`Zuke can only do that for the owner of this ${serverName(opened.connection)}\u00a0server.`);
+  return { ...opened, person: `${personOf(opened.connection)} ${person}` };
 }
 
 /** One change after another for each person, so that taking back a long one never meets a newer mark halfway. */
@@ -178,53 +187,68 @@ async function mark(userId: string, input: Record<string, unknown>, person: stri
   if (!id && block) throw new InvalidInput("Only a video can be marked as\u00a0watched.");
   const server = id ? await openForChanges(userId, id) : null;
   if (server && personOf(server.connection) !== person) throw changed();
+  let show = kind === "show" ? plain : null;
   const found = await (async (): Promise<Omit<Was, "mark">[]> => {
     if (!server) return [{ item, id: plain, watched: null, position: 0, seconds: 0 }];
     const { connection, library } = server, was = (v: LibraryItem) => ({ item: mediaItem(connection.id, v.id), id: v.id, watched: v.watched === watched ? null : v.watched, position: v.position, seconds: v.seconds ?? 0 });
-    if (kind === "show") return (await library.episodes(connection, plain)).map(was);
+    if (show) return (await library.episodes(connection, show)).map(was);
     const { item: video } = await library.video(connection, plain);
-    return (input.earlier === true && video.show ? [...earlierThan(await library.episodes(connection, video.show), plain), video] : [video]).map(was);
+    show = input.earlier === true ? video.show : null;
+    return (show ? [...earlierThan(await library.episodes(connection, show), plain), video] : [video]).map(was);
   })();
   const items = found.map((v) => v.item), [marks, times] = await Promise.all([marksOf(userId, items), timesOf(userId, items)]);
   // What is so already, there and here, is left alone.
   const isSo = (v: (typeof found)[number]) => v.watched === null && marks.get(v.item)?.watched === watched && (watched || !times.get(v.item)?.seconds);
   const were = found.filter((v) => !isSo(v)).map((v) => ({ ...v, mark: marks.get(v.item), at: 0 })), where: Where = { userId, connection: server?.connection ?? null };
   const { done, failed, why } = await each(were, async (v) => {
-    const mark: Mark = { watched, already: watched ? 0 : (times.get(v.item)?.all ?? 0), marked_at: new Date() };
-    v.at = mark.marked_at.getTime();
-    await keepMark(where, v.item, mark);
+    // Never the time of the mark before, by which Undo tells them apart.
+    v.at = Math.max(Date.now(), (v.mark?.marked_at.getTime() ?? 0) + 1);
+    await keepMark(where, v.item, { watched, already: watched ? 0 : (times.get(v.item)?.all ?? 0), marked_at: new Date(v.at) });
     if (!server || v.watched === null) return;
-    if (watched && server.library.datesMarks) await tell(where, v.item);
-    await server.library.mark(server.connection, v.id, watched).catch(async (err: unknown) => { await keepMark(where, v.item, v.mark); throw err; });
+    try {
+      if (watched && server.library.datesMarks) await tell(where, v.id);
+      await server.library.mark(server.connection, v.id, watched);
+    } catch (err) {
+      await keepMark(where, v.item, v.mark);
+      throw err;
+    }
   });
   if (failed && !done.length) throw new InvalidInput(why!);
   for (const [key, { until }] of undoable) if (until < Date.now()) undoable.delete(key);
   const undo = done.length ? randomUUID() : null;
-  if (undo) undoable.set(undo, { user: userId, connection: id, person: person ?? "", were: done, until: Date.now() + UNDO_MS });
+  if (undo) undoable.set(undo, { user: userId, connection: id, watched, person: server?.person ?? "", show, were: done, until: Date.now() + UNDO_MS });
   return { undo, items: done.map((v) => v.item), server: server && serverName(server.connection), failed, why };
 }
 
-/** `items` are as they were, `lost` of them without the place they were left at. */
-export type Undone = { items: string[]; lost: number; failed: number; why: string | null };
+/** `items` are as they were, `lost` of them without the place they were left at. Those that played or were marked again `since` stay as they are. */
+export type Undone = { items: string[]; lost: number; since: number; failed: number; why: string | null };
 
 /** Puts back what `setWatched` changed, once. How often and when something was last played, a server only knows anew. */
 export const undoWatched = (userId: string, undo: unknown) => inTurn(userId, () => takeBack(userId, undo));
 async function takeBack(userId: string, undo: unknown): Promise<Undone> {
-  const name = String(undo), change = undoable.get(name), gone: Undone = { items: [], lost: 0, failed: 0, why: "That cannot be undone\u00a0anymore." };
-  if (!change || change.user !== userId || change.until < Date.now()) return gone;
+  const name = String(undo), change = undoable.get(name), nothing: Undone = { items: [], lost: 0, since: 0, failed: 0, why: "That cannot be undone\u00a0anymore." };
+  if (!change || change.user !== userId || change.until < Date.now()) return nothing;
   undoable.delete(name);
   const again = (were: typeof change.were) => { if (were.length) undoable.set(name, { ...change, were }); };
-  const { connection: id } = change;
-  const server = id ? await openForChanges(userId, id).catch((err: unknown) => explainError(err)) : null;
-  if (typeof server === "string") { again(change.were); return { items: [], lost: 0, failed: change.were.length, why: server }; }
-  if (server && personOf(server.connection) !== change.person) return gone;
-  // One that was marked again since then stays as it is now.
-  const marks = await marksOf(userId, change.were.map((w) => w.item)), were = change.were.filter((w) => marks.get(w.item)?.marked_at.getTime() === w.at), where: Where = { userId, connection: server?.connection ?? null };
+  const { connection: id, show } = change;
+  const opened = await (async () => {
+    if (!id) return { server: null, now: new Map<string, LibraryItem>() };
+    const server = await openForChanges(userId, id), { connection, library } = server;
+    const videos = show ? await library.episodes(connection, show) : [(await library.video(connection, change.were[0]!.id)).item];
+    return { server, now: new Map(videos.map((v) => [v.id, v])) };
+  })().catch((err: unknown) => explainError(err));
+  if (typeof opened === "string") { again(change.were); return { ...nothing, failed: change.were.length, why: opened }; }
+  const { server, now } = opened;
+  if (server && server.person !== change.person) return nothing;
+  const marks = await marksOf(userId, change.were.map((w) => w.item)), where: Where = { userId, connection: server?.connection ?? null };
+  /** A mark leaves no place behind, so where there is one it played since. */
+  const isAsLeft = (w: Was & { at: number }) => marks.get(w.item)?.marked_at.getTime() === w.at && (w.watched === null || (now.get(w.id)?.watched === change.watched && !now.get(w.id)!.position));
+  const were = change.were.filter(isAsLeft);
   let lost = 0;
   const { done, failed, why } = await each(were, async (w) => {
     if (server && w.watched !== null) {
       const { connection, library } = server, { watched } = w;
-      if (watched && library.datesMarks) await tell(where, w.item);
+      if (watched && library.datesMarks) await tell(where, w.id);
       await library.mark(connection, w.id, watched);
       if (w.position && w.seconds) await library.leaveAt(connection, w.id, { position: w.position, seconds: w.seconds, watched }).catch(() => { lost++; });
     }
@@ -232,7 +256,7 @@ async function takeBack(userId: string, undo: unknown): Promise<Undone> {
   });
   // Those a server did not answer for can be tried once more.
   again(were.filter((w) => !done.includes(w)));
-  return { items: done.map((w) => w.item), lost, failed, why };
+  return { items: done.map((w) => w.item), lost, since: change.were.length - were.length, failed, why };
 }
 
 // ------------------------------------------------------------- off the list, and into the log

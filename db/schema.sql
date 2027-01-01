@@ -673,12 +673,16 @@ CREATE TABLE IF NOT EXISTS watched_marks (
 );
 
 -- When Zuke last told a server that a video was watched. Some date that like a viewing, and what they call played up to
--- then never played. It outlives the mark, which can be taken back a moment later.
+-- then never played. It outlives the mark, which can be taken back a moment later, and counts for everybody here who
+-- follows the same person there.
 CREATE TABLE IF NOT EXISTS told_watched (
   connection_id UUID        NOT NULL REFERENCES connections(id) ON DELETE CASCADE,
-  item          TEXT        NOT NULL,
+  -- Whom the connection followed then, since that can change and change back.
+  account       TEXT        NOT NULL,
+  -- By its number on that server.
+  video         TEXT        NOT NULL,
   told_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
-  PRIMARY KEY (connection_id, item)
+  PRIMARY KEY (connection_id, account, video)
 );
 
 -- Playlists made in Zuke, of videos from anywhere.

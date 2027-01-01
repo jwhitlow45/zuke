@@ -279,7 +279,7 @@ export async function updateConnection(actor: Actor, id: string, input: Connecti
       [id, next.name, JSON.stringify(next.config), next.secret ? encrypt(next.secret) : null, next.allow_private],
     );
     // Another person watched other videos.
-    if (accountOf(next) !== accountOf(existing)) for (const table of ["watched_marks", "told_watched"]) await query(`DELETE FROM ${table} WHERE connection_id = $1`, [id]);
+    if (accountOf(next) !== accountOf(existing)) await query("DELETE FROM watched_marks WHERE connection_id = $1", [id]);
     // What the app refused was put down to these settings, such as a note type without a field for the word.
     await query("DELETE FROM word_deliveries WHERE connection_id = $1 AND error IS NOT NULL", [id]);
     // A deck first set to the wrong language takes its past along to the right one.

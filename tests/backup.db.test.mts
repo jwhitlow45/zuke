@@ -47,7 +47,7 @@ async function fill() {
   const [book] = await query<{ id: string }>("INSERT INTO books (user_id, kind, title, language, pictures, chapter, place, progress, read_at) VALUES ($1, 'text', $2, 'ja', '[[600, 800]]', 1, 7, 0.25, now()) RETURNING id", [ada, NASTY]);
   await query("INSERT INTO book_chapters (media_key, book_id, number, title, lines, letters, read) VALUES ('book:' || $1::uuid || ':0', $1::uuid, 0, $2, $3, 3, '{[0,4),[6,8)}')", [book!.id, NASTY, JSON.stringify([{ text: "漢字\t\\N", rubies: [[0, 2, "かんじ"]] }, { text: "", picture: 0 }])]);
   await query("INSERT INTO watched_marks (user_id, item, connection_id, watched, already) VALUES ($1, $2, $3, false, 60)", [ada, `media:${plex!.id}:7`, plex!.id]);
-  await query("INSERT INTO told_watched (connection_id, item) VALUES ($1, $2)", [plex!.id, `media:${plex!.id}:7`]);
+  await query("INSERT INTO told_watched (connection_id, account, video) VALUES ($1, 'ada', '7')", [plex!.id]);
   await query("INSERT INTO saved (user_id, item, title, videos, looked_at) VALUES ($1, 'playlist:PLtest0000001', $2, $3, now())", [ada, NASTY, JSON.stringify([{ id: "a", title: NASTY.replace("\u0001", "") }])]);
   const [list] = await query<{ id: string }>("INSERT INTO playlists (user_id, name) VALUES ($1, $2) RETURNING id", [ada, NASTY]);
   await query("INSERT INTO playlist_items (playlist_id, item, position, connection_id, title) VALUES ($1, 'media:x:1', 1, $2, $3)", [list!.id, plex!.id, NASTY]);
