@@ -19,6 +19,16 @@ describe("words ticked while an answer is on its way", () => {
     assert.deepEqual(known(asked(WORDS)), [false, true]);
   });
 
+  it("keep an earlier tick when a later one is not taken, in whichever order that is heard", () => {
+    for (const first of ["later", "middle"]) {
+      const all = ticks(), asked = all.ask();
+      all.tick(1, true).saved();
+      const middle = all.tick(1, false), later = all.tick(1, false);
+      for (const one of first === "later" ? [later, middle] : [middle, later]) one.failed();
+      assert.deepEqual([known(asked(WORDS)), known(all.ask()(WORDS))], [[true, true], [false, true]]);
+    }
+  });
+
   it("go by the last of two ticks, whichever is saved first", () => {
     const all = ticks(), asked = all.ask(), on = all.tick(2, false), off = all.tick(2, true);
     off.saved();
