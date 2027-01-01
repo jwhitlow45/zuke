@@ -20,9 +20,10 @@ it("what is no picture a page sends is refused", { skip: !available || withoutTh
   for (const bytes of [Buffer.from("no picture at all, only a line of text"), Buffer.concat([row, Buffer.alloc(8 * 1024 * 1024)])]) assert.equal((await ask("POST", "picture", ada, bytes)).status, 400);
 });
 
-it("what a picture says is taken as a list of lines, up to as much as one can hold", { skip: !available }, async () => {
-  for (const lines of [undefined, "猫", [1], Array(201).fill("猫"), ["猫".repeat(20_001)]]) for (const address of ["vocabulary", "vocabulary/saved"]) assert.equal((await ask("POST", address, ada, { lines })).status, 400);
-  const full = { lines: Array(200).fill("猫".repeat(100)) };
+it("what a picture says is taken as a list of lines, up to as much as two can hold", { skip: !available }, async () => {
+  for (const lines of [undefined, "猫", [1], Array(401).fill("猫"), ["猫".repeat(30_401)]]) for (const address of ["vocabulary", "vocabulary/saved"]) assert.equal((await ask("POST", address, ada, { lines })).status, 400);
+  // Two pages of a manga side by side.
+  const full = { lines: Array(400).fill("猫".repeat(75)) };
   assert.deepEqual([(await ask("POST", "vocabulary", ada, full)).json, (await ask("POST", "vocabulary/saved", ada, full)).json], [{ words: null }, { places: null }], "there is no dictionary here");
 });
 

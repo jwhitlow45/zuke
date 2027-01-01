@@ -26,7 +26,7 @@ const SURE = 0.5;
 /** What the second model wants a row to be tall, and how far apart its answers are. */
 const TALL = 48, APART = 8, LONGEST = 3200;
 /** A page full of noise could otherwise take minutes, and more letters than any screen holds would not fit into what is asked about them next. */
-const MOST_PIECES = 200, MOST_LETTERS = 15_000;
+export const MOST_PIECES = 200, MOST_LETTERS = 15_000;
 
 /** The rows and columns of text in a picture, in the order they are read, those that belong together in one list. The smallest are left out where there are too many. */
 export async function readText(picture: Pixels, { find, read, letters }: Models): Promise<Reading[][]> {

@@ -5,6 +5,7 @@ import { Terms, wordsAt } from "./japaneseLookup";
 import { tokenize, units, type Token, type Unit } from "./japaneseWords";
 import { chapterKey, mediaItem, readBook, songItem, textKey, youtubeItem } from "./items";
 import { openLibrary } from "./media";
+import { MOST_LETTERS, MOST_PIECES } from "./ocr";
 import type { Line } from "./transcripts";
 
 /**
@@ -201,13 +202,13 @@ export async function listedText(userId: string, video: Text): Promise<string | 
   return (await isMade(key)) ? key : null;
 }
 
-/** More lines and letters than one picture holds. See lib/ocr.ts. */
-const MOST_LINES = 200, MOST_LETTERS = 20_000;
+/** As much as is read in two pictures, such as the pages of a manga side by side, with a space between any two of its rows. */
+const MOST_LINES = 2 * MOST_PIECES, MOST_LINE_LETTERS = 2 * (MOST_LETTERS + MOST_PIECES);
 
 /** Lines somebody sends to be told about, which are kept nowhere. */
 export function readLines(value: unknown): { text: string }[] {
   if (!Array.isArray(value) || !value.every((line) => typeof line === "string")) throw new InvalidInput("Send the lines as a list of texts.");
-  if (value.length > MOST_LINES || value.reduce((sum, line) => sum + line.length, 0) > MOST_LETTERS) throw new InvalidInput("That is too much text at once.");
+  if (value.length > MOST_LINES || value.reduce((sum, line) => sum + line.length, 0) > MOST_LINE_LETTERS) throw new InvalidInput("That is too much text at once.");
   return value.map((text) => ({ text }));
 }
 
