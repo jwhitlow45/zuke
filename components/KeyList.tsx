@@ -17,7 +17,7 @@ export function KeyList({ lines, picture, reads, views, onClose }: { lines: bool
     ...(reads === "screenshot" ? ([["Read text in a\u00a0screenshot", isApple() ? "\u2318\u00a0V" : "Ctrl\u00a0V"]] satisfies [string, string][]) : []),
     ...(views ? ([["Transcript beside or below", "T"]] satisfies [string, string][]) : []),
     ...(picture ? ([["Full screen", "F"]] satisfies [string, string][]) : []),
-    ["Close a word, then leave full\u00a0screen", "Esc"],
+    [reads ? "Close a word, then the picture, then leave full\u00a0screen" : "Close a word, then leave full\u00a0screen", "Esc"],
     ["Previous or next\u00a0video", "Shift\u00a0P", "Shift\u00a0N"],
     ["These\u00a0keys", "?"],
   ];
