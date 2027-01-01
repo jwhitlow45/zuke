@@ -10,7 +10,7 @@ import { addressOf } from "@/lib/items";
 import { periodBefore, recapHref } from "@/lib/periods";
 import { vesselInfo } from "@/lib/vessels";
 import { api } from "./api";
-import { holding } from "./holding";
+import { holding, sliding } from "./holding";
 import { Icon, ICON } from "./Icon";
 import { useVessel } from "./Lively";
 import { rove } from "./rove";
@@ -71,22 +71,8 @@ export function useHold(on: boolean) {
       const { left, width } = tab.querySelector(".tab-icon")!.getBoundingClientRect();
       setHeld({ id: tab.dataset.tab as TabId, x: left + width / 2, top: tab.parentElement!.getBoundingClientRect().top, byKey });
     };
-    let over: HTMLElement | null = null;
-    return holding({
-      find: tabAt, held: (tab) => open(tab, false), byKey: (tab) => open(tab, true),
-      moved: (e) => {
-        const next = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>(".tab-menu button") ?? null;
-        if (next === over) return;
-        over?.removeAttribute("data-over");
-        next?.setAttribute("data-over", "");
-        over = next;
-      },
-      lifted: () => {
-        const chosen = over;
-        over = null;
-        chosen?.click();
-      },
-    });
+    const { moved, lifted } = sliding(".tab-menu button");
+    return holding({ find: tabAt, held: (tab) => open(tab, false), byKey: (tab) => open(tab, true), moved, lifted });
   });
   useEffect(() => end, [end]);
   const close = () => setHeld(null);

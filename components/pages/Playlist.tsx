@@ -12,6 +12,7 @@ import { isWatched, shareOf, upNext } from "@/lib/upNext";
 import { AddToPlaylist } from "../AddToPlaylist";
 import { api } from "../api";
 import { Back } from "../Back";
+import { holds } from "../held";
 import { ICON } from "../Icon";
 import { Filling, Quiet, Soon } from "../Lively";
 import { NameField } from "../NameField";
@@ -34,9 +35,9 @@ type Same = { list: OpenPlaylist; shares: Map<string, number> };
 
 /** `at` is its place among all videos of the playlist. */
 function Row({ video, at, list, shares }: { video: ListVideo; at: number } & Same) {
-  const share = shareOf(video, list.watched), watched = isWatched(video, list.watched);
+  const share = shareOf(video, list.watched), watched = isWatched(video, list.watched), onOpen = () => choose(video.item, at);
   return (
-    <Link href={addressOf(video.item, list.id)!} prefetch={false} className="row-link tap-row episode" onClick={() => choose(video.item, at)}>
+    <Link ref={holds({ ...video, watched, onOpen })} href={addressOf(video.item, list.id)!} prefetch={false} className="row-link tap-row episode" onClick={onOpen}>
       <span className="picture">
         <Shot of={video.item} />
         {share > 0 && !watched && <span className="picture-place" style={{ width: `${Math.max(4, share * 100)}%` }} />}
@@ -68,7 +69,8 @@ function BlockRow({ part, videos, at, ...same }: { part: Part; videos: ListVideo
   const watched = videos.length > 0 && videos.every((v) => isWatched(v, same.list.watched));
   return (
     <>
-      <button type="button" className="tap-row row-button episode" aria-expanded={open} onClick={() => setOpen(!open)}>
+      {/* A playlist on a server opens nowhere by itself, and can neither be saved nor watched as one. */}
+      <button ref={addressOf(part.item) ? holds(part) : undefined} type="button" className="tap-row row-button episode" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className="picture"><Shot of={videos[0]?.item} /><Count of={videos.length} /></span>
         <span className="facts"><span className="clamp" style={{ fontWeight: 600 }}>{part.title}</span><small className="one-line" style={watched ? { color: C.good } : undefined}>{watched ? "Watched" : factsOf(part)}</small></span>
         <RowMark d={ICON.more} />

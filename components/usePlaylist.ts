@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { ListVideo } from "@/lib/blocks";
 import type { OpenPlaylist, Part } from "@/lib/playlists";
 import { api } from "./api";
+import { useLibraryTurn } from "./libraryTurn";
 import { useKeptSwitch } from "./kept";
 import { isWanted } from "./Stage";
 
@@ -12,13 +13,13 @@ export function usePlaylist(id: string | null, kept: OpenPlaylist | null = null)
   // Its date is for when YouTube does not answer.
   const [found, setFound] = useState<OpenPlaylist | null>(kept && { ...kept, since: null });
   const [error, setError] = useState<string | null>(null);
-  const [asked, setAsked] = useState(0);
+  const [asked, setAsked] = useState(0), turn = useLibraryTurn();
   useEffect(() => {
     if (!id) return;
     let gone = false;
     api<OpenPlaylist>(`playlists/${id}`).then((r) => { if (!gone) setFound(r); }, (err: Error) => { if (!gone) setError(err.message); });
     return () => { gone = true; };
-  }, [id, asked]);
+  }, [id, asked, turn]);
   const again = useCallback(() => setAsked((n) => n + 1), []);
   return { found, error, setFound, again };
 }

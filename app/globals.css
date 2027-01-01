@@ -525,15 +525,15 @@ nav.tabbar { touch-action: none; }
 .tab { -webkit-user-drag: none; }
 .menu-back { position: fixed; z-index: 11; inset: 0; touch-action: none; }
 .tab-menu { position: fixed; z-index: 12; max-height: calc(100dvh - 140px); overflow-y: auto; padding: 6px; border: 1px solid var(--line-strong); border-radius: 20px; background: var(--surface); box-shadow: 0 10px 34px rgb(0 0 0 / .3); outline: none; }
-.tab-menu button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 5px 12px; border: 0; border-radius: 14px; background: none; color: inherit; font: inherit; font-size: 15px; font-weight: 600; line-height: 1.3; text-align: left; cursor: pointer; }
-.tab-menu button > svg { color: var(--muted); }
+.tab-menu :is(button, a) { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 5px 12px; border: 0; border-radius: 14px; background: none; color: inherit; font: inherit; font-size: 15px; font-weight: 600; line-height: 1.3; text-align: left; cursor: pointer; }
+.tab-menu :is(button, a) > svg { color: var(--muted); }
 .tab-menu-name { flex: 1; display: grid; min-width: 0; }
 .tab-menu-name > small { color: var(--muted); font-size: 12px; font-weight: 400; }
 .tab-menu > div { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
 .tab-menu > :not(:first-child):is(div) { margin-top: 4px; }
 .tab-menu > div > button { min-height: 42px; padding: 0; background: var(--sunken); font-size: 13px; text-align: center; }
-.tab-menu button:is([data-over], :active) { background: var(--accent-wash); color: var(--accent); }
-.tab-menu button[data-over] > svg { color: inherit; }
+.tab-menu :is(button, a):is([data-over], :active) { background: var(--accent-wash); color: var(--accent); }
+.tab-menu :is(button, a)[data-over] > svg { color: inherit; }
 /* Without names under the icons it is lower. */
 .tabbar:not([data-labels="all"], [data-kind="floating"]) { padding-top: 5px; }
 .tabbar:not([data-labels="all"]) .tab { align-content: center; gap: 0; min-height: 46px; padding: 0; }
@@ -625,6 +625,10 @@ nav.tabbar[data-mark="line"][data-labels="one"] .tab[data-on] .tab-name { color:
   animation: update-in .4s var(--spring);
 }
 .update > strong, .update > svg { flex: none; color: var(--accent); }
+/* About what somebody just did, so it goes over the other one. */
+.told { z-index: 9; padding-right: 14px; }
+.told[data-failed] { color: var(--danger); }
+.told > .link { flex: none; margin: -8px -8px -8px 0; padding: 8px; font-weight: 600; }
 .update:disabled { opacity: 1; }
 .update:is(:disabled, [data-unreached]) > svg { animation: turn .8s linear infinite; }
 /* The first miss is often only a phone waking up. */
@@ -1630,6 +1634,19 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 .full-title { position: fixed; z-index: 13; top: calc(8px + env(safe-area-inset-top, 0px)); left: 8px; display: grid; gap: 2px; width: max-content; max-width: min(360px, 100vw - 16px); padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--surface); box-shadow: 0 10px 34px rgb(0 0 0 / .3); font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; text-wrap: pretty; pointer-events: none; }
 .full-title:not([data-at]) { visibility: hidden; }
 .full-title > span { color: var(--muted); font-size: 14px; }
+.full-title[data-at] { transition: top .22s var(--settle), left .22s var(--settle); }
+/* A very long one leaves room for the menu. */
+.full-title { max-height: 38dvh; overflow: hidden; }
+/* The menu of a video that is held, see HoldMenu.tsx. What it is about stays lighter than the page. */
+.hold-back { background: rgb(0 0 0 / .32); animation: appear .18s ease-out; }
+.hold-lift { position: fixed; z-index: 12; pointer-events: none; border-radius: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / .32); animation: appear .18s ease-out; }
+.hold-lift > * { width: 100%; height: 100%; }
+.hold-lift > .episode { box-sizing: border-box; margin: 0; padding: 7px 8px; border-radius: 10px; background: var(--surface); color: inherit; text-decoration: none; }
+.hold-menu { max-height: calc(100dvh - 24px); transform-origin: 50% 0; animation: pop-in .26s var(--spring); }
+.hold-menu > div:first-child > button { display: grid; justify-items: center; gap: 3px; min-height: 58px; padding: 8px 2px 7px; font-size: 12px; }
+.hold-menu [aria-checked="true"], .hold-menu [aria-checked="true"] > svg { color: var(--accent); }
+.hold-menu button:disabled { opacity: .45; }
+.hold-menu > a { text-decoration: none; }
 .bit > span { display: flex; align-items: baseline; gap: 7px; white-space: nowrap; }
 .bit strong { font-size: 16px; }
 .bit small { color: var(--muted); font-size: 13px; }

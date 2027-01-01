@@ -9,6 +9,7 @@ import { Beneath } from "./Drawer";
 import { FollowTheme } from "./FollowTheme";
 import { Fresh } from "./Fresh";
 import { FullTitle } from "./FullTitle";
+import { Told } from "./Told";
 import { VesselProvider } from "./Lively";
 import { Nav } from "./Nav";
 import { NewVersion } from "./NewVersion";
@@ -29,6 +30,7 @@ export async function Shell({ user, children }: { user: User; children: ReactNod
           <FollowTheme first={lookOf(user)} />
           {children}
           <FullTitle />
+          <Told />
         </BarProvider>
       </div>
     </VesselProvider>

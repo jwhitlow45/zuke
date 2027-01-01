@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { duration } from "@/lib/format";
+import type { Holdable } from "@/lib/holdMenu";
 import { addressOf, mediaItem, pictureOf, showItem } from "@/lib/items";
 import type { Shelf } from "@/lib/media";
 import type { LibraryItem } from "@/lib/sources/types";
@@ -11,7 +12,9 @@ import { api } from "../api";
 import { Back } from "../Back";
 import { TabStrip } from "../Choice";
 import { Decoration } from "../Decoration";
+import { holds } from "../held";
 import { keepText, parsed, useKept } from "../kept";
+import { useLibraryTurn } from "../libraryTurn";
 import { Filling, Quiet, Soon } from "../Lively";
 import { Share, useShares } from "../shares";
 import { SaveTool } from "../SaveTool";
@@ -21,6 +24,10 @@ import { Card, Notice } from "../ui";
 
 /** Its name, as in lib/items.ts. */
 export const nameOf = (connection: string, item: LibraryItem) => (item.kind === "show" ? showItem : mediaItem)(connection, item.id);
+/** What a menu is about when it is held. An episode is saved under its own title, by its series, as its page does it. */
+const holdable = (connection: string, item: LibraryItem, where: Pick<Holdable, "begun" | "onShow"> = {}): Holdable => ({
+  item: nameOf(connection, item), title: item.title, by: item.kind === "show" ? "Series" : item.series, seconds: item.seconds, show: item.show, watched: item.watched, position: item.position, ...where,
+});
 const link = (connection: string, item: LibraryItem) => addressOf(nameOf(connection, item))!;
 
 function Picture({ connection, item, known }: { connection: string; item: LibraryItem; known?: number }) {
@@ -34,9 +41,9 @@ function Picture({ connection, item, known }: { connection: string; item: Librar
   );
 }
 
-export function Tile({ connection, item, known, line }: { connection: string; item: LibraryItem; known?: number; /** Under the title, in place of what it usually says there. */ line?: string }) {
+export function Tile({ connection, item, known, line, begun }: { connection: string; item: LibraryItem; known?: number; /** In the list of what somebody is in the middle of. */ begun?: boolean; /** Under the title, in place of what it usually says there. */ line?: string }) {
   return (
-    <Link href={link(connection, item)} prefetch={false} className="row-link">
+    <Link ref={holds(holdable(connection, item, { begun }))} href={link(connection, item)} prefetch={false} className="row-link">
       <Picture connection={connection} item={item} known={known} />
       <span className="clamp" style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.35, marginTop: 6 }}>{item.series ?? item.title}</span>
       <span className="one-line" style={{ display: "block", fontSize: 13, color: C.muted }}>{line ?? (item.series ? item.title : item.kind === "show" ? "Series" : item.seconds ? duration(item.seconds) : "")}</span>
@@ -87,13 +94,16 @@ const ShelvesComing = () => useRoom().map((height, i) => <Coming key={i} title="
 export function Shelves({ search, several }: { search: string; several: boolean }) {
   const [shelves, setShelves] = useState<Shelf[] | null>(search ? null : onScreen);
   const [error, setError] = useState<string | null>(null);
+  const turn = useLibraryTurn(), shown = useRef(search);
   useEffect(() => {
     let gone = false;
-    setShelves(search ? null : onScreen);
+    // After something was marked, what is there stays until the answer comes.
+    if (shown.current !== search || !turn) setShelves(search ? null : onScreen);
+    shown.current = search;
     setError(null);
     api<{ shelves: Shelf[] }>(`library?q=${encodeURIComponent(search)}`).then((r) => { if (gone) return; setShelves(r.shelves); if (!search) onScreen = r.shelves; }, (err: Error) => { if (!gone) setError(err.message); });
     return () => { gone = true; };
-  }, [search]);
+  }, [search, turn]);
   useEffect(() => {
     lists++;
     return () => { if (--lists === 0) onScreen = null; };
@@ -117,7 +127,7 @@ export function Shelves({ search, several }: { search: string; several: boolean 
       {found.map((s) => (
         <Card key={s.id} title={search ? (several ? s.name : undefined) : "Continue watching"} aside={!search && several && <span style={{ fontSize: 13, color: C.muted }}>{s.name}</span>}>
           <ul ref={(el) => { if (!el) return; list.current.set(s.id, el); return () => { list.current.delete(s.id); }; }} className={search ? "tiles" : "tiles scroll-x row"}>
-            {s.items.map((i) => <li key={i.id}><Tile connection={s.id} item={i} known={shares.get(nameOf(s.id, i))} /></li>)}
+            {s.items.map((i) => <li key={i.id}><Tile connection={s.id} item={i} known={shares.get(nameOf(s.id, i))} begun={!search} /></li>)}
           </ul>
         </Card>
       ))}
@@ -129,7 +139,7 @@ export function Shelves({ search, several }: { search: string; several: boolean 
 
 function Row({ connection, item, known }: { connection: string; item: LibraryItem; known?: number }) {
   return (
-    <Link href={link(connection, item)} prefetch={false} className="row-link tap-row episode">
+    <Link ref={holds(holdable(connection, item, { onShow: true }))} href={link(connection, item)} prefetch={false} className="row-link tap-row episode">
       <Picture connection={connection} item={item} known={known} />
       {/* The season is named above the list already. */}
       <span className="clamp" style={{ fontWeight: 600, lineHeight: 1.35 }}>{item.title.replace(/^S\d+E0*(\d+) /, "$1. ")}</span>

@@ -9,9 +9,11 @@ import type { LastSong, LastWord } from "@/lib/libraryPage";
 import type { NewShelf } from "@/lib/media";
 import type { OpenPlaylist } from "@/lib/playlists";
 import { C } from "@/lib/theme";
-import { shareOf, upNext } from "@/lib/upNext";
+import { isWatched, shareOf, upNext } from "@/lib/upNext";
 import { ALONE } from "../DueDecks";
+import { holds } from "../held";
 import { ICON } from "../Icon";
+import { useLibraryTurn } from "../libraryTurn";
 import { Shot, VideoTile } from "../Pictures";
 import { useShares } from "../shares";
 import { Action } from "../Tools";
@@ -43,7 +45,7 @@ export function Videos({ name, of, none }: { name: string; of: ListVideo[]; none
   return (
     <Card title={name}>
       <ul className="tiles scroll-x row">
-        {of.map((v) => <li key={v.item}><VideoTile href={addressOf(v.item)!} picture={v.item} title={v.title} line={v.by ?? (v.seconds ? duration(v.seconds) : null)} known={shares.get(v.item)} /></li>)}
+        {of.map((v) => <li key={v.item}><VideoTile href={addressOf(v.item)!} picture={v.item} title={v.title} line={v.by ?? (v.seconds ? duration(v.seconds) : null)} known={shares.get(v.item)} of={v} /></li>)}
       </ul>
     </Card>
   );
@@ -53,7 +55,7 @@ export function Videos({ name, of, none }: { name: string; of: ListVideo[]; none
 
 /** What was added last. `tells` is off where another section says already what is down. */
 export function Newest({ name, tells }: { name: string; tells: boolean }) {
-  const { answer, error } = useAsked<{ shelves: NewShelf[] }>("library/new"), shelves = answer?.shelves, found = shelves?.filter((s) => s.items.length > 0) ?? [], down = tells ? (shelves?.filter((s) => s.error) ?? []) : [];
+  const { answer, error } = useAsked<{ shelves: NewShelf[] }>("library/new", useLibraryTurn()), shelves = answer?.shelves, found = shelves?.filter((s) => s.items.length > 0) ?? [], down = tells ? (shelves?.filter((s) => s.error) ?? []) : [];
   const shares = useShares(found.flatMap((s) => s.items.filter((i) => i.kind === "video").map((i) => nameOf(s.id, i))));
   if (error && !tells) return null;
   return (
@@ -73,10 +75,10 @@ export function Newest({ name, tells }: { name: string; tells: boolean }) {
 }
 
 export function Easiest({ name }: { name: string }) {
-  const { answer, error } = useAsked<{ videos: (ListVideo & { known: number })[] }>("library/easy"), videos = answer?.videos;
+  const { answer, error } = useAsked<{ videos: (ListVideo & { known: number })[] }>("library/easy", useLibraryTurn()), videos = answer?.videos;
   return (
     <Arriving id="easy" name={name} ready={videos !== undefined} error={error}>
-      {videos?.length === 0 ? <Nothing name={name}>No videos with words you know</Nothing> : <Card title={name}><ul className="tiles scroll-x row">{videos?.map((v) => <li key={v.item}><VideoTile href={addressOf(v.item)!} picture={v.item} title={v.title} line={v.by} known={v.known} /></li>)}</ul></Card>}
+      {videos?.length === 0 ? <Nothing name={name}>No videos with words you know</Nothing> : <Card title={name}><ul className="tiles scroll-x row">{videos?.map((v) => <li key={v.item}><VideoTile href={addressOf(v.item)!} picture={v.item} title={v.title} line={v.by} known={v.known} of={v} /></li>)}</ul></Card>}
     </Arriving>
   );
 }
@@ -124,7 +126,7 @@ export function Surprise({ name, of }: { name: string; of: ListVideo[] }) {
     <Card title={name} aside={pool.length > 1 && <Action icon={ICON.dice} onClick={() => setAt(at + 1)}><span aria-hidden>Another</span><span className="sr-only">Another video</span></Action>}>
       <ul className="episodes" aria-live="polite">
         <li key={`${video.item} ${at}`} className={at ? "tumbles" : undefined}>
-          <Link href={addressOf(video.item)!} prefetch={false} className="row-link tap-row episode">
+          <Link ref={holds(video)} href={addressOf(video.item)!} prefetch={false} className="row-link tap-row episode">
             <span className="picture"><Shot of={video.item} />{shares.has(video.item) && <span className="picture-share">{shares.get(video.item)}% known</span>}</span>
             <span className="facts"><span className="clamp" style={{ fontWeight: 600 }}>{video.title}</span>{video.by && <small className="one-line">{video.by}</small>}</span>
             <span style={{ fontSize: 13, color: C.muted, whiteSpace: "nowrap" }}>{video.seconds ? duration(video.seconds) : null}</span>
@@ -144,7 +146,7 @@ export function PlaylistRow({ list }: { list: OpenPlaylist }) {
     <Card title={list.title} style={shown.length ? undefined : ALONE} aside={<Action after={ICON.forward} href={`/watch?list=${list.id}`}>{plural(videos.length, "video")}</Action>}>
       {shown.length > 0 && (
         <ul className="tiles scroll-x row">
-          {shown.map((v, i) => <li key={`${v.item} ${i}`}><VideoTile href={addressOf(v.item, list.id)!} onClick={() => choose(v.item, from + i)} picture={v.item} title={v.title} line={v.by !== list.by ? v.by : v.seconds ? duration(v.seconds) : null} known={shares.get(v.item)} place={shareOf(v, list.watched)} /></li>)}
+          {shown.map((v, i) => <li key={`${v.item} ${i}`}><VideoTile href={addressOf(v.item, list.id)!} onClick={() => choose(v.item, from + i)} picture={v.item} title={v.title} line={v.by !== list.by ? v.by : v.seconds ? duration(v.seconds) : null} known={shares.get(v.item)} place={shareOf(v, list.watched)} of={{ ...v, watched: isWatched(v, list.watched), onOpen: () => choose(v.item, from + i) }} /></li>)}
         </ul>
       )}
     </Card>

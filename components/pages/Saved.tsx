@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { duration } from "@/lib/format";
+import type { Holdable } from "@/lib/holdMenu";
 import { addressOf } from "@/lib/items";
 import type { Saved } from "@/lib/saved";
 import { api } from "../api";
@@ -18,7 +19,7 @@ import { useAction } from "../useAction";
 const AT_FIRST = 12;
 
 /** Something somebody keeps. `picture` is what its picture is of. */
-type Tile = { item: string; href: string; picture: string | null; title: string; line: string | null; count?: number | null };
+type Tile = { item: string; href: string; picture: string | null; title: string; line: string | null; count?: number | null; /** Missing for a playlist of one's own, which has no menu. */ of?: Holdable };
 
 /** What somebody keeps to watch: playlists of their own, those from elsewhere and shows, and single videos. */
 export function SavedShelf({ saved: { mine, lists, videos } }: { saved: Saved }) {
@@ -32,10 +33,10 @@ export function SavedShelf({ saved: { mine, lists, videos } }: { saved: Saved })
   const { busy, error, run } = useAction();
   const all: Tile[] = [
     ...mine.map((p) => ({ item: p.id, href: `/watch?list=${p.id}`, picture: p.first, title: p.name, line: null, count: p.count })),
-    ...lists.map((l) => ({ item: l.item, href: addressOf(l.item)!, picture: l.first, title: l.title, line: l.by, count: l.count })),
-    ...videos.map((v) => ({ item: v.item, href: addressOf(v.item)!, picture: v.item, title: v.title, line: v.by ?? (v.seconds ? duration(v.seconds) : null) })),
+    ...lists.map((l) => ({ item: l.item, href: addressOf(l.item)!, picture: l.first, title: l.title, line: l.by, count: l.count, of: l })),
+    ...videos.map((v) => ({ item: v.item, href: addressOf(v.item)!, picture: v.item, title: v.title, line: v.by ?? (v.seconds ? duration(v.seconds) : null), of: v })),
   ];
-  const tile = (t: Tile) => <li key={t.item}><VideoTile href={t.href} picture={t.picture} title={t.title} line={t.line} count={t.count} known={shares.get(t.item)} /></li>;
+  const tile = (t: Tile) => <li key={t.item}><VideoTile href={t.href} picture={t.picture} title={t.title} line={t.line} count={t.count} known={shares.get(t.item)} of={t.of} /></li>;
   const create = () => run(async () => {
     if (!name.trim()) return field.current?.focus();
     const { id } = await api<{ id: string }>("playlists", { body: { name } });

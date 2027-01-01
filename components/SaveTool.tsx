@@ -6,6 +6,7 @@ import { plural } from "@/lib/format";
 import type { whereIs } from "@/lib/playlists";
 import { api } from "./api";
 import { BottomSheet } from "./BottomSheet";
+import { libraryChanged } from "./libraryTurn";
 import { Icon, ICON } from "./Icon";
 import { Small } from "./Pictures";
 import { say } from "./say";
@@ -58,6 +59,7 @@ export function SaveSheet({ keep: { item, title, by, seconds }, keeping: { where
     try {
       await inTurn(work);
       say(said);
+      libraryChanged();
       router.refresh();
       setTimeout(leave, SEEN);
     } catch (err) {
@@ -114,6 +116,15 @@ export function SaveVideo() {
   return keeping ? <Mark {...keeping} onClick={keeping.toggle} /> : null;
 }
 
+const OverPage = ({ onClose, ...of }: { keep: Keep; keeping: ReturnType<typeof useKeeping>; onClose: () => void }) => <BottomSheet modal label="Save" onClose={onClose}>{(leave) => <SaveSheet {...of} leave={leave} />}</BottomSheet>;
+
+/** The same menu over the page, for something that has no button for it in view. */
+export function KeepIn({ keep: what, onClose }: { keep: Omit<Keep, "kept">; onClose: () => void }) {
+  const keep = { ...what, kept: false }, keeping = useKeeping(keep), { look } = keeping, [open, setOpen] = useState(false);
+  useEffect(() => { void look().then(() => setOpen(true)); }, [look]);
+  return open && <OverPage keep={keep} keeping={keeping} onClose={onClose} />;
+}
+
 /** Everywhere else, with a menu over the page. */
 export function SaveTool(keep: Keep) {
   const keeping = useKeeping(keep);
@@ -121,7 +132,7 @@ export function SaveTool(keep: Keep) {
   return (
     <>
       <Mark kept={keeping.kept} open={open} onClick={() => void keeping.look().then(() => setOpen(true))} />
-      {open && <BottomSheet modal label="Save" onClose={() => setOpen(false)}>{(leave) => <SaveSheet keep={keep} keeping={keeping} leave={leave} />}</BottomSheet>}
+      {open && <OverPage keep={keep} keeping={keeping} onClose={() => setOpen(false)} />}
     </>
   );
 }

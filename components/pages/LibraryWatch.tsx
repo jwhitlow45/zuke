@@ -14,7 +14,7 @@ import { api, beacon, type ApiError } from "../api";
 import { Back } from "../Back";
 import { ListenPlayer, turnWith } from "../Listening";
 import { copyOf } from "../readText";
-import { placeIn } from "../places";
+import { placeIn, placeKey } from "../places";
 import { AutoplayRow } from "../Playback";
 import { PlayerControls } from "../PlayerControls";
 import { useQuality } from "../Quality";
@@ -64,13 +64,13 @@ export const soundOfStream = (connection: string, stream: string, from: number) 
 export const stopStream = (connection: string, item: string, stream: string) => beacon("watch", { connection, item, stream, session: stream, started: Date.now(), seconds: 0, state: "stopped" });
 /** The audio it was last watched with, on this device or on the server. */
 export function audioOf(connection: string, { item, audio, chosen }: Viewing): number {
-  const kept = audio.findIndex((a) => a.id === placeIn(`${connection}:${item.id}`)?.audio);
+  const kept = audio.findIndex((a) => a.id === placeIn(placeKey(mediaItem(connection, item.id)))?.audio);
   return kept >= 0 ? kept : chosen;
 }
 
 export function LibraryWatch({ connection, viewing, kept, startAt, inPlaylist }: { connection: string; viewing: Viewing; kept: boolean; startAt: number | null; inPlaylist?: InPlaylist }) {
   const { item, audio, chapters } = viewing;
-  const id = `${connection}:${item.id}`, name = mediaItem(connection, item.id);
+  const name = mediaItem(connection, item.id), id = placeKey(name);
   const href = inPlaylist?.href ?? addressOf(name)!;
   const around = useRef(inPlaylist);
   around.current = inPlaylist;

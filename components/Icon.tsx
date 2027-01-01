@@ -90,6 +90,13 @@ export const ICON = {
   clear: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 4v16M12 8h6.5M12 12h8M12 16h6.5",
   /** Several videos one after another: lines, and something to play. */
   playlist: "M4 6.5h16M4 12h8M4 17.5h8M15.5 11.5v8l5.5-4z",
+  /** One more on that list. */
+  addToList: "M4 6.5h16M4 12h9M4 17.5h6M17 13v8M13 17h8",
+  /** Seen to the end, and the same for all of a list up to here. */
+  watched: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM8.3 12.2l2.6 2.6 4.8-5.2",
+  upTo: "M4 6h12M4 12h7M4 18h7M14 15.5l2.5 2.5 4.5-5",
+  /** Off a list, where it is not gone. */
+  takeOff: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM8 12h8",
   /** Leaves it to chance. */
   dice: "M6.5 4h11A2.5 2.5 0 0 1 20 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5v-11A2.5 2.5 0 0 1 6.5 4zM8.7 8.7h.01M15.3 8.7h.01M12 12h.01M8.7 15.3h.01M15.3 15.3h.01",
   words: "M5 4.5h14v15H5zM8.5 9h7M8.5 12.5h7M8.5 16h4",

@@ -1,5 +1,6 @@
 "use client";
 
+import { partsOf } from "@/lib/items";
 import { isFresh, keepText, readKept } from "./kept";
 
 /**
@@ -21,6 +22,9 @@ export type Place = {
   /** The viewing being logged, so coming back adds to it instead of starting a second entry. */
   session: string; started: number; played: number;
 };
+
+/** What the place of a video is kept under. */
+export const placeKey = (item: string) => { const { connection, id } = partsOf(item); return connection ? `${connection}:${id}` : id; };
 
 const MOST = 50;
 /** What was picked for one video alone counts this long after that, or after the video last moved. Whoever comes back later gets what they usually have. */
@@ -63,6 +67,16 @@ export function keepPlace(video: string, place: Place): void {
   const kept = Object.entries({ ...all, [video]: place }).sort((a, b) => b[1].at - a[1].at).slice(0, MOST);
   keepText(places(), JSON.stringify(Object.fromEntries(kept)));
 }
+
+/** For videos that are to open at their start again. Gives back what is gone, for `putPlacesBack`. */
+export function forgetPlaces(videos: string[]): Record<string, Place> {
+  const all = readKept<Record<string, Place>>(places()) ?? {}, gone: Record<string, Place> = {};
+  for (const v of videos) if (all[v]) { gone[v] = all[v]; delete all[v]; }
+  if (Object.keys(gone).length) keepText(places(), JSON.stringify(all));
+  return gone;
+}
+/** Only those of `videos`. One that was opened since then has a place of its own again. */
+export const putPlacesBack = (gone: Record<string, Place>, videos: string[]) => { for (const v of videos) if (gone[v] && !placeIn(v)) keepPlace(v, gone[v]); };
 
 type Open = { video: string; at: number };
 /** A deck of flashcards has no place in it to go back to: what comes next is up to the app it is from. */
