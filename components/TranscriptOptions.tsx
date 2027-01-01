@@ -36,7 +36,7 @@ const IN_BOOKS: typeof HERE = [{ value: "off", label: "Off" }, { value: "own", l
  */
 export function useFurigana(lines: Pick<Line, "text">[] | null | undefined, language: string, before: RefObject<() => void>, known: Map<number, [from: number, to: number][]> | null, printed?: { book: string; chapter: number }) {
   const own = printed !== undefined, book = printed?.book, chapter = printed?.chapter;
-  const [all, setAll] = useState<Ruby[][] | null>(null);
+  const [answer, setAnswer] = useState<{ said: string; rubies: Ruby[][] } | null>(null);
   const [kept, keep] = useKept(FURIGANA_KEY), [inBooks, keepInBooks] = useKept(IN_BOOKS_KEY);
   // "on" is from when it was only on or off.
   const usual = kept === "new" ? "new" : kept === "all" || kept === "on" ? "all" : "off";
@@ -46,14 +46,16 @@ export function useFurigana(lines: Pick<Line, "text">[] | null | undefined, lang
   // Lines that only moved in time are read the same.
   const said = useMemo(() => (on && language === "ja" && lines?.length ? JSON.stringify({ lines: lines.map((l) => l.text), book, chapter }) : null), [on, language, lines, book, chapter]);
   useEffect(() => {
-    if (!said) { before.current(); return setAll(null); }
+    if (!said) { before.current(); return setAnswer(null); }
     let gone = false;
     api<{ rubies: Ruby[][] }>("furigana", { body: JSON.parse(said) as object })
-      .then((r) => { if (!gone) { before.current(); setAll(r.rubies); } })
+      .then((r) => { if (!gone) { before.current(); setAnswer({ said, rubies: r.rubies }); } })
       // The lines are there all the same, and turning it on again asks again.
       .catch(() => {});
     return () => { gone = true; };
   }, [said, before]);
+  // Never those of the text before, which go by places that mean nothing in this one.
+  const all = answer?.said === said ? answer.rubies : null;
   const rubies = useMemo(() => (mode === "new" && known ? (all?.map((line, i) => { const words = known.get(i); return words ? line.filter(([at]) => !words.some(([from, to]) => at >= from && at < to)) : line; }) ?? null) : all), [mode, all, known]);
   return { mode, rubies, options: own ? IN_BOOKS : HERE, choose: (next: Furigana) => { before.current(); (own ? keepInBooks : keep)(next); } };
 }
