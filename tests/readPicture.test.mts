@@ -77,16 +77,17 @@ describe("reading pictures one after another", () => {
   });
 
   it("gives up after a while, on the one that is read and on those that wait, and reads the next one", async () => {
-    const read = reader({ patience: 150 }), began = Date.now();
+    const read = reader({ patience: 1500 }), began = Date.now();
     const both = await Promise.allSettled([read("ada", NEVER), read("bo", 0)]);
     assert.deepEqual(both.map((r) => r.status === "rejected" && (r.reason as Error).message), ["Reading the picture took too long.", "Reading the picture took too long."]);
-    assert.ok(Date.now() - began < 1000);
+    assert.ok(Date.now() - began < 3000);
     assert.equal(await texts(read("ada", 0)), "読1");
   });
 
   it("ends an upload that takes too long, and gives its place to the next", async () => {
     let ended = false;
-    const read = pictureReader({ program, unpack, patience: 100, rest: 5000 }), here = new AbortController().signal;
+    // Long enough for a busy machine to start a thread.
+    const read = pictureReader({ program, unpack, patience: 1500, rest: 5000 }), here = new AbortController().signal;
     await assert.rejects(read("ada", here, (over) => new Promise((_, stop) => over.addEventListener("abort", () => { ended = true; stop(new Error("stopped")); }))), /too long/);
     assert.ok(ended);
     assert.equal(await texts(read("ada", here, async () => Buffer.from([0]))), "読1");

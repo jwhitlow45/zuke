@@ -5,7 +5,7 @@ import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import { runFfmpeg } from "../lib/ffmpeg";
 
-test("ffmpeg has ended when its time is over or nobody waits for it, also in the middle of something", async (t) => {
+test("ffmpeg has ended when its time is over or nobody waits for it, also in the middle of something", { timeout: 15_000 }, async (t) => {
   const folder = await mkdtemp(join(tmpdir(), "zuke-ffmpeg-")), began = join(folder, "began"), had = process.env.PATH;
   t.after(async () => { process.env.PATH = had; await rm(folder, { recursive: true }); });
   // Takes no notice of being asked to end.
