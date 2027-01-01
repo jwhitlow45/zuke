@@ -52,7 +52,7 @@ export function Timing({ shift, onShift, matching, onMatch, hint }: {
 }) {
   return (
     <section>
-      <h3 style={{ fontSize: 16, minHeight: 42, display: "flex", alignItems: "center", paddingRight: "var(--close-room, 46px)" }}>Timing</h3>
+      <h3 style={{ fontSize: 16, minHeight: 42, display: "flex", alignItems: "center" }}>Timing</h3>
       <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
         <Stepper label="Timing" less="Show the lines half a second earlier" more="Show the lines half a second later" onLess={() => onShift(shift - STEP)} onMore={() => onShift(shift + STEP)}>{signed(shift)}</Stepper>
         {/* Beside the stepper when there is room. On a narrow phone it takes a row of its own, laid out like a setting. */}
