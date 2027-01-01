@@ -1872,13 +1872,13 @@ rt { font-size: .5em; font-weight: 500; line-height: 1.1; -webkit-user-select: n
 /* Too many for one line on a phone: the two for a word that was forgotten, and under them the three for one that was not. */
 @media (max-width: 599px) {
   .study[data-answers="5"] { --answers: 104px; }
+  .study[data-answers="5"] .study-bar > .button { flex-basis: 30%; height: 49px; }
+  .study[data-answers="5"] .study-bar > .button:nth-of-type(-n + 2) { flex-basis: 40%; }
   /* Next to the sounds there is only room for numbers. */
   .study-left > :not([data-on]) > span { position: absolute; clip-path: inset(50%); }
 }
 @media (max-width: 359px) {
   .study-left > * > span { position: absolute; clip-path: inset(50%); }
-  .study[data-answers="5"] .study-bar > .button { flex-basis: 30%; height: 49px; }
-  .study[data-answers="5"] .study-bar > .button:nth-of-type(-n + 2) { flex-basis: 40%; }
 }
 .study-done { display: grid; justify-items: center; gap: 6px; text-align: center; color: var(--muted); }
 .study-done > h2 { color: var(--text); font-size: 20px; margin-top: 6px; }
