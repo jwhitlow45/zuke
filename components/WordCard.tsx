@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import type { DeckChoice } from "@/lib/decks";
 import { deckLabel } from "@/lib/deckTree";
 import type { LookupResult, Name } from "@/lib/dictionary";
@@ -14,6 +14,7 @@ import { Conjugated } from "./Conjugated";
 import { ConjugationTable, TableButton } from "./ConjugationTable";
 import { ICON } from "./Icon";
 import { useKeptSwitch } from "./kept";
+import { latest } from "./latest";
 import { Filling, Soon } from "./Lively";
 import { AudioButton, audioNote, MarkButton } from "./MarkButton";
 import { AccentNote, saidOf, useAccentNote, Word } from "./Accent";
@@ -136,24 +137,22 @@ export function useKnownWords(language: string, video: string | null) {
   const [everywhere, setEverywhere] = useState(true);
   const { on: marks, turn } = useKeptSwitch(MARKS_KEY, true);
   const marking: Marking = !marks ? "off" : everywhere ? "all" : "here";
-  /** The last request for each language, and which of them had an answer. */
-  const asked = useRef<Record<string, number>>({}), answered = useRef(new Set<string>());
+  const [answers] = useState(latest);
   const load = useCallback(() => {
-    const request = asked.current[language] = (asked.current[language] ?? 0) + 1;
+    const counts = answers.ask(language);
     // Only decoration depends on it, so a failure is not worth a message.
     api<{ words: KnownWord[]; everywhere: boolean }>(`words?language=${language}`).then((r) => {
-      if (request !== asked.current[language]) return;
-      answered.current.add(language);
+      if (!counts()) return;
       changeKnown(() => r.words);
       setEverywhere(r.everywhere);
     }, () => {});
-  }, [language, changeKnown]);
+  }, [language, changeKnown, answers]);
   /** Changes the list here at once. An answer still on its way would bring the old one back, so it no longer counts. The first one is asked for again. */
   const change = useCallback((to: (known: KnownWord[]) => KnownWord[]) => {
-    asked.current[language] = (asked.current[language] ?? 0) + 1;
+    const unanswered = answers.change(language);
     changeKnown(to);
-    if (!answered.current.has(language)) load();
-  }, [language, changeKnown, load]);
+    if (unanswered) load();
+  }, [language, changeKnown, load, answers]);
   // Again on every return to the video, because words can be removed on another page meanwhile.
   const shown = useShown();
   useEffect(() => { if (shown && hasDictionary(language)) load(); }, [shown, language, load]);
