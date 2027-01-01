@@ -1644,6 +1644,7 @@ html:has(.screen[data-corner]:not([data-over])) .update { bottom: calc(var(--bar
 .hold-lift > .episode { box-sizing: border-box; margin: 0; padding: 7px 8px; border-radius: 10px; background: var(--surface); color: inherit; text-decoration: none; }
 .hold-menu { max-height: calc(100dvh - 24px); transform-origin: 50% 0; animation: pop-in .26s var(--spring); }
 .hold-menu > div:first-child > button { display: grid; justify-items: center; gap: 3px; min-height: 58px; padding: 8px 2px 7px; font-size: 12px; }
+.hold-menu > div:first-child:not(:last-child) { margin-bottom: 8px; }
 .hold-menu [aria-checked="true"], .hold-menu [aria-checked="true"] > svg { color: var(--accent); }
 .hold-menu button:disabled { opacity: .45; }
 .hold-menu > a { text-decoration: none; }
