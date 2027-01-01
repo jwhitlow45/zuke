@@ -1,4 +1,5 @@
 import type { BookLine } from "./bookText";
+import { wordSplitter } from "./known";
 
 /** Text that was read in a picture. No server code, so the browser can import it. */
 
@@ -43,21 +44,20 @@ function joined(rows: PictureRow[]) {
 }
 
 /** How many of these rows make one line: all of them, or as many as end where a sentence does, or else a word. */
-function inOneLine(rows: PictureRow[], words: Intl.Segmenter | null): number {
+function inOneLine(rows: PictureRow[]): number {
   const { text, starts } = joined(rows);
   if (text.length <= LONGEST) return rows.length;
   const ends = starts.map((at, i) => ({ count: i, at })).filter(({ count, at }) => count > 0 && at <= LONGEST);
-  const between = new Set(words && [...words.segment(text)].map((w) => w.index));
+  const words = wordSplitter("ja"), between = new Set(words && [...words.segment(text)].map((w) => w.index));
   const best = ends.findLast(({ at }) => SENTENCE_END.test(text.slice(0, at).trimEnd())) ?? ends.findLast(({ at }) => between.has(at)) ?? ends.at(-1);
   return best?.count ?? 1;
 }
 
-/** `words` is how the browser splits text into words. */
-export function linesOf(rows: PictureRow[], words: Intl.Segmenter | null): { lines: PictureLine[]; spots: RowSpot[] } {
+export function linesOf(rows: PictureRow[]): { lines: PictureLine[]; spots: RowSpot[] } {
   const lines: PictureLine[] = [], spots: RowSpot[] = [];
   for (let from = 0; from < rows.length; ) {
     const after = rows.findIndex((r, i) => i > from && r.block !== rows[from]!.block), block = rows.slice(from, after < 0 ? undefined : after);
-    const own = block.slice(0, inOneLine(block, words)), { text, starts } = joined(own);
+    const own = block.slice(0, inOneLine(block)), { text, starts } = joined(own);
     spots.push(...starts.map((at) => ({ line: lines.length, at })));
     lines.push({ text, breaks: starts.slice(1) });
     from += own.length;
@@ -112,8 +112,8 @@ export function cornersOf({ from, along, across, ends }: PictureRow, first = 0, 
 /** A speech bubble that was read on a page of a manga. Those a volume comes with know nothing of their rows. */
 export type FoundBubble = BookLine & Pick<PictureLine, "breaks"> & { page: number };
 
-export function bubblesOf(rows: PictureRow[], page: number, words: Intl.Segmenter | null): FoundBubble[] {
-  const { lines, spots } = linesOf(rows, words), share = (value: number) => Math.min(1, Math.max(0, value));
+export function bubblesOf(rows: PictureRow[], page: number): FoundBubble[] {
+  const { lines, spots } = linesOf(rows), share = (value: number) => Math.min(1, Math.max(0, value));
   return lines.map((line, number) => {
     const corners = rows.flatMap((row, i) => (spots[i]!.line === number ? cornersOf(row) : [])), xs = corners.map(([x]) => share(x)), ys = corners.map(([, y]) => share(y));
     return { ...line, page, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };

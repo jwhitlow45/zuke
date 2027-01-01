@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { bubblesOf, type FoundBubble } from "@/lib/pictureText";
-import { copyOf, readText, wordsOf } from "./PictureText";
+import { copyOf, readText } from "./PictureText";
 
 /** A page that was asked about and has no bubbles: Zuke still reads it, found none, or could not read it. */
 type Asked = "reads" | "nothing" | { trouble: string };
@@ -11,7 +11,7 @@ async function readPage(book: string, page: number, signal: AbortSignal): Promis
   const picture = new Image();
   picture.src = `/api/books/${book}/pictures/${page}`;
   await picture.decode().catch(() => { throw new Error("This picture is not on the server\u00a0anymore."); });
-  return bubblesOf(await readText(copyOf(picture, picture.naturalWidth, picture.naturalHeight), signal), page, wordsOf());
+  return bubblesOf(await readText(copyOf(picture, picture.naturalWidth, picture.naturalHeight), signal), page);
 }
 
 /** The speech bubbles Zuke reads itself, on pages of a manga that came without any. They are there for as long as the book is open. */

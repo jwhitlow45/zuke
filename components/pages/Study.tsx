@@ -10,7 +10,7 @@ import { PLAY_LABELS, PLAYS, type Play } from "@/lib/deckPlay";
 import { deckLabel, leafOf } from "@/lib/deckTree";
 import { KINDS, total } from "@/lib/due";
 import { duration, plural } from "@/lib/format";
-import { splitWords } from "@/lib/known";
+import { splitWords, wordSplitter } from "@/lib/known";
 import type { Ruby } from "@/lib/ruby";
 import { isInside } from "@/lib/sources/deckLanguages";
 import type { ShownCard, ShownTurn } from "@/lib/study";
@@ -132,7 +132,7 @@ export function Study({ connection, deck, wantsMore }: { connection: string; dec
   const top = useRef<HTMLDivElement>(null), box = useRef<HTMLElement>(null);
   const [frame, followSheet] = useSheetFrame(box);
   const language = card?.language ?? "en";
-  const segmenter = useMemo(() => (typeof Intl.Segmenter === "function" ? new Intl.Segmenter(language, { granularity: "word" }) : null), [language]);
+  const segmenter = useMemo(() => wordSplitter(language), [language]);
   const title = card ? deckLabel(card.deck) : "";
   const cite = useCallback(() => ({ title, url: null, image_url: null }), [title]);
   const { canLookUp, picked, pick, close, matched, looking, word } = useLookup({ lines: drawn.lines, language, cite, frame });

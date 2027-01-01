@@ -4,7 +4,6 @@ import { linkedPlace, sentenceAround, type BookLine, type Pictures } from "../li
 import { bubblesOf, characterAt, cornersOf, linesOf, rowsUnder, withBreaks, type PictureRow } from "../lib/pictureText";
 
 const WIDE = 1280, HIGH = 720;
-const words = new Intl.Segmenter("ja", { granularity: "word" });
 
 /** A row whose characters are all equally wide. `turned` is in degrees, clockwise, around its first corner. All else is in pixels of a picture of 1280 x 720. */
 function row(text: string, x: number, y: number, { block = 0, size = 40, turned = 0, upright = false } = {}): PictureRow {
@@ -15,7 +14,7 @@ function row(text: string, x: number, y: number, { block = 0, size = 40, turned 
     ends: characters.flatMap((c, i) => Array.from(c.split(""), () => (i + 1) / characters.length)), ...(upright && { upright: true as const }),
   };
 }
-const textOf = (rows: PictureRow[]) => linesOf(rows, words).lines.map((l) => l.text);
+const textOf = (rows: PictureRow[]) => linesOf(rows).lines.map((l) => l.text);
 const tapped = (rows: PictureRow[], x: number, y: number, size: [number, number] = [WIDE, HIGH], reach = 24) => {
   const at = characterAt(rows, [x, y], size, reach);
   return at && String.fromCodePoint(rows[at.row]!.text.codePointAt(at.at)!);
@@ -23,7 +22,7 @@ const tapped = (rows: PictureRow[], x: number, y: number, size: [number, number]
 
 describe("lines from the rows in a picture", () => {
   it("puts the rows of a block together and says where each begins", () => {
-    const { lines, spots } = linesOf([row("商店街の古い", 0, 0), row("写真を見つけた", 0, 50), row("駅前", 600, 0, { block: 1 })], words);
+    const { lines, spots } = linesOf([row("商店街の古い", 0, 0), row("写真を見つけた", 0, 50), row("駅前", 600, 0, { block: 1 })]);
     assert.deepEqual(lines, [{ text: "商店街の古い写真を見つけた", breaks: [6] }, { text: "駅前", breaks: [] }]);
     assert.deepEqual(spots, [{ line: 0, at: 0 }, { line: 0, at: 6 }, { line: 1, at: 0 }]);
   });
@@ -33,14 +32,14 @@ describe("lines from the rows in a picture", () => {
   });
 
   it("leaves a space only between two Latin words", () => {
-    const { lines, spots } = linesOf([row("OPEN", 0, 0), row("DAILY", 0, 50), row("から", 0, 100), row("9時", 0, 150)], words);
+    const { lines, spots } = linesOf([row("OPEN", 0, 0), row("DAILY", 0, 50), row("から", 0, 100), row("9時", 0, 150)]);
     assert.deepEqual(lines, [{ text: "OPEN DAILYから9時", breaks: [5, 10, 12] }]);
     assert.deepEqual(spots.map((s) => s.at), [0, 5, 10, 12]);
   });
 
   it("cuts a long block after the last sentence that fits", () => {
     const rows = Array.from({ length: 50 }, (_, i) => row(i % 7 === 6 ? "それからみんなで歌を歌いました。」" : "となりの町まで自転車で出かけて昼を食べて", 0, i * 50));
-    const { lines, spots } = linesOf(rows, words);
+    const { lines, spots } = linesOf(rows);
     assert.ok(lines.length > 2);
     for (const { text } of lines.slice(0, -1)) { assert.ok(text.length <= 400 && text.length > 200); assert.match(text, /。」$/); }
     assert.equal(lines.map((l) => l.text).join(""), rows.map((r) => r.text).join(""));
@@ -57,7 +56,13 @@ describe("lines from the rows in a picture", () => {
     const broken = textOf(Array.from({ length: 60 }, () => row("車となりの町まで自転", 0, 0)));
     assert.ok(broken.length === 2 && broken[0]!.length === 400);
     // Without the browser's split, the last row that fits.
-    assert.equal(linesOf(rows, null).lines[0]!.text.length > 380, true);
+    const { Segmenter } = Intl;
+    try {
+      Object.assign(Intl, { Segmenter: undefined });
+      assert.equal(linesOf(rows).lines[0]!.text.length > 380, true);
+    } finally {
+      Object.assign(Intl, { Segmenter });
+    }
   });
 
   it("keeps a row whole that is longer than a line", () => {
@@ -65,7 +70,7 @@ describe("lines from the rows in a picture", () => {
   });
 
   it("gives a card the sentence with the word, across rows", () => {
-    const [line] = linesOf([row("昨日は雨だった。今日は商店", 0, 0), row("街で写真を見つけた。明日は", 0, 50), row("晴れる。", 0, 100)], words).lines;
+    const [line] = linesOf([row("昨日は雨だった。今日は商店", 0, 0), row("街で写真を見つけた。明日は", 0, 50), row("晴れる。", 0, 100)]).lines;
     const at = line!.text.indexOf("商店街");
     assert.equal(sentenceAround(line!.text, at, at + 3, "ja").text, "今日は商店街で写真を見つけた。");
   });
@@ -129,14 +134,14 @@ describe("a tap in a picture", () => {
 
 describe("where a word is in a picture", () => {
   it("is in each row it is on", () => {
-    const rows = [row("駅", 0, 0), row("昨日は商店", 100, 100, { block: 1 }), row("街で", 100, 150, { block: 1 })], { spots } = linesOf(rows, words);
+    const rows = [row("駅", 0, 0), row("昨日は商店", 100, 100, { block: 1 }), row("街で", 100, 150, { block: 1 })], { spots } = linesOf(rows);
     assert.deepEqual(rowsUnder(rows, spots, 1, [3, 6]), [{ row: 1, from: 3, to: 5 }, { row: 2, from: 0, to: 1 }]);
     assert.deepEqual(rowsUnder(rows, spots, 1, [5, 6]), [{ row: 2, from: 0, to: 1 }]);
     assert.deepEqual(rowsUnder(rows, spots, 0, [0, 1]), [{ row: 0, from: 0, to: 1 }]);
   });
 
   it("leaves out the space between two rows", () => {
-    const rows = [row("OPEN", 0, 0), row("DAILY", 0, 50)], { spots } = linesOf(rows, words);
+    const rows = [row("OPEN", 0, 0), row("DAILY", 0, 50)], { spots } = linesOf(rows);
     assert.deepEqual(rowsUnder(rows, spots, 0, [4, 5]), []);
     assert.deepEqual(rowsUnder(rows, spots, 0, [0, 10]), [{ row: 0, from: 0, to: 4 }, { row: 1, from: 0, to: 5 }]);
   });
@@ -153,7 +158,7 @@ describe("bubbles from what was read on a page", () => {
   const round = (box: number[] | undefined) => box!.map((n) => Math.round(n * 1000) / 1000);
 
   it("puts one around the rows that belong together", () => {
-    const found = bubblesOf([row("今日は", 640, 72, { upright: true }), row("寒いね", 600, 72, { upright: true }), row("駅前", 128, 360, { block: 1 })], 4, words);
+    const found = bubblesOf([row("今日は", 640, 72, { upright: true }), row("寒いね", 600, 72, { upright: true }), row("駅前", 128, 360, { block: 1 })], 4);
     assert.deepEqual(found.map(({ text, breaks, page }) => ({ text, breaks, page })), [{ text: "今日は寒いね", breaks: [3], page: 4 }, { text: "駅前", breaks: [], page: 4 }]);
     // Across a column is to its right in these rows.
     assert.deepEqual(round(found[0]!.box), [600, 72, 680, 192].map((n, i) => Math.round((n / (i % 2 ? HIGH : WIDE)) * 1000) / 1000));
@@ -161,7 +166,7 @@ describe("bubbles from what was read on a page", () => {
   });
 
   it("goes around a slanted row, and never over the edge of the page", () => {
-    const [slanted, over] = bubblesOf([row("年末大売り出し", 300, 300, { turned: -20 }), row("はみ出した", 1200, 700, { block: 1 })], 0, words);
+    const [slanted, over] = bubblesOf([row("年末大売り出し", 300, 300, { turned: -20 }), row("はみ出した", 1200, 700, { block: 1 })], 0);
     const [left, top, right, bottom] = slanted!.box!;
     assert.ok(top < 0.3 && bottom > 300 / HIGH && left < right);
     for (const [x, y] of cornersOf(row("年末大売り出し", 300, 300, { turned: -20 }))) assert.ok(x >= left - 1e-9 && x <= right + 1e-9 && y >= top - 1e-9 && y <= bottom + 1e-9);
@@ -169,7 +174,7 @@ describe("bubbles from what was read on a page", () => {
   });
 
   it("makes several of a block that is too long for one, each around its own rows", () => {
-    const rows = Array.from({ length: 16 }, (_, i) => row(`${"あ".repeat(39)}。`, 0, i * 40, { size: 20 })), found = bubblesOf(rows, 0, words);
+    const rows = Array.from({ length: 16 }, (_, i) => row(`${"あ".repeat(39)}。`, 0, i * 40, { size: 20 })), found = bubblesOf(rows, 0);
     assert.ok(found.length > 1);
     for (const [i, { box }] of found.slice(1).entries()) assert.ok(box![1] >= found[i]!.box![3] - 40 / HIGH);
     assert.equal(found.map((b) => b.text).join(""), rows.map((r) => r.text).join(""));

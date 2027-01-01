@@ -51,6 +51,8 @@ export const sameWord = (known: Pick<KnownWord, "word" | "reading">, found: { wo
 export const writtenInKana = (text: string) => !/\p{Script=Han}/u.test(text);
 
 export type Part = { text: string; index: number; isWord: boolean };
+/** How the browser splits a text into words, where it can. */
+export const wordSplitter = (language: string) => (typeof Intl.Segmenter === "function" ? new Intl.Segmenter(language, { granularity: "word" }) : null);
 /** Splits a line into tappable words. Browsers know where words break well enough to tap one, even in Japanese. */
 export function splitWords(text: string, language: string, segmenter: Intl.Segmenter | null): Part[] {
   if (!segmenter) return [{ text, index: 0, isWord: true }];

@@ -32,9 +32,6 @@ export async function readText(canvas: HTMLCanvasElement, signal: AbortSignal): 
   return (await api<{ rows: PictureRow[] }>("picture", { raw: sent, signal })).rows;
 }
 
-/** How the browser splits Japanese into words, where it can. */
-export const wordsOf = () => (typeof Intl.Segmenter === "function" ? new Intl.Segmenter("ja", { granularity: "word" }) : null);
-
 type Taken = {
   /** The video and the sound it was taken from. It ends with either. */
   of: string;
@@ -64,7 +61,7 @@ export function usePicture(of: string | undefined) {
     /** Too late once it was closed, or asked for again. */
     const settle = (found: Partial<Picture>) => { if (now.current === asked) show({ ...asked, ...found }); };
     show(asked);
-    readText(taken.canvas, asked.asking.signal).then((rows) => settle({ text: { rows, ...linesOf(rows, wordsOf()) } }), (err: Error) => settle({ trouble: err.message }));
+    readText(taken.canvas, asked.asking.signal).then((rows) => settle({ text: { rows, ...linesOf(rows) } }), (err: Error) => settle({ trouble: err.message }));
   }, [show]);
   useEffect(() => close, [of, close]);
   return { picture: kept?.of === of ? kept : null, now, open, close };

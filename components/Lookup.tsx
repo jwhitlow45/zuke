@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import type { Lookup, LookupResult, Name } from "@/lib/dictionary";
 import type { Ruby } from "@/lib/ruby";
-import { markerFor, markerIn, sameWord, splitWords, videoOf, writtenInKana, type KnownWord, type Marker, type Part, type Placed } from "@/lib/known";
+import { markerFor, markerIn, sameWord, splitWords, videoOf, wordSplitter, writtenInKana, type KnownWord, type Marker, type Part, type Placed } from "@/lib/known";
 import { hasDictionary } from "@/lib/languages";
 import { cut, firstOf, lastOf, matchedRange } from "@/lib/matched";
 import { withBreaks } from "@/lib/pictureText";
@@ -185,7 +185,7 @@ export function useLookup<L extends { text: string; breaks?: number[] }>({ lines
   const thisSource = useMemo(() => (lines?.[0] ? videoOf(cite(lines[0], 0).url) : null), [lines, cite]);
   const { known, change: changeKnown, load: loadKnown, marked, marking, mark } = useKnownWords(language, thisSource);
   const decks = useWordDecks(language, canLookUp);
-  const segmenter = useMemo(() => (typeof Intl.Segmenter === "function" ? new Intl.Segmenter(language, { granularity: "word" }) : null), [language]);
+  const segmenter = useMemo(() => wordSplitter(language), [language]);
   const heard = useRef({ onOpen, onClose });
   heard.current = { onOpen, onClose };
 
