@@ -204,6 +204,21 @@ const tellPlace = (c: Connection, id: string, { session, state, position, second
   { allowPrivate: c.allow_private, headers: { ...headers(c), "X-Plex-Session-Identifier": session } },
 );
 
+/** From here on Plex takes a video for watched, unless its owner chose another share there. */
+const PLAYED_FROM = 0.9;
+/**
+ * Whether Plex took no notice of the place it was just told. It counts a video
+ * when one stream passes the point above. One that was only opened after it,
+ * such as after a lost connection, with another quality, or on the next day,
+ * passes nothing, and Plex then ignores all it says and keeps the place from
+ * before. The last minutes seem to be left over for good.
+ */
+async function wentUnheard(c: Connection, id: string, position: number): Promise<boolean> {
+  const item = (await get(c, `/library/metadata/${numeric(id)}`)).MediaContainer.Metadata?.[0];
+  if (!item) return false;
+  return item.viewOffset === undefined ? !item.viewCount : Math.abs(item.viewOffset / 1000 - position) > 1;
+}
+
 const library: Library = {
   headers,
   streamable: /^\/video\/:\/transcode\/universal\/session\/[\w-]+\/[\w-]+\/[\w-]+(\.\w+)*$/,
@@ -281,8 +296,10 @@ const library: Library = {
   },
   async report(c, id, playback) {
     const { session, state, position, seconds } = playback;
-    if (position > 0 && seconds > 0 && (await isOwners(c)) !== false) await tellPlace(c, id, playback);
+    const tells = position > 0 && seconds > 0 && (await isOwners(c)) !== false;
+    if (tells) await tellPlace(c, id, playback);
     await requestBytes(address(c, `/video/:/transcode/universal/${state === "stopped" ? "stop" : "ping"}?session=${encodeURIComponent(session)}`), { allowPrivate: c.allow_private, headers: { ...headers(c), "X-Plex-Session-Identifier": session } });
+    if (tells && position >= seconds * PLAYED_FROM && (await wentUnheard(c, id, position))) await library.mark(c, id, true);
   },
   changes: async (c) => ((await isOwners(c)) ? { person: "owner", connection: c } : null),
   mark: (c, id, watched) => change(c, "PUT", `/:/${watched ? "scrobble" : "unscrobble"}?${new URLSearchParams({ identifier: "com.plexapp.plugins.library", key: numeric(id) })}`),

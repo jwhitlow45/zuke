@@ -10,6 +10,7 @@ const { aboutHeld, earlierThan, logNow, setWatched, takeOff, undoWatched } = awa
 const { keptPlaylist } = await import("../lib/playlists");
 const { updateConnection } = await import("../lib/connections");
 const { openLibrary } = await import("../lib/media");
+const { recordWatching } = await import("../lib/player");
 const { pollDue } = await import("../worker/polling");
 
 const LENGTH = 1440, USER = "u1";
@@ -21,9 +22,9 @@ const number = (id: string) => String([...SHOW, ...FILMS].findIndex((f) => f.id 
 
 /** What a server knows of each video, and what it was told. `refuses` is a part of an address it answers with an error. */
 class Server {
-  seen = new Map<string, Seen>(); told: string[] = []; refuses: string | null = null; owner: string | null = "aki"; history: { id: string; at: number }[] = []; down = false; slow = 0; hangsUp = false; hung = 0; people = ["aki"]; user = USER; /** Like `refuses`, but it does what it was asked. */ loses: string | null = null;
+  seen = new Map<string, Seen>(); told: string[] = []; refuses: string | null = null; owner: string | null = "aki"; history: { id: string; at: number }[] = []; down = false; slow = 0; hangsUp = false; hung = 0; streams = new Map<string, number>(); /** Whose request it is. */ stream = ""; counted = 0; people = ["aki"]; user = USER; /** Like `refuses`, but it does what it was asked. */ loses: string | null = null;
   constructor(readonly kind: "plex" | "jellyfin" | "emby") { this.forget(); }
-  forget() { for (const f of [...SHOW, ...FILMS]) this.seen.set(f.id, { watched: false, position: 0, played: null, hidden: false }); this.told = []; this.refuses = null; this.owner = "aki"; this.history = []; this.down = false; this.slow = 0; this.hangsUp = false; this.hung = 0; this.people = ["aki"]; this.user = USER; }
+  forget() { for (const f of [...SHOW, ...FILMS]) this.seen.set(f.id, { watched: false, position: 0, played: null, hidden: false }); this.told = []; this.refuses = null; this.owner = "aki"; this.history = []; this.down = false; this.slow = 0; this.hangsUp = false; this.hung = 0; this.streams.clear(); this.counted = 0; this.people = ["aki"]; this.user = USER; }
   set(id: string, to: Partial<Seen>) { Object.assign(this.seen.get(id)!, to); }
   watched = () => [...this.seen].filter(([, s]) => s.watched).map(([id]) => id).join(" ");
   id = (f: Film) => (this.kind === "plex" ? number(f.id) : f.id);
@@ -53,9 +54,16 @@ class Server {
   plex(path: string, q: URLSearchParams) {
     const send = (data: object) => ({ json: { MediaContainer: data } }), of = (id: string) => this.find(id);
     if (path === "/accounts") return send({ Account: [{ id: 1, name: this.owner ?? "" }, { id: 2, name: "other" }] });
-    if (path === "/:/scrobble") { this.set(of(q.get("key")!).id, { watched: true, position: 0 }); return {}; }
+    if (path === "/:/scrobble") { this.set(of(q.get("key")!).id, { watched: true, position: 0 }); this.counted++; return {}; }
     if (path === "/:/unscrobble") { this.set(of(q.get("key")!).id, { watched: false, position: 0 }); return {}; }
-    if (path === "/:/timeline") { this.set(of(q.get("ratingKey")!).id, { position: Number(q.get("time")) / 1000 }); return send({}); }
+    if (path === "/:/timeline") {
+      const { id } = of(q.get("ratingKey")!), to = Number(q.get("time")) / 1000, before = this.streams.get(this.stream);
+      this.streams.set(this.stream, to);
+      // As seen on a real one: it counts when a stream passes that point, and is deaf to one that began after it.
+      if (to < LENGTH * 0.9) this.set(id, { position: to });
+      else if (before !== undefined && before < LENGTH * 0.9) { this.set(id, { watched: true, position: 0 }); this.counted++; }
+      return send({});
+    }
     if (path === "/actions/removeFromContinueWatching") { this.set(of(q.get("ratingKey")!).id, { hidden: true }); return {}; }
     if (path === "/library/metadata/9/allLeaves" || path === "/library/metadata/9/children") return send({ Metadata: SHOW.map(this.plexItem) });
     if (path === "/status/sessions/history/all") return send({ Metadata: this.history.map((h) => ({ ...this.plexItem(SHOW.find((f) => f.id === h.id)!), viewedAt: Math.floor(h.at / 1000) })) });
@@ -92,6 +100,7 @@ describe("marking a video in the library", { skip: !available && "no Postgres on
       let text = ""; for await (const c of req) text += c;
       if (servers[kind].slow) await new Promise((r) => setTimeout(r, servers[kind].slow));
       if (servers[kind].hangsUp && req.method !== "GET") { servers[kind].hung++; return void req.socket.destroy(); }
+      servers[kind].stream = String(req.headers["x-plex-session-identifier"]);
       const a = servers[kind].answer(req.method!, new URL(req.url!, "http://x"), text ? JSON.parse(text) : {});
       res.writeHead(a.status ?? 200, { "Content-Type": "application/json" }).end(a.json === undefined ? "" : JSON.stringify(a.json));
     });
@@ -449,6 +458,23 @@ describe("marking a video in the library", { skip: !available && "no Postgres on
     await long("emby", () => assert.rejects(setWatched(me, { item: show("emby"), watched: true })));
     assert.ok(Date.now() - started < 10_000);
     assert.deepEqual([await marks(), servers.emby.hung], [{}, 6], "only those that were on their way");
+  });
+
+  it("counts as watched on Plex however often its stream was opened again", async () => {
+    const server = servers.plex, [user] = await query<Parameters<typeof recordWatching>[0]>("SELECT * FROM users WHERE id = $1", [me]);
+    const play = async (...words: [stream: string, share: number, state?: string][]) => {
+      for (const [stream, share, state = "playing"] of words) await recordWatching(user!, { connection: at.plex, item: server.id(SHOW[1]!), session: "abcdef012345", stream: `fedcba54321${stream}`, started: Date.now(), seconds: 0, position: LENGTH * share, length: LENGTH, state });
+      const now = [server.watched(), Math.round(server.seen.get("e1")!.position / LENGTH * 100), server.counted];
+      server.forget();
+      return now;
+    };
+    assert.deepEqual(await play(["a", 0.5], ["a", 0.89]), ["", 89, 0]);
+    assert.deepEqual(await play(["a", 0.89], ["a", 0.91], ["a", 0.99, "paused"], ["a", 1, "stopped"]), ["e1", 0, 1], "by itself, and once");
+    assert.deepEqual(await play(["a", 0.89], ["b", 0.91], ["b", 0.95], ["c", 1, "stopped"]), ["e1", 0, 1], "the stream broke off near the end");
+    assert.deepEqual(await play(["a", 0.89, "stopped"], ["b", 0.92, "stopped"]), ["e1", 0, 1], "gone on with on the next day");
+    assert.deepEqual(await play(["a", 0.95]), ["e1", 0, 1], "only its end");
+    server.owner = "somebody";
+    assert.deepEqual(await play(["a", 0.89], ["b", 0.95]), ["", 0, 0], "not for the owner when somebody else watched");
   });
 
   it("answers over the API, and only to who is signed in", async () => {
