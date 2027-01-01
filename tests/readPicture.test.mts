@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
 import { InvalidInput } from "../lib/entries";
 import { LARGEST_PICTURE } from "../lib/pictureText";
 import { NoPlace, pictureReader, unpackJpeg } from "../lib/readPicture";
+import { fixture, thread, withoutFfmpeg, withoutThread } from "./programs.mts";
 
 const folder = mkdtempSync(path.join(tmpdir(), "zuke-ocr-"));
 after(() => rmSync(folder, { recursive: true, force: true }));
@@ -89,7 +89,6 @@ describe("reading pictures one after another", () => {
   });
 });
 
-const fixture = (name: string) => readFileSync(path.join(import.meta.dirname, "fixtures", name));
 /** The same picture under another size, as a file made to do harm could have. */
 const calling = (jpeg: Buffer, width: number, height: number) => {
   const copy = Buffer.from(jpeg), at = copy.indexOf(Buffer.from([0xff, 0xc0]));
@@ -108,9 +107,7 @@ describe("pictures that are refused", () => {
   });
 });
 
-const hasFfmpeg = !spawnSync("ffmpeg", ["-version"]).error, thread = path.join(import.meta.dirname, "../dist/ocr/thread.mjs");
-
-describe("the real program", { skip: !hasFfmpeg && "ffmpeg is not installed here" }, () => {
+describe("the real program", { skip: withoutFfmpeg }, () => {
   it("unpacks a JPEG to as many bytes as it has pixels", async () => {
     const { width, height, data } = await unpackJpeg(fixture("row.jpg"));
     assert.deepEqual([width, height, data.length], [640, 360, 640 * 360 * 3]);
@@ -128,7 +125,7 @@ describe("the real program", { skip: !hasFfmpeg && "ffmpeg is not installed here
     for (const bytes of [said, twice]) await unpackJpeg(bytes).then(({ data }) => assert.equal(data.length, 64 * 48 * 3), (err) => assert.ok(err instanceof InvalidInput, String(err)));
   });
 
-  it("reads a row, and two columns without the kana beside them", { skip: !existsSync(thread) && "dist/ocr is not built" }, async () => {
+  it("reads a row, and two columns without the kana beside them", { skip: withoutThread }, async () => {
     const read = pictureReader({ program: thread, unpack: unpackJpeg, patience: 45_000, rest: 1000 }), here = new AbortController().signal;
     const [[row], columns] = await Promise.all([read("ada", here, async () => fixture("row.jpg")), read("ada", here, async () => fixture("columns.jpg"))]);
     assert.equal(row!.text, "駅前の喫茶店で待っています");
@@ -136,7 +133,7 @@ describe("the real program", { skip: !hasFfmpeg && "ffmpeg is not installed here
     assert.deepEqual(columns.map((c) => [c.text, c.block, c.upright]), [["商店街の古い", 0, true], ["写真を見つけた", 0, true]]);
   });
 
-  it("ends the real thread in the middle of a reading, and reads the next picture", { skip: !existsSync(thread) && "dist/ocr is not built" }, async () => {
+  it("ends the real thread in the middle of a reading, and reads the next picture", { skip: withoutThread }, async () => {
     const patience = 4000, read = pictureReader({ program: thread, unpack: unpackJpeg, patience, rest: 1000 });
     const asked = async (after = 0) => (await read("ada", new AbortController().signal, async () => { await new Promise((resolve) => setTimeout(resolve, after)); return fixture("columns.jpg"); }))[0]!.text;
     assert.equal(await asked(), "商店街の古い");

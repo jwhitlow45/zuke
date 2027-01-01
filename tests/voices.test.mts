@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { commonsSearch, fitting, isNative, readCommons, searchFor } from "../lib/commons";
 import { evenOut, Unusable } from "../lib/evenOut";
@@ -7,6 +6,7 @@ import { chooseOjad, ojadSound, readOjad } from "../lib/ojad";
 import { filesFor, type Wanted } from "../lib/recordings";
 import { placeFor } from "../lib/sources/ankiTemplates";
 import { voicesOf } from "../lib/voiceCounts";
+import { withoutFfmpeg } from "./programs.mts";
 import { ojadPageOf, ojadRow } from "./voiceFixtures.mts";
 
 const wanted = (language: string, word: string, reading = word): Wanted => ({ key: word, language, word, reading, form: "", entry: 1 });
@@ -119,8 +119,7 @@ test("a deck follows the one around it until it is changed itself", () => {
   assert.equal(of("A::B", { a: true }, false).on, false);
 });
 
-const ffmpeg = spawnSync("ffmpeg", ["-version"]).status === 0;
-test("words are made as loud as each other, without the silence around them", { skip: !ffmpeg && "ffmpeg is not installed." }, async () => {
+test("words are made as loud as each other, without the silence around them", { skip: withoutFfmpeg }, async () => {
   /** A tone in the middle of silence, as a WAV. */
   const tone = (volume: number, before: number, long: number, after: number) => {
     const rate = 16_000, samples = Int16Array.from({ length: (before + long + after) * rate }, (_, i) => (i >= before * rate && i < (before + long) * rate ? Math.sin(i / 8) * volume * 32_767 : 0));

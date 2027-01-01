@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { after, before, describe, it } from "node:test";
 import { available, finish, person } from "./helpers.mts";
+import { withoutFfmpeg } from "./programs.mts";
 
 const { query, ready } = await import("../lib/db");
 const { saveWord } = await import("../lib/words");
@@ -50,7 +51,6 @@ describe("words looked up on other pages", () => {
   });
 });
 
-const ffmpeg = spawnSync("ffmpeg", ["-version"]).status === 0;
 /** What a browser records, as the extension sends it. */
 const recording = (source: string) => execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", source, "-t", "2", "-c:a", "libopus", "-f", "webm", "pipe:1"]).toString("base64");
 
@@ -68,7 +68,7 @@ describe("words saved from other pages", { skip: !available && "no Postgres on l
     assert.equal((await wordCard(userId, ["ja"], { text: "eat", before: "", hint: "en" })).language, null);
   });
 
-  it("keeps a recording as the sound of the word, and holds the card back until then", { skip: !ffmpeg && "no ffmpeg here" }, async () => {
+  it("keeps a recording as the sound of the word, and holds the card back until then", { skip: withoutFfmpeg }, async () => {
     const input = { language: "ja", word: "音", sentence: "音がする。", recording: recording("sine=frequency=440") };
     const id = await saveWord(userId, input);
     assert.deepEqual(await sound(id), { size: null, waits: true });
@@ -78,7 +78,7 @@ describe("words saved from other pages", { skip: !available && "no Postgres on l
     assert.equal(waits, false);
   });
 
-  it("takes silence and broken recordings for none, so that the sentence is read aloud", { skip: !ffmpeg && "no ffmpeg here" }, async () => {
+  it("takes silence and broken recordings for none, so that the sentence is read aloud", { skip: withoutFfmpeg }, async () => {
     for (const [word, bytes] of [["無音", recording("anullsrc=r=48000:cl=mono")], ["雑音", Buffer.from("not a recording").toString("base64")]] as const) {
       const input = { language: "ja", word, sentence: "", recording: bytes };
       const id = await saveWord(userId, input);
