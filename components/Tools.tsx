@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type Ref } from "react";
+import { C } from "@/lib/theme";
 import { Icon, ICON } from "./Icon";
 import { typing } from "./playerKeys";
 import { say } from "./say";
@@ -27,6 +28,9 @@ export function Actions({ tools, children }: { tools: ReactNode; children?: Reac
 }
 
 export const RowLabel = ({ label, note }: { label: ReactNode; note?: ReactNode }) => <span>{label}{note && <span className="switch-note">{note}</span>}</span>;
+
+/** What went wrong, said in the row itself. Under it, the edge of a menu or the keyboard of a phone could hide it. */
+export const RowProblem = ({ children }: { children: ReactNode }) => <p role="alert" style={{ flex: 1, minWidth: 0, alignSelf: "center", fontSize: 14, lineHeight: 1.35, color: C.danger }}>{children}</p>;
 
 /** Something that is on or off, on a line of its own. */
 export function SwitchRow({ label, note, on, disabled, onChange, style }: { label: ReactNode; note?: ReactNode; on: boolean; disabled?: boolean; onChange: (on: boolean) => void; style?: CSSProperties }) {

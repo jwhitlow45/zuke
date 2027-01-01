@@ -9,13 +9,11 @@ import { calm } from "./calm";
 import { ICON } from "./Icon";
 import { usePaste, type Changed, type LyricsOf } from "./PasteLyrics";
 import { Timing } from "./Timing";
-import { Action, RemoveTool } from "./Tools";
+import { Action, RemoveTool, RowProblem } from "./Tools";
 import { useFocusFirst } from "./useFocusFirst";
 
 /** Its buttons stay at the top however long the words beside them are, and what is under it takes the place of what was there, so nothing moves from under a finger. */
 const ROW: CSSProperties = { display: "flex", alignItems: "start", gap: 10, minHeight: 40 }, WORDS: CSSProperties = { flex: 1, minWidth: 0, alignSelf: "center" };
-/** Said in the row itself. Under it, the edge of the menu or the keyboard of a phone could hide it. */
-export const Problem = ({ children }: { children: ReactNode }) => <p role="alert" style={{ ...WORDS, fontSize: 14, lineHeight: 1.35, color: C.danger }}>{children}</p>;
 
 /** For where the clipboard is not to be had. */
 function PasteField({ busy, error, onEdit, onSave }: { busy: boolean; error: string | null; onEdit: () => void; onSave: (text: string) => void }) {
@@ -33,7 +31,7 @@ function PasteField({ busy, error, onEdit, onSave }: { busy: boolean; error: str
     <form ref={form} onSubmit={(e) => { e.preventDefault(); onSave(text); }}>
       {/* The button is above the field because the keyboard of a phone covers what is below. */}
       <div style={ROW}>
-        {error ? <Problem>{error}</Problem> : <h3 style={{ ...WORDS, fontSize: 16 }}>Paste lyrics</h3>}
+        {error ? <RowProblem>{error}</RowProblem> : <h3 style={{ ...WORDS, fontSize: 16 }}>Paste lyrics</h3>}
         <button className="button small primary" disabled={busy || !text.trim()}>Save</button>
       </div>
       <textarea className="field" aria-label="Lyrics" placeholder={"Plain text, or LRC with\u00a0times"} rows={4} autoCapitalize="none" spellCheck={false} value={text} onChange={(e) => { setText(e.target.value); onEdit(); }} style={{ display: "block", marginTop: 8 }} />
@@ -61,7 +59,7 @@ export function LyricsOptions({ of, language, transcript, onChange, shift, onShi
   return (
     <div>
       <div style={ROW}>
-        {error ? <Problem>{error}</Problem> : <p style={{ ...WORDS, fontSize: 13, color: C.muted }}><From transcript={transcript} /></p>}
+        {error ? <RowProblem>{error}</RowProblem> : <p style={{ ...WORDS, fontSize: 13, color: C.muted }}><From transcript={transcript} /></p>}
         {/* Before the other button, which then stays where it was tapped. */}
         {pasted && <RemoveTool of="Pasted lyrics" disabled={busy} onRemove={reset} />}
         <Action icon={ICON.import} disabled={busy} onClick={paste}>{transcript.automatic ? "Paste lyrics" : "Paste others"}</Action>

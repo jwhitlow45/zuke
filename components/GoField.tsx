@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { findLink } from "@/lib/youtubeIds";
-import { readClipboard } from "./clipboard";
+import { NOT_ALLOWED, readClipboard } from "./clipboard";
 import { Icon, ICON } from "./Icon";
 
 /** More than any title. An address with a whole article in it would be refused. */
@@ -30,7 +30,7 @@ export function GoField({ value, onValue, go, icon, busy, onPaste, onTrouble, ..
     const { text, refused } = await readClipboard();
     const found = findLink(text) ?? text.replace(/\s+/g, " ").trim().slice(0, MOST);
     if (found) { onValue(found); return onPaste(found); }
-    if (refused === "always") onTrouble("This browser does not let Zuke read the\u00a0clipboard.");
+    if (refused === "always") onTrouble(NOT_ALLOWED);
     else if (!refused) onTrouble("There is no text on the\u00a0clipboard.");
     input.current?.focus();
   };

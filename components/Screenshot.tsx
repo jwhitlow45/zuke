@@ -2,13 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { scaleOf, videoIn, type Color } from "@/lib/screenshot";
-import { readClipboardPicture, readsPictures } from "./clipboard";
+import { NOT_ALLOWED, readClipboardPicture, readsPictures } from "./clipboard";
 import { ICON } from "./Icon";
-import { Problem } from "./LyricsOptions";
 import { copyOf } from "./PictureText";
 import { inField } from "./playerKeys";
 import { onPhone } from "./Screen";
-import { Tool } from "./Tools";
+import { RowProblem, Tool } from "./Tools";
 
 /** For the text in the picture of another site's player, which a page cannot read: a screenshot of it, pasted or picked. */
 
@@ -75,11 +74,11 @@ export function useScreenshots({ of, frame, open, explain, explained }: {
   const paste = async () => {
     const { picture, refused } = await readClipboardPicture();
     if (picture) return take(picture);
-    setTrouble(refused === "always" ? "This browser does not let Zuke read the\u00a0clipboard." : refused ? null : "There is no picture on the\u00a0clipboard.");
+    setTrouble(refused === "always" ? NOT_ALLOWED : refused ? null : "There is no picture on the\u00a0clipboard.");
   };
   return (
     <div className="switch-row">
-      {trouble ? <Problem>{trouble}</Problem> : "Read text in a\u00a0screenshot"}
+      {trouble ? <RowProblem>{trouble}</RowProblem> : "Read text in a\u00a0screenshot"}
       <span className="tools">
         {readsPictures() && <Tool name="Paste a screenshot" icon={ICON.paste} size={22} onClick={() => void paste()} />}
         <Tool name="Choose a picture" icon={ICON.picture} size={22} onClick={() => picker.current!.click()} />
