@@ -22,7 +22,7 @@ const number = (id: string) => String([...SHOW, ...FILMS].findIndex((f) => f.id 
 
 /** What a server knows of each video, and what it was told. `refuses` is a part of an address it answers with an error. */
 class Server {
-  seen = new Map<string, Seen>(); told: string[] = []; refuses: string | null = null; owner: string | null = "aki"; history: { id: string; at: number }[] = []; down = false; slow = 0; hangsUp = false; hung = 0; streams = new Map<string, number>(); /** Whose request it is. */ stream = ""; counted = 0; people = ["aki"]; user = USER; /** Like `refuses`, but it does what it was asked. */ loses: string | null = null;
+  seen = new Map<string, Seen>(); told: string[] = []; refuses: string | null = null; owner: string | null = "aki"; history: { id: string; at: number }[] = []; down = false; slow = 0; hangsUp = false; hung = 0; streams = new Map<string, number>(); /** Whose request it is. */ stream = ""; counted = 0; /** Changes it was asked for wait for this. */ gate: Promise<void> | null = null; held = 0; people = ["aki"]; user = USER; /** Like `refuses`, but it does what it was asked. */ loses: string | null = null;
   constructor(readonly kind: "plex" | "jellyfin" | "emby") { this.forget(); }
   forget() { for (const f of [...SHOW, ...FILMS]) this.seen.set(f.id, { watched: false, position: 0, played: null, hidden: false }); this.told = []; this.refuses = null; this.owner = "aki"; this.history = []; this.down = false; this.slow = 0; this.hangsUp = false; this.hung = 0; this.streams.clear(); this.counted = 0; this.people = ["aki"]; this.user = USER; }
   set(id: string, to: Partial<Seen>) { Object.assign(this.seen.get(id)!, to); }
@@ -99,6 +99,7 @@ describe("marking a video in the library", { skip: !available && "no Postgres on
     const url = await serve(async (req, res) => {
       let text = ""; for await (const c of req) text += c;
       if (servers[kind].slow) await new Promise((r) => setTimeout(r, servers[kind].slow));
+      if (servers[kind].gate && req.method !== "GET") { servers[kind].held++; await servers[kind].gate; }
       if (servers[kind].hangsUp && req.method !== "GET") { servers[kind].hung++; return void req.socket.destroy(); }
       servers[kind].stream = String(req.headers["x-plex-session-identifier"]);
       const a = servers[kind].answer(req.method!, new URL(req.url!, "http://x"), text ? JSON.parse(text) : {});
@@ -107,6 +108,19 @@ describe("marking a video in the library", { skip: !available && "no Postgres on
     at[kind] = (await one<{ id: string }>("INSERT INTO connections (user_id, type, name, config, secret, allow_private, last_ok_at, last_polled_at) VALUES ($1, $2, $2, $3, $4, true, now(), now()) RETURNING id", [me, kind, JSON.stringify({ url, ...config }), encrypt("k")]))!.id;
   };
 
+  const follow = (account: string) => query("UPDATE connections SET config = config || jsonb_build_object('account', $2::text) WHERE id = $1", [at.plex, account]);
+  /** Does something while `count` changes are on their way to a server, which answers only after that. */
+  const meanwhile = async (kind: keyof typeof servers, count: number, work: () => Promise<unknown>) => {
+    const server = servers[kind];
+    let go = () => {};
+    server.held = 0;
+    server.gate = new Promise((r) => { go = r; });
+    try {
+      for (let i = 0; i < 1000 && server.held < count; i++) await new Promise((r) => setTimeout(r, 5));
+      assert.equal(server.held, count);
+      await work();
+    } finally { server.gate = null; go(); }
+  };
   /** For as long as `work` takes, the series has more episodes than are asked for at a time. */
   const LONG = 20, long = async (kind: keyof typeof servers, work: () => Promise<unknown>) => {
     const more = Array.from({ length: LONG }, (_, i): Film => ({ id: `m${i}`, season: 3, number: i, name: "More", language: "jpn" }));
@@ -203,38 +217,39 @@ describe("marking a video in the library", { skip: !available && "no Postgres on
     const [back, newer] = await Promise.all([undoWatched(me, all.undo), setWatched(me, { item: mine("plex", "e4"), watched: true })]);
     assert.deepEqual([back.failed, newer.failed, servers.plex.watched()], [0, 0, "e4"]);
     servers.plex.forget(); await forget();
-    servers.plex.slow = 15;
-    const long = setWatched(me, { item: show("plex"), watched: true });
-    await new Promise((r) => setTimeout(r, 25));
-    await query("UPDATE connections SET config = config || '{\"account\": \"other\"}' WHERE id = $1", [at.plex]);
-    await forget();
-    await long.catch(() => {});
-    assert.deepEqual(await marks(), {}, "nobody's marks are kept for another person");
-    await query("UPDATE connections SET config = config || '{\"account\": \"aki\"}' WHERE id = $1", [at.plex]);
-    servers.plex.forget(); servers.plex.slow = 15;
-    const first = setWatched(me, { item: show("plex"), watched: true }), queued = setWatched(me, { item: mine("plex", "e4"), watched: false });
-    const refused = assert.rejects(queued, /meantime/);
-    await new Promise((r) => setTimeout(r, 40));
-    // The owner goes by another name now, so the server takes what comes for the other person.
-    servers.plex.owner = "other";
-    await query("UPDATE connections SET config = config || '{\"account\": \"other\"}' WHERE id = $1", [at.plex]);
-    await Promise.allSettled([first, refused]);
-    await refused;
-    await query("UPDATE connections SET config = config || '{\"account\": \"aki\"}' WHERE id = $1", [at.plex]);
+    await long("plex", async () => {
+      const series = setWatched(me, { item: show("plex"), watched: true });
+      await meanwhile("plex", 6, async () => { await follow("other"); await forget(); });
+      assert.deepEqual([(await series).items.length, await marks()], [6, {}], "nobody's marks are kept for another person, and the rest is not for them");
+    });
+    await follow("aki");
+    servers.plex.forget();
+    const first = setWatched(me, { item: show("plex"), watched: true });
+    let refused = Promise.resolve();
+    await meanwhile("plex", SHOW.length, async () => {
+      refused = assert.rejects(setWatched(me, { item: mine("plex", "e4"), watched: false }), /meantime/);
+      // It looks up whom it is for at once, and then waits for its turn.
+      await new Promise((r) => setTimeout(r, 100));
+      // The owner goes by another name now, so the server takes what comes for the other person.
+      servers.plex.owner = "other";
+      await follow("other");
+    });
+    await Promise.all([first, refused]);
+    await follow("aki");
   });
 
   it("writes nothing for a person who is being changed at that moment", async () => {
-    let marking = Promise.resolve();
+    let marking = Promise.resolve(), waited = false;
     await transaction(async (db) => {
       await db.query("UPDATE connections SET config = config || '{\"account\": \"other\"}' WHERE id = $1", [at.plex]);
       marking = assert.rejects(setWatched(me, { item: mine("plex", "e1"), watched: true }), /meantime/);
       marking.catch(() => {});
-      const waits = () => one("SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'");
-      for (let i = 0; i < 100 && !(await waits()); i++) await new Promise((r) => setTimeout(r, 20));
+      const { pid } = (await db.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]!, waits = () => one("SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND $1 = ANY(pg_blocking_pids(pid))", [pid]);
+      for (let i = 0; i < 100 && !waited; i++) { waited = (await waits()) !== null; await new Promise((r) => setTimeout(r, 20)); }
     });
-    await query("UPDATE connections SET config = config || '{\"account\": \"aki\"}' WHERE id = $1", [at.plex]);
-    await marking;
-    assert.deepEqual([await marks(), servers.plex.watched()], [{}, ""]);
+    // Set back any earlier, the mark could find the first person again, and be right to.
+    await marking.finally(() => follow("aki"));
+    assert.deepEqual([waited, await marks(), servers.plex.watched()], [true, {}, ""]);
   });
 
   it("keeps what is up next after something was taken back", async () => {
