@@ -144,7 +144,7 @@ The letters at the top of a card open its settings.
 
 **Card size** makes everything on the cards of a deck, and of the decks inside it, larger or smaller. Each device keeps its own size.
 
-**Answer buttons** leaves out the answers you do not use, in an app with more than two: Hard and Easy in Anki, for example. One for a card you did not know and one for a card you knew always stay. The choice is for all decks of that app on this device. The number keys stay the same, and the space bar gives the nearest answer that is left when its own has no button.
+**Answer buttons** leaves out the answers you do not use, in an app with more than two: Hard and Easy in Anki, for example. One for a card you did not know and one for a card you knew always stay. The choice is for all decks of that app on this device. The number keys stay the same. When the usual answer has no button, the space bar, or a tap that gives it, gives the nearest one left for a card you knew.
 
 **Suspend card**, for Anki, asks for a second tap. The card stays in its deck, but it no longer comes up. Undo brings it back, and later it can be unsuspended among [the cards of its deck](#the-cards-of-a-deck).
 
