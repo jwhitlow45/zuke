@@ -12,8 +12,9 @@ let ada = "";
 before(async () => { if (available) ada = await startVerifiedSession(await person("ada"), "test"); });
 after(finish);
 
-it("a picture is only read for somebody who is signed in", { skip: !available }, async () => {
+it("a picture is only read for somebody who is signed in, and not for another site", { skip: !available }, async () => {
   assert.equal((await ask("POST", "picture", null, row)).status, 401);
+  for (const address of ["picture", "vocabulary", "vocabulary/saved"]) assert.equal((await ask("POST", address, ada, address === "picture" ? row : { lines: ["猫"] }, "https://elsewhere.test")).status, 403);
 });
 
 it("what is no picture a page sends is refused", { skip: !available || withoutThread }, async () => {
