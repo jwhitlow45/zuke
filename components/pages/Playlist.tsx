@@ -8,6 +8,7 @@ import { duration, plural } from "@/lib/format";
 import { addressOf, playlistItem } from "@/lib/items";
 import type { OpenPlaylist, Part } from "@/lib/playlists";
 import { C } from "@/lib/theme";
+import { isWatched, shareOf, upNext } from "@/lib/upNext";
 import { AddToPlaylist } from "../AddToPlaylist";
 import { api } from "../api";
 import { Back } from "../Back";
@@ -23,7 +24,7 @@ import { RemoveTool, Tool } from "../Tools";
 import { Card, Notice, RowMark } from "../ui";
 import { More, Unfold } from "../Unfold";
 import { useInTurn } from "../useInTurn";
-import { choose, shareOf, upNext, usePlaylist, videosOf, WATCHED } from "../usePlaylist";
+import { choose, usePlaylist, videosOf } from "../usePlaylist";
 
 /** A playlist from YouTube or made in Zuke, and what of it was watched. */
 
@@ -33,7 +34,7 @@ type Same = { list: OpenPlaylist; shares: Map<string, number> };
 
 /** `at` is its place among all videos of the playlist. */
 function Row({ video, at, list, shares }: { video: ListVideo; at: number } & Same) {
-  const share = shareOf(video, list.watched), watched = share >= WATCHED;
+  const share = shareOf(video, list.watched), watched = isWatched(video, list.watched);
   return (
     <Link href={addressOf(video.item, list.id)!} prefetch={false} className="row-link tap-row episode" onClick={() => choose(video.item, at)}>
       <span className="picture">
@@ -64,7 +65,7 @@ const factsOf = (part: Part) => [part.by, part.since && `on\u00a0${dayOf(part.si
 /** A playlist or a show inside this one. */
 function BlockRow({ part, videos, at, ...same }: { part: Part; videos: ListVideo[]; at: number } & Same) {
   const [open, setOpen] = useState(false);
-  const watched = videos.length > 0 && videos.every((v) => shareOf(v, same.list.watched) >= WATCHED);
+  const watched = videos.length > 0 && videos.every((v) => isWatched(v, same.list.watched));
   return (
     <>
       <button type="button" className="tap-row row-button episode" aria-expanded={open} onClick={() => setOpen(!open)}>

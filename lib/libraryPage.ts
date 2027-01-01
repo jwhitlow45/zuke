@@ -2,7 +2,7 @@ import type { User } from "./auth";
 import type { ListVideo } from "./blocks";
 import { listBooks, type BookTile } from "./books";
 import { one, query } from "./db";
-import { FROM_SERVER, VIDEO_OF } from "./entries";
+import { FROM_SERVER, SECONDS_WATCHED, VIDEO_OF } from "./entries";
 import { plural } from "./format";
 import { partsOf, textKey } from "./items";
 import { languageName } from "./languages";
@@ -13,6 +13,7 @@ import { savedOf, type Saved } from "./saved";
 import { libraryOrder, type Section, type SectionId } from "./sections";
 import { songPlaying, type Song } from "./songs";
 import { studyDecks, type StudyDecks } from "./study";
+import { WATCHED_FROM } from "./upNext";
 import { shares } from "./vocabulary";
 import { countWords } from "./words";
 
@@ -40,15 +41,15 @@ const KEPT = `
     UNION ALL SELECT v->>'item', v->>'title', v->>'by', round((v->>'seconds')::numeric)::int FROM playlist_items i JOIN playlists p ON p.id = i.playlist_id, jsonb_array_elements(i.videos) v WHERE p.user_id = $1 AND jsonb_typeof(i.videos) = 'array'
   ) everywhere ORDER BY item, seconds NULLS LAST`;
 
-/** Every video somebody watched, with how much of it and when last. */
+/** Every video somebody watched, with how much of it and when last. Once they marked one as not watched, only what was added after that counts as `watched`. */
 const WATCHED = `
-  SELECT item, (array_agg(title ORDER BY occurred_at DESC))[1] AS title, (array_agg(series ORDER BY occurred_at DESC))[1] AS by, sum(seconds)::int AS watched, max(occurred_at) AS at FROM (
+  SELECT item, (array_agg(title ORDER BY occurred_at DESC))[1] AS title, (array_agg(series ORDER BY occurred_at DESC))[1] AS by, ${SECONDS_WATCHED} AS watched, max(occurred_at) AS at FROM (
     SELECT ${VIDEO_OF} AS item, e.title, e.series, e.seconds, e.occurred_at
     FROM entries e ${FROM_SERVER} AND c.enabled WHERE e.user_id = $1 AND e.status = 'logged' AND e.category = 'watching'
-  ) times WHERE item IS NOT NULL GROUP BY item`;
+  ) times LEFT JOIN (SELECT item, watched, already, marked_at FROM watched_marks WHERE user_id = $1) m USING (item) WHERE item IS NOT NULL GROUP BY item`;
 
 /** Whether most of it was watched. A length nobody noted down is known from where the last line of its transcript ends. */
-const FINISHED = "w.watched >= 0.8 * COALESCE(k.seconds, (SELECT max((t.lines->-1->>'end')::numeric) FROM transcripts t WHERE starts_with(t.media_key, w.item || ':')))";
+const FINISHED = `w.watched >= ${WATCHED_FROM} * COALESCE(k.seconds, (SELECT max((t.lines->-1->>'end')::numeric) FROM transcripts t WHERE starts_with(t.media_key, w.item || ':')))`;
 
 const recentVideos = (userId: string) => query<ListVideo>(`SELECT item, title, by, NULL::int AS seconds FROM (${WATCHED}) w WHERE starts_with(item, 'youtube:') ORDER BY at DESC LIMIT ${MOST}`, [userId]);
 
@@ -80,7 +81,7 @@ export async function easiest(user: Pick<User, "id" | "languages">): Promise<(Li
   if (!user.languages.some((l) => l.language === "ja")) return [];
   const rows = await query<ListVideo & { finished: boolean | null }>(
     `WITH kept AS (${KEPT}), w AS (${WATCHED}), recent AS (SELECT * FROM w ORDER BY at DESC LIMIT 100)
-     SELECT item, COALESCE(k.title, w.title) AS title, COALESCE(k.by, w.by) AS by, k.seconds, CASE WHEN w.item IS NOT NULL THEN ${FINISHED} END AS finished
+     SELECT item, COALESCE(k.title, w.title) AS title, COALESCE(k.by, w.by) AS by, k.seconds, EXISTS (SELECT 1 FROM watched_marks m WHERE m.user_id = $1 AND m.item = COALESCE(k.item, w.item) AND m.watched) OR CASE WHEN w.item IS NOT NULL THEN ${FINISHED} END AS finished
      FROM kept k FULL JOIN w USING (item) WHERE k.item IS NOT NULL OR item IN (SELECT item FROM recent)`, [user.id],
   );
   // One that was begun, and has no length anybody knows, may well be over.

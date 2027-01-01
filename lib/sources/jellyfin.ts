@@ -2,7 +2,7 @@ import { judge, type NewEntry, type Observed } from "../entries";
 import { chaptersIn, type Marked } from "../chapters";
 import type { Playing } from "../live";
 import { guessOriginalLanguage, trackLanguage } from "../languages";
-import { requestBytes, requestJson } from "../net";
+import { explainError, requestBytes, requestJson } from "../net";
 import { limitsFor, pictureOf } from "../quality";
 import { decodeSubtitles, readSubtitles } from "../subtitles";
 import { asShows, episodeTitle, join, str, wholeFirst, type Connection, type Library, type LibraryItem, type Source } from "./types";
@@ -51,6 +51,13 @@ const address = (c: Connection, path: string) => join(str(c.config, "url"), path
 const get = <T>(c: Connection, path: string) => requestJson<T>(address(c, path), { allowPrivate: c.allow_private, headers: headers(c) });
 const send = (c: Connection, method: string, path: string, body?: object) =>
   requestBytes(address(c, path), { allowPrivate: c.allow_private, method, headers: { ...headers(c), "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
+
+async function change(c: Connection, method: string, path: string, body?: object): Promise<void> {
+  const { status } = await send(c, method, path, body);
+  if (status === 401 || status === 403) throw new Error("The server refused the key.");
+  if (status === 404) throw new Error("The server does not have that anymore.");
+  if (status < 200 || status >= 300) throw new Error(`The server answered with status ${status}.`);
+}
 
 const details = new Map<string, { show?: Item; library: string | null }>();
 
@@ -125,7 +132,7 @@ const PLAYABLE = ["Episode", "Movie", "Video", "MusicVideo"];
 const libraryItem = (i: Item): LibraryItem => ({
   id: i.Id, kind: i.Type === "Series" ? "show" : "video", series: i.SeriesName ?? null, season: i.SeasonName ?? null, show: i.SeriesId ?? null,
   title: titleOf(i),
-  seconds: i.RunTimeTicks ? i.RunTimeTicks / TICKS : null, position: (i.UserData?.PlaybackPositionTicks ?? 0) / TICKS, watched: i.UserData?.Played ?? false,
+  seconds: i.RunTimeTicks ? i.RunTimeTicks / TICKS : null, position: (i.UserData?.PlaybackPositionTicks ?? 0) / TICKS, watched: i.UserData?.Played ?? false, special: i.ParentIndexNumber === 0,
 });
 
 const NEWEST = 40;
@@ -140,6 +147,7 @@ const showItem = (episode: Item): LibraryItem => ({ id: episode.SeriesId!, kind:
 
 const library: Library = {
   headers,
+  datesMarks: true,
   streamable: /^\/(emby\/)?videos\/[\w-]+\/(main\.m3u8|(hls\w*\/)?[\w-]+\/[\w-]+(\.\w+)+|hls\w*\/[\w-]+(\.\w+)+)$/i,
   pictures: (id, kind, width) => (kind === "show" ? ["Backdrop", "Thumb", "Primary"] : ["Primary", "Thumb", "Backdrop"]).map((what) => `/Items/${safe(id)}/Images/${what}?maxWidth=${width}&quality=85`),
 
@@ -214,6 +222,14 @@ const library: Library = {
     if (position > 0 && seconds > 0) await send(c, "POST", `/Users/${user}/Items/${safe(id)}/UserData`, { PlaybackPositionTicks: finished ? 0 : Math.round(position * TICKS), Played: finished, LastPlayedDate: new Date().toISOString() });
     if (state === "stopped") await send(c, "DELETE", `/Videos/ActiveEncodings?deviceId=${deviceOf(session)}&playSessionId=${encodeURIComponent(session)}`);
     else await send(c, "POST", `/Sessions/Playing/Ping?playSessionId=${encodeURIComponent(session)}`);
+  },
+  // Found anew, since a name can have gone to somebody else there.
+  isTheirs: async (c) => Boolean(await findUser(c)),
+  mark: async (c, id, watched) => change(c, watched ? "POST" : "DELETE", `/Users/${await userId(c)}/PlayedItems/${safe(id)}`),
+  async leaveAt(c, id, { position, watched }) {
+    const user = await userId(c);
+    // Without a day it would come last among what somebody is in the middle of.
+    await change(c, "POST", `/Users/${user}/Items/${safe(id)}/UserData`, { PlaybackPositionTicks: Math.round(position * TICKS), Played: watched, LastPlayedDate: new Date().toISOString() });
   },
   async file(c, id, audio) {
     const item = await get<Item>(c, `/Users/${await userId(c)}/Items/${safe(id)}`);
@@ -306,5 +322,29 @@ export const jellyfin: Source = {
       });
     }
     return { entries, cursor: reachedStart || items.length < HISTORY_PAGE ? null : start + HISTORY_PAGE };
+  },
+};
+
+/** Viewings that Emby was told about already, with the video of each. */
+const shown = new Map<string, string>();
+const hide = async (c: Connection, id: string, hidden: boolean) => change(c, "POST", `/Users/${await userId(c)}/Items/${safe(id)}/HideFromResume?Hide=${hidden}`);
+
+/** Jellyfin grew out of it, and the two still answer alike. Only this one can hide a video from what somebody is in the middle of. */
+export const emby: Source = {
+  ...jellyfin,
+  library: {
+    ...library,
+    async hide(c, id) {
+      await hide(c, id, true);
+      for (const [session, video] of shown) if (video === id) shown.delete(session);
+    },
+    async report(c, id, playback) {
+      await library.report(c, id, playback);
+      if (!playback.position || shown.has(playback.session)) return;
+      // One that was hidden stays so there, however much of it is watched afterwards.
+      await hide(c, id, false).catch((err: unknown) => console.warn(`Emby: ${explainError(err)}`));
+      if (shown.size > 200) shown.clear();
+      shown.set(playback.session, id);
+    },
   },
 };

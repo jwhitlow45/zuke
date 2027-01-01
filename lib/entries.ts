@@ -3,8 +3,9 @@ import type { Queryable } from "./db";
 import { one, query, transaction } from "./db";
 import { decideLanguage, pickRule, type AudioTrack, type Rule, type SubtitleRule } from "./decide";
 import type { User } from "./auth";
+import { mediaItem } from "./items";
 import { normalizeLanguage } from "./languages";
-import { placeNamed, siteAt, SPOTIFY_MUSIC } from "./places";
+import { placeNamed, placeOf, siteAt, SPOTIFY_MUSIC } from "./places";
 import { MEDIA_SERVERS } from "./sources/catalog";
 import { localDay } from "./time";
 import { VIDEO_ID } from "./youtubeIds";
@@ -72,6 +73,15 @@ export type OnDuplicate = "ignore" | "set" | "grow" | "add";
 export const VIDEO_OF = "CASE WHEN e.media_ref ? 'youtube' THEN 'youtube:' || (e.media_ref->>'youtube') ELSE 'media:' || c.id || ':' || (e.media_ref->>c.type) END";
 /** The media server the entry `e` came from, as `c`. */
 export const FROM_SERVER = `LEFT JOIN connections c ON c.id = e.connection_id AND c.type IN ('${MEDIA_SERVERS.join("', '")}')`;
+
+/**
+ * How many seconds of a video were watched, without what somebody took back by
+ * marking it as not watched. For a query that groups entries by video, with
+ * `watched_marks` joined as `m`. An entry from before the mark can still grow,
+ * and can be deleted, which must not take anything from what came after.
+ */
+export const SECONDS_WATCHED = `(COALESCE(sum(seconds) FILTER (WHERE m.watched IS NOT FALSE OR occurred_at > m.marked_at), 0)
+  + GREATEST(0, COALESCE(sum(seconds) FILTER (WHERE NOT m.watched AND occurred_at <= m.marked_at), 0) - COALESCE(max(m.already), 0)))::int`;
 
 /** Sources that would bring a deleted entry back: a player still open, or Spotify's recently played list. */
 const REPLAYED = ["player", "reader", "browser", "spotify"];
@@ -349,6 +359,19 @@ export async function mediaAlreadyLogged(db: Queryable, userId: string, entry: N
     [userId, ref[0], ref[1], entry.occurred_at, entry.external_id ?? null],
   );
   return found.rows.length > 0;
+}
+
+/** Something logged now for somebody who says so, at the place it is from. It counts as logged by hand, so that no source takes it for its own. */
+export const byHand = (of: NewEntry): NewEntry => ({ ...of, source: "manual", library: null, site: placeOf(of).site, occurred_at: new Date(), estimated: true, notes: null, external_id: null });
+
+/** Slack for two clocks that do not agree. */
+const CLOCKS_MS = 2 * 60_000;
+/** Whether a server only says that this was played because Zuke told it so. */
+export async function isOnlyMarked(db: Queryable, entry: NewEntry): Promise<boolean> {
+  const id = entry.connection_id && Object.values(entry.media_ref ?? {})[0];
+  if (!id) return false;
+  const ended = new Date(entry.occurred_at.getTime() + entry.seconds * 1000 - CLOCKS_MS);
+  return (await db.query("SELECT 1 FROM told_watched WHERE connection_id = $1 AND item = $2 AND told_at >= $3", [entry.connection_id, mediaItem(entry.connection_id!, id), ended])).rows.length > 0;
 }
 
 /**

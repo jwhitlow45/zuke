@@ -3,10 +3,9 @@ import { align } from "./align";
 import type { User } from "./auth";
 import { open } from "./connections";
 import { one, query } from "./db";
-import { decideLanguage, pickRule } from "./decide";
+import { decideLanguage, pickRule, studiedSound, withSound } from "./decide";
 import { countViewing, InvalidInput, judge, languageContext, readSubtitlesOn, type Counted, type Report } from "./entries";
 import { mediaItem, textKey } from "./items";
-import { trackLanguage } from "./languages";
 import { Away, explainError, isAway, openStream, requestBytes, saysAway } from "./net";
 import { readQuality } from "./quality";
 import { SOURCES, typesWith } from "./sources";
@@ -44,7 +43,7 @@ type Learning = Pick<Awaited<ReturnType<typeof languageContext>>, "targets" | "r
 
 /** What each audio track of a video would count as, or the video itself where the server names no tracks. */
 const verdicts = ({ tracks, originalLanguage, series, title, library }: Begun["observed"], { targets, rules }: Learning) => (tracks.length ? tracks : [null]).map((_, chosen) =>
-  decideLanguage({ tracks: tracks.map((t, i) => ({ ...t, selected: i === chosen })), originalLanguage, targets, rule: pickRule(rules, series ?? title, library) }));
+  decideLanguage({ tracks: withSound(tracks, chosen), originalLanguage, targets, rule: pickRule(rules, series ?? title, library) }));
 
 const MOST_BEGUN = 20;
 
@@ -101,12 +100,12 @@ export async function viewing(user: User, id: string, itemId: string): Promise<V
   const [{ observed, audio, ...rest }, { targets, rules }] = await Promise.all([library.video(connection, itemId), languageContext(user.id, id)]);
   const rule = pickRule(rules, observed.series ?? observed.title, observed.library);
   const judged = (audio.length ? audio : [{ id: "", label: "Audio" }]).map((a, chosen) => {
-    const tracks = observed.tracks.map((t, i) => ({ ...t, selected: i === chosen }));
+    const tracks = withSound(observed.tracks, chosen);
     const { language, status, reason } = decideLanguage({ tracks, originalLanguage: observed.originalLanguage, targets, rule });
     // The transcript is for studying, so it is in a studied language even under a dub.
     return { ...a, language: targets.find((t) => t === language) ?? targets[0]!, counted: status !== "skipped", reason };
   });
-  const studied = observed.tracks.findIndex((t) => targets.includes(trackLanguage(t) ?? ""));
+  const studied = studiedSound(observed.tracks, targets);
   return { ...rest, audio: judged, chosen: studied >= 0 ? studied : Math.max(0, observed.tracks.findIndex((t) => t.selected)) };
 }
 
@@ -436,7 +435,7 @@ export async function recordPlayback(user: User, { started, seconds, session }: 
 
   const [{ observed, audio }, context] = await Promise.all([library.video(connection, itemId), languageContext(user.id, id)]);
   const chosen = audio.findIndex((a) => a.id === String(input.audio ?? ""));
-  if (chosen >= 0) observed.tracks = observed.tracks.map((t, i) => ({ ...t, selected: i === chosen }));
+  if (chosen >= 0) observed.tracks = withSound(observed.tracks, chosen);
   const verdict = judge({ ...observed, subtitleLanguage: readSubtitlesOn(input.subtitles) }, context);
   if (verdict.status === "skipped") return { tracked: false, reason: `${verdict.language_reason} Not counted.` };
   return countViewing(user, { ...verdict, source: "player", occurred_at: started, seconds, connection_id: id, external_id: `player:${id}:${itemId}:${chosen}:${session}` });

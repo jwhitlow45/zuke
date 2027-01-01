@@ -111,3 +111,8 @@ export function pickRule<R extends Pick<Rule, "scope" | "value">>(rules: R[], se
     null
   );
 }
+
+/** The same tracks with another one on. */
+export const withSound = <T extends AudioTrack>(tracks: T[], chosen: number): T[] => tracks.map((t, i) => ({ ...t, selected: i === chosen }));
+/** The first in a language somebody learns, or -1. */
+export const studiedSound = (tracks: AudioTrack[], targets: string[]): number => tracks.findIndex((t) => targets.includes(trackLanguage(t) ?? ""));

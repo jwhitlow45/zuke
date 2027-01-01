@@ -8,6 +8,7 @@ const { encrypt } = await import("../lib/crypto");
 const { easiest, libraryPage } = await import("../lib/libraryPage");
 const { setLayout } = await import("../lib/layouts");
 const { browse, newest } = await import("../lib/media");
+const { setWatched, undoWatched } = await import("../lib/marks");
 const { save } = await import("../lib/saved");
 const { readSections, SECTIONS, USUAL, withHidden } = await import("../lib/sections");
 const { saveWord } = await import("../lib/words");
@@ -140,6 +141,10 @@ describe("the Library page", { skip: !available && "no Postgres on localhost:543
     assert.deepEqual((await easiest(me)).map((v) => [v.title, v.known]), [["Video 4", 75], ["Saved one", 25]]);
     assert.deepEqual(await easiest({ ...me, languages: [{ language: "de" }] } as unknown as User), []);
     assert.deepEqual(await easiest(other), []);
+    const item = (await easiest(me))[0]!.item, left = async () => (await easiest(me)).map((v) => v.title), { undo } = await setWatched(me.id, { item, watched: true });
+    assert.deepEqual(await left(), ["Saved one"], "one that was marked as watched");
+    await undoWatched(me.id, undo);
+    assert.deepEqual(await left(), ["Video 4", "Saved one"]);
   });
 
   it("goes on with what was begun in a language somebody learns", async () => {

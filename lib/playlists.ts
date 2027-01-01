@@ -1,7 +1,7 @@
 import type { User } from "./auth";
 import { fromLibrary, fromYouTube, inside, youtubeList, type Block, type ListVideo } from "./blocks";
 import { one, query, transaction } from "./db";
-import { FROM_SERVER, InvalidInput, VIDEO_OF } from "./entries";
+import { FROM_SERVER, InvalidInput, SECONDS_WATCHED, VIDEO_OF } from "./entries";
 import { partsOf, playlistItem, readItem, showItem, youtubeItem } from "./items";
 import { browse, listLibraries, openLibrary } from "./media";
 import { explainError } from "./net";
@@ -22,8 +22,8 @@ export type OpenPlaylist = {
   /** Made in Zuke, so it can be changed here. */
   mine: boolean;
   parts: Part[];
-  /** By video, how many seconds of it were watched so far, and when it last was. */
-  watched: Record<string, { seconds: number; at: number }>;
+  /** By video, how many seconds of it were watched so far, and when it last was. One that somebody `marked` as watched is, however few those are. */
+  watched: Record<string, { seconds: number; at: number; marked?: true }>;
   /** Whether it is on the Library page, which one's own always are. */
   kept: boolean;
   /** When it was like this, for one YouTube did not answer about. */
@@ -35,24 +35,33 @@ const OWN = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 export const isOwn = (id: string) => OWN.test(id);
 export const isPlaylist = (id: string) => isOwn(id) || PLAYLIST_ID.test(id);
 
-async function watchedOf(userId: string, parts: Part[]): Promise<OpenPlaylist["watched"]> {
-  const names = parts.flatMap((p) => p.videos ?? [p]).map((v) => v.item), videos = names.map(partsOf);
-  const rows = await query<{ item: string; seconds: number; at: Date }>(
-    `SELECT item, sum(seconds)::int AS seconds, max(occurred_at) AS at FROM (
+const videosIn = (parts: Part[]) => parts.flatMap((p) => p.videos ?? [p]).map((v) => v.item);
+
+type Times = { item: string; all: number; seconds: number; at: Date; marked: boolean };
+/** What the log and the marks have of each of these videos. `all` also counts what was taken back by a mark that says not watched. */
+export async function timesOf(userId: string, items: string[]): Promise<Map<string, Times>> {
+  const videos = items.map(partsOf);
+  const rows = await query<Times>(
+    `SELECT item, COALESCE(sum(seconds), 0)::int AS all, ${SECONDS_WATCHED} AS seconds, GREATEST(max(occurred_at), max(m.marked_at) FILTER (WHERE m.watched)) AS at, bool_or(m.watched) IS TRUE AS marked FROM (
        SELECT ${VIDEO_OF} AS item, seconds, occurred_at
        FROM entries e ${FROM_SERVER} WHERE e.user_id = $1
          AND (media_ref->>'youtube' = ANY($3) OR (c.id IS NOT NULL AND media_ref->>c.type = ANY($4)))
-     ) e WHERE item = ANY($2) GROUP BY 1`,
-    [userId, names, videos.filter((v) => !v.connection).map((v) => v.id), videos.filter((v) => v.connection).map((v) => v.id)],
+     ) e FULL JOIN (SELECT * FROM watched_marks WHERE user_id = $1 AND item = ANY($2)) m USING (item) GROUP BY 1 HAVING item = ANY($2)`,
+    [userId, items, videos.filter((v) => !v.connection).map((v) => v.id), videos.filter((v) => v.connection).map((v) => v.id)],
   );
-  return Object.fromEntries(rows.map((r) => [r.item, { seconds: r.seconds, at: r.at.getTime() }]));
+  return new Map(rows.map((r) => [r.item, r]));
+}
+
+export async function watchedOf(userId: string, items: string[]): Promise<OpenPlaylist["watched"]> {
+  const times = [...(await timesOf(userId, items)).values()].filter((t) => t.seconds > 0 || t.marked);
+  return Object.fromEntries(times.map((t) => [t.item, { seconds: t.seconds, at: t.at.getTime(), ...(t.marked && { marked: true as const }) }]));
 }
 
 // ------------------------------------------------------------------- from YouTube
 
 const open = async (userId: string, list: Playlist, kept: boolean, since: number | null): Promise<OpenPlaylist> => {
   const parts = list.videos.map(fromYouTube);
-  return { id: list.id, title: list.title, by: list.channel, mine: false, parts, watched: await watchedOf(userId, parts), kept, since };
+  return { id: list.id, title: list.title, by: list.channel, mine: false, parts, watched: await watchedOf(userId, videosIn(parts)), kept, since };
 };
 
 async function savedCopy(userId: string, id: string): Promise<OpenPlaylist | null> {
@@ -103,7 +112,7 @@ async function openOwn(userId: string, id: string, how: "kept" | "now"): Promise
   if (!list) return null;
   const rows = await rowsOf(id);
   const parts = how === "now" ? await Promise.all(rows.map((r) => refresh(userId, id, r))) : rows.map((r) => partOf(r));
-  return { id, title: list.name, by: null, mine: true, parts, watched: await watchedOf(userId, parts), kept: true, since: null };
+  return { id, title: list.name, by: null, mine: true, parts, watched: await watchedOf(userId, videosIn(parts)), kept: true, since: null };
 }
 
 /** As it was when it was last looked at, to show at once. Null for one from YouTube that nobody saved. */

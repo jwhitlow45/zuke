@@ -659,6 +659,28 @@ CREATE TABLE IF NOT EXISTS saved (
   PRIMARY KEY (user_id, item)
 );
 
+-- Videos somebody marked as watched by hand, or as not watched. What plays is in the log, and a mark adds no time to it.
+CREATE TABLE IF NOT EXISTS watched_marks (
+  user_id       UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  -- As lib/items.ts names them.
+  item          TEXT        NOT NULL,
+  connection_id UUID        REFERENCES connections(id) ON DELETE CASCADE,
+  watched       BOOLEAN     NOT NULL,
+  -- For one that is not watched, the seconds of it that were in the log by then. Only what is added after that counts.
+  already       INTEGER     NOT NULL DEFAULT 0,
+  marked_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, item)
+);
+
+-- When Zuke last told a server that a video was watched. Some date that like a viewing, and what they call played up to
+-- then never played. It outlives the mark, which can be taken back a moment later.
+CREATE TABLE IF NOT EXISTS told_watched (
+  connection_id UUID        NOT NULL REFERENCES connections(id) ON DELETE CASCADE,
+  item          TEXT        NOT NULL,
+  told_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (connection_id, item)
+);
+
 -- Playlists made in Zuke, of videos from anywhere.
 CREATE TABLE IF NOT EXISTS playlists (
   id         UUID        PRIMARY KEY DEFAULT gen_random_uuid(),

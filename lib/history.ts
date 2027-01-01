@@ -1,11 +1,11 @@
 import type { User } from "./auth";
 import type { Category } from "./categories";
 import { one, query, transaction } from "./db";
-import { insertEntry, type Entry } from "./entries";
+import { byHand, insertEntry, type Entry } from "./entries";
 import { minutesBetween } from "./format";
 import type { HistoryFilter } from "./historyFilter";
 import { opening, type OpenFrom, type Opening } from "./opening";
-import { addUpPlaces, partOf, placeOf, type Origin, type Way } from "./places";
+import { addUpPlaces, partOf, type Origin, type Way } from "./places";
 import { countsWithout, DAY, leftOut, ORIGIN_KEY, originsOf, PLAYED, placesUsed } from "./stats";
 import { timeOfDay } from "./timeOfDay";
 
@@ -129,12 +129,10 @@ export async function readHistory(user: User, filter: HistoryFilter, page: numbe
 
 /**
  * Logs something from the past once more, as of now: a video watched again on a
- * phone, which nothing tells Zuke about. It counts as logged by hand at the same
- * place, so that no source takes it for its own.
+ * phone, which nothing tells Zuke about.
  */
 export async function logAgain(userId: string, id: string): Promise<boolean> {
   const was = await one<Entry & { played: string | null }>(`SELECT *, ${PLAYED} AS played FROM entries WHERE id::text = $1 AND user_id = $2 AND status = 'logged'`, [id, userId]);
   if (!was) return false;
-  const again = { ...was, source: "manual", library: null, site: placeOf(was).site, occurred_at: new Date(), estimated: true, notes: null, external_id: null };
-  return (await transaction((db) => insertEntry(db, userId, again))) !== null;
+  return (await transaction((db) => insertEntry(db, userId, byHand(was)))) !== null;
 }

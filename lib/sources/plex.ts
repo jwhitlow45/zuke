@@ -7,7 +7,7 @@ import { matroskaSubtitles, type RemoteFile } from "../matroska";
 import { Missing, openStream, requestBytes, requestJson } from "../net";
 import { convertedRate, limitsFor, pictureOf } from "../quality";
 import { decodeSubtitles, readSubtitles } from "../subtitles";
-import { asShows, episodeTitle, join, str, wholeFirst, type Connection, type Library, type LibraryItem, type Source } from "./types";
+import { asShows, episodeTitle, join, str, wholeFirst, type Connection, type Library, type LibraryItem, type Playback, type Source } from "./types";
 
 /**
  * Plex, by asking the server what is playing.
@@ -161,7 +161,7 @@ const numeric = (id: string) => {
 
 const libraryItem = (m: Metadata): LibraryItem => ({
   id: String(m.ratingKey), kind: m.type === "show" ? "show" : "video", title: titleOf(m), series: m.grandparentTitle ?? null, season: m.parentTitle ?? null, show: m.grandparentRatingKey ? String(m.grandparentRatingKey) : null,
-  seconds: m.duration ? m.duration / 1000 : null, position: (m.viewOffset ?? 0) / 1000, watched: (m.viewCount ?? 0) > 0,
+  seconds: m.duration ? m.duration / 1000 : null, position: (m.viewOffset ?? 0) / 1000, watched: (m.viewCount ?? 0) > 0, special: m.parentIndex === 0,
 });
 
 const NEWEST = 40;
@@ -190,6 +190,19 @@ const remoteFile = (c: Connection, path: string): RemoteFile => {
     },
   };
 };
+
+/** Whether a change is about the person somebody chose. The token belongs to the server's owner, so for anybody else it would be about the wrong one. Null when Plex does not name its owner. */
+async function isOwners(c: Connection): Promise<boolean | null> {
+  const wanted = str(c.config, "account");
+  const owner = (await get(c, "/accounts")).MediaContainer.Account?.find((a) => a.id === 1)?.name;
+  return !wanted || (owner ? wanted === owner : null);
+}
+
+/** Tells Plex where a video is, which also moves the place other apps resume from. */
+const tellPlace = (c: Connection, id: string, { session, state, position, seconds }: Playback) => requestBytes(
+  address(c, `/:/timeline?${new URLSearchParams({ ratingKey: numeric(id), key: `/library/metadata/${id}`, state, time: String(Math.round(position * 1000)), duration: String(Math.round(seconds * 1000)), hasMDE: "1" })}`),
+  { allowPrivate: c.allow_private, headers: { ...headers(c), "X-Plex-Session-Identifier": session } },
+);
 
 const library: Library = {
   headers,
@@ -266,15 +279,18 @@ const library: Library = {
     if ((decision.generalDecisionCode ?? 0) >= 2000) throw new Error(`Plex cannot play this: ${decision.generalDecisionText ?? "it gave no reason"}`);
     return `/video/:/transcode/universal/start.m3u8?${query}`;
   },
-  async report(c, id, { session, state, position, seconds }) {
-    const options = { allowPrivate: c.allow_private, headers: { ...headers(c), "X-Plex-Session-Identifier": session } };
-    const wanted = str(c.config, "account");
-    const owner = (await get(c, "/accounts")).MediaContainer.Account?.find((a) => a.id === 1)?.name;
-    // The token belongs to the server's owner, so for anybody else this would move the wrong person's place.
-    if (position > 0 && seconds > 0 && (!wanted || !owner || wanted === owner))
-      await requestBytes(address(c, `/:/timeline?${new URLSearchParams({ ratingKey: numeric(id), key: `/library/metadata/${id}`, state, time: String(Math.round(position * 1000)), duration: String(Math.round(seconds * 1000)), hasMDE: "1" })}`), options);
-    await requestBytes(address(c, `/video/:/transcode/universal/${state === "stopped" ? "stop" : "ping"}?session=${encodeURIComponent(session)}`), options);
+  async report(c, id, playback) {
+    const { session, state, position, seconds } = playback;
+    if (position > 0 && seconds > 0 && (await isOwners(c)) !== false) await tellPlace(c, id, playback);
+    await requestBytes(address(c, `/video/:/transcode/universal/${state === "stopped" ? "stop" : "ping"}?session=${encodeURIComponent(session)}`), { allowPrivate: c.allow_private, headers: { ...headers(c), "X-Plex-Session-Identifier": session } });
   },
+  isTheirs: async (c) => (await isOwners(c)) === true,
+  mark: (c, id, watched) => change(c, "PUT", `/:/${watched ? "scrobble" : "unscrobble"}?${new URLSearchParams({ identifier: "com.plexapp.plugins.library", key: numeric(id) })}`),
+  async leaveAt(c, id, { position, seconds }) {
+    const { status } = await tellPlace(c, id, { session: `zuke-${id}`, state: "stopped", position, seconds });
+    if (status !== 200) throw new Error(`Plex answered with status ${status}.`);
+  },
+  hide: (c, id) => change(c, "PUT", `/actions/removeFromContinueWatching?ratingKey=${numeric(id)}`),
   async file(c, id, audio) {
     const item = (await get(c, `/library/metadata/${numeric(id)}`)).MediaContainer.Metadata?.[0];
     const part = partOf(item);

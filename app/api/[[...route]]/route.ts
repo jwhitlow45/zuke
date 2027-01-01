@@ -28,6 +28,7 @@ import { queueVideos } from "@/lib/importQueue";
 import { mediaItem } from "@/lib/items";
 import { hasDictionary, languageName, normalizeLanguage } from "@/lib/languages";
 import { easiest, lastWatched } from "@/lib/libraryPage";
+import { aboutHeld, logNow, setWatched, takeOff, undoWatched } from "@/lib/marks";
 import { Away, explainError } from "@/lib/net";
 import { lookupLink } from "@/lib/links";
 import { isOwnAddress } from "@/lib/ownAddress";
@@ -285,6 +286,12 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
       return ok();
     case "saved":
       await save(user.id, body);
+      return ok();
+    case "library":
+      if (id === "watched") return slowly(async () => json(await fromOutside<unknown>(body.undo === undefined ? setWatched(user.id, body) : undoWatched(user.id, body.undo))));
+      if (id === "log") return json(await fromOutside(logNow(user, body.item)));
+      if (id !== "remove") return notFound();
+      await fromOutside(takeOff(user.id, body.item));
       return ok();
     case "goals": {
       const saved = await saveGoal(user, id ?? null, body);
@@ -697,6 +704,7 @@ export async function GET(req: NextRequest, { params }: Context) {
       case "library":
         if (route[1] === "new") return json({ shelves: await newest(user.id) });
         if (route[1] === "easy") return json({ videos: await easiest(user) });
+        if (route[1] === "held") return json(await fromOutside(aboutHeld(user.id, search.get("item") ?? "", { show: search.get("show"), length: Number(search.get("length")) || null })));
         return json({ shelves: await browse(user.id, (search.get("q") ?? "").trim().slice(0, 100)) });
       case "youtube": {
         const [, video = "", what, piece] = route, language = search.get("language") ?? "";

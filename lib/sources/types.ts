@@ -92,6 +92,8 @@ export type LibraryItem = {
   /** Where the server says it was left, in seconds. */
   position: number;
   watched: boolean;
+  /** An episode outside of the seasons. */
+  special?: boolean;
 };
 
 export type LibraryVideo = {
@@ -161,6 +163,16 @@ export type Library = {
   headers(connection: Connection): Record<string, string>;
   /** Tells the server how far along it is, so other apps resume from there. */
   report(connection: Connection, id: string, playback: Playback): Promise<void>;
+  /** Whether what is changed there is about the person this connection follows. Asked once before any number of changes. */
+  isTheirs(connection: Connection): Promise<boolean>;
+  /** Says whether a video was watched. The server forgets along with that where it was left. */
+  mark(connection: Connection, id: string, watched: boolean): Promise<void>;
+  /** Puts back where a video was left, and changes nothing else about it. */
+  leaveAt(connection: Connection, id: string, left: { position: number; seconds: number; watched: boolean }): Promise<void>;
+  /** Set where its history has what was only marked among what played. */
+  datesMarks?: true;
+  /** Takes a video off what the person is in the middle of, until it plays again. Left out where the server has no way to. */
+  hide?(connection: Connection, id: string): Promise<void>;
   /** The video file itself, and which of the sound tracks in it one of `video`'s is, counted from zero. */
   file(connection: Connection, id: string, audio: string | null): Promise<{ path: string; track: number }>;
   /** Null for the language takes whichever there are, to compare timings with. */
