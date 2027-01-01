@@ -11,9 +11,11 @@ type Asked = "reads" | "nothing" | { trouble: string };
 const SAID_FOR = 4000;
 
 async function readPage(book: string, page: number, signal: AbortSignal): Promise<FoundBubble[]> {
+  signal.throwIfAborted();
   const picture = new Image();
   picture.src = `/api/books/${book}/pictures/${page}`;
   await picture.decode().catch(() => { throw new Error("This picture is not on the server\u00a0anymore."); });
+  signal.throwIfAborted();
   return bubblesOf(await readText(copyOf(picture, picture.naturalWidth, picture.naturalHeight), signal), page);
 }
 
