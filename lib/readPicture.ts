@@ -20,7 +20,7 @@ import { LONGEST_SIDE, type PictureRow } from "./pictureText";
 const PLACES = 8, PLACES_EACH = 2;
 
 export class NoPlace extends Error {
-  constructor() { super("Zuke is still reading other pictures."); }
+  constructor() { super("Zuke is busy reading something else."); }
 }
 
 /**
@@ -37,9 +37,9 @@ export async function unpackJpeg(jpeg: Buffer, over?: AbortSignal): Promise<Pixe
     jpeg, { timeout: 10_000, maxBuffer: size, signal: over },
   ).catch((err: Error & { stdout?: unknown }) => {
     // The error of a program that failed carries all it wrote, which is the picture, and must not get into the log.
-    throw err.stdout === undefined ? err : new InvalidInput("That picture could not be unpacked.");
+    throw err.stdout === undefined ? err : new InvalidInput("Zuke couldn't read that image.");
   });
-  if (data.length !== size) throw new InvalidInput("That picture could not be unpacked.");
+  if (data.length !== size) throw new InvalidInput("Zuke couldn't read that image.");
   // Small ones share their memory with other things, and this is handed to the thread for good.
   return { width, height, data: new Uint8Array(data) };
 }
@@ -87,7 +87,7 @@ export function pictureReader({ program, unpack, patience, rest }: { program: st
 
   /** `gone` is when nobody waits for the answer anymore. The upload only begins once there is a place for it, and ends along with that. */
   return async function readPicture(userId: string, gone: AbortSignal, upload: (over: AbortSignal) => Promise<Buffer>): Promise<PictureRow[]> {
-    if (!existsSync(program)) throw new InvalidInput("This copy of Zuke has no text recognition.");
+    if (!existsSync(program)) throw new InvalidInput("This copy of Zuke can't read text in videos or manga.");
     const mine = own.get(userId) ?? 0;
     if (taken >= PLACES || mine >= PLACES_EACH) throw new NoPlace();
     taken++;
@@ -104,7 +104,7 @@ export function pictureReader({ program, unpack, patience, rest }: { program: st
       return await Promise.race([work, ended]);
     } catch (err) {
       if (gone.aborted) throw new InvalidInput("The page is gone.");
-      throw tooLong.aborted ? new InvalidInput("Reading the picture took too long.") : err;
+      throw tooLong.aborted ? new InvalidInput("Reading the text took too long.") : err;
     } finally {
       const left = own.get(userId)! - 1;
       if (left) own.set(userId, left);

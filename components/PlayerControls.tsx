@@ -129,7 +129,7 @@ export function PlayerControls({ video, controls, playing, position, length, cha
   const pressable = visible && !away && dragged === null && (!mouse || paused);
 
   const airPlay = airplay ? () => (video.current as AppleVideo | null)?.webkitShowPlaybackTargetPicker?.() : undefined;
-  const reads = screen?.readPicture && <Tool name="Read text in the picture" keys="R" icon={ICON.readPicture} size={22} className="reads-picture" disabled={!drawn} onClick={screen.readPicture} />;
+  const reads = screen?.readPicture && <Tool name="Read text in the video" keys="R" icon={ICON.readPicture} size={22} className="reads-picture" disabled={!drawn} onClick={screen.readPicture} />;
   const settings = (
     <>
       <SubtitlesMenu shown={visible} onOpen={onMenu} onChoose={poke} />

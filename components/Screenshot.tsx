@@ -59,7 +59,7 @@ export function useScreenshots({ of, frame, open, explain, explained }: {
     const canvas = await canvasOf(file, frame.current).catch(() => null);
     if (!counts()) return;
     if (canvas) return now.current.open(canvas);
-    setTrouble("This browser cannot open that\u00a0picture.");
+    setTrouble("This browser can't open that\u00a0image.");
     now.current.explain();
   }, [frame, asks]);
   useEffect(() => { if (!explained) setTrouble(null); }, [explained]);
@@ -79,14 +79,14 @@ export function useScreenshots({ of, frame, open, explain, explained }: {
     const counts = asks.ask(), { picture, refused } = await readClipboardPicture();
     if (!counts()) return;
     if (picture) return take(picture, counts);
-    setTrouble(refused === "always" ? NOT_ALLOWED : refused ? null : "There is no picture on the\u00a0clipboard.");
+    setTrouble(refused === "always" ? NOT_ALLOWED : refused ? null : "There's no screenshot on the\u00a0clipboard.");
   };
   return (
     <div className="switch-row">
-      {trouble ? <RowProblem>{trouble}</RowProblem> : "Read text in a\u00a0screenshot"}
+      {trouble ? <RowProblem>{trouble}</RowProblem> : "Read text from a\u00a0screenshot"}
       <span className="tools">
         {readsPictures() && <Tool name="Paste a screenshot" icon={ICON.paste} size={22} onClick={() => void paste()} />}
-        <Tool name="Choose a picture" icon={ICON.picture} size={22} onClick={() => picker.current!.click()} />
+        <Tool name="Choose a screenshot" icon={ICON.picture} size={22} onClick={() => picker.current!.click()} />
       </span>
       <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void take(file); }} />
     </div>

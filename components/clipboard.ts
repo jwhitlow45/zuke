@@ -1,7 +1,7 @@
 /** `once` is somebody who said no to this one time, or tapped the question away. `always` is a browser that no longer asks. */
 type Refused = "once" | "always";
 /** Said for the second. */
-export const NOT_ALLOWED = "This browser does not let Zuke read the\u00a0clipboard.";
+export const NOT_ALLOWED = "This browser doesn't let Zuke read the\u00a0clipboard.";
 
 async function howRefused(): Promise<Refused> {
   // Only Chrome knows this permission. The others ask each time.

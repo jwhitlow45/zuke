@@ -367,6 +367,8 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
     readPicture({ of: pictures!.of, canvas, source: pictures!.cite(Math.floor(controls.time?.() ?? position.now())), played });
   };
   const copies = pictures?.take, takePicture = copies && (() => openPicture(copies));
+  /** Over what was read, where "Transcript" stands otherwise. */
+  const readFrom = `Text in the\u00a0${copies ? "video" : "screenshot"}`;
   const screenshots = useScreenshots({
     of: showing && pictures && !copies ? pictures.of : undefined, frame: screenFrame,
     open: (canvas) => openPicture(() => { controls.pause(); return canvas; }), explain: () => setMenu("options"), explained: menu === "options",
@@ -629,7 +631,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
         {(song || view === "beside") && <div className="transcript-head">
           {/* The note goes under the title when the buttons need the room. */}
           <div className="transcript-title">
-            <h2 style={{ fontSize: 16 }}>{song ? "Lyrics" : picture ? "In the picture" : "Transcript"}</h2>
+            <h2 style={{ fontSize: 16 }}>{song ? "Lyrics" : picture ? readFrom : "Transcript"}</h2>
             {note && !picture && <span style={{ fontSize: 13, color: C.muted }}>{note}</span>}
           </div>
           <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", flex: "none" }}>
@@ -647,7 +649,7 @@ export function Reader({ video, words: wordsOf, overlay, listening, drawOver: co
           )}
           {picture && <div className="lines-over">
             {pictureLines?.length ? (
-              <ul ref={pictureList} className="transcript" tabIndex={0} aria-label="In the picture" aria-description={KEYS} data-untimed style={{ position: "relative", "--size": `${text.size}px` } as React.CSSProperties}>
+              <ul ref={pictureList} className="transcript" tabIndex={0} aria-label={readFrom} aria-description={KEYS} data-untimed style={{ position: "relative", "--size": `${text.size}px` } as React.CSSProperties}>
                 <Lines
                   id={`${id}-picture`} lines={pictureLines} rubies={written.kana.rubies} current={-1} repeated={-1} covers={nowhere} picked={picked} matched={matched} looking={looking}
                   time={null} segmenter={segmenter} marker={writtenMarker} lookup={canLookUp} language={written.language} onSeek={seek} onGoOn={goOn} onLift={veiled.lift} onPick={pick}

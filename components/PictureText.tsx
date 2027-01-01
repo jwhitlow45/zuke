@@ -141,7 +141,7 @@ export function PictureOver({ picture, rubies, language, segmenter, marker, open
       </svg>
       {/* On top, for a tap to be measured from its corner, whichever way the screen is turned. */}
       <div className="picture-taps" onClick={tap} />
-      {!text && !trouble && <span className="player-waiting" role={listed ? undefined : "status"} aria-label={listed ? undefined : "Reading the picture"} />}
+      {!text && !trouble && <span className="player-waiting" role={listed ? undefined : "status"} aria-label={listed ? undefined : READING} />}
       {!listed && (trouble || text?.rows.length === 0) && <p className="picture-says" role="status">{trouble ? <Trouble about={trouble} onAgain={onAgain} /> : NOTHING}</p>}
       <span ref={leave} className="picture-tools">
         {filled && <FullScreenButton />}
@@ -151,11 +151,11 @@ export function PictureOver({ picture, rubies, language, segmenter, marker, open
   );
 }
 
-const NOTHING = "No text found in this\u00a0picture.";
+const READING = "Reading the\u00a0text", NOTHING = "No text found\u00a0here.";
 const Trouble = ({ about, onAgain }: { about: string; onAgain: () => void }) => <>{about} <button type="button" className="link" onClick={onAgain}>Try{"\u00a0"}again</button></>;
 
 /** In the place of the lines for as long as there are none. */
 export function NoLinesYet({ picture: { text, trouble }, onAgain }: { picture: Picture; onAgain: () => void }) {
-  if (!text && !trouble) return <Filling label="Reading the picture" />;
+  if (!text && !trouble) return <Filling label={READING} />;
   return <div role="status" style={{ padding: "4px 8px 8px" }}><Quiet>{trouble ? <Trouble about={trouble} onAgain={onAgain} /> : NOTHING}</Quiet></div>;
 }

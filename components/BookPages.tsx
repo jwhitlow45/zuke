@@ -180,7 +180,7 @@ export function BookPages({ book, lines, pictures, title, language, rightToLeft,
             <div key={s[0]} className="book-spread" aria-hidden={index !== at} style={{ left: `calc(${index * forward} * (100% + ${GAP}px))`, flexDirection: rightToLeft ? "row-reverse" : "row" }}>
               {s.map((p, i) => (
                 <div key={p} className="book-sheet" role="group" aria-label={`${title}, page ${p + 1}`} style={fits[i]}>
-                  <BookPicture book={book} number={p} width={pictures[p]![0]} height={pictures[p]![1]} eager />
+                  <BookPicture book={book} number={p} width={pictures[p]![0]} height={pictures[p]![1]} eager name="page" />
                   {(bubbles.get(p) ?? []).map((n) => {
                     const [left, top, right, bottom] = lines[n]!.box!;
                     return (

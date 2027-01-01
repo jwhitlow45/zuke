@@ -14,7 +14,7 @@ async function readPage(book: string, page: number, signal: AbortSignal): Promis
   signal.throwIfAborted();
   const picture = new Image();
   picture.src = `/api/books/${book}/pictures/${page}`;
-  await picture.decode().catch(() => { throw new Error("This picture is not on the server\u00a0anymore."); });
+  await picture.decode().catch(() => { throw new Error("This page didn't\u00a0load."); });
   signal.throwIfAborted();
   return bubblesOf(await readText(copyOf(picture, picture.naturalWidth, picture.naturalHeight), signal), page);
 }

@@ -177,6 +177,8 @@ export function Book({ book, first, asked, languages }: { book: OpenBook; first:
     <BottomSheet key="contents" label="Contents" about="contents" grows={{ top, anywhere: true }} onSlide={followSheet} onClose={() => setMenu(null)}>{contents}</BottomSheet>
   ) : null;
 
+  const blankPages = blank.length > 1 ? "these\u00a0pages" : "this\u00a0page";
+
   return (
     <div ref={frame} className="watch book" data-kind={book.kind} data-lookup={sheet ? true : undefined}>
       <div ref={ruler} className="book-ruler" aria-hidden />
@@ -186,14 +188,14 @@ export function Book({ book, first, asked, languages }: { book: OpenBook; first:
           <h1 className="one-line" title={book.title} lang={language} style={{ fontSize: 17, flex: 1 }}>{book.title}</h1>
           <span className="book-tools">
             {vocabulary.share !== null && <Tool name={`${vocabulary.share}% known`} className="pop-in" aria-expanded={menu === "words"} onClick={() => toggle("words")}><ShareRing share={vocabulary.share} /></Tool>}
-            {blank.length > 0 && <Tool name={reads ? "Reading the picture" : "Read text in the picture"} icon={reads ? undefined : ICON.readPicture} aria-busy={reads || undefined} onClick={readPages}><span className="ring" /></Tool>}
+            {blank.length > 0 && <Tool name={reads ? `Reading ${blankPages}` : `Read text on ${blankPages}`} icon={reads ? undefined : ICON.readPicture} aria-busy={reads || undefined} onClick={readPages}><span className="ring" /></Tool>}
             {!beside && <Tool name="Contents" icon={ICON.contents} aria-expanded={menu === "contents"} onClick={() => toggle("contents")} />}
             {(book.letters > 0 || found.length > 0) && <Tool name="Text options" aria-expanded={menu === "options"} onClick={() => toggle("options")}><LettersIcon /></Tool>}
           </span>
         </div>
         <div className="book-facts">
           {/* For a moment in the place of what is said about the page otherwise, for the page itself to stay where it is. */}
-          {saysNothing ? <span role="status">No text found on {blank.length > 1 ? "these" : "this"}{"\u00a0"}page{blank.length > 1 && "s"}.</span> : away ? <Action icon={ICON.back} style={{ marginBlock: -10 }} onClick={() => { setVisiting(false); void turnTo({ ...placeToGoOn(book), resume: true }); }}>Back to your{"\u00a0"}place</Action> : (
+          {saysNothing ? <span role="status">No text found on {blankPages}.</span> : away ? <Action icon={ICON.back} style={{ marginBlock: -10 }} onClick={() => { setVisiting(false); void turnTo({ ...placeToGoOn(book), resume: true }); }}>Back to your{"\u00a0"}place</Action> : (
             <>
               {manga ? <span>{pages.length > 1 ? "Pages" : "Page"}{"\u00a0"}{pages.length ? pages.map((p) => p + 1).join("\u2013") : start.place + 1} of{"\u00a0"}{book.pictures.length}</span> : (
                 <>

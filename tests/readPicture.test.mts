@@ -79,7 +79,7 @@ describe("reading pictures one after another", () => {
   it("gives up after a while, on the one that is read and on those that wait, and reads the next one", async () => {
     const read = reader({ patience: 1500 }), began = Date.now();
     const both = await Promise.allSettled([read("ada", NEVER), read("bo", 0)]);
-    assert.deepEqual(both.map((r) => r.status === "rejected" && (r.reason as Error).message), ["Reading the picture took too long.", "Reading the picture took too long."]);
+    assert.deepEqual(both.map((r) => r.status === "rejected" && (r.reason as Error).message), ["Reading the text took too long.", "Reading the text took too long."]);
     assert.ok(Date.now() - began < 3000);
     assert.equal(await texts(read("ada", 0)), "読1");
   });

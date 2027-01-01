@@ -17,7 +17,7 @@ export function copyOf(what: CanvasImageSource, width: number, height: number): 
 }
 
 export async function readText(canvas: HTMLCanvasElement, signal: AbortSignal): Promise<PictureRow[]> {
-  const jpeg = (sharp: number) => new Promise<Blob>((done, fail) => canvas.toBlob((made) => (made ? done(made) : fail(new Error("This browser could not copy the picture."))), "image/jpeg", sharp));
+  const jpeg = (sharp: number) => new Promise<Blob>((done, fail) => canvas.toBlob((made) => (made ? done(made) : fail(new Error("This browser couldn't copy the image."))), "image/jpeg", sharp));
   let sent = await jpeg(SHARP);
   if (sent.size > LARGEST_PICTURE) sent = await jpeg(LESS_SHARP);
   return (await api<{ rows: PictureRow[] }>("picture", { raw: sent, signal })).rows;
