@@ -1,4 +1,4 @@
-import type { BookLine } from "./bookText";
+import { endsSentence, type BookLine } from "./bookText";
 import { wordSplitter } from "./known";
 
 /** Text that was read in a picture. No server code, so the browser can import it. */
@@ -28,7 +28,6 @@ export type RowSpot = { line: number; at: number };
 
 /** The most characters in one line, unless a single row has more. The list of words looks up a whole line at once. */
 const LONGEST = 400;
-const SENTENCE_END = /[。！？!?.…][」』）)"”’\]]*$/u;
 /** Two of these on both sides would become one word. Japanese has no space where a row ends. */
 const [ENDS_LATIN, STARTS_LATIN] = [/[\p{Script=Latin}\p{N}]$/u, /^[\p{Script=Latin}\p{N}]/u];
 
@@ -49,7 +48,7 @@ function inOneLine(rows: PictureRow[]): number {
   if (text.length <= LONGEST) return rows.length;
   const ends = starts.map((at, i) => ({ count: i, at })).filter(({ count, at }) => count > 0 && at <= LONGEST);
   const words = wordSplitter("ja"), between = new Set(words && [...words.segment(text)].map((w) => w.index));
-  const best = ends.findLast(({ at }) => SENTENCE_END.test(text.slice(0, at).trimEnd())) ?? ends.findLast(({ at }) => between.has(at)) ?? ends.at(-1);
+  const best = ends.findLast(({ at }) => endsSentence(text.slice(0, at))) ?? ends.findLast(({ at }) => between.has(at)) ?? ends.at(-1);
   return best?.count ?? 1;
 }
 

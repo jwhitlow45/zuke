@@ -39,7 +39,8 @@ export function linkedPlace({ kind, pictures }: { kind: string; pictures: Pictur
 
 /** Longer paragraphs are cut, so the place and what was read are known well enough inside them, and one request can carry each piece. */
 const LONG = 260, LONGEST = 420;
-const SENTENCE_END = /[。！？!?.…]+[」』）)"”’\]]*\s*/gu;
+const ENDING = String.raw`[。！？!?.…]+[」』）)"”’\]]*\s*`, SENTENCE_END = new RegExp(ENDING, "gu"), ENDED = new RegExp(`${ENDING}$`, "u");
+export const endsSentence = (text: string) => ENDED.test(text);
 
 /** A paragraph in pieces that each end where a sentence does, or at least not inside a word with its reading over it. */
 export function inPieces(line: BookLine): BookLine[] {
