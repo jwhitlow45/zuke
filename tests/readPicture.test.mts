@@ -65,6 +65,17 @@ describe("reading pictures one after another", () => {
     assert.deepEqual(await Promise.all([texts(read("ada", 0)), texts(read("ada", 0))]), ["読2", "読3"]);
   });
 
+  it("leaves room for others however many somebody opens and closes while one is read", async () => {
+    const read = reader(), slow = read("ada", 20);
+    for (let i = 0; i < 9; i++) {
+      const closes = new AbortController(), closed = read("ada", 0, closes.signal);
+      closes.abort();
+      await assert.rejects(closed, InvalidInput);
+    }
+    const others = ["bo", "cy", "di"].flatMap((who) => [read(who, 0), read(who, 0)]);
+    assert.deepEqual([await texts(slow), (await Promise.all(others)).length], ["読1", 6]);
+  });
+
   it("gives up after a while, on the one that is read and on those that wait, and reads the next one", async () => {
     const read = reader({ patience: 150 }), began = Date.now();
     const both = await Promise.allSettled([read("ada", NEVER), read("bo", 0)]);

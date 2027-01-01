@@ -22,6 +22,22 @@ test("the rest waits in the order it came, also behind something that fails", as
   assert.deepEqual([began, most, await place(async () => "after")], [[0, 1, 2, 3, 4, 5], 2, "after"]);
 });
 
+test("whoever leaves the line is never begun, and holds up nobody", async () => {
+  const place = atOnce(1), leaves = new AbortController(), began: string[] = [];
+  const work = (name: string, long = 0) => async () => { began.push(name); await new Promise((done) => setTimeout(done, long)); return name; };
+  const first = place(work("first", 40), leaves.signal), second = place(work("second"), leaves.signal), third = place(work("third"));
+  let left = 0;
+  void second.catch(() => { left = began.length; });
+  await new Promise((done) => setTimeout(done, 10));
+  leaves.abort(new Error("gone"));
+  await assert.rejects(second, /gone/);
+  // While the first still ran.
+  assert.equal(left, 1);
+  await assert.rejects(place(work("too late"), leaves.signal), /gone/);
+  // What has begun goes on to its end.
+  assert.deepEqual([await first, await third, await place(work("fourth")), began], ["first", "third", "fourth", ["first", "third", "fourth"]]);
+});
+
 test("many words and links at once start only a few programs", async (t) => {
   const folder = await mkdtemp(join(tmpdir(), "zuke-programs-")), log = join(folder, "log"), had = process.env.PATH;
   t.after(async () => { process.env.PATH = had; await rm(folder, { recursive: true }); });

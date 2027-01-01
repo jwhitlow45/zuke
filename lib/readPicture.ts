@@ -94,11 +94,10 @@ export function pictureReader({ program, unpack, patience, rest }: { program: st
     own.set(userId, mine + 1);
     const tooLong = AbortSignal.timeout(patience), over = AbortSignal.any([gone, tooLong]), ended = endOf(over);
     const work = Promise.race([upload(), ended]).then((jpeg) => inTurn(async () => {
-      over.throwIfAborted();
       const picture = await unpack(jpeg);
       return rowsOf(await read(picture, tooLong), picture);
-    }));
-    // A reading nobody waits for still goes on to its end, and keeps the place it has among all.
+    }, over));
+    // One that waits is out of the line at once. A reading nobody waits for still goes on to its end, and keeps the place it has among all.
     void work.catch(() => {}).then(() => { taken--; });
     try {
       return await Promise.race([work, ended]);
