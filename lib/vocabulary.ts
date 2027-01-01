@@ -212,7 +212,7 @@ export function readLines(value: unknown): { text: string }[] {
 }
 
 /** The words of such lines. Null as long as there is no dictionary. */
-export async function wordsIn(userId: string, lines: { text: string }[]): Promise<VocabularyWord[] | null> {
+export async function vocabularyIn(userId: string, lines: { text: string }[]): Promise<VocabularyWord[] | null> {
   if (!(await dictionaryReady("ja"))) return null;
   const words = await wordsSaid(lines);
   const known = new Set((await query<{ entry_id: number }>(`SELECT w.entry_id FROM unnest($2::int[]) w(entry_id) WHERE ${KNOWN}`, [userId, words.map((w) => w.id)])).map((w) => w.entry_id));

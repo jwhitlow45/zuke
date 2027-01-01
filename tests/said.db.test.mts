@@ -9,7 +9,7 @@ const { query, ready } = await import("../lib/db");
 const { textKey } = await import("../lib/items");
 const { whereSaid } = await import("../lib/said");
 const { savedBesides, savedBesidesIn } = await import("../lib/savedPlaces");
-const { forgetVocabularies, prepareNextVocabulary, prepareVocabulary, sayKnown, vocabulary, wordsIn } = await import("../lib/vocabulary");
+const { forgetVocabularies, prepareNextVocabulary, prepareVocabulary, sayKnown, vocabulary, vocabularyIn } = await import("../lib/vocabulary");
 const { fetchNextWanted, forgetWanted, sharesOf, wantWatched } = await import("../lib/wanted");
 type User = import("../lib/auth").User;
 
@@ -183,7 +183,7 @@ test("saved words are found where they are, not where their letters are", { skip
   // Lines that are kept nowhere have the same words at the same places.
   const read = ["旅行も外していいよ", "何をしてるの", "猫がいるよ", "それはいらない", "あの、何かある？"].map((text) => ({ text })), byId = (words: { id: number }[] | null) => words!.toSorted((a, b) => a.id - b.id);
   await sayKnown(ben, "26", true);
-  assert.deepEqual(byId(await wordsIn(ben, read)), byId(await vocabulary(ben, text)));
-  assert.deepEqual((await wordsIn(ben, read))!.filter((w) => w.known).map((w) => w.word), ["旅行", "猫"]);
+  assert.deepEqual(byId(await vocabularyIn(ben, read)), byId(await vocabulary(ben, text)));
+  assert.deepEqual((await vocabularyIn(ben, read))!.filter((w) => w.known).map((w) => w.word), ["旅行", "猫"]);
   assert.deepEqual([await savedBesidesIn(ben, read), await savedBesidesIn(ben, [])], [await savedBesides(ben, text), []]);
 });

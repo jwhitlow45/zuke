@@ -53,7 +53,7 @@ import { whereSaid } from "@/lib/said";
 import { savedBesides, savedBesidesIn } from "@/lib/savedPlaces";
 import { isKept, save, unsave } from "@/lib/saved";
 import { addTo, createPlaylist, deletePlaylist, findToAdd, lookInside, openPlaylist, orderPlaylist, renamePlaylist, takeFrom, whereIs } from "@/lib/playlists";
-import { readLines, sayKnown, vocabulary, wordsIn } from "@/lib/vocabulary";
+import { readLines, sayKnown, vocabulary, vocabularyIn } from "@/lib/vocabulary";
 import { sharesOf } from "@/lib/wanted";
 import { jump, pasteLyrics, resetLyrics, shiftLyrics, songLyrics, songNow, songPlaying, videoTranscript, type Sung } from "@/lib/songs";
 import { AudioPending, audioOf, audioReply, canCut } from "@/lib/clips";
@@ -296,7 +296,7 @@ async function privatePost(route: string[], req: NextRequest, user: auth.User): 
     case "shares":
       return json({ shares: await sharesOf(user, body.videos, body.soon) });
     case "vocabulary":
-      if (!id) return json({ words: await wordsIn(user.id, readLines(body.lines)) });
+      if (!id) return json({ words: await vocabularyIn(user.id, readLines(body.lines)) });
       if (id === "saved") return json({ places: await savedBesidesIn(user.id, readLines(body.lines)) });
       await sayKnown(user.id, id ?? "", body.known === true);
       return ok();
